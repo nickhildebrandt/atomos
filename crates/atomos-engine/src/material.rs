@@ -9,6 +9,11 @@
 //! private halves go to the operator and nowhere else: not into the image, not
 //! into the vault, not into a log.
 //!
+//! An account's SSH pair is made and kept by the signer beside the build,
+//! which answers its public half alone ([`crate::signing::Signing::ssh_pair`],
+//! roadmap M15.155): no private half of one enters the build's process. A
+//! `WireGuard` peer's is made here still (01-wireguardpeers takes it out).
+//!
 //! Three rules decide everything here.
 //!
 //! **Fresh randomness, every time.** A key two builds agree on was derived
@@ -25,14 +30,14 @@
 //! **The disk is somebody else's business.** Nothing here reads or writes a
 //! file ([decision 0010](../../../docs/decisions/0010-the-tree-is-data.md)).
 //! The caller hands in what it found and writes out what came back, which is
-//! also what keeps the private half out of everything in between.
+//! also what keeps the private half out of everything in between; the
+//! signer keeps an SSH pair's itself.
 
 use std::collections::BTreeMap;
 
 use atomos_config::schema::Config;
-use atomos_cryptography::key::{self, PrivateKey, x25519_clamped, x25519_made, x25519_public};
+use atomos_cryptography::key::{x25519_clamped, x25519_made, x25519_public};
 use atomos_cryptography::policy::keys::{Algorithm, KeyKind};
-use atomos_cryptography::random;
 use atomos_modulekit::material::Generated;
 use atomos_secret::SecretString;
 
@@ -62,17 +67,22 @@ pub struct Want {
     /// directory nobody can sort out a year later.
     pub comment: String,
     /// What kind of key it is: the register's [`KeyKind::AccountSsh`], an
-    /// account's SSH key, Ed25519 in OpenSSH's own files, or its
-    /// [`KeyKind::WireGuardPeer`], X25519, each half as `wg` writes it.
+    /// account's SSH key, Ed25519 in OpenSSH's own files, which the signer
+    /// makes and keeps, or its [`KeyKind::WireGuardPeer`], X25519, each half
+    /// as `wg` writes it.
     pub kind: KeyKind,
 }
 
-/// A key pair: the half that goes into the image, and the half that does not.
+/// A key pair: the half that goes into the image, and the half that does not
+/// -- where the build holds it: a `WireGuard` peer's. An account's SSH pair's
+/// private half is the signer's, which keeps it.
 pub struct Pair {
-    /// The `authorized_keys` line, without a newline.
+    /// The `authorized_keys` line, or the `WireGuard` public key, without a
+    /// newline.
     public: String,
-    /// The OpenSSH private key file, exactly as it will be written.
-    private: SecretString,
+    /// The private key file, exactly as it will be written, where the build
+    /// holds it.
+    private: Option<SecretString>,
 }
 
 impl std::fmt::Debug for Pair {
@@ -95,14 +105,15 @@ impl Pair {
         &self.public
     }
 
-    /// The private key file's contents.
+    /// The private key file's contents, where the build holds them: a
+    /// `WireGuard` peer's, never an SSH pair's, which its signer keeps.
     ///
     /// The one caller is whatever writes it to the operator's directory. There
     /// is no second use for this, and if one appears it is a design question
     /// rather than an ordinary call.
     #[must_use]
-    pub fn private(&self) -> &str {
-        self.private.expose_secret()
+    pub fn private(&self) -> Option<&str> {
+        self.private.as_ref().map(SecretString::expose_secret)
     }
 }
 
@@ -113,7 +124,9 @@ pub struct Material {
     fresh: Vec<String>,
 }
 
-/// Private halves the operator already has, by name.
+/// Private halves the operator already has, by name: a `WireGuard` peer's.
+/// An SSH pair's the signer reads where it keeps it, and none handed here is
+/// read.
 ///
 /// Only the private half, because the public one is derivable from it: two
 /// files that could disagree are two files that eventually do.
@@ -155,31 +168,75 @@ impl Material {
         accounts.chain(peers).collect()
     }
 
-    /// Reuse what was handed in, make what was not.
+    /// Reuse what was handed in, make what was not: an account's SSH pair
+    /// asked of `signing`'s signer, which makes or reads it, keeps it and
+    /// answers its public half alone; a `WireGuard` peer's from `given`, or
+    /// made here.
     ///
     /// # Errors
     ///
     /// [`Error::NotAKey`] for material that was handed in and is not a private
     /// key — which is the operator's file and therefore a thing to say clearly
-    /// rather than to replace — and [`Error::Unusable`] if the machine cannot
-    /// produce randomness.
-    pub fn produced(wanted: &[Want], given: &Given) -> Result<Self, Error> {
+    /// rather than to replace — [`Error::Unpaired`] where the signer did not
+    /// answer a pair, saying why, and [`Error::Unusable`] if the machine
+    /// cannot produce randomness.
+    pub fn produced(
+        wanted: &[Want],
+        given: &Given,
+        signing: &crate::signing::Signing,
+    ) -> Result<Self, Error> {
+        Self::produced_saying(wanted, given, signing, |_| {})
+    }
+
+    /// [`Material::produced`], `made` told the name of each pair the signer
+    /// made and wrote as its answer comes: before a later request can fail
+    /// the rest, so that a pair on disk is said even where the material as a
+    /// whole is not made (§6a).
+    ///
+    /// # Errors
+    ///
+    /// As [`Material::produced`]; `made` was told of every pair the signer
+    /// made before the one that failed.
+    pub fn produced_saying(
+        wanted: &[Want],
+        given: &Given,
+        signing: &crate::signing::Signing,
+        mut made: impl FnMut(&str),
+    ) -> Result<Self, Error> {
         let mut pairs = BTreeMap::new();
         let mut fresh = Vec::new();
         for want in wanted {
             let agreeing = want.kind.algorithm() == Some(Algorithm::X25519);
-            let pair = match given.get(&want.name) {
-                Some(private) if agreeing => {
+            let pair = match (want.kind, given.get(&want.name)) {
+                (KeyKind::AccountSsh, _) => {
+                    let (public, made_now) =
+                        signing
+                            .ssh_pair(&want.name, &want.comment)
+                            .map_err(|source| Error::Unpaired {
+                                name: want.name.clone(),
+                                source: Box::new(source),
+                            })?;
+                    if made_now {
+                        made(&want.name);
+                        fresh.push(want.name.clone());
+                    }
+                    Pair {
+                        public,
+                        private: None,
+                    }
+                }
+                (_, Some(private)) if agreeing => {
                     WireGuardPair::kept(&want.name, private.expose_secret())?.into()
                 }
-                Some(private) => kept(&want.name, private)?,
-                None => {
+                (kind, None) if agreeing => {
                     fresh.push(want.name.clone());
-                    if agreeing {
-                        WireGuardPair::made(want.kind)?.into()
-                    } else {
-                        made(want.kind, &want.comment)?
-                    }
+                    WireGuardPair::made(kind)?.into()
+                }
+                (kind, _) => {
+                    return Err(Error::Unkinded {
+                        kind,
+                        asked: "an account's SSH key, which the signer makes, or a WireGuard key",
+                    });
                 }
             };
             pairs.insert(want.name.clone(), pair);
@@ -219,261 +276,6 @@ impl Material {
     }
 }
 
-/// A pair from a private key the operator already had.
-fn kept(name: &str, private: &SecretString) -> Result<Pair, Error> {
-    let public = openssh::public_of(private.expose_secret()).map_err(|error| Error::NotAKey {
-        name: name.to_owned(),
-        why: atomos_error::said(&error),
-    })?;
-    Ok(Pair {
-        public,
-        // Written back exactly as it was read. Re-encoding a file the operator
-        // holds is a way to change it, and there is nothing to gain by it.
-        private: private.clone(),
-    })
-}
-
-/// The public half of the OpenSSH private key file `private`, kept under
-/// `name`, as `authorized_keys` and `known_hosts` take it: what a test hands
-/// the prober of a key a vault holds whole.
-///
-/// # Errors
-///
-/// [`Error::NotAKey`] where `private` is no OpenSSH ed25519 key file.
-pub fn public_half(name: &str, private: &str) -> Result<String, Error> {
-    Ok(kept(name, &SecretString::from(private))?.public)
-}
-
-/// A pair nobody has seen before, of the register's `kind`: an account's
-/// (Q-250), or a key of the backup's, where its file names none.
-///
-/// ed25519, and no choice of algorithm: it is what OpenSSH recommends, what
-/// the `ssh` module accepts, and one key type is one thing that can be wrong.
-/// OpenSSL makes the key (decision 0040); the file it is kept in is
-/// OpenSSH's own, written here.
-///
-/// # Errors
-///
-/// [`Error::Unkinded`] where `kind`'s keys are not Ed25519;
-/// [`Error::Unusable`] if the machine cannot produce the key or randomness.
-pub fn made(kind: KeyKind, comment: &str) -> Result<Pair, Error> {
-    fn unusable<E: std::fmt::Display>(what: &'static str) -> impl FnOnce(E) -> Error {
-        move |error| Error::Unusable {
-            what,
-            errno: error.to_string(),
-        }
-    }
-    if kind.algorithm() != Some(Algorithm::Key(key::Kind::Ed25519)) {
-        return Err(Error::Unkinded {
-            kind,
-            asked: "an OpenSSH Ed25519 key",
-        });
-    }
-    let key = PrivateKey::made(kind).map_err(unusable("making an ed25519 key"))?;
-    let seed = key
-        .ed25519_seed()
-        .map_err(unusable("reading an ed25519 key's seed"))?;
-    let public = key
-        .public()
-        .and_then(|public| public.raw())
-        .map_err(unusable("reading an ed25519 key's public half"))?;
-    let Ok(public) = <[u8; 32]>::try_from(public.as_slice()) else {
-        return Err(Error::Unusable {
-            what: "an ed25519 key that is not 32 bytes",
-            errno: String::new(),
-        });
-    };
-    let mut check = [0u8; 4];
-    let filled = random::private(&mut check).map_err(|error| error.why);
-    filled.map_err(unusable("randomness for a key file"))?;
-    let private = openssh::private(seed.expose_secret(), &public, comment, check)
-        .map_err(unusable("writing OpenSSH's key file"))?;
-    Ok(Pair {
-        public: openssh::public(&public, comment),
-        private,
-    })
-}
-
-/// OpenSSH's own formats for an ed25519 key: the line `authorized_keys` takes,
-/// and the private key file `ssh-keygen` writes, unencrypted
-/// (`PROTOCOL.key` in OpenSSH's sources). Structure, not cryptography, held to
-/// `ssh-keygen` in the tests; each field in SSH's wire encoding, written and
-/// read by its one owner, `atomos_cryptography::ssh::wire`.
-mod openssh {
-    use atomos_cryptography::ssh::wire::{self, Bounded, ED25519_TEXT, Reader, TooLong, Writer};
-    use atomos_secret::{Buffer, SecretString};
-
-    /// Why a private key file does not read.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-    pub(super) enum Error {
-        /// It is not framed as OpenSSH frames a private key file.
-        #[error("not an OpenSSH private key file")]
-        NotAKeyFile,
-        /// Its body does not decode.
-        #[error("its body is not base64")]
-        NotBase64,
-        /// Its body does not start as OpenSSH's format does.
-        #[error("not OpenSSH's key format")]
-        NotOpenSsh,
-        /// It holds no key, or more than one.
-        #[error("it holds other than one key")]
-        NotOneKey,
-        /// A field is not as SSH's wire encoding writes one.
-        #[error(transparent)]
-        Malformed(#[from] wire::Error),
-        /// It holds a key of another type than Ed25519, a security key's
-        /// among them: a machine uses a kept key, and has no key to touch.
-        #[error(
-            "it holds no Ed25519 key of its own -- a key kept here is used by a machine, \
-             with no security key to touch -- and a key signs in to a machine of atomos's \
-             by Ed25519 alone (the owner's decision of 2026-12-24, D-20261224-0120-6)"
-        )]
-        NotEd25519,
-    }
-
-    const MAGIC: &[u8] = b"openssh-key-v1\0";
-    const BEGIN: &str = "-----BEGIN OPENSSH PRIVATE KEY-----";
-    const END: &str = "-----END OPENSSH PRIVATE KEY-----";
-
-    /// The line `authorized_keys` takes.
-    pub(super) fn public(public: &[u8; 32], comment: &str) -> String {
-        let encoded = atomos_cryptography::base64::encode(&wire::ed25519_blob(public));
-        if comment.is_empty() {
-            format!("{ED25519_TEXT} {encoded}")
-        } else {
-            format!("{ED25519_TEXT} {encoded} {comment}")
-        }
-    }
-
-    /// The private key file, unencrypted: the public blob, then the private
-    /// section -- two copies of one check number, the key, its comment, and
-    /// padding to a block of eight. Every buffer that holds the key is
-    /// secret memory, made as long as all it will hold, so that nothing is
-    /// copied as it is written.
-    ///
-    /// # Errors
-    ///
-    /// [`TooLong`] where the comment is longer than SSH's wire encoding
-    /// holds.
-    pub(super) fn private(
-        seed: &[u8; 32],
-        public: &[u8; 32],
-        comment: &str,
-        check: [u8; 4],
-    ) -> Result<SecretString, TooLong> {
-        let said = Bounded::new("comment", comment.as_bytes())?;
-        // The check numbers, the type, the public point, the seed and the
-        // point, the comment, each string after its length, and at most
-        // seven bytes of padding.
-        let section_length =
-            8 + (4 + wire::ED25519.len()) + (4 + 32) + (4 + 64) + (4 + comment.len()) + 7;
-        let mut section_kept = Buffer::with_capacity(section_length);
-        let section = &mut section_kept;
-        let mut both = Buffer::with_capacity(64);
-        both.extend_from_slice(seed);
-        both.extend_from_slice(public);
-        Writer::new(section)
-            .bytes(&check)
-            .bytes(&check)
-            .string(wire::ED25519)
-            .string(public)
-            .string(Bounded::new("seed and point", both.expose_secret())?)
-            .string(said);
-        let mut pad = 1u8;
-        while section.len() % 8 != 0 {
-            section.push(pad);
-            pad += 1;
-        }
-
-        // The magic, the cipher, the derivation and its options, the count,
-        // the public blob and the section, each string after its length.
-        let blob = wire::ed25519_blob(public);
-        let file_length =
-            MAGIC.len() + (4 + 4) * 2 + 4 + 4 + (4 + blob.len()) + (4 + section.len());
-        let mut file_kept = Buffer::with_capacity(file_length);
-        Writer::new(&mut file_kept)
-            .bytes(MAGIC)
-            .string(b"none")
-            .string(b"none")
-            .string(b"")
-            .uint32(1)
-            .string(Bounded::new("public key", &blob)?)
-            .string(Bounded::new("private section", section.expose_secret())?);
-
-        let encoded_kept = SecretString::from(atomos_cryptography::base64::encode(
-            file_kept.expose_secret(),
-        ));
-        let encoded = encoded_kept.expose_secret();
-        // The armour's lines, and a line break after each of 70 characters.
-        let out_length = BEGIN.len() + END.len() + 2 + encoded.len() + encoded.len().div_ceil(70);
-        let mut out = Buffer::with_capacity(out_length);
-        out.extend_from_slice(BEGIN.as_bytes());
-        out.push(b'\n');
-        for line in encoded.as_bytes().chunks(70) {
-            out.extend_from_slice(line);
-            out.push(b'\n');
-        }
-        out.extend_from_slice(END.as_bytes());
-        out.push(b'\n');
-        // ASCII throughout, so the text is borrowed from the buffer, never
-        // copied out of secret memory but into the text's own.
-        Ok(SecretString::from(
-            String::from_utf8_lossy(out.expose_secret()).as_ref(),
-        ))
-    }
-
-    /// The `authorized_keys` line of the private key file `text`, an
-    /// Ed25519 key's -- a key of any other type signs in nowhere atomos
-    /// configures, and is refused: the public blob is in the file in the
-    /// clear, the comment where the key is not encrypted.
-    pub(super) fn public_of(text: &str) -> Result<String, Error> {
-        let body = text
-            .trim()
-            .strip_prefix(BEGIN)
-            .and_then(|rest| rest.strip_suffix(END))
-            .ok_or(Error::NotAKeyFile)?;
-        let joined: String = body.split_whitespace().collect();
-        let file = Buffer::from(
-            atomos_cryptography::base64::decode(&joined).map_err(|_| Error::NotBase64)?,
-        );
-        let mut reader = Reader::new(file.expose_secret());
-        if reader.bytes(MAGIC.len()) != Ok(MAGIC) {
-            return Err(Error::NotOpenSsh);
-        }
-        let cipher = reader.string()?;
-        reader.string()?;
-        reader.string()?;
-        if reader.uint32()? != 1 {
-            return Err(Error::NotOneKey);
-        }
-        let blob = reader.string()?;
-        if Reader::new(blob).string()? != wire::ED25519 {
-            return Err(Error::NotEd25519);
-        }
-        let encoded = atomos_cryptography::base64::encode(blob);
-        // The comment is in the private section, which is readable only where
-        // the key is not encrypted.
-        let comment = if cipher == b"none" {
-            let mut section = Reader::new(reader.string()?);
-            section.uint32()?;
-            section.uint32()?;
-            section.string()?;
-            // After the type, Ed25519's two fields -- the public point and
-            // the private key -- then the comment.
-            section.string()?;
-            section.string()?;
-            String::from_utf8_lossy(section.string()?).into_owned()
-        } else {
-            String::new()
-        };
-        Ok(if comment.is_empty() {
-            format!("{ED25519_TEXT} {encoded}")
-        } else {
-            format!("{ED25519_TEXT} {encoded} {comment}")
-        })
-    }
-}
-
 /// What can go wrong producing material.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -502,6 +304,16 @@ pub enum Error {
         kind: KeyKind,
         /// What was asked for.
         asked: &'static str,
+    },
+
+    /// The signer did not answer the pair `name`, saying why.
+    #[error("the signer beside the build did not answer the key pair {name}")]
+    Unpaired {
+        /// The pair's name.
+        name: String,
+        /// What asking said.
+        #[source]
+        source: Box<crate::signing::Error>,
     },
 
     /// The machine could not do something a build cannot do without.
@@ -639,7 +451,7 @@ impl From<WireGuardPair> for Pair {
         let private = pair.private.expose_secret();
         Self {
             public: pair.public,
-            private: SecretString::from([private, "\n"].concat()),
+            private: Some(SecretString::from([private, "\n"].concat())),
         }
     }
 }
@@ -648,19 +460,8 @@ impl From<WireGuardPair> for Pair {
 mod tests {
     use atomos_cryptography::key::{x25519_clamped, x25519_public};
     use atomos_cryptography::policy::keys::KeyKind;
-    use atomos_cryptography::ssh::wire::{Bounded, Writer};
 
-    use super::{WireGuardPair, openssh, public_half};
-
-    #[test]
-    fn the_public_half_of_a_key_file_is_the_one_made_with_it() {
-        let pair = super::made(KeyKind::BackupPull, "backup_pull_keeper").expect("made");
-        assert_eq!(
-            public_half("backup_pull_keeper", pair.private()).expect("read"),
-            pair.public()
-        );
-        assert!(public_half("backup_pull_keeper", "no key").is_err());
-    }
+    use super::WireGuardPair;
 
     fn bytes(hex: &str) -> [u8; 32] {
         atomos_hexadecimal::decode(hex).expect("hex")
@@ -754,178 +555,54 @@ mod tests {
     }
 
     #[test]
-    fn a_pair_shown_for_debugging_shows_its_public_half_and_never_its_private_one() {
-        let pair = super::made(KeyKind::AccountSsh, "nick@gw01").expect("a pair");
-        let shown = format!("{pair:?}");
-        assert_eq!(shown, format!("Pair {{ public: {:?}, .. }}", pair.public));
-        assert!(!shown.contains("PRIVATE"), "{shown}");
-    }
-
-    #[test]
-    fn a_public_line_carries_its_comment_only_where_there_is_one() {
-        let encoded = "AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-        assert_eq!(
-            openssh::public(&[0; 32], ""),
-            format!("ssh-ed25519 {encoded}")
-        );
-        assert_eq!(
-            openssh::public(&[0; 32], "nick@gw01"),
-            format!("ssh-ed25519 {encoded} nick@gw01")
-        );
-    }
-
-    /// `bytes` as a field of a test's key file.
-    fn field(bytes: &[u8]) -> Bounded<'_> {
-        Bounded::new("field", bytes).expect("short")
-    }
-
-    /// An OpenSSH private key file of `count` keys of `kind`, enciphered by
-    /// `cipher`, whose private section holds `fields` fields and `comment`;
-    /// and the public line it has.
-    fn file(
-        cipher: &str,
-        count: u32,
-        (kind, fields): (&str, usize),
-        comment: &str,
-    ) -> (String, String) {
-        let mut blob = Vec::new();
-        Writer::new(&mut blob)
-            .string(field(kind.as_bytes()))
-            .string(b"the public material");
-        let mut section = vec![7; 8];
-        let mut writer = Writer::new(&mut section);
-        writer.string(field(kind.as_bytes()));
-        for _ in 0..fields {
-            writer.string(b"a field");
-        }
-        writer.string(field(comment.as_bytes()));
-        let mut body = Vec::new();
-        Writer::new(&mut body)
-            .bytes(b"openssh-key-v1\0")
-            .string(field(cipher.as_bytes()))
-            .string(field(if cipher == "none" { b"none" } else { b"bcrypt" }))
-            .string(b"")
-            .uint32(count)
-            .string(field(&blob))
-            .string(field(&section));
-        (
-            format!(
-                "-----BEGIN OPENSSH PRIVATE KEY-----\n{}\n-----END OPENSSH PRIVATE KEY-----\n",
-                atomos_cryptography::base64::encode(&body)
-            ),
-            format!("{kind} {}", atomos_cryptography::base64::encode(&blob)),
-        )
-    }
-
-    /// Verifies: REQ-SEC-15. Technique: partition. Oracle: specification.
-    ///
-    /// Over the key types OpenSSH writes a private key file of: Ed25519's
-    /// public line read off it, its comment where it is not enciphered;
-    /// every other type refused, whatever its file holds after it.
-    #[test]
-    fn a_kept_key_signs_in_only_where_it_is_ed25519() {
-        let (text, line) = file("none", 1, ("ssh-ed25519", 2), "nick@gw01");
-        assert_eq!(openssh::public_of(&text), Ok(format!("{line} nick@gw01")));
-        // No comment where it has none, or where it is enciphered.
-        for (cipher, comment) in [("none", ""), ("aes256-ctr", "nick@gw01")] {
-            let (text, line) = file(cipher, 1, ("ssh-ed25519", 2), comment);
-            assert_eq!(openssh::public_of(&text), Ok(line), "{cipher}");
-        }
-        for typed in [
-            ("ssh-rsa", 6),
-            ("ecdsa-sha2-nistp256", 3),
-            ("ecdsa-sha2-nistp384", 3),
-            ("ecdsa-sha2-nistp521", 3),
-            ("sk-ecdsa-sha2-nistp256@openssh.com", 4),
-            ("sk-ssh-ed25519@openssh.com", 4),
-            ("ssh-dss", 4),
-        ] {
-            for cipher in ["none", "aes256-ctr"] {
-                let (text, _) = file(cipher, 1, typed, "nick@gw01");
-                assert_eq!(
-                    openssh::public_of(&text),
-                    Err(openssh::Error::NotEd25519),
-                    "{cipher} {typed:?}"
-                );
-            }
-        }
-        let (rsa, _) = file("none", 1, ("ssh-rsa", 6), "nick@gw01");
-        let refused = public_half("ssh-nick", &rsa)
-            .map_or_else(|error| atomos_error::said(&error), |_| String::new());
-        assert!(
-            refused.starts_with(
-                "\"ssh-nick\" is where this build would keep a key and is not \
-                                 one: it holds no Ed25519 key"
-            ) && refused.contains("D-20261224-0120-6")
-                && refused.contains("Move it aside and build again to have a new pair made"),
-            "{refused}"
-        );
-        let (two, _) = file("none", 2, ("ssh-ed25519", 2), "");
-        assert_eq!(
-            openssh::public_of(&two).map_err(|error| error.to_string()),
-            Err("it holds other than one key".to_owned())
-        );
-    }
-
-    /// Verifies: a file framed as OpenSSH's private key that is not its
-    /// format -- base64 that is not, another magic, a field that runs past
-    /// its end -- is refused saying which. Technique: partition (one body of
-    /// each refusal). Oracle: specification (`PROTOCOL.key` in OpenSSH's
-    /// sources: the magic, then each field in SSH's wire encoding).
-    #[test]
-    fn a_key_file_that_is_not_openssh_s_format_is_refused_saying_why() {
-        let armoured = |body: &str| {
-            format!(
-                "-----BEGIN OPENSSH PRIVATE KEY-----\n{body}\n-----END OPENSSH PRIVATE KEY-----\n"
-            )
-        };
-        let encoded = |bytes: &[u8]| armoured(&atomos_cryptography::base64::encode(bytes));
-        for (text, said) in [
-            (armoured("!!!!"), "its body is not base64"),
-            (encoded(b"openssh-key-v2\0"), "not OpenSSH's key format"),
-            (
-                encoded(b"openssh-key-v1\0\0\0\0\x09none"),
-                "a field runs past its end",
-            ),
-        ] {
-            assert_eq!(
-                openssh::public_of(&text).map_err(|error| error.to_string()),
-                Err(said.to_owned()),
-                "{text}"
-            );
-        }
-    }
-
-    #[test]
-    fn a_pair_is_made_of_a_kind_of_its_own_algorithm_alone() {
+    fn a_wireguard_pair_is_made_of_an_x25519_kind_alone() {
         // Verifies: the build's material is made by its register kinds
-        // (M4.62): an OpenSSH pair of an Ed25519 kind, a WireGuard pair of
-        // an X25519 kind, and neither of another.
+        // (M4.62): a WireGuard pair of an X25519 kind, and none of another
+        // -- an account's SSH pair is the signer's, which holds its own to
+        // the register (`atomos_build_signer::ssh::made`).
         // Technique: partition of the kinds by algorithm (oracle: the
         // register's algorithm of each).
-        assert!(super::made(KeyKind::AccountSsh, "nick@gw01").is_ok());
         assert!(WireGuardPair::made(KeyKind::WireGuardPeer).is_ok());
-        for (refused, asked) in [
-            (
-                super::made(KeyKind::Receiver, "receiver").map(|_| ()),
-                (KeyKind::Receiver, "an OpenSSH Ed25519 key"),
-            ),
-            (
-                super::made(KeyKind::WireGuardLink, "link").map(|_| ()),
-                (KeyKind::WireGuardLink, "an OpenSSH Ed25519 key"),
-            ),
-            (
-                WireGuardPair::made(KeyKind::AccountSsh).map(|_| ()),
-                (KeyKind::AccountSsh, "a WireGuard key"),
-            ),
-        ] {
-            let error = refused.expect_err("a kind of another algorithm");
-            assert!(
-                matches!(&error, super::Error::Unkinded { kind, asked: said }
-                    if (*kind, *said) == asked),
-                "{}",
-                atomos_error::said(&error)
-            );
-        }
+        let error = WireGuardPair::made(KeyKind::AccountSsh)
+            .map(|_| ())
+            .expect_err("a kind of another algorithm");
+        assert!(
+            matches!(&error, super::Error::Unkinded { kind, asked }
+                if (*kind, *asked) == (KeyKind::AccountSsh, "a WireGuard key")),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+
+    #[test]
+    fn a_want_of_neither_kind_is_refused_before_the_signer_is_asked() {
+        // Verifies: the build's material is made by its register kinds
+        // (M4.62): a want of a kind that is neither an account's SSH key nor
+        // an X25519 one is refused by its kind, and the signer is asked
+        // nothing -- its end of the connection answers nothing here.
+        // Technique: partition of the kinds (oracle: the register's
+        // algorithm of each).
+        use atomos_syscall::net::{AddressFamily, SocketType};
+        let (build, _signer) =
+            atomos_syscall::net::socketpair(AddressFamily::UNIX, SocketType::SEQPACKET, None)
+                .expect("a pair");
+        let signing = crate::signing::Signing::new(atomos_signer::session::Session::new(build));
+        let wanted = [super::Want {
+            name: "world".to_owned(),
+            comment: "the test world".to_owned(),
+            kind: KeyKind::TestWorld,
+        }];
+        let error = super::Material::produced(&wanted, &super::Given::new(), &signing)
+            .map(drop)
+            .expect_err("neither kind");
+        assert!(
+            matches!(&error, super::Error::Unkinded { kind, asked }
+            if (*kind, *asked) == (
+                KeyKind::TestWorld,
+                "an account's SSH key, which the signer makes, or a WireGuard key",
+            )),
+            "{}",
+            atomos_error::said(&error)
+        );
     }
 }

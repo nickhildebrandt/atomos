@@ -253,6 +253,14 @@ pub enum Command {
         command: Vec<String>,
     },
 
+    /// Be the signer beside a build. Not for people.
+    ///
+    /// The build starts a copy of this binary under this name, which opens
+    /// the keys the build never holds and answers its requests for what
+    /// they make (roadmap M15.155).
+    #[command(name = "__sign", hide = true)]
+    Signer(SignerArguments),
+
     /// Build the bootable image a configuration describes.
     Build {
         /// The project, its directory, or one of its machines -- by its file,
@@ -1331,6 +1339,23 @@ pub enum Secrets {
         /// is named.
         config: Option<PathBuf>,
     },
+}
+
+/// What the signer beside a build is told: where the keys it opens are,
+/// or that it makes a test run's own.
+#[derive(Debug, clap::Args)]
+pub struct SignerArguments {
+    /// The project's keys directory, where its Secure Boot db key is.
+    #[arg(long)]
+    pub project_keys: Option<PathBuf>,
+    /// Where the machine's own keys are kept: its PCR policy key.
+    #[arg(long)]
+    pub machine_keys: Option<PathBuf>,
+    /// Keys of a test run's own, made for it and held in memory alone.
+    #[arg(long)]
+    pub test_run: bool,
+    /// What makes the project's db key, said where there is none.
+    pub made_by: Option<String>,
 }
 
 /// What `atomos init` is told.

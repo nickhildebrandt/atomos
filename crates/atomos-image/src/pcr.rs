@@ -58,6 +58,7 @@ use atomos_cryptography::digest::{Standard, standard};
 use atomos_cryptography::tpm_policy::pcrsig::{Measured, MeasuredPolicy};
 use atomos_cryptography::tpm_policy::{self, Pcr};
 
+use crate::initramfs::{Content, Initramfs};
 use crate::uki;
 
 /// The PCR the stub measures the image into, and the signed policy binds:
@@ -322,6 +323,27 @@ impl Phase {
     }
 }
 
+/// The phase words measured into PCR 11 after the stub on a machine's way
+/// to the `ready` phase: [`Phase::Ready`]'s path, headed by `atomos-pools`
+/// where `pools` says the machine's barrier measures it
+/// ([`POOLS_READY_PATH`]; decision 0065 as amended 2026-12-29, roadmap
+/// M4.60).
+///
+/// ```
+/// use atomos_image::pcr::{POOLS_READY_PATH, READY_PATH, ready_path};
+///
+/// assert_eq!(ready_path(false), READY_PATH);
+/// assert_eq!(ready_path(true), POOLS_READY_PATH);
+/// ```
+#[must_use]
+pub fn ready_path(pools: bool) -> &'static [&'static str] {
+    if pools {
+        &POOLS_READY_PATH
+    } else {
+        Phase::Ready.path()
+    }
+}
+
 /// `value`, PCR 11 as the stub leaves it, once every word of `path` has
 /// been measured into it as `systemd-pcrextend` measures a phase word: the
 /// SHA-256 of the word, without a nought, extended ([`extend`]).
@@ -386,14 +408,89 @@ pub fn written(signed: &[Signed]) -> Result<Vec<u8>, Error> {
     atomos_json::to_vec(&measured).map_err(Error::Written)
 }
 
+/// The archive that carries `public`, the public half of a machine's
+/// `ready` phase's PCR policy key, at [`atomos_image_names::READY_POLICY_KEY`],
+/// read-only: the directory above it, the file, the trailer. What an image
+/// signed for the `ready` phase ends its `.initrd` with, as systemd's stub
+/// appends the archive of `.pcrpkey`'s key to the initramfs it hands the
+/// kernel (decision 0065) -- laid by the build, and held to by the signer
+/// that holds the key before it signs the phase's policy.
+///
+/// # Errors
+///
+/// [`crate::initramfs::Error`] where the archive cannot be written.
+pub fn laid(public: Vec<u8>) -> Result<Vec<u8>, crate::initramfs::Error> {
+    let mut archive = Initramfs::new();
+    archive.add(
+        atomos_image_names::READY_POLICY_KEY,
+        0o444,
+        Content::File(public),
+    )?;
+    let mut laid = Vec::new();
+    archive.write(&mut laid)?;
+    Ok(laid)
+}
+
+/// Where [`laid`]'s archive holds the file's header: after the directory
+/// `atomos`, a header of 110 bytes and the name with its nought, padded to
+/// a boundary of four.
+const LAID_FILE: usize = 120;
+
+/// Where the file's header holds its size: its seventh field, after the
+/// six bytes of `070701` and six fields of eight hexadecimal digits.
+const LAID_SIZE: usize = LAID_FILE + 6 + 6 * 8;
+
+/// `initrd`, an image's initramfs, without the archive of a `ready` phase's
+/// key that ends it -- whichever key's, as [`laid`] wrote it: what the image
+/// was laid out with before it was given a policy. Where it ends with no
+/// such archive, `initrd` whole. Taken away only where the archive found is
+/// byte for byte the one its key's public half is laid in, so nothing else
+/// of an initramfs ever is.
+#[must_use]
+pub fn unlaid(initrd: &[u8]) -> &[u8] {
+    let opening = laid(Vec::new())
+        .ok()
+        .and_then(|empty| empty.get(..LAID_FILE).map(<[u8]>::to_vec))
+        .unwrap_or_default();
+    // The file's name with its nought, as the archive names it.
+    let named = atomos_image_names::READY_POLICY_KEY
+        .trim_start_matches('/')
+        .len()
+        + 1;
+    initrd
+        .windows(LAID_FILE)
+        .rposition(|window| window == opening)
+        .and_then(|start| {
+            let (kept, archive) = initrd.split_at_checked(start)?;
+            let size = std::str::from_utf8(archive.get(LAID_SIZE..LAID_SIZE + 8)?).ok()?;
+            let size = usize::from_str_radix(size, 16).ok()?;
+            let from = (LAID_FILE + 110 + named).next_multiple_of(4);
+            let public = archive.get(from..from.checked_add(size)?)?.to_vec();
+            (laid(public).ok()? == archive).then_some(kept)
+        })
+        .unwrap_or(initrd)
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_cryptography::digest::{Standard, standard};
 
     use super::{
-        KERNEL_BOOT_PCR, KERNEL_CONFIG_PCR, Phase, READY_PATH, SECURE_BOOT_PCR, Signed, after,
-        extend, of_the_release, policy, stub_version, written,
+        KERNEL_BOOT_PCR, KERNEL_CONFIG_PCR, POOLS_READY_PATH, Phase, READY_PATH, SECURE_BOOT_PCR,
+        Signed, after, extend, of_the_release, policy, ready_path, stub_version, written,
     };
+
+    #[test]
+    fn the_ready_phase_s_path_is_headed_by_the_pools_word_where_the_barrier_measures_it() {
+        // Partition (the machine's barrier measures `atomos-pools` or not);
+        // oracle: decision 0065 as amended 2026-12-29 -- the words
+        // systemd-pcrextend measures on a machine's way to `ready`, in that
+        // order.
+        assert_eq!(ready_path(false), Phase::Ready.path());
+        assert_eq!(ready_path(false), READY_PATH);
+        assert_eq!(ready_path(true), POOLS_READY_PATH);
+        assert_eq!(ready_path(true), ["atomos-pools", "sysinit", "ready"]);
+    }
 
     #[test]
     fn the_pcrs_named_here_are_the_reckoner_s() {
@@ -550,5 +647,86 @@ mod tests {
             after(&value, &["ready", "sysinit"]),
             after(&value, &READY_PATH)
         );
+    }
+
+    /// Two public halves of the `ready` phase's key, for the archive's
+    /// tests: what is laid is bytes to the archive, whatever key they are.
+    const READY: &[u8] = b"-----BEGIN PUBLIC KEY-----\nthe ready key\n-----END PUBLIC KEY-----\n";
+    const ANOTHER: &[u8] = b"-----BEGIN PUBLIC KEY-----\nanother\n-----END PUBLIC KEY-----\n";
+
+    /// Verifies: REQ-BOOT-265. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_ready_key_s_archive_carries_its_public_half_read_only_and_the_same_every_time() {
+        // Oracle: the newc format the kernel unpacks (its
+        // `Documentation/driver-api/early-userspace/buffer-format.rst`):
+        // `070701`, the mode in the header's second field, the name, and the
+        // file, then the trailer -- the directory above it, the file, and
+        // nothing else.
+        let laid = super::laid(READY.to_vec()).expect("laid");
+        assert_eq!(laid, super::laid(READY.to_vec()).expect("laid again"));
+        let mode = |header: &[u8]| {
+            assert!(header.starts_with(b"070701"));
+            std::str::from_utf8(&header[14..22])
+                .expect("ASCII")
+                .to_owned()
+        };
+        assert_eq!(&laid[110..117], b"atomos\0");
+        assert_eq!(mode(&laid[..110]), "000041ED", "the directory, 0755");
+        let name = b"atomos/tpm2-pcr-ready-public-key.pem\0";
+        let at = laid
+            .windows(name.len())
+            .position(|window| window == name)
+            .expect("the file");
+        assert_eq!(
+            mode(&laid[at - 110..at]),
+            "00008124",
+            "a regular file, 0444"
+        );
+        let at = (at + name.len()).next_multiple_of(4);
+        assert_eq!(&laid[at..at + READY.len()], READY);
+        assert!(
+            laid.windows(10).any(|window| window == b"TRAILER!!!"),
+            "the trailer"
+        );
+    }
+
+    #[test]
+    fn an_initramfs_loses_a_ready_key_s_archive_at_its_end_and_nothing_else() {
+        // What a test image is made of, and what a policy is given over:
+        // the archive of any key's from the end, byte for byte as it was
+        // laid; an initramfs that does not end with one -- none, one
+        // followed by more, one changed -- whole.
+        use crate::initramfs::{Content, Initramfs};
+        let mut archive = Initramfs::new();
+        archive
+            .add("init", 0o755, Content::File(b"the init".to_vec()))
+            .expect("added");
+        let mut base = Vec::new();
+        archive.write(&mut base).expect("written");
+        assert_eq!(super::unlaid(&base), base.as_slice());
+        assert_eq!(super::unlaid(b""), b"");
+        let another = super::laid(ANOTHER.to_vec()).expect("laid");
+        for public in [READY, ANOTHER] {
+            let laid = [base.clone(), super::laid(public.to_vec()).expect("laid")].concat();
+            assert_eq!(super::unlaid(&laid), base.as_slice());
+            // Laid again by another key: the last archive alone.
+            let again = [laid.clone(), another.clone()].concat();
+            assert_eq!(super::unlaid(&again), laid.as_slice());
+        }
+        let laid = [base.clone(), super::laid(READY.to_vec()).expect("laid")].concat();
+        let after = [laid.clone(), base.clone()].concat();
+        assert_eq!(super::unlaid(&after), after.as_slice());
+        // Its size no hexadecimal, or past the end; its trailer's padding
+        // changed: no archive the key is laid in.
+        let at = base.len() + super::LAID_SIZE;
+        for (place, bytes) in [
+            (at, b"Z".as_slice()),
+            (at, b"FFFFFFFF"),
+            (laid.len() - 1, &[1]),
+        ] {
+            let mut changed = laid.clone();
+            changed[place..place + bytes.len()].copy_from_slice(bytes);
+            assert_eq!(super::unlaid(&changed), changed.as_slice(), "{place}");
+        }
     }
 }

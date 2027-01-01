@@ -136,8 +136,9 @@ struct Ready {
     /// programs into its group by ([`atomos_engine::accounting`]).
     accounting: std::sync::Arc<atomos_engine::accounting::Accounting>,
     kept_in: PathBuf,
-    /// What the build signs with.
-    keys: Signing,
+    /// The build's way to the signer beside it, which holds the keys the
+    /// build signs with and never holds (roadmap M15.155).
+    keys: atomos_engine::signing::Signing,
     wants: Vec<atomos_engine::material::Want>,
     /// The devices whose pair the build made, and the public half of each
     /// one's server, for the files they are handed.
@@ -147,16 +148,6 @@ struct Ready {
     prepared: atomos_engine::build::Prepared,
     /// The project's lock list, as this build takes it.
     taking: Option<crate::lock::Taking>,
-}
-
-/// The two keys a build signs with.
-struct Signing {
-    /// The Secure Boot db key the UKI, its boot loader and its kernel
-    /// modules are signed with (Q-137, Q-405).
-    db: atomos_engine::secure_boot::Signer,
-    /// The machine's own two keys the UKI's PCR policy is signed with
-    /// (decision 0065): the first and the `ready` phase's.
-    policy: atomos_engine::pcr_policy::PolicyKeys,
 }
 
 /// What a build puts into the image beside the system and the programs its
@@ -291,35 +282,12 @@ fn testable(wanted: Wanted, programs: Directory<'_>) -> Result<(), Error> {
     Ok(())
 }
 
-/// The keys a build of `place` signs with: the project's db key, from its
-/// keys directory alone -- every build signs with it, and none is built
-/// without it (Q-405, decision 0063), the command that makes it said where
-/// there is none -- and the machine's own two PCR policy keys (decision
-/// 0065), from `kept_in`, which `atomos key create pcr-policy` makes where
-/// they are not, the `ready` phase's signing after `atomos-pools` where the
-/// machine's barrier measures it -- where `config` keeps its device vault on
-/// a pool (roadmap M4.60).
-fn signing(
-    (place, config): (&Place, &atomos_config::schema::Config),
-    kept_in: &Path,
-    display: &str,
-) -> Result<Signing, Error> {
-    let project = place.shared_keys();
-    let (key, certificate) =
-        material::secure_boot(&project, || crate::key::secure_boot_db_made_by(place))
-            .with_context(|| display.to_owned())?;
-    let db = atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
-        .with_context(|| format!("the Secure Boot db key in {}", project.display()))?;
-    let policy = material::pcr_policy_keys(kept_in)
-        .with_context(|| display.to_owned())?
-        .measuring_the_pools(config.device_vault_pool().is_some());
-    Ok(Signing { db, policy })
-}
-
 /// The key material the configuration wants, loaded from where the build
-/// keeps it and generated where it lacks, and the peers handed a pair of it.
+/// keeps it and generated where it lacks -- an account's SSH pair by
+/// `keys`, the signer beside the build, which keeps it in `kept_in` -- and
+/// the peers handed a pair of it.
 fn key_material(
-    route: &Route,
+    (route, keys): (&Route, &atomos_engine::signing::Signing),
     kept_in: &Path,
     wants: &[atomos_engine::material::Want],
     config: &mut atomos_config::schema::Config,
@@ -337,8 +305,17 @@ fn key_material(
             Ok::<_, anyhow::Error>(given)
         },
     )?;
+    // A pair the signer made is on disk from its answer on, whatever stops
+    // the build after -- a later request of this step among it: said as it
+    // is answered, not with the summary of a build that may never finish
+    // (§6a).
+    let said = |name: &str| {
+        route
+            .output()
+            .note(&material::made_by_the_signer(kept_in, name));
+    };
     let made = route.step("Generate key material", || {
-        atomos_engine::material::Material::produced(wants, &given)
+        atomos_engine::material::Material::produced_saying(wants, &given, keys, said)
             .context("generating the key material")
     })?;
     let handed = peers::handed(config, &made);
@@ -429,6 +406,16 @@ fn ready(
     if let reading::Secrets::Held { unmade, .. } = &mut read.secrets {
         unmade.clear();
     }
+    // The signer beside the build, which holds the two keys a build of
+    // `place` signs with and opens them: the project's db key, from its
+    // keys directory alone -- every build signs with it, and none is built
+    // without it (Q-405, decision 0063), the command that makes it said
+    // where there is none -- and the machine's own two PCR policy keys
+    // (decision 0065), from `kept_in`, which `atomos key create pcr-policy`
+    // makes where they are not. Started before the key material, whose
+    // accounts' SSH pairs it makes and keeps in `kept_in`; asked for both
+    // keys where the build read them before, below.
+    let keys = crate::signer::beside_a_build(place, &kept_in)?;
     let binding = binding_of(place, asked, &kept_in, machine.settings());
     let given: Vec<&Path> = binding.keys.iter().map(PathBuf::as_path).collect();
     reading::linking(&display, &mut read.config, &given, reading::Absent::Refused)?;
@@ -462,7 +449,7 @@ fn ready(
             // generated peer's public half is in the profiles that binding
             // writes (Q-158).
             let wants = atomos_engine::material::Material::wanted(&read.config);
-            let (made, handed) = key_material(route, &kept_in, &wants, &mut read.config)?;
+            let (made, handed) = key_material((route, &keys), &kept_in, &wants, &mut read.config)?;
             Ok((wants, made, handed))
         })?;
     let config = &read.config;
@@ -499,7 +486,11 @@ fn ready(
         })?;
     started(&atomos_engine::host::at_the_build_start(root), output)?;
 
-    let keys = signing((place, config), &kept_in, &display)?;
+    // The `ready` phase's policy signed after `atomos-pools` where the
+    // machine's barrier measures it -- where it keeps its device vault on a
+    // pool (roadmap M4.60).
+    let keys = keys.measuring_the_pools(config.device_vault_pool().is_some());
+    crate::signer::holding_its_keys(&keys, &display)?;
     let sources = crate::program::sources_beside(place.file());
     // The lock list's pins and identities are facts a module declares from
     // (roadmap M3.137), so the plan is derived with them.
@@ -748,7 +739,7 @@ fn delivery<'a>(
         Option<&'a Carried>,
         &'a atomos_engine::sbom::crates::Lists,
     ),
-    (keys, version): (&'a Signing, Option<&'a str>),
+    (keys, version): (&'a atomos_engine::signing::Signing, Option<&'a str>),
     (leg, ends, accounting, (seat, expected)): (
         &'a Leg<'_>,
         &'a atomos_engine::watchdog::Ends<'a>,
@@ -771,8 +762,7 @@ fn delivery<'a>(
         builder: &BUILDER,
         version,
         progress: leg,
-        signer: &keys.db,
-        policy: &keys.policy,
+        signing: keys,
         ends: Some(ends),
         accounting,
         beside: seat.map(|seat| atomos_engine::run::Beside { seat, expected }),
@@ -1041,11 +1031,14 @@ fn placed_with_record(
         .and_then(|text| atomos_engine::recorded::Recorded::earlier(&text));
     built.manifest.explained_by(earlier.as_ref());
     let manifest = &built.manifest;
+    // The record serialised once: the bytes its root is registered by are
+    // the bytes laid beside the images.
+    let record = manifest.json().into_bytes();
     // The system and the container images' layout, beside the record.
     let made = (&built.system, built.containers.as_ref());
-    let beside = beside_the_images(named, manifest, made, derived);
+    let beside = beside_the_images(named, (manifest, &record), made, derived);
     route.run(recording, || {
-        cache.registered(&named.record(), manifest.json().as_bytes())?;
+        cache.registered(&named.record(), &record)?;
         beside
             .iter()
             .try_for_each(|(path, bytes)| placing.write(path, bytes))
@@ -1097,15 +1090,16 @@ fn durations(
 
 /// What a build writes beside its images, each by its name: the system image
 /// and its verity partition, the files an update and an installer write into
-/// a slot, and the boot loader that starts it (decision 0061); the record;
-/// the bill of materials made from it; the layout of the container images
-/// the build `packed`, where it packed any, and each image's bill (roadmap
-/// M15.27); and the settings `derived` of a single virtual machine, which
-/// bound it, where they did (roadmap M11.8): the one record of the hardware
-/// the hypervisor is to give it.
+/// a slot, and the boot loader that starts it (decision 0061); the record,
+/// its bytes `record` as `manifest` was serialised once; the bill of
+/// materials made from it; the layout of the container images the build
+/// `packed`, where it packed any, and each image's bill (roadmap M15.27);
+/// and the settings `derived` of a single virtual machine, which bound it,
+/// where they did (roadmap M11.8): the one record of the hardware the
+/// hypervisor is to give it.
 fn beside_the_images<'a>(
     named: &placing::Named,
-    manifest: &atomos_engine::manifest::Manifest,
+    (manifest, record): (&atomos_engine::manifest::Manifest, &'a [u8]),
     (system, packed): (
         &'a atomos_image::disk::OwnedSystem,
         Option<&'a atomos_engine::containers::Packed>,
@@ -1120,7 +1114,7 @@ fn beside_the_images<'a>(
             Cow::Borrowed(system.verity.partition.as_slice()),
         ),
         (named.loader(), Cow::Borrowed(system.loader.as_slice())),
-        (named.record(), Cow::Owned(manifest.json().into_bytes())),
+        (named.record(), Cow::Borrowed(record)),
         (
             named.sbom(),
             Cow::Owned(atomos_engine::sbom::cyclonedx(manifest).into_bytes()),

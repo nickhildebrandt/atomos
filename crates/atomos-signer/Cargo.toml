@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The device signer's protocol, pure and linking no TPM (roadmap M4.69): its versioned, bounded records of a request and an answer, the typed operations of a purpose -- never \"sign these bytes\" --, the message it signs built behind a prefix of its own, the image's admissions of a unit to an operation, and a caller's client"
+description = "The signers' one protocol, pure and linking no TPM (roadmap M4.69, M15.155): its versioned, bounded records of a request and an answer, the typed operations of a purpose -- never \"sign these bytes\" --, the message it signs built behind a prefix of its own, the image's admissions of a unit to an operation, a caller's client, and a build's session with the signer beside it"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -18,6 +18,8 @@ kind = "own"
 # The socket a caller reads its answer through, each read bounded and no
 # signal ending it (§5d rule 38).
 atomos-cryptography = { workspace = true }
+# A refusal of a record that is no request, said as every error is.
+atomos-error = { workspace = true }
 # The kernel: a `SOCK_SEQPACKET` socket connected (decision 0125).
 atomos-syscall = { workspace = true }
 thiserror = { workspace = true }

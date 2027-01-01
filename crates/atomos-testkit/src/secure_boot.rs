@@ -2,12 +2,17 @@
 
 //! Secure Boot db keys a test signs UKIs with (roadmap M8.51): a project's,
 //! and another project's, each an RSA-2048 key -- as a project's db key is
-//! (`atomos_engine::secure_boot::made_for_a_project`) -- with its
+//! (`atomos_build_signer::secure_boot::made_for_a_project`) -- with its
 //! certificate signed by itself, made once in a test program and held in
 //! its memory alone. A test signs a UKI with one
 //! (`atomos_image::signed_data::Signatory::signed`) and names the other's
 //! certificate where a machine believes its project's, as an image signed
 //! by another project's key is refused.
+
+#![expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 
 use std::sync::LazyLock;
 

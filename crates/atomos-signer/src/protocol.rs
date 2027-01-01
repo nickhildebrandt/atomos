@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What is asked of the signer and what it answers, on its socket: one
-//! request and one answer per connection, each a record of its own, its
-//! first byte the protocol's version.
+//! What is asked of the signer and what it answers, on its socket: a
+//! request and its answer, each a record of its own, its first byte the
+//! protocol's version -- one of each per connection to the device signer
+//! ([`crate::client`]), one after another on a build's session with the
+//! signer beside it ([`crate::session`]).
 //!
 //! **Typed operations only.** A request names a key's purpose and one of
 //! the operations that purpose has, with the fields the operation takes;
@@ -23,6 +25,22 @@
 //! | 1 | `journal-anchor` | the journal's anchor key, signing in decision 0065's moment alone |
 //! | 2 | `brake-checkpoint` | the velocity brake log's checkpoint key, signing the log's checkpoints alone |
 //! | 3 | `attestation` | the attestation key, quoting the TPM's PCRs |
+//! | 4 | `secure-boot-db` | a project's Secure Boot db key, signing a UKI's Authenticode |
+//! | 5 | `kernel-module` | the key a kernel's modules are signed with |
+//! | 6 | `pcr-policy` | a machine's first PCR policy key, signing what PCR 11 is to hold as the stub leaves it |
+//! | 10 | `machine-key` | none of its own: makes a machine's `keys: [generate]` pairs and keeps their private halves for the operator |
+//! | 11 | `pcr-policy-ready` | a machine's `ready` phase's PCR policy key, signing what PCR 11 is to hold once `sysinit` and `ready` are measured |
+//!
+//! Purposes 1 to 3 are the device signer's, its keys in the TPM
+//! (`atomos-device-signer`); 4 to 6, 10 and 11 are those of the signer that
+//! answers a build -- beside it on an administrator's computer,
+//! `atomos-signer` on the Management Plane, the owner's command on the
+//! release machine -- which holds the keys a build never holds (decision
+//! 0056 as amended 2026-12-30; roadmap M15.155). Bytes 7 to 9 are
+//! forwardingkey's (the coordinator's ruling on coretech-r121 B-3); 11 is the
+//! second PCR policy key's, 12 on 01-keyprocess's (the coordinator's ruling
+//! of 2026-12-31 16:2x). Each signer refuses the purposes whose keys it does
+//! not hold.
 //!
 //! The layout, every integer big-endian, every variable field a two-byte
 //! length and its bytes:
@@ -37,13 +55,58 @@
 //! | `brake-checkpoint.sign-checkpoint` | the kept key, the tree's size (8), its root (32), which extensions follow (1: bit 0 `anchored`, bit 1 `pruned`), each one's count (8) |
 //! | `attestation.create` | none |
 //! | `attestation.quote` | the kept key, the PCRs of the SHA-256 bank (3: PCR `n` bit `n % 8` of byte `n / 8`), the qualifying data |
+//! | `secure-boot-db.certificate`, `kernel-module.certificate`, `pcr-policy.public`, `pcr-policy-ready.public` | none |
+//! | `secure-boot-db.sign-authenticode` | the image's length (8); the UKI itself beside the record, a sealed file in memory handed as a descriptor (`SCM_RIGHTS`) |
+//! | `kernel-module.sign-module` | the module's length (8); the module itself beside the record, a sealed file in memory handed as a descriptor |
+//! | `pcr-policy.sign-policy` | the image's length (8), how many banks follow (1), each its algorithm (2: TPM 2.0's `TPM_ALG_ID`); the UKI itself beside the record, a sealed file in memory handed as a descriptor |
+//! | `pcr-policy-ready.sign-policy` | as `pcr-policy.sign-policy`, then whether the machine's barrier measures `atomos-pools` before `sysinit` (1: 0 no, 1 yes) |
+//! | `machine-key.pair-ssh` | the pair's name (UTF-8, at most [`LARGEST_KEY_NAME`]), the public half's comment (UTF-8, at most [`LARGEST_COMMENT`]) |
 //! | answer | version (1), whether done (1: 0 done, 1 refused), then the operation's or the refusal's fields |
 //! | created | the kept key, the curve (1: 0 P-256, 1 P-384), the public key (DER), its TPM name |
 //! | attesting | the kept key, its public area (`TPM2B_PUBLIC`) |
 //! | checked | the curve, the public key (DER), its TPM name |
 //! | signed | the signature (DER) |
 //! | quoted | the attestation (`TPM2B_ATTEST`), its signature (`TPMT_SIGNATURE`) |
+//! | certificate | the certificate (DER) |
+//! | public | the key's public half (`SubjectPublicKeyInfo`, PEM: as a UKI's `.pcrpkey` carries it) |
+//! | signatures | how many follow (1), each a signature, in the order of the banks asked |
+//! | paired | the public half, as `authorized_keys` takes it (UTF-8), whether the signer made it now (1: 0 kept, 1 made) |
 //! | refused | why, UTF-8 |
+//!
+//! **What the signer of a build signs: nothing it did not hash itself.**
+//! No request carries a digest, a value to be signed or bytes to be
+//! signed (the coordinator's ruling 1 on the enginesigning review); what is
+//! signed is handed whole beside the request, in a file in memory sealed
+//! against any change, and the signer reads it, holds it to what it is to
+//! be, and hashes it:
+//!
+//! - **a UKI's Authenticode**: the signer holds the image to a PE image
+//!   carrying no signature yet, works out its Authenticode digest
+//!   (`atomos_image::authenticode`), builds the signed attributes that name
+//!   it -- the `SpcIndirectDataContent`, and the attributes that name that
+//!   -- and signs their SHA-256 (`atomos_image::signed_data`);
+//! - **a kernel module**: its signature carries no signed attributes -- the
+//!   kernel refuses one that does -- so the signer holds the module to an
+//!   unsigned ELF relocatable object of the machine's and signs its
+//!   SHA-256, which it works out itself;
+//! - **a PCR policy**: the signer holds the UKI to one whose `.pcrpkey` is
+//!   its own key's public half, measures what PCR 11 will hold as systemd's
+//!   stub measures it (`atomos_image::pcr::measured`), works out TPM2's
+//!   `PolicyPCR` digest of that (`atomos_image::pcr::policy`) and signs it,
+//!   once for each bank asked;
+//! - **the `ready` phase's PCR policy**: the same, the UKI held to one whose
+//!   initramfs ends with the archive of the signer's own `ready` key
+//!   (`atomos_image::pcr::laid`), and the policy worked out once the phase's
+//!   words are measured after the stub's value (`atomos_image::pcr::after`):
+//!   `sysinit` and `ready`, headed by `atomos-pools` where the request says
+//!   the machine's barrier measures it -- one of two fixed paths, never a
+//!   word or a value a caller names;
+//! - **a certificate or a public half**: nothing is signed;
+//! - **a machine's key pair**: the signer is handed a name and a comment,
+//!   makes the pair itself or reads the one it kept, keeps the private half
+//!   for the operator and answers the public half alone.
+//!
+//! The build never receives a key.
 
 /// The protocol's version, the first byte of every record.
 pub const VERSION: u8 = 1;
@@ -69,6 +132,26 @@ pub const LARGEST_EPOCH_KEY: usize = 3 << 10;
 /// asked, whatever TPM the machine has.
 pub const LARGEST_QUALIFYING: usize = 32;
 
+/// The largest kernel module the signer is handed: OpenZFS's largest,
+/// `zfs.ko`, is a few mebibytes stripped and under a hundred with its
+/// debugging sections; a quarter of a gibibyte bounds what the signer reads
+/// into its memory.
+pub const LARGEST_MODULE: u64 = 256 << 20;
+
+/// The largest UKI the signer is handed: a kernel and an initrd of an
+/// image are tens of mebibytes, a hundred or two with every firmware
+/// file; a gibibyte bounds what the signer reads into its memory, well
+/// below the four a PE image's 32-bit offsets can say.
+pub const LARGEST_IMAGE: u64 = 1 << 30;
+
+/// The longest name of a machine's key pair: `ssh-` and an account's name,
+/// which is at most 32 characters (useradd(8)).
+pub const LARGEST_KEY_NAME: usize = 64;
+
+/// The longest comment of a pair's public half: the account and the
+/// machine, `nick@gw`.
+pub const LARGEST_COMMENT: usize = 255;
+
 /// What a key in the TPM is for. Each purpose has its own key and its own
 /// operations, and a caller is admitted to an operation of a purpose.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -84,14 +167,40 @@ pub enum Purpose {
     /// The attestation key (roadmap M18.4): quotes the TPM's PCRs over the
     /// qualifying data a verifier gave.
     Attestation,
+    /// A project's Secure Boot db key (Q-405, decision 0037): signs the
+    /// Authenticode of a UKI the project's build made.
+    SecureBootDb,
+    /// The key a kernel's modules are signed with ([decision 0054]): the
+    /// project's db key on an administrator's computer, the release's own
+    /// module key on the release machine.
+    ///
+    /// [decision 0054]: ../../../docs/decisions/0054-zfs-the-one-filesystem.md
+    KernelModule,
+    /// A machine's PCR policy key (decision 0065): signs what PCR 11 is to
+    /// hold for the machine's images.
+    PcrPolicy,
+    /// A machine's key pairs its configuration has a build make
+    /// (`keys: [generate]`): an account's SSH key, made by the signer, its
+    /// private half kept by the signer for the operator, its public half
+    /// answered.
+    MachineKey,
+    /// A machine's `ready` phase's PCR policy key (decision 0065 as
+    /// amended): signs what PCR 11 is to hold once the system runs, which a
+    /// person's data is sealed to -- a key of its own, never the first.
+    PcrPolicyReady,
 }
 
 impl Purpose {
     /// Every purpose, in the order of their bytes.
-    pub const ALL: [Self; 3] = [
+    pub const ALL: [Self; 8] = [
         Self::JournalAnchor,
         Self::BrakeCheckpoint,
         Self::Attestation,
+        Self::SecureBootDb,
+        Self::KernelModule,
+        Self::PcrPolicy,
+        Self::MachineKey,
+        Self::PcrPolicyReady,
     ];
 
     /// Its row of the one table: its byte on the socket and its word, as an
@@ -102,6 +211,11 @@ impl Purpose {
             Self::JournalAnchor => (1, "journal-anchor"),
             Self::BrakeCheckpoint => (2, "brake-checkpoint"),
             Self::Attestation => (3, "attestation"),
+            Self::SecureBootDb => (4, "secure-boot-db"),
+            Self::KernelModule => (5, "kernel-module"),
+            Self::PcrPolicy => (6, "pcr-policy"),
+            Self::MachineKey => (10, "machine-key"),
+            Self::PcrPolicyReady => (11, "pcr-policy-ready"),
         }
     }
 
@@ -147,11 +261,32 @@ pub enum Operation {
     CreateAttestation,
     /// PCRs quoted by the attestation key.
     Quote,
+    /// The db key's certificate.
+    DbCertificate,
+    /// A UKI's Authenticode signed by the db key.
+    SignAuthenticode,
+    /// The module key's certificate.
+    ModuleCertificate,
+    /// A kernel module signed by the module key.
+    SignModule,
+    /// The PCR policy key's public half.
+    PolicyPublic,
+    /// What PCR 11 is to hold, signed by the PCR policy key in each bank
+    /// asked.
+    SignPolicy,
+    /// An account's SSH key pair, made or kept by the signer: its public
+    /// half answered.
+    PairSsh,
+    /// The `ready` phase's PCR policy key's public half.
+    ReadyPolicyPublic,
+    /// What PCR 11 is to hold in the `ready` phase, signed by its key in
+    /// each bank asked.
+    SignReadyPolicy,
 }
 
 impl Operation {
     /// Every operation.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 16] = [
         Self::CreateJournalAnchor,
         Self::CheckJournalAnchor,
         Self::SignBootStart,
@@ -159,6 +294,15 @@ impl Operation {
         Self::SignCheckpoint,
         Self::CreateAttestation,
         Self::Quote,
+        Self::DbCertificate,
+        Self::SignAuthenticode,
+        Self::ModuleCertificate,
+        Self::SignModule,
+        Self::PolicyPublic,
+        Self::SignPolicy,
+        Self::PairSsh,
+        Self::ReadyPolicyPublic,
+        Self::SignReadyPolicy,
     ];
 
     /// Its row of the one table: its purpose, its byte on the socket within
@@ -174,6 +318,15 @@ impl Operation {
             Self::SignCheckpoint => (Purpose::BrakeCheckpoint, 2, "sign-checkpoint"),
             Self::CreateAttestation => (Purpose::Attestation, 1, "create"),
             Self::Quote => (Purpose::Attestation, 2, "quote"),
+            Self::DbCertificate => (Purpose::SecureBootDb, 1, "certificate"),
+            Self::SignAuthenticode => (Purpose::SecureBootDb, 2, "sign-authenticode"),
+            Self::ModuleCertificate => (Purpose::KernelModule, 1, "certificate"),
+            Self::SignModule => (Purpose::KernelModule, 2, "sign-module"),
+            Self::PolicyPublic => (Purpose::PcrPolicy, 1, "public"),
+            Self::SignPolicy => (Purpose::PcrPolicy, 2, "sign-policy"),
+            Self::PairSsh => (Purpose::MachineKey, 1, "pair-ssh"),
+            Self::ReadyPolicyPublic => (Purpose::PcrPolicyReady, 1, "public"),
+            Self::SignReadyPolicy => (Purpose::PcrPolicyReady, 2, "sign-policy"),
         }
     }
 
@@ -321,6 +474,141 @@ impl Pcrs {
     }
 }
 
+/// How large a PCR policy key is, in bits: the one RSA size every TPM
+/// loads.
+pub const KEY_BITS: u32 = 2048;
+
+/// A PCR policy key's public exponent, `2^16 + 1`: the one every TPM loads,
+/// which TPM2 also writes as nought.
+pub const EXPONENT: u32 = 65_537;
+
+/// Why a PCR policy key is not one every TPM loads.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unloadable {
+    /// A key of another kind than RSA.
+    #[error("it is not an RSA key; a TPM loads RSA-{KEY_BITS}")]
+    NotRsa,
+    /// An RSA key of another size.
+    #[error("it is RSA-{bits}; a TPM loads RSA-{KEY_BITS}")]
+    Size {
+        /// Its size, in bits.
+        bits: u32,
+    },
+    /// An RSA key of another exponent.
+    #[error(
+        "its exponent is {}; every TPM loads the exponent {EXPONENT}, and not every TPM another",
+        exponent_said(.exponent)
+    )]
+    Exponent {
+        /// Its exponent, big-endian.
+        exponent: Vec<u8>,
+    },
+}
+
+/// `exponent`, big-endian, as a number where it fits 64 bits, else by its
+/// length.
+fn exponent_said(exponent: &[u8]) -> String {
+    if exponent.len() > 8 {
+        return format!("of {} bytes", exponent.len());
+    }
+    exponent
+        .iter()
+        .fold(0_u64, |number, &byte| (number << 8) | u64::from(byte))
+        .to_string()
+}
+
+/// Whether `key`, a PCR policy key's public half, is one every TPM loads:
+/// RSA-[`KEY_BITS`] with the exponent [`EXPONENT`] -- the one rule the
+/// signer that holds the key and the build that lays its public half both
+/// hold it to.
+///
+/// Its modulus and exponent, big-endian, where it is: what the key is named
+/// by.
+///
+/// # Errors
+///
+/// [`Unloadable`] for a key of another kind, size or exponent.
+pub fn loadable_by_every_tpm(
+    key: &atomos_cryptography::key::PublicKey,
+) -> Result<(Vec<u8>, Vec<u8>), Unloadable> {
+    let (modulus, exponent) = key.rsa_components().ok_or(Unloadable::NotRsa)?;
+    let bits = key.bits();
+    if bits != KEY_BITS {
+        return Err(Unloadable::Size { bits });
+    }
+    if exponent != EXPONENT.to_be_bytes()[1..] {
+        return Err(Unloadable::Exponent { exponent });
+    }
+    Ok((modulus, exponent))
+}
+
+/// A bank of PCRs, by the hash it extends with: what a PCR policy is signed
+/// for, one signature each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Bank {
+    /// SHA-256's, `TPM_ALG_SHA256`.
+    Sha256,
+    /// SHA-384's, `TPM_ALG_SHA384`.
+    Sha384,
+}
+
+impl Bank {
+    /// Every bank, in the order of their algorithms.
+    pub const ALL: [Self; 2] = [Self::Sha256, Self::Sha384];
+
+    /// Its `TPM_ALG_ID` (TPM 2.0 Part 2, 6.3): its two bytes on the socket.
+    #[must_use]
+    pub const fn algorithm(self) -> u16 {
+        match self {
+            Self::Sha256 => 0x000B,
+            Self::Sha384 => 0x000C,
+        }
+    }
+}
+
+/// The banks a PCR policy is signed for, one signature each: one bank at
+/// least, each once, in the order of their algorithms -- so that one
+/// request is one record whatever order a caller named them in. What PCR 11
+/// is to hold in each the signer measures itself, of the image handed
+/// beside the request: no value is carried.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Banks {
+    banks: Vec<Bank>,
+}
+
+impl Banks {
+    /// `banks`, in the order of their algorithms.
+    ///
+    /// # Errors
+    ///
+    /// [`Unread::Banks`] where no bank is named or one twice.
+    pub fn of(mut banks: Vec<Bank>) -> Result<Self, Unread> {
+        banks.sort_unstable();
+        let twice = banks
+            .windows(2)
+            .any(|pair| matches!(pair, [first, second] if first == second));
+        if banks.is_empty() || twice {
+            return Err(Unread::Banks);
+        }
+        Ok(Self { banks })
+    }
+
+    /// The SHA-256 bank alone: what every image's `.pcrsig` is signed for
+    /// today.
+    #[must_use]
+    pub fn sha256() -> Self {
+        Self {
+            banks: vec![Bank::Sha256],
+        }
+    }
+
+    /// The banks, in the order of their algorithms.
+    #[must_use]
+    pub fn banks(&self) -> &[Bank] {
+        &self.banks
+    }
+}
+
 /// A request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Request {
@@ -359,6 +647,61 @@ pub enum Request {
         /// [`LARGEST_QUALIFYING`] bytes.
         qualifying: Vec<u8>,
     },
+    /// The db key's certificate.
+    DbCertificate,
+    /// Sign a UKI's Authenticode by the db key: the image itself, whole
+    /// and unsigned, handed beside the request as a sealed file in memory,
+    /// whose Authenticode digest the signer works out itself.
+    SignAuthenticode {
+        /// How long the image is, in bytes: at most [`LARGEST_IMAGE`].
+        length: u64,
+    },
+    /// The module key's certificate.
+    ModuleCertificate,
+    /// Sign a kernel module by the module key: the module itself, before
+    /// it is compressed, handed beside the request as a sealed file in
+    /// memory, which the signer checks and hashes itself.
+    SignModule {
+        /// How long the module is, in bytes: at most [`LARGEST_MODULE`].
+        length: u64,
+    },
+    /// The PCR policy key's public half.
+    PolicyPublic,
+    /// Sign the policy of what PCR 11 will hold by the PCR policy key: the
+    /// UKI itself, whole, handed beside the request as a sealed file in
+    /// memory, which the signer measures itself.
+    SignPolicy {
+        /// How long the image is, in bytes: at most [`LARGEST_IMAGE`].
+        length: u64,
+        /// The banks a signature is asked for, one each.
+        banks: Banks,
+    },
+    /// The `ready` phase's PCR policy key's public half.
+    ReadyPolicyPublic,
+    /// Sign the policy of what PCR 11 will hold in the `ready` phase by its
+    /// key: the UKI itself, whole, handed beside the request as a sealed
+    /// file in memory, which the signer measures itself, and after it the
+    /// phase's words -- `sysinit` and `ready`, headed by `atomos-pools`
+    /// where `pools` says the machine's barrier measures it.
+    SignReadyPolicy {
+        /// How long the image is, in bytes: at most [`LARGEST_IMAGE`].
+        length: u64,
+        /// The banks a signature is asked for, one each.
+        banks: Banks,
+        /// Whether the machine's barrier measures `atomos-pools` into PCR
+        /// 11 before `sysinit`: one that keeps its device vault on a pool.
+        pools: bool,
+    },
+    /// An account's SSH key pair: the one kept as `name`, or one made and
+    /// kept as it.
+    PairSsh {
+        /// What the pair is kept as: `ssh-<account>`, at most
+        /// [`LARGEST_KEY_NAME`] bytes.
+        name: String,
+        /// What its public half says of whose it is: at most
+        /// [`LARGEST_COMMENT`] bytes.
+        comment: String,
+    },
 }
 
 impl Request {
@@ -373,6 +716,15 @@ impl Request {
             Self::SignCheckpoint { .. } => Operation::SignCheckpoint,
             Self::CreateAttestation => Operation::CreateAttestation,
             Self::Quote { .. } => Operation::Quote,
+            Self::DbCertificate => Operation::DbCertificate,
+            Self::SignAuthenticode { .. } => Operation::SignAuthenticode,
+            Self::ModuleCertificate => Operation::ModuleCertificate,
+            Self::SignModule { .. } => Operation::SignModule,
+            Self::PolicyPublic => Operation::PolicyPublic,
+            Self::SignPolicy { .. } => Operation::SignPolicy,
+            Self::PairSsh { .. } => Operation::PairSsh,
+            Self::ReadyPolicyPublic => Operation::ReadyPolicyPublic,
+            Self::SignReadyPolicy { .. } => Operation::SignReadyPolicy,
         }
     }
 
@@ -385,7 +737,38 @@ impl Request {
         let operation = self.operation();
         let mut record = vec![VERSION, operation.purpose().byte(), operation.byte()];
         match self {
-            Self::CreateJournalAnchor | Self::CreateBrakeCheckpoint | Self::CreateAttestation => {}
+            Self::CreateJournalAnchor
+            | Self::CreateBrakeCheckpoint
+            | Self::CreateAttestation
+            | Self::DbCertificate
+            | Self::ModuleCertificate
+            | Self::PolicyPublic
+            | Self::ReadyPolicyPublic => {}
+            Self::SignAuthenticode { length } => {
+                if *length > LARGEST_IMAGE {
+                    return Err(Unread::Image(*length));
+                }
+                record.extend_from_slice(&length.to_be_bytes());
+            }
+            Self::SignModule { length } => {
+                if *length > LARGEST_MODULE {
+                    return Err(Unread::Module(*length));
+                }
+                record.extend_from_slice(&length.to_be_bytes());
+            }
+            Self::PairSsh { name, comment } => {
+                field(&mut record, name.as_bytes(), LARGEST_KEY_NAME)?;
+                field(&mut record, comment.as_bytes(), LARGEST_COMMENT)?;
+            }
+            Self::SignPolicy { length, banks } => policy_of(&mut record, *length, banks)?,
+            Self::SignReadyPolicy {
+                length,
+                banks,
+                pools,
+            } => {
+                policy_of(&mut record, *length, banks)?;
+                record.push(u8::from(*pools));
+            }
             Self::CheckJournalAnchor { kept } => field(&mut record, kept, LARGEST_FIELD)?,
             Self::SignBootStart { kept, start } => {
                 field(&mut record, kept, LARGEST_FIELD)?;
@@ -460,10 +843,61 @@ impl Request {
                 pcrs: at.pcrs()?,
                 qualifying: at.field(LARGEST_QUALIFYING)?.to_vec(),
             },
+            Operation::DbCertificate => Self::DbCertificate,
+            Operation::SignAuthenticode => Self::SignAuthenticode {
+                length: at.image()?,
+            },
+            Operation::ModuleCertificate => Self::ModuleCertificate,
+            Operation::SignModule => {
+                let length = u64::from_be_bytes(at.array()?);
+                if length > LARGEST_MODULE {
+                    return Err(Unread::Module(length));
+                }
+                Self::SignModule { length }
+            }
+            Operation::PolicyPublic => Self::PolicyPublic,
+            Operation::SignPolicy => Self::SignPolicy {
+                length: at.image()?,
+                banks: at.banks()?,
+            },
+            Operation::ReadyPolicyPublic => Self::ReadyPolicyPublic,
+            Operation::SignReadyPolicy => Self::SignReadyPolicy {
+                length: at.image()?,
+                banks: at.banks()?,
+                pools: match at.byte()? {
+                    0 => false,
+                    1 => true,
+                    other => return Err(Unread::Pools(other)),
+                },
+            },
+            Operation::PairSsh => Self::PairSsh {
+                name: at.text(LARGEST_KEY_NAME)?,
+                comment: at.text(LARGEST_COMMENT)?,
+            },
         };
         at.end()?;
         Ok(request)
     }
+}
+
+/// The fields a request to sign a PCR policy starts with: the length of
+/// the UKI handed beside it, at most [`LARGEST_IMAGE`], and the banks, each
+/// its algorithm after their count.
+///
+/// # Errors
+///
+/// [`Unread::Image`] for a longer image.
+fn policy_of(record: &mut Vec<u8>, length: u64, banks: &Banks) -> Result<(), Unread> {
+    if length > LARGEST_IMAGE {
+        return Err(Unread::Image(length));
+    }
+    record.extend_from_slice(&length.to_be_bytes());
+    // Each bank once, two banks: the count is a byte.
+    record.push(u8::try_from(banks.banks.len()).unwrap_or(u8::MAX));
+    for bank in &banks.banks {
+        record.extend_from_slice(&bank.algorithm().to_be_bytes());
+    }
+    Ok(())
 }
 
 /// An anchor key's public half, as the signer answers it.
@@ -517,11 +951,77 @@ pub enum Answer {
         /// The `TPMT_SIGNATURE` over the `TPMS_ATTEST` it holds.
         signature: Vec<u8>,
     },
+    /// A key's certificate, DER.
+    Certificate(Vec<u8>),
+    /// A key's public half, a `SubjectPublicKeyInfo` in PEM.
+    Public(Vec<u8>),
+    /// One signature for each bank asked, in their order.
+    Signatures(Vec<Vec<u8>>),
+    /// A machine's key pair, of which the signer answers the public half
+    /// alone.
+    Paired {
+        /// The public half, as `authorized_keys` takes it.
+        public: String,
+        /// Whether the signer made the pair now, rather than read the one
+        /// it kept: what the operator is told.
+        made: bool,
+    },
     /// Refused, and why.
     Refused(String),
 }
 
 impl Answer {
+    /// The certificate it carries, where it is a certificate.
+    #[must_use]
+    pub fn certificate(self) -> Option<Vec<u8>> {
+        if let Self::Certificate(der) = self {
+            Some(der)
+        } else {
+            None
+        }
+    }
+
+    /// The public half it carries, where it is one.
+    #[must_use]
+    pub fn public(self) -> Option<Vec<u8>> {
+        if let Self::Public(pem) = self {
+            Some(pem)
+        } else {
+            None
+        }
+    }
+
+    /// The signature it carries, where it is one.
+    #[must_use]
+    pub fn signed(self) -> Option<Vec<u8>> {
+        if let Self::Signed(signature) = self {
+            Some(signature)
+        } else {
+            None
+        }
+    }
+
+    /// The public half of a pair, and whether it was made now, where it is
+    /// a pair's.
+    #[must_use]
+    pub fn paired(self) -> Option<(String, bool)> {
+        if let Self::Paired { public, made } = self {
+            Some((public, made))
+        } else {
+            None
+        }
+    }
+
+    /// The signatures, one a bank, it carries, where it is a policy's.
+    #[must_use]
+    pub fn signatures(self) -> Option<Vec<Vec<u8>>> {
+        if let Self::Signatures(signatures) = self {
+            Some(signatures)
+        } else {
+            None
+        }
+    }
+
     /// The record it is sent as. A reason longer than a field holds is
     /// shortened at a character's boundary, never lost.
     ///
@@ -557,6 +1057,27 @@ impl Answer {
                 field(&mut record, attested, LARGEST_FIELD)?;
                 field(&mut record, signature, LARGEST_FIELD)?;
             }
+            Self::Certificate(bytes) | Self::Public(bytes) => {
+                record.push(0);
+                field(&mut record, bytes, LARGEST_FIELD)?;
+            }
+            Self::Signatures(signatures) => {
+                record.push(0);
+                // One a bank, and two banks at most.
+                let count = u8::try_from(signatures.len())
+                    .ok()
+                    .filter(|count| (1..=2).contains(count))
+                    .ok_or(Unread::Banks)?;
+                record.push(count);
+                for signature in signatures {
+                    field(&mut record, signature, LARGEST_FIELD)?;
+                }
+            }
+            Self::Paired { public, made } => {
+                record.push(0);
+                field(&mut record, public.as_bytes(), LARGEST_FIELD)?;
+                record.push(u8::from(*made));
+            }
             Self::Refused(why) => {
                 record.push(1);
                 let end = why.floor_char_boundary(LARGEST_FIELD);
@@ -586,13 +1107,39 @@ impl Answer {
                     area: at.field(LARGEST_FIELD)?.to_vec(),
                 },
                 Operation::CheckJournalAnchor => Self::Checked(at.public()?),
-                Operation::SignBootStart | Operation::SignCheckpoint => {
-                    Self::Signed(at.field(LARGEST_FIELD)?.to_vec())
-                }
+                Operation::SignBootStart
+                | Operation::SignCheckpoint
+                | Operation::SignAuthenticode
+                | Operation::SignModule => Self::Signed(at.field(LARGEST_FIELD)?.to_vec()),
                 Operation::Quote => Self::Quoted {
                     attested: at.field(LARGEST_FIELD)?.to_vec(),
                     signature: at.field(LARGEST_FIELD)?.to_vec(),
                 },
+                Operation::DbCertificate | Operation::ModuleCertificate => {
+                    Self::Certificate(at.field(LARGEST_FIELD)?.to_vec())
+                }
+                Operation::PolicyPublic | Operation::ReadyPolicyPublic => {
+                    Self::Public(at.field(LARGEST_FIELD)?.to_vec())
+                }
+                Operation::PairSsh => Self::Paired {
+                    public: at.text(LARGEST_FIELD)?,
+                    made: match at.byte()? {
+                        0 => false,
+                        1 => true,
+                        other => return Err(Unread::Made(other)),
+                    },
+                },
+                Operation::SignPolicy | Operation::SignReadyPolicy => {
+                    let count = at.byte()?;
+                    if !(1..=2).contains(&count) {
+                        return Err(Unread::Banks);
+                    }
+                    Self::Signatures(
+                        (0..count)
+                            .map(|_| at.field(LARGEST_FIELD).map(<[u8]>::to_vec))
+                            .collect::<Result<_, _>>()?,
+                    )
+                }
             },
             1 => Self::Refused(
                 String::from_utf8(at.field(LARGEST_FIELD)?.to_vec()).map_err(|_| Unread::Reason)?,
@@ -652,6 +1199,18 @@ pub enum Unread {
     /// Bytes follow its last field.
     #[error("{0} bytes after a record's last field")]
     Trailing(usize),
+    /// More than one descriptor beside a request, which hands at most
+    /// one: a kernel module's or a UKI's.
+    #[error(
+        "{0} descriptors beside a request, which carries at most one: a kernel module's or a UKI's"
+    )]
+    Handed(usize),
+    /// A kernel module longer than any the signer reads.
+    #[error("a kernel module of {0} bytes, more than the {LARGEST_MODULE} any is")]
+    Module(u64),
+    /// A UKI longer than any the signer reads.
+    #[error("a UKI of {0} bytes, more than the {LARGEST_IMAGE} any is")]
+    Image(u64),
     /// It names no operation.
     #[error("no operation is named by the purpose {purpose} and the operation {operation}")]
     Operation {
@@ -677,6 +1236,12 @@ pub enum Unread {
     /// A refusal's reason is not UTF-8.
     #[error("a refusal whose reason is not UTF-8")]
     Reason,
+    /// A name, a comment or a public half that is not UTF-8.
+    #[error("a field of text that is not UTF-8")]
+    Text,
+    /// A pair marked neither kept nor made.
+    #[error("a pair marked {0}, neither kept (0) nor made (1)")]
+    Made(u8),
     /// A checkpoint names extension lines atomos does not write.
     #[error(
         "a checkpoint whose extensions are marked {0:#04x}, where bit 0 marks `anchored`, bit 1 \
@@ -697,6 +1262,22 @@ pub enum Unread {
         Pcrs::HIGHEST
     )]
     Pcrs,
+    /// A PCR policy names no bank, one twice, or more signatures than banks
+    /// are, or none.
+    #[error(
+        "a PCR policy that names no bank or one twice, or an answer of no signature or more than \
+         one a bank"
+    )]
+    Banks,
+    /// A `ready` phase's policy whose pools mark is neither no nor yes.
+    #[error(
+        "a `ready` phase's PCR policy marked {0} for the pools' word, neither without it (0) nor \
+         with it (1)"
+    )]
+    Pools(u8),
+    /// A PCR policy names a bank atomos knows not.
+    #[error("a PCR bank of the algorithm {0:#06x}, neither SHA-256 (0x000b) nor SHA-384 (0x000c)")]
+    Bank(u16),
 }
 
 /// A record read from the front, each field where the one before ended.
@@ -752,6 +1333,11 @@ impl<'r> Reader<'r> {
         self.take(length)
     }
 
+    /// The next variable field, at most `largest` long, as text.
+    fn text(&mut self, largest: usize) -> Result<String, Unread> {
+        String::from_utf8(self.field(largest)?.to_vec()).map_err(|_| Unread::Text)
+    }
+
     /// A key's public half.
     fn public(&mut self) -> Result<KeyPublic, Unread> {
         let curve = match self.byte()? {
@@ -797,6 +1383,38 @@ impl<'r> Reader<'r> {
         Pcrs::from_bits(u32::from_le_bytes([low, middle, high, 0]))
     }
 
+    /// The length of a UKI handed beside the request: eight bytes, at most
+    /// [`LARGEST_IMAGE`].
+    fn image(&mut self) -> Result<u64, Unread> {
+        let length = u64::from_be_bytes(self.array()?);
+        if length > LARGEST_IMAGE {
+            return Err(Unread::Image(length));
+        }
+        Ok(length)
+    }
+
+    /// The banks a policy is signed for: how many, then each its
+    /// algorithm.
+    fn banks(&mut self) -> Result<Banks, Unread> {
+        let count = self.byte()?;
+        let mut named = Vec::with_capacity(usize::from(count));
+        for _ in 0..count {
+            let algorithm = u16::from_be_bytes(self.array()?);
+            let bank = Bank::ALL
+                .into_iter()
+                .find(|bank| bank.algorithm() == algorithm)
+                .ok_or(Unread::Bank(algorithm))?;
+            named.push(bank);
+        }
+        let banks = Banks::of(named.clone())?;
+        // One record is one request: the banks in their order, as
+        // `encoded` writes them.
+        if banks.banks != named {
+            return Err(Unread::Banks);
+        }
+        Ok(banks)
+    }
+
     /// The record's end, where nothing follows the last field.
     fn end(&self) -> Result<(), Unread> {
         match self.bytes.len() - self.at {
@@ -811,9 +1429,9 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Answer, BootStart, CheckpointHead, Curve, KeyPublic, LARGEST, LARGEST_EPOCH_KEY,
-        LARGEST_QUALIFYING, Operation, Pcrs, Purpose, RETIRED_OPERATIONS, RETIRED_PURPOSES,
-        Request, Unread,
+        Answer, Bank, Banks, BootStart, CheckpointHead, Curve, KeyPublic, LARGEST,
+        LARGEST_EPOCH_KEY, LARGEST_QUALIFYING, Operation, Pcrs, Purpose, RETIRED_OPERATIONS,
+        RETIRED_PURPOSES, Request, Unread,
     };
 
     /// Verifies: REQ-TPM-7, REQ-TPM-30. Technique: exhaustive. Oracle:
@@ -831,6 +1449,15 @@ mod tests {
                 "brake-checkpoint.sign-checkpoint",
                 "attestation.create",
                 "attestation.quote",
+                "secure-boot-db.certificate",
+                "secure-boot-db.sign-authenticode",
+                "kernel-module.certificate",
+                "kernel-module.sign-module",
+                "pcr-policy.public",
+                "pcr-policy.sign-policy",
+                "machine-key.pair-ssh",
+                "pcr-policy-ready.public",
+                "pcr-policy-ready.sign-policy",
             ]
         );
         for operation in Operation::ALL {
@@ -855,7 +1482,12 @@ mod tests {
             [
                 (1, "journal-anchor"),
                 (2, "brake-checkpoint"),
-                (3, "attestation")
+                (3, "attestation"),
+                (4, "secure-boot-db"),
+                (5, "kernel-module"),
+                (6, "pcr-policy"),
+                (10, "machine-key"),
+                (11, "pcr-policy-ready"),
             ]
         );
         let operations: Vec<(u8, u8)> = Operation::ALL
@@ -864,7 +1496,63 @@ mod tests {
             .collect();
         assert_eq!(
             operations,
-            [(1, 1), (1, 2), (1, 3), (2, 1), (2, 2), (3, 1), (3, 2)]
+            [
+                (1, 1),
+                (1, 2),
+                (1, 3),
+                (2, 1),
+                (2, 2),
+                (3, 1),
+                (3, 2),
+                (4, 1),
+                (4, 2),
+                (5, 1),
+                (5, 2),
+                (6, 1),
+                (6, 2),
+                (10, 1),
+                (11, 1),
+                (11, 2)
+            ]
+        );
+    }
+
+    /// Verifies: REQ-BUILD-785. Technique: partition, boundary. Oracle:
+    /// specification (the protocol's table of records; the coordinator's
+    /// ruling of 2026-12-31 16:2x: the second PCR policy key is purpose 11).
+    /// The `ready` phase's request is the first key's -- the image's length
+    /// and the banks -- and one byte for the pools' word, 0 or 1 and nothing
+    /// else: no value, no word of the path, no digest.
+    #[test]
+    fn a_ready_phase_s_request_carries_the_first_key_s_fields_and_the_pools_mark_alone() {
+        let asked = |pools: bool| Request::SignReadyPolicy {
+            length: 7,
+            banks: Banks::sha256(),
+            pools,
+        };
+        for (pools, mark) in [(false, 0), (true, 1)] {
+            let record = asked(pools).encoded().expect("encoded");
+            assert_eq!(record, [1, 11, 2, 0, 0, 0, 0, 0, 0, 0, 7, 1, 0, 0x0B, mark]);
+            assert_eq!(Request::read(&record), Ok(asked(pools)));
+        }
+        let mut marked = asked(true).encoded().expect("encoded");
+        *marked.last_mut().expect("its mark") = 2;
+        assert_eq!(Request::read(&marked), Err(Unread::Pools(2)));
+        assert_eq!(
+            Unread::Pools(2).to_string(),
+            "a `ready` phase's PCR policy marked 2 for the pools' word, neither without it (0) \
+             nor with it (1)"
+        );
+        let short = &asked(true).encoded().expect("encoded")[..14];
+        assert_eq!(Request::read(short), Err(Unread::Short));
+        assert_eq!(Request::read(&[1, 11, 1]), Ok(Request::ReadyPolicyPublic));
+        assert_eq!(
+            Answer::read(&[1, 0, 1, 0, 1, 9], Operation::SignReadyPolicy),
+            Ok(Answer::Signatures(vec![vec![9]]))
+        );
+        assert_eq!(
+            Answer::read(&[1, 0, 0, 1, 7], Operation::ReadyPolicyPublic),
+            Ok(Answer::Public(vec![7]))
         );
     }
 
@@ -956,7 +1644,35 @@ mod tests {
                     pcrs: Pcrs::of(&pcrs).expect("a selection"),
                     qualifying
                 }),
+            Just(Request::DbCertificate),
+            (0..=super::LARGEST_IMAGE).prop_map(|length| Request::SignAuthenticode { length }),
+            Just(Request::ModuleCertificate),
+            (0..=super::LARGEST_MODULE).prop_map(|length| Request::SignModule { length }),
+            Just(Request::PolicyPublic),
+            (0..=super::LARGEST_IMAGE, banks())
+                .prop_map(|(length, banks)| Request::SignPolicy { length, banks }),
+            ("[a-z0-9-]{1,60}", "\\PC{0,60}")
+                .prop_map(|(name, comment)| Request::PairSsh { name, comment }),
+            Just(Request::ReadyPolicyPublic),
+            (0..=super::LARGEST_IMAGE, banks(), any::<bool>()).prop_map(
+                |(length, banks, pools)| Request::SignReadyPolicy {
+                    length,
+                    banks,
+                    pools
+                }
+            ),
         ]
+    }
+
+    /// Any banks a policy is signed for: one or both, named in any order.
+    fn banks() -> impl Strategy<Value = Banks> {
+        prop_oneof![
+            Just(vec![Bank::Sha256]),
+            Just(vec![Bank::Sha384]),
+            Just(vec![Bank::Sha256, Bank::Sha384]),
+            Just(vec![Bank::Sha384, Bank::Sha256]),
+        ]
+        .prop_map(|named| Banks::of(named).expect("banks"))
     }
 
     /// Any answer.
@@ -975,10 +1691,15 @@ mod tests {
                 .prop_map(|(kept, area)| Answer::Attesting { kept, area }),
             public.prop_map(Answer::Checked),
             bytes.clone().prop_map(Answer::Signed),
-            (bytes.clone(), bytes).prop_map(|(attested, signature)| Answer::Quoted {
+            (bytes.clone(), bytes.clone()).prop_map(|(attested, signature)| Answer::Quoted {
                 attested,
                 signature
             }),
+            bytes.clone().prop_map(Answer::Certificate),
+            bytes.clone().prop_map(Answer::Public),
+            proptest::collection::vec(bytes, 1..=2).prop_map(Answer::Signatures),
+            ("\\PC{0,80}", any::<bool>())
+                .prop_map(|(public, made)| Answer::Paired { public, made }),
             ".{0,40}".prop_map(Answer::Refused),
         ]
     }
@@ -1003,6 +1724,10 @@ mod tests {
                 Answer::Checked(_) => Operation::CheckJournalAnchor,
                 Answer::Signed(_) | Answer::Refused(_) => Operation::SignBootStart,
                 Answer::Quoted { .. } => Operation::Quote,
+                Answer::Certificate(_) => Operation::DbCertificate,
+                Answer::Public(_) => Operation::PolicyPublic,
+                Answer::Signatures(_) => Operation::SignPolicy,
+                Answer::Paired { .. } => Operation::PairSsh,
             };
             let record = answer.encoded().expect("encoded");
             prop_assert_eq!(Answer::read(&record, operation), Ok(answer));
@@ -1274,5 +1999,285 @@ mod tests {
             Answer::read(&record, Operation::SignBootStart),
             Ok(Answer::Refused(said)) if said == read
         ));
+    }
+
+    /// The record of a policy asked for `banks`, each its algorithm, of an
+    /// image 9 bytes long.
+    fn policy_record(banks: &[u16]) -> Vec<u8> {
+        let mut record = vec![1, 6, 2];
+        record.extend_from_slice(&9u64.to_be_bytes());
+        record.push(u8::try_from(banks.len()).expect("a few"));
+        for algorithm in banks {
+            record.extend_from_slice(&algorithm.to_be_bytes());
+        }
+        record
+    }
+
+    /// Verifies: REQ-BUILD-785. Technique: syntax, boundary. Oracle:
+    /// specification (the protocol's layout; TPM 2.0 Part 2, 6.3's
+    /// `TPM_ALG_ID`). A PCR policy names each bank it is signed for once,
+    /// in the order of their algorithms, and no value: what PCR 11 is to
+    /// hold the signer measures of the image handed beside the request.
+    /// Anything else is refused by name.
+    #[test]
+    fn a_pcr_policy_names_each_bank_once_and_no_value() {
+        let both = Request::read(&policy_record(&[0x000B, 0x000C]));
+        assert_eq!(
+            both,
+            Ok(Request::SignPolicy {
+                length: 9,
+                banks: Banks::of(vec![Bank::Sha384, Bank::Sha256]).expect("banks"),
+            })
+        );
+        // The banks in their order: SHA-256 first, whatever order they
+        // were named in.
+        assert!(matches!(
+            &both,
+            Ok(Request::SignPolicy { banks, .. }) if banks.banks() == Bank::ALL
+        ));
+        for (banks, refused) in [
+            (&[][..], Unread::Banks),
+            (&[0x000B, 0x000B][..], Unread::Banks),
+            // In the other order: one record is one request.
+            (&[0x000C, 0x000B][..], Unread::Banks),
+            (&[0x0004][..], Unread::Bank(0x0004)),
+        ] {
+            assert_eq!(Request::read(&policy_record(banks)), Err(refused));
+        }
+        // What was a value of 32 bytes after the bank is no part of a
+        // request.
+        let mut valued = policy_record(&[0x000B]);
+        valued.extend_from_slice(&[0, 32]);
+        valued.extend_from_slice(&[7; 32]);
+        assert_eq!(Request::read(&valued), Err(Unread::Trailing(34)));
+        assert_eq!(Banks::of(Vec::new()), Err(Unread::Banks));
+        assert_eq!(
+            Banks::of(vec![Bank::Sha256, Bank::Sha256]),
+            Err(Unread::Banks)
+        );
+        assert_eq!(
+            Banks::sha256(),
+            Banks::of(vec![Bank::Sha256]).expect("banks")
+        );
+        // One signature a bank: none, or three, is no answer; two are read
+        // in their order.
+        for count in [0, 3] {
+            assert_eq!(
+                Answer::read(&[1, 0, count], Operation::SignPolicy),
+                Err(Unread::Banks)
+            );
+        }
+        assert_eq!(
+            Answer::read(&[1, 0, 2, 0, 1, 7, 0, 2, 8, 9], Operation::SignPolicy),
+            Ok(Answer::Signatures(vec![vec![7], vec![8, 9]]))
+        );
+        // The second cut short: no answer.
+        assert!(Answer::read(&[1, 0, 2, 0, 1, 7, 0, 2, 8], Operation::SignPolicy).is_err());
+        assert_eq!(Answer::Signatures(Vec::new()).encoded(), Err(Unread::Banks));
+        assert_eq!(
+            Answer::Signatures(vec![vec![1]; 3]).encoded(),
+            Err(Unread::Banks)
+        );
+    }
+
+    /// Verifies: REQ-BUILD-785. Technique: partition. Oracle: specification.
+    /// What an answer carries is taken only as the kind it is: a
+    /// certificate, a public half, a signature, a policy's signatures --
+    /// and nothing from an answer of another kind.
+    #[test]
+    fn an_answer_is_taken_only_as_the_kind_it_is() {
+        let refused = || Answer::Refused("no".to_owned());
+        assert_eq!(Answer::Certificate(vec![1]).certificate(), Some(vec![1]));
+        assert_eq!(refused().certificate(), None);
+        assert_eq!(Answer::Public(vec![2]).public(), Some(vec![2]));
+        assert_eq!(refused().public(), None);
+        assert_eq!(Answer::Signed(vec![3]).signed(), Some(vec![3]));
+        assert_eq!(refused().signed(), None);
+        assert_eq!(
+            Answer::Signatures(vec![vec![4]]).signatures(),
+            Some(vec![vec![4]])
+        );
+        assert_eq!(refused().signatures(), None);
+        assert_eq!(
+            Answer::Paired {
+                public: "ssh-ed25519 AAAA".to_owned(),
+                made: true
+            }
+            .paired(),
+            Some(("ssh-ed25519 AAAA".to_owned(), true))
+        );
+        assert_eq!(refused().paired(), None);
+    }
+
+    /// Verifies: REQ-SIGN-80. Technique: partition. Oracle: specification
+    /// (decision 0065: RSA-2048 with the exponent 65537, the one RSA key the
+    /// PC Client TPM profile has every TPM load). A PCR policy key's public
+    /// half is one every TPM loads only as RSA-2048 with the exponent
+    /// 65537, answered as its modulus and exponent; a key of another kind,
+    /// size or exponent is refused saying which, an exponent said as a
+    /// number where it fits 64 bits and by its length where not.
+    #[test]
+    fn a_key_every_tpm_loads_is_rsa_2048_with_the_exponent_65537() {
+        use atomos_cryptography::key::PublicKey;
+
+        use super::{Unloadable, exponent_said, loadable_by_every_tpm};
+        let every = &super::EXPONENT.to_be_bytes()[1..];
+        // An odd modulus of `bytes` bytes whose top bit is set: a key of
+        // `bytes * 8` bits.
+        let rsa = |bytes: usize, exponent: &[u8]| {
+            PublicKey::rsa(&vec![0xc3; bytes], exponent).expect("an RSA public half")
+        };
+        let (modulus, exponent) = loadable_by_every_tpm(&rsa(256, every)).expect("loaded");
+        assert_eq!((modulus.len(), exponent.as_slice()), (256, every));
+        assert_eq!(
+            loadable_by_every_tpm(&rsa(384, every)),
+            Err(Unloadable::Size { bits: 3072 })
+        );
+        let three = loadable_by_every_tpm(&rsa(256, &[3])).expect_err("refused");
+        assert_eq!(three, Unloadable::Exponent { exponent: vec![3] });
+        assert!(three.to_string().starts_with("its exponent is 3;"));
+        let ed25519 = PublicKey::ed25519(&[1; 32]).expect("an Ed25519 public half");
+        assert_eq!(loadable_by_every_tpm(&ed25519), Err(Unloadable::NotRsa));
+        assert_eq!(exponent_said(every), "65537");
+        assert_eq!(exponent_said(&[1; 9]), "of 9 bytes");
+    }
+
+    /// Verifies: REQ-BUILD-785. Technique: syntax, boundary. Oracle:
+    /// specification (the protocol's layout; the coordinator's ruling 1 on
+    /// the enginesigning review). A request to sign carries no digest: a
+    /// module's, a UKI's Authenticode and a PCR policy's each carry the
+    /// length of what is handed beside them, 8 bytes and at most the
+    /// largest of its kind, and nothing follows it -- what was a digest of
+    /// 32 bytes after the operation is no request.
+    #[test]
+    fn a_request_to_sign_carries_a_length_and_no_digest() {
+        let lengthed = |purpose: u8, length: u64| {
+            let mut record = vec![1, purpose, 2];
+            record.extend_from_slice(&length.to_be_bytes());
+            record
+        };
+        let policy = |length: u64| Request::SignPolicy {
+            length,
+            banks: Banks::sha256(),
+        };
+        let policy_of = |length: u64| {
+            let mut record = lengthed(6, length);
+            record.extend_from_slice(&[1, 0, 0x0B]);
+            record
+        };
+        for (record, request, largest, larger) in [
+            (
+                lengthed(5, super::LARGEST_MODULE),
+                Request::SignModule {
+                    length: super::LARGEST_MODULE,
+                },
+                super::LARGEST_MODULE,
+                Unread::Module(super::LARGEST_MODULE + 1),
+            ),
+            (
+                lengthed(4, super::LARGEST_IMAGE),
+                Request::SignAuthenticode {
+                    length: super::LARGEST_IMAGE,
+                },
+                super::LARGEST_IMAGE,
+                Unread::Image(super::LARGEST_IMAGE + 1),
+            ),
+            (
+                policy_of(super::LARGEST_IMAGE),
+                policy(super::LARGEST_IMAGE),
+                super::LARGEST_IMAGE,
+                Unread::Image(super::LARGEST_IMAGE + 1),
+            ),
+        ] {
+            assert_eq!(Request::read(&record), Ok(request.clone()));
+            let mut trailing = record.clone();
+            trailing.push(0);
+            assert_eq!(Request::read(&trailing), Err(Unread::Trailing(1)));
+            let purpose = request.operation().purpose().byte();
+            let longer = match &request {
+                Request::SignPolicy { .. } => policy_of(largest + 1),
+                _ => lengthed(purpose, largest + 1),
+            };
+            assert_eq!(Request::read(&longer), Err(larger.clone()));
+            let asked_longer = match request {
+                Request::SignModule { .. } => Request::SignModule {
+                    length: largest + 1,
+                },
+                Request::SignAuthenticode { .. } => Request::SignAuthenticode {
+                    length: largest + 1,
+                },
+                _ => policy(largest + 1),
+            };
+            assert_eq!(asked_longer.encoded(), Err(larger));
+        }
+        // A digest where the length belongs: 32 bytes are 24 too many.
+        for purpose in [4, 5] {
+            let mut digest = vec![1, purpose, 2];
+            digest.extend_from_slice(&[0; 32]);
+            assert_eq!(Request::read(&digest), Err(Unread::Trailing(24)));
+        }
+        assert_eq!(Request::read(&[1, 4, 2, 0]), Err(Unread::Short));
+    }
+
+    /// Verifies: REQ-TPM-7. Technique: boundary, partition. Oracle:
+    /// specification (the protocol's table: a pair's name and comment are
+    /// UTF-8 within their bounds; a pair's answer is marked kept or made).
+    #[test]
+    fn a_pair_is_asked_by_a_bounded_name_and_comment_and_answered_kept_or_made() {
+        let asked = |name: &[u8], comment: &[u8]| {
+            let mut record = vec![1, 10, 1];
+            record.extend_from_slice(&u16::try_from(name.len()).expect("short").to_be_bytes());
+            record.extend_from_slice(name);
+            record.extend_from_slice(&u16::try_from(comment.len()).expect("short").to_be_bytes());
+            record.extend_from_slice(comment);
+            Request::read(&record)
+        };
+        let longest = "n".repeat(super::LARGEST_KEY_NAME);
+        assert_eq!(
+            asked(longest.as_bytes(), b"nick@gw"),
+            Ok(Request::PairSsh {
+                name: longest.clone(),
+                comment: "nick@gw".to_owned()
+            })
+        );
+        assert_eq!(
+            asked(format!("{longest}n").as_bytes(), b""),
+            Err(Unread::Long {
+                length: super::LARGEST_KEY_NAME + 1,
+                largest: super::LARGEST_KEY_NAME
+            })
+        );
+        assert_eq!(
+            asked(
+                b"ssh-nick",
+                "c".repeat(super::LARGEST_COMMENT + 1).as_bytes()
+            ),
+            Err(Unread::Long {
+                length: super::LARGEST_COMMENT + 1,
+                largest: super::LARGEST_COMMENT
+            })
+        );
+        assert_eq!(asked(b"ssh-\xff", b""), Err(Unread::Text));
+        assert_eq!(asked(b"ssh-nick", b"\xfe"), Err(Unread::Text));
+        let line = "ssh-ed25519 AAAA nick@gw";
+        let mut answered = vec![1, 0];
+        answered.extend_from_slice(&u16::try_from(line.len()).expect("short").to_be_bytes());
+        answered.extend_from_slice(line.as_bytes());
+        for (mark, made) in [(0, false), (1, true)] {
+            let mut record = answered.clone();
+            record.push(mark);
+            assert_eq!(
+                Answer::read(&record, Operation::PairSsh),
+                Ok(Answer::Paired {
+                    public: line.to_owned(),
+                    made
+                })
+            );
+        }
+        answered.push(2);
+        assert_eq!(
+            Answer::read(&answered, Operation::PairSsh),
+            Err(Unread::Made(2))
+        );
     }
 }

@@ -231,6 +231,9 @@ atomos-secret-patterns = { workspace = true }
 atomos-security-documents = { workspace = true }
 # The build sandbox's namespaces, mounts, capabilities and root, and a
 # file's extended attributes (decision 0125).
+# The signers' one protocol, and the session a build asks its signer on,
+# which holds the keys the build never holds (roadmap M15.155).
+atomos-signer = { workspace = true }
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # A notice of the sandbox's to the build that started it, one value on its
@@ -278,6 +281,10 @@ atomos-base-line = { workspace = true }
 # The velocity brake's limits a test's published machine carries (decision
 # 0097); its units are the updates module's.
 atomos-brake = { workspace = true }
+# The signer of a test's own keys, answering on a thread of the test: what
+# a test's build signs through, holding the keys no engine crate holds
+# (roadmap M15.155).
+atomos-build-signer = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { features = ["recommended"], workspace = true }
 # A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a

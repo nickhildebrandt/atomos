@@ -508,7 +508,7 @@ fn a_machine_that_takes_no_microcode_has_none_in_its_initrd_and_needs_none() {
             world: "",
             breakers: "",
         },
-        common::policy_keys(),
+        common::signing(),
     )
     .expect("an image");
     let entries = entries_of(initrd_of(&uki));
@@ -658,7 +658,7 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image_and_no_oth
             world: "",
             breakers: "",
         },
-        common::policy_keys(),
+        common::signing(),
     )
     .expect("an image");
     let archive = String::from_utf8_lossy(&uki).into_owned();
@@ -748,18 +748,24 @@ fn an_image_carries_its_pcr_policy_signed_for_what_the_stub_will_measure_of_it()
     // `sysinit` and `ready` are measured (oracle: the decision's phase
     // table; systemd-measure's own `sign` holds the bytes in the oracle
     // below). Each signature is its key's, over its policy, as the TPM
-    // checks it, and neither key's verifies the other's.
-    let keys = common::policy_keys();
+    // checks it, and neither key's verifies the other's. The keys are the
+    // build's signer's, which answers their public halves alone.
+    let signing = common::signing();
     let shipped = uki(&bootable(CAPABLE), b"the root", false).expect("an image");
-    let (moment, ready) = (keys.key(Phase::Moment), keys.key(Phase::Ready));
+    let (moment, ready) = (
+        signing.policy().expect("the first key's public half"),
+        signing
+            .ready_policy()
+            .expect("the `ready` phase's key's public half"),
+    );
     assert_eq!(
         carried(&shipped, Section::PcrPublicKey).expect("a public half"),
-        moment.public_pem().expect("public").as_slice()
+        moment.pem()
     );
     assert!(
         carried(&shipped, Section::Initrd)
             .expect("the initramfs")
-            .ends_with(&keys.laid().expect("laid")),
+            .ends_with(&signing.laid().expect("laid")),
         "the `ready` phase's key at the end of the initramfs"
     );
     let signed: atomos_json::Value =
@@ -768,9 +774,13 @@ fn an_image_carries_its_pcr_policy_signed_for_what_the_stub_will_measure_of_it()
     assert_eq!(signed.as_object().expect("an object").len(), 1, "{signed}");
     let entries = signed["sha256"].as_array().expect("the SHA-256 bank alone");
     assert_eq!(entries.len(), 2, "one phase by each key: {signed}");
-    let public = |key: &atomos_engine::pcr_policy::PolicyKey| {
-        atomos_cryptography::key::PublicKey::read_pem(&key.public_pem().expect("public"))
-            .expect("a key")
+    let public = |key: &atomos_engine::signing::PolicyPublic| {
+        atomos_cryptography::key::PublicKey::read_pem(key.pem()).expect("a key")
+    };
+    // What systemd names a key by, worked out here from its public half.
+    let print = |key: &atomos_engine::signing::PolicyPublic| {
+        let (modulus, exponent) = public(key).rsa_components().expect("RSA");
+        atomos_cryptography::public_key::rsa_fingerprint(&modulus, &exponent)
     };
     for ((entry, phase), (key, other)) in entries
         .iter()
@@ -781,7 +791,7 @@ fn an_image_carries_its_pcr_policy_signed_for_what_the_stub_will_measure_of_it()
         assert_eq!(entry["pcrs"], atomos_json::json!([11]), "{entry}");
         assert_eq!(
             entry["pkfp"],
-            atomos_hexadecimal::encode(key.fingerprint().expect("a print")),
+            atomos_hexadecimal::encode(print(key)),
             "{entry}"
         );
         assert_eq!(entry["pol"], atomos_hexadecimal::encode(policy), "{entry}");
@@ -873,7 +883,7 @@ fn every_image_carries_atomos_setup_as_a_profile_of_its_own_line_and_no_signatur
     ));
     assert_eq!(atomos_image::uki::profiles(&unsigned).expect("read"), 2);
     assert_eq!(setup_line(&unsigned), setup_line(&shipped));
-    let signed = deliver::with_policy(&unsigned, common::policy_keys()).expect("signed");
+    let signed = deliver::with_policy(&unsigned, common::signing()).expect("signed");
     assert_eq!(
         signed, shipped,
         "the same image and key, the same bytes (§13)"
@@ -886,7 +896,7 @@ fn every_image_carries_atomos_setup_as_a_profile_of_its_own_line_and_no_signatur
         atomos_image::uki::carried_in(&unprofiled, Section::Cmdline, setup),
         Err(atomos_image::uki::Error::NoProfile { .. })
     ));
-    let profiled = deliver::with_policy(&unprofiled, common::policy_keys()).expect("signed");
+    let profiled = deliver::with_policy(&unprofiled, common::signing()).expect("signed");
     assert_eq!(atomos_image::uki::profiles(&profiled).expect("read"), 2);
     assert_eq!(
         setup_line(&profiled),
@@ -911,7 +921,7 @@ fn a_policy_is_given_only_to_an_image_this_atomos_built() {
     // What is no UKI is refused a policy; and so is a UKI without a section
     // every image of this atomos carries, which no build made.
     assert!(matches!(
-        deliver::with_policy(b"#!/bin/sh", common::policy_keys()),
+        deliver::with_policy(b"#!/bin/sh", common::signing()),
         Err(deliver::Error::Uki(_))
     ));
     let shipped = uki(&bootable(CAPABLE), b"the root", false).expect("an image");
@@ -932,7 +942,7 @@ fn a_policy_is_given_only_to_an_image_this_atomos_built() {
     partial.extend_from_slice(carried(&shipped, Section::Initrd).expect("carried"));
     let partial = open.close(partial).expect("closed");
     assert!(matches!(
-        deliver::with_policy(&partial, common::policy_keys()),
+        deliver::with_policy(&partial, common::signing()),
         Err(deliver::Error::Unbuilt(_))
     ));
 }
@@ -994,40 +1004,149 @@ fn a_policy_is_signed_only_over_an_image_that_names_both_keys() {
     // An image whose `.pcrpkey` is another key's, or that carries none --
     // what a test boots -- is signed by nothing, and so is one whose
     // initramfs ends with another `ready` key's archive: a policy for a key
-    // the image does not name is one no machine checks, or seals to.
-    use atomos_engine::pcr_policy::{Error, PolicyKey, PolicyKeys};
-    let shipped = uki(&bootable(CAPABLE), b"the root", false).expect("an image");
-    let another = PolicyKeys::generate().expect("two keys");
-    assert!(matches!(another.signed(&shipped), Err(Error::Mismatched)));
+    // the image does not name is one no machine checks, or seals to. Each
+    // signer here holds keys of the test's own, the first key read again
+    // into each, as the signer beside a build opens the ones kept.
+    use atomos_build_signer::pcr_policy::{PolicyKey, PolicyKeys};
+    use atomos_engine::signing::Error;
+    let keys = PolicyKeys::generate().expect("two keys");
     let again = |phase: Phase| {
-        PolicyKey::new(
-            common::policy_keys()
-                .key(phase)
-                .private_pem()
-                .expect("kept")
-                .expose_secret(),
-        )
-        .expect("read")
+        PolicyKey::new(keys.key(phase).private_pem().expect("kept").expose_secret()).expect("read")
     };
-    let other_ready = PolicyKeys::new(again(Phase::Moment), PolicyKey::generate().expect("a key"))
-        .expect("two keys");
-    assert!(matches!(other_ready.signed(&shipped), Err(Error::Unlaid)));
+    let holding = |policy: PolicyKeys| {
+        common::signing_by(atomos_build_signer::Keys::new(
+            Err("no db key: the test signs no image for Secure Boot".to_owned()),
+            Ok(policy),
+        ))
+    };
+    let first = holding(PolicyKeys::new(again(Phase::Moment), again(Phase::Ready)).expect("two"));
+    let shipped = deliver::with_policy(
+        &uki(&bootable(CAPABLE), b"the root", false).expect("an image"),
+        &first,
+    )
+    .expect("signed");
+    let another = common::signing_by(
+        atomos_build_signer::Keys::of_a_test_run().expect("keys of another run's"),
+    );
+    assert!(matches!(
+        another.pcr_signature(&shipped),
+        Err(Error::Mismatched)
+    ));
+    let other_ready = holding(
+        PolicyKeys::new(again(Phase::Moment), PolicyKey::generate().expect("a key"))
+            .expect("two keys"),
+    );
+    assert!(matches!(
+        other_ready.pcr_signature(&shipped),
+        Err(Error::Unlaid)
+    ));
     // The same two keys again sign it into the bytes it carries.
-    let same = PolicyKeys::new(again(Phase::Moment), again(Phase::Ready)).expect("two keys");
+    let same = holding(PolicyKeys::new(again(Phase::Moment), again(Phase::Ready)).expect("two"));
     assert_eq!(
-        same.signed(&shipped).expect("signed"),
+        same.pcr_signature(&shipped).expect("signed"),
         carried(&shipped, Section::PcrSignature).expect("signed")
     );
     assert!(matches!(
-        common::policy_keys().signed(&unsigned(&shipped)),
+        first.pcr_signature(&unsigned(&shipped)),
         Err(Error::Mismatched)
     ));
     // And what is no image is said as one.
-    let said = common::policy_keys()
-        .signed(b"#!/bin/sh")
+    let said = common::signing()
+        .pcr_signature(b"#!/bin/sh")
         .expect_err("no image")
         .to_string();
     assert!(said.contains("not an image that can be read"), "{said}");
+}
+
+/// Verifies: REQ-BUILD-785. Technique: partition, fault injection. Oracle:
+/// specification (the interface's errors, each naming what was asked).
+/// An image's PCR policy, its signer answering each way it can -- signed,
+/// refused, gone, an answer the protocol does not read as one, a public
+/// half no TPM loads, a signature for each of two
+/// banks where one was asked, a signature of another key's: only what the
+/// policy key made over the policy is laid, and every fault ends the
+/// image's making, naming the request.
+#[test]
+fn a_policy_s_signature_is_laid_only_as_its_key_made_it() {
+    use atomos_engine::signing::Error as Asked;
+    use atomos_signer::protocol::{Answer, Operation};
+
+    let unsigned = unsigned(&uki(&bootable(CAPABLE), b"the root", false).expect("an image"));
+    let keys = || atomos_build_signer::Keys::of_a_test_run().expect("keys of the run's own");
+    let asked = |signing: &atomos_engine::signing::Signing| match deliver::with_policy(
+        &unsigned, signing,
+    ) {
+        Err(deliver::Error::Policy(asked)) => asked,
+        other => panic!("{other:?}"),
+    };
+    assert!(deliver::with_policy(&unsigned, common::signing()).is_ok());
+    let refused = common::answering_falsely(
+        keys(),
+        (
+            Operation::SignPolicy,
+            Answer::Refused("not this one".to_owned()),
+        ),
+    );
+    assert!(matches!(
+        asked(&refused),
+        Asked::Refused { asked: Operation::SignPolicy, why } if why == "not this one"
+    ));
+    assert!(matches!(
+        asked(&common::gone()),
+        Asked::Unasked {
+            asked: Operation::PolicyPublic,
+            ..
+        }
+    ));
+    let public = common::answering_falsely(
+        keys(),
+        (Operation::PolicyPublic, Answer::Signatures(Vec::new())),
+    );
+    assert!(matches!(
+        asked(&public),
+        Asked::Unasked {
+            asked: Operation::PolicyPublic,
+            ..
+        }
+    ));
+    let other = common::answering_falsely(
+        keys(),
+        (Operation::SignPolicy, Answer::Signed(vec![1; 256])),
+    );
+    assert!(matches!(
+        asked(&other),
+        Asked::Unasked {
+            asked: Operation::SignPolicy,
+            ..
+        }
+    ));
+    // A signature for each of two banks, where one was asked.
+    let two = common::answering_falsely(
+        keys(),
+        (
+            Operation::SignPolicy,
+            Answer::Signatures(vec![vec![1; 256], vec![2; 256]]),
+        ),
+    );
+    assert!(matches!(
+        asked(&two),
+        Asked::Unanswered {
+            asked: Operation::SignPolicy
+        }
+    ));
+    let forged = common::answering_falsely(
+        keys(),
+        (
+            Operation::SignPolicy,
+            Answer::Signatures(vec![vec![1; 256]]),
+        ),
+    );
+    assert!(matches!(asked(&forged), Asked::Unbelieved));
+    let unloadable = common::answering_falsely(
+        keys(),
+        (Operation::PolicyPublic, Answer::Public(b"no key".to_vec())),
+    );
+    assert!(matches!(asked(&unloadable), Asked::Unusable { .. }));
 }
 
 /// Where Debian's `systemd-boot-efi` installs the stub, which a build takes
@@ -1170,12 +1289,15 @@ fn systemd_measure_signs_an_image_s_policy_into_the_bytes_the_build_does() {
     // key `--phase=sysinit:ready`, and `.pcrsig` is the two lists joined
     // into one, the first key's first, as `ukify` joins them.
     let directory = common::directory("systemd-measure");
-    let shipped = shipped_on_debian_s_stub();
-    let signed_by = |phase: Phase| {
-        let key = common::policy_keys().key(phase);
+    // Keys of the test's own, which systemd-measure is handed too: the
+    // build's signer hands no key out. The image is signed by a signer that
+    // holds them, as a build's is.
+    let policy = atomos_build_signer::pcr_policy::PolicyKeys::generate().expect("two keys");
+    let kept = |phase: Phase| {
+        let key = policy.key(phase);
         let (private, public) = (
-            directory.path().join("key.pem"),
-            directory.path().join("public.pem"),
+            directory.path().join(format!("{phase:?}.key.pem")),
+            directory.path().join(format!("{phase:?}.public.pem")),
         );
         std::fs::write(
             &private,
@@ -1186,6 +1308,17 @@ fn systemd_measure_signs_an_image_s_policy_into_the_bytes_the_build_does() {
         )
         .expect("written");
         std::fs::write(&public, key.public_pem().expect("public")).expect("written");
+        (private, public)
+    };
+    let keys = [kept(Phase::Moment), kept(Phase::Ready)];
+    let signing = common::signing_by(atomos_build_signer::Keys::new(
+        Err("no db key: the test signs no image for Secure Boot".to_owned()),
+        Ok(policy),
+    ));
+    let shipped =
+        deliver::with_policy(&shipped_on_debian_s_stub(), &signing).expect("signed by the keys");
+    let signed_by = |phase: Phase| {
+        let (private, public) = &keys[usize::from(phase == Phase::Ready)];
         let said = systemd_measure(
             "sign",
             (&shipped, 0),
@@ -1494,6 +1627,10 @@ fn a_tpm_opens_what_is_sealed_to_the_policy_key_as_the_stub_leaves_it_and_never_
 }
 
 /// Verifies: REQ-BOOT-262. Technique: state-transition. Oracle: reference.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 #[test]
 #[ignore = "an oracle: needs swtpm, and the pinned systemd-creds, systemd-measure, tpm2_pcrextend, tpm2_pcrread, unshare and systemd-boot-efi, and the mechanism stage runs it"]
 fn a_tpm_opens_what_is_sealed_to_the_ready_key_in_the_ready_phase_alone() {
@@ -1504,15 +1641,27 @@ fn a_tpm_opens_what_is_sealed_to_the_ready_key_in_the_ready_phase_alone() {
     // image's `.pcrsig` while PCR 11 is what the stub leaves it at and once
     // `sysinit` is measured, opens once `ready` is, and closes again at the
     // next phase word. A shallow directory, as the oracle above says why.
+    use atomos_build_signer::pcr_policy::{PolicyKey, PolicyKeys};
     let directory = atomos_testkit::shallow::directory("ready").expect("a directory");
-    let shipped = shipped_on_debian_s_stub();
-    let keys = common::policy_keys();
+    // Keys of the test's own: the breaker below signs with the first key,
+    // which the build's signer hands nobody. The image is signed by a
+    // signer that holds them, read again, as a build's is.
+    let keys = PolicyKeys::generate().expect("two keys");
+    let again = |phase: Phase| {
+        PolicyKey::new(keys.key(phase).private_pem().expect("kept").expose_secret()).expect("read")
+    };
+    let signing = common::signing_by(atomos_build_signer::Keys::new(
+        Err("no db key: the test signs no image for Secure Boot".to_owned()),
+        Ok(PolicyKeys::new(again(Phase::Moment), again(Phase::Ready)).expect("two keys")),
+    ));
+    let shipped =
+        deliver::with_policy(&shipped_on_debian_s_stub(), &signing).expect("signed by the keys");
     let path = |name: &str| directory.path().join(name);
     let ready = keys.key(Phase::Ready).public_pem().expect("public");
     assert!(
         carried(&shipped, Section::Initrd)
             .expect("the initramfs")
-            .ends_with(&keys.laid().expect("laid")),
+            .ends_with(&signing.laid().expect("laid")),
         "the key sealed to is the one the image carries"
     );
     std::fs::write(path("ready.pem"), &ready).expect("written");
@@ -1722,7 +1871,7 @@ fn uki_around(image: &Rootfs, init: &[u8]) -> Result<Vec<u8>, deliver::Error> {
             world: "the world\n",
             breakers: "the breakers\n",
         },
-        common::policy_keys(),
+        common::signing(),
     )
 }
 

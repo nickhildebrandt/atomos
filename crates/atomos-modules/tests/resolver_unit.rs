@@ -119,7 +119,12 @@ fn the_router_s_image_carries_one_unit_of_unbound_s_its_own() -> ExitCode {
         ),
         (
             &sandbox,
-            &atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key of the run's own"),
+            &atomos_engine::signing::Signing::new(
+                atomos_build_signer::Keys::of_a_test_run()
+                    .expect("keys of the run's own")
+                    .on_a_thread()
+                    .expect("a thread"),
+            ),
         ),
         &atomos_engine::store::Cache::none(),
         &atomos_engine::material::Given::new(),

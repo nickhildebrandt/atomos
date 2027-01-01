@@ -560,16 +560,34 @@ fn a_root_is_stamped_with_its_version_and_what_it_declares_or_said_refused() {
 fn the_signer_s_certificate_is_laid_in_the_root_or_the_build_stops_saying_so() {
     // Roadmap M8.51: the root names the certificate of the key the UKI is
     // signed with, where the running system reads it. Technique:
-    // partition -- a root that takes it, one that cannot. Oracle: the
-    // signer's own certificate.
-    let signer = crate::secure_boot::Signer::of_a_test_run().expect("a key");
+    // partition -- a root that takes it, one that cannot, a signer that
+    // holds no db key. Oracle: the signer's own certificate.
+    let keys = atomos_build_signer::Keys::of_a_test_run().expect("a test run's keys");
+    let signer = crate::signing::Signing::new(keys.on_a_thread().expect("a signer"));
     let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
     super::signers_laid(&mut rootfs, &signer).expect("laid");
     assert_eq!(
         rootfs
             .read(atomos_image::admission::SIGNERS)
             .expect("there"),
-        signer.certificate_pem().as_bytes()
+        signer.db().expect("its certificate").pem().as_bytes()
+    );
+    // A signer that holds no db key: the build stops, saying what it said.
+    let keyless = atomos_build_signer::Keys::new(
+        Err("no db key in the keys directory".to_owned()),
+        Err("no PCR policy key".to_owned()),
+    );
+    let keyless = crate::signing::Signing::new(keyless.on_a_thread().expect("a signer"));
+    let refused = super::signers_laid(&mut atomos_modulekit::rootfs::Rootfs::new(), &keyless)
+        .expect_err("refused");
+    assert!(
+        matches!(
+            &refused,
+            super::Error::Signing(crate::signing::Error::Refused { why, .. })
+                if why == "no db key in the keys directory"
+        ),
+        "{}",
+        atomos_error::said(&refused)
     );
     // A file where `/usr/lib` is, as no module could write one: laid as
     // a package would lay it.

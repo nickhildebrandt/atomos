@@ -163,6 +163,7 @@ fn a_build_ends_with_the_hardware_its_image_needs() {
                     kind: atomos_cryptography::policy::keys::KeyKind::AccountSsh,
                 }],
                 &atomos_engine::material::Given::new(),
+                &crate::signer::of_a_run().expect("the run's signer"),
             )
             .expect("a key");
         }
@@ -220,6 +221,15 @@ fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be
     use atomos_engine::material::{Given, Material, Want};
     let config =
         atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n").expect("parses");
+    let directory = tempfile::tempdir().expect("a directory");
+    let kept_in = directory.path().join("keys");
+    // The account's pair made and kept by the signer, where the build keeps
+    // the machine's keys.
+    let keys = atomos_build_signer::Keys::of_a_test_run()
+        .expect("keys of the run's own")
+        .keeping(Ok(Box::new(crate::material::KeptIn(kept_in.clone()))));
+    let signing =
+        atomos_engine::signing::Signing::new(keys.on_a_thread().expect("a thread of its own"));
     let material = Material::produced(
         &[Want {
             name: "ssh-nick".to_owned(),
@@ -227,12 +237,11 @@ fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be
             kind: atomos_cryptography::policy::keys::KeyKind::AccountSsh,
         }],
         &Given::new(),
+        &signing,
     )
     .expect("a key");
-    let directory = tempfile::tempdir().expect("a directory");
-    let kept_in = directory.path().join("keys");
-    // The machine's own pair, private then public; no peer was handed
-    // a file, so nothing more.
+    // The machine's own pair, private then public, as the signer kept it;
+    // no peer was handed a file, so nothing more.
     let written = super::keep_material(
         &kept_in,
         (&config, &material),
@@ -244,6 +253,7 @@ fn a_build_s_material_is_kept_with_its_peers_files_or_said_where_it_could_not_be
         written,
         [kept_in.join("ssh-nick"), kept_in.join("ssh-nick.pub")]
     );
+    assert!(written.iter().all(|path| path.is_file()), "{written:?}");
     // Said as kept: the pair made now, then each file written on a
     // line of its own under `Written`.
     let said = super::kept(&kept_in, &material, &written).to_string();
@@ -1327,16 +1337,18 @@ fn the_key_material_is_said_made_now_or_kept_and_each_file_written() {
         comment: format!("{name}@gw"),
         kind: atomos_cryptography::policy::keys::KeyKind::AccountSsh,
     };
-    let earlier = Material::produced(&[want("ssh-anna")], &Given::new()).expect("an earlier key");
-    let mut given = Given::new();
-    for (name, pair) in earlier.pairs() {
-        given.insert(
-            name.to_owned(),
-            atomos_secret::SecretString::from(pair.private()),
-        );
-    }
-    let material = Material::produced(&[want("ssh-anna"), want("ssh-nick")], &given)
-        .expect("one kept, one made");
+    // The signer of a test run's own keeps the pairs it makes, as the
+    // signer beside a build keeps them in the machine's directory: anna's,
+    // made by an earlier build, is kept and not made again.
+    let keys = atomos_build_signer::Keys::of_a_test_run().expect("a test run's keys");
+    let signing = atomos_engine::signing::Signing::new(keys.on_a_thread().expect("a signer"));
+    Material::produced(&[want("ssh-anna")], &Given::new(), &signing).expect("an earlier key");
+    let material = Material::produced(
+        &[want("ssh-anna"), want("ssh-nick")],
+        &Given::new(),
+        &signing,
+    )
+    .expect("one kept, one made");
     let written = [
         std::path::PathBuf::from("keys/ssh-nick"),
         std::path::PathBuf::from("keys/ssh-nick.pub"),
@@ -1626,6 +1638,12 @@ fn a_record_is_placed_with_its_root_registered_by_its_bytes_before_it() {
         atomos_cache::roots::Anchor::File(named.record())
     );
     assert!(root.live(), "its record's bytes, in place");
+    // Registered by the bytes laid beside the images, byte for byte: the
+    // record is serialised once.
+    assert_eq!(
+        root.identity.as_ref().expect("a file's root").digest,
+        atomos_cryptography::digest::content(&std::fs::read(named.record()).expect("placed"))
+    );
 }
 
 #[test]
@@ -1766,9 +1784,13 @@ fn a_build_places_its_files_and_reads_the_record_of_the_build_before() {
         (said, kept),
         (first, vec![atomos_json::json!("first_build")])
     );
-    for (path, _) in
-        super::beside_the_images(&named, &once.manifest, (&once.system, None), Some(&derived))
-    {
+    let record = once.manifest.json().into_bytes();
+    for (path, _) in super::beside_the_images(
+        &named,
+        (&once.manifest, &record),
+        (&once.system, None),
+        Some(&derived),
+    ) {
         assert!(path.is_file(), "{}", path.display());
     }
     assert_eq!(
@@ -1848,7 +1870,13 @@ fn beside_the_images_go_the_system_for_a_slot_and_the_record() {
         atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
     let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
     let built = built();
-    let beside = beside_the_images(&named, &built.manifest, (&built.system, None), None);
+    let record = built.manifest.json().into_bytes();
+    let beside = beside_the_images(
+        &named,
+        (&built.manifest, &record),
+        (&built.system, None),
+        None,
+    );
     assert_eq!(beside[0].0, named.system());
     assert_eq!(&*beside[0].1, built.system.image.as_slice());
     assert_eq!(beside[1].0, named.verity());
@@ -1864,7 +1892,7 @@ fn beside_the_images_go_the_system_for_a_slot_and_the_record() {
     let derived = atomos_settings::Settings::derived("office", "gw", ["lan", "storage"]);
     let beside = beside_the_images(
         &named,
-        &built.manifest,
+        (&built.manifest, &record),
         (&built.system, None),
         Some(&derived),
     );
@@ -1916,13 +1944,19 @@ fn beside_the_images_go_the_container_images_packed_and_each_image_s_bill() {
         &packed,
         &atomos_engine::sbom::crates::Lists::new(),
     ));
-    let record = built.manifest.writing();
-    let beside = beside_the_images(&named, &record, (&built.system, Some(&packed)), None);
+    let manifest = built.manifest.writing();
+    let record = manifest.json().into_bytes();
+    let beside = beside_the_images(
+        &named,
+        (&manifest, &record),
+        (&built.system, Some(&packed)),
+        None,
+    );
     assert_eq!(beside.len(), 7);
     assert_eq!(beside[5].0, named.containers());
     assert_eq!(beside[5].0, std::path::Path::new("out/gw.containers.tar"));
     assert_eq!(&*beside[5].1, packed.archive.bytes.as_slice());
-    let image = &record.containers.as_ref().expect("the images").images[0];
+    let image = &manifest.containers.as_ref().expect("the images").images[0];
     assert_eq!(
         beside[6].0,
         std::path::Path::new("out/gw.container-identity-server.cdx.json")
@@ -1930,7 +1964,7 @@ fn beside_the_images_go_the_container_images_packed_and_each_image_s_bill() {
     assert_eq!(beside[6].0, named.container_bill("identity-server"));
     assert_eq!(
         &*beside[6].1,
-        atomos_engine::sbom::container(&record, image).as_bytes()
+        atomos_engine::sbom::container(&manifest, image).as_bytes()
     );
 }
 
@@ -2225,4 +2259,99 @@ fn a_list_beside_a_program_that_is_no_list_is_refused_naming_it() {
         )),
         "{said}"
     );
+}
+
+/// Verifies: REQ-BUILD-785. Technique: scenario (a build that stops right
+/// after its key material). Oracle: specification (§6a: the operator is
+/// told the moment a private key is written; the enginesigning interdiff
+/// review's finding 1). An account's pair the signer makes is written as it
+/// is made, at "Generate key material", and a build that fails after that
+/// step leaves it, which the next build reads as kept: both of its files are
+/// said as the step ends, before anything after it can stop the build --
+/// and a pair kept from before is not said again.
+#[test]
+fn a_pair_the_signer_makes_is_said_as_it_is_made_before_anything_can_stop_the_build() {
+    let kept_in = tempfile::tempdir().expect("a directory");
+    let signing = crate::signer::of_a_run().expect("a run's signer");
+    let mut config = atomos_config::recommended::machine(
+        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  - \
+         name: gw\n    instances: one\n",
+        "gw",
+        "users:\n  - name: nick\n    service: false\n",
+    )
+    .expect("it assembles");
+    let wants = [atomos_engine::material::Want {
+        name: "ssh-nick".to_owned(),
+        comment: "nick@gw".to_owned(),
+        kind: atomos_cryptography::policy::keys::KeyKind::AccountSsh,
+    }];
+    let (output, kept) = atomos_output::Output::kept(false);
+    let route = output.route("Build gw");
+    let (made, _) =
+        super::key_material((&route, &signing), kept_in.path(), &wants, &mut config).expect("made");
+    assert_eq!(made.fresh(), ["ssh-nick"]);
+    let status = kept.status();
+    let private = kept_in.path().join("ssh-nick");
+    assert!(
+        status.contains(&format!(
+            "note: made the pair ssh-nick: its private half is {}, its public half {}.pub -- \
+             this is the only copy of the private half",
+            private.display(),
+            private.display()
+        )),
+        "{status}"
+    );
+
+    // Asked again, the signer has it: kept, and said of nothing.
+    let (output, kept) = atomos_output::Output::kept(false);
+    let route = output.route("Build gw");
+    let (again, _) =
+        super::key_material((&route, &signing), kept_in.path(), &wants, &mut config).expect("kept");
+    assert!(again.fresh().is_empty(), "{:?}", again.fresh());
+    let status = kept.status();
+    assert!(!status.contains("made the pair"), "{status}");
+}
+
+/// Verifies: REQ-BUILD-785. Technique: fault injection (the second of two
+/// requests refused). Oracle: specification (§6a; the enginesigning
+/// interdiff review 2's finding 1). The signer writes each pair as it
+/// answers it: one it made before a later request of the same step fails is
+/// said with both of its files all the same, and the step fails naming the
+/// one refused.
+#[test]
+fn a_pair_made_before_a_refused_request_is_said_though_the_step_fails() {
+    let kept_in = tempfile::tempdir().expect("a directory");
+    let signing = crate::signer::of_a_run().expect("a run's signer");
+    let mut config = atomos_config::recommended::machine(
+        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  - \
+         name: gw\n    instances: one\n",
+        "gw",
+        "users:\n  - name: alice\n    service: false\n",
+    )
+    .expect("it assembles");
+    let account = |name: &str| atomos_engine::material::Want {
+        name: name.to_owned(),
+        comment: "an account of gw".to_owned(),
+        kind: atomos_cryptography::policy::keys::KeyKind::AccountSsh,
+    };
+    let wants = [account("ssh-alice"), account("ssh-.bob")];
+    let (output, kept) = atomos_output::Output::kept(false);
+    let route = output.route("Build gw");
+    let refused = super::key_material((&route, &signing), kept_in.path(), &wants, &mut config)
+        .map(|_| ())
+        .expect_err("ssh-.bob is no account's");
+    let said = atomos_error::said(refused.as_ref());
+    assert!(said.contains("ssh-.bob"), "{said}");
+    let status = kept.status();
+    let alice = kept_in.path().join("ssh-alice");
+    assert!(
+        status.contains(&format!(
+            "note: made the pair ssh-alice: its private half is {}, its public half {}.pub -- \
+             this is the only copy of the private half",
+            alice.display(),
+            alice.display()
+        )),
+        "{status}"
+    );
+    assert!(!status.contains("made the pair ssh-.bob"), "{status}");
 }

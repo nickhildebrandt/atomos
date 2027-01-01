@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The device signer's protocol, and everything a caller and the build
-//! need of it without the TPM (roadmap M4.69, decision 0065 as amended
+//! The signers' one protocol, and everything a caller and the build need
+//! of it without the TPM (roadmap M4.69, decision 0065 as amended
 //! 2026-12-23): the requests and answers on its socket ([`protocol`]), the
 //! messages it signs, which it builds itself ([`message`]), who may ask it
-//! for what ([`admission`]), and a caller's side ([`client`]).
+//! for what ([`admission`]), a caller's side ([`client`]), and a build's
+//! one connection to the signer that holds the keys it never holds
+//! ([`session`]; roadmap M15.155, decision 0056 as amended 2026-12-30).
 //!
 //! The signer itself -- the one program that opens the TPM for keys held
 //! there, so that no networked process opens `/dev/tpmrm0` -- is
@@ -17,6 +19,7 @@ pub mod admission;
 pub mod client;
 pub mod message;
 pub mod protocol;
+pub mod session;
 
 /// Where the signer listens: its socket, systemd's
 /// (`atomos-device-signer.socket`).
