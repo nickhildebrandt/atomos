@@ -672,19 +672,24 @@ impl Provoked {
     }
 }
 
-/// A refusal a program bears by design: its walls refuse it the call,
-/// and it goes on without -- declared beside the walls of its unit
-/// (`atomos_program_manifest::Borne`), and read here, the one reader of
-/// refusals, for the test daemon's claim and the serial line's judge
-/// alike. It names the program the record names, so another program's same
-/// call stays a refusal; and the enforcer, its answer and the call, so the
-/// same program's other call, or another answer to it, does too. A record
-/// of a filter's carries no argument of the call: a call borne for one
-/// argument -- a socket's family -- is borne for every other as well, which
-/// the declaration says.
+/// A refusal one program bears: its walls refuse it the call, and it goes
+/// on without -- by design, declared beside the walls of its unit
+/// (`atomos_program_manifest::Borne`), or because a test provokes it and
+/// declares it to its machine's judge (`atomos_testkit`'s
+/// `Machine::excusing`, [`Console::failures`]) -- and read here, the one
+/// reader of refusals, for the test daemon's claim and the serial line's
+/// judge alike. It names the program the record names, so another
+/// program's same call stays a refusal; and the enforcer, its answer and
+/// the call, so the same program's other call, or another answer to it,
+/// does too. A record of a filter's carries no argument of the call: a call
+/// borne for one argument -- a socket's family -- is borne for every other
+/// as well, which the declaration says.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Borne {
-    /// The program, as the record names it ([`Refusal::program`]).
+    /// The program, as the record names it ([`Refusal::program`]): a
+    /// filter's record by its executable, `AppArmor`'s by its command, the
+    /// name a process gives itself, cut by the kernel to 15 bytes -- which
+    /// the wall and the object, exactly, narrow to the one refusal meant.
     pub program: String,
     /// The enforcer, its wall and the call, as [`Refusal`] names them.
     pub refused: Provoked,
@@ -706,6 +711,12 @@ impl Borne {
     #[must_use]
     pub fn bears(&self, refusal: &Refusal) -> bool {
         refusal.program == self.program && refusal.is(&self.refused)
+    }
+}
+
+impl fmt::Display for Borne {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}'s refusal by {}", self.program, self.refused)
     }
 }
 
@@ -1341,17 +1352,19 @@ impl Console {
 
     /// What fails a test whose machine's console this is, a line each:
     /// the refusals of every enforcer the kernel records -- but those the
-    /// test declares it provokes, `excused`, the records the test daemon
-    /// said it passed over ([`Excused`]) and those the programs bear by
-    /// design ([`Self::bearing`]) -- under the wall that refused,
-    /// a system call as `named` names it; each record
+    /// test declares it provokes, `excused`, each its program's alone
+    /// ([`Borne`]), the records the test daemon said it passed over
+    /// ([`Excused`]) and those the programs bear by design
+    /// ([`Self::bearing`]) -- under the wall that refused, a system call as
+    /// `named` names it; each refusal the test declares that never came,
+    /// naming it, as the test did not provoke what it says; each record
     /// that does not read; each word of loss; and where the console shows
     /// the kernel's notices -- its banner -- each serial of its records
     /// missing, none at all among them; where it shows the kernel's lines
     /// and not its notices, that its records could not be read. None, where
     /// nothing fails.
     #[must_use]
-    pub fn failures(&self, named: Named<'_>, excused: &[Provoked]) -> Vec<String> {
+    pub fn failures(&self, named: Named<'_>, excused: &[Borne]) -> Vec<String> {
         self.failures_provoking(named, None, excused)
     }
 
@@ -1359,19 +1372,31 @@ impl Console {
     /// `AppArmor` profile `provoked` names -- a profile made to refuse its
     /// own service: each of them excused, and none of them at all a
     /// failure, as the provocation did not happen. Every other refusal
-    /// fails as ever.
+    /// fails as ever. A refusal `excused` declares is its declaration's and
+    /// counts for the provoked profile no more: a test declares none of
+    /// that profile's own.
     #[must_use]
     pub fn failures_provoking(
         &self,
         named: Named<'_>,
         provoked: Option<&str>,
-        excused: &[Provoked],
+        excused: &[Borne],
     ) -> Vec<String> {
         let (mut refusals, unreadable) = refusals(&self.records, named);
         let mut wanted = 0_usize;
+        let mut came = vec![false; excused.len()];
         refusals.retain(|refusal| {
-            if excused.iter().any(|declared| refusal.is(declared))
-                || self.excused.iter().any(|line| line.passes_over(refusal))
+            let mut declared = false;
+            for (borne, seen) in excused.iter().zip(came.iter_mut()) {
+                if borne.bears(refusal) {
+                    *seen = true;
+                    declared = true;
+                }
+            }
+            if declared {
+                return false;
+            }
+            if self.excused.iter().any(|line| line.passes_over(refusal))
                 || self.borne.iter().any(|borne| borne.bears(refusal))
             {
                 return false;
@@ -1402,6 +1427,9 @@ impl Console {
                 ),
             );
         }
+        failures.extend(excused.iter().zip(&came).filter(|&(_, &seen)| !seen).map(
+            |(declared, _)| format!("the test provokes {declared}, and no such refusal came"),
+        ));
         failures.extend(
             self.unreadable
                 .iter()
@@ -2375,24 +2403,77 @@ mod tests {
         assert!(Seen::Audit(stamp) < Seen::Journal(0));
     }
 
-    /// Verifies: M4.283 (a console's refusals but those declared). Technique:
-    /// partition (none declared; the refusal declared; another declared).
-    /// Oracle: a declared refusal is its enforcer, wall and object.
+    /// Verifies: M4.283 (a console's refusals but those its test declares,
+    /// each its program's; a declared one that never came fails, naming
+    /// it). Technique: partition (none declared; the refusal declared; the
+    /// same call declared for another program; another call declared; two
+    /// programs' same call, one declared; declared and not on the console;
+    /// declared and passed over by the test daemon too). Oracle: a declared
+    /// refusal is its program, enforcer, wall and object.
     #[test]
-    fn a_console_passes_over_the_refusals_its_test_declares() {
-        use super::Console;
-        let said = format!(
-            "[ 0.0] Linux version 6.12\n[ 1.0] audit: type=2000 audit(1.000:1): x=1\n\
-             [ 2.0] {}\n",
-            FILTERED.replace(":44)", ":2)")
-        );
+    fn a_console_passes_over_the_program_s_refusal_its_test_declares_and_wants_it() {
+        use super::{Borne, Console};
+        let booted = "[ 0.0] Linux version 6.12\n[ 1.0] audit: type=2000 audit(1.000:1): x=1\n";
+        let uname = FILTERED.replace(":44)", ":2)");
+        let said = format!("{booted}[ 2.0] {uname}\n");
         let console = Console::read(&said);
         let names: super::Named<'_> = &|_, call| (call == 63).then_some("uname");
         assert_eq!(console.failures(names, &[]).len(), 1);
-        let declared = Provoked::of("seccomp", "errno", "uname").expect("declared");
-        assert_eq!(console.failures(names, &[declared]), Vec::<String>::new());
-        let other = Provoked::of("seccomp", "errno", "uname2").expect("declared");
-        assert_eq!(console.failures(names, &[other]).len(), 1);
+        let declared = Borne::of("/usr/bin/uname", "seccomp", "errno", "uname").expect("declared");
+        assert_eq!(
+            console.failures(names, std::slice::from_ref(&declared)),
+            Vec::<String>::new()
+        );
+        let never = |failures: &[String], declared: &Borne| {
+            failures.contains(&format!(
+                "the test provokes {declared}, and no such refusal came"
+            ))
+        };
+        for other in [
+            Borne::of("/usr/bin/hostname", "seccomp", "errno", "uname").expect("declared"),
+            Borne::of("/usr/bin/uname", "seccomp", "errno", "uname2").expect("declared"),
+        ] {
+            let failures = console.failures(names, std::slice::from_ref(&other));
+            assert_eq!(failures.len(), 2, "{failures:?}");
+            assert!(
+                failures[0].starts_with("refused, on the serial line:"),
+                "{failures:?}"
+            );
+            assert!(never(&failures, &other), "{failures:?}");
+        }
+        // The same call of a second program stays a refusal, the declared
+        // program's passed over.
+        let hostname = uname.replace(":2)", ":3)").replace(
+            "pid=300 comm=\"uname\" exe=\"/usr/bin/uname\"",
+            "pid=301 comm=\"hostname\" exe=\"/usr/bin/hostname\"",
+        );
+        let both = Console::read(&format!("{said}[ 3.0] {hostname}\n"));
+        let failures = both.failures(names, std::slice::from_ref(&declared));
+        assert_eq!(
+            failures,
+            vec![
+                "refused, on the serial line:\nseccomp system-call filter answering errno:\n  \
+                 uname by /usr/bin/hostname (301) at audit(1798123974.700:3)"
+                    .to_owned()
+            ]
+        );
+        // Declared, and the console quiet: the test did not provoke it.
+        assert_eq!(
+            Console::read(booted).failures(names, std::slice::from_ref(&declared)),
+            vec![
+                "the test provokes /usr/bin/uname's refusal by seccomp system-call filter \
+                 answering errno refusing uname, and no such refusal came"
+                    .to_owned()
+            ]
+        );
+        // Declared, and its record one the test daemon also passed over for
+        // a claim of its own: it came all the same.
+        let passed = Console::read(&said)
+            .excusing("TESTD excused a:b\tseccomp\terrno\tuname\taudit(1798123974.700:2)\n");
+        assert_eq!(
+            passed.failures(names, std::slice::from_ref(&declared)),
+            Vec::<String>::new()
+        );
     }
 
     /// Verifies: M4.283 (a claim's declared refusal passed over by its
@@ -2739,9 +2820,12 @@ mod tests {
         assert_eq!(console.failures(UNNAMED, &[]), Vec::<String>::new());
     }
 
-    /// Verifies: M4.9 (a profile made to refuse its own service).
-    /// Technique: partition (the provoked profile's refusal; another's
-    /// beside it; none of the provoked's). Oracle: the record's `profile`.
+    /// Verifies: M4.9 (a profile made to refuse its own service), M4.283 (a
+    /// refusal the test declares beside it). Technique: partition (the
+    /// provoked profile's refusal; another's beside it; none of the
+    /// provoked's; a declared refusal beside the provoked profile's that
+    /// came, and one that did not). Oracle: the record's `profile`, and a
+    /// declared refusal is its program, enforcer, wall and object.
     #[test]
     fn a_provoked_profile_s_refusals_are_excused_and_its_silence_fails() {
         use super::Console;
@@ -2772,16 +2856,34 @@ mod tests {
                 .all(|line| line.contains("profile unbound") && !line.contains("atomos-zfs-arc")),
             "{failures:?}"
         );
-        // A refusal declared excused: where it came, and where it did not.
-        let gone = super::Provoked::of("apparmor", "unconfined", "open /etc/x").expect("declared");
-        let unconfined = Console::read(&format!("{booted}{}", refusal(2, "unconfined")));
+        // A refusal the test declares beside the provoked profile: passed
+        // over where it came, and a failure of its own where it did not.
+        let declared =
+            super::Borne::of("x", "apparmor", "unconfined", "open /etc/x").expect("declared");
+        let unconfined = Console::read(&format!(
+            "{booted}{}{}",
+            refusal(2, "atomos-zfs-arc"),
+            refusal(3, "unconfined")
+        ));
         assert_eq!(
-            unconfined.failures_provoking(UNNAMED, None, std::slice::from_ref(&gone)),
+            unconfined.failures_provoking(
+                UNNAMED,
+                Some("atomos-zfs-arc"),
+                std::slice::from_ref(&declared)
+            ),
             Vec::<String>::new()
         );
         assert_eq!(
-            Console::read(booted).failures_provoking(UNNAMED, None, std::slice::from_ref(&gone)),
-            Vec::<String>::new()
+            provoked.failures_provoking(
+                UNNAMED,
+                Some("atomos-zfs-arc"),
+                std::slice::from_ref(&declared)
+            ),
+            vec![
+                "the test provokes x's refusal by apparmor profile unconfined refusing open \
+                 /etc/x, and no such refusal came"
+                    .to_owned()
+            ]
         );
         assert_eq!(
             Console::read(booted).failures_provoking(UNNAMED, Some("atomos-zfs-arc"), &[]),
