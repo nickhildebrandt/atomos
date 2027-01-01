@@ -612,6 +612,7 @@ fn vaulted_built_without_its_vault(at: &Path, vaulted: &str, admitted: &[&str]) 
         atomos_config::recommended::write(at).expect("its choices written");
         lost_with_its_copies(at);
     }
+    common::signing_keys(&at.join("atomos.project.keys/vaulted"));
     let programs = common::stand_ins_but(at, &[]);
     let (ok, said) = run(
         at,
@@ -786,8 +787,8 @@ fn a_build_makes_the_root_and_the_server_key_the_vault_lacks_once() {
         .collect();
     files.sort();
     // And the lock the vault was written under, which no other build held,
-    // and the vaults written here, as they were sealed: the first
-    // administrator's, and the build's.
+    // the vaults written here, as they were sealed -- the first
+    // administrator's, and the build's -- and the keys the test laid.
     assert_eq!(
         files,
         [
@@ -795,7 +796,11 @@ fn a_build_makes_the_root_and_the_server_key_the_vault_lacks_once() {
             "atomos.project.vault.2",
             "ca-issuing-gw.crt",
             "ca-root.crt",
+            "gw",
             "receiver-gw.pem",
+            "secure-boot-db.crt",
+            "secure-boot-db.key",
+            "secure-boot-db.lock",
             "vault.lock",
             "wireguard-vpn.pub"
         ]
@@ -888,7 +893,7 @@ fn a_folder_put_back_after_a_build_is_said_and_restored_with_the_same_authority(
     let before = std::fs::read(&vault).expect("the vault before the build");
     let said = built_until_it_stops(&at, "gw.atomos.yaml");
     assert!(
-        said.contains("Make ca_root") && said.contains("atomos-init is not in"),
+        said.contains("Make ca_root") && said.contains(common::STOPPED),
         "{said}"
     );
     // The root's key is the vault's compartment `signing/ca_root`, which
@@ -933,7 +938,7 @@ fn a_folder_put_back_after_a_build_is_said_and_restored_with_the_same_authority(
     // vault: nothing made anew.
     let again = built_until_it_stops(&at, "gw.atomos.yaml");
     assert!(
-        again.contains("atomos-init is not in") && !again.contains("Make "),
+        again.contains(common::STOPPED) && !again.contains("Make "),
         "{again}"
     );
     assert_eq!(
@@ -981,7 +986,12 @@ fn a_project_s_test_and_build_make_the_root_before_they_build_any_machine() {
     assert!(ok, "{said}");
     atomos_config::recommended::write(&at).expect("its choices written");
     as_its_bench(&at);
-    let programs = common::stand_ins_but(&at, &["atomos-init"]);
+    // Every program its machines read, and the keys they sign with: what
+    // stops each is its own network, bound to no socket.
+    let programs = common::stand_ins_but(&at, &[]);
+    for machine in ["desk", "gw"] {
+        common::signing_keys(&at.join("atomos.project.keys").join(machine));
+    }
     let arguments = |command| {
         [
             "--yes",
@@ -1049,26 +1059,19 @@ fn a_build_that_cannot_write_the_vault_names_what_it_was_to_keep() {
     use std::os::unix::fs::PermissionsExt as _;
 
     let at = gw_with_a_tunnel("unwritable");
-    let programs = common::stand_ins_but(&at, &[]);
+    let mut given = vec![
+        "--yes".to_owned(),
+        "build".to_owned(),
+        "gw.atomos.yaml".to_owned(),
+    ];
+    given.extend(common::stopping(&at, "gw.atomos.yaml"));
     let sealed = std::fs::read(at.join("atomos.project.vault")).expect("the vault");
     #[expect(
         clippy::disallowed_methods,
         reason = "made here: the test closes its own project directory to provoke a refusal"
     )]
     std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o500)).expect("read-only");
-    let (ok, said) = run(
-        &at,
-        &[
-            "--yes",
-            "build",
-            "gw.atomos.yaml",
-            "--programs",
-            &programs,
-            "--cache",
-            "cache",
-        ],
-        &[PHRASE],
-    );
+    let (ok, said) = run(&at, &given, &[PHRASE]);
     #[expect(
         clippy::disallowed_methods,
         reason = "made here: the test opens its own project directory again for cleanup"
@@ -1331,7 +1334,7 @@ fn a_machine_s_compartment_is_listed_by_its_name_alone_and_shown_by_entry() {
     pushed_on(&at, "gw", "wan");
     as_its_bench(&at);
     let said = built_until_it_stops(&at, "gw.atomos.yaml");
-    assert!(said.contains("atomos-init is not in"), "{said}");
+    assert!(said.contains(common::STOPPED), "{said}");
 
     let (ok, listed) = run(&at, &["vault", "list", "gw.atomos.yaml"], &[]);
     assert!(ok, "{listed}");

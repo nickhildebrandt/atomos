@@ -95,10 +95,14 @@ fn a_build_held_to_a_lock_list_there_is_none_of_is_refused_before_anything_is_re
         &["gw"],
         "users:\n  - name: nick\n    service: false\n",
     );
-    let (code, said) = exited_and_said(
-        &at,
-        &["build", "gw.atomos.yaml", "--locked", "--cache", "cache"],
-    );
+    // Everything it reads of this computer there, which it looks for
+    // before it reads the project's lock list.
+    let stopping = common::stopping(&at, "gw.atomos.yaml");
+    let given: Vec<&str> = ["build", "gw.atomos.yaml", "--locked"]
+        .into_iter()
+        .chain(stopping.iter().map(String::as_str))
+        .collect();
+    let (code, said) = exited_and_said(&at, &given);
     assert_eq!(code, Some(1), "{said}");
     assert!(
         said.contains("--locked builds from the project's lock list, and there is none at ")
@@ -124,7 +128,12 @@ fn a_lock_list_that_does_not_read_is_refused_by_a_build_and_by_its_update() {
         "users:\n  - name: nick\n    service: false\n",
     );
     std::fs::write(at.join("atomos.project.lock"), "package vim\n").expect("written");
-    let (code, said) = exited_and_said(&at, &["build", "gw.atomos.yaml", "--cache", "cache"]);
+    let stopping = common::stopping(&at, "gw.atomos.yaml");
+    let given: Vec<&str> = ["build", "gw.atomos.yaml"]
+        .into_iter()
+        .chain(stopping.iter().map(String::as_str))
+        .collect();
+    let (code, said) = exited_and_said(&at, &given);
     assert_eq!(code, Some(1), "{said}");
     assert!(said.contains("reading the lock list "), "{said}");
     assert!(said.contains("line 1"), "{said}");

@@ -18,9 +18,10 @@ use atomos_engine::upstream::Asked;
 use atomos_output::Summary;
 
 use super::{
-    Directory, Made, archive_said, beside_the_images, files_said, packages_said, placing,
-    ran_because, testable, toolchain, version_asked, why_ran,
+    Made, archive_said, beside_the_images, files_said, packages_said, placing, ran_because,
+    testable, toolchain, version_asked, why_ran,
 };
+use crate::shipped::Directory;
 
 /// Requirement: a build says once that an image carries the proprietary
 /// parts its hardware needs and that building one agrees to their terms,
@@ -302,12 +303,14 @@ fn a_build_for_a_test_needs_its_daemon_before_it_builds() {
         .tempdir()
         .expect("a directory of the test's own");
     let nowhere = Directory::named(std::path::Path::new(NOWHERE));
+    let place = machine();
+    let bare = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
     // What ships needs none.
-    assert!(testable(Wanted::WhatShips, nowhere).is_ok());
+    assert!(testable(&provided_of(&place, &bare, nowhere, Wanted::WhatShips)).is_ok());
     // A test's build, its daemon not there.
     let said = format!(
         "{:#}",
-        testable(Wanted::ATest(None), nowhere).expect_err("no daemon")
+        testable(&provided_of(&place, &bare, nowhere, Wanted::ATest(None))).expect_err("no daemon")
     );
     assert!(
         said.starts_with("atomos-testd is not in /nonexistent, "),
@@ -315,11 +318,42 @@ fn a_build_for_a_test_needs_its_daemon_before_it_builds() {
     );
     // Its daemon there -- any ELF program stands for it here.
     let every = every_program_in(directory.path());
-    assert!(testable(Wanted::ATest(None), Directory::named(&every)).is_ok());
+    assert!(
+        testable(&provided_of(
+            &place,
+            &bare,
+            Directory::named(&every),
+            Wanted::ATest(None)
+        ))
+        .is_ok()
+    );
 }
 
 /// A directory nothing is in.
 const NOWHERE: &str = "/nonexistent";
+
+/// A machine of no project's, `gw.atomos.yaml`: what a build's reading of a
+/// configuration is of, where nothing but its configuration matters.
+fn machine() -> crate::reading::Place {
+    crate::reading::Place::File(std::path::PathBuf::from("gw.atomos.yaml"))
+}
+
+/// What a build of `config`, the machine at `place`, reads that this
+/// computer provides ([`super::provided`]), as `wanted` asks for it, its
+/// programs in `programs`.
+fn provided_of<'a>(
+    place: &'a crate::reading::Place,
+    config: &atomos_config::schema::Config,
+    programs: Directory<'a>,
+    wanted: crate::program::Wanted,
+) -> super::Provided<'a> {
+    let registry = atomos_modules::registry().expect("the modules");
+    let asked = crate::program::Where {
+        programs,
+        ..crate::program::Where::default()
+    };
+    super::Provided::of(place, config, &registry, (&asked, wanted))
+}
 
 /// A directory in `at` holding every program a release puts beside
 /// `atomos`, each a link to `/bin/true`, which stands for each.
@@ -380,13 +414,15 @@ fn shipped(config: &atomos_config::schema::Config) -> Vec<(String, String, u32)>
     let program = std::path::PathBuf::from("/bin/true");
     let at = tempfile::tempdir().expect("a directory of the test's own");
     let every = every_program_in(at.path());
-    let asked = crate::program::Where {
-        programs: Directory::named(&every),
-        ..crate::program::Where::default()
-    };
+    let place = machine();
+    let mut read = super::shipped_programs(&provided_of(
+        &place,
+        config,
+        Directory::named(&every),
+        crate::program::Wanted::WhatShips,
+    ))
+    .expect("read");
     let registry = atomos_modules::registry().expect("the modules");
-    let mut read =
-        super::shipped_programs((config, "gw.atomos.yaml"), &registry, &asked).expect("read");
     let bytes = std::fs::read(&program).expect("a program");
     assert!(
         read.values().all(|read| *read == bytes),
@@ -694,13 +730,14 @@ fn a_program_a_module_runs_that_is_not_there_is_said_naming_it() {
             ),
         ],
     );
-    let asked = crate::program::Where {
-        programs: Directory::named(&missing),
-        ..crate::program::Where::default()
-    };
-    let registry = atomos_modules::registry().expect("the modules");
-    let error = super::shipped_programs((&pooled, "gw.atomos.yaml"), &registry, &asked)
-        .expect_err("missing");
+    let place = machine();
+    let error = super::shipped_programs(&provided_of(
+        &place,
+        &pooled,
+        Directory::named(&missing),
+        crate::program::Wanted::WhatShips,
+    ))
+    .expect_err("missing");
     let said = atomos_error::said(error.as_ref());
     assert!(
         said.starts_with(&format!("atomos-pools is not in {}, ", missing.display())),
@@ -724,14 +761,17 @@ fn a_desktop_session_is_built_with_the_manual_and_a_machine_without_one_is_not()
         std::fs::create_dir_all(file.parent().expect("a directory")).expect("made");
         std::fs::write(file, "<p>a page</p>").expect("written");
     }
+    let place = machine();
+    let of =
+        |config, programs| provided_of(&place, config, programs, crate::program::Wanted::WhatShips);
     assert!(
-        super::manual_tree(&desktop, Directory::named(directory.path()))
+        super::manual_tree(&of(&desktop, Directory::named(directory.path())))
             .expect("read")
             .is_some()
     );
     // Not there: said, naming where it was looked for and how to make it.
     let missing = Directory::named(std::path::Path::new(NOWHERE));
-    let said = super::manual_tree(&desktop, missing).expect_err("missing");
+    let said = super::manual_tree(&of(&desktop, missing)).expect_err("missing");
     assert_eq!(
         said.to_string(),
         "cannot read the atomos Manual at /nonexistent/manual, where this atomos takes its \
@@ -748,7 +788,11 @@ fn a_desktop_session_is_built_with_the_manual_and_a_machine_without_one_is_not()
         atomos_error::said(said.as_ref())
     );
     // A machine without a desktop session reads nothing.
-    assert!(super::manual_tree(&bare, missing).expect("none").is_none());
+    assert!(
+        super::manual_tree(&of(&bare, missing))
+            .expect("none")
+            .is_none()
+    );
 }
 
 /// The atomos Desktop laid in `at` as a release lays it, `desktop`:
@@ -791,14 +835,17 @@ fn a_desktop_session_is_built_with_the_atomos_desktop_and_a_machine_without_one_
     .expect("it reads");
     let directory = tempfile::tempdir().expect("a directory");
     desktop_laid_in(directory.path());
+    let place = machine();
+    let of =
+        |config, programs| provided_of(&place, config, programs, crate::program::Wanted::WhatShips);
     assert!(
-        super::desktop_tree(&desktop, Directory::named(directory.path()))
+        super::desktop_tree(&of(&desktop, Directory::named(directory.path())))
             .expect("read")
             .is_some()
     );
     // Not there: said, naming where it was looked for and how to make it.
     let missing = Directory::named(std::path::Path::new(NOWHERE));
-    let said = super::desktop_tree(&desktop, missing).expect_err("missing");
+    let said = super::desktop_tree(&of(&desktop, missing)).expect_err("missing");
     assert_eq!(
         said.to_string(),
         "cannot read the atomos Desktop at /nonexistent/desktop, where this atomos takes its \
@@ -815,7 +862,11 @@ fn a_desktop_session_is_built_with_the_atomos_desktop_and_a_machine_without_one_
         atomos_error::said(said.as_ref())
     );
     // A machine without a desktop session reads nothing.
-    assert!(super::desktop_tree(&bare, missing).expect("none").is_none());
+    assert!(
+        super::desktop_tree(&of(&bare, missing))
+            .expect("none")
+            .is_none()
+    );
 }
 
 #[test]

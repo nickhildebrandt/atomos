@@ -706,33 +706,72 @@ pub(crate) fn stand_ins_but(at: &Path, left_out: &[&str]) -> String {
     stand_ins(at, &names)
 }
 
+/// What a build that [`stopping`] gives its words says where it stops: the
+/// init there, a link that leads nowhere, which it cannot read.
+pub(crate) const STOPPED: &str = "programs-stopping/atomos-init";
+
+/// The words after `atomos build <machine>`, `machine` a machine's file of
+/// the project in `at`, that make a build stop before anything is fetched
+/// and after it made what the vault lacks, and the keys it signs with laid
+/// ([`signing_keys`]): every program of atomos's own an image takes there
+/// ([`stand_ins_but`]), so that nothing it lacks stops it before it begins
+/// -- but its init a link that leads nowhere, which is there to be looked
+/// for and which the build cannot read where it reads it, after what it
+/// makes of the vault, before its cache ([`STOPPED`]).
+pub(crate) fn stopping(at: &Path, machine: &str) -> Vec<String> {
+    let name = machine.strip_suffix(".atomos.yaml").unwrap_or(machine);
+    signing_keys(&at.join("atomos.project.keys").join(name));
+    let program = at.join("program");
+    std::fs::write(&program, a_static_program()).expect("a program");
+    let nowhere = at.join("atomos-init-is-not-here");
+    let directory = at.join("programs-stopping");
+    if !directory.is_dir() {
+        let _ = atomos_testkit::programs::laid(
+            &directory,
+            atomos_programs::beside()
+                .into_iter()
+                .filter(|program| **program != atomos_programs::TESTD)
+                .map(|shipped| {
+                    let to = if *shipped == atomos_programs::INIT {
+                        nowhere.as_path()
+                    } else {
+                        program.as_path()
+                    };
+                    (shipped.name, to)
+                }),
+        );
+    }
+    vec![
+        "--programs".to_owned(),
+        directory.display().to_string(),
+        "--cache".to_owned(),
+        "cache".to_owned(),
+    ]
+}
+
 /// `atomos build` of the machine `machine` in `at`, the project's passphrase
 /// typed: a build that stops before anything is fetched -- at a network
-/// bound to no socket, or at its init, which is not there -- after what the
-/// vault lacks is made.
+/// bound to no socket, or at its init, which it cannot read ([`stopping`])
+/// -- after what the vault lacks is made.
 pub(crate) fn built_until_it_stops(at: &Path, machine: &str) -> String {
-    // Every program its modules may run, and the init not there.
-    let programs = stand_ins_but(at, &["atomos-init"]);
-    let (ok, said) = run(
-        at,
-        &[
-            "--yes",
-            "build",
-            machine,
-            "--programs",
-            &programs,
-            "--cache",
-            "cache",
-        ],
-        &[PHRASE],
-    );
+    let mut arguments = vec!["--yes".to_owned(), "build".to_owned(), machine.to_owned()];
+    arguments.extend(stopping(at, machine));
+    let (ok, said) = run(at, &arguments, &[PHRASE]);
     assert!(!ok, "{said}");
     assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
     said
 }
 
+/// The name `from` moved to `to`, where nothing is: the one way a name is
+/// moved (§5d rule 52).
+pub(crate) fn moved(from: &Path, to: &Path) {
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
+    moved(Name::path(from), Name::path(to), Existing::Refused).expect("moved");
+}
+
 /// The directory `from` copied into `to`, every file of it, each keeping
-/// its mode, and every directory made the builder's alone.
+/// its mode, a link as the link it is -- one that leads nowhere among them
+/// ([`stopping`]) -- and every directory made the builder's alone.
 pub(crate) fn copied(from: &Path, to: &Path) {
     use std::os::unix::fs::DirBuilderExt as _;
     std::fs::DirBuilder::new()
@@ -743,8 +782,12 @@ pub(crate) fn copied(from: &Path, to: &Path) {
     for entry in std::fs::read_dir(from).expect("the directory") {
         let entry = entry.expect("an entry");
         let (path, into) = (entry.path(), to.join(entry.file_name()));
-        if entry.file_type().expect("its type").is_dir() {
+        let kind = entry.file_type().expect("its type");
+        if kind.is_dir() {
             copied(&path, &into);
+        } else if kind.is_symlink() {
+            let to = std::fs::read_link(&path).expect("where it leads");
+            std::os::unix::fs::symlink(to, &into).expect("the link");
         } else {
             std::fs::copy(&path, &into).expect("the file");
         }

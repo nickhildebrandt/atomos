@@ -125,7 +125,11 @@ open what this one sealed.
 
 A build never makes a PCR policy key unasked. A machine whose keys lack
 either one is refused before anything is built, and the refusal names the
-missing key and says how it is made. A key made where the machine's key
+missing key and says how it is made. A build of several machines names
+every machine's missing keys at once, before it asks a passphrase or
+writes anything, and `atomos validate` says them in each machine's summary
+without refusing the configuration ([How a configuration is
+checked](how-a-configuration-is-checked.md#what-a-build-on-this-computer-lacks)). A key made where the machine's key
 was lost would sign an update under which no installed machine opens what
 it sealed.
 

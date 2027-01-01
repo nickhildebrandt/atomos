@@ -29,11 +29,11 @@ use atomos_output::timeline::Timed;
 use atomos_output::{Output, Route, Summary};
 use atomos_quantity_notation::{Memory, Notation, Stored};
 
+use self::provided::Provided;
 use crate::assignment::Assigned;
 use crate::cache::Caching;
 use crate::program::{Inputs, Wanted, Where};
 use crate::reading::{self, Place, Read, Reading};
-use crate::shipped::Directory;
 use crate::{material, peers, placing};
 
 /// The commands that build an image, and so run what a variable's command
@@ -96,31 +96,21 @@ pub(crate) const fn granted(verb: Building) -> atomos_engine::variables::Command
 }
 
 /// The programs of atomos's own the configuration's modules run
+pub(crate) mod provided;
+
+/// The programs of atomos's own the machine's modules run
 /// ([`atomos_modulekit::registry::Registry::runs`]) or pack into a
 /// container image ([`atomos_modulekit::registry::Registry::images`]), and
 /// the commands its apps bring with the helpers they start
-/// ([`atomos_config::commands::laid`]), each read from where atomos's
-/// programs are: nothing for a machine that runs, packs and carries none. A
-/// command whose service the image does not run is refused first, at the
-/// line of the file `display` that brought it
-/// ([`atomos_config::commands::held`]).
-fn shipped_programs(
-    (config, display): (&atomos_config::schema::Config, &str),
-    registry: &atomos_modulekit::registry::Registry,
-    asked: &Where<'_>,
-) -> Result<atomos_engine::deliver::Programs, Error> {
-    let runs: Vec<&'static atomos_programs::Program> = registry
-        .runs(config)
-        .into_iter()
-        .map(|run| run.program)
-        .collect();
-    atomos_config::commands::held(config, display, &runs)?;
-    let packs = registry.images(config);
-    runs.into_iter()
-        .chain(packs.iter().map(|image| image.program))
-        .chain(atomos_config::commands::laid(config))
+/// ([`atomos_config::commands::laid`]), as `provided` lists them, each read
+/// from where atomos's programs are: nothing for a machine that runs, packs
+/// and carries none.
+fn shipped_programs(provided: &Provided<'_>) -> Result<atomos_engine::deliver::Programs, Error> {
+    provided
+        .modules
+        .iter()
         .map(|program| {
-            asked
+            provided
                 .programs
                 .program(program)
                 .map(|bytes| (program.name.to_owned(), bytes))
@@ -128,28 +118,41 @@ fn shipped_programs(
         .collect()
 }
 
+/// Whether every service the commands of `config`'s image ask is one the
+/// image runs: a command whose service it does not run is refused at the
+/// line of the file `display` that brought it
+/// ([`atomos_config::commands::held`]), as `validate` refuses it, before
+/// any of its programs is read.
+fn commands_held(
+    (config, display): (&atomos_config::schema::Config, &str),
+    registry: &atomos_modulekit::registry::Registry,
+) -> Result<(), Error> {
+    let runs: Vec<&'static atomos_programs::Program> = registry
+        .runs(config)
+        .into_iter()
+        .map(|run| run.program)
+        .collect();
+    atomos_config::commands::held(config, display, &runs)?;
+    Ok(())
+}
+
 /// The atomos Manual's HTML, for a machine with a desktop session, where
-/// every app's Help opens its page (M12.16): nothing for one without.
-fn manual_tree(
-    config: &atomos_config::schema::Config,
-    programs: Directory<'_>,
-) -> Result<Option<atomos_engine::manual::Manual>, Error> {
-    config
-        .desktop
-        .is_some()
-        .then(|| programs.manual())
+/// every app's Help opens its page (M12.16), as `provided` says it carries
+/// it: nothing for one without.
+fn manual_tree(provided: &Provided<'_>) -> Result<Option<atomos_engine::manual::Manual>, Error> {
+    provided
+        .manual
+        .then(|| provided.programs.manual())
         .transpose()
 }
 
 /// The atomos Desktop, for a machine whose screen shows it -- a desktop
-/// session (M12.1), or a kiosk in its compositor: nothing for one without.
-fn desktop_tree(
-    config: &atomos_config::schema::Config,
-    programs: Directory<'_>,
-) -> Result<Option<atomos_engine::desktop::Desktop>, Error> {
-    atomos_config::schema::desktop::carried(config)
-        .is_some()
-        .then(|| programs.desktop())
+/// session (M12.1), or a kiosk in its compositor -- as `provided` says it
+/// carries it: nothing for one without.
+fn desktop_tree(provided: &Provided<'_>) -> Result<Option<atomos_engine::desktop::Desktop>, Error> {
+    provided
+        .desktop
+        .then(|| provided.programs.desktop())
         .transpose()
 }
 
@@ -355,11 +358,11 @@ fn own_vault(
 }
 
 /// What a build for a test needs, here rather than after minutes of
-/// building: the daemon the test lays over the image, which it reads again
-/// then. The db key every build needs, and reads before it builds.
-fn testable(wanted: Wanted, programs: Directory<'_>) -> Result<(), Error> {
-    if let Wanted::ATest(_) = wanted {
-        programs.program(&atomos_programs::TESTD)?;
+/// building, as `provided` says it reads it: the daemon the test lays over
+/// the image, which it reads again then.
+fn testable(provided: &Provided<'_>) -> Result<(), Error> {
+    if provided.daemon {
+        provided.programs.program(&atomos_programs::TESTD)?;
     }
     Ok(())
 }
@@ -461,10 +464,18 @@ fn ready(
     // What owns the links as asked (decision 0338), before anything reads it.
     read.config.subsystem = wanted.subsystem();
     let registry = atomos_modules::registry().context("building the module registry")?;
-    // The programs of atomos's own the configuration's modules run, read
-    // before anybody is asked for a passphrase: one that is not there is
-    // said first, asking nothing.
-    let programs = shipped_programs((&read.config, display.as_str()), &registry, asked)?;
+    commands_held((&read.config, display.as_str()), &registry)?;
+    // What the machine reads that this computer provides, every input not
+    // there said at once with what provides it, before anybody is asked
+    // for a passphrase and anything is written; then the programs of
+    // atomos's own its modules run, read. For `atomos build` this repeats,
+    // on purpose, the one judge `provided::every_machine` ran of every
+    // machine before any build began, and finds nothing; for `atomos
+    // test`, `lock update`, `publish`, `install` and a file that is no
+    // project's machine it is the first.
+    let provided = Provided::of(place, &read.config, &registry, (asked, wanted));
+    provided::this_machine(place, &provided)?;
+    let programs = shipped_programs(&provided)?;
     // Where the build keeps what is the machine's own.
     let kept_in = asked.keys.cloned().unwrap_or_else(|| place.keys());
     // The machine's vault held before anything is written: a compartment
@@ -536,13 +547,16 @@ fn ready(
     let (opens, own) = own_vault(place, config, (route, asking))?;
     let (booted, vaulted, crates, named, servers) =
         route.step("Check output paths and boot programs", || {
+            // Read where the judge above found them there: each reader says
+            // what keeps what is there from being used, and the output's
+            // path, judged there already, is named.
             let booted = Booted {
                 init: asked.programs.program(&atomos_programs::INIT)?,
-                manual: manual_tree(config, asked.programs)?,
-                desktop: desktop_tree(config, asked.programs)?,
+                manual: manual_tree(&provided)?,
+                desktop: desktop_tree(&provided)?,
                 line: atomos_engine::taken::Line::carried()?,
             };
-            testable(wanted, asked.programs)?;
+            testable(&provided)?;
             let vaulted = opens.map(|way| Carried::of(way, own, place)).transpose()?;
             let crates = built_from(asked, (&booted, &programs))?;
             let named = placing::Named::new(asked.output.map(PathBuf::as_path), config);
@@ -767,6 +781,21 @@ fn version_asked(variable: Option<std::ffi::OsString>) -> Result<Option<String>,
     Ok(Some(text.into_owned()))
 }
 
+/// What a build is refused for whatever it builds, before it reads
+/// anything: a version asked of it, the person's to have written right; and
+/// a host that cannot build, said with what to change -- its kernel's floor,
+/// and the secret memory every secret of the build is kept in. The version
+/// asked, where one is.
+///
+/// # Errors
+///
+/// As [`version_asked`] and [`atomos_engine::host::checked`].
+pub(crate) fn before_anything() -> Result<Option<String>, Error> {
+    let version = version_asked(std::env::var_os(VERSION_ASKED))?;
+    atomos_engine::host::checked()?;
+    Ok(version)
+}
+
 /// The steps of a build's route, planned before any runs: its stages', then
 /// what the build does with what they made, in that order.
 struct Steps<'a> {
@@ -881,13 +910,7 @@ pub(crate) fn build(
     (output, asking, proofs): (&Output, &crate::vault::Asking, &Kept),
     (afterwards, seat): (Afterwards, Option<&Seat<'_>>),
 ) -> Result<Made, Error> {
-    // A version asked of the build is the person's to have written right:
-    // refused before anything is read, fetched or made.
-    let version = version_asked(std::env::var_os(VERSION_ASKED))?;
-    // A host that cannot build is said so before the build's first step,
-    // with what to change: its kernel's floor, and the secret memory every
-    // secret of the build is kept in.
-    atomos_engine::host::checked()?;
+    let version = before_anything()?;
     let place = machine.place();
     let route = output.route(format!("Build {}", place.file().display()));
     let Ready {

@@ -143,11 +143,14 @@ pub(super) fn a_build_and_a_test_held_by_a_finding_write_it_as_sarif() {
     let isolated = project.replace("    vlan: 10\n", "    vlan: 10\n    isolation: none\n");
     std::fs::write(at.join("atomos.project.yaml"), &isolated).expect("written");
     let line = line_holding(&isolated, "    isolation: none");
+    // What a build reads of this computer there, which it looks for before
+    // it reads a machine.
+    let stopping = crate::common::stopping(at, "gw");
     for command in ["build", "test"] {
         let report = format!("{command}.sarif");
         let out = super::atomos()
             .args([command, "gw", "--report", &format!("sarif={report}")])
-            .args(["--cache", "cache"])
+            .args(&stopping)
             .current_dir(at)
             .output()
             .expect("run");

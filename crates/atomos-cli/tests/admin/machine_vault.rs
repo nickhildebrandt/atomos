@@ -14,7 +14,7 @@ use atomos_vault::project::Vault;
 
 use crate::common::founding::founded;
 use crate::common::{self, PHRASE, opened, run};
-use crate::{built_to_its_init, built_to_its_init_as, vaulted_gw};
+use crate::{built_to_its_stop, built_to_its_stop_as, vaulted_gw};
 
 /// The identity of the machine gw's vault the project's vault in `at`
 /// keeps in its compartment, opened with the administrator's key there.
@@ -38,8 +38,8 @@ fn kept_identity(at: &Path) -> atomos_vault::Identity {
     .expect("an identity")
 }
 
-/// [`built_to_its_init_as`] in `at` with the administrator key at `key`,
-/// stopped before anything is written: before it reached the init program,
+/// [`built_to_its_stop_as`] in `at` with the administrator key at `key`,
+/// stopped before anything is written: before it reached its init,
 /// and the project's vault and gw's keys directory as they were. What it
 /// said.
 fn stopped_before_anything_is_written(at: &Path, key: &Path) -> String {
@@ -48,8 +48,8 @@ fn stopped_before_anything_is_written(at: &Path, key: &Path) -> String {
         at.join("atomos.project.keys/gw"),
     );
     let before = (std::fs::read(&vault).expect("the vault"), files_in(&keys));
-    let said = built_to_its_init_as(at, key);
-    assert!(!said.contains("atomos-init is not in"), "{said}");
+    let said = built_to_its_stop_as(at, key);
+    assert!(!said.contains(common::STOPPED), "{said}");
     assert_eq!(
         (std::fs::read(&vault).expect("the vault"), files_in(&keys)),
         before,
@@ -87,7 +87,7 @@ fn a_machine_s_vault_is_the_project_s_on_every_computer_and_a_lost_one_stops_the
     let at = vaulted_gw("compartment-lost");
     founded(&at);
     let vault = at.join("atomos.project.vault");
-    let said = built_to_its_init(&at);
+    let said = built_to_its_stop(&at);
     let keys = at.join("atomos.project.keys/gw");
     let witnessed = format!("machines/gw {}\n", kept_identity(&at));
     assert_eq!(
@@ -104,9 +104,9 @@ fn a_machine_s_vault_is_the_project_s_on_every_computer_and_a_lost_one_stops_the
     // project's vault not written.
     let elsewhere = at.join("elsewhere");
     moved(Name::path(&keys), Name::path(&elsewhere), Existing::Refused).expect("taken away");
-    let said = built_to_its_init(&at);
+    let said = built_to_its_stop(&at);
     assert!(
-        said.contains("atomos-init is not in") && !said.contains("keeps no compartment"),
+        said.contains(common::STOPPED) && !said.contains("keeps no compartment"),
         "{said}"
     );
     assert_eq!(
@@ -194,8 +194,8 @@ fn a_machine_s_vault_is_the_project_s_on_every_computer_and_a_lost_one_stops_the
     );
     assert!(ok, "{said}");
     assert!(!keys.join("vault.kept").exists(), "{said}");
-    let said = built_to_its_init(&at);
-    assert!(said.contains("atomos-init is not in"), "{said}");
+    let said = built_to_its_stop(&at);
+    assert!(said.contains(common::STOPPED), "{said}");
     assert!(keys.join("vault.kept").is_file(), "{said}");
 
     // A machine's vault left beside its keys, where an atomos before kept
