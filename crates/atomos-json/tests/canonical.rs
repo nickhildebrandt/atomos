@@ -24,6 +24,8 @@
 //! what is not ASCII is escaped where it is kept: in the inputs by JSON's
 //! own `\u` escapes, and in the outputs by Rust's `\u{..}`.
 
+mod common;
+
 use std::collections::BTreeMap;
 
 use atomos_json::Category;
@@ -425,7 +427,7 @@ fn nesting_deeper_than_the_bound_is_refused_at_the_bracket_too_deep() {
     assert!(read(arrays(DEPTH).as_bytes()).is_ok());
     assert!(matches!(
         read(arrays(DEPTH + 1).as_bytes()),
-        Err(Error::Deep { at }) if at.offset() == DEPTH
+        Err(Error::Deep { at: Some(at) }) if at.offset() == DEPTH
     ));
     let objects = |depth: usize, inner: &str| {
         format!("{}{inner}{}", "{\"a\":".repeat(depth), "}".repeat(depth))
@@ -438,7 +440,7 @@ fn nesting_deeper_than_the_bound_is_refused_at_the_bracket_too_deep() {
             objects(DEPTH, inner)
         };
         assert!(
-            matches!(read(deep.as_bytes()), Err(Error::Deep { at }) if at.offset() == 5 * DEPTH),
+            matches!(read(deep.as_bytes()), Err(Error::Deep { at: Some(at) }) if at.offset() == 5 * DEPTH),
             "{inner}: {:?}",
             read(deep.as_bytes())
         );
@@ -447,13 +449,56 @@ fn nesting_deeper_than_the_bound_is_refused_at_the_bracket_too_deep() {
     let after = format!("[[],{}]", arrays(DEPTH));
     assert!(matches!(
         read(after.as_bytes()),
-        Err(Error::Deep { at }) if at.offset() == DEPTH + 3
+        Err(Error::Deep { at: Some(at) }) if at.offset() == DEPTH + 3
     ));
     let strung = format!("[\"\\\"[{{\",{}]", arrays(DEPTH));
     assert!(matches!(
         read(strung.as_bytes()),
-        Err(Error::Deep { at }) if at.offset() == DEPTH + 7
+        Err(Error::Deep { at: Some(at) }) if at.offset() == DEPTH + 7
     ));
+}
+
+/// Requirement: archreview-r150 R150-9 (b), R96-9 and M3.104 -- the
+/// canonical writer writes what the canonical reader reads and refuses
+/// what it refuses: arrays and objects nested to [`DEPTH`] are written and
+/// read back; one level more is refused with the reader's own refusal,
+/// [`Error::Deep`], which has no place in a value, however deep the value
+/// nests -- past the plain bound of 128 levels too, and at 100,000, which
+/// no stack would write by recursion. Technique: boundary values, 64, 65,
+/// 127, 128 and 100,000 levels, of arrays and of objects, by both
+/// canonical writers. Oracle: the canonical reader's refusals of the same
+/// nesting as text.
+#[test]
+fn the_canonical_writer_refuses_the_nesting_its_reader_refuses() {
+    /// A canonical writer of a value.
+    type Writer = fn(&Value) -> Result<String, Error>;
+    let arrays: fn(usize) -> Value =
+        |depth| (0..depth).fold(Value::from(1), |inner, _| Value::Array(vec![inner]));
+    let objects: fn(usize) -> Value = |depth| {
+        (0..depth).fold(Value::from(1), |inner, _| {
+            Value::Object(std::iter::once(("a".to_owned(), inner)).collect())
+        })
+    };
+    let writers: [Writer; 2] = [canonical::to_string, canonical::to_ascii_string];
+    for nested in [arrays, objects] {
+        for write in writers {
+            let text = write(&nested(DEPTH)).unwrap();
+            assert_eq!(read(text.as_bytes()).unwrap(), nested(DEPTH));
+            for depth in [DEPTH + 1, 127, 128, 100_000] {
+                let deep = nested(depth);
+                let refused = write(&deep).unwrap_err();
+                atomos_json::wiped(deep);
+                assert!(
+                    matches!(refused, Error::Deep { at: None }),
+                    "{depth}: {refused:?}"
+                );
+                assert_eq!(
+                    refused.to_string(),
+                    "arrays and objects nested deeper than 64"
+                );
+            }
+        }
+    }
 }
 
 /// Verifies: REQ-DOCUMENT-1. Technique: syntax. Oracle: specification.
@@ -638,7 +683,7 @@ fn each_refusal_says_its_cause_and_its_place() {
             "at line 2, column 5: a member's name is written twice",
         ),
         (
-            Error::Deep { at: at(6) },
+            Error::Deep { at: Some(at(6)) },
             "at line 2, column 6: arrays and objects nested deeper than 64",
         ),
         (
@@ -957,7 +1002,7 @@ fn a_text_of_any_form_is_read_as_its_value_held_to_the_form_s_values() {
     let deep = format!("{}{}", "[".repeat(DEPTH + 1), "]".repeat(DEPTH + 1));
     assert!(matches!(
         canonical::value_of(deep.as_bytes()),
-        Err(Error::Deep { at }) if at.offset() == DEPTH
+        Err(Error::Deep { at: Some(at) }) if at.offset() == DEPTH
     ));
     assert!(matches!(canonical::value_of(b"[1,]"), Err(Error::Json(_))));
 }
@@ -979,8 +1024,32 @@ fn values() -> impl Strategy<Value = Value> {
     })
 }
 
+/// Any value of the form put in up to [`DEPTH`] levels of arrays and
+/// objects, each an array or an object as generated, the reader's bound
+/// reached where the value leaves room for them.
+fn nested_values() -> impl Strategy<Value = Value> {
+    (values(), prop::collection::vec(any::<bool>(), 0..=DEPTH))
+        .prop_map(|(value, wrapping)| common::wrapped(value, wrapping, DEPTH))
+}
+
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Requirement: archreview-r150 R150-9 (b), R96-9 and M3.104 -- every
+    /// value the canonical writers write, nested up to the [`DEPTH`] levels
+    /// the canonical reader takes, reads back equal. Technique: property,
+    /// over generated values of the form put in up to 64 generated levels
+    /// of arrays and objects, by both canonical writers. Oracle: the
+    /// canonical reader, and the identity of a value written and read.
+    #[test]
+    fn any_value_nested_to_the_canonical_bound_is_written_and_reads_back_equal(value in nested_values()) {
+        proptest::prop_assert!(common::levels(&value) <= DEPTH);
+        let text = written(&value);
+        proptest::prop_assert_eq!(canonical::to_vec(&value).expect("canonical"), text.as_bytes());
+        proptest::prop_assert_eq!(read(text.as_bytes()).expect("a canonical text is read"), value.clone());
+        let ascii = written_ascii(&value);
+        proptest::prop_assert_eq!(canonical::value_of(ascii.as_bytes()).ok(), Some(value));
+    }
 
     /// Verifies: REQ-DOCUMENT-1. Technique: property. Oracle: relation.
     #[test]
