@@ -356,7 +356,7 @@ pub(crate) struct Reading {
     pub(crate) placed: fn(&Refusal) -> Option<String>,
     /// The windows of the units breakers held broken in this boot
     /// ([`crate::windows`]).
-    pub(crate) windows: Vec<crate::windows::Window>,
+    pub(crate) windows: Vec<std::sync::Arc<crate::windows::Window>>,
 }
 
 impl Reading {
@@ -952,7 +952,7 @@ struct Sorted<'a> {
 fn sorted<'a>(
     found: impl IntoIterator<Item = &'a Refusal>,
     excused: &BTreeSet<Refusal>,
-    windows: &[crate::windows::Window],
+    windows: &[std::sync::Arc<crate::windows::Window>],
     read: &mut Kept,
 ) -> Sorted<'a> {
     let bearing = borne();
@@ -1528,7 +1528,7 @@ pub(crate) mod tests {
         let mut entries = quiet();
         entries.push(kernel(record));
         let windowed = Reading {
-            windows: vec![crate::windows::tests::window(Vec::new())],
+            windows: vec![crate::windows::tests::window(&[]).into()],
             ..reading(&entries)
         };
         let mut read = Kept::new();
@@ -1554,9 +1554,10 @@ pub(crate) mod tests {
         // A second filtered unit running the program, which refuses the
         // call: the record may be its own, and stays red.
         let beside = Reading {
-            windows: vec![crate::windows::tests::window(vec![
-                crate::windows::tests::administrators("~chroot"),
-            ])],
+            windows: vec![
+                crate::windows::tests::window(&[crate::windows::tests::administrators("~chroot")])
+                    .into(),
+            ],
             ..reading(&entries)
         };
         assert!(

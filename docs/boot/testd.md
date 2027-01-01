@@ -1488,17 +1488,20 @@ programs and what those start of their own
 (`atomos_program_manifest::RUNS`: OpenSSH's server starts sshd-session,
 and that sshd-auth), its `SystemCallFilter=` and its
 `RestrictAddressFamilies=`; and the clock again once it is mended -- the
-window. The kernel's record names the process, never its unit, and the
-process may have ended saying nothing, so a filter's record is the unit's
-own where it was made in the window by its stamp, its executable is one
-the unit runs and its call one the unit's filter refuses -- and no other
-unit of the image runs that program under a filter that refuses the call:
-beside an administrators' OpenSSH the record stays red. `nothing-refused`
-says each it counted, by the call, the program and its process, the unit,
-the claim whose breaker held it and the window, and says the kernel's
-records of them once on a line of their own, `TESTD excused`, the claim's
-id first, so that a serial line judged beside the journal passes over
-exactly them. A window is the kernel's clock: a breaker that steps the
+window. Of the image's units it keeps, for each unit broken, those that run
+one of its programs, and lets go of the others: a window judges only a
+record that names a program of its unit's, so that no other unit could take
+one from it (row d16b2c2768). The kernel's record names the process, never
+its unit, and the process may have ended saying nothing, so a filter's
+record is the unit's own where it was made in the window by its stamp, its
+executable is one the unit runs and its call one the unit's filter refuses
+-- and no other unit of the image runs that program under a filter that
+refuses the call: beside an administrators' OpenSSH the record stays red.
+`nothing-refused` says each it counted, by the call, the program and its
+process, the unit, the claim whose breaker held it and the window, and says
+the kernel's records of them once on a line of their own, `TESTD excused`,
+the claim's id first, so that a serial line judged beside the journal passes
+over exactly them. A window is the kernel's clock: a breaker that steps the
 clock while it holds a unit broken moves its window with it.
 
 Each breaking and each mending, here and one by one on the daemon's line,
