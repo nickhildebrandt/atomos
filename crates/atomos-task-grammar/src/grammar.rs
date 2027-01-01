@@ -605,7 +605,9 @@ pub static DOCTOR: Command = Command {
 pub static SETUP: Command = Command {
     description: "Configures the repository's merge drivers and installs what ci/tools.tsv \
                   lists for the stages named, or for every stage: sudo only for what needs \
-                  root. The command beneath lays what a run on this host needs besides.",
+                  root. Where a stage named compiles, it then lays the sysroot, as cargo \
+                  xtask build sysroot does. The command beneath lays what a run on this host \
+                  needs besides.",
     flags: &[&DRY_RUN, &FOR],
     commands: &[&crate::manual::SETUP_CORPUS],
     alone: true,
