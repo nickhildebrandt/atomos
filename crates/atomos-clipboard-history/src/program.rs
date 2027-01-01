@@ -22,10 +22,12 @@
 //! That moment of being dumpable is safe only because of the machine's
 //! `kernel.yama.ptrace_scope` (its hardening's `ptrace` row), 1 where a
 //! desktop session is configured (Q-577): a process attaches only to what
-//! it started, and PID 1 starts the holder, no process of the person's --
-//! so nothing of hers may attach to it or open its memory, dumpable or
-//! not, in the moment before. It holds only with that setting: under scope
-//! 0 a process of the person's could attach in that moment and stay.
+//! it started, or to what runs in a user namespace it holds
+//! `CAP_SYS_PTRACE` in, and PID 1 starts the holder in the machine's user
+//! namespace, no process of the person's -- so nothing of hers may attach
+//! to it or open its memory, dumpable or not, in the moment before. It
+//! holds only with that setting: under scope 0 a process of the person's
+//! could attach in that moment and stay.
 
 use std::convert::Infallible;
 use std::ffi::OsString;
