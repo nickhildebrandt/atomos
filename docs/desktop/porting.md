@@ -248,7 +248,37 @@ icons the about dialog shows:
    - what was dropped, and why;
    - every F fix;
    - every D item left as upstream has it;
-   - the interaction review (R23.14);
+   - the interaction review (R23.14), and in it the evaluation of the
+     app's interaction that CONTRIBUTING §7a rules 13 and 16 ask, made
+     as follows:
+     - *The main tasks.* The record lists the app's three to six main
+       tasks, each a goal that brings a person at the desktop to the
+       app, one of the users the rulebook's context of use names
+       ([the rulebook](rules.md) §1), named in the person's words, with
+       the window test that drives it (step 7.2): the input of the
+       walkthrough below.
+     - *The heuristic evaluation.* Three fresh reviewer agents, none of
+       which wrote the port, each alone and given the app's views, its
+       manual page and the rulebook but not each other's notes, evaluate
+       the ported app against Nielsen's ten heuristics and, as rule 13
+       asks, ISO 9241-110:2020's seven interaction principles, and give
+       each problem a severity on Nielsen's scale, from 0 (no problem)
+       to 4 (a catastrophe). The record merges their problems into one
+       list, each with the heuristic or principle it breaks, the
+       evaluators who found it and the severity each gave, and fixed in
+       the port or kept with its reason, as R23.14 keeps a departure.
+     - *The walkthrough.* One of them, or a fourth, walks each main task
+       through the window test's own scenario with the manual's
+       screenshots -- the test's reference pictures, which the manual
+       shows -- step by step, recording at each step whether the next
+       action is visible, named as the person expects, and answered
+       (Wharton et al.'s cognitive walkthrough, 1994).
+     - *What it is.* The record keeps both under "Interaction review",
+       where `docs/desktop/ports/<app>.md` keeps the app's interaction
+       review, as an agents' evaluation, and says in one sentence that
+       the method's literature uses people and that this evaluation
+       departs from it. The owner's own use on the test laptop stays
+       what it is.
    - the measured numbers.
 
 ## Every port's specification

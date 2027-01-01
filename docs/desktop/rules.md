@@ -100,6 +100,46 @@ The method:
 Every bug the reading finds is fixed in the port, and the porting record
 says so (§19).
 
+**The context of use** (ISO 9241-11:2018 §5.3, §7 and §8.3; the
+coordinator's ruling of 2026-12-30, ctx-1 (a), D-20261230-1224-3).
+Usability is judged for specified users, goals and contexts of use, and
+design for it starts from them. The desktop's are drawn from the owner's
+decisions, each with its source, and are his to confirm; none is stated
+as his:
+
+- *A person at a desktop*, at work in an organisation or at home, on the
+  hardware 1.0 supports: normal laptops, touchscreens included, business
+  laptops and PCs with the usual graphics cards (D-20261227-1240), of
+  these Intel's and AMD's graphics with their open drivers, not NVIDIA's
+  ([decision 0407](../decisions/0407-no-nvidia-graphics-in-atomos-1-0.md)),
+  and no Bluetooth (D-20261227-1045). "At work in an organisation or at
+  home" is norms-r16's reading, not his word: his decision on counting
+  how apps and settings are used (D-20261229-2343) presupposes
+  organisations whose works council agrees to it by a works agreement,
+  and names no users itself.
+- *An administrator who writes and publishes projects*, in the ruling's
+  words; the manual is "for the people who write those projects and run
+  those machines" ([its opening page](../../manual/src/index.md)).
+- *The person's tasks at the desktop*: each app's three to six main
+  tasks, which its porting record lists
+  ([the porting playbook](porting.md), step 8.3).
+- *No measure* of effectiveness, efficiency or satisfaction (ISO
+  9241-11:2018 §6) is taken before 1.0 but the walls a person hits,
+  counted in the usability tests (roadmap M4.79, the owner's isolation
+  rule of 2026-12-20): each of the three is measured with people doing
+  their tasks, and before 1.0 an app's interaction is judged by an
+  agents' evaluation (the porting playbook, step 8.3); the owner's own use
+  on the test laptop stays what it is.
+
+**A newcomer is shown no first-run tour** (the coordinator's ruling of
+2026-12-30, firstrun-1 (1) (a), D-20261230-1224-4): the dock holds every
+app and the overview's search entry says "Type to search"
+(`crates/atomos-shell/data/ui/overview.ui`), where GNOME's are, and the
+manual is on the web (D-20261223-0311) -- a departure from ISO
+9241-110:2020 §5.7.2.5's positive first impression and from GNOME, whose
+Tour is not taken over, since a person finds what a tour would show
+where GNOME has it.
+
 - **R1.1 Names.**
   - The product is the **atomos Desktop**.
   - Apps keep generic names: Calculator, Files, Text Editor.
@@ -4333,10 +4373,15 @@ cleared -- so that the target's later tests do not pay for it.
   background picture (R1.8; Nick, 2026-12-23 07:42, D-20261223-0742).
   The style, the accent colour and the interface's font are fixed, not
   settings the system's Settings own; an app still offers none of them.
+  *Note, 2026-12-30* (ISO 9241-110:2020 §5.5.4.3; the coordinator's
+  ruling, firstrun-1 (2) (a), D-20261230-1224-4): atomos keeps GNOME's
+  resets of a setting to its original value and adds none, since the
+  desktop never has more settings than GNOME (R1.8), and a reset a port
+  finds in upstream comes with that port.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | M12.14; M22.127 | in force | interaction.appropriateness-recognisability | major | inspection: each app's preferences, by the interaction review |
+  | M12.14; M22.127; M12.126 | in force | interaction.appropriateness-recognisability | major | inspection: each app's preferences, by the interaction review |
 - **R23.11 Help** (the owner, 2026-12-20; F1 to the program in a terminal, 2026-12-22, D-20261222-0425). There is no Help app. The one
   atomos manual is the only documentation, and each app has its page,
   `manual/src/desktop/<app>.md`, named by `Program::manual`. F1 and the
@@ -4422,13 +4467,15 @@ cleared -- so that the target's later tests do not pay for it.
   has a section "Interaction review": the app's header layout, primary
   menu, keys, breakpoints, search and long work, held to this section and
   to upstream main's current layout, each departure with its reason or
-  fixed. It is written with the port, renewed at each upstream release
-  (R19.3), and the coordinator's review of a port checks it as it checks
-  the porting record.
+  fixed; and the app's main tasks and the evaluation of its interaction
+  that CONTRIBUTING §7a rule 16 asks of an app's review, made as
+  [the porting playbook](porting.md)'s step 8.3 says. It is written with the
+  port, renewed at each upstream release (R19.3), and the coordinator's
+  review of a port checks it as it checks the porting record.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | Q-628; M12.14 | in force | maintainability.analysability | minor | inspection: the porting record's interaction review, by the coordinator |
+  | Q-628; M12.14; M12.126; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-31 | in force | maintainability.analysability | minor | inspection: the porting record's interaction review, by the coordinator |
 - **R23.15 Holding the session off** (the owner, Q-629;
   [decision 0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md)).
   An app holds off what would end or interrupt a person's work with the
