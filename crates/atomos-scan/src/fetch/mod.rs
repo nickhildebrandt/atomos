@@ -16,13 +16,21 @@
 //!
 //! **Kept** in a store of the cache (`atomos-cache`), under its document's
 //! SHA-256 -- JSON gzip-compressed, a compressed file as it came -- written
-//! as it arrives and read as it is parsed, never held whole in memory, and
-//! held to that digest each time it is read. What the last fetch took of
-//! each feed is kept beside: what the next fetch asks whether it still is.
-//! And what this machine knows of each document ([`Taken`]): when its
-//! publisher last confirmed it current, and the moment its content is of,
-//! read as it is taken ([`Feed::dating`]) -- how old a report's feeds are
-//! is this machine's knowledge, never the report's word.
+//! as it arrives, never held whole in memory. **Read** by the feeds' reader
+//! alone ([`crate::confined`], decision 0139 as amended 2027-01-01): the
+//! scan hands it the file a document is kept in and never reads a byte of
+//! a document for what it means -- not even to unpack it: what a gzip file
+//! a publisher sent unpacks to, which names a JSON feed and which NVD's
+//! `.meta` holds its feed to, is the reader's answer --, and holds the
+//! document to its digest by what the reader says it read. What the last
+//! fetch took of each feed is kept beside: what the next fetch asks whether
+//! it still is. And what this machine knows of each document ([`Taken`]):
+//! when its publisher last confirmed it current, and the moment its content
+//! is of, read as it is taken ([`Feed::dating`]) -- how old a report's
+//! feeds are is this machine's knowledge, never the report's word. Each of
+//! these records of the scan's own is kept sealed, as a build's step is,
+//! by the store's seal form (`atomos_engine::store::sealed`), and read back
+//! only where it holds: one that does not is a miss.
 //!
 //! **Taken again** exactly as an earlier report names them
 //! ([`Taking::Pinned`]), by their digests, nothing fetched: the same images
@@ -31,7 +39,8 @@
 //!
 //! What a year's NVD feed says of each CVE's CVSS is kept too, under the
 //! feed's digest: a few megabytes read in place of hundreds. An entry this
-//! version cannot read is made again from the feed.
+//! version cannot read, or whose seal does not hold, is made again from the
+//! feed.
 
 mod arrival;
 mod document;
@@ -39,16 +48,19 @@ mod document;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, SystemTime};
 
-use atomos_cache::Store;
 use atomos_cache::usage::Usage;
-use atomos_intake::chromiumdash::{self, Published};
+use atomos_cache::{Payload, Store};
+use atomos_intake::chromiumdash::Published;
 use atomos_security_documents::osv;
-use atomos_syscall_process::bounded;
 use serde::{Deserialize, Serialize};
 
 use self::arrival::{Received, Unreceived};
+use crate::confined::answer::Answer;
+use crate::confined::request::Work;
+use crate::confined::{NotRead, Reader, Unanswered};
 use crate::feeds::nvd::{self, Assessment, Scored};
-use crate::feeds::{Addresses, Feed, Form, Kept, epss, kev, tracker};
+use crate::feeds::osv::archive::Ecosystem;
+use crate::feeds::{ARRIVING, Addresses, Feed, Form, Kept, epss, kev, tracker};
 
 /// How long a feed may take to arrive -- the scan's policy's deadline:
 /// NVD's largest year is tens of megabytes compressed, its tracker's export
@@ -168,6 +180,30 @@ pub enum Error {
         /// What its reader said.
         why: String,
     },
+    /// The feeds' reader could not be asked of a feed's document: the
+    /// scan could not seal its request, or what it held of the feed -- NVD's
+    /// `.meta` --, into the memory file it hands the reader. No reader was
+    /// started; nothing of the feed is taken.
+    #[error("{feed}'s reader could not be asked")]
+    Request {
+        /// The feed.
+        feed: String,
+        /// Why the request, or what the scan held, could not be sealed.
+        #[source]
+        source: NotRead,
+    },
+    /// The feeds' reader did not answer of a feed's document: it could
+    /// not be started, ended -- its filter's end said as such -- or was
+    /// ended at its deadline before its answer was whole, or broke its
+    /// protocol. Nothing it said of the feed is taken.
+    #[error("{feed} could not be read")]
+    Reader {
+        /// The feed.
+        feed: String,
+        /// How the reader failed.
+        #[source]
+        failure: Box<Unanswered>,
+    },
 }
 
 /// The feeds a scan matches against, read.
@@ -207,33 +243,24 @@ pub struct Releases {
     pub taken: Taken,
 }
 
-/// Why Google's listing of releases, as kept, does not read: what reading
-/// it from the store, or the listing's one reader, said.
-#[derive(Debug, thiserror::Error)]
-enum Listing {
-    /// Reading it.
-    #[error(transparent)]
-    Read(#[from] std::io::Error),
-    /// Its reader.
-    #[error(transparent)]
-    Unread(#[from] chromiumdash::Unread),
-}
-
-/// Where the feeds are fetched from and kept.
+/// Where the feeds are fetched from and kept, and who reads them.
 #[derive(Debug)]
 pub struct Keeper {
     store: Store,
     client: atomos_https::Client,
     addresses: Addresses,
+    reader: Reader,
 }
 
 impl Keeper {
     /// A keeper of the feeds in `directory`, noting in `usage` every feed it
     /// takes from there or keeps -- what the scan's root in the machine's
-    /// cache reaches -- and fetching with `client` from `addresses`: a client
-    /// of the scan's policy ([`atomos_http_agent::policy::SCAN`]), which reaches
-    /// the publishers of [`Addresses::default`] -- on a machine one that
-    /// trusts the machine's store (decision 0066's floor and groups).
+    /// cache reaches -- fetching with `client` from `addresses`, and
+    /// reading each by `reader`: a client of the scan's policy
+    /// ([`atomos_http_agent::policy::SCAN`]), which reaches the publishers of
+    /// [`Addresses::default`] -- on a machine one that trusts the machine's
+    /// store (decision 0066's floor and groups) --, and the feeds' reader,
+    /// the program the scan runs in ([`crate::confined`]).
     ///
     /// # Errors
     ///
@@ -243,34 +270,43 @@ impl Keeper {
         usage: &Usage,
         client: atomos_https::Client,
         addresses: Addresses,
+        reader: Reader,
     ) -> Result<Self, Error> {
         Ok(Self {
             store: Store::noted(directory, usage, atomos_cache::places::SCAN)?,
             client,
             addresses,
+            reader,
         })
+    }
+
+    /// The record of the scan's own kept under `key`, where it is kept and
+    /// its seal holds: a miss otherwise, as one another version wrote.
+    fn record<T: serde::de::DeserializeOwned>(&self, key: &str) -> Option<T> {
+        let bytes = self.store.get(key).ok().flatten()?;
+        atomos_json::from_slice(atomos_engine::store::opened(key, &bytes)?).ok()
+    }
+
+    /// `record`, kept under `key`, sealed.
+    fn keep<T: Serialize>(&self, key: &str, record: &T) -> Result<(), Error> {
+        // Strings, numbers and booleans: it serialises.
+        let text = atomos_json::to_vec(record).unwrap_or_default();
+        Ok(self
+            .store
+            .put(key, &atomos_engine::store::sealed(key, &text))?)
     }
 
     /// `feed` as the last fetch kept it, where one did.
     #[must_use]
     pub fn latest(&self, feed: &Feed) -> Option<Kept> {
-        self.store
-            .get(&latest_key(feed))
-            .ok()
-            .flatten()
-            .and_then(|bytes| atomos_json::from_slice(&bytes).ok())
+        self.record(&latest_key(feed))
     }
 
     /// What this machine knows of `feed`'s document of digest `sha256`:
     /// when a fetch here last found it current, and the moment the feed's
     /// content is of -- none of either where no fetch here took it.
     fn known(&self, feed: &str, sha256: &str) -> (Option<SystemTime>, Option<SystemTime>) {
-        let known = self
-            .store
-            .get(&known_key(feed, sha256))
-            .ok()
-            .flatten()
-            .and_then(|bytes| atomos_json::from_slice::<Known>(&bytes).ok());
+        let known = self.record::<Known>(&known_key(feed, sha256));
         known.map_or((None, None), |known| {
             (
                 atomos_engine::moment::of_recorded(&known.confirmed),
@@ -287,9 +323,7 @@ impl Keeper {
     /// its own, written whole, as every record here: two scans at once in
     /// one cache, in one process or two, lose nothing of each other's.
     fn remembered(&self, feed: &Feed, kept: &Kept) -> Result<(), Error> {
-        // Strings and numbers: it serialises.
-        let text = atomos_json::to_vec(kept).unwrap_or_default();
-        Ok(self.store.put(&latest_key(feed), &text)?)
+        self.keep(&latest_key(feed), kept)
     }
 
     /// `taken`, just fetched or found unchanged and read, remembered as
@@ -300,11 +334,7 @@ impl Keeper {
             confirmed: taken.kept.fetched.clone(),
             dated: taken.kept.dated.clone(),
         };
-        // Strings: it serialises.
-        let text = atomos_json::to_vec(&known).unwrap_or_default();
-        Ok(self
-            .store
-            .put(&known_key(&taken.kept.feed, &taken.kept.sha256), &text)?)
+        self.keep(&known_key(&taken.kept.feed, &taken.kept.sha256), &known)
     }
 
     /// `feed`, taken as `taking` says.
@@ -432,7 +462,7 @@ impl Keeper {
                 }
             }
             let answer = request
-                .call(atomos_http_agent::Bound::new(arrival::ARRIVING, ARRIVE))
+                .call(atomos_http_agent::Bound::new(ARRIVING, ARRIVE))
                 .map_err(|error| failed(atomos_error::said(&error)))?;
             let status = answer.status();
             if let (304, Some(last)) = (status, last) {
@@ -453,19 +483,16 @@ impl Keeper {
                     .map_err(|error| failed(atomos_error::said(&error)))?
                     == atomos_http::coding::Coding::Gzip;
             let nvd = matches!(feed, Feed::Nvd(_));
+            let (packing, asked) = arrival::handled(feed.form(), encoded, nvd);
             let mut body = answer.undecoded();
-            let received = arrival::received(
-                &mut body,
-                self.store.writing()?,
-                arrival::handled(feed.form(), encoded, nvd),
-                arrival::ARRIVING,
-            )
-            .map_err(|unreceived| self.unreceived(feed, unreceived))?;
-            let Received {
-                writing,
-                body,
-                unpacked,
-            } = received;
+            let received = arrival::received(&mut body, self.store.writing()?, packing, ARRIVING)
+                .map_err(|unreceived| self.unreceived(feed, unreceived))?;
+            let Received { mut writing, body } = received;
+            let unpacked = if asked {
+                Some(self.unpacked(feed, writing.payload())?)
+            } else {
+                None
+            };
             if nvd {
                 let meta = self.meta(&name, &url)?;
                 if unpacked.as_ref() != Some(&(meta.sha256.clone(), meta.size)) {
@@ -497,6 +524,31 @@ impl Keeper {
                 entity_tag,
                 dated: None,
             }));
+        }
+    }
+
+    /// What the gzip file written unpacks to, as the feeds' reader says it
+    /// of its `payload` -- what is written, read again
+    /// ([`atomos_cache::Writing::payload`]): its digest and size.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unlike`], where it does not unpack; [`Error::Reader`],
+    /// where the reader did not answer; [`Error::Store`], where what was
+    /// written could not be read again.
+    fn unpacked(
+        &self,
+        feed: &Feed,
+        payload: Result<Payload, std::io::Error>,
+    ) -> Result<(String, u64), Error> {
+        let payload = payload.map_err(|source| self.unreceived(feed, Unreceived::Store(source)))?;
+        match self
+            .reader
+            .read::<()>(document::document(&payload), Work::Unpacked)
+        {
+            Ok(Answer::Read { held, .. }) => Ok((held.sha256, held.size)),
+            Ok(Answer::Refused { .. }) => Err(self.unreceived(feed, Unreceived::Unpacked)),
+            Err(failure) => Err(not_read(&feed.to_string(), failure)),
         }
     }
 
@@ -543,11 +595,28 @@ impl Keeper {
         let text = answer
             .read()
             .map_err(|error| failed(atomos_error::said(&error)))?;
-        let text = String::from_utf8(text).map_err(|_| failed("it is no UTF-8 text".to_owned()))?;
-        nvd::meta::read(&text).map_err(|error| Error::Unlike {
+        // Handed to the reader as a sealed memory file; what it read of it
+        // is held to what was handed.
+        let answer = self
+            .reader
+            .read_held::<nvd::meta::Meta>(&text, Work::Meta)
+            .map_err(|failure| not_read(name, failure))?;
+        let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::content(&text));
+        let unlike = |why: String| Error::Unlike {
             feed: name.to_owned(),
-            why: atomos_error::said(&error),
-        })
+            why,
+        };
+        document::held_to(answer, &sha256, text.len() as u64)
+            .ok_or_else(|| {
+                unlike("the feeds' reader read another .meta than it was handed".to_owned())
+            })?
+            .map_err(|refusal| {
+                if refusal.why == crate::confined::child::NO_TEXT {
+                    failed(refusal.why)
+                } else {
+                    unlike(refusal.why)
+                }
+            })
     }
 
     /// The tracker and OSV's records of `ecosystem` -- a release's,
@@ -577,13 +646,12 @@ impl Keeper {
         let go = Feed::Osv(osv::GO.to_owned());
         let records = |feed: &Feed, ecosystem: &str, wanted: &BTreeSet<String>| {
             self.read(feed, taking, |taken| {
-                let records = document::records(
-                    &self.store,
-                    &taken.kept,
-                    ecosystem,
-                    wanted,
-                    SystemTime::now(),
-                )?;
+                let work = Work::Osv {
+                    ecosystem: ecosystem.to_owned(),
+                    wanted: wanted.clone(),
+                    now: SystemTime::now(),
+                };
+                let records = self.document::<Ecosystem>(taken, work)?;
                 Ok((records.records, records.newest))
             })
         };
@@ -593,19 +661,14 @@ impl Keeper {
             let go = scope.spawn(|| records(&go, osv::GO, modules));
             let kev = scope.spawn(|| {
                 self.read(&Feed::Kev, taking, |taken| {
-                    let catalogue =
-                        document::parsed(&self.store, &taken.kept, Form::Json, |input| {
-                            kev::read(input)
-                        })?;
+                    let catalogue = self.document::<kev::Catalogue>(taken, Work::Kev)?;
                     let released = catalogue.released;
                     Ok((catalogue, Some(released)))
                 })
             });
             let epss = scope.spawn(|| {
                 self.read(&Feed::Epss, taking, |taken| {
-                    let scores = document::parsed(&self.store, &taken.kept, Form::Gzip, |input| {
-                        epss::read(input)
-                    })?;
+                    let scores = self.document::<epss::Scores>(taken, Work::Epss)?;
                     let moment = scores.scored;
                     Ok((scores, Some(moment)))
                 })
@@ -613,9 +676,10 @@ impl Keeper {
             // Its export says no date of its own: its publisher's
             // Last-Modified, as a fetch here received it.
             let tracker = self.read(&Feed::Tracker, taking, |taken| {
-                let tracker = document::parsed(&self.store, &taken.kept, Form::Json, |input| {
-                    tracker::read(input, wanted)
-                })?;
+                let work = Work::Tracker {
+                    wanted: wanted.clone(),
+                };
+                let tracker = self.document::<tracker::Tracker>(taken, work)?;
                 let modified = taken
                     .kept
                     .modified
@@ -702,7 +766,8 @@ impl Keeper {
 
     /// Google's releases of Chromium's Stable channel for Linux
     /// ([`Feed::Chromium`]), taken as `taking` says and read by the
-    /// listing's one reader ([`chromiumdash::read`]), dated by the newest
+    /// listing's one reader ([`atomos_intake::chromiumdash::read`]) in the
+    /// feeds' reader ([`crate::confined`]), dated by the newest
     /// release it lists ([`crate::feeds::Dating::NewestRelease`]).
     ///
     /// # Errors
@@ -710,13 +775,7 @@ impl Keeper {
     /// [`Error`], for a feed that could not be taken or does not read.
     pub fn releases(&self, taking: &Taking) -> Result<Releases, Error> {
         let (listed, taken) = self.read(&Feed::Chromium, taking, |taken| {
-            let listed = document::parsed(&self.store, &taken.kept, Form::Json, |input| {
-                // Through the one bounded read, so that a listing past its
-                // bound is refused as one, never read cut short.
-                let bound = u64::try_from(chromiumdash::MAX_LISTING).unwrap_or(u64::MAX);
-                let bytes = bounded::read(input, bound).map_err(std::io::Error::from)?;
-                Ok::<_, Listing>(chromiumdash::read(&bytes, chromiumdash::STABLE_LINUX)?)
-            })?;
+            let listed = self.document::<Vec<Published>>(taken, Work::Chromium)?;
             let newest = listed
                 .iter()
                 .map(|one| one.at)
@@ -747,21 +806,39 @@ impl Keeper {
     ) -> Result<(Vec<Scored>, Taken), Error> {
         self.read(&Feed::Nvd(year), taking, |taken| {
             let reduced = reduced(&taken.kept.sha256);
-            if let Some(scored) = self
-                .store
-                .get(&reduced)?
-                .and_then(|bytes| atomos_json::from_slice::<Vec<Scored>>(&bytes).ok())
-            {
+            if let Some(scored) = self.record::<Vec<Scored>>(&reduced) {
                 return Ok((scored, published));
             }
-            let scored = document::parsed(&self.store, &taken.kept, Form::Gzip, |input| {
-                nvd::read(input)
-            })?;
-            // Strings, numbers and booleans: it serialises.
-            self.store
-                .put(&reduced, &atomos_json::to_vec(&scored).unwrap_or_default())?;
+            let scored = self.document::<Vec<Scored>>(taken, Work::Nvd)?;
+            self.keep(&reduced, &scored)?;
             Ok((scored, published))
         })
+    }
+
+    /// `taken`'s document, read by the feeds' reader as `work` says and
+    /// held to its digest ([`document::read`]).
+    fn document<T: crate::confined::answer::Answered>(
+        &self,
+        taken: &Taken,
+        work: Work,
+    ) -> Result<T, Error> {
+        document::read(&self.store, &self.reader, &taken.kept, work)
+    }
+}
+
+/// Why `feed` was not read by the feeds' reader, as a scan says it: its
+/// request not made ([`Error::Request`]), or the reader not answering
+/// ([`Error::Reader`]).
+pub(crate) fn not_read(feed: &str, not_read: NotRead) -> Error {
+    match not_read {
+        NotRead::Unanswered(failure) => Error::Reader {
+            feed: feed.to_owned(),
+            failure: Box::new(failure),
+        },
+        request @ NotRead::Request(_) => Error::Request {
+            feed: feed.to_owned(),
+            source: request,
+        },
     }
 }
 
@@ -835,7 +912,89 @@ mod tests {
 
     use super::arrival::Unreceived;
     use super::{Error, Keeper, joined, known_key, latest_key, named, reduced, references};
+    use crate::confined::Reader;
     use crate::feeds::{Addresses, Feed, Kept};
+
+    /// A keeper in `directory` whose reader is never started.
+    fn keeper(directory: &std::path::Path) -> Keeper {
+        Keeper::open(
+            directory,
+            &atomos_cache::usage::Usage::new(),
+            atomos_https::Client::new(
+                atomos_http_agent::policy::SCAN,
+                Checked::Not(Unchecked::TestAuthority),
+            ),
+            Addresses::default(),
+            Reader::at("/nonexistent/atomos"),
+        )
+        .expect("a keeper")
+    }
+
+    /// Verifies: M4.341 (a packed feed's digest of what it unpacks to is
+    /// the reader's answer, of what was written). Technique: fault
+    /// injection (what was written cannot be read again). Oracle:
+    /// specification (the store's failure, and no reader asked: one would
+    /// fail to start).
+    #[test]
+    fn a_feed_written_that_cannot_be_read_again_is_the_store_s_failure_and_asks_no_reader() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let keeper = keeper(directory.path());
+        let unpacked = keeper.unpacked(
+            &Feed::Nvd(2026),
+            Err(std::io::Error::other("no longer the file written")),
+        );
+        assert!(
+            matches!(
+                &unpacked,
+                Err(Error::Store(atomos_cache::Error::Unusable { source, .. }))
+                    if source.to_string() == "no longer the file written"
+            ),
+            "{unpacked:?}"
+        );
+    }
+
+    /// Verifies: the search for forgotten work's J0413 (B2-F05): what the
+    /// scan keeps of its own is kept with a digest of its bytes and read
+    /// back only where it holds. Technique: state transitions of a record
+    /// -- kept, read, its bytes altered, kept under another key. Oracle:
+    /// the record kept.
+    #[test]
+    fn a_record_of_the_scan_s_own_is_read_back_only_where_its_seal_holds() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let keeper = keeper(directory.path());
+        let kept = Kept {
+            feed: "cisa-kev".to_owned(),
+            url: "https://example.invalid/kev.json".to_owned(),
+            sha256: "ab".repeat(32),
+            size: 1,
+            fetched: "2026-12-15T09:00:00Z".to_owned(),
+            modified: None,
+            entity_tag: None,
+            dated: None,
+        };
+        assert_eq!(keeper.latest(&Feed::Kev), None);
+        keeper.remembered(&Feed::Kev, &kept).expect("kept");
+        assert_eq!(keeper.latest(&Feed::Kev), Some(kept.clone()));
+
+        let store = atomos_cache::Store::open(directory.path()).expect("the store");
+        let key = latest_key(&Feed::Kev);
+        let sealed = store.get(&key).expect("read").expect("there");
+        // The same record under another key: not that key's.
+        store
+            .put(&latest_key(&Feed::Epss), &sealed)
+            .expect("put elsewhere");
+        assert_eq!(keeper.latest(&Feed::Epss), None);
+        // Its last byte altered where it lies: a miss.
+        let mut altered = sealed;
+        if let Some(last) = altered.last_mut() {
+            *last ^= 1;
+        }
+        store.put(&key, &altered).expect("altered");
+        assert_eq!(keeper.latest(&Feed::Kev), None);
+        // Bytes with no seal at all: a miss.
+        store.put(&key, b"{}").expect("unsealed");
+        assert_eq!(keeper.latest(&Feed::Kev), None);
+    }
 
     #[test]
     fn a_report_s_feeds_reach_their_documents_and_what_is_kept_of_them() {
@@ -868,16 +1027,7 @@ mod tests {
     #[test]
     fn an_answer_not_received_is_said_by_what_failed_and_where() {
         let directory = tempfile::tempdir().expect("a directory");
-        let keeper = Keeper::open(
-            directory.path(),
-            &atomos_cache::usage::Usage::new(),
-            atomos_https::Client::new(
-                atomos_http_agent::policy::SCAN,
-                Checked::Not(Unchecked::TestAuthority),
-            ),
-            Addresses::default(),
-        )
-        .expect("a keeper");
+        let keeper = keeper(directory.path());
         let said = |unreceived| keeper.unreceived(&Feed::Kev, unreceived).to_string();
         assert!(
             said(Unreceived::Body(std::io::Error::other("reset")))

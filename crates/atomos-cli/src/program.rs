@@ -62,6 +62,29 @@ pub fn refused_unread(first: Option<&std::ffi::OsStr>) -> Option<ExitCode> {
     ))
 }
 
+/// What atomos does before it reads a word: refused first, where it is
+/// refused ([`refused_unread`]), and only then, started as the scan's
+/// reader of its feeds, that reader ([`atomos_scan::confined::entered`]),
+/// which takes its request and readies its digest before it confines
+/// itself -- so that under the sandbox's profile no entry but the inside of
+/// a sandbox does anything before the refusal (REQ-SEC-11). Neither starts
+/// a thread, so the reader still confines itself with one. `None` where
+/// atomos goes on to read its words.
+#[must_use]
+pub fn before_the_words(first: Option<&std::ffi::OsStr>) -> Option<ExitCode> {
+    refused_or_entered(refused_unread(first), atomos_scan::confined::entered)
+}
+
+/// `refused`, where atomos is refused; else what `entered` does, the
+/// scan's reader's entry, which returns where this is not the reader.
+fn refused_or_entered(refused: Option<ExitCode>, entered: impl FnOnce()) -> Option<ExitCode> {
+    if refused.is_some() {
+        return refused;
+    }
+    entered();
+    None
+}
+
 /// `refused`, where it is a refusal, said as every program says its last
 /// word (§5d rule 39), and the status that ends the program.
 fn said_refused(refused: Result<(), atomos_engine::sandbox::Error>) -> Option<ExitCode> {
@@ -1217,7 +1240,7 @@ mod tests {
 
     use super::{
         built, cache_root, cache_under, each_tested, findings_asked, named_for,
-        one_machine_where_asked, said_refused,
+        one_machine_where_asked, refused_or_entered, said_refused,
     };
     use crate::command_line::arguments::{Report, ReportFormat, a_cache_size, a_memory_size};
 
@@ -1823,5 +1846,20 @@ mod tests {
         let refused = asked("4096").expect_err("a bare count");
         assert_eq!(refused.kind(), clap::error::ErrorKind::ValueValidation);
         assert_eq!(refused.exit_code(), 2);
+    }
+
+    /// Verifies: REQ-SEC-11. Technique: state transitions (refused, not
+    /// refused). Oracle: specification -- under the sandbox's profile the
+    /// refusal comes before anything else, the scan's reader's entry
+    /// included, which takes its request and readies OpenSSL before it
+    /// confines itself.
+    #[test]
+    fn a_refused_atomos_enters_not_even_the_scan_s_reader() {
+        let refused = Some(std::process::ExitCode::FAILURE);
+        let mut entered = false;
+        assert_eq!(refused_or_entered(refused, || entered = true), refused);
+        assert!(!entered, "the reader entered before the refusal");
+        assert_eq!(refused_or_entered(None, || entered = true), None);
+        assert!(entered, "the reader's entry not asked where atomos goes on");
     }
 }

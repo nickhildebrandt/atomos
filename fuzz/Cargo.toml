@@ -2004,6 +2004,10 @@ name = "read_vulnerability_feeds"
 path = "targets/read_vulnerability_feeds.rs"
 
 [[bin]]
+name = "read_feed_reader_answer"
+path = "targets/read_feed_reader_answer.rs"
+
+[[bin]]
 name = "read_country_table"
 path = "targets/read_country_table.rs"
 

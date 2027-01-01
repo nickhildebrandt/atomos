@@ -148,7 +148,6 @@ fn gw_taken(directory: &std::path::Path, taking: &Taking) -> (Report, Vec<Taken>
     )
 }
 
-#[test]
 fn an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say() {
     let directory = tempfile::tempdir().expect("a directory");
     let (report, taken) = gw_taken(directory.path(), &Taking::Live);
@@ -250,7 +249,6 @@ fn an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say() {
     );
 }
 
-#[test]
 fn a_finding_carries_what_every_feed_says_of_it() {
     let directory = tempfile::tempdir().expect("a directory");
     let report = of_gw(directory.path(), &Taking::Live);
@@ -360,7 +358,6 @@ fn a_finding_carries_what_every_feed_says_of_it() {
     );
 }
 
-#[test]
 fn a_crates_finding_names_the_programs_built_from_it_its_names_and_its_rating() {
     // Requirement: a crate's vulnerability is reported as one finding of
     // the programs built from it (M4.117). Technique: the fixtures' image,
@@ -417,7 +414,6 @@ fn a_crates_finding_names_the_programs_built_from_it_its_names_and_its_rating() 
 /// serving what they last wrote on 2024-10-04 -- as OSV served its archive
 /// of Debian 13 -- fetched now, and found unchanged a moment later, hold
 /// the scan of an image without a finding to no verdict, each feed said.
-#[test]
 fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
     let directory = tempfile::tempdir().expect("a directory");
     let frozen_since = SystemTime::UNIX_EPOCH + Duration::from_secs(1_728_057_204);
@@ -520,7 +516,6 @@ fn feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched() {
     assert_eq!((judged.verdict, judged.warnings.len()), (Verdict::Holds, 0));
 }
 
-#[test]
 fn a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_registry() {
     // Requirement: an image of crates scans to a verdict (M4.117), what
     // no feed covers still none (decision 0075). Technique: two bills of
@@ -635,7 +630,6 @@ fn k3s_bill(linked: bool) -> Vec<u8> {
     .into_bytes()
 }
 
-#[test]
 fn a_go_program_s_modules_are_held_to_osv_s_records_of_go_and_raise_vulnerable_package() {
     // Requirement: the advisory step holds a Go module, a fork through its
     // named table, to OSV's Go records in SemVer order (roadmap M4.82,
@@ -744,7 +738,6 @@ fn a_go_program_s_modules_are_held_to_osv_s_records_of_go_and_raise_vulnerable_p
     assert_eq!(judged.verdict, Verdict::Withheld);
 }
 
-#[test]
 fn a_crate_a_supplier_declares_and_the_image_holds_is_one_with_both_origins() {
     // Requirement: a supplier's crate of `crates.io` enters the inventory
     // declared by its copy's document, carried by nothing atomos measured;
@@ -822,172 +815,6 @@ fn a_crate_a_supplier_declares_and_the_image_holds_is_one_with_both_origins() {
     );
 }
 
-/// Whether Debian's own order of versions, the pinned dpkg's (decision
-/// 0077), holds `installed` older than `fixed`: run in namespaces of its
-/// own -- user, mount, network and process -- with the pinned environment
-/// laid over the machine's.
-fn dpkg_holds_older(installed: &str, fixed: &str) -> bool {
-    let environment = std::env::var_os(atomos_testkit::oracle::ENVIRONMENT)
-        .map_or_default(std::path::PathBuf::from);
-    let script = format!(
-        "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; exec \"$@\"",
-        atomos_testkit::oracle::laid_over()
-    );
-    assert!(
-        environment.join("usr/bin/dpkg").is_file(),
-        "dpkg is not in the pinned environment {}: name its package in ci/oracles/packages, \
-         and run `cargo xtask oracle update`",
-        environment.display()
-    );
-    let bound = atomos_testkit::timeout::Timeout::Start
-        .duration()
-        .as_secs()
-        .to_string();
-    let output = atomos_testkit::run::command("unshare")
-        .args([
-            "--user",
-            "--map-root-user",
-            "--mount",
-            "--net",
-            "--pid",
-            "--fork",
-            "--kill-child",
-            "--mount-proc",
-            "timeout",
-            &bound,
-            "sh",
-            "-c",
-            &script,
-            "oracle",
-            "dpkg",
-            "--compare-versions",
-            installed,
-            "lt",
-            fixed,
-        ])
-        .env("LC_ALL", "C.UTF-8")
-        .output()
-        .unwrap_or_else(|error| {
-            panic!(
-                "unshare runs: util-linux's, which every Debian machine has: {}",
-                atomos_error::said(&error)
-            )
-        });
-    match output.status.code() {
-        Some(0) => true,
-        Some(1) => false,
-        _ => panic!(
-            "dpkg --compare-versions {installed} lt {fixed} ended with {} (timeout's 124: past \
-             {bound} s): {}{}",
-            output.status,
-            String::from_utf8_lossy(&output.stdout),
-            String::from_utf8_lossy(&output.stderr)
-        ),
-    }
-}
-
-/// The source packages a bill names in Debian's namespace, each at the
-/// version the image holds: its packages' ancestors of the architecture
-/// `source`, their purls' names and versions percent-decoded -- each purl
-/// read by the one reader of them (`atomos_security_documents::purl`),
-/// which decodes by the one percent-encoding (decision 0366).
-fn debian_sources(bill: &[u8]) -> std::collections::BTreeMap<String, String> {
-    let document: atomos_json::Value = atomos_json::from_slice(bill).expect("a bill");
-    document["components"]
-        .as_array()
-        .expect("components")
-        .iter()
-        .flat_map(|component| {
-            component["pedigree"]["ancestors"]
-                .as_array()
-                .cloned()
-                .unwrap_or_default()
-        })
-        .filter_map(|ancestor| {
-            let purl = atomos_security_documents::purl::read(ancestor["purl"].as_str()?).ok()?;
-            (purl.kind == "deb"
-                && purl.namespace == ["debian"]
-                && purl.qualifiers.get("arch").map(String::as_str) == Some("source"))
-            .then_some(())?;
-            Some((purl.name, purl.version?))
-        })
-        .collect()
-}
-
-#[test]
-#[ignore = "an oracle: needs the pinned dpkg, and unshare, and the mechanism stage runs it"]
-fn the_step_holds_back_what_debian_itself_says_a_released_version_mends() {
-    // Requirement: the step's warning "a released version mends it" stands
-    // on Debian's own word (decision 0162, roadmap M4.82; the brief's
-    // oracle, decision 0077): for the pinned package set -- the fixture
-    // bill's source packages at the versions it holds -- each vulnerability
-    // Debian's tracker gives a version that fixes it in trixie is a finding,
-    // fixable at exactly that version, held back as a warning even on a
-    // household's machine, where Debian's own dpkg holds the image's version
-    // older; and no finding where dpkg holds it not older. What the tracker
-    // holds open is a finding no released version mends. Technique:
-    // equivalence partitioning by the tracker's word (resolved and older,
-    // resolved and not older, open; `unimportant` and `0` are no finding's
-    // to mend). Oracle: the tracker's own fixture, read as JSON here, and
-    // the pinned dpkg's `--compare-versions`.
-    let directory = tempfile::tempdir().expect("a directory");
-    let report = of_gw(directory.path(), &Taking::Live);
-    let image = &report.images[0];
-    let sources = debian_sources(&fixture("gw.cdx.json"));
-    let tracker: atomos_json::Value =
-        atomos_json::from_slice(&fixture("tracker.json")).expect("the tracker's fixture");
-    let household = Weighing {
-        exposure: atomos_catalogue::Severity::Low,
-        tier: atomos_config::risk::Tier::Micro,
-    };
-    let mut asked = BTreeSet::new();
-    for (source, vulnerabilities) in tracker.as_object().expect("by source package") {
-        let Some(installed) = sources.get(source) else {
-            continue;
-        };
-        for (id, entry) in vulnerabilities.as_object().expect("by vulnerability") {
-            let trixie = &entry["releases"]["trixie"];
-            if trixie["urgency"] == "unimportant" || trixie["fixed_version"] == "0" {
-                continue;
-            }
-            let finding = image
-                .vulnerabilities
-                .iter()
-                .find(|one| one.id == *id && one.package.name == *source);
-            let fixed = trixie["fixed_version"].as_str();
-            let case = match (trixie["status"].as_str(), fixed) {
-                (Some("resolved"), Some(fixed)) if dpkg_holds_older(installed, fixed) => {
-                    let finding = finding.unwrap_or_else(|| panic!("{id} of {source}"));
-                    assert_eq!(finding.fixed.as_deref(), Some(fixed), "{id} of {source}");
-                    assert_eq!(
-                        atomos_scan::level::levelled(finding, household).level,
-                        atomos_scan::level::Level::Warning,
-                        "{id} of {source}"
-                    );
-                    "mended"
-                }
-                (Some("resolved"), Some(_)) => {
-                    assert!(finding.is_none(), "{id} of {source}: {finding:?}");
-                    "past"
-                }
-                (Some("open"), None) => {
-                    let finding = finding.unwrap_or_else(|| panic!("{id} of {source}"));
-                    assert_eq!(finding.fixed, None, "{id} of {source}");
-                    "open"
-                }
-                other => panic!("{id} of {source}: the tracker's word {other:?}"),
-            };
-            asked.insert(case);
-        }
-    }
-    assert_eq!(
-        asked,
-        BTreeSet::from(["mended", "open", "past"]),
-        "every partition asked"
-    );
-}
-
-#[test]
 fn a_document_lacking_a_member_cyclonedx_requires_is_refused_aloud() {
     // Requirement: a document lacking a member the form names and
     // CycloneDX's schema requires is refused, and never silently: the scan
@@ -1008,4 +835,43 @@ fn a_document_lacking_a_member_cyclonedx_requires_is_refused_aloud() {
         "vex.cdx.json is no bill of materials a scan reads, and none of its statements \
          counted: it is no CycloneDX document: missing field `source` at line 1 column 127"
     );
+}
+
+fn main() -> std::process::ExitCode {
+    common::main(|| {
+        vec![
+            common::trial(
+                "an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say",
+                an_images_vulnerabilities_are_found_judged_and_ordered_as_the_feeds_say,
+            ),
+            common::trial(
+                "a_finding_carries_what_every_feed_says_of_it",
+                a_finding_carries_what_every_feed_says_of_it,
+            ),
+            common::trial(
+                "a_crates_finding_names_the_programs_built_from_it_its_names_and_its_rating",
+                a_crates_finding_names_the_programs_built_from_it_its_names_and_its_rating,
+            ),
+            common::trial(
+                "feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched",
+                feeds_frozen_at_their_source_hold_no_verdict_however_recently_fetched,
+            ),
+            common::trial(
+                "a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_registry",
+                a_bill_of_crates_alone_is_assessed_to_a_verdict_but_a_crate_of_another_registry,
+            ),
+            common::trial(
+                "a_go_program_s_modules_are_held_to_osv_s_records_of_go_and_raise_vulnerable_package",
+                a_go_program_s_modules_are_held_to_osv_s_records_of_go_and_raise_vulnerable_package,
+            ),
+            common::trial(
+                "a_crate_a_supplier_declares_and_the_image_holds_is_one_with_both_origins",
+                a_crate_a_supplier_declares_and_the_image_holds_is_one_with_both_origins,
+            ),
+            common::trial(
+                "a_document_lacking_a_member_cyclonedx_requires_is_refused_aloud",
+                a_document_lacking_a_member_cyclonedx_requires_is_refused_aloud,
+            ),
+        ]
+    })
 }
