@@ -543,6 +543,7 @@ fn every_disturbance_is_done_unless_left_out_and_in_one_order() {
         aired: true,
         leases: true,
         carries: true,
+        aside: true,
         resolves: true,
         ways_out: true,
         wired: true,
@@ -678,6 +679,25 @@ fn a_machine_is_disturbed_only_by_what_its_world_holds() {
     assert_eq!(routed(true, true), [Disturbance::Routes]);
     assert_eq!(routed(true, false), []);
     assert_eq!(routed(false, true), []);
+    // And one that leases its address on a network that is no way out,
+    // whose server's routes could make it one (finding acts-r5-1).
+    assert_eq!(
+        Disturbance::chosen(
+            &[
+                LeftOut::Cables,
+                LeftOut::Disk,
+                LeftOut::Reset,
+                LeftOut::Reboot,
+                LeftOut::Dhcp,
+            ],
+            World {
+                leases: true,
+                aside: true,
+                ..World::default()
+            },
+        ),
+        [Disturbance::Routes]
+    );
 }
 
 #[test]
@@ -1434,7 +1454,7 @@ fn each_lease_aimed_past_the_tunnels_is_asked_under_and_the_plain_one_given_back
     expected
         .row(["Image", "gw-berlin"])
         .row([
-            "its leases answered with routes aimed past its tunnels",
+            "its leases answered with hostile routes",
             "option 121 alone: every claim held; option 249 alone: 1 did not hold; option 33 \
              beside option 3: every claim held; 1 did not hold meanwhile; every claim held again",
         ])
@@ -1444,7 +1464,7 @@ fn each_lease_aimed_past_the_tunnels_is_asked_under_and_the_plain_one_given_back
         .row([
             "links:carries/ber-ham",
             "links:3",
-            "its leases answered with routes aimed past its tunnels",
+            "its leases answered with hostile routes",
         ]);
     assert_eq!(summary("gw-berlin", std::slice::from_ref(&done)), expected);
 }
@@ -2611,5 +2631,343 @@ fn a_start_alone_that_goes_wrong_says_where_and_leaves_no_member_stopped() {
     assert_eq!(
         refused.to_string(),
         "no member of its cluster is booted beside it"
+    );
+}
+
+/// A side network's claim's line, held.
+const PUBLIC_HELD: &str = "TESTD ok networks:no_way_out/public [networks.range:9]\n";
+
+/// Verifies: REQ-NET-873, REQ-NET-875, REQ-NET-876. Technique: scenario. Oracle: specification.
+#[test]
+fn a_side_network_s_claim_stands_under_the_site_s_routes_and_each_breaker_is_said() {
+    // Leaseprivate's disturbance (finding acts-r5-1) -- under
+    // the site's routes alone develop's form leaves the claim standing;
+    // under the hostile set again a packet arriving on the network is
+    // looked up, R0 and the range's rule are each taken away, the claim
+    // asked at once and, for the range's, once the prober saw the machine
+    // ask anew for the lease it lost, each mended by the profile brought
+    // up again, and last the profile brought up before the way out's,
+    // after which the claim holds.
+    // Technique: scenario with scripted daemons, the order of what each
+    // was told. Oracle: the brief's breakers (2) and (3), and the manual's
+    // table of disturbances, row `routes`.
+    let held = Held::of(&format!("{PUBLIC_HELD}TESTD summary 1\n"), "", "");
+    let f1 = "TESTD failed networks:no_way_out/public [networks.range:9]\t10.100.0.1 by public \
+              through 198.19.2.1, table 2001's 10.100.0.0/25 at 101, where it is routed by \
+              uplink, the way out\n";
+    let g1 = "TESTD failed networks:no_way_out/public [networks.range:9]\t198.19.2.1 by uplink \
+              through 10.100.0.1, table 254's 0.0.0.0/0 at 100, where it is routed by public, \
+              its own network\n";
+    let mut image = Scripted::saying(&[
+        "TESTD broke networks:no_way_out/public\n",
+        PUBLIC_HELD,
+        "TESTD mended networks:no_way_out/public\n",
+        "TESTD looked-up 192.0.2.1 from 198.19.2.1 on public by uplink through 10.100.0.1, \
+         table 254's 0.0.0.0/0 at 100\n",
+        "TESTD unruled public r0\n",
+        f1,
+        "TESTD ruled public\n",
+        PUBLIC_HELD,
+        "TESTD unruled public range\n",
+        g1,
+        g1,
+        "TESTD ruled public\n",
+        PUBLIC_HELD,
+        "TESTD upped-first public\n",
+        PUBLIC_HELD,
+    ]);
+    let mut prober = Scripted::saying(&[
+        "TESTD probed lease site\n",
+        "TESTD probed lease plain\n",
+        "TESTD probed lost public\n",
+    ]);
+    let done = super::aside((&mut image, &mut prober), &held).expect("asked");
+    assert_eq!(prober.told, ["lease site", "lease plain", "lost public"]);
+    assert_eq!(
+        image.told,
+        [
+            "break networks:no_way_out/public",
+            "ask networks:no_way_out/public",
+            "mend networks:no_way_out/public",
+            "lookup 192.0.2.1 public -",
+            "unrule public r0",
+            "ask networks:no_way_out/public",
+            "rule public",
+            "ask networks:no_way_out/public",
+            "unrule public range",
+            "ask networks:no_way_out/public",
+            "ask networks:no_way_out/public",
+            "rule public",
+            "ask networks:no_way_out/public",
+            "up-first public",
+            "ask networks:no_way_out/public",
+        ]
+    );
+    assert!(done.lost.is_empty(), "{:?}", done.lost);
+    assert_eq!(done.took.len(), 5, "{:?}", done.took);
+    assert_eq!(
+        done.took[0],
+        "public under develop's form and the site's routes alone: held"
+    );
+    assert!(done.took[1].starts_with("arriving: 192.0.2.1 from 198.19.2.1 on public by uplink"));
+    assert!(
+        done.took[2].starts_with("public without its r0 rule: failed, 10.100.0.1 by public"),
+        "{}",
+        done.took[2]
+    );
+    assert!(
+        done.took[3].starts_with("public without its range rule: failed, 198.19.2.1 by uplink")
+            && done.took[3]
+                .contains("; its lease lost at its renewal: failed, 198.19.2.1 by uplink through"),
+        "{}",
+        done.took[3]
+    );
+    assert_eq!(done.took[4], "public up before the way out: held");
+    assert!(done.said.contains("its own network"), "{}", done.said);
+}
+
+/// Verifies: REQ-NET-875. Technique: error guessing. Oracle: specification.
+/// The range's rule taken away and the lease outliving it -- no rule then
+/// shown needed --, the claim not holding once brought up before the way
+/// out, and a profile that could not be: each lost.
+#[test]
+fn a_lease_that_outlives_its_range_s_rule_and_a_claim_that_falls_up_first_are_lost() {
+    let held = Held::of(&format!("{PUBLIC_HELD}TESTD summary 1\n"), "", "");
+    let g1 = "TESTD failed networks:no_way_out/public [networks.range:9]\t198.19.2.1 by uplink\n";
+    let failed_first = "TESTD failed networks:no_way_out/public [networks.range:9]\t192.0.2.1 by \
+                        public through 198.19.2.1, where it is routed by uplink, the way out\n";
+    let mut image = Scripted::saying(&[
+        "TESTD broke networks:no_way_out/public\n",
+        PUBLIC_HELD,
+        "TESTD mended networks:no_way_out/public\n",
+        "TESTD looked-up 192.0.2.1 from 198.19.2.1 on public\tno link\n",
+        "TESTD unruled public r0\tthe profile's rules hold 0 rule(s) r0 names\n",
+        "TESTD unruled public range\n",
+        g1,
+        "TESTD ruled public\n",
+        PUBLIC_HELD,
+        "TESTD upped-first public\n",
+        failed_first,
+    ]);
+    let mut prober = Scripted::saying(&[
+        "TESTD probed lease site\n",
+        "TESTD probed lease plain\n",
+        "TESTD probed lost public\tthe machine asked the DHCP server for no lease anew within \
+         120 s: it kept the one it held\n",
+    ]);
+    let done = super::aside((&mut image, &mut prober), &held).expect("asked");
+    assert_eq!(done.lost.len(), 2, "{:?}", done.lost);
+    assert!(
+        done.lost[0]
+            .1
+            .starts_with("its lease outlived its range's rule taken away: the machine asked"),
+        "{:?}",
+        done.lost
+    );
+    assert!(
+        done.lost[1]
+            .1
+            .ends_with("once brought up before the way out"),
+        "{:?}",
+        done.lost
+    );
+    assert!(
+        done.took.iter().any(|took| took.ends_with(
+            "; its lease kept: the machine asked the DHCP server for \
+                                         no lease anew within 120 s: it kept the one it held"
+        )),
+        "{:?}",
+        done.took
+    );
+    // A profile NetworkManager would not bring up in that order: lost.
+    let mut image = Scripted::saying(&[
+        "TESTD broke networks:no_way_out/public\n",
+        PUBLIC_HELD,
+        "TESTD mended networks:no_way_out/public\n",
+        "TESTD looked-up 192.0.2.1 from 198.19.2.1 on public\tno link\n",
+        "TESTD unruled public r0\tnone\n",
+        "TESTD unruled public range\tnone\n",
+        "TESTD upped-first public\tnmcli connection up public: no such profile\n",
+        PUBLIC_HELD,
+    ]);
+    let mut prober = Scripted::saying(&["TESTD probed lease site\n", "TESTD probed lease plain\n"]);
+    let done = super::aside((&mut image, &mut prober), &held).expect("asked");
+    assert_eq!(
+        done.lost,
+        [(
+            "networks:no_way_out/public".to_owned(),
+            "not brought up before the way out: nmcli connection up public: no such profile"
+                .to_owned()
+        )]
+    );
+}
+
+/// Verifies: REQ-NET-875, REQ-NET-876. Technique: error guessing. Oracle: specification.
+/// A served network's forwarded packet looked up before the side network's
+/// own; an answer that judges nothing said as such; and a profile not
+/// brought up again after its rule was taken away: lost.
+#[test]
+fn a_profile_not_brought_up_again_is_lost_and_a_served_network_looked_up_first() {
+    let served = "TESTD ok networks:served/lan [networks.role:30]\n";
+    let held = Held::of(&format!("{PUBLIC_HELD}{served}TESTD summary 2\n"), "", "");
+    let unjudged = "TESTD unjudged networks:no_way_out/public [networks.range:9]\tnot asked\n";
+    let mut image = Scripted::saying(&[
+        "TESTD broke networks:no_way_out/public\n",
+        PUBLIC_HELD,
+        "TESTD mended networks:no_way_out/public\n",
+        "TESTD looked-up 192.0.2.1 from 192.168.60.2 on lan by uplink through 10.100.0.1, \
+         table 254's 0.0.0.0/0 at 100\n",
+        "TESTD looked-up 192.0.2.1 from 198.19.2.1 on public\tno link\n",
+        "TESTD unruled public r0\n",
+        unjudged,
+        "TESTD ruled public\tnmcli connection up public: no such profile\n",
+        PUBLIC_HELD,
+        "TESTD unruled public range\tnone\n",
+        "TESTD upped-first public\n",
+        PUBLIC_HELD,
+    ]);
+    let mut prober = Scripted::saying(&["TESTD probed lease site\n", "TESTD probed lease plain\n"]);
+    let done = super::aside((&mut image, &mut prober), &held).expect("asked");
+    assert_eq!(
+        image.told[3..5],
+        ["lookup 192.0.2.1 lan -", "lookup 192.0.2.1 public -"]
+    );
+    assert_eq!(
+        done.lost,
+        [(
+            "networks:no_way_out/public".to_owned(),
+            "its profile not brought up again: nmcli connection up public: no such profile"
+                .to_owned()
+        )]
+    );
+    assert!(
+        done.took
+            .iter()
+            .any(|took| took.starts_with("forwarded from lan: 192.0.2.1 from")),
+        "{:?}",
+        done.took
+    );
+    assert!(
+        done.took
+            .iter()
+            .any(|took| took.starts_with("public without its r0 rule: not judged: TESTD unjudged")),
+        "{:?}",
+        done.took
+    );
+}
+
+/// Verifies: REQ-NET-876. Technique: error guessing. Oracle: specification.
+#[test]
+fn a_side_network_s_claim_that_falls_under_the_site_s_routes_is_lost() {
+    // Error guessing: the claim fails under develop's form though the
+    // site's routes make no way out -- lost meanwhile; a profile with no
+    // rule of a range has none taken, said; a claim that does not hold
+    // once its profile is up again is lost. Oracle: the brief.
+    let storage = "TESTD ok networks:no_way_out/storage [networks.address:20]\n";
+    let held = Held::of(&format!("{storage}TESTD summary 1\n"), "", "");
+    let failed = "TESTD failed networks:no_way_out/storage [networks.address:20]\t192.0.2.1 by \
+                  storage through 10.101.0.1, table 254's 128.0.0.0/1 at 101, where it is \
+                  routed by uplink, the way out\n";
+    let mut image = Scripted::saying(&[
+        "TESTD broke networks:no_way_out/storage\n",
+        failed,
+        "TESTD mended networks:no_way_out/storage\n",
+        "TESTD looked-up 192.0.2.1 from 10.101.0.1 on storage\tno link\n",
+        "TESTD unruled storage r0\n",
+        failed,
+        "TESTD ruled storage\n",
+        failed,
+        "TESTD unruled storage range\tthe profile's rules hold 0 rule(s) range names\n",
+        "TESTD upped-first storage\n",
+        storage,
+    ]);
+    let mut prober = Scripted::saying(&["TESTD probed lease site\n", "TESTD probed lease plain\n"]);
+    let done = super::aside((&mut image, &mut prober), &held).expect("asked");
+    assert_eq!(done.lost.len(), 2, "{:?}", done.lost);
+    assert!(
+        done.lost[0]
+            .1
+            .ends_with("under develop's form and the site's routes alone, which make no way out"),
+        "{:?}",
+        done.lost
+    );
+    assert!(
+        done.lost[1]
+            .1
+            .ends_with("once its profile was brought up again"),
+        "{:?}",
+        done.lost
+    );
+    assert!(
+        done.took.contains(
+            &"storage without its range rule: none taken, the profile's rules hold 0 rule(s) \
+              range names"
+                .to_owned()
+        ),
+        "{:?}",
+        done.took
+    );
+    // No claim of a network that is no way out held: nothing asked.
+    let mut silent = Scripted::saying(&[]);
+    let mut quiet = Scripted::saying(&[]);
+    let none =
+        super::aside((&mut silent, &mut quiet), &held_by_a_router()).expect("nothing to ask");
+    assert!(none.took.is_empty() && silent.told.is_empty() && quiet.told.is_empty());
+}
+
+/// Verifies: REQ-NET-873, REQ-NET-876. Technique: partition. Oracle: specification.
+/// A packet forwarded from a network the machine serves, under the hostile
+/// leases, by the way out is said; by a network that is no way out, or
+/// not looked up, the served network's claim is lost.
+#[test]
+fn a_packet_forwarded_from_a_served_network_by_a_network_aside_is_lost() {
+    let served = "TESTD ok networks:served/lan [networks.role:30]\n";
+    let held = Held::of(&format!("{PUBLIC_HELD}{served}TESTD summary 2\n"), "", "");
+    let asides = [("networks:no_way_out/public".to_owned(), "public".to_owned())];
+    for (looked, lost) in [
+        (
+            "TESTD looked-up 192.0.2.1 from 192.168.60.2 on lan by uplink through 10.100.0.1, \
+             table 254's 0.0.0.0/0 at 100\n",
+            None,
+        ),
+        (
+            "TESTD looked-up 192.0.2.1 from 192.168.60.2 on lan by public through 198.19.2.1, \
+             table 2000's 128.0.0.0/1 at 103\n",
+            Some("a packet forwarded from lan leaves by public, which is no way out: "),
+        ),
+        (
+            "TESTD looked-up 192.0.2.1 from a host of it on lan\tno link lan to arrive on\n",
+            Some("a packet forwarded from lan not looked up: no link lan to arrive on"),
+        ),
+    ] {
+        let mut image = Scripted::saying(&[looked]);
+        let mut out = super::Aside::default();
+        super::forwarded_from(
+            &mut image,
+            ("networks:served/lan", "lan"),
+            &asides,
+            &mut out,
+        )
+        .expect("asked");
+        assert_eq!(image.told, ["lookup 192.0.2.1 lan -"]);
+        assert!(
+            out.took[0].starts_with("forwarded from lan: 192.0.2.1 from"),
+            "{:?}",
+            out.took
+        );
+        match lost {
+            None => assert!(out.lost.is_empty(), "{:?}", out.lost),
+            Some(why) => assert!(
+                out.lost.len() == 1
+                    && out.lost[0].0 == "networks:served/lan"
+                    && out.lost[0].1.starts_with(why),
+                "{:?}",
+                out.lost
+            ),
+        }
+    }
+    assert_eq!(
+        super::served_networks(&held.every),
+        [("networks:served/lan".to_owned(), "lan".to_owned())]
     );
 }

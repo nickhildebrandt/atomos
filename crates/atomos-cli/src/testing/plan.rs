@@ -340,6 +340,10 @@ pub(crate) struct World {
     /// It carries a tunnel, whose prefixes its world lists: what a DHCP
     /// server's routes are aimed at (attack-r7-1).
     pub(crate) carries: bool,
+    /// It joins a network on a wire by DHCP that is no way out (Q-330),
+    /// whose server the prober is: one that answers as a hostile server
+    /// there would (finding acts-r5-1).
+    pub(crate) aside: bool,
     /// It joins a network on a wire by DHCP or PPPoE, where the prober is
     /// the resolver it is told of -- and the world's, where that network is
     /// its way out.
@@ -513,6 +517,7 @@ pub(crate) fn world(
             name,
             role: "consumer",
             address,
+            internet,
             ..
         } = network
         else {
@@ -524,6 +529,8 @@ pub(crate) fn world(
         // The column as the image's file writes a network's addressing.
         let address = address.parse::<Addressing>();
         world.leases |= address == Ok(Addressing::Dhcp);
+        // `-`: the internet is not behind it.
+        world.aside |= address == Ok(Addressing::Dhcp) && internet == "-";
         world.resolves |= address.is_ok_and(|address| address.fixed().is_none());
     }
     world.ways_out = failover(networks, wires, beyond)?.is_some();
@@ -876,6 +883,7 @@ mod tests {
                 aired: false,
                 leases: true,
                 carries: false,
+                aside: false,
                 resolves: true,
                 ways_out: false,
                 wired: true,
@@ -891,6 +899,7 @@ mod tests {
                 aired: true,
                 leases: false,
                 carries: false,
+                aside: false,
                 resolves: true,
                 ways_out: false,
                 wired: true,
@@ -908,6 +917,30 @@ mod tests {
                 false
             ),
             Ok(World {
+                wired: true,
+                ..World::default()
+            })
+        );
+        // A network it leases on, on a wire, that is no way out: its
+        // server answers as a hostile one there would (finding acts-r5-1).
+        let side = wires(&[
+            bound("uplink", Some("pci-0000:00:10.0"), false),
+            bound("storage", Some("pci-0000:00:11.0"), false),
+        ])
+        .expect("wired");
+        assert_eq!(
+            world(
+                "uplink\tconsumer\tdhcp\t-\toutbound\t-\tpci-0000:00:10.0\tuntagged\t-\t-\n\
+                 storage\tconsumer\tdhcp\t-\t-\t-\tpci-0000:00:11.0\tuntagged\t-\t-\n",
+                &side,
+                "",
+                false,
+                false
+            ),
+            Ok(World {
+                leases: true,
+                aside: true,
+                resolves: true,
                 wired: true,
                 ..World::default()
             })

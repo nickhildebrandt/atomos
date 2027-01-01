@@ -120,6 +120,10 @@ serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The own DHCP client's policy, asked what it keeps of a lease's routes
+# (`Lease::of`), which the reconciler's intended state is given
+# (tests/aside.rs, the differential against NetworkManager's form).
+atomos-dhcp = { workspace = true }
 # The method a refused session names, in the renewal's tests of every
 # ending's class.
 atomos-pppoe = { workspace = true }

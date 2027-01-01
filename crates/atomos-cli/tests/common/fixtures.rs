@@ -79,7 +79,7 @@ pub(crate) struct Form {
 }
 
 /// Every fixture as a test changes it before it builds it.
-pub(crate) const FORMS: [Form; 18] = [
+pub(crate) const FORMS: [Form; 19] = [
     Form {
         name: "kept, its pool encrypted",
         fixture: "kept",
@@ -194,6 +194,7 @@ pub(crate) const FORMS: [Form; 18] = [
         acknowledges: KEEPING_ON_A_POOL,
     },
     PROVIDING,
+    SKEWED_BESIDE,
 ];
 
 /// The pooled machine made a router: a network it provides, tagged on its
@@ -210,6 +211,71 @@ pub(crate) const PROVIDING: Form = Form {
         because: "the hypervisor keeps the virtual disk on redundant storage",
     }],
 };
+
+/// The skewed machine beside its way out (Q-330; finding acts-r5-1, the
+/// study leasewayout): on two networks that are no way out and serving a
+/// third, of a project with a domain, its Management Plane on the machine
+/// and every free threat feed, as a managed project that resolves upstream
+/// writes them (Q-511, decision 0089).
+pub(crate) const SKEWED_BESIDE: Form = Form {
+    name: "skewed, beside networks that are no way out and serving lan",
+    fixture: "skewed",
+    machine: Some(("skewed.atomos.yaml", skewed_beside_its_way_out)),
+    project: Some(skewed_project_beside),
+    acknowledges: &[Acknowledged {
+        warning: "state-in-memory",
+        because: "a test machine, started for its claims and thrown away with all it handed out",
+    }],
+};
+
+/// [`SKEWED_BESIDE`]'s machine: on `storage` and `public` by DHCP and on
+/// `lan`, which it serves, each on a card of its own, after its own
+/// networks; the resolvers it forwards to; its vault, which keeps the
+/// project's CA a served network's machine is issued by, opened by its
+/// hypervisor; the network a pushed version arrives on, the one it serves,
+/// as a project with administrators signs its versions (decision 0098);
+/// and its line of sleep taken out, as a machine that serves a
+/// network never sleeps (Q-518).
+pub(crate) fn skewed_beside_its_way_out(machine: &str) -> String {
+    let awake = machine
+        .lines()
+        .filter(|line| !line.starts_with("sleep: "))
+        .fold(String::new(), |mut awake, line| {
+            awake.push_str(line);
+            awake.push('\n');
+            awake
+        });
+    edited(
+        &awake,
+        "keyboard:",
+        "  - network: storage\n    role: consumer\n    address: dhcp\n    socket: \
+         pci-0000:00:11.0\n    tagged: false\n  - network: public\n    role: consumer\n    \
+         address: dhcp\n    socket: pci-0000:00:12.0\n    tagged: false\n  - network: lan\n    \
+         role: provider\n    socket: pci-0000:00:13.0\n    tagged: false\ndns:\n  upstream: \
+         [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: hypervisor\n\
+         updates: { reachable_from: [lan] }\nkeyboard:",
+    )
+}
+
+/// [`SKEWED_BESIDE`]'s project: after its way out, `storage`, numbered
+/// privately, `public`, numbered from public space with its range written
+/// -- RFC 2544's, of no private block --, and `lan` with its range, VLAN
+/// and pool of addresses; its domain, its Management Plane on the machine
+/// and every free threat feed.
+pub(crate) fn skewed_project_beside(project: &str) -> String {
+    let declared = edited(
+        &edited(
+            project,
+            "\nname: skewed\n",
+            "\nname: skewed\ndomain: home.arpa\n",
+        ),
+        "    internet: outbound\n",
+        "    internet: outbound\n  - name: storage\n    internet: none\n  - name: public\n    \
+         internet: none\n    range: 198.19.2.0/24\n  - name: lan\n    range: 192.168.60.0/24\n    \
+         vlan: 60\n    dhcp: 192.168.60.100-192.168.60.200\n",
+    );
+    format!("{declared}plane: skewed\nthreats:\n  - feed: feodo\n  - feed: drop\n")
+}
 
 /// [`PROVIDING`]'s machine: `private` provided, tagged on the card `lan`
 /// is on; and its line of sleep taken out, as a machine that runs its

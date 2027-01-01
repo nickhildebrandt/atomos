@@ -194,6 +194,46 @@ arm removed and nothing else.
    portal's API (RFC 8910) only over HTTPS and only on a foreign network;
    option 252 (WPAD) and 108 (IPv6-only, M21.28) never asked for; and
    every option left out is recorded with why (`Lease::left_out`).
+   *(Note 2026-12-31, leaseprivate, finding acts-r5-1, the study
+   leasewayout: the private ranges are one list,
+   `atomos_ip_address::private_blocks`, which this policy and the profiles
+   of today's path both draw from. On NetworkManager's path, which takes
+   every route a server sends, this rule is rendered by the rules' order
+   and selectors instead of a filter: the network's lease's routes and its
+   own prefix in a table of its own, 2000 and its place among the learnt
+   networks by name, asked by a rule per private block -- `to K`, passing
+   over every route of the table shorter than K (`suppress_prefixlength`
+   len(K) - 1) -- and one for the network's written `range`, after `main`
+   asked without its default (`atomos_network_plan::learnt_routing`;
+   docs/modules/networks.md). For one network that is no way out, the two
+   paths answer every destination alike for every set of routes this policy
+   takes at all; they differ, none of it making a way out, where
+   NetworkManager takes what this policy refuses: (a) a seventeenth route
+   and later; (b) a route through a router no host may be; (c) option 249
+   off the project's own network; (d) option 33's classful routes, a
+   private one answering inside its block; (e) two networks that are no way
+   out, the first asked answering the other's site by a wider private
+   route, which (6) refuses; (f) on a machine with places, a lease route
+   wider than a route a place's table holds, used outside that route, which
+   (6) leaves out whole; (h) inside the network's own subnet, a narrower
+   lease route, answered through its router by NetworkManager's table and
+   on the link through `main` by this policy's. Each is pinned by a test
+   of its own (crates/atomos-network-manager/tests/aside.rs). The premise
+   above -- "its table is asked before the ways out's" -- did not hold for
+   a machine's one way out without a place named before the network: its
+   default, in its own learnt table, was asked first by the order of names
+   (the study's F2). It is asked after every network that is no way out
+   now, from 32,844. What neither path keeps: R0 and this policy's order
+   let the machine's own routes answer first only where `main` holds one
+   narrower than its default, so a private or shared-space address the way
+   out reaches by its default alone -- a resolver an LTE or carrier-grade
+   NAT provider's lease names in `10.0.0.0/8` or `100.64.0.0/10` -- is
+   answered by a lease route of a network that is no way out inside that
+   block, where its server sends one. That makes no way out, but takes the
+   resolver's upstream in private space; it is named in
+   docs/modules/networks.md, and the claim `networks:no_way_out` looks up
+   each resolver the way out's lease names (the coordinator's ruling of
+   review 2's decision 3, 2026-12-31).)*
 6. **Per-link tables against TunnelVision.** The intended state puts a
    lease's routes in a table of the link's own, never `main`: a way out's
    place's table where the plan gives one, otherwise table `2000 + n`, the
@@ -241,6 +281,21 @@ arm removed and nothing else.
    firewall drops what would leave for its prefixes by another link
    (docs/modules/networks.md, Hardening). A split tunnel's subnets in its
    way out's place stay M21.10's.)*
+   *(Note 2026-12-31, leaseprivate, finding acts-r5-1: on today's
+   NetworkManager path a network that is no way out has its lease's table
+   asked **before** `main`, behind a rule that asks `main` first without
+   its default (`table 254 suppress_prefixlength 0`), from 32,500 -- not
+   after it, as here: `main` there holds the machine's one way out's
+   default, which a table asked after it would never be reached past (the
+   study's row A, measured). On a machine with places, `main` holds no
+   default, and the network's rules stand from 34,500, after the places'
+   marked rules and before their tables whole. The own engine keeps this
+   section's order. G2 and G3 -- option 33's classful private routes taken,
+   and of two networks that are no way out (or, with places, a lease route
+   wider than a route a place's table holds) the first asked answering by a
+   wider private route -- are accepted on today's path until 12-netswitch,
+   which removes that path (the coordinator's ruling "lw.",
+   rulings-1230-1315.md); neither makes a way out.)*
 7. **Public suffixes refused as search domains and as the domain**
    (`suffixes`): Debian's Public Suffix List
    (`/usr/share/publicsuffix/public_suffix_list.dat`), its rules of both

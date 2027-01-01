@@ -30,8 +30,8 @@ use std::str::FromStr;
 use atomos_ip_address::{Family, Prefix};
 use atomos_netlink::route::{BridgePort, Congestion, InetSetting, VlanMembership};
 use atomos_network_plan::{
-    Addressing, Country, InterfaceName, LinkKind, Network, OrderedPlan, Plan, Port, PortFlag,
-    Vlans, held_metric,
+    Addressing, Country, InterfaceName, Learning, LearntRouting, LinkKind, Network, OrderedPlan,
+    Plan, Port, PortFlag, Vlans, held_metric, learnt_routing,
 };
 
 use crate::hosting::reply::{Neighbour, NeighbourKey};
@@ -121,25 +121,6 @@ pub struct LeaseRoute {
     /// link.
     pub gateway: Option<IpAddr>,
 }
-
-/// The first table a learnt network without a place among several ways out
-/// keeps its lease's routes in, the next network the next: after every
-/// way out's (`ROUTE_TABLES`, 1,000, and a place's priority, a byte).
-pub const LEARNT_TABLES: u32 = 2_000;
-
-/// The rule that asks a learnt network's own table, the next network the
-/// next: after `main` (32,766), so that a route the plan wrote or the kernel
-/// made for a subnet is asked first, and before every way out's place
-/// (`RULE_NEIGHBOURS`, 33,000), so that a lease's route to a network is
-/// asked before another link's default. A machine learns on fewer than two
-/// hundred networks, which keeps the rules below the places'.
-///
-/// Rules are asked in order and the first table with a route answers, so
-/// a lease's route asked early would carry what a narrower route of a table
-/// asked later is for -- a split tunnel's subnet in its way out's place
-/// (`TunnelVision`, CVE-2024-3661). No rule's place keeps the longest prefix
-/// across tables; [`intended`] refuses such a lease's route instead.
-pub const RULE_LEARNT: u32 = 32_800;
 
 /// The kernel's own rule that asks `main`.
 const RULE_MAIN: u32 = 32_766;
@@ -565,11 +546,12 @@ pub fn intended(plan: &OrderedPlan, profiles: &Layer, facts: &Facts) -> Intended
         .enumerate()
         .filter_map(|(index, network)| {
             let lease = facts.leases.get(&network.name)?;
+            let learnt = learnt(network, lease, index, congestion)?;
             intended.addresses.push(IntendedAddress {
                 link: network.link.clone(),
                 local: lease.local,
             });
-            Some(learnt(network, lease, index, congestion))
+            Some(learnt)
         })
         .collect();
     // Every table and the rules that ask it known first: a lease's route is
@@ -698,7 +680,8 @@ pub fn awaited(plan: &Plan, facts: &Facts) -> BTreeSet<InterfaceName> {
 
 /// The table each learnt network of `plan` keeps its lease's routes in, by
 /// the network's name: its way out's place's, or one of its own counted
-/// from [`LEARNT_TABLES`] in the plan's order of learnt networks.
+/// from `atomos_network_plan::LEARNT_TABLES` in the plan's order of learnt
+/// networks.
 #[must_use]
 pub fn learnt_tables(plan: &Plan) -> Vec<(InterfaceName, u32)> {
     learnt_networks(plan)
@@ -712,17 +695,29 @@ fn learnt_networks(plan: &Plan) -> impl Iterator<Item = (&Network, u32)> {
         .iter()
         .filter(|network| network.addressing == Addressing::Learnt)
         .enumerate()
-        .map(|(index, network)| (network, learnt_table(network, index)))
+        .filter_map(|(index, network)| Some((network, routing(network, index)?.table)))
 }
 
-/// The table of `network`, `index` among the plan's learnt networks.
-fn learnt_table(network: &Network, index: usize) -> u32 {
-    // Fewer than two hundred learnt networks, as `RULE_LEARNT` says.
-    let index = u32::try_from(index).unwrap_or(u32::MAX);
-    network
-        .way_out
-        .and_then(|way_out| way_out.place)
-        .map_or(LEARNT_TABLES.saturating_add(index), |place| place.table)
+/// Where the lease's routes of `network`, `index` among the plan's learnt
+/// networks, are and which rule of the atomos Network Manager's asks them
+/// (`atomos_network_plan::learnt_routing`, the one place both paths take
+/// them from): a way out's as a way out's, in its place's table or -- a
+/// machine's one way out -- asked after every network that is no way out;
+/// any other's asked whole, its lease's routes being the private ranges'
+/// alone (`atomos_dhcp`'s policy). The rules NetworkManager's profile asks
+/// such a network's table by are the profile's. None past the plan's
+/// learnt networks' bound, which its reader refuses.
+fn routing(network: &Network, index: usize) -> Option<LearntRouting> {
+    let learning = match network.way_out {
+        Some(way_out) => Learning::WayOut {
+            place: way_out.place.map(|place| place.table),
+        },
+        None => Learning::Aside { range: None },
+    };
+    // The private blocks' rules it gives too are NetworkManager's
+    // profile's, the policy here filtering the lease's routes instead:
+    // the table and the rule asking it are all this engine takes.
+    learnt_routing(index, learning, false)
 }
 
 /// A learnt network's lease, `index` among the plan's learnt networks: its
@@ -730,24 +725,24 @@ fn learnt_table(network: &Network, index: usize) -> u32 {
 /// where a route of a rogue server's would precede a full tunnel's rule
 /// (`TunnelVision`, CVE-2024-3661; decision 0137): a way out's place's
 /// table, whose rules ask it already, or a table of the network's own,
-/// asked by a rule after `main`. The default route only where the plan
-/// makes the network a way out, and a route to a router off the lease's
-/// own network on the link first, as a router is reached. What routes a
-/// lease may name -- none wider than a /8, none beyond the private ranges
-/// where the network is no way out -- is `atomos_dhcp`'s policy's; which
-/// of them stand beside the other tables' routes, [`intended`]'s. Its
-/// default names `congestion`, a way out's where the kernel has it.
+/// asked by a rule after `main` -- a machine's one way out's after every
+/// network's that is no way out ([`routing`]). The default route only where
+/// the plan makes the network a way out, and a route to a router off the
+/// lease's own network on the link first, as a router is reached. What
+/// routes a lease may name -- none wider than a /8, none beyond the private
+/// ranges where the network is no way out -- is `atomos_dhcp`'s policy's;
+/// which of them stand beside the other tables' routes, [`intended`]'s. Its
+/// default names `congestion`, a way out's where the kernel has it. None
+/// past the plan's learnt networks' bound.
 fn learnt(
     network: &Network,
     lease: &Lease,
     index: usize,
     congestion: Option<Congestion>,
-) -> Learnt {
+) -> Option<Learnt> {
     let family = lease.local.family();
     let place = network.way_out.and_then(|way_out| way_out.place);
-    let table = learnt_table(network, index);
-    // Fewer than two hundred learnt networks, as `RULE_LEARNT` says.
-    let index = u32::try_from(index).unwrap_or(u32::MAX);
+    let LearntRouting { table, asked, .. } = routing(network, index)?;
     let metric = held_metric(family, place.map_or(0, |place| place.metric));
     let route = |destination: Prefix, gateway: Option<IpAddr>| IntendedRoute {
         destination: destination.network(),
@@ -782,17 +777,17 @@ fn learnt(
             named.push(wanted);
         }
     }
-    Learnt {
+    Some(Learnt {
         routes,
         named,
-        rule: place.is_none().then_some(IntendedRule {
+        rule: asked.map(|priority| IntendedRule {
             family,
-            priority: RULE_LEARNT.saturating_add(index),
+            priority,
             table,
             mark: None,
             suppress_prefix_length: None,
         }),
-    }
+    })
 }
 
 /// The settings of the IPv4 configuration of each link of `links`, the

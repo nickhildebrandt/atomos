@@ -33,8 +33,13 @@
 //! - **IPv6 is disabled** in every profile, not only by the kernel's switches:
 //!   a half-disabled stack is one where something still listens.
 //! - **Only a way out routes by default**, a network the internet is behind
-//!   (Q-330). Every other one says `never-default`, so that a DHCP server on
-//!   a network somebody else runs cannot become this machine's way out.
+//!   (Q-330). Every other one says `never-default`, and one learnt by DHCP
+//!   keeps its lease's routes in a table of its own, asked for the private
+//!   ranges and its written range alone and after the machine's own routes
+//!   (`route-table`, `routing-ruleN`), so that a DHCP server on a network
+//!   somebody else runs can become neither this machine's way out -- a
+//!   `0.0.0.0/1` and a `128.0.0.0/1` are no default -- nor the way to its
+//!   way out's own network and router (finding acts-r5-1).
 //!
 //! **A `PPPoE` network** (Q-112, Q-121) is a session over a socket, and the
 //! device with the network's name is the session's: the one with the public
@@ -84,6 +89,12 @@ pub struct Declared {
     /// The `WireGuard` tunnel beside it, when an access joins a network with
     /// a wire (Q-132): the peers' interface, beside the wire's.
     pub joined: Option<Tunnel>,
+    /// The subnet it is numbered from, where the configuration says it
+    /// (`range`, as `192.0.2.0/24`): on a network that is no way out and
+    /// learnt by DHCP, what its lease's table answers for beside the
+    /// private ranges -- its own neighbours and DHCP server, where it is
+    /// numbered from public space ([`atomos_network_plan::learnt_routing`]).
+    pub range: Option<String>,
 }
 
 /// The place of one of several ways out (Q-272): its routes in a table of
@@ -406,6 +417,14 @@ pub enum Unbound {
          rule of their own, asked before main, and no more"
     )]
     Untabled(String),
+    /// A network learnt by DHCP past the forty-fourth of a machine
+    /// ([`atomos_network_plan::LEARNT_AT_MOST`]), whose rules would be asked
+    /// after `main` or the ways out's places.
+    #[error(
+        "the network {0} is past the machine's forty-fourth learnt by DHCP: forty-four have a \
+         table and rules of their own, asked before main or the ways out's places, and no more"
+    )]
+    Unlearnt(String),
 }
 
 /// Where the keyfiles go.
@@ -430,6 +449,7 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
     let machine = named(declared, settings)?;
     let mut files = Vec::new();
     for network in declared {
+        let aside = aside(declared, network)?;
         let dialled = dialled(&network.address);
         let kind = match bound(declared, settings, network)? {
             // Its profile is a tunnel's, below.
@@ -502,7 +522,7 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
                 }
             }
         };
-        files.push(keyfile(machine, network, &kind));
+        files.push(keyfile(machine, network, &kind, aside.as_ref()));
     }
     // Every tunnel's, a network of its own or one beside a wire, each with
     // its routing.
@@ -515,6 +535,68 @@ pub fn profiles(declared: &[Declared], settings: &Settings) -> Result<Vec<File>,
     files.extend(sessions_only_profiles(declared, settings, machine)?);
     files.sort_by(|one, other| one.path.cmp(&other.path));
     Ok(files)
+}
+
+/// Where the lease's routes of `network`, one of `declared`, go and which
+/// rules ask them, where it is learnt by DHCP and no way out
+/// ([`atomos_network_plan::learnt_routing`]): its place among the networks
+/// `declared` learns by DHCP in the order of their names -- the network
+/// plan's --, on a machine with ways out in places (Q-272) or not, its
+/// written range beside the private ranges. None for any other network.
+///
+/// # Errors
+///
+/// [`Unbound::Unlearnt`] for a network learnt by DHCP past
+/// [`atomos_network_plan::LEARNT_AT_MOST`], a way out too, and
+/// [`Unbound::Unplannable`] for a range that is no network's.
+pub(crate) fn aside(
+    declared: &[Declared],
+    network: &Declared,
+) -> Result<Option<atomos_network_plan::LearntRouting>, Unbound> {
+    use atomos_network_plan::Learning;
+    if !matches!(network.address, Address::Dhcp) {
+        return Ok(None);
+    }
+    let learning = if network.way_out {
+        Learning::WayOut {
+            place: network.place.map(|place| place.table),
+        }
+    } else {
+        Learning::Aside {
+            range: network
+                .range
+                .as_deref()
+                .map(|range| ranged(network, range))
+                .transpose()?,
+        }
+    };
+    let place = declared
+        .iter()
+        .filter(|other| matches!(other.address, Address::Dhcp) && other.name < network.name)
+        .count();
+    let places = declared.iter().any(|other| other.place.is_some());
+    let routing = atomos_network_plan::learnt_routing(place, learning, places)
+        .ok_or_else(|| Unbound::Unlearnt(network.name.clone()))?;
+    Ok((!network.way_out).then_some(routing))
+}
+
+/// `range`, the written range of `network`, as a prefix: its first address
+/// and its length.
+///
+/// # Errors
+///
+/// [`Unbound::Unplannable`] for one that is not.
+fn ranged(network: &Declared, range: &str) -> Result<Prefix, Unbound> {
+    range
+        .parse::<Prefix>()
+        .ok()
+        .filter(|prefix| prefix.network() == *prefix)
+        .ok_or_else(|| Unbound::Unplannable {
+            network: network.name.clone(),
+            value: range.to_owned(),
+            expected: "a network's range, its first address and prefix length, as \
+                       `192.0.2.0/24`",
+        })
 }
 
 /// The machine the settings bind these networks for, by its name -- once
@@ -954,8 +1036,14 @@ fn ppp(authentication: Authentication) -> String {
     section
 }
 
-/// The keyfile of one network.
-fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
+/// The keyfile of one network, `aside` its lease's routing where it is
+/// learnt by DHCP and no way out.
+fn keyfile(
+    machine: &str,
+    network: &Declared,
+    kind: &Kind<'_>,
+    aside: Option<&atomos_network_plan::LearntRouting>,
+) -> File {
     let name = &network.name;
     let mut contents = format!(
         "# Written by atomos for the network {name} of {machine}.\n\
@@ -1057,6 +1145,9 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
     }
     if !network.way_out {
         contents.push_str("never-default=true\n");
+        if let Some(aside) = aside {
+            routed_aside(&mut contents, aside);
+        }
     } else if let Some(place) = &network.place {
         // Its place among several ways out (Q-272): its routes in its own
         // table, `main` holding no default; the first's taken while its link
@@ -1082,6 +1173,38 @@ fn keyfile(machine: &str, network: &Declared, kind: &Kind<'_>) -> File {
         path: format!("{KEYFILES}/{name}.nmconnection"),
         mode: 0o600,
         contents,
+    }
+}
+
+/// The routing of a lease on a network that is no way out, in its
+/// profile (Q-330; finding acts-r5-1): every route the lease names, and the
+/// link's own prefix, in the network's table (`route-table`), and the rules
+/// that ask it -- `main` without its default first, where the machine has
+/// no places, then each private block and the written range, each passing
+/// over a route of the table not wholly inside it
+/// ([`atomos_network_plan::learnt_routing`]). `never-default` keeps the
+/// lease's default off; what keeps a `0.0.0.0/1`, a public route or a piece
+/// of the way out's own network from answering is the rules' order and
+/// selectors, never a refusal of what the server legitimately sends (the
+/// ruling attack-r7-1).
+fn routed_aside(contents: &mut String, aside: &atomos_network_plan::LearntRouting) {
+    let _ = writeln!(contents, "route-table={}", aside.table);
+    for (number, rule) in (1..).zip(&aside.private) {
+        let _ = write!(contents, "routing-rule{number}=priority {}", rule.priority);
+        // A rule for every address as NetworkManager writes one back, its
+        // family named by `from 0.0.0.0/0` (as a tunnel's is).
+        match rule.destination {
+            Some(destination) => {
+                let _ = write!(contents, " to {destination}");
+            }
+            None => contents.push_str(" from 0.0.0.0/0"),
+        }
+        let _ = write!(
+            contents,
+            " table {} suppress_prefixlength {}",
+            rule.table, rule.suppress_prefix_length
+        );
+        contents.push('\n');
     }
 }
 

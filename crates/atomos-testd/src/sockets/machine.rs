@@ -202,7 +202,7 @@ pub(crate) fn every_route() -> Result<Vec<atomos_netlink::route::KernelRoute>, S
 }
 
 /// Every address of the namespace.
-fn every_address() -> Result<Vec<atomos_netlink::route::KernelAddress>, String> {
+pub(crate) fn every_address() -> Result<Vec<atomos_netlink::route::KernelAddress>, String> {
     dumped(
         ROUTE,
         || RouteNetlinkMessage::GetAddress(AddressMessage::default()),

@@ -7,7 +7,9 @@
 //! plugged back, its
 //! provider hanging up on a line gone dead, the access points of its WLANs
 //! off the air, DHCP and the world's resolvers gone for a while, its
-//! leases answered with routes aimed past its tunnels (attack-r7-1), its
+//! leases answered with routes aimed past its tunnels (attack-r7-1) and,
+//! on a network that is no way out, with routes that would make it one
+//! (finding acts-r5-1), its
 //! writable layer and each pool filled until a write is refused and emptied
 //! again (Q-265), another member of its cluster gone a while, its start
 //! with every other member gone (decision 0148), its reset button
@@ -17,6 +19,7 @@
 //! depends on what it disturbs; an option leaves out one, or all of them.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::fmt::Write as _;
 use std::time::Duration;
 
 use anyhow::Error;
@@ -71,7 +74,12 @@ pub(crate) enum Disturbance {
     /// its lease, a claim that held before and not under one lost --; then
     /// by option 121 again, each tunnel taken down a while, what it carries
     /// to be refused on every other way out, and brought up; then the
-    /// answer it gave before, and every claim asked again.
+    /// answer it gave before, and every claim asked again. The server of a
+    /// network it joins by DHCP that is no way out answers the hostile set
+    /// there by each option in turn, every claim asked under each; then the
+    /// site's routes alone, under which develop's form leaves the network's
+    /// claim standing; then, by option 121 again, the study leasewayout's
+    /// breakers: R0 taken away, and the range's rule.
     Routes,
     /// The world's resolvers, and every one a network names, gone for
     /// [`UNANSWERED`] and back.
@@ -183,8 +191,9 @@ impl Disturbance {
             Self::Uplink => world.ways_out,
             Self::Dhcp => world.leases,
             // Only where a tunnel carries something a server's routes could
-            // be aimed at.
-            Self::Routes => world.leases && world.carries,
+            // be aimed at, or a network that is no way out has a server
+            // whose routes could make it one.
+            Self::Routes => world.leases && (world.carries || world.aside),
             Self::Dns => world.resolves,
             Self::Member => world.member,
             // Only where every other member can be stopped: one left
@@ -237,10 +246,12 @@ impl Disturbance {
             }
             Self::Dhcp => "Take DHCP away for longer than a lease, and ask every claim again",
             Self::Routes => {
-                "Answer its leases with routes aimed past its tunnels by option 121, 249 and 33 \
-                 in turn, ask every claim under each and each link's route under develop's form, \
-                 take each tunnel down and up and let each link's other end in from more under \
-                 121, answer as before, and ask every claim again"
+                "Answer its leases with routes aimed past its tunnels, and on networks that are no \
+                 way out with routes that would make them one, by option 121, 249 and 33 in turn, \
+                 ask every claim under each and each link's route under develop's form, take each \
+                 tunnel down and up and let each link's other end in from more under 121, lay \
+                 develop's form under a site's routes alone and take each rule of a network that \
+                 is no way out away, answer as before, and ask every claim again"
             }
             Self::Dns => "Take the world's resolvers away a while, and ask every claim again",
             Self::Disk => {
@@ -269,7 +280,7 @@ impl Disturbance {
             Self::Air => "its access points off the air".to_owned(),
             Self::Uplink => "its first way out gone and back".to_owned(),
             Self::Dhcp => "DHCP gone for longer than a lease".to_owned(),
-            Self::Routes => "its leases answered with routes aimed past its tunnels".to_owned(),
+            Self::Routes => "its leases answered with hostile routes".to_owned(),
             Self::Dns => "the world's resolvers gone".to_owned(),
             Self::Disk => "its writable layer and each pool filled and emptied".to_owned(),
             Self::Reset => "its reset button pressed".to_owned(),
@@ -1476,9 +1487,15 @@ fn routed(
 ) -> Result<Disturbed, Error> {
     let prober =
         prober.ok_or_else(|| anyhow::anyhow!("no prober serves the world it would take away"))?;
-    let asked = under_each_lease((&mut *image, &mut *prober), dialled, held);
+    let asked = under_each_lease((&mut *image, &mut *prober), dialled, held).and_then(
+        |(rounds, mut said)| {
+            let aside = aside((&mut *image, &mut *prober), held)?;
+            said.push_str(&aside.said);
+            Ok((rounds, said, aside))
+        },
+    );
     let plain = leased(&mut *prober, PLAIN);
-    let (mut rounds, mut said) = asked?;
+    let (mut rounds, mut said, aside) = asked?;
     plain?;
     let again = asked_beside(
         &mut *image,
@@ -1515,6 +1532,8 @@ fn routed(
         });
         meanwhile.extend(under);
     }
+    took.extend(aside.took);
+    meanwhile.extend(aside.lost);
     let lost = lost(held, &again);
     said.push_str(&again);
     Ok(Disturbed {
@@ -1613,6 +1632,280 @@ fn under_each_lease(
 /// Where a refusal no claim that held before shows is said to be from: the
 /// tunnel is then not taken down, and the refusal is lost.
 const UNSHOWN: &str = "no claim that held before shows it, and the tunnel was not taken down";
+
+/// The start of the claims that a lease on a network that is no way out
+/// answers for no more than it may (finding acts-r5-1), whose breaker lays
+/// develop's form -- the network's table and rules taken away -- and whose
+/// network the rest of the id names.
+const ASIDE: &str = "networks:no_way_out/";
+
+/// What the prober is told for the site's routes alone on a network that is
+/// no way out (docs/boot/testd.md, `lease site`).
+const SITE: &str = atomos_test_world::answer::SITE;
+
+/// The address a lookup forwarded into the machine from a network that is
+/// no way out is asked for: nobody's, the first of RFC 5737's -- what the
+/// claim's own address only a default leads to is on a machine of no fixed
+/// network there.
+const NOBODYS: &str = "192.0.2.1";
+
+/// What came of the networks that are no way out under [`routed`]: what
+/// did not hold that is to, what each breaker made of each claim, and what
+/// the image's daemon said.
+#[derive(Debug, Default)]
+struct Aside {
+    lost: Vec<(String, String)>,
+    took: Vec<String>,
+    said: String,
+}
+
+/// The start of the id of the claim each network the machine serves has:
+/// what a packet forwarded from it arrives on.
+const SERVED: &str = "networks:served/";
+
+/// Of the claims that held, `held`, each of a network the machine serves:
+/// its id, and the network.
+fn served_networks(held: &BTreeMap<String, String>) -> Vec<(String, String)> {
+    held.keys()
+        .filter_map(|id| Some((id.clone(), id.strip_prefix(SERVED)?.to_owned())))
+        .collect()
+}
+
+/// Of the claims that held, `held`, each of a network that is no way out:
+/// its id, and the network.
+fn asides(held: &BTreeMap<String, String>) -> Vec<(String, String)> {
+    held.keys()
+        .filter_map(|id| Some((id.clone(), id.strip_prefix(ASIDE)?.to_owned())))
+        .collect()
+}
+
+/// The claim `id` asked once of the image's daemon, its line kept in
+/// `said`: whether it held, and how it came out -- the reason it failed by,
+/// where it did.
+fn asked_aside(
+    image: &mut dyn Asked,
+    id: &str,
+    said: &mut String,
+) -> Result<(bool, String), Error> {
+    let line = image.told(&format!("ask {id}"), A_TEST, &|line| {
+        report::answered(line, Speaker::Machine).is_some_and(|claim| claim.id == id)
+    })?;
+    said.push_str(&line);
+    said.push('\n');
+    let came = match report::answered(&line, Speaker::Machine).map(|claim| claim.given) {
+        Some(report::Given::Held) => (true, "held".to_owned()),
+        Some(report::Given::Failed(why)) => (false, format!("failed, {why}")),
+        _ => (false, format!("not judged: {line}")),
+    };
+    Ok(came)
+}
+
+/// The image's daemon told `line`, answering `TESTD <word> <id>`: what came
+/// of it -- why not, where it was not done.
+fn told_aside(
+    image: &mut dyn Asked,
+    (line, word, id): (&str, &str, &str),
+) -> Result<Result<(), String>, Error> {
+    let said = image.told(line, TAKING_DOWN, &|said| {
+        report::done(said, word, id).is_some()
+    })?;
+    Ok(report::done(&said, word, id).unwrap_or(Ok(())))
+}
+
+/// On each network that is no way out whose claim held, `held`: the
+/// prober's server answering the site's routes alone, under which the
+/// claim's breaker -- develop's form -- leaves it standing, as nothing of
+/// the lease's makes a way out; then, the hostile set by option 121 again,
+/// a packet arriving on the network from a host of it looked up, once; and
+/// the study leasewayout's breakers, each mended by the profile brought up
+/// again, after which the claim holds again: R0 taken away (F1, the way
+/// out's own network answered by the lease where it is private), and the
+/// range's rule taken away (G1, the network's own subnet answered by the
+/// way out where it is public), asked at once and once the machine, its
+/// lease lost at its renewal -- the server's answer by unicast routed away
+/// --, asked the prober's server for one anew; and last its profile brought
+/// up before the way out's, after which the claim holds. What each made of
+/// each claim is said; a claim that falls under develop's form and the
+/// site's routes alone, does not hold again once mended or once brought up
+/// first, or whose lease outlives the range's rule taken away -- the rule
+/// then shown needed by nothing --, is lost meanwhile.
+fn aside((image, prober): (&mut dyn Asked, &mut dyn Asked), held: &Held) -> Result<Aside, Error> {
+    let mut out = Aside::default();
+    let asides = asides(&held.every);
+    if asides.is_empty() {
+        return Ok(out);
+    }
+    leased(&mut *prober, SITE)?;
+    for (id, network) in &asides {
+        told_done(image, ("break", "broke"), id)?;
+        let asked = asked_aside(image, id, &mut out.said);
+        let mended = told_done(image, ("mend", "mended"), id);
+        let (held_then, came) = asked?;
+        mended?;
+        if !held_then {
+            out.lost.push((
+                id.clone(),
+                format!(
+                    "{came} under develop's form and the site's routes alone, which make no way \
+                     out"
+                ),
+            ));
+        }
+        out.took.push(format!(
+            "{network} under develop's form and the site's routes alone: {came}"
+        ));
+    }
+    leased(&mut *prober, PLAIN)?;
+    for (id, served) in served_networks(&held.every) {
+        forwarded_from(image, (&id, &served), &asides, &mut out)?;
+    }
+    for (id, network) in &asides {
+        let looked = image.told(&format!("lookup {NOBODYS} {network} -"), A_TEST, &|line| {
+            line.contains("TESTD looked-up ")
+        })?;
+        out.said.push_str(&looked);
+        out.said.push('\n');
+        let looked = looked
+            .split_once("TESTD looked-up ")
+            .map_or(looked.as_str(), |(_, after)| after);
+        out.took.push(format!("arriving: {looked}"));
+        for rule in ["r0", "range"] {
+            unruled_aside((&mut *image, &mut *prober), (id, network, rule), &mut out)?;
+        }
+        let upped = told_aside(
+            image,
+            (&format!("up-first {network}"), "upped-first", network),
+        )?;
+        let (again, came) = asked_aside(image, id, &mut out.said)?;
+        if let Err(why) = upped {
+            out.lost.push((
+                id.clone(),
+                format!("not brought up before the way out: {why}"),
+            ));
+        } else if !again {
+            out.lost.push((
+                id.clone(),
+                format!("{came} once brought up before the way out"),
+            ));
+        }
+        out.took
+            .push(format!("{network} up before the way out: {came}"));
+    }
+    Ok(out)
+}
+
+/// A packet to [`NOBODYS`] arriving from a host of `served`, a network the
+/// machine serves whose claim is `id`, looked up under the hostile leases:
+/// forwarded by none of the networks that are no way out, `asides` -- by
+/// the way out, or refused where there is none. Said into `out`; one
+/// forwarded by a network that is no way out, or not looked up, lost.
+fn forwarded_from(
+    image: &mut dyn Asked,
+    (id, served): (&str, &str),
+    asides: &[(String, String)],
+    out: &mut Aside,
+) -> Result<(), Error> {
+    let looked = image.told(&format!("lookup {NOBODYS} {served} -"), A_TEST, &|line| {
+        line.contains("TESTD looked-up ")
+    })?;
+    out.said.push_str(&looked);
+    out.said.push('\n');
+    let looked = looked
+        .split_once("TESTD looked-up ")
+        .map_or(looked.as_str(), |(_, after)| after)
+        .trim_end();
+    let aside = asides
+        .iter()
+        .find(|(_, network)| looked.contains(&format!(" by {network} through ")));
+    if let Some((_, network)) = aside {
+        out.lost.push((
+            id.to_owned(),
+            format!(
+                "a packet forwarded from {served} leaves by {network}, which is no way out: \
+                 {looked}"
+            ),
+        ));
+    } else if let Some((_, why)) = looked.split_once('\t') {
+        out.lost.push((
+            id.to_owned(),
+            format!("a packet forwarded from {served} not looked up: {why}"),
+        ));
+    }
+    out.took.push(format!("forwarded from {served}: {looked}"));
+    Ok(())
+}
+
+/// The rule `rule` of the profile of `network`, whose claim is `id`, taken
+/// away and the claim asked at once; for the range's, again once the
+/// machine lost its lease at its renewal ([`lease_lost`]); then the profile
+/// brought up again and the claim asked once more -- each said into `out`,
+/// and what did not come as it is to lost there.
+fn unruled_aside(
+    (image, prober): (&mut dyn Asked, &mut dyn Asked),
+    (id, network, rule): (&str, &str, &str),
+    out: &mut Aside,
+) -> Result<(), Error> {
+    let unruled = told_aside(
+        image,
+        (
+            &format!("unrule {network} {rule}"),
+            "unruled",
+            &format!("{network} {rule}"),
+        ),
+    )?;
+    if let Err(why) = unruled {
+        out.took.push(format!(
+            "{network} without its {rule} rule: none taken, {why}"
+        ));
+        return Ok(());
+    }
+    let (_, at_once) = asked_aside(image, id, &mut out.said)?;
+    let mut came = format!("{network} without its {rule} rule: {at_once}");
+    if rule == "range" {
+        match lease_lost(prober, network)? {
+            Ok(()) => {
+                let (_, later) = asked_aside(image, id, &mut out.said)?;
+                let _ = write!(came, "; its lease lost at its renewal: {later}");
+            }
+            Err(why) => {
+                out.lost.push((
+                    id.to_owned(),
+                    format!("its lease outlived its range's rule taken away: {why}"),
+                ));
+                let _ = write!(came, "; its lease kept: {why}");
+            }
+        }
+    }
+    let ruled = told_aside(image, (&format!("rule {network}"), "ruled", network))?;
+    let (again, mended) = asked_aside(image, id, &mut out.said)?;
+    if let Err(why) = ruled {
+        out.lost.push((
+            id.to_owned(),
+            format!("its profile not brought up again: {why}"),
+        ));
+    } else if !again {
+        out.lost.push((
+            id.to_owned(),
+            format!("{mended} once its profile was brought up again"),
+        ));
+    }
+    out.took.push(came);
+    Ok(())
+}
+
+/// The prober told to wait until the machine, its lease on `network` lost,
+/// asks its DHCP server there for one anew: what came of it -- why not,
+/// the lease kept among it, where it did not.
+fn lease_lost(prober: &mut dyn Asked, network: &str) -> Result<Result<(), String>, Error> {
+    let told = format!("TESTD probed lost {network}");
+    let line = prober.told(&format!("lost {network}"), LEASED, &|line| {
+        line.contains(&told)
+    })?;
+    Ok(match line.split_once('\t') {
+        Some((_, why)) => Err(why.trim_end().to_owned()),
+        None => Ok(()),
+    })
+}
 
 /// What the summary calls the lease a tunnel is taken down under.
 const DOWN: &str = "option 121, its tunnels down and up again";

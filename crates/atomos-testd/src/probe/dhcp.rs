@@ -2715,4 +2715,282 @@ exec sleep 600
             running
         }
     }
+
+    /// Verifies: attack-r7-1's disturbance -- the prober's DHCP servers
+    /// are started again answering with the routes aimed at what the
+    /// machine's tunnels carry, each waited for until it says it
+    /// acknowledged a lease, and with none again; a resolver is left as it
+    /// is -- and leaseprivate's: the server of a network that is no way out
+    /// answers its hostile set by each carrier, its site alone, and as at
+    /// first, for a lease of twenty seconds; a server whose answer does not
+    /// change is left running as it is. Technique: state transition (plain,
+    /// routes, plain; at first, site, classful, at first). Oracle: the
+    /// server's arguments as `serve-dhcp` reads them.
+    #[test]
+    fn the_dhcp_servers_are_started_again_with_the_routes_and_waited_for() {
+        use crate::dhcp::{Aside, Carrier, Leasing, Routes};
+
+        // A stand-in for the server: what it was started with said as an
+        // acknowledgement, as the server says one.
+        let server = |rest: &[&str]| -> Vec<String> {
+            [
+                "sh",
+                "-c",
+                "echo acknowledged \"$*\"; exec cat",
+                "serve-dhcp",
+            ]
+            .iter()
+            .chain(rest)
+            .map(|word| (*word).to_owned())
+            .collect()
+        };
+        let base = ["wire", "198.18.0.1", "198.18.0.10", "24", "/dev/null"];
+        let mut prober = super::super::tests::standing_nowhere();
+        prober.tunnelled = vec!["192.168.39.0/24".parse().expect("a prefix")];
+        let aside = Aside::of(1, Some("198.18.0.0/24".parse().expect("a prefix")));
+        let at_first = Routes::hostile(Carrier::Classless, aside.site, aside.way_out).written();
+        let mut side = server(&["wire", "10.101.0.1", "10.101.0.10", "24", "/dev/null", "20"]);
+        side.extend(at_first.iter().cloned());
+        // A lease lost is waited for on a network the prober stands on.
+        assert_eq!(
+            prober.lost("public"),
+            Err("the prober stands on no network public".to_owned())
+        );
+        prober.served = vec![
+            super::super::Served {
+                service: super::super::Service::Dhcp,
+                argv: server(&base),
+                running: None,
+                aside: None,
+                heard: None,
+            },
+            super::super::Served {
+                service: super::super::Service::Dns,
+                argv: vec!["serve-dns".to_owned()],
+                running: None,
+                aside: None,
+                heard: None,
+            },
+            super::super::Served {
+                service: super::super::Service::Dhcp,
+                argv: side,
+                running: None,
+                aside: Some(aside),
+                heard: None,
+            },
+        ];
+        assert_eq!(prober.leasing(Leasing::By(Carrier::Classful)), Ok(2));
+        assert_eq!(
+            prober.served[0].argv[3..],
+            [
+                "serve-dhcp",
+                "wire",
+                "198.18.0.1",
+                "198.18.0.10",
+                "24",
+                "/dev/null",
+                "classful",
+                "192.168.39.0/24"
+            ]
+        );
+        assert_eq!(
+            prober.served[2].argv[9..],
+            [
+                "20",
+                "classful",
+                "10.0.0.0/8",
+                "172.0.0.0/16",
+                "198.18.0.0/24",
+                "128.0.0.0/16"
+            ]
+        );
+        assert!(prober.served[0].running.is_some());
+        assert!(prober.served[1].running.is_none(), "a resolver as it was");
+        assert_eq!(prober.leasing(Leasing::Site), Ok(2));
+        assert_eq!(prober.served[0].argv.len(), 9, "its routes gone again");
+        assert_eq!(
+            prober.served[2].argv[9..],
+            ["20", "classless", "10.2.1.0/25", "10.2.1.128/25"]
+        );
+        assert_eq!(prober.leasing(Leasing::Plain), Ok(2));
+        assert_eq!(prober.served[2].argv[10..], at_first[..]);
+        // Nothing changed: each left as it is.
+        assert_eq!(prober.leasing(Leasing::Plain), Ok(2));
+        assert_eq!(prober.served[2].argv[10..], at_first[..]);
+        // No tunnel carries anything: a way out's server answers plainly by
+        // every carrier.
+        prober.tunnelled.clear();
+        assert_eq!(prober.leasing(Leasing::By(Carrier::Microsoft)), Ok(2));
+        assert_eq!(prober.served[0].argv.len(), 9);
+        // One started as no DHCP server is is said.
+        prober.served[0].argv = vec!["cat".to_owned()];
+        assert_eq!(
+            prober.leasing(Leasing::Plain),
+            Err("a DHCP server started as no `serve-dhcp`".to_owned())
+        );
+    }
+
+    /// Verifies: an acknowledgement is waited for as the server says it,
+    /// and none said in time, or no output to say it on, is said.
+    /// Technique: error guessing. Oracle: the server's line.
+    #[test]
+    fn a_renewal_is_waited_for_as_the_server_says_it() {
+        // The server's output ends with the echo: no wait reaches its bound.
+        let patience = atomos_testkit::timeout::Timeout::Answer.duration();
+        let mut said = crate::answer::talk_to(&["echo", "acknowledged", "10.0.0.2"]).expect("echo");
+        let heard = super::super::heard(&mut said).expect("its output");
+        assert_eq!(super::super::renewed(&heard, patience), Ok(()));
+        assert_eq!(
+            super::super::heard(&mut said).map(drop),
+            Err("the DHCP server has no standard output to say what it answered on".to_owned())
+        );
+        let mut silent = crate::answer::talk_to(&["echo", "offered"]).expect("echo");
+        let heard = super::super::heard(&mut silent).expect("its output");
+        assert_eq!(
+            super::super::renewed(&heard, patience),
+            Err("the machine renewed no lease from the DHCP server within 30 s".to_owned())
+        );
+    }
+
+    /// Verifies: REQ-NET-875. Technique: error guessing. Oracle: specification.
+    /// A lease lost is waited for as the server's offer to the machine
+    /// asking anew; what it said before the wait is passed over, and a
+    /// server that offers nothing in time says the machine kept its lease.
+    #[test]
+    fn a_lost_lease_is_waited_for_as_the_server_offers_one_anew() {
+        use std::io::Write as _;
+
+        let patience = atomos_testkit::timeout::Timeout::Answer.duration();
+        // An offer the server says while it is waited for.
+        let mut server = crate::answer::talk_to(&["cat"]).expect("a server");
+        let heard = super::super::heard(&mut server).expect("its output");
+        let mut told = server.input().expect("its input");
+        told.write_all(b"acknowledged 10.0.0.2\noffered 10.0.0.2\n")
+            .expect("told");
+        drop(told);
+        assert_eq!(super::super::offered_again(&heard, patience), Ok(()));
+        // An offer before the renewal it waited for is passed over with it;
+        // a server that says nothing more kept the machine's lease.
+        let mut before =
+            crate::answer::talk_to(&["printf", "offered 10.0.0.2\nacknowledged 10.0.0.2\n"])
+                .expect("printf");
+        let heard = super::super::heard(&mut before).expect("its output");
+        assert_eq!(super::super::renewed(&heard, patience), Ok(()));
+        assert_eq!(
+            super::super::offered_again(&heard, patience),
+            Err(
+                "the machine asked the DHCP server for no lease anew within 30 s: it kept the one \
+                 it held"
+                    .to_owned()
+            )
+        );
+    }
+
+    /// Verifies: REQ-NET-875. Technique: error guessing, each step before
+    /// the wait. Oracle: specification -- waited for on the server of the
+    /// network's own namespace alone, one whose answers are heard; what it
+    /// said before passed over. Decided by: the study leasewayout's G1.
+    #[test]
+    fn a_lost_lease_is_waited_for_on_the_network_s_own_server() {
+        let mut prober = super::super::tests::on_lan();
+        assert_eq!(
+            prober.lost("lan"),
+            Err("the prober serves no DHCP on lan".to_owned())
+        );
+        let served = |namespace: &str, heard| super::super::Served {
+            service: super::super::Service::Dhcp,
+            argv: ["ip", "netns", "exec", namespace]
+                .map(str::to_owned)
+                .to_vec(),
+            running: None,
+            aside: None,
+            heard,
+        };
+        prober.served = vec![served("probe1", None), served("probe0", None)];
+        assert_eq!(
+            prober.lost("lan"),
+            Err("the DHCP server on lan is the first, whose answers go unheard".to_owned())
+        );
+        // An offer said before the wait is no offer after it; a server that
+        // ends says none.
+        let (told, heard) = std::sync::mpsc::channel();
+        told.send(format!("{} 192.0.2.1", crate::dhcp::OFFERED))
+            .expect("kept");
+        drop(told);
+        prober.served = vec![served("probe0", Some(std::sync::Mutex::new(heard)))];
+        assert_eq!(
+            prober.lost("lan"),
+            Err(format!(
+                "the machine asked the DHCP server for no lease anew within {} s: it kept the \
+                 one it held",
+                super::super::LOST.as_secs()
+            ))
+        );
+        // What a thread that failed while it read kept is not read.
+        let heard = prober.served[0].heard.as_ref().expect("heard");
+        std::thread::scope(|scope| {
+            let failed = scope.spawn(|| {
+                let _held = heard.lock();
+                panic!("failed while it read");
+            });
+            assert!(failed.join().is_err(), "it failed");
+        });
+        assert_eq!(
+            super::super::said_lost(&prober, "lan"),
+            "TESTD probed lost lan\twhat the DHCP server on lan said was not kept whole"
+        );
+        assert_eq!(
+            super::super::lost_said("lan", Ok(())),
+            "TESTD probed lost lan"
+        );
+    }
+
+    /// Technique: partition -- no DHCP served, a server restarted, one
+    /// that cannot be; `lease` and `lost` as the prober's line hands them.
+    /// Oracle: the line `lease` is answered by, its word first and after a
+    /// tab why nothing was done, and `lost`'s, as the transcript's judge
+    /// reads them back.
+    #[test]
+    fn a_lease_disturbance_is_said_by_its_word_and_why_nothing_was_done() {
+        use crate::asked::Leased;
+        use crate::dhcp::Leasing;
+
+        let mut prober = super::super::tests::standing_nowhere();
+        let (transcript, said) = crate::transcript::Transcript::kept();
+        super::super::said_leased(&mut prober, Leased::Answering(Leasing::Site), &transcript);
+        super::super::said_leased(&mut prober, Leased::Lost("public".to_owned()), &transcript);
+        assert_eq!(
+            said(),
+            "TESTD probed lease site\tthe prober serves no DHCP\n\
+             TESTD probed lost public\tthe prober stands on no network public\n"
+        );
+        let served = |argv: &[&str]| super::super::Served {
+            service: super::super::Service::Dhcp,
+            argv: argv.iter().map(|word| (*word).to_owned()).collect(),
+            running: None,
+            aside: None,
+            heard: None,
+        };
+        prober.served = vec![served(&["serve-dns"])];
+        assert_eq!(
+            super::super::said_answering(&mut prober, Leasing::Site),
+            "TESTD probed lease site\ta DHCP server started as no `serve-dhcp`"
+        );
+        // A stand-in that says it acknowledged a lease, as the server does.
+        prober.served = vec![served(&[
+            "sh",
+            "-c",
+            "echo acknowledged; exec cat",
+            "serve-dhcp",
+            "wire",
+            "198.18.0.1",
+            "198.18.0.10",
+            "24",
+            "/dev/null",
+        ])];
+        assert_eq!(
+            super::super::said_answering(&mut prober, Leasing::Plain),
+            "TESTD probed lease plain"
+        );
+    }
 }

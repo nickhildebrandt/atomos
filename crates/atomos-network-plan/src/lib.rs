@@ -48,6 +48,7 @@ mod bridge;
 mod cards;
 mod entities;
 mod file;
+mod learnt;
 mod names;
 mod renewal;
 mod sockets;
@@ -62,6 +63,10 @@ pub use entities::{
     Place, Plan, Route, Rule, Session, VrrpGroup, WayOut, Wlan, held_metric,
 };
 pub use file::{Error, read};
+pub use learnt::{
+    AsideRule, LEARNT_AT_MOST, LEARNT_TABLES, Learning, LearntRouting, MAIN, RULE_ASIDE,
+    RULE_ASIDE_OF_PLACES, RULE_LEARNT, learnt_routing,
+};
 pub use names::{
     Country, InterfaceName, SecretReference, Uncountried, Unnamed, Unreferenced, Untagged, VlanId,
     WORLD, beside_the_wire, derived, pppoe_port, pppoe_vlan,

@@ -968,6 +968,43 @@ fn a_network_twice_or_on_no_link_of_its_own_is_refused() {
     );
 }
 
+/// Verifies: REQ-NET-872. Technique: boundary. Oracle: specification.
+/// A plan of forty-four learnt networks is read, and one of more is refused,
+/// naming the forty-fifth: each learnt network's rules are asked before `main`
+/// or the ways out's places, for so many and no more (`LEARNT_AT_MOST`).
+/// Inputs: the bound's two sides, the gateway's own learnt networks counted in.
+/// Decided by: the constant.
+#[test]
+fn a_plan_of_more_than_forty_four_learnt_networks_is_refused() {
+    let learnt = |count: usize| {
+        let mut plan = gateway();
+        let had = plan
+            .networks
+            .iter()
+            .filter(|network| network.addressing == Addressing::Learnt)
+            .count();
+        for at in had..count {
+            let named = format!("learnt{at}");
+            plan.links.push(link(&named, LinkKind::Dummy));
+            plan.networks
+                .push(network(&named, &named, Addressing::Learnt));
+        }
+        plan
+    };
+    let most = usize::try_from(atomos_network_plan::LEARNT_AT_MOST).expect("a count");
+    assert!(read(learnt(most).json().as_bytes()).is_ok());
+    assert_eq!(
+        read(learnt(most + 1).json().as_bytes())
+            .expect_err("one too many")
+            .to_string(),
+        format!(
+            "the network learnt{most}: it is past the machine's forty-fourth learnt network: \
+             forty-four have a table and rules of their own, asked before main or the ways \
+             out's places, and no more"
+        )
+    );
+}
+
 #[test]
 fn an_address_twice_on_a_link_or_on_no_link_is_refused() {
     assert_eq!(

@@ -459,13 +459,19 @@ struct Joined {
 }
 
 /// A server of the world's that a disturbance takes away and gives back
-/// (Q-187): what it serves, the command that starts it, and it while it
-/// runs.
+/// (Q-187): what it serves, the command that starts it, it while it runs,
+/// and -- a DHCP server of a network that is no way out -- what the routes
+/// it says are drawn from.
 #[derive(Debug)]
 struct Served {
     service: Service,
     argv: Vec<String>,
     running: Option<Running>,
+    aside: Option<crate::dhcp::Aside>,
+    /// What a DHCP server started again said since, line by line
+    /// ([`heard`]); none for one started as it first was. Held under a
+    /// lock, as the prober is asked from threads of its own.
+    heard: Option<std::sync::Mutex<std::sync::mpsc::Receiver<String>>>,
 }
 
 /// The prober on its wires, once they are up.
@@ -530,34 +536,86 @@ struct Prober {
 /// that did not answer -- and as long again.
 const RENEWED: Duration = Duration::from_mins(2);
 
-/// Until `running`, a DHCP server, says it acknowledged a lease
-/// (`crate::dhcp::ACKNOWLEDGED`), `patience` at most: read from its
-/// standard output by a thread of its own, which reads on to its end so
-/// that the server is never held up by a full pipe.
+/// How long the machine is given to lose a lease it can no longer renew
+/// and ask for one anew ([`Prober::lost`]): its lease, twenty seconds on a
+/// network that is no way out, run out from its last renewal, and as long
+/// again for its client to start over -- the bound of [`RENEWED`].
+const LOST: Duration = RENEWED;
+
+/// What `running`, a DHCP server, says on its standard output, line by
+/// line: read by a thread of its own, which reads on to its end so that
+/// the server is never held up by a full pipe.
 ///
 /// # Errors
 ///
-/// Where it says none in time, or has no standard output to say it on.
-fn renewed(running: &mut Running, patience: Duration) -> Result<(), String> {
+/// Where it has no standard output to say anything on.
+fn heard(running: &mut Running) -> Result<std::sync::mpsc::Receiver<String>, String> {
     use std::io::BufRead as _;
 
     let output = running
         .output()
-        .ok_or("the DHCP server has no standard output to say it acknowledged a lease on")?;
+        .ok_or("the DHCP server has no standard output to say what it answered on")?;
     let (told, heard) = std::sync::mpsc::channel();
     std::thread::spawn(move || {
         for line in std::io::BufReader::new(output)
             .lines()
             .map_while(Result::ok)
         {
-            if line.starts_with(crate::dhcp::ACKNOWLEDGED) {
-                let _ = told.send(line);
-            }
+            let _ = told.send(line);
         }
     });
-    heard.recv_timeout(patience).map(drop).map_err(|_| {
+    Ok(heard)
+}
+
+/// Until a line `heard` of a DHCP server starts with `word`, `patience` at
+/// most; what it said before now is passed over.
+fn said_within(
+    heard: &std::sync::mpsc::Receiver<String>,
+    word: &str,
+    patience: Duration,
+) -> Result<(), ()> {
+    let until = std::time::Instant::now() + patience;
+    loop {
+        let left = until.saturating_duration_since(std::time::Instant::now());
+        match heard.recv_timeout(left) {
+            Ok(line) if line.starts_with(word) => return Ok(()),
+            Ok(_) => {}
+            Err(_) => return Err(()),
+        }
+    }
+}
+
+/// Until the DHCP server `heard` says it acknowledged a lease
+/// (`crate::dhcp::ACKNOWLEDGED`), `patience` at most.
+///
+/// # Errors
+///
+/// Where it says none in time.
+fn renewed(heard: &std::sync::mpsc::Receiver<String>, patience: Duration) -> Result<(), String> {
+    said_within(heard, crate::dhcp::ACKNOWLEDGED, patience).map_err(|()| {
         format!(
             "the machine renewed no lease from the DHCP server within {} s",
+            patience.as_secs()
+        )
+    })
+}
+
+/// Until the DHCP server `heard` says it offered a lease
+/// (`crate::dhcp::OFFERED`) -- an answer to a discovery, which a client
+/// sends only once it holds no lease: the one it held lost --, `patience`
+/// at most.
+///
+/// # Errors
+///
+/// Where it says none in time: the machine kept its lease.
+fn offered_again(
+    heard: &std::sync::mpsc::Receiver<String>,
+    patience: Duration,
+) -> Result<(), String> {
+    said_within(heard, crate::dhcp::OFFERED, patience).map_err(|()| {
+        format!(
+            "the machine asked the DHCP server for no lease anew within {} s: it kept the one \
+             it held",
             patience.as_secs()
         )
     })
@@ -593,12 +651,24 @@ fn card(mac: &str) -> Result<String, String> {
 }
 
 impl Prober {
-    /// Start a server of the world's, kept as one a disturbance takes away.
+    /// Start a server of the world's, kept as one a disturbance takes away
+    /// -- a DHCP server started in the namespace of a network that is no
+    /// way out (`ip netns exec <namespace>`, [`Self::aside_in`]) answering
+    /// as a hostile one there would from the first, for a lease of
+    /// [`crate::dhcp::ASIDE_LEASE`] (finding acts-r5-1).
     fn serving(&mut self, service: Service, argv: &[&str]) -> Result<(), String> {
+        let aside = argv
+            .get(3)
+            .filter(|_| service == Service::Dhcp)
+            .and_then(|namespace| self.aside_in(namespace));
+        let argv = crate::dhcp::started_aside(argv, aside);
+        let running = Some(start(&argv.iter().map(String::as_str).collect::<Vec<_>>())?);
         self.served.push(Served {
             service,
-            argv: argv.iter().map(|word| (*word).to_owned()).collect(),
-            running: Some(start(argv)?),
+            argv,
+            running,
+            aside,
+            heard: None,
         });
         Ok(())
     }
@@ -616,6 +686,7 @@ impl Prober {
             count += 1;
             if !there {
                 served.running = None;
+                served.heard = None;
             } else if served.running.is_none() {
                 let argv: Vec<&str> = served.argv.iter().map(String::as_str).collect();
                 served.running = Some(start(&argv)?);
@@ -624,12 +695,18 @@ impl Prober {
         Ok(count)
     }
 
-    /// Every DHCP server started again answering with `routes` beside its
-    /// router -- or with none, as it was -- and waited for until the
-    /// machine renewed its lease from it, [`RENEWED`] at most: how many
-    /// there are. What the machine's tunnels carry, a hostile server on
-    /// the way out aims at (attack-r7-1, `TunnelVision`).
-    fn leasing(&mut self, routes: Option<&crate::dhcp::Routes>) -> Result<usize, String> {
+    /// Every DHCP server started again answering as `leasing` says -- on a
+    /// way out, routes aimed at what the machine's tunnels carry, where
+    /// they carry anything, or none; on a network that is no way out, its
+    /// hostile set by a carrier or its site alone ([`crate::dhcp::Aside`])
+    /// -- and waited for until the machine renewed its lease from it,
+    /// [`RENEWED`] at most; one whose answer does not change left as it
+    /// is: how many there are. What the machine's tunnels carry, a hostile
+    /// server on the way out aims at (attack-r7-1, `TunnelVision`); what
+    /// would make a network that is no way out the way out, a hostile
+    /// server there (finding acts-r5-1).
+    fn leasing(&mut self, leasing: crate::dhcp::Leasing) -> Result<usize, String> {
+        let tunnelled = self.tunnelled.clone();
         let mut count = 0;
         for served in self
             .served
@@ -643,19 +720,71 @@ impl Prober {
                 .position(|word| word == "serve-dhcp")
                 .ok_or("a DHCP server started as no `serve-dhcp`")?;
             // The device, its own address, the address it hands out, the
-            // prefix and the file it writes the address to; then its routes.
-            served.argv.truncate(at + 6);
-            served
-                .argv
-                .extend(routes.into_iter().flat_map(crate::dhcp::Routes::written));
+            // prefix and the file it writes the address to; then how long
+            // a lease lasts, where it says; then its routes.
+            let mut argv: Vec<String> = served.argv.iter().take(at + 6).cloned().collect();
+            let routes = match (served.aside, leasing) {
+                (Some(aside), leasing) => {
+                    argv.push(crate::dhcp::ASIDE_LEASE.to_string());
+                    Some(aside.routes(leasing))
+                }
+                (None, crate::dhcp::Leasing::By(carrier)) if !tunnelled.is_empty() => {
+                    Some(crate::dhcp::Routes::aimed(carrier, &tunnelled))
+                }
+                (None, _) => None,
+            };
+            argv.extend(routes.iter().flat_map(crate::dhcp::Routes::written));
+            if argv == served.argv && served.running.is_some() {
+                continue;
+            }
+            served.argv = argv;
             // The one before gone first: its port is the next one's.
             served.running = None;
+            served.heard = None;
             let argv: Vec<&str> = served.argv.iter().map(String::as_str).collect();
             let mut running = talk_to(&argv)?;
-            renewed(&mut running, RENEWED)?;
+            let said = heard(&mut running)?;
+            renewed(&said, RENEWED)?;
             served.running = Some(running);
+            served.heard = Some(std::sync::Mutex::new(said));
         }
         Ok(count)
+    }
+
+    /// Until the machine, its lease on `network` lost, asks the DHCP server
+    /// there for one anew ([`offered_again`]), [`LOST`] at most: a renewal
+    /// it no longer hears the answer of -- the server's acknowledgement by
+    /// unicast routed away -- lost (the study leasewayout's G1).
+    ///
+    /// # Errors
+    ///
+    /// The prober stands on no such network, serves DHCP there as it first
+    /// did -- unheard --, or the machine kept its lease.
+    fn lost(&self, network: &str) -> Result<(), String> {
+        let namespace = self
+            .sides
+            .iter()
+            .find(|side| side.network.name == network)
+            .map(|side| side.namespace.clone())
+            .ok_or_else(|| format!("the prober stands on no network {network}"))?;
+        let heard = self
+            .served
+            .iter()
+            .find(|served| {
+                served.service == Service::Dhcp && served.argv.get(3) == Some(&namespace)
+            })
+            .ok_or_else(|| format!("the prober serves no DHCP on {network}"))?
+            .heard
+            .as_ref()
+            .ok_or_else(|| {
+                format!("the DHCP server on {network} is the first, whose answers go unheard")
+            })?;
+        let heard = heard
+            .lock()
+            .map_err(|_| format!("what the DHCP server on {network} said was not kept whole"))?;
+        // What it said before now is not the machine asking anew.
+        while heard.try_recv().is_ok() {}
+        offered_again(&heard, LOST)
     }
 
     /// The machine at `address` on `network` from now on: a session dialled
@@ -1392,23 +1521,47 @@ fn said_served(
     }
 }
 
-/// What became of a disturbance's `lease`: the prober's leases from now
-/// on carry `carrier`'s routes, aimed past the tunnels it stands for, or
-/// none; said into `transcript` with the carrier's word, and after a tab
-/// why nothing was done.
+/// What became of what a line asked of the prober's leases, `asked`, said
+/// into `transcript`: a disturbance's `lease` ([`said_answering`]), or the
+/// wait for one lost (`lost`, [`said_lost`]).
 fn said_leased(
     prober: &mut Prober,
-    carrier: Option<crate::dhcp::Carrier>,
+    asked: crate::asked::Leased,
     transcript: &crate::transcript::Transcript,
 ) {
-    let routes = carrier.map(|carrier| crate::dhcp::Routes::aimed(carrier, &prober.tunnelled));
-    let word = carrier.map_or(atomos_test_world::answer::PLAIN, crate::dhcp::Carrier::word);
-    match prober.leasing(routes.as_ref()) {
-        Ok(0) => transcript.say(&format!(
-            "TESTD probed lease {word}\tthe prober serves no DHCP"
-        )),
-        Ok(_) => transcript.say(&format!("TESTD probed lease {word}")),
-        Err(why) => transcript.say(&format!("TESTD probed lease {word}\t{why}")),
+    transcript.say(&match asked {
+        crate::asked::Leased::Answering(leasing) => said_answering(prober, leasing),
+        crate::asked::Leased::Lost(network) => said_lost(prober, &network),
+    });
+}
+
+/// What became of a disturbance's `lease`: the prober's leases from now
+/// on carry the routes `leasing` says -- on a way out aimed past the
+/// tunnels it stands for, or none; on a network that is no way out its
+/// hostile set or its site alone --; the line said of it with its word,
+/// and after a tab why nothing was done.
+fn said_answering(prober: &mut Prober, leasing: crate::dhcp::Leasing) -> String {
+    let word = leasing.word();
+    match prober.leasing(leasing) {
+        Ok(0) => format!("TESTD probed lease {word}\tthe prober serves no DHCP"),
+        Ok(_) => format!("TESTD probed lease {word}"),
+        Err(why) => format!("TESTD probed lease {word}\t{why}"),
+    }
+}
+
+/// What became of the wait for the machine to lose its lease on `network`
+/// ([`Prober::lost`]): the line said of it ([`lost_said`]).
+fn said_lost(prober: &Prober, network: &str) -> String {
+    lost_said(network, prober.lost(network))
+}
+
+/// The line said of the wait for the machine to lose its lease on
+/// `network`, which `came` to it: `TESTD probed lost <network>`, and after
+/// a tab why it was not lost.
+fn lost_said(network: &str, came: Result<(), String>) -> String {
+    match came {
+        Ok(()) => format!("TESTD probed lost {network}"),
+        Err(why) => format!("TESTD probed lost {network}\t{why}"),
     }
 }
 
@@ -1663,94 +1816,6 @@ mod tests {
         assert_eq!(
             standing_nowhere().answered(&claims[0], false),
             Some(Answer::Failed("not asked: no wire is on lan".to_owned()))
-        );
-    }
-
-    /// Verifies: attack-r7-1's disturbance -- the prober's DHCP servers
-    /// are started again answering with the routes aimed at what the
-    /// machine's tunnels carry, each waited for until it says it
-    /// acknowledged a lease, and with none again; a resolver is left as it
-    /// is. Technique: state transition (plain, routes, plain). Oracle: the
-    /// server's arguments as `serve-dhcp` reads them.
-    #[test]
-    fn the_dhcp_servers_are_started_again_with_the_routes_and_waited_for() {
-        use crate::dhcp::{Carrier, Routes};
-
-        // A stand-in for the server: what it was started with said as an
-        // acknowledgement, as the server says one.
-        let server = |rest: &[&str]| -> Vec<String> {
-            [
-                "sh",
-                "-c",
-                "echo acknowledged \"$*\"; exec cat",
-                "serve-dhcp",
-            ]
-            .iter()
-            .chain(rest)
-            .map(|word| (*word).to_owned())
-            .collect()
-        };
-        let mut prober = standing_nowhere();
-        prober.tunnelled = vec!["192.168.39.0/24".parse().expect("a prefix")];
-        prober.served = vec![
-            super::Served {
-                service: super::Service::Dhcp,
-                argv: server(&["wire", "198.18.0.1", "198.18.0.10", "24", "/dev/null"]),
-                running: None,
-            },
-            super::Served {
-                service: super::Service::Dns,
-                argv: vec!["serve-dns".to_owned()],
-                running: None,
-            },
-        ];
-        let routes = Routes::aimed(Carrier::Classful, &prober.tunnelled);
-        assert_eq!(prober.leasing(Some(&routes)), Ok(1));
-        assert_eq!(
-            prober.served[0].argv[3..],
-            [
-                "serve-dhcp",
-                "wire",
-                "198.18.0.1",
-                "198.18.0.10",
-                "24",
-                "/dev/null",
-                "classful",
-                "192.168.39.0/24"
-            ]
-        );
-        assert!(prober.served[0].running.is_some());
-        assert!(prober.served[1].running.is_none(), "a resolver as it was");
-        assert_eq!(prober.leasing(None), Ok(1));
-        assert_eq!(prober.served[0].argv.len(), 9, "its routes gone again");
-        // One started as no DHCP server is is said.
-        prober.served[0].argv = vec!["cat".to_owned()];
-        assert_eq!(
-            prober.leasing(None),
-            Err("a DHCP server started as no `serve-dhcp`".to_owned())
-        );
-    }
-
-    /// Verifies: an acknowledgement is waited for as the server says it,
-    /// and none said in time, or no output to say it on, is said.
-    /// Technique: error guessing. Oracle: the server's line.
-    #[test]
-    fn a_renewal_is_waited_for_as_the_server_says_it() {
-        // The server's output ends with the echo: no wait reaches its bound.
-        let patience = atomos_testkit::timeout::Timeout::Answer.duration();
-        let mut said = crate::answer::talk_to(&["echo", "acknowledged", "10.0.0.2"]).expect("echo");
-        assert_eq!(super::renewed(&mut said, patience), Ok(()));
-        assert_eq!(
-            super::renewed(&mut said, patience),
-            Err(
-                "the DHCP server has no standard output to say it acknowledged a lease on"
-                    .to_owned()
-            )
-        );
-        let mut silent = crate::answer::talk_to(&["echo", "offered"]).expect("echo");
-        assert_eq!(
-            super::renewed(&mut silent, patience),
-            Err("the machine renewed no lease from the DHCP server within 30 s".to_owned())
         );
     }
 

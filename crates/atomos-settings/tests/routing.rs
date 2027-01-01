@@ -16,7 +16,10 @@ use std::fmt::Write as _;
 
 use atomos_desktop_entry::keyfile::{self, KeyFile};
 use atomos_ip_address::{Family, Prefix};
-use atomos_network_plan::{Plan, RULE_TUNNELS, Route, Rule, TUNNEL_TABLES, TUNNELS_AT_MOST};
+use atomos_network_plan::{
+    LEARNT_AT_MOST, LEARNT_TABLES, Plan, RULE_ASIDE, RULE_LEARNT, RULE_TUNNELS, Route, Rule,
+    TUNNEL_TABLES, TUNNELS_AT_MOST,
+};
 use atomos_settings::{Address, Declared, File, Peer, Settings, Tunnel, Unbound, plan, profiles};
 use proptest::prelude::{Strategy, prop_assert, prop_assert_eq, proptest};
 
@@ -30,16 +33,12 @@ const KEYFILES: &str = "etc/NetworkManager/system-connections";
 /// The kernel's rule that asks `main`.
 const RULE_MAIN: u32 = 32_766;
 
-/// The first rule that asks a table a DHCP lease's route can be in, other
-/// than `main`: a learnt network's own (`atomos_network_manager::intended`'s
-/// `RULE_LEARNT`); a way out's place's are asked later still (33,000 on).
-const RULE_LEARNT: u32 = 32_800;
-
 /// The tables a tunnel's may never be: `main`, `local` and `default`; the
 /// ways out's places' (`ROUTE_TABLES`, 1,000, and a byte); the learnt
-/// networks' (`LEARNT_TABLES`, 2,000, and fewer than two hundred).
+/// networks' (`LEARNT_TABLES`, 2,000, and `LEARNT_AT_MOST`).
 fn foreign(table: u32) -> bool {
-    matches!(table, 0 | 253..=255 | 1_000..=1_255 | 2_000..=2_199)
+    matches!(table, 0 | 253..=255 | 1_000..=1_255)
+        || (LEARNT_TABLES..LEARNT_TABLES + LEARNT_AT_MOST).contains(&table)
 }
 
 /// The keyfile of the tunnel `interface` among `files`.
@@ -266,6 +265,7 @@ fn own(name: &str, carries: Vec<Prefix>) -> Declared {
         resolvers: Vec::new(),
         wlan: None,
         joined: None,
+        range: None,
     }
 }
 
@@ -365,7 +365,12 @@ proptest! {
         prop_assert_eq!(tunnels.len(), count);
         for rule in &tunnels {
             prop_assert!(rule.priority > 1 && rule.priority < RULE_MAIN, "{:?}", rule);
-            prop_assert!(rule.priority < RULE_LEARNT);
+            // Before the first rule that asks a table a DHCP lease's route
+            // can be in, other than `main`: a learnt network's that is no
+            // way out, on NetworkManager's path (`RULE_ASIDE`); in the atomos
+            // Network Manager after `main` (`RULE_LEARNT`); a way out's
+            // place's later still (33,000 on).
+            prop_assert!(rule.priority < RULE_ASIDE && RULE_ASIDE < RULE_LEARNT);
             prop_assert!(!foreign(rule.table), "{:?}", rule);
             prop_assert!(
                 made.rules

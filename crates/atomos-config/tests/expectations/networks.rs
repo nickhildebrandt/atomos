@@ -1873,3 +1873,137 @@ fn a_machine_the_atomos_network_manager_owns_claims_the_kernel_s_links_and_no_pr
         );
     }
 }
+
+/// Verifies: REQ-NET-876. Technique: partition. Oracle: specification.
+/// A network learnt by DHCP that is no way out is claimed to keep its lease
+/// aside (finding acts-r5-1): its range where it says one, the first way out by
+/// name and an address only a default route leads to; none for a way out, a
+/// network the machine runs or one at a fixed address. Broken by develop's form
+/// laid live and mended by the profile brought up again. Inputs: a side network
+/// with and without its range, beside a way out and on a machine with none, and
+/// the networks that get no such claim. Decided by: the configuration, by hand.
+#[test]
+fn a_side_network_learnt_by_dhcp_is_claimed_to_keep_its_lease_aside() {
+    let project = indoc! {"
+        domain: home.arpa
+        networks:
+          - name: wan
+            internet: outbound
+          - name: lab
+            internet: none
+          - name: storage
+            range: 192.0.2.0/24
+            internet: none
+          - name: lan
+            vlan: 10
+            range: 192.168.10.0/24
+    "};
+    let machine = "vault:\n  unlock: passphrase\nnetworks:\n  - network: wan\n    address: \
+                   dhcp\n  - network: lab\n    address: dhcp\n  - network: storage\n    \
+                   address: dhcp\n  - network: lan\n    role: provider\ndns:\n  upstream: \
+                   [9.9.9.9, 149.112.112.112]\n";
+    let claims = claims_on(project, machine);
+    let away = IpAddr::from([198, 51, 100, 1]);
+    assert_eq!(
+        check_of(&claims, "networks:no_way_out/lab"),
+        Check::LeaseAside {
+            network: "lab".to_owned(),
+            way_out: Some("wan".to_owned()),
+            away,
+            range: None,
+            beside: vec!["storage".to_owned()],
+            served: vec!["lan".to_owned()],
+        }
+    );
+    assert_eq!(
+        check_of(&claims, "networks:no_way_out/storage"),
+        Check::LeaseAside {
+            network: "storage".to_owned(),
+            way_out: Some("wan".to_owned()),
+            away,
+            range: Some("192.0.2.0/24".parse().expect("a prefix")),
+            beside: vec!["lab".to_owned()],
+            served: vec!["lan".to_owned()],
+        }
+    );
+    let lab = claims
+        .iter()
+        .find(|claim| claim.id == "networks:no_way_out/lab")
+        .expect("lab's claim");
+    assert_eq!(
+        lab.breaker,
+        Breaker::Commands {
+            breaks: "{ nmcli -g ipv4.route-table connection show 'lab' && nmcli -g \
+                     ipv4.routing-rules connection show 'lab'; } > '/run/atomos-unruled-lab' && \
+                     nmcli connection modify --temporary 'lab' ipv4.route-table 0 \
+                     ipv4.routing-rules '' && nmcli connection up 'lab'"
+                .to_owned(),
+            mends: "{ read -r table && read -r rules; } < '/run/atomos-unruled-lab' && nmcli \
+                    connection modify --temporary 'lab' ipv4.route-table \"$table\" \
+                    ipv4.routing-rules \"$rules\" && nmcli connection up 'lab' && rm \
+                    '/run/atomos-unruled-lab'"
+                .to_owned(),
+        }
+    );
+    assert_eq!(lab.origin.field, "networks.address");
+    let storage = claims
+        .iter()
+        .find(|claim| claim.id == "networks:no_way_out/storage")
+        .expect("storage's claim");
+    assert_eq!(storage.origin.field, "networks.range");
+    // Written as testd reads it: the network, the way out, the address, the
+    // range and the other networks that are no way out, `-` for none.
+    let written = atomos_config::expectations::wire::write(&claims);
+    let line = |id: &str| {
+        written
+            .lines()
+            .find(|line| line.starts_with(&format!("{id}\t")))
+            .unwrap_or_else(|| panic!("{id} written"))
+            .split('\t')
+            .skip(3)
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    assert_eq!(
+        line("networks:no_way_out/storage"),
+        "lease-aside storage wan 198.51.100.1 192.0.2.0/24 lab lan"
+    );
+    for none in ["wan", "lan"] {
+        assert!(
+            !claims
+                .iter()
+                .any(|claim| claim.id == format!("networks:no_way_out/{none}")),
+            "{none}"
+        );
+    }
+}
+
+/// Verifies: REQ-NET-876. Technique: boundary. Oracle: specification.
+/// On a machine with no way out, a side network's claim names none: the
+/// lookup of an address only a default route leads to is to find no route,
+/// and no other network, served or beside, is named.
+#[test]
+fn a_side_network_s_claim_on_a_machine_with_no_way_out_names_none() {
+    let alone = claims_on(
+        "networks:\n  - name: lab\n    internet: none\n",
+        "networks:\n  - network: lab\n    address: dhcp\n",
+    );
+    assert_eq!(
+        check_of(&alone, "networks:no_way_out/lab"),
+        Check::LeaseAside {
+            network: "lab".to_owned(),
+            way_out: None,
+            away: IpAddr::from([192, 0, 2, 1]),
+            range: None,
+            beside: Vec::new(),
+            served: Vec::new(),
+        }
+    );
+    assert_eq!(
+        atomos_config::expectations::wire::write(&alone)
+            .lines()
+            .find(|line| line.starts_with("networks:no_way_out/lab\t"))
+            .map(|line| line.split('\t').skip(3).collect::<Vec<_>>().join(" ")),
+        Some("lease-aside lab - 192.0.2.1 - - -".to_owned())
+    );
+}

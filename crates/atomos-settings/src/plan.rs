@@ -50,9 +50,6 @@ use crate::profiles::{
 };
 use crate::{Bond, Mode, Settings};
 
-/// The main routing table, whose default route a machine's one way out has.
-const MAIN_TABLE: u32 = 254;
-
 /// What a network plan holds where the configuration gave something else:
 /// the shape of each value, in the words of the plan's own refusals.
 const AN_ADDRESS_WITH_ITS_PREFIX: &str =
@@ -377,7 +374,7 @@ fn way_out(
             destination: prefix(&network.name, everything)?,
             gateway: Some(gateway),
             link: link.clone(),
-            table: place.map_or(MAIN_TABLE, |place| place.table),
+            table: place.map_or(atomos_network_plan::MAIN, |place| place.table),
             metric: place.map_or(0, |place| place.metric),
         });
     }

@@ -71,11 +71,10 @@ pub(crate) enum Command {
     Gone(Service),
     /// `back <service>`: and given back.
     Back(Service),
-    /// `lease <carrier>`: the DHCP servers of the prober answer with routes
-    /// of their own aimed at what the machine's tunnels carry, by the
-    /// option the carrier names -- `lease plain` with none -- once the
-    /// machine renewed its lease from them (attack-r7-1).
-    Lease(Option<crate::dhcp::Carrier>),
+    /// What is asked of the leases the prober's DHCP servers hand: how
+    /// they answer from now on (`lease <carrier>`), or that one on a
+    /// network be lost (`lost <network>`) -- [`Leased`].
+    Lease(Leased),
     /// `full`: each place the machine writes to filled until a write is
     /// refused, held a moment, and emptied -- a disturbance (Q-265).
     Full,
@@ -87,6 +86,21 @@ pub(crate) enum Command {
     /// `address` leaves by, and whether the world answers there -- asked
     /// while one way out fails and is back (Q-272, multi-WAN).
     Way(std::net::Ipv4Addr),
+    /// `unrule <network> <rule>`: of the profile of a network that is no
+    /// way out, the rule named -- `r0` or `range` -- taken away from its
+    /// device live, the others left (the study leasewayout's breakers).
+    Unrule(String, crate::routes::Unruled),
+    /// `rule <network>`: its profile brought up again, every rule back.
+    Rule(String),
+    /// `up-first <network>`: its profile and the way out's taken down, and
+    /// the one of the network that is no way out brought up before the way
+    /// out's -- an order the machine's start does not promise.
+    UpFirst(String),
+    /// `lookup <destination>`, or `lookup <destination> <link> <source>`:
+    /// the route the kernel finds for a packet the machine sends there, or
+    /// that arrives on the link from the source -- `-` for a host of the
+    /// link's own subnet -- to be forwarded: a measurement's.
+    Lookup(std::net::IpAddr, Option<(String, Option<std::net::IpAddr>)>),
     /// What the machine holds, read out.
     ReadOut(ReadOut),
     /// `coverage <unit>`, and after a tab each place of the project's files:
@@ -101,6 +115,22 @@ pub(crate) enum Command {
     Woken(String, u64),
     /// A test's step's: [`Stepping`] answers it.
     Step(StepCommand),
+}
+
+/// What a line asks of the leases the prober's DHCP servers hand
+/// ([`Command::Lease`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Leased {
+    /// `lease <carrier>`: the DHCP servers of the prober answer with routes
+    /// of their own aimed at what the machine's tunnels carry, by the
+    /// option the carrier names -- `lease plain` as at first, `lease site`
+    /// a network's site alone where it is no way out -- once the machine
+    /// renewed its lease from them (attack-r7-1, finding acts-r5-1).
+    Answering(crate::dhcp::Leasing),
+    /// `lost <network>`: the prober waits until the machine, its lease on
+    /// that network lost, asks the DHCP server there for one anew (the
+    /// study leasewayout's G1, breaker 3).
+    Lost(String),
 }
 
 /// What the machine holds that a line asks it to read out.
@@ -238,8 +268,34 @@ pub(crate) fn answered(
         | Command::Full
         | Command::Aired(_)
         | Command::Way(_)
+        | Command::Unrule(..)
+        | Command::Rule(_)
+        | Command::UpFirst(_)
+        | Command::Lookup(..)
         | Command::Woken(..)
         | Command::Step(_) => String::new(),
+    }
+}
+
+/// What `word`, one that names a network that is no way out first --
+/// `unrule`, `rule`, `up-first` or `lost` --, asks with `rest` after it.
+fn of_a_network(word: &str, rest: &str) -> Option<Command> {
+    let (network, more) = rest
+        .split_once(' ')
+        .map_or((rest, None), |(network, more)| (network, Some(more)));
+    if network.is_empty() {
+        return None;
+    }
+    let network = network.to_owned();
+    match (word, more) {
+        ("unrule", Some(rule)) => Some(Command::Unrule(
+            network,
+            crate::routes::Unruled::named(rule)?,
+        )),
+        ("rule", None) => Some(Command::Rule(network)),
+        ("up-first", None) => Some(Command::UpFirst(network)),
+        ("lost", None) => Some(Command::Lease(Leased::Lost(network))),
+        _ => None,
     }
 }
 
@@ -263,6 +319,22 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             _ => None,
         },
         Some(("way", address)) => Some(Command::Way(address.parse().ok()?)),
+        Some((word @ ("unrule" | "rule" | "up-first" | "lost"), rest)) => of_a_network(word, rest),
+        Some(("lookup", rest)) => match rest.split(' ').collect::<Vec<_>>()[..] {
+            [destination] => Some(Command::Lookup(destination.parse().ok()?, None)),
+            [destination, arriving, source] if !arriving.is_empty() => Some(Command::Lookup(
+                destination.parse().ok()?,
+                Some((
+                    arriving.to_owned(),
+                    if source == "-" {
+                        None
+                    } else {
+                        Some(source.parse().ok()?)
+                    },
+                )),
+            )),
+            _ => None,
+        },
         Some(("woken", rest)) => {
             let (unit, seconds) = rest.split_once(' ')?;
             if !crate::woken::named(unit) {
@@ -280,12 +352,8 @@ pub(crate) fn command(line: &str) -> Option<Command> {
             }
             Some(Command::At(network.to_owned(), address.parse().ok()?))
         }
-        Some((atomos_test_world::answer::LEASE, atomos_test_world::answer::PLAIN)) => {
-            Some(Command::Lease(None))
-        }
-        Some((atomos_test_world::answer::LEASE, carrier)) => {
-            crate::dhcp::Carrier::named(carrier).map(|carrier| Command::Lease(Some(carrier)))
-        }
+        Some((atomos_test_world::answer::LEASE, word)) => crate::dhcp::Leasing::named(word)
+            .map(|leasing| Command::Lease(Leased::Answering(leasing))),
         Some(("air", "off")) => Some(Command::Aired(false)),
         Some(("air", "on")) => Some(Command::Aired(true)),
         Some((word @ ("gone" | "back"), service)) => {
@@ -488,7 +556,9 @@ fn hand_on<R: BufRead>(
 
 #[cfg(test)]
 mod tests {
-    use super::{Command, Line, ReadOut, Service, StepCommand, Stepping, command, deferred};
+    use super::{
+        Command, Leased, Line, ReadOut, Service, StepCommand, Stepping, command, deferred,
+    };
 
     /// A port as the harness's end makes it: each read answers the next of
     /// what it was given -- bytes, nothing where the other end is gone, a
@@ -685,6 +755,32 @@ mod tests {
             .collect()
     }
 
+    /// Verifies: REQ-NET-875. Technique: partition. Oracle: specification.
+    /// A word that names a network takes one network, `unrule` a rule after
+    /// it too; any other count is no command.
+    #[test]
+    fn a_word_that_names_a_network_takes_one() {
+        for line in [
+            "lost",
+            "lost ",
+            "lost public storage",
+            "up-first ",
+            "up-first storage uplink",
+            "rule a b",
+            "unrule storage",
+            "unrule storage nothing",
+            "lookup 192.0.2.1 lo",
+            "lookup 192.0.2.1  -",
+            "lookup 192.0.2.1 lo nowhere",
+        ] {
+            assert_eq!(command(line), None, "{line}");
+        }
+        assert_eq!(
+            command("lost public"),
+            Some(Command::Lease(Leased::Lost("public".to_owned())))
+        );
+    }
+
     #[test]
     fn the_lines_the_specification_shows_are_read_as_what_it_says_they_ask() {
         assert_eq!(
@@ -712,12 +808,45 @@ mod tests {
                 Some(Command::Back(Service::Dhcp)),
                 Some(Command::Gone(Service::Dns)),
                 Some(Command::Back(Service::Dns)),
-                Some(Command::Lease(Some(crate::dhcp::Carrier::Classless))),
-                Some(Command::Lease(None)),
+                Some(Command::Lease(Leased::Answering(crate::dhcp::Leasing::By(
+                    crate::dhcp::Carrier::Classless
+                )))),
+                Some(Command::Lease(Leased::Answering(
+                    crate::dhcp::Leasing::Plain
+                ))),
+                Some(Command::Lease(Leased::Answering(
+                    crate::dhcp::Leasing::Site
+                ))),
                 Some(Command::Aired(false)),
                 Some(Command::Aired(true)),
                 Some(Command::Full),
                 Some(Command::Way(std::net::Ipv4Addr::new(9, 9, 9, 9))),
+                Some(Command::Unrule(
+                    "storage".to_owned(),
+                    crate::routes::Unruled::Main
+                )),
+                Some(Command::Unrule(
+                    "public".to_owned(),
+                    crate::routes::Unruled::Range
+                )),
+                Some(Command::Rule("storage".to_owned())),
+                Some(Command::UpFirst("storage".to_owned())),
+                Some(Command::Lease(Leased::Lost("public".to_owned()))),
+                Some(Command::Lookup(
+                    std::net::Ipv4Addr::new(192, 0, 2, 1).into(),
+                    None
+                )),
+                Some(Command::Lookup(
+                    std::net::Ipv4Addr::new(192, 0, 2, 1).into(),
+                    Some((
+                        "storage".to_owned(),
+                        Some(std::net::Ipv4Addr::new(10, 101, 0, 77).into())
+                    ))
+                )),
+                Some(Command::Lookup(
+                    std::net::Ipv4Addr::new(192, 0, 2, 1).into(),
+                    Some(("storage".to_owned(), None))
+                )),
                 Some(Command::ReadOut(ReadOut::Tracked)),
                 Some(Command::ReadOut(ReadOut::Memory)),
                 Some(Command::ReadOut(ReadOut::Network)),
