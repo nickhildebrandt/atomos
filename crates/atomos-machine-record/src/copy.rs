@@ -67,7 +67,10 @@ pub enum Unread {
         length: usize,
     },
     /// The copy is another ESP's.
-    #[error("it is the copy of another ESP, {}", hex(.partition))]
+    #[error(
+        "it is the copy of another ESP, {}",
+        atomos_hexadecimal::encode(.partition)
+    )]
     Elsewhere {
         /// The partition GUID it names.
         partition: [u8; 16],
@@ -96,12 +99,6 @@ pub enum Unread {
     /// Its body is no record.
     #[error("its body is no record")]
     Entries(#[source] Unrecorded),
-}
-
-/// A GUID's bytes as hexadecimal, in their order, for
-/// [`Unread::Elsewhere`].
-fn hex(bytes: &[u8; 16]) -> String {
-    format!("{:032x}", u128::from_be_bytes(*bytes))
 }
 
 /// A copy whose head was read and held to its region, before its checksum
@@ -399,6 +396,19 @@ mod tests {
             "it is the copy of another ESP, 11111111111111111111111111111111"
         );
         assert_eq!(Unread::Absent.to_string(), "it holds no machine record");
+        // A GUID named by its bytes in their order on the disk, each its two
+        // digits: the EFI System Partition's type, C12A7328-F81F-11D2-BA4B-
+        // 00A0C93EC93B, as GPT lays it (UEFI 2.10 §5.3.3).
+        assert_eq!(
+            Unread::Elsewhere {
+                partition: [
+                    0x28, 0x73, 0x2a, 0xc1, 0x1f, 0xf8, 0xd2, 0x11, 0xba, 0x4b, 0x00, 0xa0, 0xc9,
+                    0x3e, 0xc9, 0x3b,
+                ],
+            }
+            .to_string(),
+            "it is the copy of another ESP, 28732ac11ff8d211ba4b00a0c93ec93b"
+        );
     }
 
     /// Verifies: REQ-BOOT-248. Technique: partition. Oracle: specification.
