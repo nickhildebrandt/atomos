@@ -6,7 +6,7 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The atomos Desktop's notification daemon: both notification interfaces served without GTK, Do Not Disturb and the unread count kept on disk"
+description = "The atomos Desktop's notification daemon: both notification interfaces served without GTK, the unread count kept on disk, Do Not Disturb followed as the person's setting"
 
 [package.metadata.atomos]
 # What this crate's program is, declared once for atomos's one table of
@@ -75,6 +75,12 @@ atomos-output = { workspace = true }
 # runs in by its pidfd -- the one reader of an app's name (decisions 0216,
 # 0227 and 0274).
 atomos-peer = { workspace = true }
+# Do Not Disturb, the person's setting of the desktop's (decision 0340):
+# read, watched and written through the one library of a person's
+# preferences (decision 0398), as the desktop shell's entry declares it
+# (decision 0410).
+atomos-preferences = { workspace = true }
+atomos-programs = { workspace = true }
 # The person's user, whose processes alone may notify.
 atomos-syscall = { workspace = true }
 # The stop signals, by the type the loop hands them in (decision 0200), and
@@ -89,6 +95,8 @@ thiserror = { workspace = true }
 # The one catalogue, whose entries are the messages the tests find the
 # program's journal entries by (decision 0256 §2, amended 2026-12-29).
 atomos-catalogue = { workspace = true }
+# The image's settings file a test lays, with Do Not Disturb locked.
+atomos-preferences-model = { workspace = true }
 # The program run, and what it is linked against (decision 0039).
 atomos-testkit = { workspace = true }
 # The pair test's compositor: the reference compositor, which grants an

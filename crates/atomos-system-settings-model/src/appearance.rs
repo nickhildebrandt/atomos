@@ -14,44 +14,36 @@
 //! accent colour, theme, font or layout of the shell
 //! (D-20261223-0251-3), and no accessibility settings (D-20261226-1638).
 //!
-//! **The keys are GNOME's own** ([`Key`]), of gsettings-desktop-schemas.
-//! Today every app follows `color-scheme` through the Settings portal,
-//! which reads it from dconf (`atomos-portal`'s `settings`). The shell's
-//! background part is to draw the picture the two picture keys name
-//! (brief 00-sessioncompose). The portal serves no background (decision
-//! 0227): an app has no need of the person's picture. A choice is a list
-//! of [`Change`]s, each a key and its new value or its reset, which the
-//! program is to make as one write of the desktop's preferences; what
-//! they hold is read back into an [`Appearance`].
-//!
-//! **Where the keys are to live.** Not in a service (D-20261225-0931,
-//! narrowed by D-20261226-2224-2; the study glibexit): the desktop's
-//! preferences are to be one file, a CBOR map of the values that differ
-//! from their defaults, which the Settings alone write whole, synced and
-//! renamed into place. The keys are to be declared once in
-//! `atomos-programs`, under GNOME's names, by the claimed brief
-//! 01-prefsdefinitions (M22.617), with the picture keys' atomos default
-//! `""`: the images carry no pictures (the coordinator's ruling of
-//! 2026-12-27). Until then [`Key`] names them here; then it becomes a
-//! reference to that declaration and its strings go. The portal, the
-//! compositor and the settings daemon move from dconf to that file with
-//! the claimed brief 05-prefsdesktop (M22.618): until it lands, a
-//! choice written there changes nothing in the apps.
+//! **The settings are the desktop's own** ([`Key`]), declared once beside
+//! the desktop shell's entry in `atomos-programs`
+//! (`atomos_programs::settings::desktop`; decision 0410, roadmap M22.617)
+//! under rulebook words: `appearance`, `background` and
+//! `background_dark`, the backgrounds with no picture before the person
+//! chooses one, as the images carry none. Every app is to follow the style
+//! through the Settings portal, and the shell's background part is to draw
+//! the picture (brief 00-sessioncompose); the portal serves no background
+//! (decision 0227): an app has no need of the person's picture. A choice
+//! is a list of [`Change`]s, each a setting and its new value or its
+//! reset, which the program is to make as one write of the desktop's
+//! preferences, through atomos-preferences (decision 0398); what they hold
+//! is read back into an [`Appearance`]. The portal keeps its own table
+//! from each word to GNOME's wire name, and the portal, the compositor and
+//! the settings daemon move from dconf to the desktop's preferences with
+//! the claimed brief 05-prefsdesktop (M22.618): until it lands, a choice
+//! written there changes nothing in the apps.
 //!
 //! ```
 //! use std::collections::BTreeMap;
 //!
 //! use atomos_system_settings_model::appearance::{Appearance, Change, Choice, Key, Style};
 //!
-//! // A person who never chose has the schemas' defaults: the default style.
+//! // A person who never chose has the initial values: the default style.
 //! let shown = Appearance::of(&BTreeMap::new());
-//! assert_eq!(shown.style, Some(Style::Default));
-//! // Choosing dark writes one key; choosing it again would write none.
+//! assert_eq!(shown.style, Style::Default);
+//! // Choosing dark writes one setting; choosing it again would write none.
 //! let changes = shown.choose(&Choice::Style(Style::Dark));
-//! assert_eq!(
-//!     changes,
-//!     [Change { key: Key::ColorScheme, value: Some("prefer-dark".to_owned()) }]
-//! );
+//! assert_eq!(changes, [Change { key: Key::Appearance, value: Some("dark".to_owned()) }]);
+//! assert_eq!(Key::Appearance.definition().name, "appearance");
 //! ```
 //!
 //! **The person's pictures** ([`Chooser`]) are the files of their
@@ -63,30 +55,29 @@
 //! bytes as the helper tells them ([`Format::of_signature`]). A picture is
 //! named by its `file:` URI ([`Picture`]), as upstream's
 //! `CcBackgroundItem` is, and the chosen one is the one whose URI
-//! `picture-uri` holds.
+//! `background` holds.
 //!
 //! Departures from upstream (**F**):
 //!
 //! - F: the chooser's first tile is the desktop's own background, the
-//!   flat colour of `atomos-palette`: choosing it resets the picture's
-//!   keys, as upstream resets them when the person goes back to the
-//!   distribution's default (`reset_settings_if_defaults`). An atomos
+//!   flat colour of `atomos-palette`: choosing it resets the two
+//!   backgrounds, as upstream resets its keys when the person goes back to
+//!   the distribution's default (`reset_settings_if_defaults`). An atomos
 //!   image carries no pictures of its own, so the person's are the only
 //!   others.
-//! - F: only `picture-uri` and `picture-uri-dark` are written, the one
-//!   setting of the background in GNOME's two keys, the light and the dark
-//!   style's picture. Upstream also writes the picture's placement, its
-//!   colours and shading, and the lock screen's
-//!   `org.gnome.desktop.screensaver` keys: the shell draws a picture zoomed
-//!   to the screen and the flat colour where none is, and nothing of
-//!   atomos reads the others.
+//! - F: only `background` and `background_dark` are written, the light
+//!   and the dark style's picture, as GNOME's `picture-uri` and
+//!   `picture-uri-dark`. Upstream also writes the picture's placement, its
+//!   colours and shading, and the lock screen's keys: the shell draws a
+//!   picture zoomed to the screen and the flat colour where none is, and
+//!   no such setting is declared.
 //! - F: only the helper's formats are listed, where upstream lists every
 //!   `image/*` file: a picture no tile can show is one the shell cannot
 //!   draw either.
-//! - F: a removal made final that takes a picture either key names takes
-//!   the desktop back to its own background, so that no key names a file
-//!   that is gone -- also where the file went meanwhile; upstream leaves
-//!   the keys as they were.
+//! - F: a removal made final that takes a picture either background names
+//!   takes the desktop back to its own background, so that no setting
+//!   names a file that is gone -- also where the file went meanwhile;
+//!   upstream leaves its keys as they were.
 //! - F: pictures modified in the same second are listed by their URIs,
 //!   where upstream's order among them is the order it found them in.
 
@@ -94,6 +85,8 @@ use std::collections::BTreeMap;
 
 use atomos_gettext::Message;
 use atomos_picture::protocol::Format;
+use atomos_preferences_model::Definition;
+use atomos_programs::settings::desktop;
 
 /// The page's messages: upstream's, every one translated by its
 /// catalogues.
@@ -123,53 +116,44 @@ pub mod messages {
     pub const UNDO: Message = Message::new("_Undo");
 }
 
-/// A key the page writes: GNOME's, of gsettings-desktop-schemas. Each
-/// holds a string, `GVariant`'s `s`: an enumeration's key holds its value's
-/// nick, as GSettings stores one.
+/// A setting the page writes: one of the desktop's, as
+/// `atomos_programs::settings::desktop` declares it. Each value is said as
+/// a text: a style by its choice's word, a background by its picture's
+/// URI -- the page's interim form: the declaration keeps a picture as an
+/// object of its own, into which the writer of the page's changes turns
+/// the file the URI names (roadmap M22.617, its note of 2027-01-01).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Key {
-    /// `org.gnome.desktop.interface color-scheme`: `default`,
-    /// `prefer-dark` or `prefer-light`.
-    ColorScheme,
-    /// `org.gnome.desktop.background picture-uri`: the picture of the
-    /// light style, a URI.
-    PictureUri,
-    /// `org.gnome.desktop.background picture-uri-dark`: the picture of
-    /// the dark style, a URI.
-    PictureUriDark,
+    /// `appearance`: `default` or `dark`.
+    Appearance,
+    /// `background`: the picture of the default style.
+    Background,
+    /// `background_dark`: the picture of the dark style.
+    BackgroundDark,
 }
 
 impl Key {
-    /// Every key, in the page's order.
-    pub const ALL: [Self; 3] = [Self::ColorScheme, Self::PictureUri, Self::PictureUriDark];
+    /// Every setting, in the page's order.
+    pub const ALL: [Self; 3] = [Self::Appearance, Self::Background, Self::BackgroundDark];
 
-    /// Its schema.
+    /// Its declaration: the desktop's setting it is.
     #[must_use]
-    pub const fn schema(self) -> &'static str {
+    pub const fn definition(self) -> &'static Definition {
         match self {
-            Self::ColorScheme => "org.gnome.desktop.interface",
-            Self::PictureUri | Self::PictureUriDark => "org.gnome.desktop.background",
-        }
-    }
-
-    /// Its name in its schema.
-    #[must_use]
-    pub const fn word(self) -> &'static str {
-        match self {
-            Self::ColorScheme => "color-scheme",
-            Self::PictureUri => "picture-uri",
-            Self::PictureUriDark => "picture-uri-dark",
+            Self::Appearance => desktop::APPEARANCE.definition(),
+            Self::Background => desktop::BACKGROUND.definition(),
+            Self::BackgroundDark => desktop::BACKGROUND_DARK.definition(),
         }
     }
 }
 
-/// A key and what it becomes: a string, or its reset to its schema's
-/// default, the person's own value taken away.
+/// A setting and what it becomes: a value, or its reset to its initial
+/// value, the person's own value taken away.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Change {
-    /// The key.
+    /// The setting.
     pub key: Key,
-    /// Its new value; none for its schema's default.
+    /// Its new value; none for its initial value.
     pub value: Option<String>,
 }
 
@@ -187,12 +171,12 @@ impl Style {
     /// Both, in the page's order.
     pub const ALL: [Self; 2] = [Self::Default, Self::Dark];
 
-    /// The `color-scheme` value it is stored as.
+    /// The word of `appearance`'s choices it is stored as.
     #[must_use]
     pub const fn word(self) -> &'static str {
         match self {
             Self::Default => "default",
-            Self::Dark => "prefer-dark",
+            Self::Dark => "dark",
         }
     }
 
@@ -205,18 +189,15 @@ impl Style {
         }
     }
 
-    /// The style whose toggle is active where `color-scheme` holds
-    /// `stored`, none where the person has no value of their own: the
-    /// schema's default, `default`, activates the default style.
-    /// `prefer-light` activates neither toggle, as upstream's
-    /// `reload_color_scheme` shows it; a value of no nick of the
-    /// enumeration is one GSettings reads as the default.
+    /// The style whose toggle is active where `appearance` holds
+    /// `stored`: the dark one for `dark`, else the default one -- for no
+    /// value of the person's, the initial value, and for a word that is no
+    /// choice of the setting, which its reading keeps unread.
     #[must_use]
-    pub fn of(stored: Option<&str>) -> Option<Self> {
+    pub fn of(stored: Option<&str>) -> Self {
         match stored {
-            Some("prefer-dark") => Some(Self::Dark),
-            Some("prefer-light") => None,
-            Some(_) | None => Some(Self::Default),
+            Some("dark") => Self::Dark,
+            Some(_) | None => Self::Default,
         }
     }
 }
@@ -269,49 +250,48 @@ pub enum Choice {
 }
 
 impl Choice {
-    /// The keys it writes: the style's one, or the background's two, the
-    /// light and the dark style's picture, which upstream writes alike for
-    /// a picture that has no dark form.
+    /// The settings it writes: the style's one, or the two backgrounds, the
+    /// default and the dark style's picture, which upstream writes alike
+    /// for a picture that has no dark form.
     #[must_use]
     pub const fn keys(&self) -> &'static [Key] {
         match self {
-            Self::Style(_) => &[Key::ColorScheme],
-            Self::Background(_) => &[Key::PictureUri, Key::PictureUriDark],
+            Self::Style(_) => &[Key::Appearance],
+            Self::Background(_) => &[Key::Background, Key::BackgroundDark],
         }
     }
 }
 
-/// What the page shows: the style, where one of its two is active, and
-/// the background, read from the person's values of the keys.
+/// What the page shows: the style active, and the background, read from
+/// the person's values of the settings.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Appearance {
-    /// The style active; none where `color-scheme` prefers light, which
-    /// this page does not offer.
-    pub style: Option<Style>,
-    /// The background `picture-uri` names; none where it holds a value
+    /// The style active.
+    pub style: Style,
+    /// The background `background` names; none where it holds a value
     /// that is no `file:` URI, which no tile stands for.
     pub background: Option<Background>,
-    /// `picture-uri-dark`'s value, where the person has one that is not
+    /// `background_dark`'s value, where the person has one that is not
     /// empty.
     pub dark_picture: Option<String>,
 }
 
 impl Appearance {
-    /// What `stored`, the person's values of the keys, shows: a key it
-    /// lacks holds its default, and a picture key holding an empty value
-    /// names the desktop's own background, as upstream's
+    /// What `stored`, the person's values of the settings, shows: a
+    /// setting it lacks holds its initial value, and a background holding
+    /// an empty value names the desktop's own, as upstream's
     /// `reload_current_bg` reads an empty `picture-uri` as no picture.
     #[must_use]
     pub fn of(stored: &BTreeMap<Key, String>) -> Self {
         let held = |key: Key| stored.get(&key).filter(|value| !value.is_empty());
-        let background = match held(Key::PictureUri) {
+        let background = match held(Key::Background) {
             None => Some(Background::Default),
             Some(uri) => Picture::of(uri).map(Background::Picture),
         };
         Self {
-            style: Style::of(stored.get(&Key::ColorScheme).map(String::as_str)),
+            style: Style::of(stored.get(&Key::Appearance).map(String::as_str)),
             background,
-            dark_picture: held(Key::PictureUriDark).cloned(),
+            dark_picture: held(Key::BackgroundDark).cloned(),
         }
     }
 
@@ -323,11 +303,11 @@ impl Appearance {
     pub fn choose(&self, choice: &Choice) -> Vec<Change> {
         match choice {
             Choice::Style(style) => {
-                if self.style == Some(*style) {
+                if self.style == *style {
                     return Vec::new();
                 }
                 vec![Change {
-                    key: Key::ColorScheme,
+                    key: Key::Appearance,
                     value: Some(style.word().to_owned()),
                 }]
             }
@@ -341,11 +321,11 @@ impl Appearance {
                 }
                 vec![
                     Change {
-                        key: Key::PictureUri,
+                        key: Key::Background,
                         value: value.clone(),
                     },
                     Change {
-                        key: Key::PictureUriDark,
+                        key: Key::BackgroundDark,
                         value,
                     },
                 ]
@@ -353,7 +333,7 @@ impl Appearance {
         }
     }
 
-    /// Whether either picture key names `picture`.
+    /// Whether either background names `picture`.
     fn names(&self, picture: &Picture) -> bool {
         self.background.as_ref() == Some(&Background::Picture(picture.clone()))
             || self.dark_picture.as_deref() == Some(picture.uri())
@@ -398,8 +378,8 @@ impl Found {
 pub struct Tile {
     /// The background it stands for.
     pub background: Background,
-    /// Whether it is the one `picture-uri` names. Choosing it may still
-    /// write, where `picture-uri-dark` names another
+    /// Whether it is the one `background` names. Choosing it may still
+    /// write, where `background_dark` names another
     /// ([`Appearance::choose`]).
     pub chosen: bool,
     /// Whether it can be removed: a picture of the person's.
@@ -418,7 +398,7 @@ pub struct Toast {
 
 /// What the removals come to when the toast goes without its button
 /// pressed: the files to delete, and the changes that take the desktop
-/// back to its own background where a picture key names a picture
+/// back to its own background where a background names a picture
 /// removed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Removed {
@@ -569,6 +549,8 @@ pub fn all() -> Vec<Message> {
 mod tests {
     use std::collections::BTreeMap;
 
+    use atomos_preferences_model::Kind;
+    use atomos_programs::settings::desktop;
     use proptest::prelude::*;
 
     use super::{
@@ -626,38 +608,45 @@ mod tests {
             .collect()
     }
 
-    /// Verifies: R1.8. Technique: exhaustive. Oracle: specification --
-    /// gsettings-desktop-schemas' `org.gnome.desktop.interface` and
-    /// `org.gnome.desktop.background`, the setting of GNOME's each key
-    /// matches.
+    /// Verifies: R1.8, REQ-PREFERENCES-20. Technique: exhaustive. Oracle:
+    /// specification -- the desktop's settings as `atomos-programs`
+    /// declares them: each setting the page writes is one of them, by its
+    /// word, and the style's words are `appearance`'s choices.
     #[test]
-    fn every_key_is_gnome_s_of_its_schema() {
-        let named: Vec<(&str, &str)> = Key::ALL
+    fn every_key_is_a_declared_setting_of_the_desktop() {
+        let named: Vec<&str> = Key::ALL
             .into_iter()
-            .map(|key| (key.schema(), key.word()))
+            .map(|key| key.definition().name)
             .collect();
-        assert_eq!(
-            named,
-            [
-                ("org.gnome.desktop.interface", "color-scheme"),
-                ("org.gnome.desktop.background", "picture-uri"),
-                ("org.gnome.desktop.background", "picture-uri-dark"),
-            ]
-        );
+        assert_eq!(named, ["appearance", "background", "background_dark"]);
+        for key in Key::ALL {
+            assert!(
+                desktop::SETTINGS.contains(key.definition()),
+                "{key:?} is the desktop's"
+            );
+        }
+        let Kind::Choice { choices } = Key::Appearance.definition().kind else {
+            panic!("appearance is a choice");
+        };
+        assert_eq!(choices, Style::ALL.map(Style::word));
+        for key in [Key::Background, Key::BackgroundDark] {
+            assert_eq!(key.definition().kind, Kind::Picture, "{key:?}");
+        }
     }
 
     /// Verifies: R1.8, R8.3. Technique: partition of the choices. Oracle:
     /// specification -- upstream's `set_color_scheme` writes
-    /// `color-scheme` alone, `set_background` the two picture keys (F).
+    /// `color-scheme` alone, `set_background` the two picture keys (F):
+    /// here `appearance`, and `background` and `background_dark`.
     #[test]
     fn each_choice_names_the_keys_it_writes() {
         for style in Style::ALL {
-            assert_eq!(Choice::Style(style).keys(), [Key::ColorScheme]);
+            assert_eq!(Choice::Style(style).keys(), [Key::Appearance]);
         }
         for chosen in [Background::Default, background("file:///p/1.png")] {
             assert_eq!(
                 Choice::Background(chosen).keys(),
-                [Key::PictureUri, Key::PictureUriDark]
+                [Key::Background, Key::BackgroundDark]
             );
         }
     }
@@ -689,38 +678,39 @@ mod tests {
     }
 
     /// Verifies: R1.8. Technique: partition. Oracle: specification --
-    /// upstream's `reload_color_scheme` (cc-background-panel.c), and
-    /// GSettings, which reads a value of no nick as the schema's default,
-    /// `default`. The partitions: no value, each nick of the enumeration,
-    /// a value of none.
+    /// upstream's `reload_color_scheme` (cc-background-panel.c), and the
+    /// desktop's `appearance`, whose value outside its choices its reading
+    /// keeps unread: the initial value, `default`. The partitions: no
+    /// value, each choice, a word of none.
     #[test]
-    fn the_active_style_is_the_one_color_scheme_holds() {
-        assert_eq!(Style::of(None), Some(Style::Default));
-        assert_eq!(Style::of(Some("default")), Some(Style::Default));
-        assert_eq!(Style::of(Some("prefer-dark")), Some(Style::Dark));
-        assert_eq!(Style::of(Some("prefer-light")), None);
-        assert_eq!(Style::of(Some("dark")), Some(Style::Default));
+    fn the_active_style_is_the_one_appearance_holds() {
+        assert_eq!(Style::of(None), Style::Default);
+        assert_eq!(Style::of(Some("default")), Style::Default);
+        assert_eq!(Style::of(Some("dark")), Style::Dark);
+        assert_eq!(Style::of(Some("prefer-dark")), Style::Default);
         assert_eq!(
             Style::ALL.map(Style::word),
-            ["default", "prefer-dark"],
-            "the nicks of gsettings-desktop-schemas' enumeration"
+            ["default", "dark"],
+            "the choices of the desktop's appearance"
         );
         assert_eq!(Style::Default.label(), messages::DEFAULT);
         assert_eq!(Style::Dark.label(), messages::DARK);
     }
 
-    /// Verifies: R8.3, R1.8. Technique: state-transition, from each of
-    /// the three stored styles to each style chosen. Oracle: specification
-    /// -- upstream's `set_color_scheme`, which writes the nick and nothing
-    /// where the style is active already.
+    /// Verifies: R8.3, R1.8. Technique: state-transition, from each
+    /// stored style -- none, each choice, a word of none -- to each style
+    /// chosen. Oracle: specification -- upstream's `set_color_scheme`,
+    /// which writes the choice and nothing where the style is active
+    /// already.
     #[test]
-    fn choosing_a_style_writes_color_scheme_once_and_only_where_it_changes() {
-        let light = Appearance::of(&stored(&[(Key::ColorScheme, "prefer-light")]));
+    fn choosing_a_style_writes_appearance_once_and_only_where_it_changes() {
+        let unread = Appearance::of(&stored(&[(Key::Appearance, "light")]));
+        assert_eq!(unread.style, Style::Default);
         assert_eq!(
-            light.choose(&Choice::Style(Style::Dark)),
+            unread.choose(&Choice::Style(Style::Dark)),
             [Change {
-                key: Key::ColorScheme,
-                value: Some("prefer-dark".to_owned())
+                key: Key::Appearance,
+                value: Some("dark".to_owned())
             }]
         );
         let default = Appearance::of(&BTreeMap::new());
@@ -729,14 +719,14 @@ mod tests {
             default.choose(&Choice::Style(Style::Dark))[0]
                 .value
                 .as_deref(),
-            Some("prefer-dark")
+            Some("dark")
         );
-        let dark = Appearance::of(&stored(&[(Key::ColorScheme, "prefer-dark")]));
+        let dark = Appearance::of(&stored(&[(Key::Appearance, "dark")]));
         assert_eq!(dark.choose(&Choice::Style(Style::Dark)), []);
         assert_eq!(
             dark.choose(&Choice::Style(Style::Default)),
             [Change {
-                key: Key::ColorScheme,
+                key: Key::Appearance,
                 value: Some("default".to_owned())
             }]
         );
@@ -755,11 +745,11 @@ mod tests {
         let both = |value: Option<&str>| {
             vec![
                 Change {
-                    key: Key::PictureUri,
+                    key: Key::Background,
                     value: value.map(str::to_owned),
                 },
                 Change {
-                    key: Key::PictureUriDark,
+                    key: Key::BackgroundDark,
                     value: value.map(str::to_owned),
                 },
             ]
@@ -769,8 +759,8 @@ mod tests {
         assert_eq!(own.choose(&chosen), both(Some("file:///home/a/b.png")));
         assert_eq!(own.choose(&Choice::Background(Background::Default)), []);
         let set = Appearance::of(&stored(&[
-            (Key::PictureUri, "file:///home/a/b.png"),
-            (Key::PictureUriDark, "file:///home/a/b.png"),
+            (Key::Background, "file:///home/a/b.png"),
+            (Key::BackgroundDark, "file:///home/a/b.png"),
         ]));
         assert_eq!(set.choose(&chosen), []);
         assert_eq!(
@@ -780,24 +770,24 @@ mod tests {
         // The dark key another's: both are written, so that the light and
         // the dark style show the one picture.
         let mixed = Appearance::of(&stored(&[
-            (Key::PictureUri, "file:///home/a/b.png"),
-            (Key::PictureUriDark, "file:///home/a/c.png"),
+            (Key::Background, "file:///home/a/b.png"),
+            (Key::BackgroundDark, "file:///home/a/c.png"),
         ]));
         assert_eq!(mixed.choose(&chosen), both(Some("file:///home/a/b.png")));
         // The dark key alone the person's: going back resets both.
-        let half = Appearance::of(&stored(&[(Key::PictureUriDark, "file:///x.png")]));
+        let half = Appearance::of(&stored(&[(Key::BackgroundDark, "file:///x.png")]));
         assert_eq!(
             half.choose(&Choice::Background(Background::Default)),
             both(None)
         );
         // Keys that hold empty values: the desktop's own.
-        let empty = Appearance::of(&stored(&[(Key::PictureUri, ""), (Key::PictureUriDark, "")]));
+        let empty = Appearance::of(&stored(&[(Key::Background, ""), (Key::BackgroundDark, "")]));
         assert_eq!(empty.background, Some(Background::Default));
         assert_eq!(empty.dark_picture, None);
         assert_eq!(empty.choose(&Choice::Background(Background::Default)), []);
         // A value that is no file: no background a tile stands for, and
         // the own background resets it.
-        let foreign = Appearance::of(&stored(&[(Key::PictureUri, "http://host/a.png")]));
+        let foreign = Appearance::of(&stored(&[(Key::Background, "http://host/a.png")]));
         assert_eq!(foreign.background, None);
         assert_eq!(
             foreign.choose(&Choice::Background(Background::Default)),
@@ -943,7 +933,7 @@ mod tests {
                 .map(|toast| toast.count),
             Some(1)
         );
-        let appearance = Appearance::of(&stored(&[(Key::PictureUri, "file:///p/3.png")]));
+        let appearance = Appearance::of(&stored(&[(Key::Background, "file:///p/3.png")]));
         assert_eq!(
             chooser.confirm(&appearance),
             Removed {
@@ -962,7 +952,7 @@ mod tests {
     }
 
     /// Verifies: R1.8. Technique: partition of the key that names the
-    /// picture removed -- both, `picture-uri-dark` alone -- and of the
+    /// picture removed -- both, `background_dark` alone -- and of the
     /// file's fate while the toast is shown: still there, lost. Oracle:
     /// specification -- F: no key names a file that is gone, and the
     /// style is no part of it.
@@ -970,14 +960,14 @@ mod tests {
     fn removing_a_picture_a_key_names_takes_the_desktop_back_to_its_own_background() {
         let cases = [
             stored(&[
-                (Key::PictureUri, "file:///p/1.png"),
-                (Key::PictureUriDark, "file:///p/1.png"),
-                (Key::ColorScheme, "prefer-dark"),
+                (Key::Background, "file:///p/1.png"),
+                (Key::BackgroundDark, "file:///p/1.png"),
+                (Key::Appearance, "dark"),
             ]),
             stored(&[
-                (Key::PictureUri, "file:///p/2.png"),
-                (Key::PictureUriDark, "file:///p/1.png"),
-                (Key::ColorScheme, "prefer-dark"),
+                (Key::Background, "file:///p/2.png"),
+                (Key::BackgroundDark, "file:///p/1.png"),
+                (Key::Appearance, "dark"),
             ]),
         ];
         for person in cases {
@@ -996,11 +986,11 @@ mod tests {
                 };
                 assert_eq!(removed.files, deleted, "lost meanwhile: {lost_meanwhile}");
                 let after = applied(person.clone(), &removed.changes);
-                assert_eq!(after.get(&Key::PictureUri), None);
-                assert_eq!(after.get(&Key::PictureUriDark), None);
+                assert_eq!(after.get(&Key::Background), None);
+                assert_eq!(after.get(&Key::BackgroundDark), None);
                 assert_eq!(
-                    after.get(&Key::ColorScheme).map(String::as_str),
-                    Some("prefer-dark"),
+                    after.get(&Key::Appearance).map(String::as_str),
+                    Some("dark"),
                     "the style untouched"
                 );
                 assert_eq!(chooser, Chooser::default());
@@ -1052,8 +1042,8 @@ mod tests {
             Just(None),
             Just(Some(String::new())),
             Just(Some("default".to_owned())),
+            Just(Some("dark".to_owned())),
             Just(Some("prefer-dark".to_owned())),
-            Just(Some("prefer-light".to_owned())),
             Just(Some("file:///p/1.png".to_owned())),
             Just(Some("http://host/p.png".to_owned())),
             "[a-zA-Z:/.]{0,12}".prop_map(Some),
@@ -1100,7 +1090,7 @@ mod tests {
             }
             let read = Appearance::of(&after);
             match &choice {
-                Choice::Style(style) => prop_assert_eq!(read.style, Some(*style)),
+                Choice::Style(style) => prop_assert_eq!(read.style, *style),
                 Choice::Background(chosen) => {
                     prop_assert_eq!(read.background.as_ref(), Some(chosen));
                     let light = match chosen {

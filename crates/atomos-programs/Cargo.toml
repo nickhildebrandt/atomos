@@ -19,6 +19,9 @@ kind = "own"
 # line links, by which the words of the one build of the programs are
 # declared and read (`built_by`, decision 0318; M3.221).
 atomos-arguments = { workspace = true }
+# A setting's summary, in the desktop's declarations: the English source
+# the Settings translate.
+atomos-gettext = { workspace = true }
 # The namespace an app's identifier is built from in the generated table
 # (decision 0319): a leaf.
 atomos-namespace = { workspace = true }
@@ -40,13 +43,14 @@ atomos-desktop-entry = { workspace = true }
 atomos-error = { workspace = true }
 # The shell's units' pattern read as the hardening claims' case reads it.
 atomos-fnmatch = { workspace = true }
-# A setting's summary in the fixture's declarations.
-atomos-gettext = { workspace = true }
 # Whether the run compares with its golden files or blesses them: the one
 # reading of `ATOMOS_BLESS` (§5d rule 32).
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
+# GNOME's schema files the pinned oracles carry, read by the one XML
+# reader, whose defaults the desktop's settings are held to.
+atomos-xml = { workspace = true }
 # The closure of the program set held to its definition over any roots
 # (§7).
 proptest = { workspace = true }

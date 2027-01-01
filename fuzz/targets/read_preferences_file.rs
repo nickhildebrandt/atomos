@@ -16,8 +16,8 @@
 use atomos_gettext::Message;
 use atomos_preferences_model::person_file::{read, write};
 use atomos_preferences_model::{
-    Applies, Constant, DecidedBy, Definition, Evidence, Field, Kind, Person, Product, Travels,
-    refusal,
+    Admission, Applies, Constant, DecidedBy, Definition, Evidence, Field, Kind, Person, Product,
+    Serves, Travels, Way, refusal,
 };
 
 /// A person's setting of `kind`.
@@ -30,6 +30,8 @@ const fn person(name: &'static str, kind: Kind, initial: Constant) -> Definition
             initial,
             source: Evidence::gnome("50"),
             travels: Travels::Yes,
+            serves: Serves::Way(Way::Work),
+            admitted_by: Admission::Record("0410"),
             private: false,
             executes: false,
             command_only: None,

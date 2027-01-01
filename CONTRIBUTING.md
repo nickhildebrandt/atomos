@@ -2959,7 +2959,7 @@ can test.
 | `atomos-shell-interface` | What the desktop shell, its providers and the apps that show files share: what an installed desktop entry declares, the live items' and the date menu's interfaces on the session bus, their items as GVariants both ways, a provider's list served on its connection, and the actions apps offer on files, read, offered in a menu and run |
 | `atomos-shell` | The desktop shell of the atomos Desktop: gnome-shell's top bar, activities overview, dock and window switcher, each a GTK 4 process of a unit of its own |
 | `atomos-clipboard-history` | The atomos Desktop's clipboard history: the text a program copied kept in memory and handed to the compositor as the copy's stand-in, so that it is still pasted after the program has closed |
-| `atomos-notifications` | The atomos Desktop's notification daemon: both notification interfaces served without GTK, Do Not Disturb and the unread count kept on disk |
+| `atomos-notifications` | The atomos Desktop's notification daemon: both notification interfaces served without GTK, the unread count kept on disk, Do Not Disturb followed as the person's setting |
 | `atomos-settingsd` | The settings daemon of the atomos Desktop: a person's session's power -- the panel's brightness, the dim, lock, dark display and suspend of an absence with logind's inhibitors honoured, the lid and the battery's warnings -- ported from gnome-settings-daemon, Bluetooth hosted for Settings and the desktop shell, and the sound server's volumes for the shell |
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, and the same part of 2020-12, the dialect of the release document's schema (decision 0314), every other keyword refused |
 | `atomos-cyclonedx-form` | CycloneDX's JSON form, once: the members of a document atomos writes or reads as types, seven of CycloneDX's closed enumerations by one word each, and the one writer of CycloneDX (decision 0046, D-20261226-2153), which the one reader reads into (decision 0281) -- a leaf on serde and atomos-json |
@@ -16879,7 +16879,14 @@ The `lint` stage's rule R1.8 fails a key without its row, a row without
 its key, a GNOME key the pin does not hold and a record the tree does not
 hold as accepted (the rulebook's R1.8). The rows of Settings, whose GNOME
 match is a row of GNOME Settings rather than a key, are not read by the
-rule yet (roadmap M22.407, after settingsscope).
+rule yet (roadmap M22.407, after settingsscope). Since 2027-01-01 (M22.617) a
+person's setting declared on atomos-preferences-model's `Person` is the
+setting's second home and its own row: it names what it serves (`Serves`,
+R1.8's words in the model's one list, or a record) and what admits it
+(`Admission`, the GNOME key or the record), and R1.8 reads the
+declarations from their source, each finding at its line;
+`settings.tsv` keeps the schemas' rows alone and loses each as its key
+leaves.
 
 ## §11c The home zone: one place per thing
 

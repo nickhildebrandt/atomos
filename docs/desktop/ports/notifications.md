@@ -132,7 +132,7 @@ on any desktop.
 
 ## The record
 
-`$XDG_STATE_HOME/atomos/notifications`: a line naming the format, `dnd`,
+`$XDG_STATE_HOME/atomos/notifications`: a line naming the format,
 `next`, and one line a notification, fields separated by tabs, a field's
 backslash, tab, carriage return and newline escaped. At most 4 MiB; one
 larger, or one not of the format, is said, and the daemon starts empty and
@@ -229,7 +229,17 @@ byte now writes five at the most.
 - **F** The desktop shell's interface answers and signals the desktop shell's connection
   alone (upstream has no such interface: its tray is in its own process).
 - **F** The list, the count and Do Not Disturb survive a restart of the desktop
-  shell and of the session (upstream: only the switches do).
+  shell and of the session (upstream: only the switches do). Do Not
+  Disturb is none of the record: it is the person's setting of the
+  desktop's, `do_not_disturb` (decision 0340; roadmap M22.617), which the
+  daemon reads, watches and writes through atomos-preferences (decision
+  0398) under the desktop shell's identifier, so that the shell's toggle
+  and the Settings change one value; where the project locks it, the
+  shell's `SetDoNotDisturb` is refused naming the lock's holder. Where
+  the preferences cannot be opened -- a refused preset among them -- the
+  daemon serves on with Do Not Disturb off, its initial value, says the
+  fault once each time it changes, and opens them again on its watch's
+  next word.
 - **F** Markup is reduced before it is kept, so the desktop shell never parses an
   app's markup beyond three tags.
 - **D** `image-data` and `sound-file` are not served: the image would be

@@ -2,7 +2,9 @@
 
 **Date:** 2026-12-28 · **Status:** amended 2026-12-30 by its first
 carrier, 01-prefsdefinitions (points 1 and 3 as built: the section at
-the end); accepted 2026-12-28 for what the owner
+the end), and 2027-01-01 by its part 3, desktopsettings (point 1: the
+desktop's declarations, what a person's setting serves and admits it, a
+decision as evidence); accepted 2026-12-28 for what the owner
 decided: every setting of atomos's programs and of the desktop can be
 set in the atomos YAML, as a preset or locked, by one configuration
 system, and a person's settings are synchronised by a service of their
@@ -356,3 +358,48 @@ section is in force:
 - **Not built in part 1:** the risk class and `counted` (point 10) are no
   part of the declaration yet; they come with the schema registry
   (record 0320) and the synchronisation.
+
+## Amended 2027-01-01 by desktopsettings: the desktop's declarations
+
+Part 3 of the carrier (roadmap M22.617) declared the desktop's settings.
+Where it departs from point 1 and from the section above, this section is
+in force:
+
+- **The desktop's settings are declared beside the desktop shell's
+  entry** (`atomos_programs::settings::desktop`), whose manifest says it
+  runs in every person's session; their file is kept under the shell's
+  identifier. Twelve: light or dark, the two backgrounds, the clock's
+  format, Do Not Disturb, the notifications on the screen lock, the
+  screen lock's delay and the five of the dim and the suspend, each
+  named by a rulebook word. The notifications on the screen lock,
+  `notifications_on_screen_lock`, are GNOME's: shown, and while it is
+  locked only each app's name and their count, never a notification's
+  text (GNOME's `details-in-lock-screen` off); a project may preset and
+  lock them (the coordinator's ruling of 2027-01-01 17:30). The screen
+  lock's delay is `screen_lock_delay`, in seconds, five minutes
+  initially, GNOME's, and at most fifteen, PCI DSS 4.0's 8.2.8, which
+  its declaration's text names and its bound's test holds; nought,
+  GNOME's "never", is taken and read as fifteen minutes by the one
+  reader of a stored delay (`LockDelay::nearest`, decision 0340 point
+  6), so that no value says "never".
+- **A person's setting names what it serves and what admits it** beneath
+  GNOME's bound (the desktop's rulebook, R1.8; decisions-r64's finding
+  3): `serves`, a way people differ of R1.8's list -- the model's `Way`,
+  the list's one home -- or the record that allows it, and `admitted_by`,
+  the GNOME key it matches or the record that allows one GNOME lacks.
+  Neither has a default. This names GNOME's schema and key in the
+  declaration, beside point 1's "GNOME's names in the portal's table":
+  the match is the bound's evidence, a fact of its own; the portal's
+  table from word to wire name stays the portal's (roadmap M22.618).
+- **A decision is evidence** where no norm, upstream or measurement
+  gives a value: the backgrounds start with no picture, as the images
+  carry none (decision 0340, its amendment of 2026-12-26). The table test
+  refuses a decision the repository does not hold, as it refuses a
+  measurement.
+- **Do Not Disturb** is the person's setting, no field of the
+  notification daemon's record: the shell's toggle and the Settings
+  change the one value, and a lock refuses the shell's change.
+  Preferences that cannot be opened -- a refused preset among them --
+  never silence the notifications: the daemon serves on with the initial
+  value and says the fault, once each time it changes, not with each
+  message (the coordinator's ruling of 2027-01-01 17:30).
