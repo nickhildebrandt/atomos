@@ -394,6 +394,8 @@ members = [
     "crates/atomos-resident",
     "crates/atomos-resident-interface",
     "crates/atomos-time-notation",
+    "crates/atomos-leb128",
+    "crates/atomos-font-index",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -875,6 +877,8 @@ atomos-ingress = { path = "crates/atomos-ingress", version = "0.1.0" }
 atomos-ingress-definition = { path = "crates/atomos-ingress-definition", version = "0.1.0" }
 atomos-node = { path = "crates/atomos-node", version = "0.1.0" }
 atomos-protobuf = { path = "crates/atomos-protobuf", version = "0.1.0" }
+atomos-leb128 = { path = "crates/atomos-leb128", version = "0.1.0" }
+atomos-font-index = { path = "crates/atomos-font-index", version = "0.1.0" }
 atomos-instance-channel = { path = "crates/atomos-instance-channel", version = "0.1.0" }
 atomos-places = { path = "crates/atomos-places", version = "0.1.0" }
 atomos-ntp = { path = "crates/atomos-ntp", version = "0.1.0" }

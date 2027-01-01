@@ -256,7 +256,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         level: Level::Three,
         origin: origin(),
         check: Check::FontScripts {
-            directory: FONTS.to_owned(),
+            index: atomos_font_index::PATH.to_owned(),
         },
     });
     out.push(fonts_mapped(origin()));
