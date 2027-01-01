@@ -465,10 +465,11 @@ impl Described for Project {
                     "plane",
                     Kind::Choice,
                     Absence::Unwritten(
-                        "choice-not-written: in a managed project -- a machine of it serves a \
-                            VPN access, offers a service, ends a site link or holds its site's \
-                            backups (Q-511, Q-621; a network served is no reason, \
-                            D-20261229-2348-3, and a project without a plane has one \
+                        "choice-not-written: in a managed project -- a machine of it offers a \
+                            service, ends a site link or holds its site's backups, or a site of \
+                            it runs a cluster (Q-511, Q-621; a network served is no reason, \
+                            D-20261229-2348-3, nor a WireGuard access whose peers the project \
+                            writes, D-20261231-0202, and a project without a plane has one \
                             administrator, D-20261229-2152-16) -- the single machine, or the \
                             router pair's member by its own name, its atomos Management Plane \
                             runs on, whole and indivisible; the refusal proposes the machine the \
