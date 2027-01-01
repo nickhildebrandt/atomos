@@ -1575,6 +1575,34 @@ fn the_pods_tasks_are_the_member_the_group_and_the_division_s_figures_in_order()
     );
 }
 
+/// Technique: syntax, partition by whom the name is asked of. Oracle:
+/// specification, docs/boot/testd.md.
+#[test]
+fn a_name_asked_here_is_the_resolver_then_the_name_then_its_addresses() {
+    use crate::expectations::{Lookup, Resolver};
+    let lookup = |of: Resolver| {
+        write(&[claim(Check::ResolvedHere(Lookup {
+            name: "gw.lan.office.example.com".to_owned(),
+            of,
+            among: vec!["192.168.10.1".to_owned(), "192.168.20.1".to_owned()],
+        }))])
+    };
+    assert!(
+        lookup(Resolver::Told)
+            .ends_with("\tresolved-here\tgw.lan.office.example.com\t192.168.10.1,192.168.20.1\n")
+    );
+    assert!(
+        lookup(Resolver::OverTls {
+            address: "192.168.10.1".to_owned(),
+            name: "gw.lan.office.example.com".to_owned(),
+        })
+        .ends_with(
+            "\tresolved-over-tls\t192.168.10.1\tgw.lan.office.example.com\tgw.lan.office.\
+             example.com\t192.168.10.1,192.168.20.1\n"
+        )
+    );
+}
+
 #[test]
 fn a_vlan_s_host_asking_the_port_s_network_is_the_vlan_and_then_the_network() {
     assert!(
@@ -2215,6 +2243,24 @@ fn of_the_machine() -> Vec<Check> {
     ]
 }
 
+/// One of every kind that asks a name as a program of the machine asks it.
+fn of_its_resolvers() -> Vec<Check> {
+    let lookup = |of: crate::expectations::Resolver| {
+        Check::ResolvedHere(crate::expectations::Lookup {
+            name: String::new(),
+            of,
+            among: Vec::new(),
+        })
+    };
+    vec![
+        lookup(crate::expectations::Resolver::Told),
+        lookup(crate::expectations::Resolver::OverTls {
+            address: String::new(),
+            name: String::new(),
+        }),
+    ]
+}
+
 /// One of every kind that is about the cluster the machine is a member
 /// of.
 fn of_its_cluster() -> Vec<Check> {
@@ -2632,6 +2678,7 @@ fn every_kind_has_a_name_and_they_are_all_different() {
         .into_iter()
         .chain(of_its_settings())
         .chain(of_its_cluster())
+        .chain(of_its_resolvers())
         .chain(asked_of_a_command())
         .chain(at_its_ports())
         .chain(of_the_desktop())
