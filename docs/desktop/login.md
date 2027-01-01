@@ -127,7 +127,7 @@ parameters and its errors.
 
 | Method | Who | What |
 | --- | --- | --- |
-| `ListPeople` | the greeter | the persons who may log in: account and name |
+| `ListPeople` | the greeter | the persons who may log in: account and name; `Unavailable` while systemd's user database does not answer |
 | `Begin(account?)` | the greeter, or root's programs through PAM, naming a person; a lock screen, naming none or its own | starts PAM's transaction; the first step |
 | `Answer(answer)` | the caller of `Begin` | the answer to the step's prompt; the next step |
 | `Cancel` | the caller of `Begin` | ends the transaction; no guess spent |
@@ -167,7 +167,9 @@ by its session's leadership, and nobody else:
   (`/user.slice/user-<g>.slice/user-<g>-session.slice/atomos-greeter.service`),
   running as the greeter's account (`atomos-peer`'s `Rule::SystemUnit`);
 - a lock screen is the leader of a session of class `user` opened through
-  `atomos-desktop`, running as a person of this machine.
+  `atomos-desktop`, running as a person of this machine -- told by its
+  user's own record, asked of systemd's user database by its number, not
+  by the list of every user (decision 0317).
 
 **The greeter by its unit** (Q-652, answered 2026-12-25): the greeter is
 a unit of the system manager, as each of the shell's parts is, rather
@@ -702,6 +704,24 @@ greeter's unit is ordered after it.
   gets no driver (D-20261223-0624) is open with the owner, and so is
   whether the recovery key (decision 0060) may also be typed there: for
   now not, for 0270 point 3's reason.
+- **systemd's user database not answering** (decision 0317 point 4). The
+  daemon tells the greeter apart by the uid the database names for its
+  account, and keeps that uid once named: a greeter it named stays
+  answered while the database is silent -- its list answered
+  `Unavailable`; it says "The accounts cannot be read just now. Trying
+  again…", asks again every five seconds on the one connection it has,
+  and never ends -- so the outage spends none of the unit's three starts,
+  and once the database answers the list is shown and a person signs in.
+  Only where the database was silent from the daemon's own start -- no
+  greeter's uid named yet -- is the greeter's connection closed: it says
+  "Authentication error" and ends, and after three such ends in a minute
+  the consoles are mapped to the screen as above, while the daemon
+  refuses every `verify` and every lock screen as long as it lists
+  nobody. Nothing starts the greeter again when the database answers
+  then: an administrator does (`systemctl reset-failed` and a start of
+  the greeter's unit, by key over SSH, which the outage leaves working),
+  or the machine's next start. The daemon says the outage once a minute
+  at most.
 - **The kiosk** logs in automatically, with no password: its session unit
   starts at boot, its own unit, and never through the daemon or the
   greeter (the owner, 2026-12-22; M22.15's wording, "logged into by the

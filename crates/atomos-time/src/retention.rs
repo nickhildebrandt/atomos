@@ -100,7 +100,7 @@ pub const STEERER_ACCOUNT: &str = "atomos-time-steer";
 /// time module's tests hold equal to this), kept by every image and every
 /// update (decision 0295, amended 2026-12-26). A record of an older boot was
 /// taken by the number of its day; a machine whose accounts give the
-/// steerer another judges nothing ([`Steerer::in_passwd`]), as an old
+/// steerer another judges nothing ([`Steerer::numbered_as`]), as an old
 /// record would then count for no one and the files it dates would go by
 /// the moment their names say.
 pub const STEERER_NUMBER: u32 = 469;
@@ -132,21 +132,17 @@ impl Steerer {
         Self { uid }
     }
 
-    /// The steerer as `passwd`, the machine's `/etc/passwd`, numbers its
-    /// account ([`STEERER_ACCOUNT`]), read by the one reader of the
-    /// database (decision 0290).
+    /// The steerer as the machine's user database numbers its account
+    /// ([`STEERER_ACCOUNT`]), `id` -- none where it has no such account --
+    /// as systemd's multiplexer answers it (decision 0317).
     ///
     /// # Errors
     ///
     /// [`Unnumbered::Absent`] where it has no such account, and
     /// [`Unnumbered::Renumbered`] where it gives it a number other than
     /// [`STEERER_NUMBER`].
-    pub fn in_passwd(passwd: &str) -> Result<Self, Unnumbered> {
-        let id = atomos_accounts::Database::Passwd
-            .identities(passwd)
-            .find(|identity| identity.name == STEERER_ACCOUNT)
-            .ok_or(Unnumbered::Absent)?
-            .id;
+    pub fn numbered_as(id: Option<u32>) -> Result<Self, Unnumbered> {
+        let id = id.ok_or(Unnumbered::Absent)?;
         if id == STEERER_NUMBER {
             Ok(Self::numbered(id))
         } else {

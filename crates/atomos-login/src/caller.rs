@@ -70,7 +70,7 @@
 
 use atomos_peer::{DESKTOP_SESSION, Role, Rule, SystemUnit};
 
-use crate::people::Account;
+use crate::people::Listed;
 
 /// The greeter's account, a service user of its own (CONTRIBUTING §12b).
 pub const GREETER_ACCOUNT: &str = "atomos-greeter";
@@ -174,44 +174,69 @@ pub fn session_unit(account: &str) -> String {
 }
 
 /// The caller a process is, admitted by the rule of [`rules`] at `rule`
-/// and running as `uid`: `greeter` is the greeter's account's uid, where
-/// the image has the account, and `people` the persons who may log in.
-/// The greeter's account is the greeter by its unit alone, and never a
-/// lock screen, whatever session it leads and whoever `people` names.
+/// and running as `uid`, as `named` names the greeter's account and the
+/// person `uid` is -- one record of the user database, asked only of a
+/// process a rule other than root's admitted, so that no other process
+/// makes the daemon ask the database to tell who it is (decision 0317); a
+/// `Begin` asks it anew, root's too. The greeter's account is the greeter by its
+/// unit alone, and never a lock screen, whatever session it leads and
+/// whoever the persons are; where the database does not answer, nobody is
+/// a lock screen.
 #[must_use]
-pub fn of(rule: usize, uid: u32, greeter: Option<u32>, people: &[Account]) -> Caller {
+pub fn of(rule: usize, uid: u32, named: &dyn Fn(u32) -> Listed) -> Caller {
     match rule {
         ROOT_RULE => Caller::Root,
-        GREETER_RULE if greeter == Some(uid) => Caller::Greeter,
-        DESKTOP_RULE if greeter != Some(uid) => people
-            .iter()
-            .find(|person| person.uid == uid)
-            .map_or(Caller::Other, |person| Caller::Session {
-                account: person.person.account.clone(),
-            }),
+        GREETER_RULE if named(uid).greeter == Some(uid) => Caller::Greeter,
+        DESKTOP_RULE => {
+            let Listed { people, greeter } = named(uid);
+            people
+                .filter(|_| greeter != Some(uid))
+                .unwrap_or_default()
+                .into_iter()
+                .find(|person| person.uid == uid)
+                .map_or(Caller::Other, |person| Caller::Session {
+                    account: person.person.account,
+                })
+        }
         _ => Caller::Other,
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::cell::Cell;
+
     use atomos_peer::{Role, Rule, SystemUnit};
 
     use super::{
         Caller, DESKTOP_RULE, DESKTOP_SESSION, GREETER_RULE, ROOT_RULE, greeter_unit, of, rules,
         session_unit,
     };
-    use crate::people::Account;
+    use crate::people::{Account, Listed};
     use crate::protocol::Person;
 
-    fn people() -> Vec<Account> {
-        vec![Account {
-            person: Person {
-                account: "alice".to_owned(),
-                name: "Alice".to_owned(),
-            },
-            uid: 1000,
-        }]
+    /// The database's listing: alice, and the greeter's account's uid
+    /// `greeter`.
+    fn people(greeter: Option<u32>) -> impl Fn(u32) -> Listed {
+        move |_| Listed {
+            people: Some(vec![Account {
+                person: Person {
+                    account: "alice".to_owned(),
+                    name: "Alice".to_owned(),
+                },
+                uid: 1000,
+            }]),
+            greeter,
+        }
+    }
+
+    /// The listing of [`people`], counting in `asked` how often it is
+    /// asked: root, and a rule of no index, ask it never.
+    fn counted(asked: &Cell<usize>) -> impl Fn(u32) -> Listed + '_ {
+        move |uid| {
+            asked.set(asked.get() + 1);
+            people(Some(990))(uid)
+        }
     }
 
     /// Verifies: REQ-PERM-168. Technique: partition. Oracle: specification.
@@ -230,7 +255,9 @@ mod tests {
             ]
         );
         assert_eq!(rules(7, &screen)[ROOT_RULE], Rule::User(7));
-        assert_eq!(of(ROOT_RULE, 0, Some(990), &people()), Caller::Root);
+        let asked = Cell::new(0);
+        assert_eq!(of(ROOT_RULE, 0, &counted(&asked)), Caller::Root);
+        assert_eq!(asked.get(), 0);
         assert_eq!(
             (DESKTOP_SESSION.class, DESKTOP_SESSION.service),
             ("user", "atomos-desktop")
@@ -252,29 +279,52 @@ mod tests {
 
     #[test]
     fn the_greeter_is_its_account_in_the_login_screen_s_unit() {
-        assert_eq!(of(GREETER_RULE, 990, Some(990), &people()), Caller::Greeter);
+        assert_eq!(of(GREETER_RULE, 990, &people(Some(990))), Caller::Greeter);
         // Another account in a unit of that name, and an image without the
         // greeter's account (another process of the account is no rule's:
         // rules()).
-        assert_eq!(of(GREETER_RULE, 1000, Some(990), &people()), Caller::Other);
-        assert_eq!(of(GREETER_RULE, 990, None, &people()), Caller::Other);
+        assert_eq!(of(GREETER_RULE, 1000, &people(Some(990))), Caller::Other);
+        assert_eq!(of(GREETER_RULE, 990, &people(None)), Caller::Other);
+        // A database that does not answer, the greeter's uid kept from its
+        // last answer: the greeter still.
+        let kept = |_| Listed {
+            people: None,
+            greeter: Some(990),
+        };
+        assert_eq!(of(GREETER_RULE, 990, &kept), Caller::Greeter);
     }
 
     #[test]
     fn a_lock_screen_is_a_person_leading_a_desktop_session() {
         assert_eq!(
-            of(DESKTOP_RULE, 1000, Some(990), &people()),
+            of(DESKTOP_RULE, 1000, &people(Some(990))),
             Caller::Session {
                 account: "alice".to_owned()
             }
         );
         // Somebody who is no person of this machine; the greeter's account,
         // even where the persons name its uid.
-        assert_eq!(of(DESKTOP_RULE, 1001, Some(990), &people()), Caller::Other);
-        assert_eq!(of(DESKTOP_RULE, 990, Some(990), &people()), Caller::Other);
-        assert_eq!(of(DESKTOP_RULE, 1000, Some(1000), &people()), Caller::Other);
-        // A rule of no index answered.
-        assert_eq!(of(3, 1000, Some(990), &people()), Caller::Other);
+        assert_eq!(of(DESKTOP_RULE, 1001, &people(Some(990))), Caller::Other);
+        assert_eq!(of(DESKTOP_RULE, 990, &people(Some(990))), Caller::Other);
+        assert_eq!(of(DESKTOP_RULE, 1000, &people(Some(1000))), Caller::Other);
+        // A rule of no index answered, which asks nothing; the desktop's
+        // leader asks the database once.
+        let asked = Cell::new(0);
+        assert_eq!(of(3, 1000, &counted(&asked)), Caller::Other);
+        assert_eq!(asked.get(), 0);
+        assert_eq!(
+            of(DESKTOP_RULE, 1000, &counted(&asked)),
+            Caller::Session {
+                account: "alice".to_owned()
+            }
+        );
+        assert_eq!(asked.get(), 1);
+        // A database that does not answer names no person.
+        let unlisted = |_| Listed {
+            people: None,
+            greeter: Some(990),
+        };
+        assert_eq!(of(DESKTOP_RULE, 1000, &unlisted), Caller::Other);
     }
 
     #[test]

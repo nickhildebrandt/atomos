@@ -164,7 +164,13 @@ units that seal to the TPM, each while it runs -- led them to the manager.
    (`/run/systemd/ask-password`) and, to read, logind's records of the
    sessions and the users (`/run/systemd/sessions`, `/run/systemd/users`:
    files, no socket; each directory itself, nothing above it), by which
-   the power service judges who is in front of the machine; the notify
+   the power service judges who is in front of the machine, and the user
+   database's multiplexer's socket
+   (`/run/systemd/userdb/io.systemd.Multiplexer`, itself alone, never
+   its directory, where the manager's own `io.systemd.DynamicUser` is),
+   which answers who has an account and acts on nothing, for a program
+   that asks it (decision 0317 point 7; amended 2026-12-30, the review of
+   accountlookup3, finding 1, the coordinator's ruling of 12:12); the notify
    socket and the bus are the unit
    module's to show by kind and case; a path that names itself otherwise
    (`.`, `..`, an empty component) is refused, and so is anything of the
@@ -244,6 +250,7 @@ sandbox (`+`, `Outside::AsksTheManager`).
 | A unit of root's whose program says its act done (the unit module's kind `Act`, roadmap M24.107; first the minimum's check, `atomos-update-floor.service`, `Root::Update`), 2026-12-30 | root, no capability | N | its act done, from its main process alone (`NotifyAccess=main`) | systemd: its own unit | P, V, B out of reach; of `/run` the notify socket and what its caller names; in a user and a PID namespace of its own (points 1 and 4; [below](#amended-2026-12-30-roadmap-m24107-root-that-says-its-act-done)) |
 | The device vault's gate (`Root::DeviceVault`, 2026-12-27) | root, no capability | none | -- | -- | P, V, B out of reach; of `/run` the keyring's one socket it asks at; in a user and a PID namespace of its own: narrower than `Root::Vault` in every respect (below) |
 | The pool's act that reads the device vault's record (`atomos-device-vault-record.service`, `Root::DeviceVaultRecord`, 2026-12-29) | root, `CAP_SYS_ADMIN` (`zfs set` of the record), `/dev/zfs` alone of the devices, the machine's user namespace -- point 4's one exception (`Root::machine_users`) | none | -- | -- | P, V, B out of reach; of `/run` the keyring's one socket alone, where it says one of two words, `make` or `lost`, which the keyring admits from this unit alone, by its peer; a PID namespace of its own (`ProtectProc=invisible`), so no other process's root opens to it through `/proc` (below) |
+| The journal's retention (`atomos-time-retain-journal.service`, `Root::JournalRetention`, 2026-12-30) | root, no capability, a user and a PID namespace of its own | none | -- | -- | P, V, B out of reach; of `/run` the user database's multiplexer's socket alone, read-only, where it asks the steerer's account's number (decision 0317 point 7) |
 | The serial line's password agent (`Root::PasswordAgent`) | root, no capability | none | -- | -- | P, V out of reach; of `/run` the password agents' directory alone, where the sockets it answers on are. **Stays root, a prompt of the machine** (the coordinator, 2026-12-24, as it read the machine keyring at 22:27; archreview-r22's F-8 "moves off root" not taken, A2's M1 "keep" taken): systemd's askers make their answer sockets root's alone (`umask 0177` at `bind`, `src/shared/ask-password-api.c`), and so does the keyring (mode 0600), so an agent under an account of its own would answer none of them |
 | The power service (`atomos-power`, `Root::Power`) | root, no capability, a user namespace of its own | B | `StartUnit` of `poweroff.target`, `replace-irreversibly`, at an empty battery (decision 0202, M22.73) | systemd: uid 0 -- every method, not only this one | P, V: out of reach (points 1, 4); of `/run` the notify socket, the bus's directory and logind's records, read-only. While the bus hangs no orderly power-off: said at `emerg`, asked again until the battery is gone; the pool stays whole, unsaved work is lost (point 3). B closes per unit with atomos's broker's policy (M22.37), as the keyring's row |
 | The keyring, its early half and the agent, by signal | root | S | `SIGRTMIN+3..6` halt, power off, reboot, kexec; `SIGTERM` re-execute | the kernel: the same uid | open while they share the machine's PID namespace (§12b); closes once they find who asks them without `/proc/<pid>` (a pidfd's `PIDFD_GET_INFO`, Linux 6.13) and take `PrivatePIDs=yes` |
