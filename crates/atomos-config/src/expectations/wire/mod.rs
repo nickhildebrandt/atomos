@@ -730,6 +730,9 @@ fn check(check: &Check) -> Vec<String> {
         Check::ProfileEnforced { profile } => {
             vec!["profile-enforced".to_owned(), profile.clone()]
         }
+        Check::WriteXorExecuteHeld(units) => std::iter::once("write-xor-execute-held".to_owned())
+            .chain(units.iter().cloned())
+            .collect(),
         Check::PortReachableFrom { network, on, port } => {
             three("port-open", network, &port.written(), on)
         }

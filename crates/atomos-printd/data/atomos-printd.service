@@ -67,5 +67,13 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service memfd_secret
 SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
+# What holds the directive, which judges each mapping alone
+# (atomos_program_manifest::WRITE_XOR_EXECUTE, archreview-r163 R163-3):
+# System V's shared memory refused after every call allowed, nothing
+# executable but /usr, and the place it writes neither.
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
+NoExecPaths=%S/atomos-printd
 UMask=0077
 DevicePolicy=closed

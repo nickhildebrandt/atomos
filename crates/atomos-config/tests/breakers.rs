@@ -219,6 +219,7 @@ fn of_the_machine(check: &Check) -> &'static [Outcome] {
         | Check::RunWatched { .. }
         | Check::PoolServiceRuns { .. }
         | Check::ProfileEnforced { .. }
+        | Check::WriteXorExecuteHeld(..)
         | Check::SocketsAttributed { .. }
         | Check::UnitActive { .. }
         | Check::UnitInactive { .. }

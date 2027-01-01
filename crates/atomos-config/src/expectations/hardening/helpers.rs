@@ -146,7 +146,7 @@ fn refused_calls(layer: &str) -> String {
 /// as the unit file says it, but `PrivateTmp=`, whose word `disconnected`
 /// systemd-run 257 takes only by the setting's D-Bus name, `PrivateTmpEx`
 /// (measured on atomos-build14, 2026-12-23: "Failed to parse `PrivateTmp`").
-fn as_a_property(line: &str) -> String {
+pub(super) fn as_a_property(line: &str) -> String {
     match line.strip_prefix("PrivateTmp=") {
         Some(value) => format!("--property=PrivateTmpEx={value}"),
         None => format!("--property={line}"),

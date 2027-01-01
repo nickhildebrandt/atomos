@@ -93,22 +93,23 @@ pub use engines::{ENGINE_UNIT, engines};
 pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
 pub use firewall::BACKEND_AFTER_RULESET;
 pub use hardening::{
-    AS_SHIPPED, AbsentImporter, CEILING, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS,
-    CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS,
-    CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console, ConsoleSession, CredentialImport,
-    DRAWING_UNIT, Debt, EMERGENCY_RUNS, ENFORCED, Excepted, GENERATORS, GRAPHICS_DEVICE_RULES,
-    GREETER_SESSION_CLASS, GREETER_SESSION_RUNS, GREETER_SESSION_UNIT, GREETER_UNIT,
-    HARDENING_DROP_IN, LOGIN_PROMPTS, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN, NAMING,
-    NOTHING_REFUSED, PARSER_RUN_BY_THE_LOADER_ALONE, PERSON_UNITS, POLKIT_PACKAGE, POWER_UNIT,
-    REALTIME_UNIT, RESCUE_RUNS, RESEARCHED, RESOLVER_CONTROL_NOT_UNPACKED, RESOLVER_NOT_UNPACKED,
-    Researched, SERIAL_PASSWORD_AGENT, SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT,
-    STOPPED_DROP_IN, STOPPED_SAYS, STOPPED_WITH_THE_MACHINE, SYSTEMD_READ_AT, SessionKind,
-    UDF_SIGNATURES, UDISKS_BESIDE_POLKIT, UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE,
-    UNDRIVEN_GRAPHICS_RULES, UNPROFILED, UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN,
-    VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session, enforced_on, graphics_device_rules,
-    holding, kernel_command_line, parser_on, pattern_matches, profiles_loader_unit, researched,
-    resolver_unit_file, stopped_with_the_machine, udisks_declared, udisks_mount_options,
-    under_its_ceiling, undriven_graphics_rules, unprofiled_on,
+    A_PERSON_S_HOST_SPAWN, AS_SHIPPED, AbsentImporter, CEILING, CLIPBOARD_HISTORY_UNIT,
+    CONSOLE_HOLDER_RUNS, CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS,
+    CREDENTIAL_IMPORTS, CREDENTIAL_IMPORTS_NOT_SHIPPED, CREDENTIALS_DROP_IN, Console,
+    ConsoleSession, CredentialImport, DRAWING_UNIT, Debt, EMERGENCY_RUNS, ENFORCED, Excepted,
+    GENERATORS, GRAPHICS_DEVICE_RULES, GREETER_SESSION_CLASS, GREETER_SESSION_RUNS,
+    GREETER_SESSION_UNIT, GREETER_UNIT, HARDENING_DROP_IN, LOGIN_PROMPTS, MASKED_GENERATORS,
+    MASKED_UNITS, MESSAGE_DROP_IN, NAMING, NOTHING_REFUSED, PARSER_RUN_BY_THE_LOADER_ALONE,
+    PERSON_UNITS, POLKIT_PACKAGE, POWER_UNIT, REALTIME_UNIT, RESCUE_RUNS, RESEARCHED,
+    RESOLVER_CONTROL_NOT_UNPACKED, RESOLVER_NOT_UNPACKED, Researched, SERIAL_PASSWORD_AGENT,
+    SERIAL_PASSWORD_AGENT_RUNS, SESSION_MANAGER_UNIT, STOPPED_DROP_IN, STOPPED_SAYS,
+    STOPPED_WITH_THE_MACHINE, SYSTEMD_READ_AT, SessionKind, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT,
+    UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, UNPROFILED, UNPROFILED_SERVICES,
+    UnitHolding, VARLINK_DROP_IN, VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session,
+    enforced_on, graphics_device_rules, holding, kernel_command_line, parser_on, pattern_matches,
+    profiles_loader_unit, researched, resolver_unit_file, stopped_with_the_machine,
+    udisks_declared, udisks_mount_options, under_its_ceiling, undriven_graphics_rules,
+    unprofiled_on,
 };
 pub use hardware::{FIRMWARE_RECORD, firmware_laid};
 pub use health::{CRASH_STORE, SMARTD_WATCHES};
@@ -179,10 +180,9 @@ pub enum Check {
         /// Whether it holds at the bytes or more, else below them.
         at_least: bool,
     },
-    /// The space free to an unprivileged writer on the file system `path`
-    /// is on is at least, or -- not `at_least` -- less than, this many
-    /// bytes: an operator's `disk` test, compared and answered with the
-    /// bytes found.
+    /// The space free to an unprivileged writer on the file system `path` is on
+    /// is at least, or -- not `at_least` -- less than, this many bytes: an
+    /// operator's `disk` test, compared and answered with the bytes found.
     SpaceAvailable {
         /// A path on the file system, inside the image.
         path: String,
@@ -202,12 +202,11 @@ pub enum Check {
         /// The file cache's share of the memory, in per cent.
         share: u8,
     },
-    /// The file system of `kind` seen at `point` -- the last mount the
-    /// kernel's mount table names there -- has `option` among its own
-    /// options, its superblock's, the word whole (`atomos_mounts`'s one
-    /// parser of the table, on the daemon's side): asked of the mount and
-    /// not of the table's text, which a volume's place or label could make
-    /// hold.
+    /// The file system of `kind` seen at `point` -- the last mount the kernel's
+    /// mount table names there -- has `option` among its own options, its
+    /// superblock's, the word whole (`atomos_mounts`'s one parser of the table,
+    /// on the daemon's side): asked of the mount and not of the table's text,
+    /// which a volume's place or label could make hold.
     MountOption {
         /// Where the file system is mounted.
         point: String,
@@ -326,12 +325,11 @@ pub enum Check {
     /// Running this command fails, and what it complained of -- its standard
     /// error, never its output -- contains this substring.
     ///
-    /// For the claims whose answer is a refusal, which a command says where
-    /// it says an error: the system bus refusing a caller, as `busctl` says
-    /// it (`Access denied`). A command that worked was refused nothing, and
-    /// one that failed for another reason -- a program missing, a service
-    /// gone -- says something else, so the needle is the refusal's own
-    /// words.
+    /// For the claims whose answer is a refusal, which a command says where it
+    /// says an error: the system bus refusing a caller, as `busctl` says it
+    /// (`Access denied`). A command that worked was refused nothing, and one
+    /// that failed for another reason -- a program missing, a service gone --
+    /// says something else, so the needle is the refusal's own words.
     CommandRefused {
         /// Argument vector, without a shell.
         argv: Vec<String>,
@@ -355,6 +353,10 @@ pub enum Check {
         /// The profile's name: the unit's it confines, without `.service`.
         profile: String,
     },
+    /// Every unit of the list that holds `MemoryDenyWriteExecute=yes` holds
+    /// `WRITE_XOR_EXECUTE` as `systemctl show` reports it, and one at least
+    /// does (roadmap M4.330) -- read by the test daemon itself.
+    WriteXorExecuteHeld(Vec<String>),
     /// A port answers when approached from this network.
     ///
     /// Checked from outside the guest, on the simulated network, because
@@ -607,14 +609,13 @@ pub enum Check {
         /// A TCP port this machine answers on `network`.
         port: Port,
     },
-    /// A sender's ceiling at this port of this machine's address on a
-    /// network, spent by nothing sent in its name (attack-r9-1): the
-    /// prober, at its own address, sends what anybody may send in that
-    /// address's name -- over TCP, SYNs it never completes; at a `WireGuard`
-    /// port, handshake initiations no key made, once the machine has
-    /// answered the device it stands as -- past the ceiling, and meanwhile
-    /// its honest client connects, or the device makes its handshake anew,
-    /// and does.
+    /// A sender's ceiling at this port of this machine's address on a network,
+    /// spent by nothing sent in its name (attack-r9-1): the prober, at its own
+    /// address, sends what anybody may send in that address's name -- over TCP,
+    /// SYNs it never completes; at a `WireGuard` port, handshake initiations no
+    /// key made, once the machine has answered the device it stands as -- past
+    /// the ceiling, and meanwhile its honest client connects, or the device
+    /// makes its handshake anew, and does.
     Proven {
         /// The network asked from, and the one whose address is asked.
         network: String,
@@ -1665,11 +1666,10 @@ pub struct TlsFrom {
 /// client meets it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Speaks {
-    /// The keys of a clock: the NTS key exchange of `atomos-time serve`
-    /// (RFC 8915), met by its handshake alone -- ALPN `ntske/1`, without
-    /// which it answers no client -- its key agreed as every TLS server's of
-    /// the machine's, in the hybrid where the client offers it (decision
-    /// 0066).
+    /// The keys of a clock: the NTS key exchange of `atomos-time serve` (RFC
+    /// 8915), met by its handshake alone -- ALPN `ntske/1`, without which it
+    /// answers no client -- its key agreed as every TLS server's of the
+    /// machine's, in the hybrid where the client offers it (decision 0066).
     Nts,
     /// The router's resolver over TLS on port 853 (Q-634, RFC 7858), served
     /// by `atomos-resolver-tls`: met as its clients meet it, `dot` offered by

@@ -2359,6 +2359,7 @@ fn asked_of_a_command() -> Vec<Check> {
         Check::ProfileEnforced {
             profile: String::new(),
         },
+        Check::WriteXorExecuteHeld(Vec::new()),
         Check::AnswersAnew {
             name: String::new(),
             answer: String::new(),

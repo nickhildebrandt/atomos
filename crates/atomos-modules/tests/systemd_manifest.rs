@@ -211,11 +211,20 @@ fn a_service_whose_helpers_confine_themselves_is_allowed_the_calls_that_do_it() 
     // systemd reads the lines in order (systemd.exec(5)).
     assert_eq!(
         filters(Helpers::Confined),
-        ["@system-service memfd_secret", "@sandbox", "~@privileged"]
+        [
+            "@system-service memfd_secret",
+            "@sandbox",
+            "~@privileged",
+            "~shmat shmget"
+        ]
     );
     assert_eq!(
         filters(Helpers::None),
-        ["@system-service memfd_secret", "~@privileged"]
+        [
+            "@system-service memfd_secret",
+            "~@privileged",
+            "~shmat shmget"
+        ]
     );
 }
 
@@ -308,7 +317,7 @@ struct Exposure {
 enum Run {
     /// The machine's.
     Machine,
-    /// One of its own (`TemporaryFileSystem=/run`).
+    /// One of its own (`TemporaryFileSystem=/run:noexec`).
     Own,
 }
 
@@ -392,7 +401,7 @@ impl Exposure {
                 "ReadWritePaths" => exposure.writable.extend(words()),
                 "MemoryMax" => exposure.memory = Some(bytes(value)),
                 "TasksMax" => exposure.tasks = Some(value.parse().expect("a number")),
-                "TemporaryFileSystem" if value == "/run" => exposure.run = Run::Own,
+                "TemporaryFileSystem" if value == "/run:noexec" => exposure.run = Run::Own,
                 _ if BASELINE.iter().any(|(said, _)| *said == directive) => {
                     exposure.closed.insert(line.to_owned());
                 }

@@ -15,7 +15,10 @@ use atomos_config::schema::update::CHECK_FAILED;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_program_manifest::{AddressFamily, Alone, BASELINE, Capability, Root, Variable};
+use atomos_program_manifest::{
+    AddressFamily, Alone, BASELINE, Capability, Root, Variable, WRITE_XOR_EXECUTE,
+    written_places_unexecuted,
+};
 use atomos_unit_file::UnitFile;
 use atomos_unit_file::written::{Line, Part, Unit, command_line, literal};
 
@@ -245,6 +248,40 @@ fn with_ceiling(part: &mut Part, packaged: &str) {
     }
 }
 
+/// The calls the daemon is allowed beside the baseline's, then what holds
+/// write-xor-execute ([`WRITE_XOR_EXECUTE`]): its refusal after every call
+/// allowed, and lifted with the directive it holds.
+fn calls_and_closures(part: &mut Part, daemon: &Daemon<'_>) {
+    for group in daemon.system_calls {
+        part.directive("SystemCallFilter", *group);
+    }
+    if !daemon
+        .lifted
+        .iter()
+        .any(|(lifted, _)| *lifted == "MemoryDenyWriteExecute")
+    {
+        for (directive, value) in WRITE_XOR_EXECUTE {
+            part.directive(*directive, *value);
+        }
+    }
+}
+
+/// Each place the package's unit, `packaged`, and the drop-in's `part`
+/// grant the daemon to write, as systemd reads the two, said unexecutable
+/// ([`written_places_unexecuted`]). A package's unit systemd loads nothing
+/// of says nothing.
+fn places_unexecuted(part: &mut Part, packaged: &str) {
+    let shipped = UnitFile::read(packaged).unwrap_or_default();
+    let read: Vec<Line> = shipped
+        .assigned("Service")
+        .map(|assigned| Line::directive(assigned.key.as_str(), assigned.value.as_str()))
+        .chain(part.lines().iter().cloned())
+        .collect();
+    if let Some(unexecuted) = written_places_unexecuted(&read) {
+        part.line(unexecuted);
+    }
+}
+
 /// The directories systemd makes for `daemon` and gives its account, each
 /// its own alone where it says so ([`Alone`]), and the mode of its
 /// configuration's.
@@ -323,9 +360,7 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
         }
         part.directive(*directive, *value);
     }
-    for group in daemon.system_calls {
-        part.directive("SystemCallFilter", *group);
-    }
+    calls_and_closures(&mut part, daemon);
     let families: Vec<&str> = daemon.families.iter().map(|family| family.word()).collect();
     part.directive("RestrictAddressFamilies", "")
         .directive("RestrictAddressFamilies", families.join(" "));
@@ -378,6 +413,7 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
             "Lifted from the baseline: {directive}, because {why}."
         ));
     }
+    places_unexecuted(&mut part, &packaged);
     with_ceiling(&mut part, &packaged);
     let mut drop_in = Unit::new();
     drop_in.push(part);

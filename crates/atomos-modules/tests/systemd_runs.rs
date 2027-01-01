@@ -76,7 +76,7 @@ fn a_oneshot_runs_its_steps_in_order_after_what_decides_whether_it_runs() {
     let unit = unit_of(&service);
     let commands: Vec<&str> = unit
         .lines()
-        .filter(|line| line.starts_with("Exec"))
+        .filter(|line| line.starts_with("Exec") && !line.starts_with("ExecPaths="))
         .collect();
     assert_eq!(
         commands,
@@ -578,7 +578,7 @@ fn a_unit_sees_of_run_what_it_is_shown_and_of_dev_nothing_it_may_write() {
     let unit = unit_of(&service);
     assert!(
         unit.contains(
-            "TemporaryFileSystem=/run\nBindReadOnlyPaths=/run/atomos-update/sockets\n\
+            "TemporaryFileSystem=/run:noexec\nBindReadOnlyPaths=/run/atomos-update/sockets\n\
              BindReadOnlyPaths=-/run/atomos-update-floor\nBindPaths=-/run/systemd/ask-password\n\
              BindReadOnlyPaths=/dev\n"
         ),
@@ -591,14 +591,14 @@ fn a_unit_sees_of_run_what_it_is_shown_and_of_dev_nothing_it_may_write() {
     // Before the baseline's own `/dev/shm`, which the list adds to.
     assert_eq!(
         values_of(&empty, "TemporaryFileSystem"),
-        ["/run", "/dev/shm:mode=1777"],
+        ["/run:noexec", "/dev/shm:mode=1777,noexec"],
         "{empty}"
     );
     assert!(values_of(&empty, "BindReadOnlyPaths").is_empty(), "{empty}");
     let left = unit_of(&Service::declared(plain()));
     assert_eq!(
         values_of(&left, "TemporaryFileSystem"),
-        ["/dev/shm:mode=1777"],
+        ["/dev/shm:mode=1777,noexec"],
         "{left}"
     );
     assert!(values_of(&left, "BindReadOnlyPaths").is_empty(), "{left}");
@@ -675,7 +675,7 @@ fn a_case_of_root_s_with_a_local_socket_sees_a_run_of_its_own_whatever_its_calle
     let keyring = unit_of(&Service::declared(of_root(Root::Vault, Kind::Notify)));
     assert_eq!(
         values_of(&keyring, "TemporaryFileSystem"),
-        ["/run", "/dev/shm:mode=1777"],
+        ["/run:noexec", "/dev/shm:mode=1777,noexec"],
         "{keyring}"
     );
     assert_eq!(
@@ -724,7 +724,7 @@ fn a_case_of_root_s_with_a_local_socket_sees_a_run_of_its_own_whatever_its_calle
     let storage = unit_of(&Service::declared(of_root(Root::Storage, Kind::Oneshot)));
     assert_eq!(
         values_of(&storage, "TemporaryFileSystem"),
-        ["/dev/shm:mode=1777"],
+        ["/dev/shm:mode=1777,noexec"],
         "{storage}"
     );
     assert_eq!(values_of(&storage, "RestrictAddressFamilies"), ["none"]);
@@ -1129,7 +1129,7 @@ fn each_group_of_calls_refused_is_said_once_in_order() {
         .collect();
     assert_eq!(
         refused,
-        ["~@mount", "~@privileged", "~@resources"],
+        ["~@mount", "~@privileged", "~@resources", "~shmat shmget"],
         "{unit}"
     );
 }

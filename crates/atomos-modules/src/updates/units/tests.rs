@@ -38,7 +38,7 @@ const BASELINE: &[&str] = &[
     "ProtectSystem=strict",
     "ProtectHome=yes",
     "PrivateTmp=disconnected",
-    "TemporaryFileSystem=/dev/shm:mode=1777",
+    "TemporaryFileSystem=/dev/shm:mode=1777,noexec",
     "ProtectProc=invisible",
     "ProcSubset=pid",
     "ProtectKernelTunables=yes",
@@ -56,6 +56,9 @@ const BASELINE: &[&str] = &[
     "SystemCallFilter=@system-service memfd_secret",
     "SystemCallErrorNumber=EPERM",
     "MemoryDenyWriteExecute=yes",
+    "SystemCallFilter=~shmat shmget",
+    "NoExecPaths=/ /dev /tmp /var/tmp",
+    "ExecPaths=/usr",
     "UMask=0077",
     "DevicePolicy=closed",
 ];
@@ -317,7 +320,7 @@ fn a_unit_of_root_s_the_updater_writes_opens_a_socket_only_to_say_its_act_done()
             if says_its_act_done {
                 for line in [
                     "RestrictAddressFamilies=AF_UNIX",
-                    "TemporaryFileSystem=/run",
+                    "TemporaryFileSystem=/run:noexec",
                     "BindReadOnlyPaths=/run/systemd/notify",
                     "PrivateUsers=yes",
                 ] {
@@ -429,7 +432,7 @@ fn each_slot_s_writer_is_started_for_a_connection_on_a_socket_of_its_own() {
         assert!(has(&text, "SuccessExitStatus=3"), "{text}");
         // Nothing of the writer's runs outside its sandbox: its /run is
         // empty for every command of it (stage 3 at 0ee0371e).
-        assert!(has(&text, "TemporaryFileSystem=/run"), "{text}");
+        assert!(has(&text, "TemporaryFileSystem=/run:noexec"), "{text}");
         assert!(!text.contains("=+") && !text.contains("=-+"), "{text}");
         assert!(!text.contains("# Outside the sandbox"), "{text}");
         assert_eq!(
@@ -546,7 +549,7 @@ fn the_receiver_runs_as_its_own_account_with_no_capability_on_the_connection_alo
         "IPAddressDeny=any",
         "RestrictAddressFamilies=AF_UNIX",
         "PrivatePIDs=yes",
-        "TemporaryFileSystem=/run",
+        "TemporaryFileSystem=/run:noexec",
         "BindReadOnlyPaths=/run/atomos-update",
         // Its own directory, shared by every instance and kept past
         // each: the lock of the one publication carried at a time.
@@ -601,7 +604,7 @@ fn the_reboot_follows_a_write_alone_and_the_reporter_reads_alone() {
     assert_eq!(
         reboot
             .lines()
-            .filter(|line| line.starts_with("Exec"))
+            .filter(|line| line.starts_with("Exec") && !line.starts_with("ExecPaths="))
             .collect::<Vec<_>>(),
         Vec::<&str>::new(),
         "{reboot}"
@@ -648,7 +651,7 @@ fn the_reboot_follows_a_write_alone_and_the_reporter_reads_alone() {
         "StandardInput=socket",
         "StandardOutput=socket",
         "StandardError=journal",
-        "TemporaryFileSystem=/run",
+        "TemporaryFileSystem=/run:noexec",
         "User=root",
         "PrivatePIDs=yes",
         "TimeoutStartSec=1min",
@@ -801,7 +804,7 @@ fn a_server_of_a_cluster_restarts_once_its_admission_succeeds_and_gives_the_turn
             "RuntimeDirectoryPreserve=yes".to_owned(),
             format!("RuntimeDirectory={directory}"),
             "TimeoutStartSec=6min".to_owned(),
-            "TemporaryFileSystem=/run".to_owned(),
+            "TemporaryFileSystem=/run:noexec".to_owned(),
         ]
         .into_iter()
         .chain(ETCD_CREDENTIALS.iter().flat_map(|(name, file)| {
@@ -957,7 +960,7 @@ fn a_server_back_renews_the_turn_and_gives_it_back_once_its_start_is_marked_good
         "IPAddressDeny=any",
         "IPAddressAllow=127.0.0.0/8",
         "TimeoutStartSec=6min",
-        "TemporaryFileSystem=/run",
+        "TemporaryFileSystem=/run:noexec",
     ] {
         assert!(has(&renewal, line), "{line}:\n{renewal}");
     }
@@ -1027,7 +1030,9 @@ fn the_units_that_ask_etcd_load_k3s_s_files_by_path_with_a_default_beside_each()
     }
     // The three of one declaration: the same user and the same walls,
     // so that what `updates:quorum_uncredentialed` reads in a copy of
-    // the renewal is what each is handed and how each is confined.
+    // the renewal is what each is handed and how each is confined -- but
+    // where what each writes is unexecutable: its own runtime directory,
+    // which the admission has and the renewal not (`WRITE_XOR_EXECUTE`).
     let declared = |name: &str| {
         let text = unit(&rootfs, name);
         let walls = text.split_once("# Decided by atomos").map(|(_, walls)| {
@@ -1035,7 +1040,10 @@ fn the_units_that_ask_etcd_load_k3s_s_files_by_path_with_a_default_beside_each()
                 .split("\n[Install]")
                 .next()
                 .unwrap_or(walls)
-                .to_owned()
+                .lines()
+                .filter(|line| !line.starts_with("NoExecPaths=%t/"))
+                .collect::<Vec<_>>()
+                .join("\n")
         });
         let who: Vec<String> = text
             .lines()
@@ -1049,6 +1057,11 @@ fn the_units_that_ask_etcd_load_k3s_s_files_by_path_with_a_default_beside_each()
     for name in [ADMISSION, REJOIN] {
         assert_eq!(declared(name), renewal, "{name}");
     }
+    let admission = unit(&rootfs, ADMISSION);
+    assert!(
+        admission.contains("\nNoExecPaths=%t/atomos-update-admission\n"),
+        "{admission}"
+    );
     // And the renewal, which that claim copies, starts nothing as its
     // run ends, whatever it ends with: a copy of it started by hand
     // takes no step of the updater's.
@@ -2065,7 +2078,7 @@ fn the_minimum_version_is_read_before_boot_complete_and_raised_once_marked_good(
         "TimeoutStartSec=300s",
         "RestrictAddressFamilies=AF_UNIX",
         "PrivateUsers=yes",
-        "TemporaryFileSystem=/run",
+        "TemporaryFileSystem=/run:noexec",
     ] {
         assert!(has(&floor, line), "{line}:\n{floor}");
     }
@@ -2164,7 +2177,7 @@ fn the_writer_judges_by_the_minimum_after_its_units_and_never_reaches_the_tpm() 
         "{reporter}"
     );
     for text in [&pushed, &reporter] {
-        assert!(has(text, "TemporaryFileSystem=/run"), "{text}");
+        assert!(has(text, "TemporaryFileSystem=/run:noexec"), "{text}");
         assert!(has(text, "ProtectKernelTunables=yes"), "{text}");
         assert!(!text.contains("tpmrm0"), "{text}");
     }

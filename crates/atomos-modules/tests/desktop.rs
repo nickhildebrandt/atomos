@@ -1826,7 +1826,7 @@ NoNewPrivileges=yes\n\
 ProtectSystem=strict\n\
 ProtectHome=read-only\n\
 PrivateTmp=disconnected\n\
-TemporaryFileSystem=/dev/shm:mode=1777\n\
+TemporaryFileSystem=/dev/shm:mode=1777,noexec\n\
 ProtectProc=invisible\n\
 ProcSubset=pid\n\
 ProtectKernelTunables=yes\n\
@@ -1850,6 +1850,9 @@ SystemCallFilter=@system-service memfd_secret\n\
 SystemCallFilter=fanotify_init fanotify_mark\n\
 SystemCallErrorNumber=EPERM\n\
 MemoryDenyWriteExecute=yes\n\
+SystemCallFilter=~shmat shmget\n\
+NoExecPaths=/ /dev /tmp /var/tmp\n\
+ExecPaths=/usr\n\
 UMask=0077\n\
 DevicePolicy=closed\n\
 \n\
