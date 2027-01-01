@@ -114,8 +114,8 @@ pub struct Context {
     pub tpm: Device,
     /// The unit that started the program's own by its activation, where
     /// one did ([`TRIGGER_UNIT`]): the fallback's timer. None for a start
-    /// an `OnFailure=` makes -- the fallback's, which a check of the boot's
-    /// assessment that failed for good starts.
+    /// a target makes -- the fallback's, which the target a check of the
+    /// boot's assessment that failed for good reaches starts.
     pub trigger: Option<String>,
     /// How the check of the minimum reads the TPM, its context given:
     /// [`read_the_tpm`] on a machine; in a test of the check's verdicts,
@@ -150,11 +150,13 @@ pub fn read_the_tpm(context: &Context) -> crate::kept::Read {
 /// Where systemd names the timer or path unit that started a unit
 /// (`$TRIGGER_UNIT`, systemd.exec(5)): kept for every later start of the
 /// unit in the boot, as systemd 257 keeps a unit's first activation
-/// details (`unit_start`, "older details object wins"). An `OnFailure=`
-/// start names nothing, and `$MONITOR_UNIT` neither, where more than one
-/// unit names the one started in its `OnFailure=`, as every check of the
-/// boot's assessment names the fallback (`service_get_triggering_service`:
-/// "multiple trigger source candidates").
+/// details (`unit_start`, "older details object wins"). A start by a
+/// target names nothing: a check of the boot's assessment that fails
+/// reaches `atomos-update-check-failed.target`, which wants the fallback,
+/// and no unit names the fallback in its `OnFailure=`, so that systemd
+/// neither sets `$MONITOR_UNIT` for it nor weighs which of several failed
+/// checks started it (`service_get_triggering_service`: "multiple trigger
+/// source candidates").
 pub const TRIGGER_UNIT: &str = "TRIGGER_UNIT";
 
 /// What the unit the process runs in held at most until now, read on the

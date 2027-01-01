@@ -17,8 +17,8 @@
 
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::{
-    ADMISSION, ADMISSION_STANDING, BRAKE_CLOCK, BRAKE_KEEP, ETCD_CREDENTIALS, FALLBACK,
-    FALLBACK_TIMER, FLOOR, FLOOR_TIMEOUT, HARDWARE, NETWORKS, NETWORKS_ACCOUNT, PROGRAM,
+    ADMISSION, ADMISSION_STANDING, BRAKE_CLOCK, BRAKE_KEEP, CHECK_FAILED, ETCD_CREDENTIALS,
+    FALLBACK, FALLBACK_TIMER, FLOOR, FLOOR_TIMEOUT, HARDWARE, NETWORKS, NETWORKS_ACCOUNT, PROGRAM,
     QUORUM_ACCOUNT, RAISE, RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER,
     RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING, REJOIN, REJOIN_STANDING, RENEWAL, REPORTED_AT,
     REPORTER, RESTART, RESTART_ACCOUNT, RESTARTER, SLOTS, SOCKETS, TAKE_REFUSED, TRIAL_REASON,
@@ -808,8 +808,9 @@ fn rejoin() -> Service {
 
 /// The unit that decides whether the machine starts again where the
 /// version that runs is on trial and its boot did not complete -- at once
-/// for a check that failed for good, the unit module's checks'
-/// `OnFailure=` -- and on trial and not marked good -- `systemd-bless-boot`
+/// for a check that failed for good, wanted by the target the unit
+/// module's checks reach by their `OnFailure=` ([`check_failed`]) -- and
+/// on trial and not marked good -- `systemd-bless-boot`
 /// marks it once `boot-complete.target` is reached, which a failed unit
 /// holds back -- and a version's UKI keeping a try: where none does, a
 /// start again starts what has no try left, for ever, and the machine
@@ -835,7 +836,7 @@ fn rejoin() -> Service {
 /// Ordered after `sysinit.target` and `basic.target`, as systemd's default
 /// dependencies order a service, but requiring neither: a check that fails
 /// before `sysinit.target` is reached -- `nftables.service`, which the
-/// target wants -- starts this unit by its `OnFailure=` while the target's
+/// target wants -- starts this unit through its `OnFailure=` while the target's
 /// start is still queued, and a requirement on the target would add the
 /// target's start, and with it every unit it wants, to that transaction
 /// again: the failed check started anew, failing and starting this unit
@@ -850,10 +851,36 @@ fn fallback() -> Service {
         .running(&[PROGRAM, "trial"]),
     );
     program.kind = Kind::Standing;
-    let mut service = Service::declared(program).in_layer(Layer::Agent);
+    let mut service = Service::declared(program)
+        .in_layer(Layer::Agent)
+        .with(CHECK_FAILED, CHECKED_FALLS_BACK);
     service.ordering = Ordering::Early;
     service.after = vec!["sysinit.target".to_owned(), "basic.target".to_owned()];
     service
+}
+
+/// Why [`FALLBACK`] is wanted by [`CHECK_FAILED`].
+const CHECKED_FALLS_BACK: &str =
+    "a version on trial whose check of the boot's assessment failed for good falls back at once";
+
+/// The target every check of the boot's assessment that falls back reaches
+/// as it fails for good ([`CHECK_FAILED`], `Failed::FallsBack`), which
+/// wants [`FALLBACK`] alone ([`fallback`]): no unit names the fallback in
+/// its `OnFailure=`, so that systemd 257 never weighs which of several
+/// failed checks started it -- with two failed it said "multiple trigger
+/// source candidates for exit status propagation" at every start of the
+/// fallback, its timer's too. Each start of the target starts the fallback
+/// where it is not active: a run that ended well stands, and a run that
+/// failed is run again by the next check that fails, as a check's
+/// `OnFailure=` started it before (measurement
+/// 0573). Nothing is ordered after it.
+pub(super) const fn check_failed() -> crate::systemd::Reached<'static> {
+    crate::systemd::Reached {
+        name: CHECK_FAILED,
+        description: "A check of the boot's assessment failed for good",
+        because: "the target every check of the boot's assessment that falls back reaches as it \
+                  fails, which wants the fallback alone (decision 0078)",
+    }
 }
 
 /// What the minimum's units share (decision 0078): the TPM's, their

@@ -361,8 +361,9 @@ pub enum Failing {
     /// for what nothing may be worked around, as a vault that does not open
     /// is not (decision 0031) -- the early key that does not load (Q-399).
     Halts,
-    /// As [`Failing::Said`], and the updater's fallback started
-    /// (`OnFailure=` it): a version on trial starts the version before, and
+    /// As [`Failing::Said`], and the updater's fallback started, by the
+    /// target every check that fails reaches (`OnFailure=` it, the target
+    /// wanting the fallback): a version on trial starts the version before, and
     /// one marked good runs on (decisions 0067, 0078) -- for a unit whose
     /// failure leaves the base serving and only what needs it down: the
     /// vault's gate, where the vault did not open for a cause that is the

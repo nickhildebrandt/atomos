@@ -172,8 +172,8 @@ fn tried(variant: &variants::Variant) -> Result<Outcome, String> {
 
 /// That every check of the boot's assessment in `image` -- each unit
 /// `boot-complete.target` requires -- has exactly the drop-in its module
-/// declares: ordered before the target, starting the fallback where
-/// `config`'s versions are signed, and after what it reads -- the TPM, for
+/// declares: ordered before the target, reaching the target that wants the
+/// fallback where `config`'s versions are signed, and after what it reads -- the TPM, for
 /// the minimum's read -- and nothing that restarts it (Q-383; decision 0078
 /// as amended 2026-12-23). The oracle is this table, written from what each
 /// check does, not from the code that writes the drop-ins: a check it does
@@ -186,7 +186,7 @@ fn checks_as_declared(
 ) -> Result<(), String> {
     const REQUIRED: &str = "etc/systemd/system/boot-complete.target.requires/";
     let falls_back = if config.published.is_some() {
-        "OnFailure=atomos-update-fallback.service\n"
+        "OnFailure=atomos-update-check-failed.target\n"
     } else {
         ""
     };

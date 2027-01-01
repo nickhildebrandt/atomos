@@ -14,7 +14,7 @@ use std::collections::BTreeMap;
 
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
-    ADMISSION, BRAKE_CLOCK, BRAKE_KEEP, BRAKE_KEEP_TIMER, ETCD_CREDENTIALS, FALLBACK,
+    ADMISSION, BRAKE_CLOCK, BRAKE_KEEP, BRAKE_KEEP_TIMER, CHECK_FAILED, ETCD_CREDENTIALS, FALLBACK,
     FALLBACK_TIMER, FLOOR, HARDWARE, ON_TRIAL, ON_TRIAL_NAMED, PROGRAM, Published, RAISE, REBOOT,
     RECEIVER, REJOIN, RENEWAL, REPORT_SOCKET, REPORTER, RESCUED_ON_TRIAL, RESTARTER, SLOT_RULES,
     SLOTS, TRIAL_REASON, TRIAL_RESTART, push_socket, receiver_socket, writer,
@@ -1378,6 +1378,68 @@ fn a_version_on_trial_whose_boot_does_not_complete_falls_back_by_itself() {
     );
 }
 
+/// Requirement: decision 0078 -- a check of the boot's assessment that
+/// fails for good starts the fallback at once; and systemd is never left to
+/// weigh which of several failed checks started it (measurement 0573).
+/// Technique: specification-based checks of the target, its link and the
+/// check's drop-in. Oracle: systemd.unit(5) (`OnFailure=`, `WantedBy=`,
+/// `.wants/`) and systemd.target(5).
+#[test]
+fn a_check_that_fails_reaches_the_target_that_wants_the_fallback_alone() {
+    let rootfs = written(true, true);
+    let fallback = unit(&rootfs, FALLBACK);
+    // A check that fails reaches the target that wants the fallback, and
+    // the target is the one unit that wants it: the fallback's own
+    // `OnFailure=`-sources are none, so that systemd never weighs which of
+    // several failed checks started it.
+    let check_failed = text(&rootfs, &format!("{DIRECTORY}/{CHECK_FAILED}"));
+    let directives: Vec<&str> = check_failed
+        .lines()
+        .filter(|line| !line.starts_with('#') && line.contains('='))
+        .collect();
+    assert_eq!(
+        directives,
+        ["Description=A check of the boot's assessment failed for good"]
+    );
+    assert_eq!(listed(&fallback, "WantedBy"), [CHECK_FAILED]);
+    assert_eq!(
+        link(
+            &rootfs,
+            &format!("{DIRECTORY}/{CHECK_FAILED}.wants/{FALLBACK}")
+        ),
+        Some(beside(FALLBACK))
+    );
+    let wanting: Vec<&String> = rootfs
+        .entries()
+        .keys()
+        .filter(|path| path.contains(".wants/") && path.ends_with(&format!("/{FALLBACK}")))
+        .collect();
+    assert_eq!(
+        wanting,
+        [&format!(
+            "{}/{CHECK_FAILED}.wants/{FALLBACK}",
+            &DIRECTORY[1..]
+        )]
+    );
+    let checked: Vec<&String> = rootfs
+        .entries()
+        .iter()
+        .filter(|(_, entry)| {
+            matches!(&entry.content, Content::File(bytes)
+                if String::from_utf8_lossy(bytes)
+                    .lines()
+                    .any(|line| line == format!("OnFailure={CHECK_FAILED}")))
+        })
+        .map(|(path, _)| path)
+        .collect();
+    assert!(
+        checked
+            .iter()
+            .any(|path| path.ends_with(&format!("{FLOOR}.d/{BOOT_CHECK}"))),
+        "{checked:?}"
+    );
+}
+
 /// The names `atomos-init`, `atomos-trial-generator`, the
 /// configuration's claims and the units share.
 ///
@@ -1646,7 +1708,7 @@ fn the_minimum_s_read_is_a_check_whose_failure_starts_the_fallback() {
         [
             "[Unit]",
             "Before=boot-complete.target",
-            "OnFailure=atomos-update-fallback.service",
+            "OnFailure=atomos-update-check-failed.target",
             "Wants=tpm2.target dev-tpmrm0.device",
             "After=tpm2.target dev-tpmrm0.device",
         ],
