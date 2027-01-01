@@ -2,7 +2,8 @@
 
 **Date:** 2026-12-27 · **Status:** amended 2026-12-30 by 0451 (the
 owner's D-20261229-2247: SELinux in place of AppArmor; its refusal taken
-back); accepted 2026-12-27 by the coordinator,
+back); amended 2026-12-31 by 0464 (B7's "oomd's treatment" read as the
+kernel's weight by state); accepted 2026-12-27 by the coordinator,
 delegated (D-20261227-1526-6: "the coordinator sees to it himself"); the
 design of the study `confinementwhole` (2026-12-27), written by the block
 `confinementrecord` on 2026-12-28 · **Answers:** D-20261227-1526-6 ·
@@ -13,7 +14,10 @@ compiler's outputs) · **Amended by:**
 [0451](0451-selinux-is-atomos-s-mandatory-access-control.md), 2026-12-30
 (the Alternatives' refusal of SELinux taken back; M1's and M2's AppArmor
 profile a program's SELinux domain; Rule 10 read as the person's own
-domain) · **Builds on:**
+domain);
+[0464](0464-when-memory-runs-out-the-system-and-running-work-are-kept.md),
+2026-12-31 (item 2's B7: "oomd's treatment" read as the kernel's weight
+by state, 0464 items 4 and 6) · **Builds on:**
 [0139](0139-the-desktop-s-helpers-confine-themselves.md),
 [0216](0216-a-peer-s-identity-by-its-pidfd.md),
 [0274](0274-one-permission-model-one-store-two-ways-to-grant.md),
@@ -134,6 +138,13 @@ has one typed description already, so it can do all of these at once.
    device, a file outside an app's own -- are **no bound of a program**:
    they are requests to a mediator, asked once and remembered (0274, 0297).
    A description names only what a program may ask for; the person grants.
+
+   *Amended 2026-12-31* by [decision
+   0464](0464-when-memory-runs-out-the-system-and-running-work-are-kept.md)
+   items 4 and 6: systemd-oomd is never built, so B7's "oomd's treatment"
+   is read as the kernel's weight by the program's state (`oom_score_adj`),
+   which the memory steward writes; a description says no treatment by
+   oomd.
 3. **Three moments over the kernel's floor.**
    - **M0, the kernel's floor**, for every process from boot: lockdown; Yama
      as the configuration's contents say (Q-577); IPE where nothing outside
