@@ -20,10 +20,10 @@
 //!
 //! [`Policy::whole_text`]: atomos_selinux_policy::Policy::whole_text
 
+#[path = "common/files.rs"]
+mod files;
 #[path = "common/policies.rs"]
 mod policies;
-
-use std::path::{Path, PathBuf};
 
 use atomos_selinux_compiler::{Expanded, Order, Refusal, Wanted};
 use atomos_selinux_policy::{
@@ -31,17 +31,11 @@ use atomos_selinux_policy::{
     Membership, ObjectName, Policy, Ports, Protocol, Statement, Subject, Target,
 };
 
+use files::kept;
 use policies::{
     class, context, domains, list, name, objects, range_transition, reason, rule, set, transition,
     two_categories, two_sensitivities, whole, with, without, without_all,
 };
-
-/// A file of the crate's tests, by its path below `tests/`.
-fn kept(path: &str) -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("tests")
-        .join(path)
-}
 
 /// What `secilc` answered for one case: its exit status, the SHA-256 of
 /// the text it was handed, and what it said.
