@@ -103,13 +103,18 @@ impl<T> Step<T> {
     }
 }
 
-/// What a step waits for its socket to be.
+/// What a step waits for: its socket to be readable or writable, or the
+/// holder of a forwarded key to answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Want {
     /// Readable.
     Read,
     /// Writable.
     Write,
+    /// The holder of the server's key ([`super::forwarding`]): the step is
+    /// made again once one of [`Session::holder_descriptors`] is readable,
+    /// on the thread that made this one -- on another it is refused.
+    Holder,
 }
 
 /// Why a session cannot go on.
@@ -173,6 +178,48 @@ impl fmt::Debug for Acceptor {
 }
 
 impl Acceptor {
+    /// A server showing `certificate` -- PEM, its own first and any of
+    /// the chain above it after -- under `key`, which signs through its
+    /// holder, agreeing the first of `protocols` a client offers by ALPN:
+    /// a handshake waits for the holder as it waits for its socket
+    /// ([`Want::Holder`]), never blocking the thread. A session's
+    /// handshake stays on one thread, a worker's, as each key object's
+    /// bound of signatures in flight is the worker's: a session is stepped
+    /// and dropped on its thread, since one dropped on another while it
+    /// waits keeps one of the key's signatures in flight for ever
+    /// ([`Session`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unmade`] where the key is not a TLS 1.3 server's
+    /// ([`super::forwarding::Usage::Tls13`] of [`super::forwarding::Role::Server`]),
+    /// where OpenSSL read no certificate, or the key is not the
+    /// certificate's, or a protocol's name is empty or longer than 255
+    /// bytes, or where OpenSSL made an asynchronous job's stack before
+    /// atomos-openssl set the size of its stacks.
+    pub fn forwarding(
+        certificate: &[u8],
+        key: &super::forwarding::ForwardingKey,
+        protocols: &[&[u8]],
+    ) -> Result<Self, Error> {
+        use super::forwarding::{Role, Usage};
+        if *key.usage() != Usage::Tls13(Role::Server) {
+            return Err(Error::Unmade {
+                why: crate::Refused::policy("a forwarded key whose use is no TLS 1.3 server's"),
+            });
+        }
+        let made = (|| -> Result<_, ErrorStack> {
+            let own = X509::from_pem(certificate)?;
+            let mut acceptor = server::forwarding_acceptor(&own, key, Peer::Visitor(None))?;
+            for above in X509::stack_from_pem(certificate)?.into_iter().skip(1) {
+                acceptor.add_extra_chain_cert(above)?;
+            }
+            Ok((acceptor, own))
+        })();
+        let (acceptor, own) = made.map_err(unmade)?;
+        Self::of(acceptor, protocols, &own)
+    }
+
     /// A server showing `certificate` -- PEM, its own first and any of
     /// the chain above it after -- under `key`, PEM, agreeing the first of
     /// `protocols` a client offers by ALPN.
@@ -333,6 +380,14 @@ enum Side {
 
 /// A TLS connection over a socket that does not wait, made and used a
 /// step at a time.
+///
+/// One that waits for a forwarded key's holder ([`Want::Holder`]) is
+/// stepped and dropped on its thread, the one its paused job's stack is on
+/// (REQ-CRYPTO-287): a step on another thread is refused, and a drop there
+/// leaves the job paused for ever, holding the holder's connection, the
+/// deadline's alarm and one of the key's signatures in flight -- after as
+/// many such drops as the key allows in flight, the key refuses every
+/// signature until the process restarts.
 pub struct Session<S> {
     stream: SslStream<S>,
     /// How a client's handshake judges its server (decision 0415 item 5);
@@ -449,6 +504,22 @@ impl<S> Session<S> {
     }
 }
 
+impl<S> Session<S> {
+    /// What a step that answered [`Want::Holder`] waits for: the
+    /// descriptors of the key's holder -- its connection and its deadline's
+    /// alarm -- one of which is readable when the step is to be made again;
+    /// none while the session waits for nothing of the holder's. A session
+    /// dropped on its thread while it waits ends the wait first
+    /// (`atomos_openssl::ssl::SslStream`'s drop); dropped on another, it
+    /// leaves the wait paused for ever, as [`Session`] says. A step is made
+    /// on the thread the session's wait began on alone; on another it is
+    /// refused.
+    #[must_use]
+    pub fn holder_descriptors(&self) -> Vec<std::os::fd::BorrowedFd<'_>> {
+        self.stream.ssl().asynchronous_descriptors()
+    }
+}
+
 impl<S: Read + Write> Session<S> {
     /// The handshake, as far as the socket lets it go.
     ///
@@ -486,7 +557,10 @@ impl<S: Read + Write> Session<S> {
         }
         if matches!(
             error,
-            ssl::Error::WantRead(_) | ssl::Error::WantWrite(_) | ssl::Error::Stream(Some(_))
+            ssl::Error::WantRead(_)
+                | ssl::Error::WantWrite(_)
+                | ssl::Error::WantAsync
+                | ssl::Error::Stream(Some(_))
         ) {
             return stepped(error);
         }
@@ -560,6 +634,7 @@ fn stepped<T>(error: ssl::Error) -> Result<Step<T>, Error> {
         }
         ssl::Error::WantRead(_) => Ok(Step::Wants(Want::Read)),
         ssl::Error::WantWrite(_) => Ok(Step::Wants(Want::Write)),
+        ssl::Error::WantAsync => Ok(Step::Wants(Want::Holder)),
         ssl::Error::Truncated(_) => Err(Error::Truncated),
         ssl::Error::Stream(Some(error)) => Err(Error::Socket(error)),
         refused => Err(Error::Refused {

@@ -20,6 +20,7 @@ pub mod client;
 pub mod message;
 pub mod protocol;
 pub mod session;
+pub mod tls;
 
 /// Where the signer listens: its socket, systemd's
 /// (`atomos-device-signer.socket`).
