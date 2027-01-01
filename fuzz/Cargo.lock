@@ -1738,6 +1738,7 @@ dependencies = [
  "atomos-wake-interface",
  "atomos-watch",
  "atomos-wayland",
+ "atomos-wayland-harness",
  "atomos-wayland-protocols",
  "atomos-wayland-scanner",
  "atomos-wayland-server",
@@ -4808,6 +4809,18 @@ dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",
+ "atomos-wayland-protocols",
+ "atomos-wayland-server",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-wayland-harness"
+version = "0.1.0"
+dependencies = [
+ "atomos-display-scale",
+ "atomos-syscall",
+ "atomos-wayland",
  "atomos-wayland-protocols",
  "atomos-wayland-server",
  "thiserror",

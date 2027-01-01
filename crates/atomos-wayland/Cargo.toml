@@ -12,15 +12,6 @@ description = "The Wayland protocol as the atomos compositor serves it: Smithay'
 # It serves the compositor alone (decision 0112), so it is the compositor's
 # part.
 domain = "desktop/session/compositor"
-# The features only the fuzz targets may turn on: no build root of the
-# main workspace turns one on, which the `deps` stage's rule C-CRYPTO-3
-# holds over what cargo resolves.
-fuzzing-only = ["harness"]
-# The features only a test's build turns on, never a program's: the
-# reference compositor, which a test of another crate drives its client
-# against; the `deps` stage's rule C-CRYPTO-3 holds every other build root
-# to leave it off.
-testing-only = ["reference"]
 
 [package.metadata.atomos.origin]
 kind = "adopted"
@@ -86,6 +77,9 @@ thiserror = { workspace = true }
 # How long a test waits for the event loop: one of the named categories
 # (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The reference compositor the tests serve their clients by, the crate's
+# harness (§5d rule 3).
+atomos-wayland-harness = { workspace = true }
 # The client sides of xdg-shell, atomos_desktop_shell_v1, text-input-v3 and
 # the protocols the compositor serves beyond them, for the tests' clients.
 atomos-wayland-protocols = { features = ["client"], workspace = true }
@@ -94,17 +88,6 @@ tempfile = { workspace = true }
 # The client side of the tests: a client speaking to the server over a
 # socket pair, as a real one would.
 wayland-client = { workspace = true }
-
-[features]
-# The wire driver the fuzz targets drive the protocols with, beside the
-# reference compositor it speaks to (`harness`): `fuzzing-only` above
-# (C-CRYPTO-3).
-harness = ["reference"]
-# The reference compositor alone, which a test serves its client by --
-# atomos-notifications' pair test, which it grants an activation token,
-# and atomos-clipboard-history's holder test (`reference`): `testing-only`
-# above.
-reference = []
 
 [lints]
 workspace = true

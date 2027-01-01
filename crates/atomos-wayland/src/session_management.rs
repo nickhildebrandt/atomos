@@ -379,11 +379,22 @@ where
         }
         let known = session_id.filter(|asked| used.is_some() || state.knows_session(asked));
         let restored = known.is_some();
-        // The id is kept while the object lives: counted, as one of as many
-        // objects as its client may make. Past the bound, its client is
-        // ended, and the session is inert as one given no id.
+        // A new session's id is one no session in use holds: a compositor
+        // that answers with one in use -- against the handler's contract --
+        // gives this session none, so that no id is ever held twice. The id
+        // is kept while the object lives: counted, as one of as many objects
+        // as its client may make. Past the bound, its client is ended, and
+        // the session is inert as one given no id.
         let kept = known
-            .or_else(|| state.new_session_id())
+            .or_else(|| {
+                state.new_session_id().filter(|made| {
+                    !state
+                        .session_management_state()
+                        .in_use
+                        .iter()
+                        .any(|(_, data)| data.id() == Some(made.as_str()))
+                })
+            })
             .and_then(|made| state.retained().keep(client, handle, made));
         let data = SessionData {
             id: kept.map(Arc::new),

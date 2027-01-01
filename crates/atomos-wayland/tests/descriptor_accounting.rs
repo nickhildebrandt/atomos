@@ -24,6 +24,7 @@ use atomos_wayland::access::{ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::passing;
 use atomos_wayland::clients::{Clients, Dropped, Unserved};
 use atomos_wayland::quota;
+use atomos_wayland_harness::Harness;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1::ZwpLinuxBufferParamsV1;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_feedback_v1;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
@@ -41,7 +42,7 @@ use wayland_client::protocol::wl_shm_pool::WlShmPool;
 use wayland_client::{Connection, DispatchError, EventQueue};
 
 use common::client::{Event, Heard};
-use common::server::{Served as _, Server};
+use common::served::Served as _;
 use common::{bound, memory, udmabuf_page};
 
 /// Rounds of dispatch after each step: enough for a request, the end of a
@@ -140,8 +141,8 @@ impl Client {
 
 /// The compositor of a run: its display, its state and its clients.
 struct Compositor {
-    display: Display<Server>,
-    server: Server,
+    display: Display<Harness>,
+    server: Harness,
     clients: Clients,
 }
 
@@ -293,8 +294,8 @@ fn a_client_that_reads_nothing_is_passed_a_message_s_worth_and_ended_past_what_m
     let _alone = DESCRIPTORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
-    let server = Server::made(&display.handle());
+    let display = Display::<Harness>::new(atomos_wayland::quota::IDS).expect("a display");
+    let server = Harness::made(&display.handle());
     let mut compositor = Compositor {
         display,
         server,
@@ -354,8 +355,8 @@ fn a_client_answered_at_every_turn_that_reads_all_is_passed_without_end() {
     let _alone = DESCRIPTORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
-    let server = Server::made(&display.handle());
+    let display = Display::<Harness>::new(atomos_wayland::quota::IDS).expect("a display");
+    let server = Harness::made(&display.handle());
     let mut compositor = Compositor {
         display,
         server,
@@ -395,8 +396,8 @@ fn a_hoarder_over_several_connections_holds_its_holder_s_bound_and_the_shell_and
     let _alone = DESCRIPTORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
-    let server = Server::made(&display.handle());
+    let display = Display::<Harness>::new(atomos_wayland::quota::IDS).expect("a display");
+    let server = Harness::made(&display.handle());
     let mut compositor = Compositor {
         display,
         server,
@@ -492,8 +493,8 @@ fn a_keyboard_whose_keymap_waits_is_told_nothing_before_it() {
     let _alone = DESCRIPTORS
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
-    let display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
-    let server = Server::made(&display.handle());
+    let display = Display::<Harness>::new(atomos_wayland::quota::IDS).expect("a display");
+    let server = Harness::made(&display.handle());
     let mut compositor = Compositor {
         display,
         server,
@@ -570,8 +571,8 @@ proptest! {
         let _alone = DESCRIPTORS
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        let display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
-        let server = Server::made(&display.handle());
+        let display = Display::<Harness>::new(atomos_wayland::quota::IDS).expect("a display");
+        let server = Harness::made(&display.handle());
         let mut compositor = Compositor {
             display,
             server,

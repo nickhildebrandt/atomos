@@ -369,9 +369,6 @@ lists which come and when), never followed from Smithay's module.
 - own -> `src/dialog.rs` -- xdg-dialog, from its specification; Mutter's `meta-wayland-xdg-dialog.c` read for when a hint applies, no line translated
 - own -> `src/fifo.rs`
 - own -> `src/fractional_scale.rs`
-- own -> `src/harness/lock.rs`
-- own -> `src/harness/mod.rs`
-- own -> `src/harness/wire.rs`
 - own -> `src/linux_dmabuf/mod.rs` -- held against Smithay's `src/wayland/dmabuf/` at the commit: no line taken
 - own -> `src/linux_dmabuf/params.rs`
 - own -> `src/linux_dmabuf/table.rs`

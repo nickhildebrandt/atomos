@@ -6,7 +6,7 @@
 //! framed on an object the client holds but with arguments of any value --
 //! the listening descriptor a memfd, a listening Unix socket, a pipe or
 //! one end of a socket pair, as the input picks; the names any bytes --
-//! read from the input by `atomos_wayland::harness::wire`, from a client of
+//! read from the input by `atomos_wayland_harness::wire`, from a client of
 //! the launcher role, the one that sees the global. Whatever they are, the
 //! compositor serves the request or ends the client with a protocol error
 //! of an interface the client holds -- never a panic --; every context it
@@ -18,8 +18,8 @@
 use atomos_syscall::net::SocketType;
 use atomos_syscall::net::sockopt::{socket_is_listening, socket_type};
 use atomos_wayland::access::Access;
-use atomos_wayland::harness::wire::{Driver, Ending};
 use atomos_wayland::quota;
+use atomos_wayland_harness::wire::{Driver, Ending};
 use atomos_wayland_protocols::role::ShellRole;
 
 /// The interfaces a client of security contexts holds or makes.

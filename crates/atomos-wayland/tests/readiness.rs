@@ -19,6 +19,7 @@ use atomos_syscall::event::{EventfdFlags, eventfd};
 use atomos_syscall_process::Errno;
 use atomos_wayland::access::Access;
 use atomos_wayland::compositor::{self, BufferAssignment, Unready};
+use atomos_wayland_harness::{Harness, Seen};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
 use proptest::prelude::{prop, prop_assert_eq, proptest};
 use proptest::strategy::{Strategy as _, Union};
@@ -28,7 +29,6 @@ use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::World;
 use common::client::Event;
-use common::server::{Seen, Server};
 
 /// A fence that has not signalled: an eventfd at nought, and the end the
 /// test signals it by.
@@ -233,7 +233,7 @@ fn hung_up(world: &mut World, surface: &WlSurface) -> Vec<Unready> {
 /// carries its access, every time of one that carries none.
 #[test]
 fn a_fence_whose_signaller_left_applies_its_update_with_why_once_per_client() {
-    let mut world = World::<Server>::served_as(Access::Public);
+    let mut world = World::<Harness>::served_as(Access::Public);
     let surface = world.surface();
     assert_eq!(
         hung_up(&mut world, &surface),

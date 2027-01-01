@@ -70,6 +70,57 @@ pub fn udmabuf_create(
     )
 }
 
+/// Why a DMA-BUF of memory could not be made ([`udmabuf_pages`]).
+#[derive(Debug, thiserror::Error)]
+pub enum Unmade {
+    /// The memory file, made or sealed: what the kernel answered.
+    #[error("the memory file of the pages was not made")]
+    Memory(#[source] Errno),
+    /// The memory file's length could not be set.
+    #[error("the memory file of the pages was not sized")]
+    Sized(#[source] std::io::Error),
+    /// `/dev/udmabuf` refused the pages.
+    #[error("/dev/udmabuf made no DMA-BUF of the pages")]
+    Refused(#[source] Errno),
+}
+
+/// Pages of memory shared as a DMA-BUF ([`udmabuf_pages`]).
+#[derive(Debug)]
+pub struct Pages {
+    /// The memory file of the pages, sealed against shrinking alone: what
+    /// is written to it is the DMA-BUF's content. Dropped, the DMA-BUF
+    /// still holds the pages.
+    pub memory: std::fs::File,
+    /// The DMA-BUF of the pages.
+    pub buffer: OwnedFd,
+}
+
+/// `size` bytes of memory -- whole pages -- and a DMA-BUF of them made by
+/// `device` (`/dev/udmabuf`), the memory file sealed against shrinking
+/// alone, as udmabuf takes one and refuses one sealed against writing
+/// (`drivers/dma-buf/udmabuf.c`): what a client without a GPU of its own
+/// shares its buffers as, and the one way the tests of atomos-wayland,
+/// atomos-compositor and atomos-graphics and `atomos-wayland-harness` make
+/// theirs.
+///
+/// # Errors
+///
+/// [`Unmade`], naming the step that failed.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "udmabuf takes a memory file sealed against shrinking and refuses one sealed against writing (drivers/dma-buf/udmabuf.c)"
+)]
+pub fn udmabuf_pages(device: impl AsFd, size: u64) -> Result<Pages, Unmade> {
+    let memory = std::fs::File::from(
+        crate::fs::memfd_create("udmabuf", crate::fs::MemfdFlags::ALLOW_SEALING)
+            .map_err(Unmade::Memory)?,
+    );
+    memory.set_len(size).map_err(Unmade::Sized)?;
+    crate::fs::fcntl_add_seals(&memory, crate::fs::SealFlags::SHRINK).map_err(Unmade::Memory)?;
+    let buffer = udmabuf_create(device, &memory, 0, size).map_err(Unmade::Refused)?;
+    Ok(Pages { memory, buffer })
+}
+
 /// The fences of `buffer`'s writers -- a GPU drawing into it -- which a
 /// reader of it waits for, a display scanning it out among them, as one
 /// sync file, close-on-exec (`DMA_BUF_IOCTL_EXPORT_SYNC_FILE` with
@@ -114,7 +165,9 @@ pub(crate) mod tests {
     /// A DMA-BUF of `size` bytes of a memfd's pages: one no device writes.
     #[cfg(feature = "kms")]
     pub(crate) fn udmabuf(size: u64) -> OwnedFd {
-        super::udmabuf_create(device(), pages(size), 0, size).expect("a DMA-BUF")
+        super::udmabuf_pages(device(), size)
+            .expect("a DMA-BUF")
+            .buffer
     }
 
     /// The writers' fences of `buffer`, a DMA-BUF, as a sync file. On a
@@ -218,6 +271,39 @@ pub(crate) mod tests {
         let event =
             crate::event::eventfd(0, crate::event::EventfdFlags::empty()).expect("an eventfd");
         assert_eq!(super::length(&event), Some(0));
+    }
+
+    /// Verifies: M22.294. Technique: partition -- whole pages, a size of
+    /// none, one the memory file cannot take, a device that is no udmabuf.
+    /// Oracle: specification (`linux/udmabuf.h`; `length`'s own; fcntl(2)'s
+    /// seals): a DMA-BUF of the size asked for beside its memory file,
+    /// sealed against shrinking alone and written through, else the step
+    /// that failed.
+    #[test]
+    fn pages_made_a_dmabuf_are_one_of_their_size_or_say_the_step_that_failed() {
+        let pages = super::udmabuf_pages(device(), 8192).expect("a DMA-BUF");
+        assert_eq!(super::length(&pages.buffer), Some(8192));
+        assert_eq!(
+            fs::fcntl_get_seals(&pages.memory).expect("its seals"),
+            SealFlags::SHRINK
+        );
+        pages.memory.write_all_at(b"pixels", 4096).expect("written");
+        let mut read = [0; 6];
+        pages.memory.read_exact_at(&mut read, 4096).expect("read");
+        assert_eq!(&read, b"pixels");
+        assert!(matches!(
+            super::udmabuf_pages(device(), 100),
+            Err(super::Unmade::Refused(Errno::INVAL))
+        ));
+        assert!(matches!(
+            super::udmabuf_pages(device(), u64::MAX),
+            Err(super::Unmade::Sized(_))
+        ));
+        let null = File::open("/dev/null").expect("/dev/null");
+        assert!(matches!(
+            super::udmabuf_pages(&null, 4096),
+            Err(super::Unmade::Refused(Errno::NOTTY))
+        ));
     }
 
     #[test]

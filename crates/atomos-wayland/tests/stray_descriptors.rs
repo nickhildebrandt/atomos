@@ -30,7 +30,7 @@ use atomos_wayland_protocols::wayland::server::wl_shm_pool::WlShmPool;
 use atomos_wayland_server::DisconnectReason;
 use wayland_client::Proxy as _;
 
-use common::server::Kept;
+use common::served::Kept;
 use common::table::{open_in_the_table, raw_sync};
 use common::{World, memory};
 
@@ -100,14 +100,14 @@ fn stray_descriptors_past_the_bound_end_their_client_and_another_s_pool_is_made(
         "ended within a message of its bound, after {sent}"
     );
     assert!(highest < limit, "{highest} of {limit} open at the most");
-    let surfaces_before = world.server.created.len();
+    let surfaces_before = world.server.surfaces.len();
     let pool = world
         .shm
         .create_pool(innocent_file.as_fd(), 4096, &world.queue(), ());
     world.pump();
     let _surface = world.compositor.create_surface(&world.queue(), ());
     world.pump();
-    let made = world.server.created.len() - surfaces_before;
+    let made = world.server.surfaces.len() - surfaces_before;
     let pool_held = world
         .client
         .object_from_protocol_id::<WlShmPool>(&world.handle(), pool.id().protocol_id())

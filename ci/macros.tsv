@@ -104,6 +104,5 @@ crates/atomos-wayland/src/alpha_modifier.rs	1	generated: the dispatch delegation
 crates/atomos-wayland/src/motion.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for atomos_motion_v1
 crates/atomos-wayland/src/single_pixel_buffer.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for single-pixel-buffer's interfaces and its buffers
 crates/atomos-wayland/tests/common/client.rs	1	repetition: the test client's one Dispatch impl of a tablet-v2 interface whose events make objects (event_created_child), written for the tablet seat, the pad and the pad's group
-crates/atomos-wayland/tests/common/server.rs	1	repetition: each of the crate's delegations on the tests' server state
 crates/atomos-yaml/src/de.rs	1	repetition: the deserializer methods of each integer type
 crates/atomos-arguments/src/value.rs	2	repetition: the reading of a decimal number for each unsigned type, and a closed list's words and its enumeration's values declared once, side by side, for every choice a program reads

@@ -22,7 +22,6 @@ use atomos_graphics::{
     Colour, Dmabuf, DmabufPlane, Error, IMPLICIT_MODIFIER, Importer, Misplaced, Offscreen, Rect,
     Renderer, Size,
 };
-use atomos_syscall::fs::{MemfdFlags, SealFlags};
 
 use common::{pixel, renderer};
 
@@ -34,26 +33,19 @@ struct Shared {
 }
 
 /// A buffer of `bytes`, written at the start of whole pages.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "udmabuf takes a memory file sealed against shrinking and refuses one sealed against writing (drivers/dma-buf/udmabuf.c)"
-)]
 fn shared(bytes: &[u8]) -> Shared {
-    let pages = u64::try_from(bytes.len().div_ceil(4096).max(1) * 4096).expect("a size");
-    let memory = File::from(
-        atomos_syscall::fs::memfd_create("client", MemfdFlags::ALLOW_SEALING).expect("a memfd"),
-    );
-    memory.set_len(pages).expect("its pages");
-    memory.write_all_at(bytes, 0).expect("written");
-    atomos_syscall::fs::fcntl_add_seals(&memory, SealFlags::SHRINK).expect("sealed");
+    let size = u64::try_from(bytes.len().div_ceil(4096).max(1) * 4096).expect("a size");
     let device = File::options()
         .read(true)
         .write(true)
         .open("/dev/udmabuf")
         .expect("/dev/udmabuf, which the test machines have");
-    let buffer =
-        atomos_syscall::dmabuf::udmabuf_create(&device, &memory, 0, pages).expect("a DMA-BUF");
-    Shared { memory, buffer }
+    let pages = atomos_syscall::dmabuf::udmabuf_pages(&device, size).expect("a DMA-BUF");
+    pages.memory.write_all_at(bytes, 0).expect("written");
+    Shared {
+        memory: pages.memory,
+        buffer: pages.buffer,
+    }
 }
 
 fn fourcc(code: [u8; 4]) -> u32 {

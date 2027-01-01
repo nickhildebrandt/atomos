@@ -21,7 +21,7 @@ use wayland_client::backend::protocol::Argument;
 
 use common::World;
 use common::client::Event;
-use common::server::Quiet;
+use common::served::Quiet;
 
 /// `xdg_wm_base.error`'s codes, as xdg-shell.xml numbers them.
 const ROLE: u32 = 0;

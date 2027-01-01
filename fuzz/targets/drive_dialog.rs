@@ -4,7 +4,7 @@
 //! the requests of `xdg_wm_dialog_v1` and `xdg_dialog_v1` -- with
 //! `wl_compositor` and xdg-shell, whose windows they mark -- each well
 //! framed on an object the client holds but with arguments of any value,
-//! read from the input by `atomos_wayland::harness::wire`; and the
+//! read from the input by `atomos_wayland_harness::wire`; and the
 //! reference compositor's acts between them. Whatever they are, the
 //! compositor serves the request or ends the client with a protocol error
 //! of an interface the client holds -- never a panic --; every window alive
@@ -14,7 +14,7 @@
 //! Checksums: none.
 
 use atomos_wayland::access::Access;
-use atomos_wayland::harness::wire::{Driver, Ending};
+use atomos_wayland_harness::wire::{Driver, Ending};
 
 /// The interfaces a client of the protocol holds or makes: xdg-shell's
 /// positioner and popup among them, made from what it binds.

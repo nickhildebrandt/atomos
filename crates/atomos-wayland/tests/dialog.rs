@@ -11,10 +11,11 @@
 mod common;
 
 use atomos_wayland::dialog::{DIALOG_VERSION, DialogState};
+use atomos_wayland_harness::Harness;
 use atomos_wayland_protocols::xdg_dialog::client::xdg_wm_dialog_v1::XdgWmDialogV1;
 
 use common::World;
-use common::server::{Quiet, Server};
+use common::served::Quiet;
 
 /// The code of `xdg_wm_dialog_v1.error.already_used`.
 const DIALOG_ALREADY_USED: u32 = 0;
@@ -214,9 +215,9 @@ fn a_compositor_keeping_the_defaults_leaves_each_window_its_parent_and_hint() {
 /// it.
 #[test]
 fn the_global_is_served_at_its_version() {
-    let display = atomos_wayland_server::Display::<Server>::new(atomos_wayland::quota::IDS)
+    let display = atomos_wayland_server::Display::<Harness>::new(atomos_wayland::quota::IDS)
         .expect("a display");
-    let state = DialogState::new::<Server>(&display.handle());
+    let state = DialogState::new::<Harness>(&display.handle());
     let info = display
         .handle()
         .backend_handle()

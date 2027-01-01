@@ -4,7 +4,7 @@
 //! decision 0112): `wp_viewport`'s sources and destinations of any value,
 //! buffers of any size attached, turned and scaled, surfaces destroyed
 //! under their viewports -- each request well framed but of any value,
-//! read from the input by `atomos_wayland::harness::wire`. Whatever they
+//! read from the input by `atomos_wayland_harness::wire`. Whatever they
 //! are, every request and commit is served or ends the client with a
 //! protocol error of an interface it holds, never a panic, and a second
 //! client of the display is still served.
@@ -12,7 +12,7 @@
 //! Checksums: none.
 
 use atomos_wayland::access::Access;
-use atomos_wayland::harness::wire::{Driver, Ending};
+use atomos_wayland_harness::wire::{Driver, Ending};
 
 /// The interfaces the target's client holds or makes.
 const HELD: [&str; 10] = [

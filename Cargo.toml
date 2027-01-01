@@ -155,6 +155,7 @@ members = [
     "crates/atomos-event-loop",
     "crates/atomos-serving",
     "crates/atomos-wayland",
+    "crates/atomos-wayland-harness",
     "crates/atomos-wayland-protocols",
     "crates/atomos-wayland-scanner",
     "crates/atomos-wayland-server",
@@ -975,6 +976,7 @@ atomos-display-scale = { path = "crates/atomos-display-scale", version = "0.1.0"
 atomos-scene = { path = "crates/atomos-scene", version = "0.1.0" }
 atomos-watchdog = { path = "crates/atomos-watchdog", version = "0.1.0" }
 atomos-wayland = { path = "crates/atomos-wayland", version = "0.1.0" }
+atomos-wayland-harness = { path = "crates/atomos-wayland-harness", version = "0.1.0" }
 atomos-wayland-protocols = { path = "crates/atomos-wayland-protocols", version = "0.1.0", default-features = false }
 atomos-wayland-scanner = { path = "crates/atomos-wayland-scanner", version = "0.1.0" }
 atomos-wayland-server = { path = "crates/atomos-wayland-server", version = "0.1.0" }

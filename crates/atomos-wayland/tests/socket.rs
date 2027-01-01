@@ -597,8 +597,9 @@ fn a_sandbox_s_socket_waits_out_a_refused_accept_as_the_public_one_does() {
         return;
     }
     // A context made by the launcher and committed, its socket in a loop.
-    let mut world =
-        common::World::<common::server::Server>::served_as(Access::Shell(ShellRole::Launcher));
+    let mut world = common::World::<atomos_wayland_harness::Harness>::served_as(Access::Shell(
+        ShellRole::Launcher,
+    ));
     let manager = world.bind::<WpSecurityContextManagerV1>(1);
     let address =
         SocketAddr::from_abstract_name(format!("atomos-wayland-sandbox-{}", std::process::id()))

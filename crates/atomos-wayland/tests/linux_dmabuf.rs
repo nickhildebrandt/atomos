@@ -18,6 +18,9 @@ use atomos_wayland::linux_dmabuf::{
     DMABUF_VERSION, DMABUF_VERSION_WITHOUT_DEVICE, DmabufState, Format, FormatTable,
     MOST_SURFACE_FEEDBACKS,
 };
+use atomos_wayland_harness::{
+    AR24, DEVICE, FORMATS, IMPLICIT, Imported, NV12, Verdict, X_TILED, XR24,
+};
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1::{
     self, Flags, ZwpLinuxBufferParamsV1,
 };
@@ -29,7 +32,6 @@ use wayland_client::protocol::wl_buffer::WlBuffer;
 use wayland_client::{Proxy, WEnum};
 
 use common::client::Event;
-use common::server::{AR24, DEVICE, FORMATS, IMPLICIT, Imported, NV12, X_TILED, XR24};
 use common::{PAGE, World, memory, udmabuf_page};
 
 /// `zwp_linux_buffer_params_v1.error`'s codes, as the protocol numbers
@@ -98,7 +100,7 @@ fn the_global_is_version_five_with_a_device_and_three_without() {
     };
     assert_eq!(offered(&world), [5]);
     assert_eq!(world.server.dmabuf.version(), DMABUF_VERSION);
-    let deviceless = DmabufState::new::<common::server::Server>(
+    let deviceless = DmabufState::new::<atomos_wayland_harness::Harness>(
         &world.handle(),
         FormatTable::new(FORMATS).expect("a table"),
         None,
@@ -112,7 +114,7 @@ fn the_global_is_version_five_with_a_device_and_three_without() {
 #[test]
 fn before_version_four_binding_tells_each_modifier_or_each_format_once() {
     let mut world = World::new();
-    let _deviceless = DmabufState::new::<common::server::Server>(
+    let _deviceless = DmabufState::new::<atomos_wayland_harness::Harness>(
         &world.handle(),
         FormatTable::new(FORMATS).expect("a table"),
         None,
@@ -431,15 +433,14 @@ fn a_buffer_its_client_could_not_foresee_failing_fails_without_ending_it() {
     }
     assert_eq!(world.server.imported, Vec::<Imported>::new());
     // What the compositor refuses to import fails as well.
-    world.server.refusing = Some("the importer refused it");
+    world.server.verdict = Verdict::Refused("the importer refused it");
     let (_dmabuf, refused) = params(&mut world, DMABUF_VERSION);
     add(&refused, &fd, 0, (0, 64), 0);
     refused.create(16, 16, AR24, Flags::empty());
     assert_eq!(outcome(&world.heard()), (Vec::new(), true));
     world.assert_served();
     // And so does a buffer where the compositor imports none any more.
-    world.server.refusing = None;
-    world.server.importing = false;
+    world.server.verdict = Verdict::Unimported;
     let (_dmabuf, unimported) = params(&mut world, DMABUF_VERSION);
     add(&unimported, &fd, 0, (0, 64), 0);
     unimported.create(16, 16, AR24, Flags::empty());
@@ -452,7 +453,7 @@ fn a_buffer_its_client_could_not_foresee_failing_fails_without_ending_it() {
 fn a_buffer_made_at_once_that_cannot_be_made_ends_its_client() {
     for refusing in [None, Some("the importer refused it")] {
         let mut world = World::new();
-        world.server.refusing = refusing;
+        world.server.verdict = refusing.map_or(Verdict::Imported, Verdict::Refused);
         let (_dmabuf, params) = params(&mut world, DMABUF_VERSION);
         let fd = udmabuf_page();
         let not_a_dmabuf = memory(PAGE);
@@ -473,7 +474,7 @@ fn a_buffer_made_at_once_that_cannot_be_made_ends_its_client() {
     }
     // Where the compositor imports none any more, it says so.
     let mut world = World::new();
-    world.server.importing = false;
+    world.server.verdict = Verdict::Unimported;
     let (_dmabuf, params) = params(&mut world, DMABUF_VERSION);
     let fd = udmabuf_page();
     params.add(fd.as_fd(), 0, 0, 64, 0, 0);

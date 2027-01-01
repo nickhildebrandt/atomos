@@ -190,7 +190,7 @@ fn a_session_in_use_by_another_client_is_taken_over_and_its_old_object_goes_iner
 #[test]
 fn a_session_the_compositor_can_give_no_id_is_inert_and_told_nothing() {
     let (mut world, manager) = managing();
-    world.server.session_ids.clear();
+    world.server.naming = atomos_wayland_harness::Naming::Listed(Vec::new());
     let inert = session(&mut world, &manager, None);
     assert_eq!(told(&mut world), Vec::<String>::new());
     assert_eq!(world.server.sessions.in_use(), Vec::<String>::new());
@@ -199,6 +199,27 @@ fn a_session_the_compositor_can_give_no_id_is_inert_and_told_nothing() {
     assert_eq!(name_of_last(&world), None);
     object.rename(common::wire("other"));
     inert.destroy();
+    world.assert_served();
+}
+
+/// Verifies: M22.294. Technique: error guessing -- a compositor that
+/// answers a new session with an id in use, against the handler's
+/// contract (archreview-r115 R115-9). Oracle: invariant -- no id is held by
+/// two sessions in use: the second session is inert and told nothing, and
+/// the first keeps its id.
+#[test]
+fn a_session_the_compositor_names_with_an_id_in_use_is_inert() {
+    let (mut world, manager) = managing();
+    world.server.naming =
+        atomos_wayland_harness::Naming::Listed(vec!["first".to_owned(), "first".to_owned()]);
+    let _first = session(&mut world, &manager, None);
+    assert_eq!(told(&mut world), ["created first"]);
+    let second = session(&mut world, &manager, None);
+    assert_eq!(told(&mut world), Vec::<String>::new());
+    assert_eq!(world.server.sessions.in_use(), ["first"]);
+    let window = world.window();
+    let _object = named(&mut world, &second, &window, "main", false);
+    assert_eq!(name_of_last(&world), None);
     world.assert_served();
 }
 

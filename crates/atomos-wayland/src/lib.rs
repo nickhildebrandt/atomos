@@ -52,11 +52,10 @@
 //! delegates the protocol's dispatch to the module with its `delegate_*`
 //! macro, as Smithay does.
 //!
-//! With the `harness` feature, its `harness` module holds a reference compositor
-//! and a client driven from bytes, which the fuzz targets drive each
-//! protocol with, and whose compositor alone, by the `reference` feature,
-//! another crate's pair test runs real clients against; no build root of
-//! the main workspace turns `harness` on (`fuzzing-only`, C-CRYPTO-3).
+//! Its harness is a crate of its own, `atomos-wayland-harness` (§5d rule
+//! 3): a reference compositor and a client driven from bytes, which the
+//! fuzz targets drive each protocol with and the tests of this crate and
+//! of others serve their clients by.
 //!
 //! What it does not do: draw. Pixels are the compositor's, through
 //! `atomos-graphics`; this crate holds no `unsafe` code and maps no client
@@ -86,8 +85,6 @@ pub mod dialog;
 pub mod fifo;
 pub mod fractional_scale;
 pub mod geometry;
-#[cfg(feature = "reference")]
-pub mod harness;
 pub mod linux_dmabuf;
 mod locking;
 pub mod motion;

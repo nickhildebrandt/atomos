@@ -232,8 +232,8 @@ fn tablet_seat(world: &mut World, version: u32) -> ZwpTabletSeatV2 {
 fn tablet(world: &World) -> TabletId {
     world
         .server
-        .tablets()
-        .add_tablet::<common::server::Server>(TabletInfo {
+        .tablets
+        .add_tablet::<atomos_wayland_harness::Harness>(TabletInfo {
             name: wire("Wacom Intuos Pro M Pen"),
             vendor: 0x056a,
             product: 0x0357,
@@ -246,8 +246,8 @@ fn tablet(world: &World) -> TabletId {
 fn stylus(world: &World) -> ToolId {
     world
         .server
-        .tablets()
-        .add_tool::<common::server::Server>(ToolInfo {
+        .tablets
+        .add_tool::<atomos_wayland_harness::Harness>(ToolInfo {
             kind: ToolType::Pen,
             serial: 0x1_0000_0002,
             wacom_id: 0x0802,
@@ -260,8 +260,8 @@ fn stylus(world: &World) -> ToolId {
 fn pad(world: &World, tablet: TabletId) -> PadId {
     world
         .server
-        .tablets()
-        .add_pad::<common::server::Server>(PadInfo {
+        .tablets
+        .add_pad::<atomos_wayland_harness::Harness>(PadInfo {
             tablet,
             path: wire("/dev/input/event8"),
             buttons: 4,
@@ -360,8 +360,8 @@ fn a_tablet_seat_is_handed_every_device_described_at_its_version_and_each_unplug
         let second = tablet(&world);
         let eraser = world
             .server
-            .tablets()
-            .add_tool::<common::server::Server>(ToolInfo {
+            .tablets
+            .add_tool::<atomos_wayland_harness::Harness>(ToolInfo {
                 kind: ToolType::Eraser,
                 serial: 0,
                 wacom_id: 0,
@@ -377,9 +377,9 @@ fn a_tablet_seat_is_handed_every_device_described_at_its_version_and_each_unplug
         );
         assert_eq!(told.last().map(String::as_str), Some("pad done"));
         // A tablet unplugged takes its pads with it.
-        world.server.tablets().remove_tool(eraser);
-        world.server.tablets().remove_tablet(plugged);
-        world.server.tablets().remove_tablet(second);
+        world.server.tablets.remove_tool(eraser);
+        world.server.tablets.remove_tablet(plugged);
+        world.server.tablets.remove_tablet(second);
         assert_eq!(
             tablet_lines(&world.heard()),
             [
@@ -410,7 +410,7 @@ fn a_tool_s_focus_is_told_its_axes_tip_and_buttons_each_frame_ended_and_left_wit
     let mut seated = world.seated_neighbour();
     let theirs = seated.surface_on_server.clone();
     let _ = world.heard();
-    let tablets = world.server.tablets();
+    let tablets = &world.server.tablets;
     assert!(tablets.takes_tool(stylus, &ours));
     // The neighbour holds no tablet seat: the pointer is its.
     assert!(!tablets.takes_tool(stylus, &theirs));
@@ -469,7 +469,7 @@ fn a_tool_s_focus_is_told_its_axes_tip_and_buttons_each_frame_ended_and_left_wit
         ]
     );
     // The neighbour's surface focused: nothing told it, nor anyone.
-    let tablets = world.server.tablets();
+    let tablets = &world.server.tablets;
     tablets.tool_focus(stylus, Some((plugged, &theirs)), 6);
     assert_eq!(tablets.tool_frame(stylus, 7, &axes, Some(true), &[]), None);
     assert_eq!(
@@ -477,7 +477,7 @@ fn a_tool_s_focus_is_told_its_axes_tip_and_buttons_each_frame_ended_and_left_wit
         Vec::<String>::new()
     );
     // Back on ours, the tip lifted while away: a frame of axes alone.
-    let tablets = world.server.tablets();
+    let tablets = &world.server.tablets;
     tablets.tool_focus(stylus, Some((plugged, &ours)), 8);
     assert_eq!(tablets.tool_frame(stylus, 9, &axes, Some(false), &[]), None);
     let told = tablet_lines(&world.heard());
@@ -485,7 +485,7 @@ fn a_tool_s_focus_is_told_its_axes_tip_and_buttons_each_frame_ended_and_left_wit
     assert_eq!(told.last().map(String::as_str), Some("tool frame 9"));
     assert!(!told.iter().any(|line| line == "tool up"), "{told:?}");
     // Its tip put down and lifted again there.
-    let tablets = world.server.tablets();
+    let tablets = &world.server.tablets;
     let _down = tablets
         .tool_frame(stylus, 10, &Axes::default(), Some(true), &[])
         .expect("the tip's down told");
@@ -498,13 +498,13 @@ fn a_tool_s_focus_is_told_its_axes_tip_and_buttons_each_frame_ended_and_left_wit
         ["tool down", "tool frame 10", "tool up", "tool frame 11"]
     );
     // The tool gone with its tablet: out, then removed.
-    world.server.tablets().remove_tool(stylus);
+    world.server.tablets.remove_tool(stylus);
     assert_eq!(
         tablet_lines(&world.heard()),
         ["tool out", "tool frame 0", "tool removed"]
     );
     // Gone, it is focused nowhere and tells nothing.
-    let tablets = world.server.tablets();
+    let tablets = &world.server.tablets;
     tablets.tool_focus(stylus, Some((plugged, &ours)), 10);
     assert_eq!(tablets.tool_frame(stylus, 11, &axes, Some(true), &[]), None);
     assert_eq!(tablet_lines(&world.heard()), Vec::<String>::new());
@@ -525,7 +525,7 @@ fn a_tool_s_cursor_is_taken_for_its_latest_entry_and_a_surface_of_another_role_i
     let _seat = tablet_seat(&mut world, TABLET_VERSION);
     let ours = surface(&mut world);
     let tool = tools(&world.heard()).pop().expect("the stylus handed");
-    let tablets = world.server.tablets();
+    let tablets = &world.server.tablets;
     tablets.tool_focus(stylus, Some((plugged, &ours)), 1);
     tablets.tool_focus(stylus, None, 2);
     tablets.tool_focus(stylus, Some((plugged, &ours)), 3);
@@ -613,7 +613,7 @@ fn a_pad_s_focus_hears_its_buttons_rings_strips_dials_and_modes_alone() {
     let _seat = tablet_seat(&mut world, TABLET_VERSION);
     let ours = surface(&mut world);
     let _ = world.heard();
-    let tablets = world.server.tablets();
+    let tablets = &world.server.tablets;
     // Unfocused: nothing told, the mode kept.
     tablets.pad_button(pad, 1, 0, true);
     tablets.pad_mode(pad, 0, 1, 1);
@@ -664,7 +664,7 @@ fn a_pad_s_focus_hears_its_buttons_rings_strips_dials_and_modes_alone() {
         ]
     );
     // Unplugged while focused: left first.
-    let tablets = world.server.tablets();
+    let tablets = &world.server.tablets;
     tablets.pad_focus(pad, Some(&ours));
     tablets.remove_pad(pad);
     assert_eq!(
@@ -678,7 +678,7 @@ fn a_pad_s_focus_hears_its_buttons_rings_strips_dials_and_modes_alone() {
         ]
     );
     // Gone, it is focused nowhere.
-    world.server.tablets().pad_focus(pad, Some(&ours));
+    world.server.tablets.pad_focus(pad, Some(&ours));
     assert_eq!(tablet_lines(&world.heard()), Vec::<String>::new());
     world.assert_served();
 }
@@ -720,12 +720,12 @@ fn a_tablet_seat_made_late_is_told_the_focus_its_client_has_already() {
     let _ = world.heard();
     world
         .server
-        .tablets()
+        .tablets
         .tool_focus(stylus, Some((plugged, &ours)), 1);
     let _first = tablet_seat(&mut world, TABLET_VERSION);
     assert_eq!(focus_lines(&world.heard()), ["tool in", "tool frame 0"]);
     // Entered, the tool's next frame reaches the seat.
-    let tablets = world.server.tablets();
+    let tablets = &world.server.tablets;
     assert!(
         tablets
             .tool_frame(stylus, 2, &Axes::default(), Some(true), &[])
@@ -768,8 +768,8 @@ fn objects_a_client_destroyed_are_forgotten_and_told_nothing() {
     let tool = tools(&heard).pop().expect("the stylus handed");
     tool.destroy();
     world.assert_served();
-    assert!(!world.server.tablets().takes_tool(stylus, &ours));
-    let tablets = world.server.tablets();
+    assert!(!world.server.tablets.takes_tool(stylus, &ours));
+    let tablets = &world.server.tablets;
     tablets.tool_focus(stylus, Some((plugged, &ours)), 1);
     assert_eq!(
         tablets.tool_frame(stylus, 2, &Axes::default(), None, &[]),
@@ -778,7 +778,7 @@ fn objects_a_client_destroyed_are_forgotten_and_told_nothing() {
     // The seat destroyed: no pad entered, no device handed.
     seat.destroy();
     world.assert_served();
-    let tablets = world.server.tablets();
+    let tablets = &world.server.tablets;
     tablets.pad_focus(pad, Some(&ours));
     let _later = tablet(&world);
     assert_eq!(tablet_lines(&world.heard()), Vec::<String>::new());

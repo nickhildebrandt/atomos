@@ -25,6 +25,7 @@ use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity};
 use atomos_wayland::quota;
 use atomos_wayland::security_context::ContextListenerSource;
 use atomos_wayland::socket::Accepted;
+use atomos_wayland_harness::Harness;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::security_context::client::wp_security_context_manager_v1::WpSecurityContextManagerV1;
 use atomos_wayland_protocols::security_context::client::wp_security_context_v1::WpSecurityContextV1;
@@ -34,7 +35,7 @@ use wayland_client::protocol::wl_registry::WlRegistry;
 
 use common::World;
 use common::client::Heard;
-use common::server::{Served, Server};
+use common::served::Served;
 
 /// `wp_security_context_manager_v1.error.invalid_listen_fd`.
 const INVALID_LISTEN_FD: u32 = 1;
@@ -476,8 +477,8 @@ fn a_context_whose_socket_the_sandbox_shut_stops() {
 
 #[test]
 fn a_sandboxed_client_sees_the_public_globals_alone() {
-    let mut display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
-    let mut server = Server::made(&display.handle());
+    let mut display = Display::<Harness>::new(atomos_wayland::quota::IDS).expect("a display");
+    let mut server = Harness::made(&display.handle());
     let (theirs, ours) = UnixStream::pair().expect("a pair");
     let identity = SandboxIdentity {
         engine: Some("de.ts13.atomos.sandbox".to_owned()),

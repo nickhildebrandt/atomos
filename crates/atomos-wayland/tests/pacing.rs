@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use atomos_wayland::compositor::{self, BufferAssignment, Waiting};
 use atomos_wayland::quota;
+use atomos_wayland_harness::Seen;
 use atomos_wayland_protocols::commit_timing::client::wp_commit_timer_v1::{self, WpCommitTimerV1};
 use atomos_wayland_protocols::commit_timing::client::wp_commit_timing_manager_v1::{
     self, WpCommitTimingManagerV1,
@@ -36,7 +37,7 @@ use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::World;
 use common::client::Event;
-use common::server::{Quiet, Seen};
+use common::served::Quiet;
 
 /// The tests' clock: the server's, one second after its start.
 const NOW: Duration = Duration::from_secs(1);

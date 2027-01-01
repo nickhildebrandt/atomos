@@ -26,7 +26,7 @@ use wayland_client::backend::protocol::Argument;
 
 use common::World;
 use common::client::Event;
-use common::server::Quiet;
+use common::served::Quiet;
 
 /// `xdg_toplevel.error`'s codes, as xdg-shell.xml numbers them.
 const INVALID_RESIZE_EDGE: u32 = 0;
@@ -585,7 +585,7 @@ fn shown_window(
 /// surfaces and windows, as the desktop lets go of a window that is gone.
 fn let_go(world: &mut World) {
     let server = &mut world.server;
-    server.created.clear();
+    server.surfaces.clear();
     server.committed.clear();
     server.destroyed.clear();
     server.toplevels.clear();

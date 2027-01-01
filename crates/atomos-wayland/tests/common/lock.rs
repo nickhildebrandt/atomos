@@ -1,58 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The tests' compositor's answers to the session lock and to security
-//! contexts: a lock accepted at once where the test lets it be, each call
-//! kept for the test to read.
+//! The tests' compositor's answers to the session lock: the compositor
+//! that keeps every default accepts each lock at once; and the client's
+//! side of the lock.
 
-use atomos_wayland::security_context::{
-    SecurityContext, SecurityContextHandler, SecurityContextState,
-};
-use atomos_wayland::session_lock::{
-    LockSurface, SessionLockHandler, SessionLockState, SessionLocker,
-};
-
-use crate::common::server::Server;
-
-impl SessionLockHandler for Server {
-    fn session_lock_state(&mut self) -> &mut SessionLockState {
-        &mut self.session_lock
-    }
-
-    fn lock_requested(&mut self, locker: SessionLocker) {
-        if self.accept_locks {
-            assert!(
-                locker.accept(),
-                "a lock asked for while none holds is accepted"
-            );
-        }
-        self.lockers.push(locker);
-    }
-
-    fn lock_surface_created(&mut self, surface: LockSurface) {
-        self.lock_surfaces.push(surface);
-    }
-
-    fn unlocked(&mut self) {
-        self.unlocks += 1;
-    }
-
-    fn lock_abandoned(&mut self) {
-        self.abandonments += 1;
-    }
-}
-
-impl SecurityContextHandler for Server {
-    fn security_context_state(&mut self) -> &mut SecurityContextState {
-        &mut self.security_context
-    }
-
-    fn context_committed(&mut self, context: SecurityContext) {
-        self.contexts.push(context);
-    }
-}
-
-atomos_wayland::delegate_session_lock!(Server);
-atomos_wayland::delegate_security_context!(Server);
+use atomos_wayland::session_lock::{SessionLockHandler, SessionLockState, SessionLocker};
 
 mod heard {
     //! The client's side: what a lock and a lock surface are told.
@@ -103,7 +55,7 @@ mod heard {
 
 /// The compositor that keeps every default: each lock accepted and told
 /// `locked` at once, nothing else heard.
-impl SessionLockHandler for crate::common::server::Quiet {
+impl SessionLockHandler for crate::common::served::Quiet {
     fn session_lock_state(&mut self) -> &mut SessionLockState {
         &mut self.session_lock
     }
@@ -116,4 +68,4 @@ impl SessionLockHandler for crate::common::server::Quiet {
     fn unlocked(&mut self) {}
 }
 
-atomos_wayland::delegate_session_lock!(crate::common::server::Quiet);
+atomos_wayland::delegate_session_lock!(crate::common::served::Quiet);

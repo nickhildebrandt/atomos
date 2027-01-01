@@ -4,7 +4,7 @@
 //! decision 0112): the requests of `xdg_activation_v1` and
 //! `xdg_activation_token_v1`, with the surfaces and the seat a token names,
 //! each well framed on an object the client holds but with arguments of any
-//! value, read from the input by `atomos_wayland::harness::wire`, and the
+//! value, read from the input by `atomos_wayland_harness::wire`, and the
 //! reference compositor's acts between them -- among them the focus whose
 //! serial the harness grants a token for. Whatever they are, the compositor
 //! serves the request or ends the client with a protocol error of an
@@ -14,8 +14,8 @@
 //! Checksums: none.
 
 use atomos_wayland::access::Access;
-use atomos_wayland::harness::wire::{Driver, Ending};
 use atomos_wayland::quota;
+use atomos_wayland_harness::wire::{Driver, Ending};
 
 /// The interfaces a client of xdg-activation holds or makes here.
 const HELD: [&str; 9] = [

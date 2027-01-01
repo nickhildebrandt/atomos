@@ -8,6 +8,7 @@ mod common;
 use atomos_display_scale::Scale;
 use atomos_wayland::geometry::{Point, Size, Transform};
 use atomos_wayland::output::{Mode, Output, State};
+use atomos_wayland_harness::screen;
 use atomos_wayland_server::DisconnectReason;
 use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy;
@@ -16,7 +17,6 @@ use wayland_client::protocol::wl_output::{self, WlOutput};
 
 use common::World;
 use common::client::Event;
-use common::server::screen;
 
 /// The events `output` heard, each by its name and what it said.
 fn output_heard(events: &[Event], output: &WlOutput) -> Vec<String> {

@@ -133,7 +133,7 @@ fn a_keyboard_that_asked_for_nothing_hears_wl_keyboard_alone() {
         world
             .server
             .seat
-            .key(1, 30, true, &common::server::unresolved_key())
+            .key(1, 30, true, &common::served::unresolved_key())
             .is_some()
     );
     let heard = lines(world.heard());
@@ -181,7 +181,7 @@ fn a_text_the_wire_cannot_carry_is_told_as_empty() {
     let nul = ResolvedKey {
         text: String::from("a\0b"),
         composing: Some(String::from("\0")),
-        ..common::server::unresolved_key()
+        ..common::served::unresolved_key()
     };
     assert!(world.server.seat.key(1, 30, true, &nul).is_some());
     let heard = lines(world.heard());
@@ -214,7 +214,7 @@ fn a_resolver_destroyed_frees_its_keyboard_for_another_and_the_global_may_go() {
         world
             .server
             .seat
-            .key(1, 30, true, &common::server::unresolved_key())
+            .key(1, 30, true, &common::served::unresolved_key())
             .is_some()
     );
     let heard = lines(world.heard());
@@ -232,7 +232,7 @@ fn a_released_keyboard_s_resolver_is_told_nothing_more() {
     let _ = world
         .server
         .seat
-        .key(1, 30, true, &common::server::unresolved_key());
+        .key(1, 30, true, &common::served::unresolved_key());
     world.server.seat.set_composing("^");
     assert_eq!(lines(world.heard()), Vec::<String>::new());
     resolver.destroy();

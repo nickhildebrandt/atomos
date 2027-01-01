@@ -8,7 +8,7 @@
 //! offer -- with `wl_compositor` and `wl_surface`, which a drag starts from
 //! and goes over, and `wl_seat` -- each well framed on an object the client
 //! holds, the offers the compositor makes included, but with arguments of
-//! any value, read from the input by `atomos_wayland::harness::wire`; and
+//! any value, read from the input by `atomos_wayland_harness::wire`; and
 //! the reference compositor's acts between them, which give the keyboard
 //! to the client's surface and take it away, move a drag over a surface or
 //! none, drop it and cancel it. The harness grants a selection or a drag
@@ -21,7 +21,7 @@
 //! Checksums: none.
 
 use atomos_wayland::access::Access;
-use atomos_wayland::harness::wire::{Driver, Ending};
+use atomos_wayland_harness::wire::{Driver, Ending};
 
 /// The interfaces a client of copy and paste and drag and drop holds or
 /// makes, and `wl_display`, whose errors end any client.

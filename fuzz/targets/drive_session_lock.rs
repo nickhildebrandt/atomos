@@ -7,7 +7,7 @@
 //! `wl_shm` and its pools, whose buffers a lock surface shows, and
 //! `wl_output`, which a lock surface covers -- each well framed on an
 //! object the client holds but with arguments of any value, read from the
-//! input by `atomos_wayland::harness::wire`, from a client of the lock
+//! input by `atomos_wayland_harness::wire`, from a client of the lock
 //! role, the one that sees the global; and the reference compositor's acts
 //! between them, which accept each lock, tell it `locked` at the next frame
 //! and configure its surfaces again. Whatever they are, the compositor
@@ -20,7 +20,7 @@
 //! Checksums: none.
 
 use atomos_wayland::access::Access;
-use atomos_wayland::harness::wire::{Driver, Ending};
+use atomos_wayland_harness::wire::{Driver, Ending};
 use atomos_wayland_protocols::role::ShellRole;
 
 /// The interfaces a client of the session lock holds or makes.

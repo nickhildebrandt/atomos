@@ -15,8 +15,8 @@
 //!   manifest names `fuzzing-only`, `atomos-cryptography`'s `harness` the
 //!   first, and every other crate's `harness`, a way past a check or to a
 //!   reference peer -- `atomos-acme`'s, `atomos-archive-read`'s,
-//!   `atomos-dbus`'s, `atomos-http`'s, `atomos-ntp`'s, `atomos-pipewire`'s,
-//!   `atomos-recovery`'s and `atomos-wayland`'s wire driver:
+//!   `atomos-dbus`'s, `atomos-http`'s, `atomos-ntp`'s, `atomos-pipewire`'s
+//!   and `atomos-recovery`'s:
 //!
 //!   ```toml
 //!   [package.metadata.atomos]
@@ -24,13 +24,13 @@
 //!   ```
 //!
 //!   No build root of the main workspace may.
-//! - **A dev-dependency** turns on every feature a crate's own manifest
-//!   names `testing-only` -- a seam a crate opens for tests alone, the
-//!   replacement's crashes, `atomos-syscall-process`'s `fault-injection`
-//!   (CONTRIBUTING.md §5d rule 52), and `atomos-compositor`'s `harness`,
-//!   which grants a test's session the lock role no unit of its image has
+//! - **A dev-dependency** turns on every feature a crate's own manifest names
+//!   `testing-only` -- a seam a crate opens for tests alone, the replacement's
+//!   crashes, `atomos-syscall-process`'s `fault-injection` (CONTRIBUTING.md §5d
+//!   rule 52), and `atomos-compositor`'s `harness`, which grants a test's
+//!   session the lock role no unit of its image has
 //!   (`Session::grant_lock_role`, roadmap M22.109), a test's helper --
-//!   `atomos-config`'s `recommended`, `atomos-wayland`'s `reference` -- and
+//!   `atomos-config`'s `recommended` -- and
 //!   a gate of tests on what is outside the machine ([`GATES`]: `network`,
 //!   `qemu`, `real-world`, `kms`), and the tests' own TPM on the loopback,
 //!   `atomos-tss2`'s and `atomos-cryptography`'s `tpm-emulator` (roadmap
@@ -437,7 +437,7 @@ const THE_EMULATOR: (&str, &str) = (
 pub(crate) const WEAKENING: Rule = Rule {
     id: ID,
     paragraph: ID,
-    holds: "a crate's weakening feature is turned on only by its sanctioned builder, as the resolved features cargo unifies for every build root of the main workspace say: a feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets, and every other crate's harness -- by the fuzz targets' workspace, no root of the main workspace; a feature it names testing-only -- atomos-syscall-process's fault-injection, atomos-compositor's harness, the lock role granted a test's session, a test's helper such as atomos-config's recommended and atomos-wayland's reference compositor, and a gate of tests on what is outside the machine, which a crate's feature named network, qemu, real-world or kms is and its testing-only lists, and the tests' TPM emulator, atomos-tss2's and atomos-cryptography's tpm-emulator -- and atomos-cryptography's probe, a test's key of an algorithm it names, by a dev-dependency, the root of the workspace with its tests' dependencies alone",
+    holds: "a crate's weakening feature is turned on only by its sanctioned builder, as the resolved features cargo unifies for every build root of the main workspace say: a feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets, and every other crate's harness -- by the fuzz targets' workspace, no root of the main workspace; a feature it names testing-only -- atomos-syscall-process's fault-injection, atomos-compositor's harness, the lock role granted a test's session, a test's helper such as atomos-config's recommended, and a gate of tests on what is outside the machine, which a crate's feature named network, qemu, real-world or kms is and its testing-only lists, and the tests' TPM emulator, atomos-tss2's and atomos-cryptography's tpm-emulator -- and atomos-cryptography's probe, a test's key of an algorithm it names, by a dev-dependency, the root of the workspace with its tests' dependencies alone",
     // The absence is the security property itself: a build of a product
     // that holds what the crate exists to keep, or makes a key the
     // register does not hold (decision 0279, class S).
@@ -749,12 +749,14 @@ mod tests {
     /// coordinator's order of harnessfences, 2026-12-31 --
     /// `atomos-compositor` fences `harness`, `Session::grant_lock_role`,
     /// which only the tests' build turns on; and of harnessfences2 -- every
-    /// other crate's `harness` the fuzz targets', `atomos-wayland`'s
-    /// reference compositor, `atomos-config`'s helper and the gates of tests
-    /// on what is outside the machine the tests' build's alone; and the
-    /// coordinator's answer on coretech-r151-7, 2027-01-01 -- `atomos-pki`'s
-    /// `network` and `atomos-time`'s `real-world` marked, no gate left
-    /// unmarked; and the ruling of coretech-r104 A-5b, 2026-12-30 -- the
+    /// other crate's `harness` the fuzz targets', `atomos-config`'s helper
+    /// and the gates of tests on what is outside the machine the tests'
+    /// build's alone; `atomos-wayland`'s two, its reference compositor and
+    /// its wire driver, left the crate for its harness crate of their own
+    /// (waylandspec, §5d rule 3); and the coordinator's answer on
+    /// coretech-r151-7, 2027-01-01 -- `atomos-pki`'s `network` and
+    /// `atomos-time`'s `real-world` marked, no gate left unmarked; and the
+    /// ruling of coretech-r104 A-5b, 2026-12-30 -- the
     /// tests' TPM emulator, `atomos-tss2`'s and `atomos-cryptography`'s
     /// `tpm-emulator`, turned on by the tests' build alone.
     #[test]
@@ -818,8 +820,6 @@ mod tests {
             ("atomos-testkit", "qemu", super::Builder::Testing),
             ("atomos-time", "real-world", super::Builder::Testing),
             ("atomos-tss2", "tpm-emulator", super::Builder::Testing),
-            ("atomos-wayland", "harness", super::Builder::Fuzzing),
-            ("atomos-wayland", "reference", super::Builder::Testing),
             ("atomos-xml", "network", super::Builder::Testing),
         ];
         let builders: Vec<(&str, &str, super::Builder)> = known

@@ -16,6 +16,7 @@ use atomos_wayland::text_input::TextInputState;
 use atomos_wayland::xdg::{
     PopupSurface, ToplevelSurface, WindowRequest, XdgShellHandler, XdgShellState,
 };
+use atomos_wayland_harness::{KEYMAP, REPEAT, screen};
 use atomos_wayland_protocols::text_input::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
 use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::ZwpTextInputV3;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
@@ -24,7 +25,7 @@ use atomos_wayland_server::{ClientId, Descriptors};
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::protocol::wl_surface::WlSurface;
 
-use super::server::{KEYMAP, REPEAT, Served, screen};
+use super::served::Served;
 use super::{Neighbour, World, bound};
 
 /// The compositor of the text input's tests.

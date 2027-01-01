@@ -3,11 +3,10 @@
 //! The process's table of descriptors, as the tests that lower its limit
 //! read it, and the request a raw client sends descriptors beside.
 
-/// The descriptors this process has open now.
+/// The descriptors this process has open now, as the harness counts them
+/// (`atomos_testkit::descriptors::open`).
 pub(crate) fn open_in_the_table() -> u64 {
-    let count = std::fs::read_dir("/proc/self/fd")
-        .expect("the process's descriptors")
-        .count();
+    let count = atomos_testkit::descriptors::open().expect("the process's descriptors");
     u64::try_from(count).expect("a count")
 }
 

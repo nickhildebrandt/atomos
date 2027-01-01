@@ -45,7 +45,7 @@ use std::sync::Arc;
 use atomos_syscall::net::{SendFlags, sendmsg};
 use atomos_testkit::wire::{self, DISPLAY, Event};
 
-use common::server::Kept;
+use common::served::Kept;
 use common::{World, memory};
 
 /// The ids a client of the cases gives its objects, in order after

@@ -25,14 +25,16 @@
 //! stage that turns it on looks -- is a finding.
 //!
 //! A feature of the product gates no test target, but it may gate test
-//! functions within one: `atomos-wayland`'s `harness`, a module of the
-//! library under `#[cfg(feature = "harness")]`, held 17 tests no stage
-//! compiled (archreview-r29 R29-9, r49 R49-8). Which of a crate's features
-//! compile test functions of its `src/` is read from its module graph
-//! ([`atomos_conformance::target_gates::within_targets`]), and each such
-//! set of features is a unit of the suite [`Suite::FeatureGated`], whose
-//! stages build the crate's library and programs with it (CONTRIBUTING
-//! §10, "A feature that gates tests runs them in a named stage").
+//! functions within one: `atomos-archive-read`'s `harness`, a module of the
+//! library under `#[cfg(feature = "harness")]`, holds tests of its own (as
+//! `atomos-wayland`'s `harness` held 17 tests no stage compiled,
+//! archreview-r29 R29-9, r49 R49-8, before it became the crate
+//! `atomos-wayland-harness`). Which of a crate's features compile test
+//! functions of its `src/` is read from its module graph
+//! ([`atomos_conformance::target_gates::within_targets`]), and each such set
+//! of features is a unit of the suite [`Suite::FeatureGated`], whose stages
+//! build the crate's library and programs with it (CONTRIBUTING §10, "A
+//! feature that gates tests runs them in a named stage").
 //!
 //! The measurements' stage runs of each target it is given the module
 //! [`MEASURED`] alone, and refuses a target whose listing of it is empty:

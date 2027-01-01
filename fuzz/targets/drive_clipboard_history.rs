@@ -7,7 +7,7 @@
 //! devices and offers and `wl_seat`, by a client of the clipboard history's
 //! role -- each request well framed on an object the client holds, the
 //! offers the compositor makes included, but with arguments of any value,
-//! read from the input by `atomos_wayland::harness::wire`; and the
+//! read from the input by `atomos_wayland_harness::wire`; and the
 //! reference compositor's acts between them. The input reaches a stand-in
 //! kept, ended by a selection set anew, and made the selection as its
 //! selection's source goes, and the protocols' errors (`used_source` of
@@ -19,7 +19,7 @@
 //! Checksums: none.
 
 use atomos_wayland::access::Access;
-use atomos_wayland::harness::wire::{Driver, Ending};
+use atomos_wayland_harness::wire::{Driver, Ending};
 use atomos_wayland_protocols::role::ShellRole;
 
 /// The interfaces the history's client holds or makes, and `wl_display`,
