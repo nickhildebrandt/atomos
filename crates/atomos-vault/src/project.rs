@@ -2314,7 +2314,7 @@ mod tests {
 
     #[test]
     fn each_kind_the_project_s_vault_keeps_reads_back_from_it_as_it_was_made() {
-        // Verifies: M4.62 (keykinds' brief, item 3: "per kind, a generated
+        // M4.62 (keykinds' brief, item 3: "per kind, a generated
         // key round-trips through its home's reader"), for the kinds kept
         // in the project's vault as its entries; an administrator's own key
         // round-trips through its key file in the administrator's tests.

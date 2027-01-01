@@ -460,7 +460,7 @@ fn not_known() -> [Value; 4] {
     [Value::Int32(-1), false.into(), false.into(), "none".into()]
 }
 
-/// Requirement: the daemon subscribes on the socket systemd holds for the
+/// The daemon subscribes on the socket systemd holds for the
 /// power service, and a service started for that connection is waited
 /// for, not asked again (decision 0215 as amended 2026-12-24, roadmap
 /// M12.50). Technique: scenario -- the socket bound and listening before
@@ -493,7 +493,7 @@ fn a_power_service_started_for_the_daemon_s_connection_is_waited_for() {
     );
 }
 
-/// Requirement: a subscription that ends after its connection brought a
+/// A subscription that ends after its connection brought a
 /// state is made again at once, the battery kept as last said until the
 /// new state replaces it; where the socket is then gone, that is said
 /// once, the battery is not known, and nothing is asked again (decision
@@ -559,7 +559,7 @@ fn a_subscription_ended_after_a_state_is_made_again_at_once() {
     assert_eq!(connections(&machine), 2);
 }
 
-/// Requirement: a connection that ends before it brought a state -- the
+/// A connection that ends before it brought a state -- the
 /// service stopped under the subscription -- is subscribed to once more;
 /// a second that ends so is a service that cannot serve: said once, the
 /// battery not known, asked no more -- a failing service is bounded by its
@@ -606,7 +606,7 @@ fn a_connection_ended_before_a_state_is_made_once_more_and_a_second_asks_no_more
     assert_eq!(connections(&machine), 2);
 }
 
-/// Requirement: whether an end is a restart's is judged by the connection
+/// Whether an end is a restart's is judged by the connection
 /// that ended: a new subscription a garbled message ends before its own
 /// state is a service that cannot serve, though the one before it brought
 /// a state;
@@ -646,7 +646,7 @@ fn a_new_subscription_that_ends_before_its_own_state_is_asked_no_more() {
     assert_eq!(connections(&machine), 2);
 }
 
-/// Requirement: where the power service's socket is not there at the
+/// Where the power service's socket is not there at the
 /// start -- the service not on the machine, its socket unit failed -- that
 /// is said once, the battery is not known, and the daemon asks no more
 /// (decision 0215 as amended 2026-12-24). Technique: scenario, no socket at
@@ -993,7 +993,7 @@ fn a_compositor_s_connection_is_the_daemon_s_and_one_not_taken_is_said() {
     );
 }
 
-/// Requirement: an error answered, or a reply that does not continue,
+/// An error answered, or a reply that does not continue,
 /// after the connection brought a state ends the subscription, which is
 /// made again at once; the battery is kept as last said meanwhile, and a
 /// last reply's state is taken (decision 0215 as amended 2026-12-24).

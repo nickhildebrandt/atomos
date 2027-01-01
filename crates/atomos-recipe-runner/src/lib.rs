@@ -633,7 +633,7 @@ fn read(path: &Path) -> Result<String, Cause> {
 mod tests {
     use atomos_cryptography::digest::framed;
 
-    /// Requirement: every program of a build is told the run's job server
+    /// Every program of a build is told the run's job server
     /// by one path, in GNU make 4.4's named form, with no count (roadmap
     /// M15.122). Technique: example-based. Oracle: GNU make's manual,
     /// "Sharing Job Slots with GNU make": `--jobserver-auth=fifo:PATH`.
@@ -643,7 +643,7 @@ mod tests {
         assert_eq!(super::JOBSERVER, "/run/jobserver");
     }
 
-    /// Requirement: a file installed that cannot be given its mode is
+    /// A file installed that cannot be given its mode is
     /// named for that, with its path and the system's cause under it
     /// (clarity round 22, A22-11). Technique: example-based, the one
     /// refusal no unprivileged build meets, made by hand. Oracle: the
@@ -668,7 +668,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a recipe's key names the code that carried its plan
+    /// A recipe's key names the code that carried its plan
     /// out -- this crate's epoch, framed by the protocol's own domain -- so
     /// that a change in it changes every recipe's key and nothing else's
     /// digest of the same epoch is the protocol (CONTRIBUTING.md §13; the

@@ -2176,7 +2176,7 @@ mod tests {
 
     #[test]
     fn a_pinning_reads_the_workspace_above_the_manual_and_says_its_refusal_whole() {
-        // Requirement: `sysroot update` pins the workspace's own components
+        // `sysroot update` pins the workspace's own components
         // (zfssysroot, item 1). Technique: a workspace of the test's own
         // whose lock list does not read, so that nothing is built. Oracle:
         // the sysroot's error, boxed into the program's, naming the list.

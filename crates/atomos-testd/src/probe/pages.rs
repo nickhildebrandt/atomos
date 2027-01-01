@@ -1085,7 +1085,7 @@ mod tests {
         ran_once(&["printf"], Timeout::Start.duration())
     }
 
-    /// Requirement: decision 0405's differential -- atomos's client reads
+    /// Decision 0405's differential -- atomos's client reads
     /// a page as a client outside atomos does. Partitions, the oracle
     /// curl's own print: read alike; apart by status, by media type, by
     /// content; a `HEAD`'s content, which curl prints as the header it was
@@ -1125,7 +1125,7 @@ mod tests {
         );
     }
 
-    /// Requirement: decision 0405's differential, in the claim. Partitions
+    /// Decision 0405's differential, in the claim. Partitions
     /// of what curl and atomos's client came to: read alike, the claim is
     /// curl's judgement either way it is turned; read apart, or not read by
     /// atomos's client at all, it fails either way; a method asking again
@@ -1263,7 +1263,7 @@ mod tests {
         ask(&arguments, out)
     }
 
-    /// Requirement: decision 0405's differential, its client's half -- a
+    /// Decision 0405's differential, its client's half -- a
     /// page read by atomos's one client printed as curl prints it, the
     /// page's host connected to the address the prober names. Partitions:
     /// a `GET` with a content and its media type; a `HEAD`, answered with

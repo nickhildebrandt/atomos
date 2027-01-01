@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn a_hardware_address_is_six_lowercase_pairs_and_written_back_as_read() {
-        // Requirement: decision 0338 item 4 -- a card known by the address
+        // Decision 0338 item 4 -- a card known by the address
         // its maker gave it, as udev's `PermanentMACAddress=` and the
         // settings write it. Technique: partition and boundary values over
         // IEEE 802's written form. Oracle: IEEE 802's six octets, written
@@ -242,7 +242,7 @@ mod tests {
 
     #[test]
     fn a_path_is_a_pci_slot_as_udev_writes_it() {
-        // Requirement: decision 0338 item 4 -- a card known by its slot, as
+        // Decision 0338 item 4 -- a card known by its slot, as
         // udev's `ID_PATH` writes it. Technique: partition and boundary
         // values (the domain's, the device's and the function's bounds).
         // Oracle: the PCI slot's written form, `pci-DDDD:BB:DD.F`.
@@ -270,7 +270,7 @@ mod tests {
 
     #[test]
     fn a_card_is_either_form_and_nothing_else() {
-        // Requirement: decision 0338 item 4 -- a card is its permanent
+        // Decision 0338 item 4 -- a card is its permanent
         // address or its path, and nothing else. Technique: partition by
         // form. Oracle: the two forms above.
         assert_eq!(

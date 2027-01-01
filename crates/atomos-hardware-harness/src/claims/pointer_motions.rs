@@ -120,7 +120,7 @@ mod tests {
         }
     }
 
-    /// Requirement: M22.373 -- a mouse's motion read through a lock.
+    /// M22.373 -- a mouse's motion read through a lock.
     /// Technique: equivalence partitioning of the motions asked, the
     /// default and one given. Oracle: each step sent in its order, a
     /// refresh apart, the device taken away, the record recorded with the

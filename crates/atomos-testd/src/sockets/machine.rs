@@ -517,7 +517,7 @@ mod tests {
         (scratch, roots)
     }
 
-    // Requirement: every control group is known by the inode the kernel
+    // Every control group is known by the inode the kernel
     // names a socket's group by (roadmap M3.170). Technique:
     // partition (the root, a slice, a unit, a group below a unit).
     // Oracle: the directories' own inodes, read back.
@@ -550,7 +550,7 @@ mod tests {
         assert!(groups(&roots.groups.join("none")).is_err());
     }
 
-    // Requirement: a socket's holders are the processes whose descriptors
+    // A socket's holders are the processes whose descriptors
     // name it, each with its group (roadmap M3.170). Technique:
     // partition (a socket held by two processes, a descriptor of no socket,
     // a process without a group file, a name that is no process).
@@ -608,7 +608,7 @@ mod tests {
         assert_eq!(super::socket_inode("socket:[x]"), None);
     }
 
-    // Requirement: what started while the machine was read is not taken for
+    // What started while the machine was read is not taken for
     // unknown: a socket is held by whoever held it at the first read or the
     // second, each process once, and a process's group is the one the later
     // read says (roadmap M3.170). Technique: partition (a holder at
@@ -655,7 +655,7 @@ mod tests {
         assert_eq!(both.groups.len(), 2);
     }
 
-    // Requirement: a route dump's message of another kind than the one
+    // A route dump's message of another kind than the one
     // asked is passed over; a datagram cut short is refused, never read in
     // part. Technique: partition. Oracle: netlink(7), `MSG_TRUNC`.
     #[test]
@@ -677,7 +677,7 @@ mod tests {
         );
     }
 
-    // Requirement: a range of the ephemeral ports the kernel would never
+    // A range of the ephemeral ports the kernel would never
     // write fails the reading whole, never read as some range (roadmap
     // M3.170). Technique: error guessing.
     // Oracle: the reading's refusal.
@@ -693,7 +693,7 @@ mod tests {
         assert!(why.contains("is no range of ports"), "{why}");
     }
 
-    // Requirement: the ports a client is given are the kernel's range
+    // The ports a client is given are the kernel's range
     // (ip-sysctl.rst, `ip_local_port_range`). Technique: boundary.
     // Oracle: the kernel's format, two ports apart by white space.
     #[test]
@@ -705,7 +705,7 @@ mod tests {
         }
     }
 
-    // Requirement: a socket-activated listener is its socket unit's, by the
+    // A socket-activated listener is its socket unit's, by the
     // unit's listen list (roadmap M3.170). Technique: partition (a
     // unit of several addresses, a unit activating nothing, a block without
     // an id). Oracle: systemctl(1)'s `show` format, `Listen=<address>
@@ -732,7 +732,7 @@ mod tests {
         );
     }
 
-    // Requirement: the bus names owned on the system bus are recorded with
+    // The bus names owned on the system bus are recorded with
     // their owners' processes (roadmap M3.170). Technique: partition
     // (a well-known name, a unique one, a name with no process).
     // Oracle: busctl(1)'s `list`, a name then its process's ID.
@@ -761,7 +761,7 @@ mod tests {
         );
     }
 
-    // Requirement: the facts are read whole -- the sockets of every family
+    // The facts are read whole -- the sockets of every family
     // of the namespace, the links and addresses, the groups, the holders,
     // the socket units and the bus names -- and what cannot be read is
     // said (roadmap M3.170). Technique: scenario, on the test's own

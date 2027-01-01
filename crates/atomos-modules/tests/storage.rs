@@ -51,7 +51,7 @@ fn links(image: &atomos_modulekit::rootfs::Rootfs, link: &str, target: &str) -> 
     )
 }
 
-/// Requirement: every place on the running machine's ESP that a unit is
+/// Every place on the running machine's ESP that a unit is
 /// written from names atomos's directory by its one spelling, byte for
 /// byte -- the constants of atomos-config, which owns no spelling of its
 /// own, held to the owner's, which PID 1 names the directory by. Technique:
@@ -201,7 +201,7 @@ fn a_kept_place_is_its_service_s_from_every_start_though_the_service_has_not_sta
     );
 }
 
-/// Requirement: a desktop machine with a pool that runs the scan service
+/// A desktop machine with a pool that runs the scan service
 /// (`atomos_config::schema::desktop::scans`) keeps the scanners' keys a
 /// person confirmed in a dataset of its own on it, mounted at the scan
 /// service's state directory, with room of its own, its root the service's
@@ -329,7 +329,7 @@ fn systemd_tmpfiles_reads_the_owners_of_the_kept_places() {
     );
 }
 
-/// Requirement: the places of a person's home the session sees are made
+/// The places of a person's home the session sees are made
 /// the person's and `0700` where they are not there, and a place the
 /// person changed is kept as it is (the coordinator's ruling (b) of
 /// 2026-12-23). Technique: the image's rule, its home and account the
@@ -839,7 +839,7 @@ pools:
         path: /srv
 ";
 
-/// Requirement: REQ-BOOT-124, REQ-VAULT-113 and roadmap M4.60 -- where the
+/// REQ-BOOT-124, REQ-VAULT-113 and roadmap M4.60 -- where the
 /// vault opens at boot, no pool is created or imported -- ZFS's parsing of
 /// what is on the disks -- before the barrier that measures `atomos-pools`
 /// into PCR 11 has closed the moment the vault's seal opens in; where no
@@ -1502,7 +1502,7 @@ fn a_person_s_home_is_made_given_or_left_by_what_holds_it() {
     }
 }
 
-/// Requirement: a person's home below a dataset's top is made the
+/// A person's home below a dataset's top is made the
 /// person's and `0700` where it is not there, and left as it is found where
 /// it is; a dataset's top that is a home is the person's and `0700` at every
 /// start; the places of it the session sees are made in it after, by the

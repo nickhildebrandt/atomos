@@ -93,7 +93,7 @@ fn names(outputs: &[Output]) -> Vec<&str> {
         .collect()
 }
 
-/// Requirement: the runtime is the release the toolchain's compiler is --
+/// The runtime is the release the toolchain's compiler is --
 /// its source's version the official archive's, and the `.comment` its
 /// Clang and its LLD write that release's -- so that a bump of the one
 /// alone does not plan (D-20261227-0946: the runtime of the LLVM release
@@ -119,7 +119,7 @@ fn the_runtime_is_the_release_the_compiler_is() {
     }
 }
 
-/// Requirement: the runtime ships `libgcc_s.so.1` reaching
+/// The runtime ships `libgcc_s.so.1` reaching
 /// `libunwind.so.1`, and `libc++.so.1` -- never `libc++abi.so.1` nor any
 /// static library -- and develops against `libgcc_s.so`, `libgcc.a`,
 /// `libgcc_eh.a`, `libc++.so`, compiler-rt's start files and builtins, and
@@ -161,7 +161,7 @@ fn the_runtime_ships_the_unwinder_and_the_cxx_library_alone() {
     }
 }
 
-/// Requirement: every link the runtime ships reaches a file it ships, so
+/// Every link the runtime ships reaches a file it ships, so
 /// that an image laid with the runtime part alone loads `libgcc_s.so.1`
 /// as the unwinder's one file, `libunwind.so.1.0` (brief llvmruntimes,
 /// item 2: one unwinder per process). Technique: every shipped link
@@ -200,7 +200,7 @@ fn every_shipped_link_reaches_a_shipped_file() {
     }
 }
 
-/// Requirement: what the runtime ships is linked hardened -- bound at
+/// What the runtime ships is linked hardened -- bound at
 /// once, RELRO, its stack not executable -- and marked for indirect branch
 /// tracking and the shadow stack, which a process takes only where every
 /// file it loads has them; a program linked against the root is
@@ -234,7 +234,7 @@ fn the_runtime_and_what_links_it_are_hardened() {
     }
 }
 
-/// Requirement: nothing the runtime ships, and no program linked against
+/// Nothing the runtime ships, and no program linked against
 /// it, needs a runtime library of GCC's or libc++abi's own -- the C++
 /// library and every program name `libunwind.so.1`, the file
 /// `libgcc_s.so.1` reaches (brief llvmruntimes, tests: no shipped file
@@ -259,7 +259,7 @@ fn nothing_needs_a_runtime_library_of_gcc() {
     assert_eq!(unwinder.needed, ["libm.so.6", "libc.so.6"]);
 }
 
-/// Requirement: one unwinder per process: of the files a C++ or Rust
+/// One unwinder per process: of the files a C++ or Rust
 /// program loads from the root, only `libunwind.so.1` defines
 /// `_Unwind_RaiseException` (brief llvmruntimes, tests). Technique: every
 /// fixture's definitions. Oracle: the Itanium C++ ABI's base unwinding
@@ -275,7 +275,7 @@ fn only_the_unwinder_defines_the_unwind_interface() {
     }
 }
 
-/// Requirement: every symbol a shipped file or a program linked against
+/// Every symbol a shipped file or a program linked against
 /// the root takes at a version of GCC's runtime (`GCC_*`) the unwinder
 /// defines at that version -- so that each binds where it loads, as the
 /// import check of the brief asks (brief llvmruntimes, tests). Technique:
@@ -311,7 +311,7 @@ fn every_import_of_the_unwinder_is_defined_by_it() {
     assert!(taken >= 10, "{taken}");
 }
 
-/// Requirement: no compile line of the line names libstdc++'s macros --
+/// No compile line of the line names libstdc++'s macros --
 /// the profile's `-D_GLIBCXX_ASSERTIONS` is gone, the line's C++ library
 /// being libc++, whose checks are its hardening mode (brief llvmruntimes,
 /// item 4). Technique: every recipe's plan and every pass's, every
@@ -350,7 +350,7 @@ fn no_compile_line_names_libstdcxx() {
     }
 }
 
-/// Requirement: no file the runtime ships and no program linked against
+/// No file the runtime ships and no program linked against
 /// the root takes a symbol at a version of libstdc++'s (`GLIBCXX_*`,
 /// `CXXABI_*`), which no file of the line defines -- and the check finds
 /// the program Debian's GCC links against libstdc++ (brief llvmruntimes,
@@ -373,7 +373,7 @@ fn nothing_takes_a_symbol_of_libstdcxx() {
     );
 }
 
-/// Requirement: what the runtime ships was made by the official Clang and
+/// What the runtime ships was made by the official Clang and
 /// its LLD alone -- its `.comment` says nothing else, no GCC's and no
 /// other compiler's -- and the check finds the program Debian's GCC made
 /// (brief llvmruntimes: no file of any GCC compiled or linked into the

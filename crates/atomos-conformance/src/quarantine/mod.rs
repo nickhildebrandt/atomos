@@ -1309,7 +1309,7 @@ pub(crate) const PROOF: ChangeRule = ChangeRule {
                 keeps its entry; commit by commit, the ledger only grows, no cause it held enters \
                 again, and no landed test it held enters again but by the owner's grant that names \
                 it",
-    verifies: &[],
+    verifies: &["C-QUARANTINE-3"],
     class: Class::Positive,
     places: PROOF_PLACES,
     compared: Some(Compared {

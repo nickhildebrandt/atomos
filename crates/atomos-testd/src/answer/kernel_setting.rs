@@ -99,7 +99,7 @@ mod tests {
 
     #[test]
     fn a_kernel_setting_holds_where_every_setting_its_name_matches_holds_the_value() {
-        // Requirement: a kernel setting is read under /proc/sys by its name,
+        // A kernel setting is read under /proc/sys by its name,
         // a `*` over every interface. Technique: a tree standing for
         // /proc/sys. Oracle: specification (docs/boot/testd.md,
         // `kernel-setting`).
@@ -145,7 +145,7 @@ mod tests {
 
     #[test]
     fn a_kernel_setting_over_every_interface_holds_on_each_and_one_over_nothing_never() {
-        // Requirement: a `*` names every interface's setting, and a name
+        // A `*` names every interface's setting, and a name
         // that matches nothing never holds. Technique and oracle as above.
         let root = kernel_settings();
         let asked = |kind: &str, name: &str, value: &str| {

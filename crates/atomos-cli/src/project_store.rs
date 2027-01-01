@@ -215,7 +215,7 @@ mod tests {
 
     #[test]
     fn a_readme_or_a_licence_is_never_unread_and_another_file_is() {
-        // Requirement: the coordinator's ruling of 2026-12-31 (C73-b, 6).
+        // The coordinator's ruling of 2026-12-31 (C73-b, 6).
         // Technique: equivalence classes of a file's name, a near miss
         // among them. Oracle: the ruling's list.
         for (path, never) in [

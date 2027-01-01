@@ -263,9 +263,9 @@ fn a_class_on_a_provided_network_is_still_handed_its_address_by_dhcp() {
     assert_eq!(decided, ["asked of lan's DHCP server"]);
 }
 
+/// Verifies: REQ-SEC-236
 #[test]
 fn a_machine_s_own_address_is_its_host_alone_and_none_where_dhcp_hands_it_out() {
-    // Verifies: REQ-SEC-236
     // Class: C.
     // Technique: equivalence partitioning, an address the machine holds and
     // one handed out (oracle: the assembled address above, 192.168.10.252/24

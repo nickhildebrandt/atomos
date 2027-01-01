@@ -68,7 +68,7 @@ fn bill(packages: usize, programs: usize, crates: usize) -> String {
     reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
 fn an_image_s_bill_is_read_within_its_budget() {
-    // Requirement: reading the largest bill an image makes stays within a
+    // Reading the largest bill an image makes stays within a
     // measured budget (decision 0281, R2; measurement 0238). Technique:
     // measurement, the fastest of 21 rounds on the wall clock, on a quiet
     // machine. Oracle: the budget measurement 0238 set, twice what it

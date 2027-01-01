@@ -409,7 +409,7 @@ pub(super) fn dated(zone: Option<&str>) -> Command {
 
 #[cfg(test)]
 mod tests {
-    /// Requirement: the daemon starts every program through itself as
+    /// The daemon starts every program through itself as
     /// `weighed`, at [`super::WEIGHT`], its arguments after the program's
     /// name -- the daemon out of the killer's reach, what it starts not
     /// (the coordinator's mend of 2026-12-27); a process not told to weigh
@@ -443,7 +443,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a program that is not there is still told apart from
+    /// A program that is not there is still told apart from
     /// one that failed, though the daemon starts each through itself.
     /// Technique: partition (a path that is no file, a name on no
     /// directory of `$PATH`). Oracle: the start's own error, as a spawn

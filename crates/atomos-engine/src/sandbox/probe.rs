@@ -891,7 +891,7 @@ mod tests {
     const EINVAL: Option<i32> = Some(Errno::INVAL.raw_os_error());
     const EOPNOTSUPP: Option<i32> = Some(Errno::OPNOTSUPP.raw_os_error());
 
-    /// Requirement: a part of the sandbox that failed names its step and
+    /// A part of the sandbox that failed names its step and
     /// the kernel's answer to the build, which reads it back (M15.54, B2).
     /// Technique: property -- every step, with and without an answer,
     /// round trips; and partition of lines that are no record. Oracle: the
@@ -930,7 +930,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the probe measures the work file system's timestamp
+    /// The probe measures the work file system's timestamp
     /// granularity (build-host #14). Technique: boundary over the decimal
     /// units, and the empty sample. Oracle: arithmetic -- the largest power
     /// of ten up to a second dividing every sample.
@@ -957,7 +957,7 @@ mod tests {
         assert!(fine_enough(Duration::from_nanos(1)));
     }
 
-    /// Requirement: as above, measured on a real file system. Technique:
+    /// As above, measured on a real file system. Technique:
     /// a run on the test's own directory. Oracle: every file system a test
     /// runs on (ext4 with large inodes, XFS, Btrfs, tmpfs) keeps change
     /// times finer than the guard needs, and the probe's file is gone after.
@@ -984,7 +984,7 @@ mod tests {
         }
     }
 
-    /// Requirement: Ubuntu's `AppArmor` switch for user namespaces is a
+    /// Ubuntu's `AppArmor` switch for user namespaces is a
     /// cause where it is on, and only there (M15.54, B2). Technique:
     /// partition over what the switch reads -- 1, 0, absent, padded.
     /// Oracle: the kernel's `apparmor_restrict_unprivileged_userns` (1
@@ -1030,7 +1030,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the process's security label is `AppArmor`'s own where
+    /// The process's security label is `AppArmor`'s own where
     /// the kernel has one, else the shared one (M15.54, B2). Technique:
     /// partition over which of the two files is there. Oracle: proc(5)'s
     /// `/proc/pid/attr/apparmor/current` and `/proc/pid/attr/current`.
@@ -1163,7 +1163,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a refused namespace or mount is explained by what on
+    /// A refused namespace or mount is explained by what on
     /// the machine refuses it -- a kernel switch, a container, `SELinux`,
     /// `AppArmor`, else seccomp (M15.54, B2). Technique: partition over the
     /// causes and their combinations, each step and answer. Oracle: the
@@ -1277,7 +1277,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a work file system that cannot carry the upper layer
+    /// A work file system that cannot carry the upper layer
     /// is explained by its kind (M15.54, B2; build-host #11). Technique:
     /// partition over the file systems and versions at their bounds.
     /// Oracle: overlayfs's documentation (upper layer: `user.` attributes
@@ -1390,7 +1390,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a step that failed is said with its name, the kernel's
+    /// A step that failed is said with its name, the kernel's
     /// answer by its name -- or its number, where it has none here -- and
     /// each cause the set-up's own message did not already say (M15.54,
     /// B2). Technique: partition -- an answer named, unnamed, none; a cause
@@ -1433,7 +1433,7 @@ mod tests {
         );
     }
 
-    /// Requirement: where a user namespace is refused, the message names the
+    /// Where a user namespace is refused, the message names the
     /// usual reason and what this machine adds (the sandbox's existing
     /// texts). Technique: partition. Oracle: the cause table above.
     #[test]
@@ -1452,7 +1452,7 @@ mod tests {
         assert!(said.contains("; SELinux enforces here"), "{said}");
     }
 
-    /// Requirement: the machine is read as it is (M15.54). Technique: a run
+    /// The machine is read as it is (M15.54). Technique: a run
     /// here. Oracle: this kernel's own version, and the test's directory's
     /// file system as statfs(2) says it.
     #[test]
@@ -1468,7 +1468,7 @@ mod tests {
         assert_eq!(none.filesystem, None);
     }
 
-    /// Requirement: what the helper said when the ids' mapping ended, or
+    /// What the helper said when the ids' mapping ended, or
     /// the inside could not be spoken to, goes with the error the build
     /// says (M15.54, B2): its own words and the programs' last lines.
     /// Technique: partition of the mapping's outcomes -- mapped and spoken

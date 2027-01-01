@@ -203,7 +203,7 @@ mod tests {
 
     #[test]
     fn each_rule_levels_its_partition_on_every_machine_it_holds_for() {
-        // Requirement: Q-479's three levels from the risk analysis (Q-338),
+        // Q-479's three levels from the risk analysis (Q-338),
         // never from the source's rating alone (decision 0162, roadmap
         // M4.82): malicious code an error (evening item 4.9), the urgent a
         // warning everywhere (the owner, 2026-12-23 04:01), the negligible
@@ -253,7 +253,7 @@ mod tests {
 
     #[test]
     fn the_urgent_are_weighed_critical_and_the_distribution_s_word_outweighs_a_score() {
-        // Requirement: "KEV-with-fix ranks first" (the owner's fleet part 4,
+        // "KEV-with-fix ranks first" (the owner's fleet part 4,
         // decision 0162): the urgent weigh as much as anything can on the
         // machine; and what Debian holds unimportant for its build is no
         // urgent finding though it scores 9.3 (CVE-2008-3844; the

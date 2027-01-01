@@ -201,7 +201,7 @@ fn who_names_the_machine_is_its_image_s_to_say() {
 
 #[test]
 fn whose_file_it_is_is_read_from_its_name_whatever_else_it_holds() {
-    // Requirement: a disk's settings tell whose installation it is to a
+    // A disk's settings tell whose installation it is to a
     // Setup of another version (roadmap M8.50) -- the name alone, every
     // other key let be.
     let named = |written: &str| Settings::machine_named(written);
@@ -445,6 +445,7 @@ fn a_socket_that_is_not_a_socket_is_refused() {
     }
 }
 
+/// Verifies: C-NETWORK-2.
 #[test]
 fn two_networks_untagged_on_one_socket_are_refused() {
     // Untagged traffic has no tag to tell it apart, so one socket cannot be two
@@ -500,6 +501,7 @@ fn declared_network(name: &str, session: bool) -> Declared {
     }
 }
 
+/// Verifies: C-NETWORK-2.
 #[test]
 fn a_socket_with_only_tagged_networks_is_refused_unless_they_are_sessions() {
     // The socket rule is required rather than conventional: without an untagged

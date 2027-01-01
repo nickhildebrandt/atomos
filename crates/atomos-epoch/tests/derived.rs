@@ -173,6 +173,7 @@ fn an_epoch_takes_in_what_its_entry_reaches_and_the_crates_beneath() {
     assert_eq!(other.ours, set(&["d"]));
 }
 
+/// Verifies: C-CACHE-1.
 #[test]
 fn a_change_to_what_an_entry_reaches_is_a_new_epoch_and_any_other_change_is_not() {
     // Technique: mutation (one edit per reached and unreached place); the

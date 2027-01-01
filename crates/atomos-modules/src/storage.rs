@@ -2418,7 +2418,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the owner's of 2026-12-22, evening item 6.1 -- no unit
+    /// The owner's of 2026-12-22, evening item 6.1 -- no unit
     /// of a pool's runs a shell or `zpool` or `zfs`: each asks
     /// `atomos-pools` for its act, the creation among them. Technique:
     /// equivalence partitioning of the units. Oracle: specification.
@@ -2481,7 +2481,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the owner's of 2026-12-22, evening item 6.1, and
+    /// The owner's of 2026-12-22, evening item 6.1, and
     /// D-20261225-0413-3 -- a pool's key unit asks `atomos-pools` for its
     /// act: its datasets, then the things made in them, each planned with
     /// its dataset. Technique: equivalence partitioning of the keys (the
@@ -2564,7 +2564,7 @@ mod tests {
         (image, mount)
     }
 
-    /// Requirement: Q-128 -- the device vault is the dataset
+    /// Q-128 -- the device vault is the dataset
     /// `<pool>/atomos-keyring`, mounted once its pool is imported, with the
     /// local filesystems, executing nothing, and never waiting for a key the
     /// vault itself derives: the keyring it is for gives those. Technique:
@@ -2615,7 +2615,7 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-399 -- on an encrypted pool the device vault's dataset
+    /// Q-399 -- on an encrypted pool the device vault's dataset
     /// is opened with the early key, so its mount waits for the unit that
     /// loads it as well as the import. Technique: equivalence partitioning --
     /// an encrypted pool -- and error guessing: a device vault said without

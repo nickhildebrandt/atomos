@@ -2,7 +2,7 @@
 
 //! atomos's own.
 //!
-//! Requirement: the compositor's observation (the session road,
+//! The compositor's observation (the session road,
 //! D-20261227-1526-4; roadmap M22.709): every change of what the session
 //! shows told once and in order, read-only, to admitted observers alone,
 //! every queue bounded. Technique: state transitions of the session told
@@ -664,7 +664,7 @@ fn a_connection_the_listener_cannot_accept_ends_the_turn_s_accepting_and_is_said
     assert_eq!(observation.observers(), 0);
 }
 
-/// Requirement: an input device the session took is told, by its event
+/// An input device the session took is told, by its event
 /// node alone, only to the observers observing as it is taken -- none told
 /// it while nobody observes, none admitted later, none admitted that has
 /// not asked to observe. Technique: equivalence partitioning of who

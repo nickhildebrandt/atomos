@@ -53,7 +53,7 @@ fn agreed_at_https(client: &Client, approved: &Approved) -> Result<String, Strin
     Err(why)
 }
 
-/// Requirement: no server atomos approves below the strict level agrees a
+/// No server atomos approves below the strict level agrees a
 /// post-quantum exchange yet, or its approval is to go. Technique: each
 /// server asked by the machine's client for its need, which offers the
 /// post-quantum groups first. Oracle: the group agreed.

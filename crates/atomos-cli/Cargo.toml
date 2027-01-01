@@ -432,7 +432,9 @@ atomos-concordance = { workspace = true }
 atomos-config = { features = ["recommended"], workspace = true }
 # The table of budgets read, as every program that judges against it reads
 # it (decision 0279 section 4): the synthetic project's and the warm
-# builds' bounds.
+# builds' bounds; and the registry's one form of a rule held by a check,
+# its id and its class, which the checks of the command-line standard
+# declare (decision 0279).
 atomos-conformance = { workspace = true }
 # A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a
 # dev-dependency's alone).

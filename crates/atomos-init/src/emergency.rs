@@ -422,7 +422,7 @@ mod tests {
 
     #[test]
     fn on_trial_one_sentence_says_the_machine_goes_back_by_itself_and_enter_only_sooner() {
-        // Requirement: the coordinator's ruling of 2026-12-28 -- one
+        // The coordinator's ruling of 2026-12-28 -- one
         // sentence, one step; on trial the machine goes back by itself,
         // said first, the act only as what a person may do sooner; no time
         // but the place's own. Technique: partition -- emergency mode with

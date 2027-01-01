@@ -1193,7 +1193,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0327 -- what a holder of a key is shown of
+    /// Decision 0327 -- what a holder of a key is shown of
     /// `/run` is its case's, chosen once: the keyring and the early key
     /// keep every path their holding shows, and add to it alone. Technique:
     /// equivalence partitioning over the ways a vault opens, the device
@@ -1444,7 +1444,7 @@ mod tests {
         );
     }
 
-    /// Requirement: Q-115 and decision 0031 -- the keyring opens the vault
+    /// Q-115 and decision 0031 -- the keyring opens the vault
     /// the one way the configuration names, ready once it is open or known
     /// not to, with no fallback and no retry; Q-499 -- a vault that does not
     /// open stops nothing but what needs it, its cause on the console;
@@ -1557,7 +1557,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0152 §7 as Q-499 amends it, with decisions 0067
+    /// Decision 0152 §7 as Q-499 amends it, with decisions 0067
     /// and 0078 -- on a machine an administrator signs versions for, the
     /// vault's gate that fails starts the updater's fallback, which starts
     /// the version before where this one is on trial; the keyring stays up
@@ -1590,7 +1590,7 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-128 with the coordinator's K3 of 2026-12-30 -- where
+    /// Q-128 with the coordinator's K3 of 2026-12-30 -- where
     /// the machine keeps a device vault the keyring is told where it is and
     /// neither waits for its mount nor wants it: the start's two units that
     /// place it do ([`placed_on_its_mount`]), so that the vault it answers,
@@ -1667,7 +1667,9 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-VAULT-257. Requirement: the keyring's unit, the vault's
+    /// Verifies: REQ-VAULT-257.
+    ///
+    /// The keyring's unit, the vault's
     /// gate and the early unit each say a ceiling of 1.2 at most, for every
     /// way a vault opens at boot, with and without the device vault -- the bound the
     /// vault's design holds them to, which a wall taken away would cross --
@@ -1715,7 +1717,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the review of block earlywindow (finding 6) -- the
+    /// The review of block earlywindow (finding 6) -- the
     /// barrier before the pools says a ceiling of 1.0 at most on every way
     /// a vault opens at boot: root's, as systemd's measuring service answers
     /// root alone, in a user namespace of its own with no capability and a
@@ -1738,7 +1740,9 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-MODULE-140. Requirement: the serial line's password
+    /// Verifies: REQ-MODULE-140.
+    ///
+    /// The serial line's password
     /// agent's unit says a ceiling of 1.6 at most -- the bound its record
     /// holds it to, where Debian's unconfined unit scored 9.4. Technique:
     /// boundary value, the requirement's bound against the unit's derived
@@ -1954,7 +1958,7 @@ mod tests {
         assert_eq!(decided, atomos_pools_model::datasets::things::SOCKET);
     }
 
-    /// Requirement: Q-399 as amended 2026-12-23 and roadmap M4.60 -- the
+    /// Q-399 as amended 2026-12-23 and roadmap M4.60 -- the
     /// early key is derived as the vault opens, before the local
     /// filesystems and before the unit that loads the key it gives -- where
     /// the TPM opens the vault before any pool is read, and otherwise once
@@ -2103,7 +2107,7 @@ mod tests {
         }
     }
 
-    /// Requirement: REQ-BOOT-124, REQ-VAULT-117 and roadmap M4.60 -- where
+    /// REQ-BOOT-124, REQ-VAULT-117 and roadmap M4.60 -- where
     /// the TPM opens the vault of a machine whose pool is not encrypted, or
     /// that has none, the early unit opens the seal -- before any pool is
     /// read -- all the same, derives no early key and gives the keyring the
@@ -2139,7 +2143,7 @@ mod tests {
         assert!(!unit.contains("atomos-early-key.service"), "{unit}");
     }
 
-    /// Requirement: REQ-BOOT-124, REQ-VAULT-113 and roadmap M4.60 -- the
+    /// REQ-BOOT-124, REQ-VAULT-113 and roadmap M4.60 -- the
     /// barrier before the pools has systemd's own measuring service measure
     /// `atomos-pools` into PCR 11, after that service's socket, systemd's
     /// early TPM units and, where the TPM opens the vault, the early unit;
@@ -2256,7 +2260,9 @@ mod tests {
         );
     }
 
-    /// Requirement: REQ-VAULT-117, roadmap M4.60 and the coordinator's word
+    /// Verifies: REQ-VAULT-117.
+    ///
+    /// Roadmap M4.60 and the coordinator's word
     /// of 2027-01-01 05:1x -- where the TPM opens the vault of a machine
     /// with a pool, the early unit runs once a start: skipped where the
     /// barrier's directory is, which systemd makes as the barrier starts,
@@ -2334,7 +2340,7 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-499, roadmap M7.34 and the coordinator's ruling of
+    /// Q-499, roadmap M7.34 and the coordinator's ruling of
     /// 2026-12-24 -- one unit stands for the vault at this start: it looks
     /// once the keyring started, stays active where the vault opened, ends
     /// with the status declared its success where the machine's measured
@@ -2391,7 +2397,7 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-115 -- where the vault opens with a passphrase, the
+    /// Q-115 -- where the vault opens with a passphrase, the
     /// serial line asks for it as the console does, where there is a serial
     /// line and it is not the kernel's console already; archreview-r21 --
     /// asked while a question is there, by an agent that answers the ones
@@ -2476,7 +2482,7 @@ mod tests {
         assert!(!handed.exists(&link));
     }
 
-    /// Requirement: decision 0260 point 4 -- atomos Setup runs no keyring
+    /// Decision 0260 point 4 -- atomos Setup runs no keyring
     /// and no vault, nor anything of a pool's (Q-370); an encrypted pool's
     /// units, which Setup's local filesystems pull in, require the early
     /// unit and the vault's gate, which wants the keyring, and a unit pulled
@@ -2576,7 +2582,7 @@ mod tests {
             .find(|step| step.inputs.contains_key(UNLOCK))
     }
 
-    /// Requirement: Q-399, Q-128, REQ-VAULT-117 and roadmap M4.60 -- the
+    /// Q-399, Q-128, REQ-VAULT-117 and roadmap M4.60 -- the
     /// early unit is written where the first pool is encrypted, and
     /// wherever the TPM opens the vault, which opens its seal before any
     /// pool is read; the device vault is kept, and the barrier before the
@@ -2625,7 +2631,7 @@ mod tests {
         }
     }
 
-    /// Requirement: decision 0327 as amended 2026-12-28 -- the bus's
+    /// Decision 0327 as amended 2026-12-28 -- the bus's
     /// directory is bound into the keyring's `/run` always, never left out
     /// where it is not there yet, and is there before the keyring starts
     /// whichever way the vault opens: a rule of systemd's tmpfiles the
@@ -2684,7 +2690,7 @@ mod tests {
         image
     }
 
-    /// Requirement: Q-399 and decision 0258 -- the keyring's units are
+    /// Q-399 and decision 0258 -- the keyring's units are
     /// written for the three ways a vault opens alone. Technique: error
     /// guessing -- a step carrying a word no way is, or none, which the
     /// planner never gives it. Oracle: the three ways as decided -- such a
@@ -2736,7 +2742,7 @@ mod tests {
         assert!(image.changes().is_empty());
     }
 
-    /// Requirement: section 11c -- one file has one writer, which the engine
+    /// Section 11c -- one file has one writer, which the engine
     /// holds a step to by the places it declares. Technique: equivalence
     /// partitioning over the way the vault opens and the pool, the declared
     /// places compared with what running the step wrote. Oracle: the image

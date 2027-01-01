@@ -254,7 +254,7 @@ mod tests {
         }
     }
 
-    /// Requirement: STD-PERF-13 -- a service started at every boot says
+    /// STD-PERF-13 -- a service started at every boot says
     /// why, beside the target that wants it; one started with other units
     /// names them, and why for each; one started on demand says nothing.
     /// Technique:
@@ -321,7 +321,7 @@ mod tests {
         assert_eq!(both.unsayable(), None);
     }
 
-    /// Requirement: STD-PERF-13 -- no service is started at every boot, or
+    /// STD-PERF-13 -- no service is started at every boot, or
     /// with another unit, without a reason a unit says, and none is started
     /// with a target of the boot, or of anybody's but atomos's, in the place
     /// of its reason. Technique: equivalence partitioning and boundary

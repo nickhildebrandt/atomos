@@ -319,7 +319,7 @@ mod tests {
     use super::{PORT, asked, page, whole_name};
     use crate::schema::operator_tests::Test;
 
-    /// Requirement: a page a test asks is its URL's host, port and target,
+    /// A page a test asks is its URL's host, port and target,
     /// an IPv6 literal read as one host. Technique: partition, a name and
     /// a literal, a port and none, and what is no `https` URL. Oracle: RFC
     /// 3986 section 3.2.2, RFC 9112 section 3.2.1.
@@ -343,6 +343,7 @@ mod tests {
         }
     }
 
+    /// Verifies: C-CRYPTO-7.
     #[test]
     fn every_script_offers_the_groups_every_client_of_atomos_s_offers() {
         // OpenSSL's client in the one script, told the one list (decision
@@ -363,7 +364,7 @@ mod tests {
         assert!(asked(&config, &test).is_none());
     }
 
-    /// Requirement: a certificate is asked at the site's host and port, an
+    /// A certificate is asked at the site's host and port, an
     /// IPv6 literal read as one host, never split at its colons.
     /// Technique: partition, a literal with a port and without. Oracle:
     /// RFC 3986 section 3.2.2.
@@ -391,7 +392,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a page a machine asks of another is asked by the test
+    /// A page a machine asks of another is asked by the test
     /// daemon's own client (`ask-https`) with the test's host, port and
     /// target, its seconds, status and text and whether it is turned, as
     /// words of their own -- no shell and no request written by hand.

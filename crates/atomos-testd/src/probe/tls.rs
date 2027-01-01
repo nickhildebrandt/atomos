@@ -1514,7 +1514,7 @@ pub(super) mod tests {
         assert_eq!(super::curl_served_names(""), None);
     }
 
-    /// Requirement: a certificate's client is read apart -- what it
+    /// A certificate's client is read apart -- what it
     /// printed, its trace, and what it complained of, its verdict
     /// (REQ-CRYPTO-278). Technique: partition, a command that prints and
     /// one that fails. Oracle: specification, `Ran`'s own parts.

@@ -439,7 +439,7 @@ fn a_link_of_another_kind_under_a_declared_name_is_left_as_it_is() {
 
 #[test]
 fn a_card_known_by_its_slot_and_not_there_is_missing_under_no_other_name() {
-    // Requirement: decision 0338 item 4 -- a card the plan knows by its
+    // Decision 0338 item 4 -- a card the plan knows by its
     // slot is looked for by its name alone: no permanent address names it
     // under another, so it is missing, never renamed. Technique: partition
     // by the card's identity (the address's is the test below). Oracle:

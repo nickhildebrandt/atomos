@@ -1474,7 +1474,7 @@ mod tests {
         assert_eq!(answer, b"");
     }
 
-    // Requirement: a `204` is written with no content and no framing,
+    // A `204` is written with no content and no framing,
     // whatever body or chunks the origin gave it. Technique: boundary --
     // the one status with no content an origin answers with. Oracle: RFC
     // 9110 section 15.3.5.

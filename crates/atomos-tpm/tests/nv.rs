@@ -1032,7 +1032,9 @@ fn a_pcr_7_measured_during_the_record_s_write_is_refused_and_never_followed() {
     );
 }
 
-/// Verifies: REQ-BOOT-251, REQ-TPM-22. Requirement: decision 0304 §3 and
+/// Verifies: REQ-BOOT-251, REQ-TPM-22.
+///
+/// Decision 0304 §3 and
 /// 0097 as amended -- the machine record's anchor held by the one holder
 /// of every anchor: never counted it reads as undefined; begun, the count
 /// read recorded beside it; a begin cut before its record is filled at the
@@ -1230,7 +1232,9 @@ fn counting(
     .map(|copy| (copy.header().generation, copy.record().clone()))
 }
 
-/// Verifies: REQ-BOOT-251, REQ-BOOT-250. Requirement: decision 0304 §3 --
+/// Verifies: REQ-BOOT-251, REQ-BOOT-250.
+///
+/// Decision 0304 §3 --
 /// the installation begins the record on every ESP and its counter; each
 /// write after it changes the newest copy that counts, writes the copy that
 /// does not count, else the older, and raises the counter one count; a copy
@@ -1406,7 +1410,9 @@ fn every_refusal_of_a_write_of_the_machine_record_is_said() {
     }
 }
 
-/// Verifies: REQ-BOOT-251. Requirement: decision 0304 §3 -- a copy is read
+/// Verifies: REQ-BOOT-251.
+///
+/// Decision 0304 §3 -- a copy is read
 /// back before the counter moves, and an ESP whose disk answers a write
 /// without taking it is said, while the counter follows the ESP that took
 /// its copy. Technique: fault-injection. Oracle: specification.
@@ -1446,7 +1452,9 @@ fn a_disk_that_does_not_take_its_copy_is_said_and_the_others_count() {
     assert!(format!("{:?}", boot_set[1]).starts_with("Esp { name: \"/dev/vd21\""));
 }
 
-/// Verifies: REQ-CLUSTER-322, REQ-TPM-22. Requirement: decision 0081 as
+/// Verifies: REQ-CLUSTER-322, REQ-TPM-22.
+///
+/// Decision 0081 as
 /// amended 2026-12-31 -- the sites' agreement member's two indices laid by
 /// the one call Setup's stand-in makes on a seat's machine, unwritten; the
 /// anchor on the TPM's device as a program holds it ([`OnDevice`]), read

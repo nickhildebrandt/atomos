@@ -14,6 +14,7 @@ use atomos_program_manifest::{Directories, Exception, Kind, ProgramManifest, Roo
 
 use common::units::{directives, plain, unit_of};
 
+/// Verifies: C-HARDENING-25.
 #[test]
 fn a_browser_is_a_case_with_three_differences_and_one_call_more() {
     // Q-109, each measured: it compiles the pages' scripts, reads the
@@ -162,7 +163,7 @@ fn the_grant_of_realtime_scheduling_is_a_case_with_two_differences_and_no_call_m
     assert!(said(&unit) > said(&plain_unit), "{unit}");
 }
 
-/// Requirement: a unit that makes the places of its account's home as that
+/// A unit that makes the places of its account's home as that
 /// account (D-20261226-1659) sees and writes that home alone of `/home` --
 /// every other hidden under an empty file system, its own bound in over it
 /// -- holds no right more, says why in the unit, and is said only of a
@@ -217,7 +218,7 @@ fn of_ada() -> ProgramManifest {
     program
 }
 
-/// Requirement: the feed of a home's changes makes fanotify's two calls
+/// The feed of a home's changes makes fanotify's two calls
 /// and opens the homes' mount points, and nothing else of the baseline
 /// moves (decision 0205 point 6): that it opens them with `openat2(2)` is
 /// its program's, not its case's (the next test). Technique: the case's

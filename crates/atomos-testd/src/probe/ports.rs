@@ -499,7 +499,7 @@ mod tests {
         }
     }
 
-    /// Requirement: M3.226 -- what a port unlisted by nmap met is the
+    /// M3.226 -- what a port unlisted by nmap met is the
     /// state it says the ports it left unlisted are in; an echo or a DHCP
     /// client met an answer or nothing. Technique: partition by nmap's
     /// ignored states. Oracle: nmap(1)'s port states.
@@ -564,7 +564,7 @@ mod tests {
 
     #[test]
     fn every_port_is_scanned_by_syns_and_an_emulated_machine_given_two_seconds_for_each_answer() {
-        // Requirement: a scan keeps its rate however long an answer takes
+        // A scan keeps its rate however long an answer takes
         // (decision 0132 item 6, amended 2026-12-23). Technique:
         // example-based over both clocks and both protocols; oracle: nmap's
         // documented options.
@@ -672,7 +672,7 @@ mod tests {
 
     #[test]
     fn a_listed_port_a_scan_missed_is_refused_or_unanswered_as_nmap_found_it() {
-        // Requirement: a breaking run tells a port turned away from one
+        // A breaking run tells a port turned away from one
         // that never answered and from one answering besides (M3.226).
         // Technique: partition of what a listed port that is not open met --
         // its own entry closed or filtered, or left among the ignored ports

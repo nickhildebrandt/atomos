@@ -188,7 +188,7 @@ fn kinds(events: &str) -> Vec<String> {
         .collect()
 }
 
-// Requirement: M0.306 and decision 0424 point 1, a part's run opens its
+// M0.306 and decision 0424 point 1, a part's run opens its
 // events with what it is, as every run does,
 // writes its job's division and the tests it ran into them before the
 // job's end, names the images its tests entered and closes them with its
@@ -240,7 +240,7 @@ fn a_part_s_events_open_with_what_it_is_and_hold_its_division() {
     assert!(log.contains("part 1/2\n"), "{log}");
 }
 
-// Requirement: M0.306, the stage is passed only when the evidence of all
+// M0.306, the stage is passed only when the evidence of all
 // parts says so, and a missing part is a red. Technique: state over the
 // parts run -- both, one alone, one whose division is garbled. Oracle: the
 // verdict's status, the CI's exit codes.

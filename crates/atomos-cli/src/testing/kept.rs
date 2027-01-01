@@ -134,7 +134,7 @@ impl super::Boot<'_> {
 
 #[cfg(test)]
 mod tests {
-    /// Requirement: the worlds of tests of steps boot the images the main
+    /// The worlds of tests of steps boot the images the main
     /// world's boot made, the same bytes, never made again in each (roadmap
     /// M0.491, the brief's "images once"), the image's and each machine's
     /// beside it apart. Technique: state transition -- none made, made,

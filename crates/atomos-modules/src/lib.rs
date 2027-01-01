@@ -197,7 +197,7 @@ mod tests {
         );
     }
 
-    /// Requirement: every module's recipe the recipe list's `module`
+    /// Every module's recipe the recipe list's `module`
     /// entries may name is registered with a module of the registry that
     /// builds from source in the build facility -- the module an image has
     /// on it for the recipe's libraries to be there
@@ -224,7 +224,7 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-CI-65. Technique: exhaustive. Oracle: specification.
+    /// Verifies: REQ-CI-65, C-CACHE-1. Technique: exhaustive. Oracle: specification.
     /// Every registered module's epoch and whether it installs are the
     /// generated table's: worked out from its sources, never written.
     #[test]

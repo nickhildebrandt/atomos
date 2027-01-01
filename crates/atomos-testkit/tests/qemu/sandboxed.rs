@@ -9,7 +9,11 @@ use atomos_testkit::qemu::{Machine, described, workspace};
 
 use super::firmware;
 
-/// Verifies: STD-SEC-46 (roadmap M9.53), class P. Requirement: every QEMU
+/// Verifies: STD-SEC-46.
+///
+/// Roadmap M9.53, class P.
+///
+/// Every QEMU
 /// that runs a guest runs under `-sandbox` (the owner, 2026-12-17).
 /// Technique: a state read back from the kernel; oracle: the kernel's
 /// own account of the process (proc(5): `Seccomp: 2` is filter mode,

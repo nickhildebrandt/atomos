@@ -2155,7 +2155,7 @@ pub(crate) mod tests {
         whole.parse::<u32>().expect("a number") * 10 + tenth.parse::<u32>().expect("a number")
     }
 
-    /// Requirement: a typed form the text of a unit cannot carry is this
+    /// A typed form the text of a unit cannot carry is this
     /// module's refusal, naming what it is. Technique: one value of the
     /// class the writer refuses. Oracle: the writer's refusal.
     #[test]
@@ -2174,7 +2174,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: a unit systemd would read otherwise than written is
+    /// A unit systemd would read otherwise than written is
     /// refused at its place. Technique: one case per way systemd reads a
     /// unit otherwise than written. Oracle: systemd.syntax(7) and the
     /// shipped systemd's directives.
@@ -2206,7 +2206,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: a generator of atomos's is placed one way, a link of its
+    /// A generator of atomos's is placed one way, a link of its
     /// file's name in the generators' directory to the program. Technique:
     /// equivalence partitioning -- an absolute path, one that is not, one
     /// naming no file, and a place already taken. Oracle:
@@ -2263,7 +2263,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: a generator is masked by its file's name alone, the
+    /// A generator is masked by its file's name alone, the
     /// link of that name in the generators' directory. Technique:
     /// equivalence partitioning -- an empty name and one with a `/`, each
     /// refused before the tree is touched. Oracle: systemd.generator(7), a
@@ -2285,7 +2285,7 @@ pub(crate) mod tests {
         assert!(rootfs.is_empty());
     }
 
-    /// Requirement: the image's presets are written only where each line is
+    /// The image's presets are written only where each line is
     /// a rule systemd reads -- `enable`, `disable` or `ignore` and a unit --
     /// a comment or blank, and a line that is none is refused with the line
     /// said, nothing written. Technique: equivalence partitioning -- each
@@ -2398,7 +2398,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: a unit's `RuntimeDirectory=` is named from the path of
+    /// A unit's `RuntimeDirectory=` is named from the path of
     /// what it writes there, so that the two never part. Technique:
     /// equivalence partitioning -- a file in a directory under `/run`, and
     /// one deeper. Oracle: systemd.exec(5),

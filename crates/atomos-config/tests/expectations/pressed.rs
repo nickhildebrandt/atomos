@@ -8,7 +8,9 @@ use atomos_config::expectations::Breaker;
 
 use super::layers::{PRELUDE_ENDS, layered, script_in};
 
-/// Verifies: REQ-BOOT-221. Requirement: `layers:workload_unpressed` is
+/// Verifies: REQ-BOOT-221.
+///
+/// `layers:workload_unpressed` is
 /// broken by a unit of the workload whose start the kernel refuses for its
 /// memory and mended by what that counted recorded; every attack's cleanup
 /// records the workload's events, before it asks whether the attack's

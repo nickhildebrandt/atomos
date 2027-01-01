@@ -849,7 +849,7 @@ fn asked_once_assembled(
     }
 }
 
-/// Requirement: acts-r8's corollary 3 to the owner's D-20261225-0413-3 --
+/// Acts-r8's corollary 3 to the owner's D-20261225-0413-3 --
 /// no founder after the first founding: once a member reported the cluster
 /// founded, no version names a founder, and every member only joins (the
 /// coordinator's decision 2 of 2026-12-30 on madeonce: the report reaches
@@ -858,6 +858,7 @@ fn asked_once_assembled(
 /// project, never reported -> reported founded, each version assembled;
 /// and the one value a report writes. Oracle: corollary 3 and the
 /// decision's words.
+///
 /// Verifies: D-20261225-0413-3
 #[test]
 fn once_a_member_reported_the_cluster_founded_no_version_names_a_founder() {
@@ -975,7 +976,7 @@ fn a_member_read_without_the_others_is_refused() {
     );
 }
 
-/// Requirement: roadmap M5.87 and decision 0148 as amended 2026-12-25 --
+/// Roadmap M5.87 and decision 0148 as amended 2026-12-25 --
 /// the objects of the project's workloads are one file every member is
 /// given alike, the file with no object where none is declared; and the
 /// workloads run in one site's cluster, a second refused at its block until
@@ -1054,7 +1055,7 @@ fn a_project_s_workloads_are_given_to_every_member_alike_in_one_cluster() {
     );
 }
 
-/// Requirement: decision 0097 as amended 2026-12-25 and roadmap M5.87 --
+/// Decision 0097 as amended 2026-12-25 and roadmap M5.87 --
 /// every member of the cluster that runs the project's workloads publishes
 /// the entries the version keeps, a database by its cluster's name and its
 /// own, so that its updater counts each one a newer version takes out; a
@@ -1188,9 +1189,9 @@ fn a_member_s_pods_ask_the_resolver_it_runs_itself_or_nobody() {
     );
 }
 
+/// Verifies: REQ-SEC-236
 #[test]
 fn a_member_s_ports_are_let_through_by_the_router_from_the_other_members_alone() {
-    // Verifies: REQ-SEC-236
     // Technique: partition of the senders of a member's cluster ports
     // through the provider of their network, whose clients are kept apart
     // (Q-492): each other member, and nobody else. Oracle: decision 0148,

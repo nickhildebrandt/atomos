@@ -286,6 +286,7 @@ pub const CHANGE_RULES: &[ChangeRule] = &[
     crate::legacy::SHRINKS,
     crate::legacy::SCRIPTS,
     crate::specification::cited::RULE,
+    crate::registry::contract::GROWTH,
 ];
 
 /// What [`check_history`] found, and the introductions it let stand.
@@ -567,6 +568,7 @@ mod tests {
     /// or holds something, and what it compares names its introduction by a
     /// full hash. That its id
     /// is no other rule's the crate holds when it compiles (`registry`).
+    ///
     /// Verifies: STD-TEST-03
     #[test]
     fn every_change_rule_finds_its_breakers_as_they_expect_and_passes_its_passers() {
@@ -769,6 +771,7 @@ mod tests {
     /// after the last commit is judged against it, each finding once. The
     /// oracle is the rule's statement (archreview-r47 R47-3): a list only
     /// shrinks against each commit's parent.
+    ///
     /// Verifies: STD-TEST-03
     #[test]
     fn a_commit_that_grows_is_found_though_a_later_one_shrinks_it_back() {
@@ -808,6 +811,7 @@ mod tests {
     /// putting it back is no step from nothing. The oracle is the rule's
     /// statement (archreview-r47 R47-3): the list only shrinks against the
     /// base and each commit.
+    ///
     /// Verifies: STD-TEST-03
     #[test]
     fn what_a_commit_takes_out_and_a_later_puts_back_wider_is_judged_against_the_base() {
@@ -842,6 +846,7 @@ mod tests {
     /// that reads nothing of an unread tree is not blinded by it. The
     /// oracle is the rule's statement (archreview-r47 R47-3): the list only
     /// shrinks against the base and each commit.
+    ///
     /// Verifies: STD-TEST-03
     #[test]
     fn what_a_commit_leaves_unread_and_a_later_mends_wider_is_judged_against_the_base() {
@@ -876,6 +881,7 @@ mod tests {
     /// what a step found already is said once, by the step. The oracle is
     /// the rule's statement (archreview-r47 R47-3): the list only shrinks
     /// against the base and each commit.
+    ///
     /// Verifies: STD-TEST-03
     #[test]
     fn the_change_as_a_whole_is_judged_against_its_base_besides_its_steps() {
@@ -897,6 +903,7 @@ mod tests {
     /// base it lets the step stand; written by an earlier step of the change
     /// itself it grants nothing. The oracle is §15 and decision 0279 §5,
     /// that no block grants itself.
+    ///
     /// Verifies: STD-TEST-03
     #[test]
     fn a_grant_stands_in_the_base_never_in_a_step_of_the_change() {
@@ -929,6 +936,7 @@ mod tests {
     /// nothing before -- no step is compared, and a history of no step
     /// holds its start, else its base, to the day. The oracle is the rule's
     /// statement (archreview-r47 R47-3).
+    ///
     /// Verifies: STD-TEST-03
     #[test]
     fn a_base_without_the_subject_gives_no_verdict_but_for_its_introduction() {
@@ -1008,6 +1016,7 @@ mod tests {
     /// Example over a case: a pair is a history of one step on its base,
     /// which is where the change starts; a case whose day is none is no
     /// history.
+    ///
     /// Verifies: STD-TEST-03
     #[test]
     fn a_case_is_a_history_of_one_step_on_its_base() {
@@ -1052,6 +1061,7 @@ mod tests {
 
     /// Example over the registry: the places the driver reads are sorted
     /// and each once, `ci/` among them; the oracle is the rules' own places.
+    ///
     /// Verifies: STD-TEST-03
     #[test]
     fn the_places_of_every_change_rule_are_read_once() {

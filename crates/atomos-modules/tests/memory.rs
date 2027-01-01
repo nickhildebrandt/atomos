@@ -259,7 +259,7 @@ fn a_seat_session_s_account_holds_what_every_login_together_may() {
     }
 }
 
-/// Requirement: decision 0152 as amended 2026-12-26 (measurement 0412) --
+/// Decision 0152 as amended 2026-12-26 (measurement 0412) --
 /// what an image's slices beside the base and the workload keep, as
 /// atomos-init reads it from the image's own drop-ins at every start, is
 /// what the build reckons the workload's declared need against
@@ -409,7 +409,7 @@ fn a_step_with_shares_no_machine_is_held_to_is_refused_rather_than_guessed_at() 
 
 #[test]
 fn under_the_preview_the_network_kept_is_the_atomos_network_manager() {
-    // Requirement: the review's finding 1 on decision 0338 -- the step
+    // The review's finding 1 on decision 0338 -- the step
     // that names the atomos Network Manager keeps it what it runs in, as
     // the network that must survive, and keeps NetworkManager's drop-in
     // for a unit the image does not carry nowhere. Technique: partition by

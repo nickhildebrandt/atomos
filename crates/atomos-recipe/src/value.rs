@@ -728,7 +728,7 @@ mod tests {
         Sha256, Version, Word,
     };
 
-    /// Requirement: a recipe's name and version are held as what the
+    /// A recipe's name and version are held as what the
     /// composition spells a recipe's package by, read by the one test of
     /// each (the coordinator's ruling of 2026-12-29 on the review of
     /// recipeaccounts, 1 (a)). Technique: equivalence partitioning -- a
@@ -753,7 +753,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a recipe's release moment is RFC 3339 in UTC to the
+    /// A recipe's release moment is RFC 3339 in UTC to the
     /// second, in that one form (M24.7: the recipe's `SOURCE_DATE_EPOCH`).
     /// Technique: equivalence partitioning with boundary values at 1970
     /// and the form's variants. Oracle: RFC 3339 section 5.6 and the
@@ -785,7 +785,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a refused address puts neither its user information nor
+    /// A refused address puts neither its user information nor
     /// its query into the refusal, or any of its cause; one atomos-uri
     /// cannot read puts no part of its text there at all, only where the
     /// reading stopped and why. Technique: partition -- an address
@@ -834,7 +834,7 @@ mod tests {
         }
     }
 
-    /// Requirement: the day a page was read is ISO 8601's calendar date,
+    /// The day a page was read is ISO 8601's calendar date,
     /// in that one form (the coordinator's ruling of 2026-12-31 on a
     /// release whose project keeps no repository). Technique: equivalence
     /// partitioning with boundary values at 1970 and the form's variants.
@@ -861,7 +861,7 @@ mod tests {
         }
     }
 
-    /// Requirement: an address says its host in one form, so that a crate's
+    /// An address says its host in one form, so that a crate's
     /// tree is known to be fetched from a forge and not from the registry
     /// that serves the crate, however its name is spelled (M24.116).
     /// Technique: partition -- a name in lower case, in upper case, with a
@@ -884,7 +884,7 @@ mod tests {
         assert_eq!(https("https://192.0.2.1/a.tar.xz").host(), None);
     }
 
-    /// Requirement: a recipe's values are read or refused by their grammar
+    /// A recipe's values are read or refused by their grammar
     /// (decision 0282, S1 and E1); a release's address names its file. Technique: equivalence partitioning with
     /// boundary values. Oracle: each type's grammar as its documentation
     /// states it.
@@ -993,7 +993,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a plan handed on to the recipe runner writes a digest
+    /// A plan handed on to the recipe runner writes a digest
     /// and a word as the recipe wrote them, and reads them back by the same
     /// grammar (roadmap M24.4). Technique: round trip. Oracle: the text the
     /// value was read from.
@@ -1017,7 +1017,7 @@ mod tests {
         assert!(atomos_json::from_str::<Word>("\"a b\"").is_err());
     }
 
-    /// Requirement: a citation names a release's file and rising lines,
+    /// A citation names a release's file and rising lines,
     /// and is said with the release's tag (decision 0300). Technique:
     /// round trip and boundary values. Oracle: the `file:lines@tag` form.
     #[test]
@@ -1048,7 +1048,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a licence is an SPDX expression (addendum item 1).
+    /// A licence is an SPDX expression (addendum item 1).
     /// Technique: grammar-based partitioning. Oracle: the SPDX
     /// specification's expression grammar.
     #[test]

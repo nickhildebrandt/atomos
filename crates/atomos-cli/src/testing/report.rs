@@ -699,7 +699,7 @@ mod tests {
         told_by_the_run,
     };
 
-    /// Requirement: each answer a run, a daemon and the breaking run give
+    /// Each answer a run, a daemon and the breaking run give
     /// a claim is said in the one vocabulary of outcomes, with its why
     /// (brief outcomewords, Do 1; docs/cli/standard.md, "Outcomes"): a
     /// claim that failed while broken and held again once mended held, and
@@ -773,7 +773,7 @@ mod tests {
 
     #[test]
     fn a_claim_holds_where_its_answer_says_so_and_otherwise_says_why() {
-        // Requirement: a claim asked once more is judged by its answer --
+        // A claim asked once more is judged by its answer --
         // held, failed, not built or not judged with why, and a line that
         // is no answer said as such. Technique: partition of the daemons'
         // verdicts, of either speaker. Oracle: docs/boot/testd.md, the
@@ -1228,7 +1228,7 @@ mod tests {
         assert_eq!(claims[0].answer, Answer::Held);
     }
 
-    /// Requirement: M3.226 -- a claim not shown able to fail fails the
+    /// M3.226 -- a claim not shown able to fail fails the
     /// breaking run: held, failed for another reason, or not mended.
     /// Technique: every variant. Oracle: docs/cli.md's breaking run.
     #[test]
@@ -1246,7 +1246,7 @@ mod tests {
 
     #[test]
     fn what_the_daemon_broke_is_read_with_the_outcome_its_fault_makes() {
-        // Requirement: M3.226. Technique: partition -- each of the four
+        // M3.226. Technique: partition -- each of the four
         // outcomes; why not, after a tab; an outcome said wrong or not at
         // all, a breaker said wrong; and nothing about another claim, or
         // another word. Oracle: docs/boot/testd.md's `TESTD broke` line.
@@ -1431,7 +1431,7 @@ mod tests {
         );
     }
 
-    /// Requirement: REQ-TEST-894 -- what the machine's host took while a
+    /// REQ-TEST-894 -- what the machine's host took while a
     /// claim was broken, asked, mended and asked again is read as the one
     /// typed value the daemon wrote, never from the text before it.
     /// Technique: partition of the line's tail -- the two values after
@@ -1653,7 +1653,7 @@ mod tests {
 
     #[test]
     fn a_start_alone_is_read_as_the_daemon_says_it_with_the_cluster_s_claims_left() {
-        // Requirement: decision 0148, amended 2026-12-27 -- a start whose
+        // Decision 0148, amended 2026-12-27 -- a start whose
         // cluster's other members are gone says so, and leaves its cluster's
         // claims, each said, and the harness reads k3s's state on the line.
         // Technique: partition of the lines -- the start's word, a claim

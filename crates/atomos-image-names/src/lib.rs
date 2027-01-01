@@ -265,7 +265,7 @@ mod tests {
         TEST_PARTS, WRITABLE_LAYER, fitted_for_a_test, harness_tty, parameter, read_road, road,
     };
 
-    /// Requirement: one reading of which root a kernel's line names, for
+    /// One reading of which root a kernel's line names, for
     /// PID 1 and every program that asks it. Technique: partition -- none,
     /// one, two, a word only beginning like it, an empty value, a value with
     /// `=` in it. Oracle: `veritytab(5)`'s words as the build writes them,

@@ -240,7 +240,7 @@ fn hostile_machine(at: &Path, card: &str) -> Context {
 /// record.
 #[test]
 fn the_names_of_leases_written_by_anybody_are_held_to_what_a_lease_may_be_named() {
-    // Requirement: decision 0076 -- a name is told the resolver only as the
+    // Decision 0076 -- a name is told the resolver only as the
     // policy gives it, each refusal said to the journal once for as long as
     // it stands, and nothing told again that the resolver holds. Technique:
     // the program's rounds (`program::run`) on a hostile lease file, with

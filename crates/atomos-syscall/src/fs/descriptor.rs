@@ -798,7 +798,7 @@ mod tests {
     fn a_file_s_extents_are_mapped_in_order_however_many_answers_they_take() {
         const BYTES: u64 = 40;
         const APART: u64 = 64 << 10;
-        // Requirement: every extent of a range is said, in order, with
+        // Every extent of a range is said, in order, with
         // whether its blocks are shared, however many requests of
         // `EXTENTS_AT_ONCE` it takes; a file system that maps none refuses.
         // Technique: a file beside this test's program, in the build's

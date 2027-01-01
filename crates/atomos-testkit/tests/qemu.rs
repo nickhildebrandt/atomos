@@ -1656,8 +1656,10 @@ fn a_firmware_s_load_options_end_at_systemd_boot_and_the_image_s_line_holds() {
     handed_over_with(&said, &line);
 }
 
-/// Verifies: STD-SEC-37 (a kernel started with another line never starts
-/// the system; decision 0102), class P.
+/// Verifies: STD-SEC-37.
+///
+/// A kernel started with another line never starts
+/// the system; decision 0102, class P.
 #[test]
 fn a_uki_started_with_a_firmware_s_load_options_stops_and_says_why() {
     // The UKI started by the entry itself, Secure Boot off: systemd's stub
@@ -1707,7 +1709,7 @@ fn a_uki_started_with_a_firmware_s_load_options_stops_and_says_why() {
         .unwrap_or_else(|held| panic!("{}", atomos_error::said(&*held)));
 }
 
-/// Verifies: STD-SEC-37 (the running line is the image's, every hardening word in effect),
+/// Verifies: STD-SEC-37 (the running line is the image's, every hardening word in effect),, STD-SEC-37
 /// class P.
 #[test]
 fn under_secure_boot_the_image_s_line_holds_whatever_an_entry_hands_the_uki() {

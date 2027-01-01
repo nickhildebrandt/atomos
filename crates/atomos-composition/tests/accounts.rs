@@ -210,6 +210,7 @@ fn a_need_on_an_account_debian_makes_is_met_and_one_on_an_unknown_name_is_not() 
     );
 }
 
+/// Verifies: C-COMPOSITION-8.
 #[test]
 fn a_resource_for_an_account_or_group_debian_makes_is_refused() {
     for (resource, object, maker) in [

@@ -295,7 +295,7 @@ mod tests {
 
     #[test]
     fn the_key_register_says_each_key_an_unlock_key_gives_and_where_the_device_s_is_kept() {
-        // Verifies: decision 0258 as amended (D-20261224-0120) against the
+        // Decision 0258 as amended (D-20261224-0120) against the
         // register of keys (Q-489, roadmap M4.62).
         // Class: S. Two statements of one design held to each other: every
         // key this crate derives from an unlock key is a row the register

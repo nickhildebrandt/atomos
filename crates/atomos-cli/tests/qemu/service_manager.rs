@@ -6,7 +6,7 @@
 //! tools -- `systemctl`, and `busctl` for a timer's times -- and the
 //! kernel's control groups read of the same unit on the same machine.
 //!
-//! Requirement: the client's calls and typed properties answer as systemd
+//! The client's calls and typed properties answer as systemd
 //! does, and a refusal is its type (the systemdclient brief, its QEMU
 //! test); a claim that starts a unit after preparing something is judged by
 //! a run begun after it (the feedclaimrace brief). Techniques: a

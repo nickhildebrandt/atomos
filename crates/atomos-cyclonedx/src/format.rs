@@ -641,7 +641,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a document of others is not refused for a host atomos
+    /// A document of others is not refused for a host atomos
     /// would not ask (the coordinator, 2026-12-29). Technique: partition,
     /// each host and port RFC 3986's grammar takes and atomos-uri refuses,
     /// and what neither takes. Oracle: RFC 3986 sections 3.2.2 and 3.2.3.

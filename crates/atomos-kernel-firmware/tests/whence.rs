@@ -17,7 +17,7 @@ use proptest::prelude::*;
 /// The release's `WHENCE`.
 const RELEASED: &str = include_str!("fixtures/whence/WHENCE-20261124");
 
-/// Requirement: M24.15, the one reader of `WHENCE` reads the release's own
+/// M24.15, the one reader of `WHENCE` reads the release's own
 /// file whole. Technique: a real input. Oracle: `grep -c` over the same
 /// file (`^File:` 4715 and `^RawFile:` 113, both files to atomos, which
 /// lays every file uncompressed; `^Link:` 2863) and its stanzas as a person
@@ -110,7 +110,7 @@ fn the_released_whence_is_read_whole_with_every_entry_licensed() {
     assert!(whence::NotFree::Unlicensed.known());
 }
 
-/// Requirement: M24.15, the reader takes what `WHENCE` writes beside its
+/// M24.15, the reader takes what `WHENCE` writes beside its
 /// usual stanzas as `check_whence.py` does: a link that climbs with `..`, a
 /// licence said only by its SPDX identifier, a licence line or an
 /// identifier where no file waits for one. Technique: boundary values of
@@ -142,7 +142,7 @@ fn what_a_stanza_writes_beside_its_files_is_read_as_check_whence_reads_it() {
     assert_eq!(whence::resolved("a/l", "./b//x").as_deref(), Some("a/b/x"));
 }
 
-/// Requirement: CONTRIBUTING §5d rule 17, the reader refuses what
+/// CONTRIBUTING §5d rule 17, the reader refuses what
 /// `check_whence.py` refuses of a `WHENCE` alone. Technique: one case per
 /// refusal of the reference tool. Oracle: the tool's messages at 20261124
 /// ("listed in WHENCE as File, but is directory", "listed in WHENCE twice",
@@ -176,7 +176,7 @@ fn what_check_whence_refuses_is_refused() {
     }
 }
 
-/// Requirement: M24.15, nothing is laid that is no path of the tree, under
+/// M24.15, nothing is laid that is no path of the tree, under
 /// no licence, or named by a link that names nothing. Technique:
 /// equivalence partitioning of a path's forms and a stanza's shapes.
 /// Oracle: the reader's documented refusals, each at its line.
@@ -259,7 +259,7 @@ fn a_path_no_image_may_hold_or_a_file_under_no_licence_is_refused_at_its_line() 
     }
 }
 
-/// Requirement: decision 0118 as amended, a file of firmware is proprietary
+/// Decision 0118 as amended, a file of firmware is proprietary
 /// by its licence; free only where an alternative is made of the free
 /// licences atomos knows alone, known not to be where every alternative
 /// holds a vendor's own terms, and else not known to be -- `NOASSERTION`,
@@ -360,7 +360,7 @@ fn a_licence_is_free_where_one_alternative_names_free_licences_alone() {
     }
 }
 
-/// Requirement: `check_whence.py`'s reading of a licence's texts. Technique:
+/// `check_whence.py`'s reading of a licence's texts. Technique:
 /// equivalence partitioning of the `Licence:` line's forms. Oracle: its
 /// regular expression at 20261124, `Licen[cs]e: (?:.*\bSee (.*) for
 /// details\.?|(\S*))\n`, each name under `LICENSES/`.
@@ -404,7 +404,7 @@ fn a_licence_names_its_texts_as_check_whence_reads_them() {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    /// Requirement: §7, a reader never panics. Technique: fuzzing by
+    /// §7, a reader never panics. Technique: fuzzing by
     /// property over lines of `WHENCE`'s keys and arbitrary text. Oracle:
     /// it answers, a catalogue or a refusal.
     #[test]

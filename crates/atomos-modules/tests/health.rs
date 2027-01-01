@@ -59,7 +59,7 @@ fn smartd_reads_every_disk_changes_none_and_mails_nothing() {
     );
 }
 
-// Requirement: no configuration gives smartd a self-test or a setting
+// No configuration gives smartd a self-test or a setting
 // (roadmap M7.92). Technique: example -- a router, a file server, a CI
 // runner, a kiosk. Oracle: the one line of what reads.
 #[test]

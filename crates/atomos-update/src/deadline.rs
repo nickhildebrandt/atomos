@@ -150,7 +150,7 @@ mod tests {
 
     #[test]
     fn a_security_critical_version_s_deadline_is_its_publication_and_the_frame() {
-        // Requirement: M9.63, D-20261229-2152-4 -- a version marked
+        // M9.63, D-20261229-2152-4 -- a version marked
         // security-critical enforces its restart within the standard frame;
         // any other has no deadline. Technique: equivalence partitioning
         // over the class. Oracle: the row (publication plus two days, cut

@@ -199,8 +199,10 @@ proptest! {
     // and parses it back with syn, where other properties stay in memory.
     #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
-    /// Verifies: M22.74 (the tables, and the enumerations arguments are
-    /// typed by, are the XML's). Technique: property. Oracle: the model,
+    /// Verifies: M22.74.
+    ///
+    /// The tables, and the enumerations arguments are
+    /// typed by, are the XML's. Technique: property. Oracle: the model,
     /// through `tables::expected` and `attribution::expected`.
     #[test]
     fn the_generated_tables_are_what_the_model_says(protocol in drawn_protocol()) {

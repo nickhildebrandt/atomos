@@ -128,7 +128,7 @@ pub(super) fn copied(place: &Path, directory: &Path) {
 
 #[cfg(test)]
 mod tests {
-    /// Requirement: a record that is not copied is a line counted as not
+    /// A record that is not copied is a line counted as not
     /// run, never an error (decision 0139). Technique: error guessing -- a
     /// place for the records that is not there. Oracle: nothing copied, and
     /// nothing made where they would have gone.

@@ -954,7 +954,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a refusal says why as a word of its own, read apart
+    /// A refusal says why as a word of its own, read apart
     /// from its words (decision 0256 §2). Technique: one case of each
     /// reason, each word once. Oracle: the words written out.
     #[test]

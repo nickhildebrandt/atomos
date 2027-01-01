@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn a_wait_that_ended_short_makes_the_next_look_once_until_the_quorum_is_kept() {
-        // Requirement: a quorum that does not come back costs the round
+        // A quorum that does not come back costs the round
         // one wait, not one an attack or a breaker -- each up to minutes,
         // which would outlast what the harness waits for the round.
         // Technique: state transitions over what was remembered: none,
@@ -258,7 +258,7 @@ mod tests {
 
     #[test]
     fn the_document_s_example_of_a_voter_not_taken_is_what_the_daemon_says() {
-        // Requirement: docs/boot/testd.md shows the line of an attack not
+        // Docs/boot/testd.md shows the line of an attack not
         // made for the quorum as the daemon writes it, word for word (the
         // review of block quorumfirst, finding 6). Technique: the line made
         // by the code for the document's case -- three voters, this one 1,

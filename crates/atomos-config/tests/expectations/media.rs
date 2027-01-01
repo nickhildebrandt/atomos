@@ -403,7 +403,7 @@ fn the_claims_say_the_line_that_brought_the_stack() {
     );
 }
 
-/// Requirement: a kiosk's account, which a kiosk runs as only where it is
+/// A kiosk's account, which a kiosk runs as only where it is
 /// a service's (Q-226), is no person the sound stack runs for: a kiosk
 /// with a sound card starts no sound unit of its account, so no unit of
 /// its needs an order after one (review of 01-sessionunits, finding 1).

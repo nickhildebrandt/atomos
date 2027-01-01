@@ -253,7 +253,7 @@ mod tests {
         )
     }
 
-    /// Requirement: the manual says how a working copy builds the programs
+    /// The manual says how a working copy builds the programs
     /// as the advice does, by the one entry point (decision 0318).
     /// Technique: the paragraph that says where the programs come from.
     /// Oracle: `atomos_programs::BUILT_BY`.
@@ -276,7 +276,7 @@ mod tests {
 
     #[test]
     fn the_advice_puts_a_file_into_the_directory_it_was_looked_for_in() {
-        // Requirement: the advice where a file is not there puts it where
+        // The advice where a file is not there puts it where
         // atomos looks -- a debug build into `debug`, a release build into
         // `release`, and for any other directory the build and where its
         // file belongs (foldw, in use: `--release` advised for
@@ -324,7 +324,7 @@ mod tests {
 
     #[test]
     fn every_program_of_a_complete_directory_is_read_whole_through_its_link() {
-        // Requirement: each program is read from the one directory named,
+        // Each program is read from the one directory named,
         // under the name a release gives it, a link read where it leads
         // (M3.41). Technique: partition -- the directory complete, each
         // program a link. Oracle: the Debian package's assets, an
@@ -358,7 +358,7 @@ mod tests {
 
     #[test]
     fn a_program_missing_from_the_directory_is_refused_by_its_name_the_directory_and_its_build() {
-        // Requirement: a program missing there is one sentence with its
+        // A program missing there is one sentence with its
         // name, the directory and the command that builds it. Technique:
         // partition -- the directory missing one. Oracle: the sentence.
         let at = tempfile::tempdir().expect("a directory of the test's own");
@@ -395,7 +395,7 @@ mod tests {
 
     #[test]
     fn what_a_directory_holds_beside_the_programs_is_never_read() {
-        // Requirement: a program is read where a machine needs it, and
+        // A program is read where a machine needs it, and
         // nothing else of the directory: a working copy's target/release
         // holds every program the workspace builds and cargo's own files,
         // and a release's holds `atomos` itself. Technique: partition --
@@ -417,7 +417,7 @@ mod tests {
 
     #[test]
     fn a_program_without_its_executable_bit_is_taken_and_a_file_that_is_no_program_refused() {
-        // Requirement: what is checked is that the file is a program for
+        // What is checked is that the file is a program for
         // the machine the image is for -- the Debian package lays every one
         // of mode 0644, as data for the images -- and a file that is no
         // program is refused, saying how one is built. Technique:
@@ -453,7 +453,7 @@ mod tests {
 
     #[test]
     fn a_link_that_leads_nowhere_is_refused_as_unreadable_and_not_as_missing() {
-        // Requirement: a link is read where it leads; one that leads
+        // A link is read where it leads; one that leads
         // nowhere is there, and says why it cannot be read. Technique:
         // partition -- a dangling link. Oracle: the refusal names the link.
         let at = tempfile::tempdir().expect("a directory of the test's own");
@@ -478,7 +478,7 @@ mod tests {
 
     #[test]
     fn a_directory_named_by_nobody_is_the_one_this_program_is_in() {
-        // Requirement: where `--programs` names none, the programs are
+        // Where `--programs` names none, the programs are
         // looked for beside this program, where a release puts them.
         // Technique: one example, the test's own binary, beside which no
         // release lies. Oracle: the directory the refusal names, this
@@ -510,7 +510,7 @@ mod tests {
     #[test]
     fn programs_is_one_option_of_every_command_that_builds_an_image_under_the_development_heading()
     {
-        // Requirement: CLI-075 -- `--programs`, as every option under
+        // CLI-075 -- `--programs`, as every option under
         // "Development options", stands there hidden from `-h` and shown by
         // `--help`; CLI-035 -- one definition wherever it is (Q-501, M3.41).
         // Technique: exhaustive over the grammar's commands and their

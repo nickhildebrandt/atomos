@@ -92,7 +92,7 @@ fn opening(source: &std::path::Path, page: &str) -> (String, String) {
 
 #[test]
 fn the_manual_s_apps_are_what_a_desktop_has_and_an_app_no_image_carries_says_so() {
-    // Requirement: the manual's apps table lists what a desktop has, and
+    // The manual's apps table lists what a desktop has, and
     // the page of an app no image carries says at its top that it is not
     // in the images yet, and why, in one sentence (the coordinator,
     // 2026-12-28, on the review of appservices, finding 1 (a)). Technique:
@@ -156,7 +156,7 @@ fn chosen(desktop: &str) -> Vec<&'static str> {
 
 #[test]
 fn a_desktop_takes_every_application_or_the_ones_named_or_all_but_those_left_out() {
-    // Requirement: one choice said one of two ways or not at all -- every
+    // One choice said one of two ways or not at all -- every
     // application absent, these alone with `applications`, every one but
     // these with `without`, `[]` the session alone (the owner, 2026-12-22:
     // the desktop in sensible blocks). Technique: equivalence classes of
@@ -189,7 +189,7 @@ fn a_desktop_takes_every_application_or_the_ones_named_or_all_but_those_left_out
 
 #[test]
 fn the_applications_are_said_one_way_each_once_and_by_a_name_the_table_has() {
-    // Requirement: a choice is said once (rules.md: one source per field,
+    // A choice is said once (rules.md: one source per field,
     // nothing said twice); a name the table does not have is refused with
     // the nearest and every name there is (decision 0282, E1). Technique:
     // a breaker per refusal. Oracle: the rulebook's refusals.

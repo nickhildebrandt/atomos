@@ -46,7 +46,7 @@ fn carried(list: &ComponentList, build: &str) -> Vec<String> {
         .collect()
 }
 
-/// Requirement: each FFmpeg recipe is held to its component list's build
+/// Each FFmpeg recipe is held to its component list's build
 /// whole: every component the list carries for it, but a selected one, is
 /// one of its switches, and its `--disable-everything` is held to the
 /// list's set -- one list, read by the recipes and by the binding's table
@@ -134,7 +134,7 @@ const ROYALTY_FREE_DECODERS: [&str; 37] = [
     "xpm",
 ];
 
-/// Requirement: the royalty-free build carries no decoder, encoder or
+/// The royalty-free build carries no decoder, encoder or
 /// parser of H.264, HEVC or AAC, and no library of the pool's; the pool
 /// build adds those and their VA-API accelerations; libswscale's `scale`
 /// filter and the corpus's own encoders are the corpus build's alone; and
@@ -257,7 +257,7 @@ fn set_of(more: &[&str]) -> BTreeSet<String> {
     more.iter().map(|&one| one.to_owned()).collect()
 }
 
-/// Requirement: FFmpeg's three builds are one release built three ways:
+/// FFmpeg's three builds are one release built three ways:
 /// they name one source and one configure -- its records, the compilers
 /// it is given and its licence -- and their own switches and inputs differ exactly
 /// by the build suffix, libswscale and the `ffmpeg` program, and the
@@ -328,7 +328,7 @@ fn the_three_ffmpeg_builds_differ_by_their_suffix_programs_and_corpus_libraries_
     assert!(free_inputs.is_subset(&corpus_inputs));
 }
 
-/// Requirement: an FFmpeg recipe is read with its component list and no
+/// An FFmpeg recipe is read with its component list and no
 /// other way: read alone it is refused naming the list, and read with a
 /// list that lacks its build it is refused naming the build (decision 0399,
 /// point 9: nothing built that the list does not name). Technique: one
@@ -361,7 +361,7 @@ fn an_ffmpeg_recipe_is_read_with_its_component_list_alone() {
     assert!(atomos_error::said(&refused).contains("the component list broken is refused"));
 }
 
-/// Requirement: `read_component_list`'s seed is the line's list, so that
+/// `read_component_list`'s seed is the line's list, so that
 /// the fuzzer starts from what the reader must take (CONTRIBUTING section
 /// 7: a fuzz target for every parser). Technique: the corpus held to the
 /// data, blessed with `ATOMOS_BLESS=1`. Oracle: the data file.

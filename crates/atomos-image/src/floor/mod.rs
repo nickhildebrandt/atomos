@@ -136,7 +136,7 @@ mod tests {
 
     #[test]
     fn the_pass_boot_complete_asserts_is_the_one_the_check_leaves() {
-        // Requirement: roadmap M9.101 -- the target asserts the file the
+        // Roadmap M9.101 -- the target asserts the file the
         // check leaves. Oracle: the directory and the file's own names.
         assert_eq!(PASS, format!("{DIRECTORY}/{HELD}"));
     }

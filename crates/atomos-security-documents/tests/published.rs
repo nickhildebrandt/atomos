@@ -35,7 +35,7 @@ fn read(name: &str) -> Result<Document, Error> {
 
 #[test]
 fn every_example_cyclonedx_calls_valid_is_read() {
-    // Requirement: the reader reads every valid CycloneDX 1.7 document
+    // The reader reads every valid CycloneDX 1.7 document
     // (decision 0281, R2). Technique: conformance, the specification's own
     // corpus. Oracle: the specification's verdict "valid".
     let pinned = include_str!("../../atomos-cyclonedx/data/examples/SHA256SUMS");
@@ -70,7 +70,7 @@ fn every_example_cyclonedx_calls_valid_is_read() {
 
 #[test]
 fn the_example_of_a_vulnerability_is_read_as_it_says() {
-    // Requirement: a VDR/VEX's members are read as written (decision 0281,
+    // A VDR/VEX's members are read as written (decision 0281,
     // R1, R2). Technique: conformance. Oracle: valid-vulnerability-1.7.json,
     // read by hand.
     let document = read("valid-vulnerability-1.7.json").expect("the example");
@@ -119,7 +119,7 @@ fn the_example_of_a_vulnerability_is_read_as_it_says() {
 
 #[test]
 fn the_examples_of_metadata_services_and_dependencies_are_read_as_they_say() {
-    // Requirement: metadata, services and dependencies are read as written
+    // Metadata, services and dependencies are read as written
     // (decision 0281, R2). Technique: conformance. Oracle: the examples,
     // read by hand.
     let services = read("valid-service-1.7.json").expect("the example");

@@ -499,7 +499,7 @@ pub const FIELDS: [FieldName; 6] = [ACCOUNT, FAILURES, WAIT, CALLER, STATUS, PAS
 mod tests {
     use super::FIELDS;
 
-    /// Requirement: every field of the login daemon's entries is its own
+    /// Every field of the login daemon's entries is its own
     /// (decision 0256 §2), each named once. Oracle: the names written out.
     #[test]
     fn every_field_is_the_login_daemon_s_and_named_once() {

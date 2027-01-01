@@ -385,7 +385,7 @@ mod tests {
         assert!(!units.join(format!("{ASKED}.d")).exists());
     }
 
-    /// Requirement: roadmap M5.244 -- every credential the units declare is
+    /// Roadmap M5.244 -- every credential the units declare is
     /// handed them, read by count and by name in a unit made as theirs
     /// is; and nothing of the copy is left.
     #[test]
@@ -428,7 +428,7 @@ mod tests {
         nothing_left(root.path());
     }
 
-    /// Requirement: the same -- a credential handed its default, as the
+    /// The same -- a credential handed its default, as the
     /// breaker has one handed, fails the claim, which names it; a unit refused
     /// before its program ran fails it, nothing said; a start that never
     /// ends fails it by its bound. Nothing of the copy is left, however the

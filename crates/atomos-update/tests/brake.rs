@@ -1561,7 +1561,9 @@ fn entries_taken_out_are_deletions_counted_to_their_limit_and_blocked_past_it() 
     assert!(acts.iter().all(|act| act.class != Class::Deletions));
 }
 
-/// Verifies: REQ-TPM-22. Requirement: decision 0097 as amended -- the
+/// Verifies: REQ-TPM-22.
+///
+/// Decision 0097 as amended -- the
 /// brake's clock unit begins the anchor a pass asked to begin and raises it
 /// to the count the next pass recorded, through `atomos-tpm`. Technique:
 /// scenario, the writer's passes and the unit's runs in their order.

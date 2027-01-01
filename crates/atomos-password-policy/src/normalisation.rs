@@ -77,7 +77,7 @@ mod tests {
         assert_eq!(length(""), 0);
     }
 
-    /// Requirement: the normal form is written into room made at its size
+    /// The normal form is written into room made at its size
     /// from the start, so that the string is never moved while it grows --
     /// a string that moved would leave the part it held unwiped in the
     /// memory it left. The login daemon's answered path goes through it,
@@ -109,7 +109,7 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
-        /// Requirement: as above, the normal form of any password written
+        /// As above, the normal form of any password written
         /// into room made at its size. Technique: property. Oracle: its
         /// capacity is its length.
         #[test]

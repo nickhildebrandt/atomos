@@ -951,7 +951,7 @@ mod tests {
 
     #[test]
     fn a_side_s_listener_answers_its_ports_and_tells_its_network_where_neighbours_are_asked() {
-        // Requirement: REQ-NET-809's claims (roadmap M21.6). Technique:
+        // REQ-NET-809's claims (roadmap M21.6). Technique:
         // partition -- a route forwarded to the side's network and to
         // another, a port named twice, no neighbour asked and one asked.
         // Oracle: docs/boot/testd.md's `listen` and its `lldp/<network>`.

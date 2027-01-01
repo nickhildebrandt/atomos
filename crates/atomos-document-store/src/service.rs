@@ -1299,6 +1299,7 @@ mod tests {
     }
 
     /// Verifies: REQ-DOC-12. Technique: fault-injection. Oracle: specification.
+    ///
     /// Verifies: REQ-DOC-1. Technique: decision-table. Oracle: specification.
     #[test]
     fn each_refusal_of_the_table_is_answered_by_its_portal_error() {

@@ -1081,7 +1081,7 @@ mod tests {
     const LIST: &str = "gnt:\n  recipe: [gnt]\nloader:\n  planned:\n    row: M24.8\n    \
                         libraries: [libv.so.1]\n";
 
-    /// Requirement: a library in a program's own directory provides
+    /// A library in a program's own directory provides
     /// nothing to the loader's search, so another source may provide the
     /// same name; the same file laid in the line's library directory
     /// provides, and is refused where another source provides it too (the

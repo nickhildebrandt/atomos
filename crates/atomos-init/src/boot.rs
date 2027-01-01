@@ -1281,7 +1281,7 @@ mod tests {
 
     #[test]
     fn a_failed_boot_s_next_step_is_the_version_before_then_setup_then_a_medium() {
-        // Requirement: D-20261224-1352 and decision 0067 -- a version that
+        // D-20261224-1352 and decision 0067 -- a version that
         // does not start gives way to the version before by the boot count,
         // then comes Setup; a cause of the start is mended by the start,
         // each by its own (REQ-BOOT-254 for an archive of the start's).
@@ -1429,7 +1429,7 @@ mod tests {
 
     #[test]
     fn a_failed_boot_says_one_sentence_with_its_cause_and_its_next_step() {
-        // Requirement: D-20261224-1352 -- one plain sentence with the cause
+        // D-20261224-1352 -- one plain sentence with the cause
         // and the next step. Technique: partition by step. Oracle: the
         // owner's words, each step's one instruction.
         use super::{Again, NextStep, cannot_start};

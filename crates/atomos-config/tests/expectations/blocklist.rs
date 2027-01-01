@@ -20,6 +20,7 @@ fn kernel_refuses(listed: &str, name: &str) -> bool {
     listed.split(',').any(|piece| piece == name)
 }
 
+/// Verifies: C-HARDENING-28.
 #[test]
 fn every_name_of_the_list_is_on_the_command_line_once_as_the_kernel_spells_it() {
     // Exhaustive over the list (technique: the whole of a finite domain).

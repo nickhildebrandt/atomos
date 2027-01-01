@@ -56,6 +56,7 @@ mod tests {
 
     /// Partition of a question's id and everything else, each with its
     /// boundaries; the oracle is the form written in CONTRIBUTING §10.
+    ///
     /// Verifies: C-LISTS-1
     #[test]
     fn a_question_id_is_its_form_alone() {
@@ -69,6 +70,7 @@ mod tests {
     /// a dash or the bold's end -- a settled one whose first word begins
     /// `Open`, a row of another table, and the first of an id written
     /// twice; the oracle is the questions' own table form.
+    ///
     /// Verifies: C-LISTS-1
     #[test]
     fn a_question_is_settled_unless_its_row_says_open() {

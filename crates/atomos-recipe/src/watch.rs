@@ -151,7 +151,7 @@ impl TryFrom<RawWatch> for Watch {
 mod tests {
     use super::{Cadence, Releases, Watch};
 
-    /// Requirement: a watch entry names one place releases are seen and the
+    /// A watch entry names one place releases are seen and the
     /// cadence class M24.9's intake reads (brief; debianexit's addendum,
     /// item 5), and beside them a second holder's listing where the release
     /// is held to one (the coordinator's ruling of 2026-12-31). Technique:

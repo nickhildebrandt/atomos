@@ -82,7 +82,7 @@ fn a_passphrase_is_39_digits_drawn_anew_for_every_run() {
     );
 }
 
-/// Requirement: a version whose programs are not built is named with
+/// A version whose programs are not built is named with
 /// where they were looked for and the one command that builds them
 /// (decision 0318). Technique: a checkout with no target. Oracle:
 /// `atomos_programs::BUILT_BY`.

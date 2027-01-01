@@ -178,7 +178,7 @@ fn a_record_is_read_as_it_is_written_and_nothing_looser() {
 
 #[test]
 fn a_key_with_a_terminal_s_control_in_it_is_no_key() {
-    // Verifies: PID 1 says the record's key on the console, and the record
+    // PID 1 says the record's key on the console, and the record
     // lies on the unsigned ESP: a key with a tab or a carriage return inside
     // its base64 -- which the decoder alone skips -- or an escape in a type
     // its blob names too is refused, so that no record puts a terminal's

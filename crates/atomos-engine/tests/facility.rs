@@ -49,7 +49,7 @@ fn listed() -> Moment {
     Moment::try_from(LISTED.to_owned()).expect("a moment")
 }
 
-/// Requirement: the moment OpenZFS's source is held to is the one its
+/// The moment OpenZFS's source is held to is the one its
 /// list's signature says -- what atomos-modules' `zfs` hands on as its
 /// `SIGNED`, so that the build's verification of the list after the
 /// release arrives holds (Q-277 as amended by decision 0300). Technique:
@@ -235,7 +235,7 @@ fn an_environment_is_debian_s_root_and_what_its_packages_need_from_the_lock_list
     assert!(refused.0.contains("asks for clang"), "{}", refused.0);
 }
 
-/// Requirement: a source whose project signs a list of checksums is held
+/// A source whose project signs a list of checksums is held
 /// to the list, by the key the line pins, before the release is fetched
 /// (decision 0024; roadmap M24.2). Technique: error guessing over the
 /// name, the hash, the pin, the key's file and the list. Oracle:
@@ -342,7 +342,7 @@ fn a_source_comes_from_the_store_or_is_fetched_and_held_to_its_signature_and_has
         .expect("kept"),
         b"release"
     );
-    // Requirement: Q-307, every download -- a recipe's source the first
+    // Q-307, every download -- a recipe's source the first
     // that is not Debian's -- from the one cache, `--fresh` included,
     // checked on every read. Technique: state transition (kept, fresh,
     // damaged) and fault injection. Oracle: the pin.
@@ -502,7 +502,7 @@ fn a_builder(directory: &std::path::Path, name: &str, key: u8) {
     .expect("said");
 }
 
-/// Requirement: two builds that ask for one recipe at once build it once --
+/// Two builds that ask for one recipe at once build it once --
 /// the second waits for the key and finds the result kept -- and a builder
 /// killed while it holds the key holds nobody up: the one that waited
 /// builds it. Technique: state transitions across processes of this test
@@ -654,7 +654,7 @@ fn result() -> Rootfs {
     result
 }
 
-/// Requirement: every recipe is timed whole, whatever module asks -- the
+/// Every recipe is timed whole, whatever module asks -- the
 /// look, the build and the keeping inside the `recipe` span of a command's
 /// timeline -- and a wait for another build's key is no part of it, so a
 /// wait is never counted as building (roadmap M15.49). Technique: state
@@ -855,7 +855,7 @@ fn vendor_signature(
     packet(2, &body)
 }
 
-/// Requirement: a finished release is held to its key at the moment it
+/// A finished release is held to its key at the moment it
 /// says it was released: one whose moment lies before its key was made is
 /// refused, the release named by its address, as a signature made at a time
 /// it cannot hold; the same release signed at the second its key was made,
@@ -947,7 +947,7 @@ fn a_finished_release_whose_moment_lies_outside_its_key_s_life_is_refused_by_nam
     );
 }
 
-/// Requirement: a recipe's release is had by the one verifier whatever
+/// A recipe's release is had by the one verifier whatever
 /// its project's word is -- none, atomos's own SHA-256 alone; a tag the
 /// line carries -- and refused where the line carries no key or tag object
 /// the source names (decision 0300, roadmap M24.15). Technique: equivalence
@@ -2139,7 +2139,7 @@ fn the_recipes_alone_run_the_steps_through_the_last_that_builds_from_source_and_
     assert_eq!(said(&none), (0, vec![], vec![]));
 }
 
-/// Requirement: the facility keeps a file a recipe hands it by its SHA-256
+/// The facility keeps a file a recipe hands it by its SHA-256
 /// in the blob store the build has, and gives it back held to that hash and
 /// its size; where the build keeps no store it holds it for the build
 /// alone; where the recipes are served only it keeps none, said (the
@@ -2232,7 +2232,7 @@ fn a_file_kept_by_its_hash_is_given_back_held_to_its_hash_and_its_size() {
     assert_eq!(recipes.file(&other, 7), None, "nothing kept of it");
 }
 
-/// Requirement: what a recipe keeps while it is built -- the files its
+/// What a recipe keeps while it is built -- the files its
 /// result names by their hashes -- is used again whenever its result is
 /// served, so that the build's root reaches them and they stay as long as
 /// the result does (the coordinator's ruling of 2026-12-27, points 2 and 6;

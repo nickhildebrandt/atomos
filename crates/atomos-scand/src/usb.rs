@@ -384,7 +384,7 @@ mod tests {
         )
     }
 
-    // Requirement: SC-1 -- what has the machine's USB read again: an event
+    // SC-1 -- what has the machine's USB read again: an event
     // of a device on USB or of one of its interfaces, not one of another
     // subsystem, nor one that only begins like USB's. Technique: decision
     // table. Oracle: specification.
@@ -398,7 +398,7 @@ mod tests {
         assert!(!USB.matches(&Event::read(&block).expect("an event")));
     }
 
-    // Requirement: SC-1 -- the socket the service waits on: another user's
+    // SC-1 -- the socket the service waits on: another user's
     // message is passed over and the wait says no device on USB; an ended
     // socket is said as `ESHUTDOWN`; one that is no socket, the kernel's
     // answer. Technique: state transition over sockets of the test's.

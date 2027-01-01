@@ -1503,7 +1503,7 @@ mod tests {
 
     #[test]
     fn the_restart_s_settings_are_claimed_where_a_person_s_session_decides() {
-        // Requirement: M9.63 -- the updater of a machine with a desktop
+        // M9.63 -- the updater of a machine with a desktop
         // restarts as the person's session there allows. Technique:
         // equivalence partitioning over whether the machine has a desktop.
         // Oracle: the line the settings file holds, and the field the claim

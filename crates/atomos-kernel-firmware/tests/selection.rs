@@ -287,7 +287,7 @@ fn names(release: &Release) -> Vec<String> {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    /// Requirement: M24.15, a configuration's firmware set is exactly what
+    /// M24.15, a configuration's firmware set is exactly what
     /// its modules ask for -- every name their `firmware` fields give,
     /// exact or a pattern, and every file the release's `Driver:` stanzas
     /// keep for them -- opened in the image as in the whole release, and
@@ -416,7 +416,7 @@ proptest! {
     }
 }
 
-/// Requirement: M24.15, a file of the release `WHENCE` does not list is
+/// M24.15, a file of the release `WHENCE` does not list is
 /// laid by nobody, whatever asks for it. Technique: error guessing -- a
 /// name beside a listed one, in its directory. Oracle: the selection names
 /// it unlisted and lays nothing for it.
@@ -445,7 +445,7 @@ fn a_file_outside_whence_is_never_selected() {
     );
 }
 
-/// Requirement: M24.15, a driver that works out its file's name when it
+/// M24.15, a driver that works out its file's name when it
 /// runs gets what the release keeps for it (Intel's Bluetooth, measurement
 /// 0365). Technique: a real input, the release's own `btusb` stanza.
 /// Oracle: `WHENCE` at 20261124, which lists `intel/ibt-0180-0041.sfi`
@@ -463,7 +463,7 @@ fn a_driver_gets_what_the_release_keeps_for_it_by_its_stanza() {
     assert!(free.withheld.contains("intel/ibt-0180-0041.sfi"));
 }
 
-/// Requirement: M24.15, a link to a directory that a driver's stanza keeps
+/// M24.15, a link to a directory that a driver's stanza keeps
 /// is laid with what the driver asks for through it (review finding 1:
 /// nouveau's sixteen, which the selection named unlisted). Technique: a
 /// real input, the release's own `nouveau` stanza. Oracle: `WHENCE` at
@@ -512,7 +512,7 @@ fn a_link_to_a_directory_a_stanza_keeps_is_laid_with_what_it_reaches() {
     assert_eq!(to_directories, 16);
 }
 
-/// Requirement: decision 0118, under a consent that takes nothing
+/// Decision 0118, under a consent that takes nothing
 /// proprietary a file is taken where its licence is free, withheld where it
 /// is its vendor's own terms, and set apart with why where it is not known
 /// to be free -- `NOASSERTION`, an identifier not known -- for the step to
@@ -568,7 +568,7 @@ fn a_file_not_known_to_be_free_is_set_apart_with_why_and_never_taken_free() {
     assert!(all.withheld.is_empty() && all.unknown.is_empty());
 }
 
-/// Requirement: M24.15, what a kept link to a directory reaches is laid as
+/// M24.15, what a kept link to a directory reaches is laid as
 /// the driver would ask for it: a file below the target by its name through
 /// the link, a link below the target followed to its file, a file the
 /// consent does not admit withheld by that name, and a link below the
@@ -647,7 +647,7 @@ fn what_a_kept_link_to_a_directory_reaches_is_laid_path_by_path() {
     assert!(selection.unlisted.is_empty() && selection.withheld.is_empty());
 }
 
-/// Requirement: M24.15, a module's names are read as the kernel's loader
+/// M24.15, a module's names are read as the kernel's loader
 /// reads them -- a pattern as `fnmatch` with `FNM_PATHNAME`, a path through
 /// the links to directories on its way, at most so many -- and what reaches
 /// no file is named unlisted. Technique: boundary values -- `*` at a `/`,

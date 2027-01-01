@@ -106,8 +106,10 @@ fn a_day_is_counted_as_the_calendar_counts_it() {
     assert_eq!(day("soon"), None);
 }
 
-/// Verifies: REQ-SEC-1 (decision 0279 §5, proposed; CONTRIBUTING §7's
-/// temporary exceptions). A debt row says why, what settles it, the row whose
+/// Verifies: REQ-SEC-1.
+///
+/// Decision 0279 §5, proposed; CONTRIBUTING §7's
+/// temporary exceptions. A debt row says why, what settles it, the row whose
 /// work ends it, and its last day -- no more than 92 days ahead, and
 /// not passed. Oracle: the roadmap itself, and the calendar.
 #[test]
@@ -157,7 +159,9 @@ fn every_debt_row_is_whole_ends_within_92_days_and_names_a_row_not_built() {
     }
 }
 
-/// Verifies: STD-SEC-34. Requirement: every packaged daemon's row cites
+/// Verifies: STD-SEC-34.
+///
+/// Every packaged daemon's row cites
 /// its research by the page's own **Checked:** date, and is due again half
 /// a year on. Technique: every row. Oracle: the module pages themselves
 /// (CONTRIBUTING §12e). The day due passing is no test's verdict: the
@@ -199,8 +203,11 @@ fn every_packaged_row_cites_its_research_and_is_due_half_a_year_on() {
     }
 }
 
-/// Verifies: STD-SEC-77 (the confinement half, roadmap M4.9). Requirement:
-/// every unit that runs unconfined is one debt of the same reason, ended
+/// Verifies: STD-SEC-77.
+///
+/// The confinement half, roadmap M4.9.
+///
+/// Every unit that runs unconfined is one debt of the same reason, ended
 /// by the same row on the same day -- no row of its own extended alone.
 /// Technique: every row. Oracle: the roadmap's row M4.9, which builds the
 /// profiles.
@@ -232,7 +239,9 @@ fn every_unprofiled_unit_is_ended_by_the_profiles_of_one_row_on_one_day() {
     }
 }
 
-/// Verifies: REQ-SEC-2: the claims' patterns read as `sh` reads them. Technique:
+/// Verifies: REQ-SEC-2.
+///
+/// The claims' patterns read as `sh` reads them. Technique:
 /// partition of the patterns -- none, one and two `*`, matched and
 /// not at each piece. Oracle: POSIX's pattern matching notation.
 #[test]
@@ -266,7 +275,9 @@ proptest! {
     // shapes as the tier's count would, at a fraction of its processes.
     #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
-    /// Verifies: REQ-SEC-2: the claims' patterns read as the running machine reads
+    /// Verifies: REQ-SEC-2.
+    ///
+    /// The claims' patterns read as the running machine reads
     /// them. Technique: a property over generated patterns and names;
     /// oracle: `sh`'s own `case`, which the machine's script uses.
     #[test]
@@ -302,7 +313,7 @@ fn the_32_bit_program_is_an_i386_executable_that_only_exits() {
     assert_eq!(&bytes[84..], &[0xb8, 1, 0, 0, 0, 0x31, 0xdb, 0xcd, 0x80]);
 }
 
-/// Requirement: the login screen's units are each held under the ceiling
+/// The login screen's units are each held under the ceiling
 /// each says, and claimed nothing more: laid, they run only once the boot
 /// to the login screen starts them (roadmap M22.366, M22.16). Technique:
 /// equivalence partitioning -- the two units, each under its own.
@@ -332,7 +343,7 @@ fn the_login_screen_s_units_are_claimed_under_their_ceilings_alone() {
     );
 }
 
-/// Requirement: where the machine runs it, the scan service is measured
+/// Where the machine runs it, the scan service is measured
 /// under the ceiling its unit says, and -- started by its socket,
 /// never at boot -- claimed by its socket listening at its path as a
 /// stream, never by running; where it does not, nothing of it is
@@ -413,7 +424,7 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
     );
 }
 
-/// Requirement: the enforced units a machine runs are those of the daemons
+/// The enforced units a machine runs are those of the daemons
 /// atomos confines on it ([`enforced_on`] reads the parts of that list an
 /// enforced unit comes from and not the whole, roadmap M4.9). Technique:
 /// equivalence partitioning -- a machine that never sleeps, one that may
@@ -468,7 +479,7 @@ fn the_enforced_units_are_those_among_the_confined_daemons() {
     assert_eq!(enforced, enforced_among(&confined_daemons(&signed)));
 }
 
-/// Requirement: each unit of the sound stack cites its research by the row
+/// Each unit of the sound stack cites its research by the row
 /// that names its template (decision 0220; the review of 01-sessionunits,
 /// round 2, beside its finding 4): the rows are patterns written by hand,
 /// so a rename of a session service that left its row behind would leave

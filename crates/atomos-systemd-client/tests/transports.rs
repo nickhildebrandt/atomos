@@ -8,7 +8,7 @@
 //! job, the properties of a service and a timer, and answers of another
 //! shape.
 //!
-//! Requirement: one client of systemd's manager, its answers and refusals
+//! One client of systemd's manager, its answers and refusals
 //! typed (the brief, item 1). Techniques: equivalence partitions of each
 //! answer -- a value, each refusal systemd names, another error, another
 //! shape, no answer -- over each transport, and state transitions of a

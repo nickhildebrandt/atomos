@@ -15,7 +15,7 @@ use crate::settling::SETTLING;
 
 #[test]
 fn a_device_is_never_printed_with_its_private_half() {
-    // Requirement: a private key is never printed (decision 0156, §5d
+    // A private key is never printed (decision 0156, §5d
     // rule 48). Technique: error guessing on Debug; oracle: everything
     // but the private half is printed.
     let device = super::Device {
@@ -59,7 +59,7 @@ pub(super) fn standing_nowhere() -> Prober {
     }
 }
 
-/// Requirement: roadmap M18.55, a login's greeting is the prober's to
+/// Roadmap M18.55, a login's greeting is the prober's to
 /// ask, by its network, its account and the greeting the claim says.
 /// Technique: the claim as the wire writes it, of a prober standing
 /// nowhere. Oracle: not asked, saying the network it has no wire on.
@@ -96,7 +96,7 @@ fn a_claim_failing_in_the_probers_round_is_asked_again_for_the_window_after_its_
 
 #[test]
 fn a_route_whose_ports_were_left_out_is_still_crossed_on_a_port_it_lets_through() {
-    // Requirement: leaving a claim out of a run changes what is asked,
+    // Leaving a claim out of a run changes what is asked,
     // never how another claim is asked (Q-187). Technique: error
     // guessing from the gateway's breaking test of 2026-12-27, which
     // left out the route's ports and so crossed private->dmz on the
@@ -241,7 +241,7 @@ fn a_machine_that_never_arrived_on_a_network_is_asked_nothing_there() {
     );
 }
 
-/// Requirement: decision 0405's differential, as the prober asks it: a
+/// Decision 0405's differential, as the prober asks it: a
 /// page is asked by curl inside the namespace of the network the claim
 /// is asked from, at the machine's address there, and then by atomos's
 /// client, this daemon again, in the same namespace at the same address
@@ -508,7 +508,7 @@ fn what_each_network_asks_is_asked_beside_the_others_and_said_in_order() {
 
 #[test]
 fn a_name_kept_while_the_machine_reloads_is_asked_beside_the_other_names() {
-    // Requirement: networks:lease_names_reloaded -- its client asks
+    // Networks:lease_names_reloaded -- its client asks
     // from an address of its own, so its name is asked in a lane of its
     // own beside the other names, as they are. Technique: a round of a
     // name refused and a name kept. Oracle: docs/boot/testd.md, "Asked
@@ -647,7 +647,7 @@ pub(super) fn ran(
     )
 }
 
-/// Requirement: Q-159 and roadmap M18.55, M4.182 -- the SSH claims and
+/// Q-159 and roadmap M18.55, M4.182 -- the SSH claims and
 /// the operator's login are the prober's to ask, each from its network.
 /// Technique: each kind as the wire writes it, of a prober standing
 /// nowhere. Oracle: not asked, saying the network it has no wire on.
@@ -1000,7 +1000,7 @@ fn a_prober_asks_what_it_was_handed_and_fails_where_it_does_not_unpack() {
 
 #[test]
 fn a_file_handed_that_does_not_unpack_is_said_by_its_name_and_read_as_nothing() {
-    // Requirement: a handed file cut short or not packed is no fewer
+    // A handed file cut short or not packed is no fewer
     // claims, it is the prober's failure, naming the file. Technique:
     // one fault each, in a required file and in one that may be left
     // out. Oracle: the error's words.
@@ -1226,7 +1226,7 @@ fn the_new_lines_of_a_page_and_a_certificate_are_read_by_their_fields() {
 
 #[test]
 fn a_silent_descriptor_is_heard_as_timed_out_and_one_that_answers_as_what_it_sent() {
-    // Requirement: a probe's wait for one message ends at its bound and
+    // A probe's wait for one message ends at its bound and
     // says so, or with the message (roadmap M21.7). Technique:
     // partition -- a socket that stays silent, asked with no wait, one
     // that answers. Oracle: the bytes written, and TIMEDOUT.

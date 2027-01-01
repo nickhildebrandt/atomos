@@ -748,7 +748,7 @@ mod tests {
         Duration::from_secs(whole)
     }
 
-    // Requirement: a stage's runs are kept with the judge's word on their
+    // A stage's runs are kept with the judge's word on their
     // processor time (decision 0279 section 4), and each that ran its jobs
     // to their end is still a run the deadline rule counts (0144 point 4).
     // Technique: partition over the words a stage's run is kept with.
@@ -782,7 +782,7 @@ mod tests {
         }
     }
 
-    // Requirement: 0144 point 4, "half an hour where never measured".
+    // 0144 point 4, "half an hour where never measured".
     // Technique: partition (no run, no counted run, another tier, another
     // name). Oracle: the decision's text.
     #[test]
@@ -806,9 +806,10 @@ mod tests {
         assert_eq!(step(&others, "t"), unmeasured);
     }
 
-    // Requirement: 0144 point 4, "three times the most it took in its last
+    // 0144 point 4, "three times the most it took in its last
     // five runs". Technique: boundary (the window's edge: the sixth run
     // back is out). Oracle: the decision's text.
+    /// Verifies: C-TEST-75.
     #[test]
     fn three_times_the_most_of_the_last_five_runs() {
         let mut history = vec![run(1_000.0, "ok", "t")];
@@ -832,7 +833,7 @@ mod tests {
         );
     }
 
-    // Requirement: 0144 point 4, "five minutes at the least". Technique:
+    // 0144 point 4, "five minutes at the least". Technique:
     // boundary (just under, at and over the floor). Oracle: the text.
     #[test]
     fn five_minutes_at_the_least() {
@@ -852,7 +853,7 @@ mod tests {
         }
     }
 
-    // Requirement: 0144 point 4, "a hang raising it no further than half
+    // 0144 point 4, "a hang raising it no further than half
     // an hour or three times the most a run that did not hang took".
     // Technique: state transition (a step that grows on purpose, one that
     // hangs for good). Oracle: the decision's text.
@@ -899,7 +900,7 @@ mod tests {
         );
     }
 
-    // Requirement: decision 0051, "a limit in hours is justified where it
+    // Decision 0051, "a limit in hours is justified where it
     // is set", and 0144's bounds for what compiles nothing. Technique:
     // partition over every stage. Oracle: invariants of the bounds.
     #[test]
@@ -914,7 +915,7 @@ mod tests {
         assert_eq!(bounds_of(Stage::Format, &Work::default()), STEP);
     }
 
-    // Requirement: REQ-CI-655 (stage 2's rounds within twenty minutes) and
+    // REQ-CI-655 (stage 2's rounds within twenty minutes) and
     // decision 0051, "a limit in hours is justified where it is set".
     // Technique: partition over the tier. Oracle: the stage's budgets --
     // a change's rounds end within their budget, a test step's bound and
@@ -959,7 +960,7 @@ mod tests {
         assert_eq!(replay(&[hung]).ended.len(), 1);
     }
 
-    // Requirement: decision 0051, "work that grows with what it is asked
+    // Decision 0051, "work that grows with what it is asked
     // to do says by how much": a campaign, rounds, a scope asked or the
     // mutation stage's units raise the bounds of their stage alone.
     // Technique: partition (each variable unset, a number, no number; each
@@ -1061,9 +1062,10 @@ mod tests {
         );
     }
 
-    // Requirement: decision 0200, the job's deadline from its stage's
+    // Decision 0200, the job's deadline from its stage's
     // history in the run's tier. Technique: partition. Oracle: 0144's rule
     // with the stage's bounds.
+    /// Verifies: C-PIPELINE-10.
     #[test]
     fn a_job_s_deadline_is_its_stage_s_by_its_stage_s_runs() {
         let history = [
@@ -1091,7 +1093,7 @@ mod tests {
         );
     }
 
-    // Requirement: the rule over any history's runs, as CI-6's programs
+    // The rule over any history's runs, as CI-6's programs
     // will keep theirs. Technique: partition (none, a run that hung, more
     // than the window). Oracle: 0144's rule.
     #[test]
@@ -1195,7 +1197,7 @@ mod tests {
         }
     }
 
-    // Requirement: the finding names the deadline and what it was drawn
+    // The finding names the deadline and what it was drawn
     // from (decision 0154). Technique: partition over the bases. Oracle:
     // the wording each basis is said with.
     #[test]
@@ -1255,7 +1257,7 @@ mod tests {
     /// The deadline of the coverage step that program's hang ran under.
     const COVERAGE_STEP: Duration = seconds(14_918);
 
-    // Requirement: 0144 point 4 as amended 2026-12-26 (roadmap M0.465):
+    // 0144 point 4 as amended 2026-12-26 (roadmap M0.465):
     // "a program the tree never ran in the tier is ended at half an hour,
     // or at three times the most the machine's runs of it took where that
     // is more", "its deadline is the tree's alone" where it ran there,
@@ -1432,7 +1434,7 @@ mod tests {
         }
     }
 
-    // Requirement: measurement 0194's replay, a command that checks the
+    // Measurement 0194's replay, a command that checks the
     // bounds again as runs are kept (roadmap). Technique: scenario -- a
     // stage's fast runs, then a slow failing and a slow passing one; a
     // stage measured once; rows that are no stage's run. Oracle: the rule
@@ -1545,7 +1547,7 @@ mod tests {
         }
     }
 
-    // Requirement: a replay said into text that refuses it says that it
+    // A replay said into text that refuses it says that it
     // failed, wherever the refusal comes, never a part as the whole.
     // Technique: fault injection at each write in turn. Oracle: the
     // formatter's error, then the whole text once nothing is refused.
@@ -1564,7 +1566,7 @@ mod tests {
         assert_eq!(replay.to_string().lines().count(), 3, "{replay}");
     }
 
-    // Requirement: `cargo xtask __deadlines` answers as `deadlines_of` did:
+    // `cargo xtask __deadlines` answers as `deadlines_of` did:
     // a line a name, in order, an empty name included, each name the
     // bytes it was asked with and matched by them, as awk matched them.
     // Technique: partition (names that are UTF-8, two that are not and
@@ -1633,7 +1635,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        // Requirement: 0144 point 4's floor and its bound of the never
+        // 0144 point 4's floor and its bound of the never
         // measured. Technique: property. Oracle: never below the floor;
         // exactly the unmeasured bound where no run counts.
         #[test]
@@ -1650,7 +1652,7 @@ mod tests {
             }
         }
 
-        // Requirement: the rule's three times the most. Technique:
+        // The rule's three times the most. Technique:
         // metamorphic (a run that took longer never shortens the deadline:
         // monotone in the history). Oracle: the invariant.
         #[test]
@@ -1667,7 +1669,7 @@ mod tests {
             prop_assert!(step(&slower, "t").within >= step(&history, "t").within);
         }
 
-        // Requirement: the hang ceiling. Technique: property. Oracle: a
+        // The hang ceiling. Technique: property. Oracle: a
         // deadline is never above the larger of the ceiling and three times
         // the most a run that did not hang took, unless the floor is.
         #[test]
@@ -1717,7 +1719,7 @@ mod tests {
             }
         }
 
-        // Requirement: M0.465, "another tree's runs only ever lengthen it,
+        // M0.465, "another tree's runs only ever lengthen it,
         // so none can make a hang of a healthy run", never past its
         // step's deadline but for the floor, and a program measured here
         // its own runs' alone. Technique: metamorphic (the machine's runs
@@ -1750,7 +1752,7 @@ mod tests {
             }
         }
 
-        // Requirement: the rule is the history's alone. Technique:
+        // The rule is the history's alone. Technique:
         // metamorphic (runs of other names, other tiers and failed runs
         // added anywhere change nothing). Oracle: the invariant.
         #[test]

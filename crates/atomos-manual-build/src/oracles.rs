@@ -1447,7 +1447,7 @@ pub(crate) mod tests {
 
     #[test]
     fn awk_is_the_environment_s_mawk_as_mawk_s_script_makes_it_and_nothing_else_is_made() {
-        // Verifies: decision 0077 (the alternatives a test runs by name).
+        // Decision 0077 (the alternatives a test runs by name).
         // Technique: equivalence classes -- the program there, absent, and
         // something else at the name.
         let mut tree = Rootfs::new();
@@ -1670,7 +1670,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_image_s_own_files_are_laid_beside_the_packages_held_to_their_pins() {
-        // Requirement: the list pins the archives of the image's own files,
+        // The list pins the archives of the image's own files,
         // each as its module pins it, and the environment holds each file
         // of one where the image has it, with the written files as they
         // are; a list that pins none lays none, and what pins them names the
@@ -1852,7 +1852,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_own_download_without_its_sha256_or_a_file_that_cannot_be_laid_is_refused() {
-        // Requirement: the list pins none of the image's own downloads it
+        // The list pins none of the image's own downloads it
         // cannot hold to a SHA-256, and the environment lays none of its
         // own files over what is in their way -- each refused naming the
         // file. Technique: error guessing. Oracle: specification (decision
@@ -1934,7 +1934,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_image_s_own_are_the_desktop_s_faces_and_its_order() {
-        // Requirement: the environment's own files are every face a
+        // The environment's own files are every face a
         // desktop lays, each by its pin, and the order the image writes.
         // Technique: example. Oracle: the fonts library's own lists.
         let own = images_own();

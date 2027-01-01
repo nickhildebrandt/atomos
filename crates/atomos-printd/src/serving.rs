@@ -507,8 +507,10 @@ mod tests {
         );
     }
 
-    /// Verifies: M12.72 (connections bounded for the service and for each
-    /// user, a connection that ends making room). Technique: boundary
+    /// Verifies: M12.72.
+    ///
+    /// Connections bounded for the service and for each
+    /// user, a connection that ends making room. Technique: boundary
     /// value analysis. Oracle: the bounds.
     #[test]
     fn connections_are_admitted_up_to_the_service_s_and_each_user_s_bound() {

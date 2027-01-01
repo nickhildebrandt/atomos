@@ -328,7 +328,7 @@ mod tests {
 
     #[test]
     fn a_firmware_whose_mount_table_does_not_read_is_said_and_never_taken_for_none() {
-        // Requirement: whether this machine's variables are there is never
+        // Whether this machine's variables are there is never
         // guessed from a mount table that did not read (setupinstall review,
         // finding 2, and its fix round's self-review: the beside path read
         // the table `unwrap_or_default`). Technique: partition -- an entry

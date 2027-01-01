@@ -291,7 +291,7 @@ fn carried(contents: &Contents) -> Carried {
 
 #[test]
 fn a_bundle_opens_for_each_administrator_it_is_encrypted_to_as_it_was_written() {
-    // Requirement: the bundle is encrypted to the administrators' keys and
+    // The bundle is encrypted to the administrators' keys and
     // opened by one of them (REQ-INSTALL-132, Q-484). Technique: every
     // recipient of a bundle of three. Oracle: the contents as written.
     let office = Office::new();
@@ -326,7 +326,7 @@ fn a_bundle_opens_for_each_administrator_it_is_encrypted_to_as_it_was_written() 
 
 #[test]
 fn a_key_it_is_not_encrypted_to_opens_nothing() {
-    // Requirement: a key the bundle was not encrypted to opens nothing.
+    // A key the bundle was not encrypted to opens nothing.
     // Technique: keys that were never among its recipients. (A removed
     // administrator's own key waits for the administrators' key pairs of
     // roadmap M4.19; the roadmap row's Waits name it.) Oracle: the
@@ -353,7 +353,7 @@ fn a_key_it_is_not_encrypted_to_opens_nothing() {
 
 #[test]
 fn a_bundle_of_another_project_or_machine_never_opens_as_this_one_s() {
-    // Requirement: a bundle of another project or another machine is
+    // A bundle of another project or another machine is
     // refused. Technique: the names compared first; and a bundle whose
     // names were rewritten to this one's, which its wraps and its seal
     // refuse. Oracle: the refusal.
@@ -395,7 +395,7 @@ fn a_bundle_of_another_project_or_machine_never_opens_as_this_one_s() {
 
 #[test]
 fn a_bundle_opens_only_where_its_writer_is_one_setup_trusts() {
-    // Requirement: a bundle is written by one of the project's
+    // A bundle is written by one of the project's
     // administrators, and Setup takes no other's -- encryption to the
     // administrators' public keys says nothing of who encrypted. Technique:
     // a bundle written by a key off the image's list, and by one on it.
@@ -437,7 +437,7 @@ fn a_bundle_opens_only_where_its_writer_is_one_setup_trusts() {
 
 #[test]
 fn a_bundle_whose_writer_s_signature_does_not_hold_never_opens() {
-    // Requirement: as above. Technique: bundles written as anyone who
+    // As above. Technique: bundles written as anyone who
     // knows the recipients' public keys can write them -- no signature,
     // one that is no signature, one made for another use, one over other
     // contents, another machine's names or another bundle's wraps -- a key
@@ -552,7 +552,7 @@ fn a_bundle_whose_writer_s_signature_does_not_hold_never_opens() {
 
 #[test]
 fn a_bundle_opens_only_where_the_list_it_carries_holds_its_writer_admitted() {
-    // Requirement: the image's list may be older than the bundle's; a
+    // The image's list may be older than the bundle's; a
     // writer the bundle's own list removed, or never names, writes no
     // bundle, and a list the register never logged opens nothing.
     // Technique: Dora's key, removed on the office's list, trusted by an
@@ -637,7 +637,7 @@ fn a_wrap_opens_for_its_holder_under_its_info_and_for_nothing_else() {
 
 #[test]
 fn a_bundle_cut_short_anywhere_is_refused_and_never_opened() {
-    // Requirement: a stick taken out while the bundle is read leaves it cut
+    // A stick taken out while the bundle is read leaves it cut
     // short, which is refused. Technique: every length short of the whole
     // (boundaries: within the lines, within the wraps, within the sealed
     // contents). Oracle: never opened; within the wraps and before the
@@ -680,7 +680,7 @@ fn a_bundle_cut_short_anywhere_is_refused_and_never_opened() {
 
 #[test]
 fn a_bundle_changed_in_any_byte_never_opens_to_other_contents() {
-    // Requirement: a tampered bundle is refused. Technique: every byte of a
+    // A tampered bundle is refused. Technique: every byte of a
     // bundle flipped, one at a time. Oracle: refused at reading or at
     // opening -- never opened to contents other than those written.
     let office = Office::new();
@@ -849,7 +849,7 @@ fn a_bundle_is_written_to_one_to_sixty_four_keys_of_a_project_s_named_machine() 
 
 #[test]
 fn contents_that_are_not_what_a_bundle_carries_are_refused_by_their_part() {
-    // Requirement: what the seal opens is read strictly too. Technique:
+    // What the seal opens is read strictly too. Technique:
     // each part cut short, a part that is no text, bytes after the last,
     // an act that does not read. Oracle: the part named.
     let office = Office::new();
@@ -1054,7 +1054,7 @@ fn a_state_carries_acts_of_its_project_each_in_its_own_list() {
 
 #[test]
 fn the_register_s_state_is_stale_once_older_than_a_day() {
-    // Requirement: Setup warns when the register's state is older than a
+    // Setup warns when the register's state is older than a
     // day (decision 0379 item 16), and judges no age by a clock that reads
     // before the bundle's writing -- Setup's clock is not trusted.
     // Technique: boundary values around a day and around the writing.
@@ -1094,7 +1094,7 @@ fn the_register_s_state_is_stale_once_older_than_a_day() {
 
 #[test]
 fn a_named_disk_is_erased_once_by_a_fresh_bundle_and_never_by_a_clock_before_it() {
-    // Requirement: the disk the administrator names is taken in place of
+    // The disk the administrator names is taken in place of
     // its word typed out for one installation alone -- one confirmation,
     // never a standing one (the setupkeepsdata addendum of roadmap M8.14).
     // Technique: decision table over the disk named or not, holding this
@@ -1152,7 +1152,7 @@ fn a_named_disk_is_erased_once_by_a_fresh_bundle_and_never_by_a_clock_before_it(
 
 #[test]
 fn setup_takes_a_key_that_holds_enrol_alone_where_the_machine_is() {
-    // Requirement: Setup refuses every key with a right beyond `enrol`, a
+    // Setup refuses every key with a right beyond `enrol`, a
     // key outside its scope, and a key the list does not hold admitted
     // (roadmap M8.14). Technique: decision table over the list's keys --
     // `full`, `enrol` alone on the project, `enrol` at a site in and out of
@@ -1245,7 +1245,7 @@ fn setup_takes_a_key_that_holds_enrol_alone_where_the_machine_is() {
 
 #[test]
 fn setup_counts_a_right_this_version_does_not_know_beyond_enrol() {
-    // Requirement: a right a later version granted, which this version
+    // A right a later version granted, which this version
     // holds nowhere, is still a right beside `enrol` for Setup, as the
     // version that knows it honours it (roadmap M8.14; decision 0379 item
     // 3). Technique: decision table over the grant's `right` lines --
@@ -1377,7 +1377,7 @@ proptest! {
 
 #[test]
 fn a_register_s_state_is_its_head_its_list_and_the_restrictions_still_in_force() {
-    // Requirement: the bundle carries the newest certified checkpoint, the
+    // The bundle carries the newest certified checkpoint, the
     // restrictions in force with their acts and the administrator list,
     // never the device inventory (decision 0379 item 16). Technique: state
     // transitions of two machines through lock, unlock, wipe, revoke and
@@ -1521,7 +1521,7 @@ fn facts(role: atomos_register::act::Role) -> super::admission::Facts {
 
 #[test]
 fn setup_s_admission_names_its_checkpoint_and_key_and_is_quoted_then_signed_and_logged() {
-    // Requirement: the admission is made against the register's state the
+    // The admission is made against the register's state the
     // bundle carried, bound into the `enrol`-signed act (decision 0379 item
     // 16), quoted by the TPM over every other line and signed by the key
     // at the machine (roadmap M8.14); the register's writer logs it.
@@ -1607,7 +1607,7 @@ fn setup_s_admission_names_its_checkpoint_and_key_and_is_quoted_then_signed_and_
 
 #[test]
 fn setup_quotes_and_signs_nothing_for_a_key_it_does_not_take() {
-    // Requirement: Setup refuses every key with a right beyond `enrol`
+    // Setup refuses every key with a right beyond `enrol`
     // before anything is quoted or signed (roadmap M8.14). Technique:
     // the list's keys a decision table refuses; a TPM that makes no quote.
     // Oracle: the refusal, and the quote never asked.
@@ -1684,7 +1684,7 @@ fn setup_quotes_and_signs_nothing_for_a_key_it_does_not_take() {
 
 #[test]
 fn a_bundle_is_written_only_as_its_reader_reads_it() {
-    // Requirement: the writer holds a bundle to every bound its reader
+    // The writer holds a bundle to every bound its reader
     // holds it to, so that what is written is read. Technique: boundary
     // values of the disks named to be erased and of the bundle's size.
     // Oracle: the reader's bounds -- each refusal before anything is

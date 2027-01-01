@@ -266,7 +266,7 @@ mod tests {
 
     #[test]
     fn every_variable_named_here_has_a_name_efivarfs_takes_and_its_vendor_s_guid() {
-        // Requirement: the variables are named once, as efivarfs names
+        // The variables are named once, as efivarfs names
         // their files. Technique: every constant. Oracle: the rule of
         // `Name::new`; RFC 9562's text of a GUID, lowercase as the kernel's
         // `%pUl` prints it; the UEFI and systemd specifications' names.
@@ -378,7 +378,7 @@ mod tests {
 
     #[test]
     fn the_kernel_knows_the_boot_manager_s_variables_and_no_others() {
-        // Requirement: the immutable flag is lifted only where the kernel
+        // The immutable flag is lifted only where the kernel
         // laid it. Technique: partition -- known by name, by prefix, by
         // vendor; unknown names, vendors and files no variable's. Oracle:
         // variable_validate in Linux 6.12's fs/efivarfs/vars.c, whose `*`

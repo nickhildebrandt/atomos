@@ -1872,7 +1872,7 @@ mod tests {
         );
     }
 
-    /// Requirement: testd's three commands of the ingress program are one
+    /// Testd's three commands of the ingress program are one
     /// arm of its command line, and a name that is none of them is said,
     /// never run. Technique: the one name outside the three. Oracle: the
     /// error's words.

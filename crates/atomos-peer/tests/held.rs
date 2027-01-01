@@ -18,7 +18,7 @@ fn open() -> usize {
         .count()
 }
 
-// Requirement: a caller judged by its user alone holds no descriptor of
+// A caller judged by its user alone holds no descriptor of
 // its process, and a caller judged by its process holds its pidfd only
 // until the judgment ends (decision 0216 amended 2026-12-22). Technique:
 // the descriptors counted around each step, in a program of this test

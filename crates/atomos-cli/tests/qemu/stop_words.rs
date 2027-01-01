@@ -7,7 +7,7 @@
 //! `_SYSTEMD_USER_UNIT` for a person's service -- though the service ends
 //! before journald reads it; on a desktop machine and on a router.
 //!
-//! Requirement: journald attributes a datagram by its sender's `/proc`,
+//! Journald attributes a datagram by its sender's `/proc`,
 //! read as it takes the datagram; a sender that has ended leaves it under
 //! no unit, one stop word in ten on a loaded machine (M0.206: 19 of 200).
 //! The process's journal says an entry without fields of its own by its

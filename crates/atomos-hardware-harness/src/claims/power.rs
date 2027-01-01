@@ -581,9 +581,9 @@ mod tests {
             .expect("written");
     }
 
+    /// Verifies: R22.63. Technique: equivalence classes of a person's
     #[test]
     fn a_window_where_an_app_ran_says_nothing_of_the_idle_machine_and_names_it() {
-        // Verifies: R22.63. Technique: equivalence classes of a person's
         // app slice -- an app's unit holding a process, an app's unit
         // emptied, a unit of no app holding one -- and of the person's
         // slice: an app's unit below a group that is no service manager's,
@@ -621,9 +621,9 @@ mod tests {
         );
     }
 
+    /// Verifies: R22.63. Technique: equivalence class -- an app's unit
     #[test]
     fn a_window_where_no_app_ran_is_recorded_and_says_so() {
-        // Verifies: R22.63. Technique: equivalence class -- an app's unit
         // emptied, the empty session. Oracle: specification.
         let directory = tempfile::tempdir().expect("a directory");
         let machine = laid_out(directory.path(), "Discharging\n");

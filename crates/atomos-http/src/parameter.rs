@@ -596,7 +596,7 @@ mod tests {
         }
     }
 
-    // Requirement: RFC 9110 section 11.6.1's own example -- two challenges
+    // RFC 9110 section 11.6.1's own example -- two challenges
     // in one field, the second with three parameters, one a token and one
     // a quoted string with escaped quotes. Technique: the specification's
     // example. Oracle: the specification's reading of it.
@@ -630,7 +630,7 @@ mod tests {
         assert_eq!(read[1].parameter("charset"), None);
     }
 
-    // Requirement: a challenge carries a `token68`, or parameters, or
+    // A challenge carries a `token68`, or parameters, or
     // nothing; white space stands around a parameter's `=` and a list's
     // commas, and empty elements are passed over (sections 5.6.1, 11.2).
     // Technique: partition of what follows a scheme. Oracle: the
@@ -652,7 +652,7 @@ mod tests {
         assert_eq!(padded[0].token68.as_deref(), Some("abc="));
     }
 
-    // Requirement: a challenge's parameter given twice, case aside, is
+    // A challenge's parameter given twice, case aside, is
     // refused (section 11.2); one name in two challenges is no repeat.
     // Technique: boundary of what a repeat is. Oracle: the specification.
     #[test]
@@ -677,7 +677,7 @@ mod tests {
         );
     }
 
-    // Requirement: what is no list of challenges is refused, by the byte it
+    // What is no list of challenges is refused, by the byte it
     // fails at and why. Technique: partition of the ways a value fails.
     // Oracle: the specification's grammar.
     #[test]
@@ -698,7 +698,7 @@ mod tests {
         }
     }
 
-    // Requirement: section 5.6.6's parameters -- `;` before each, white
+    // Section 5.6.6's parameters -- `;` before each, white
     // space around the `;` alone, empty parameters passed over. Technique:
     // partition of a list's forms. Oracle: the specification's grammar.
     #[test]
@@ -728,7 +728,7 @@ mod tests {
         assert_eq!(parameters(";q=;"), Err(Unreadable::Token { at: 3 }));
     }
 
-    // Requirement: what is written reads back as itself -- a value a token
+    // What is written reads back as itself -- a value a token
     // bare, any other quoted with its quotes and backslashes escaped -- and
     // what cannot be written is not. Technique: partition of values.
     // Oracle: the reader.
@@ -781,7 +781,7 @@ mod tests {
         assert_eq!(parameter_list(&[parameter("a b", "c")]), None);
     }
 
-    // Requirement: a media type is `type "/" subtype` and its parameters
+    // A media type is `type "/" subtype` and its parameters
     // (RFC 9110 section 8.3.1), the type and subtype compared without
     // regard to case and the parameters aside. Technique: partition of a
     // type's forms, and its near misses. Oracle: the specification's
@@ -810,7 +810,7 @@ mod tests {
         );
     }
 
-    // Requirement: what is no media type is refused, by the byte it fails
+    // What is no media type is refused, by the byte it fails
     // at. Technique: partition of the ways a value fails. Oracle: the
     // specification's grammar.
     #[test]
@@ -836,7 +836,7 @@ mod tests {
         }
     }
 
-    // Requirement: a media type is written as it reads back, and one whose
+    // A media type is written as it reads back, and one whose
     // type or subtype is no token, or whose parameter cannot be written,
     // is not written. Technique: partition. Oracle: the reader.
     #[test]
@@ -867,7 +867,7 @@ mod tests {
         }
     }
 
-    // Requirement: a message's media type is its one `Content-Type`'s
+    // A message's media type is its one `Content-Type`'s
     // (RFC 9110 section 8.3): none where it has none, where it says one
     // twice -- a singleton given twice, which two recipients could each
     // read as another -- or where the value is no media type. Technique:
@@ -897,7 +897,7 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
-        // Requirement: every media type that can be written reads back as
+        // Every media type that can be written reads back as
         // itself. Technique: random tokens and values. Oracle: the reader
         // and the writer, each other's.
         #[test]

@@ -403,7 +403,7 @@ mod tests {
     use crate::policy::Allowance;
     use crate::tls::Exceptions;
 
-    /// Requirement: a server is approved for the need it is listed for,
+    /// A server is approved for the need it is listed for,
     /// by its name in any case, and for no other need; a name not listed
     /// is approved for nothing. Technique: equivalence partitions of the
     /// listed and unlisted names and of the needs. Oracle: the list.
@@ -457,7 +457,7 @@ mod tests {
         );
     }
 
-    /// Requirement: every entry names one server in lower case, once for
+    /// Every entry names one server in lower case, once for
     /// its need, says what is fetched there and what holds it, and was
     /// measured on a day; every need is said, and the category's servers
     /// are host names asked on NTS's port. Technique: an invariant over the

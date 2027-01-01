@@ -357,7 +357,7 @@ mod tests {
         atomos_yaml::read(text)
     }
 
-    /// Requirement: outputs are data -- files with modes, links with
+    /// Outputs are data -- files with modes, links with
     /// targets, directories whole, owners named with their group (brief:
     /// "files, owners and modes as data"). Technique: equivalence
     /// partitioning. Oracle: the shapes' rules (decision 0282, S3).
@@ -455,7 +455,7 @@ mod tests {
         );
     }
 
-    /// Requirement: what the loader finds by name in a directory is what
+    /// What the loader finds by name in a directory is what
     /// lies in it, not below it, nor a directory installed whole (the
     /// coordinator's ruling 2 on chromiumbuild, 2026-12-29: a library in a
     /// program's own directory provides nothing to the loader's search).
@@ -483,7 +483,7 @@ mod tests {
         assert_eq!(outputs.named_in("/usr").count(), 0);
     }
 
-    /// Requirement: what a build installs and no image lays is the recipe's
+    /// What a build installs and no image lays is the recipe's
     /// own statement, each path with its reason (the coordinator's ruling
     /// of 2026-12-25 on systemdrecipe's review, decision 2: systemd's
     /// factory `pam.d` is never laid, so that nothing can copy it).

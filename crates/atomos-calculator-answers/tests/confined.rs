@@ -1377,7 +1377,7 @@ fn an_answer_past_its_bound_ends_the_helper() -> Result<(), Failed> {
     Ok(())
 }
 
-/// Requirement: every program names its exact version and commit
+/// Every program names its exact version and commit
 /// (decision 0068). Technique: one run of the built program. Oracle: the
 /// decision's line, as `atomos_version::Identity` writes it for the name.
 fn the_program_says_its_version_and_the_commit_it_was_built_from() -> Result<(), Failed> {

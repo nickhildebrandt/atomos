@@ -311,6 +311,7 @@ fn done(outcome: Outcome) -> Done {
     }
 }
 
+/// Verifies: C-PIPELINE-16.
 #[test]
 fn a_run_s_status_is_its_signal_s_its_failure_s_its_time_s_or_its_skips() {
     let (output, _kept) = Output::kept(false);
@@ -622,7 +623,9 @@ fn every_failure_is_said_and_a_skip_and_a_quarantine_each_have_their_section() {
     assert!(skipped.is_empty() && quarantined.is_empty());
 }
 
-/// Verifies: REQ-CI-593 (§5d rule 51). Technique: decision table (the
+/// Verifies: REQ-CI-593.
+///
+/// §5d rule 51. Technique: decision table (the
 /// jobs passed or signalled, a place unread or none). Oracle:
 /// specification -- a place the run could not read for its kept cases
 /// fails a run whose jobs all passed (fail closed); a signal is still
@@ -671,7 +674,7 @@ fn a_place_a_second_run_could_not_read_is_the_run_s_too() {
     );
 }
 
-// Requirement: a run whose driver cannot find its own program, which
+// A run whose driver cannot find its own program, which
 // its jobs of its own run as, fails before any job, naming it (review
 // finding 7 of 2026-12-23), as the reaper does. Technique: error
 // guessing (no /proc in a sandbox). Oracle: the error's words.
@@ -686,7 +689,7 @@ fn a_driver_that_cannot_find_its_own_program_fails_naming_it() {
     assert_eq!(super::found(Ok(here.clone())).ok(), Some(here));
 }
 
-// Requirement: the driver's own jobs are programs whose status says
+// The driver's own jobs are programs whose status says
 // how they came out (crate::run): a pass 0, a failure 1 with its reason
 // said, an end the run asked for 128 and its signal. Technique:
 // partition over the outcomes. Oracle: the status every job of the run
@@ -738,7 +741,7 @@ fn a_job_of_the_driver_s_own_ends_with_the_status_of_its_outcome() {
     );
 }
 
-// Requirement: a job of the driver's own is told the run it is a job
+// A job of the driver's own is told the run it is a job
 // of by the run's environment, and runs only within one (decision
 // 0200; every job a program). Technique: equivalence partitions (a
 // run's variables, one missing, a tier that is none). Oracle: the
@@ -882,7 +885,7 @@ fn the_mutation_job_told_no_cores_fails_and_counts_no_work() {
     );
 }
 
-// Requirement: the sanitizers' targets' check is a job of the driver's
+// The sanitizers' targets' check is a job of the driver's
 // own (REQ-CI-6198). Technique: scenario -- a repository of no commit,
 // then a manifest cargo cannot read added. Oracle: specification --
 // nothing a build for the sanitizers' targets is made by changed, so it
@@ -1009,7 +1012,7 @@ fn the_mechanism_stage_s_tests_are_a_job_of_the_driver_s_own() {
     assert_eq!(counted, None);
 }
 
-// Requirement: a job of the driver's own whose stage counts its work says
+// A job of the driver's own whose stage counts its work says
 // how much it did where its run asks (roadmap M0.440), and fails where it
 // cannot, as one whose skips cannot be said does. Technique: partition (a
 // count and a place, a count and no place, no count, a place that cannot
@@ -1059,7 +1062,7 @@ fn a_job_says_how_much_work_it_did_where_its_run_asks() {
     );
 }
 
-// Requirement: REQ-CI-607 -- the driver's own program runs the job that
+// REQ-CI-607 -- the driver's own program runs the job that
 // builds the lists of compromised passwords again. Technique: the one
 // partition that needs no cache, a repository without the record.
 // Oracle: the job's own refusal, naming the record it reads first.
@@ -1297,7 +1300,7 @@ fn the_commit_stage_is_handed_a_message_or_a_range_by_name() {
     );
 }
 
-// Requirement: M0.306, a part is one part of the effect stage, named
+// M0.306, a part is one part of the effect stage, named
 // alone. Technique: partition over what `--part` names and its
 // boundaries. Oracle: the brief's grammar, `publish --part i/n effect`.
 #[test]
@@ -2701,7 +2704,7 @@ fn the_paths_named_are_read_from_the_working_directory() {
     );
 }
 
-// Requirement: a whole commit tier over its bound on a machine loaded
+// A whole commit tier over its bound on a machine loaded
 // above one a core counts by its run once more on the machine quiet, the
 // first's figure handed to it to say (decision 0279 as amended
 // 2026-12-30, the coordinator's ruling 2). Technique: partition -- under
@@ -2770,7 +2773,7 @@ fn a_run_over_its_bound_on_a_loaded_machine_counts_by_its_run_once_more() {
     );
 }
 
-// Requirement: a wait for a quiet machine the caller names in no whole
+// A wait for a quiet machine the caller names in no whole
 // minutes is refused and said, never a default in its place (the review's
 // finding 6). Technique: partition -- the minutes unset, named, zero and
 // unreadable. Oracle: the review's words.
@@ -2795,7 +2798,7 @@ fn the_minutes_to_wait_for_a_quiet_machine_are_read_or_refused() {
     }
 }
 
-// Requirement: the machine is quiet enough for the run once more below
+// The machine is quiet enough for the run once more below
 // 60 % of its processors' time busy over a window (the coordinator's
 // ruling 4 of 2026-12-30), and a wait that cannot be made -- no minutes,
 // unreadable minutes, an unreadable machine, a run interrupted -- leaves
@@ -2905,7 +2908,7 @@ fn the_wait_for_a_quiet_machine_is_judged_by_its_busy_share() {
     )));
 }
 
-// Requirement: the refusals' job keeps each set of crates' place from
+// The refusals' job keeps each set of crates' place from
 // run to run (crate::refusals, "A place of its own"), so a run compiles
 // again only what changed. Technique: equivalence partitions (two
 // runs' directories against the places). Oracle: the plan's build

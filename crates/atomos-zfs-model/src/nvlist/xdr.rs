@@ -891,6 +891,7 @@ mod tests {
 
     /// Verifies: REQ-ZFS-1. Technique: boundary values of a boolean and of
     /// a byte. Oracle: specification (`i_validate_nvpair_value`).
+    ///
     /// Verifies: REQ-ZFS-1. Technique: example, a round trip over every
     /// type, each array with values and empty. Oracle: the reader is the
     /// writer's inverse.

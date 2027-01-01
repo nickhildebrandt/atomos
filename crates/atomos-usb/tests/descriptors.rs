@@ -120,7 +120,7 @@ fn setting(interface: u8, alternate: u8, class: (u8, u8, u8), out: u8, inward: u
     }
 }
 
-// Requirement: SC-6 and decision 0305 -- the LiDE 400 is read as the
+// SC-6 and decision 0305 -- the LiDE 400 is read as the
 // kernel and lsusb read it. Technique: specification; oracle: lsusb -v.
 #[test]
 fn the_lide_400_s_descriptors_read_as_lsusb_showed_them() {
@@ -161,7 +161,7 @@ fn the_lide_400_s_descriptors_read_as_lsusb_showed_them() {
     assert!(bulk(0x86).is_in() && !bulk(0x03).is_in());
 }
 
-// Requirement: decision 0305, IPP over USB at setting 1 of interfaces 1
+// Decision 0305, IPP over USB at setting 1 of interfaces 1
 // and 2. Technique: specification; oracle: scan.md section 9.
 #[test]
 fn the_lide_400_carries_ipp_over_usb_on_interfaces_one_and_two_at_their_setting_one() {
@@ -187,7 +187,7 @@ fn the_lide_400_carries_ipp_over_usb_on_interfaces_one_and_two_at_their_setting_
     );
 }
 
-// Requirement: an interface of IPP over USB is one of class 7/1/4 with a
+// An interface of IPP over USB is one of class 7/1/4 with a
 // bulk endpoint each way, counted once. Technique: partition -- each
 // condition broken alone.
 #[test]
@@ -234,7 +234,7 @@ fn only_a_setting_of_ipp_over_usb_with_bulk_both_ways_is_an_interface_of_it() {
     );
 }
 
-// Requirement: SC-6, every length checked before a byte under it is read.
+// SC-6, every length checked before a byte under it is read.
 // Technique: boundary -- every prefix of the LiDE 400's descriptors is
 // either refused or read as the configurations it holds whole.
 #[test]
@@ -255,7 +255,7 @@ fn every_cut_of_the_descriptors_is_refused_or_read_as_far_as_it_is_whole() {
     }
 }
 
-// Requirement: SC-6, a descriptor's own length is held to its kind's and
+// SC-6, a descriptor's own length is held to its kind's and
 // to its configuration's end. Technique: boundary, each malformation alone.
 #[test]
 fn each_malformation_is_named() {
@@ -334,7 +334,7 @@ fn each_malformation_is_named() {
     );
 }
 
-// Requirement: the kernel's bounds -- USB_MAXENDPOINTS endpoints of a
+// The kernel's bounds -- USB_MAXENDPOINTS endpoints of a
 // setting, and the settings of a configuration bounded. Technique:
 // boundary, at the bound and one past it.
 #[test]
@@ -390,7 +390,7 @@ fn settings_and_endpoints_beyond_what_the_kernel_keeps_are_refused() {
     );
 }
 
-// Requirement: what the kernel passes over is passed over (config.c's
+// What the kernel passes over is passed over (config.c's
 // `usb_parse_endpoint`): an endpoint before any interface, one numbered
 // nought, one of packets of no bytes, and descriptors of other kinds.
 // Technique: partition.
@@ -449,7 +449,7 @@ fn what_the_kernel_passes_over_is_passed_over() {
     );
 }
 
-// Requirement: SC-6, what the kernel passes over as a repeat
+// SC-6, what the kernel passes over as a repeat
 // (`usb_parse_interface`, `config_endpoint_is_duplicate`) is refused: a
 // setting an interface describes twice; an endpoint whose address one
 // before it holds in its own setting or in another interface's, or whose
@@ -602,7 +602,7 @@ fn model() -> impl Strategy<Value = Model> {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    // Requirement: SC-6, the reader is total -- any bytes are read or
+    // SC-6, the reader is total -- any bytes are read or
     // refused, never a panic. Technique: property over arbitrary input,
     // and over the LiDE 400's bytes with one byte changed.
     #[test]
@@ -622,7 +622,7 @@ proptest! {
         }
     }
 
-    // Requirement: the reader reads what was written. Technique: property,
+    // The reader reads what was written. Technique: property,
     // a round trip through a model; oracle: the model itself.
     #[test]
     fn descriptors_written_from_a_model_read_back_as_the_model(model in model()) {
@@ -670,7 +670,7 @@ fn borrowed<'a>(files: &'a [(&'static str, Vec<u8>)]) -> Vec<(&'static str, &'a 
         .collect()
 }
 
-// Requirement: SC-1, a device is found as sysfs lists it, nothing opened
+// SC-1, a device is found as sysfs lists it, nothing opened
 // but sysfs's files. Technique: specification; oracle: the kernel's ABI
 // documentation of sysfs-bus-usb, and the LiDE 400's own files.
 #[test]
@@ -724,7 +724,7 @@ fn the_devices_attached_are_listed_by_port_as_sysfs_says_them() {
     );
 }
 
-// Requirement: a device whose files do not read is passed over with why,
+// A device whose files do not read is passed over with why,
 // never guessed at. Technique: partition, each file broken alone.
 #[test]
 fn a_device_whose_files_do_not_read_is_passed_over_with_why() {
@@ -813,7 +813,7 @@ fn a_device_whose_files_do_not_read_is_passed_over_with_why() {
     assert!(listed.is_empty() && unread.is_empty());
 }
 
-// Requirement: a file is read up to its bound. Technique: boundary; a
+// A file is read up to its bound. Technique: boundary; a
 // string past MOST_TEXT is cut there, descriptors past MOST_DESCRIPTORS
 // read as far as the bound holds them.
 #[test]

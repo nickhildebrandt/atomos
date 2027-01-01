@@ -870,7 +870,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_answer_carries_the_machine_the_requirements_every_shortfall_and_each_reason() {
-        // Requirement: doctor's `--json` answer is the one envelope, its
+        // Doctor's `--json` answer is the one envelope, its
         // warnings findings in the catalogue's one shape (roadmap M3.19,
         // decision 0154). Technique: partition -- acknowledged, not, and
         // no image named. Oracle: the envelope's specification.
@@ -978,7 +978,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Requirement: `build.trust-store` says the store yields roots, or
+    /// `build.trust-store` says the store yields roots, or
     /// why it does not, whole (M15.54 B3, §5d rule 39). Technique: the
     /// client's answer injected, both ways. Oracle: the row's text, and
     /// the cause under the error said with it.
@@ -1004,7 +1004,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Requirement: `--json` answers each role asked with its rows by
+    /// `--json` answers each role asked with its rows by
     /// their ids and states, when each runs and what failing it does, the
     /// rows short that do not refuse said as the catalogue's operational
     /// `build-machine-short`, and leaves the other roles out (M15.54 B3;
@@ -1098,7 +1098,7 @@ pub(crate) mod tests {
         assert!(answer["result"].get("target").is_none());
     }
 
-    /// Requirement: a short row that refuses exits 4, one that warns does
+    /// A short row that refuses exits 4, one that warns does
     /// not change the exit code (M3.42, build-host §5). Technique: state
     /// transition -- KVM short, then held. Oracle: M3.42's codes.
     #[test]
@@ -1163,7 +1163,7 @@ pub(crate) mod tests {
         assert!(ids.get("refused").is_none(), "{ids}");
     }
 
-    /// Requirement: `--for` names one role alone; none names every role,
+    /// `--for` names one role alone; none names every role,
     /// and `--image`, a target's image, the target alone (M15.54 B3).
     /// Technique: decision table over role and image. Oracle: the
     /// argument's documentation.
@@ -1197,7 +1197,7 @@ pub(crate) mod tests {
         assert_eq!(refused.kind(), clap::error::ErrorKind::ArgumentConflict);
     }
 
-    /// Requirement: each state of a row is said in the table (B3).
+    /// Each state of a row is said in the table (B3).
     /// Technique: partition over the states. Oracle: the table's words.
     #[test]
     fn every_state_of_a_row_is_said() {
@@ -1228,7 +1228,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_answer_carries_what_the_rules_raised_and_what_they_did_not_judge() {
-        // Requirement: D-20261224-0220 -- `--json` carries the rules'
+        // D-20261224-0220 -- `--json` carries the rules'
         // findings as `raised` and what they could not judge as
         // `not_judged`; a fact that could not be read is warned of
         // (`hardware-unread`), never a neutral line. Technique: partition
@@ -1303,7 +1303,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: decision 0099 as amended 2026-12-24 and the
+    /// Decision 0099 as amended 2026-12-24 and the
     /// coordinator's ruling of 2026-12-27 -- `atomos install` holds a
     /// machine by what the build recorded: what its configuration
     /// acknowledges of the hardware, a dimension and a rule alike, and what
@@ -1363,7 +1363,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_flaw_that_lacks_microcode_is_judged_only_where_the_image_runs() {
-        // Requirement: the review of 2026-12-25 (decision 0099 as amended
+        // The review of 2026-12-25 (decision 0099 as amended
         // 2026-12-24) -- where the image takes microcode, a flaw the kernel
         // says lacks it is judged like any other where the image runs, and
         // said as not judged, naming the command that judges it, where

@@ -629,7 +629,7 @@ mod tests {
     use super::journal::ENTRIES_LEFT_OUT;
     use super::{PROGRAMS, SaidOn, all, catalogue, page};
 
-    /// Requirement: an identifier and a name name one message (decision
+    /// An identifier and a name name one message (decision
     /// 0256 §2, `sd-id128(3)`); a name is kebab case and every text one
     /// line, as the catalogue's format and a terminal take it. Technique:
     /// every message of every program.
@@ -692,7 +692,7 @@ mod tests {
         assert_eq!(text.matches("\nWhat to do: ").count(), machines);
     }
 
-    /// Requirement: an image's catalogue holds the messages of the
+    /// An image's catalogue holds the messages of the
     /// programs an image runs, and the page every message (decision 0256 as
     /// amended 2026-12-28; the coordinator's ruling of 2026-12-29): the
     /// build's and the test kit's text, said on the build host alone, ships

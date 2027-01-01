@@ -420,8 +420,9 @@ mod tests {
         ]
     }
 
-    /// Verifies: REQ-IMAGE-363, roadmap M4.182, REQ-TEST-849. Requirement:
-    /// the SSH server is identified and audited by this daemon run again
+    /// Verifies: REQ-IMAGE-363, roadmap M4.182, REQ-TEST-849.
+    ///
+    /// The SSH server is identified and audited by this daemon run again
     /// inside the client's namespace against port 22 at the machine's
     /// address, within one probe's time, and the client's connection is
     /// let refill after it whatever came of it. Technique: equivalence
@@ -500,7 +501,9 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-TEST-849. Requirement: an `audited` claim of the SSH
+    /// Verifies: REQ-TEST-849.
+    ///
+    /// An `audited` claim of the SSH
     /// server that it finds something holds by what it found and fails
     /// where it found nothing. Technique: equivalence partitions of the
     /// audit's findings, by a recording asker. Oracle: [`audit_answer`].
@@ -529,7 +532,7 @@ mod tests {
         );
     }
 
-    /// Requirement: an SSH claim the prober cannot approach is not asked:
+    /// An SSH claim the prober cannot approach is not asked:
     /// nothing run, no pause. Technique: error guessing, a network the
     /// prober has no wire on. Oracle: not asked, saying why, and nothing
     /// done.
@@ -616,7 +619,7 @@ mod tests {
         );
     }
 
-    /// Requirement: M3.226 -- an audit the prober cannot make is not
+    /// M3.226 -- an audit the prober cannot make is not
     /// asked, and says why: no outcome of the machine's. Technique: a
     /// prober on no wire, and a port that is no number. Oracle: the
     /// prober's "not asked" (docs/boot/testd.md, `outcome=`).

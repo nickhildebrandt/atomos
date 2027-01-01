@@ -279,7 +279,7 @@ fn assert_confined(name: &str, text: &str) {
     assert!(!text.contains("AmbientCapabilities"), "{name}:\n{text}");
 }
 
-/// Requirement: §12b -- a process of root's that reaches systemd's
+/// §12b -- a process of root's that reaches systemd's
 /// private socket or D-Bus is taken for an administrator, so a unit of
 /// root's may open a socket only where it answers or asks over one; none
 /// of the updater's does inside its sandbox (systemd starts the machine
@@ -325,7 +325,7 @@ fn no_unit_of_root_s_the_updater_writes_may_open_a_socket() {
     }
 }
 
-/// Requirement: M9.63 and D-20261229-2152-4 -- the restart reads
+/// M9.63 and D-20261229-2152-4 -- the restart reads
 /// `session` where the machine has a desktop, whose person in front of it
 /// decides, and `unattended` where it has none, where versions are pushed;
 /// where none are, nothing -- and no window, nor a zone, as no machine
@@ -367,7 +367,7 @@ fn the_settings_say_how_the_machine_restarts() {
 
 /// Each slot's writer of a push, against the other's.
 ///
-/// Requirement: decision 0098 -- a push into a slot is written by a writer
+/// Decision 0098 -- a push into a slot is written by a writer
 /// of that slot's own, started for a connection its socket accepts, the
 /// receiver's account's alone and one at a time; it reads the push and
 /// answers over it, reaches its own slot's two partitions and nothing else,
@@ -462,7 +462,7 @@ fn each_slot_s_writer_is_started_for_a_connection_on_a_socket_of_its_own() {
 
 /// The receiver.
 ///
-/// Requirement: decision 0098 and the review of 2026-12-16, L4 -- a
+/// Decision 0098 and the review of 2026-12-16, L4 -- a
 /// connection on the receiver's port starts an instance of its own, as an
 /// account with no capability, in a network namespace with no interface but
 /// the loopback, a PID namespace of its own, of /run its sockets alone,
@@ -556,7 +556,7 @@ fn the_receiver_runs_as_its_own_account_with_no_capability_on_the_connection_alo
 
 /// The restart's wait, the reboot and the reporter.
 ///
-/// Requirement: decisions 0067 and 0098, M9.63 -- the machine is started
+/// Decisions 0067 and 0098, M9.63 -- the machine is started
 /// again after a write, or a fallback, alone: by a unit that runs
 /// nothing and is started on the reason the unit that decided left,
 /// which a writer that refused and a version not on trial leave none
@@ -713,7 +713,7 @@ fn the_restart_s_wait_runs_under_its_own_profile_enforced() {
 
 /// A server of a site's cluster's restart into a version written.
 ///
-/// Requirement: roadmap M5.244 -- a member restarts into a new version
+/// Roadmap M5.244 -- a member restarts into a new version
 /// only while the other voters keep the quorum without it, decided on
 /// the machine; a start gives the cluster's turn back; no new privilege
 /// but k3s's client of etcd, which systemd reads. Technique:
@@ -825,7 +825,7 @@ fn a_server_of_a_cluster_restarts_once_its_admission_succeeds_and_gives_the_turn
 
 /// A server of a site's cluster back from its restart.
 ///
-/// Requirement: roadmap M5.244 -- the turn renewed once k3s started,
+/// Roadmap M5.244 -- the turn renewed once k3s started,
 /// so that it does not lapse while the version is on trial; given back
 /// once the boot is marked good, never while a push's admission runs;
 /// the trial's start again admitted as a writer's restart is; no
@@ -945,7 +945,7 @@ fn a_server_back_renews_the_turn_and_gives_it_back_once_its_start_is_marked_good
 /// quorum from k3s's files, and a default in place of each where k3s has
 /// not made it.
 ///
-/// Requirement: roadmap M5.244 -- the admission, the renewal and the
+/// Roadmap M5.244 -- the admission, the renewal and the
 /// rejoin start on a server whose k3s has not made its client of etcd,
 /// and their program says which file; where k3s has made it, they are
 /// handed it, and a credential of the same name the machine was handed
@@ -1040,7 +1040,7 @@ fn the_units_that_ask_etcd_load_k3s_s_files_by_path_with_a_default_beside_each()
 
 /// The slots' udev rules.
 ///
-/// Requirement: decision 0067 -- the slots' partitions are linked by where
+/// Decision 0067 -- the slots' partitions are linked by where
 /// they lie, udev asking the program of the partitions of a root's and a
 /// root verity's type alone, under the names the writer is allowed by.
 /// Technique: specification-based check of the two rules that decide.
@@ -1066,7 +1066,7 @@ fn the_slots_are_linked_by_rules_that_ask_the_program() {
 
 /// Every wait for the clock.
 ///
-/// Requirement: decisions 0078, 0098 and 0207, and the finding of
+/// Decisions 0078, 0098 and 0207, and the finding of
 /// 2026-12-23 (`ingress:privilege_unheld`: the raise's wait held every
 /// capability, run with `+`) -- whether the clock is set is asked by
 /// the time service's own wait, inside the sandbox of the unit that
@@ -1142,7 +1142,7 @@ fn every_wait_for_the_clock_is_typed_and_inside_its_unit_s_sandbox() {
 
 /// What the writer waits for, and how it is held.
 ///
-/// Requirement: decisions 0078 and 0098 -- the writer starts after the
+/// Decisions 0078 and 0098 -- the writer starts after the
 /// minimum is read and raised, whose units wait for the clock at a boot,
 /// wanting the hardware without requiring it, never held back by a unit
 /// failed since the version was marked good; requiring the velocity
@@ -1245,7 +1245,7 @@ fn started_by_its_reason(rootfs: &Rootfs, fallback: &str) {
 
 /// The fallback and its deadline.
 ///
-/// Requirement: decision 0067 -- a version on trial whose boot did not
+/// Decision 0067 -- a version on trial whose boot did not
 /// complete within the trial window is started again, and nothing else is;
 /// the window counted from when the vault is open, the boot not held back
 /// for it; what decides runs confined; a unit that would stop the machine
@@ -1353,7 +1353,7 @@ fn a_version_on_trial_whose_boot_does_not_complete_falls_back_by_itself() {
 /// The names `atomos-init`, `atomos-trial-generator`, the
 /// configuration's claims and the units share.
 ///
-/// Requirement: decisions 0067 and 0098 -- `atomos-trial-generator`
+/// Decisions 0067 and 0098 -- `atomos-trial-generator`
 /// lays the drop-ins where the build carries them, over the units where
 /// the build writes them; each socket starts the template the
 /// configuration names beside it. Technique: equality of each name to the
@@ -1422,7 +1422,7 @@ fn unread_settings(units: &[(String, String)]) -> Vec<String> {
 
 /// The units that ask the clock, read by systemd.
 ///
-/// Requirement: decisions 0078 and 0098 -- the minimum's read, its raise,
+/// Decisions 0078 and 0098 -- the minimum's read, its raise,
 /// the velocity brake's clock and its keeper are loaded whole, whether
 /// something can set the clock or not: a line systemd cannot read once
 /// left the raise a unit it would not load, and so no raise at all. Technique: equivalence
@@ -1459,7 +1459,7 @@ fn systemd_verifies_every_line_of_the_units_that_ask_the_clock() {
 /// The units that decide whether the machine starts again, and the one
 /// that does, read by systemd.
 ///
-/// Requirement: decisions 0067 and 0098, M9.63 -- the reboot, which runs
+/// Decisions 0067 and 0098, M9.63 -- the reboot, which runs
 /// no command, the restart's wait, which runs the updater's restart as
 /// an account of its own, the fallback and a writer, which leave its
 /// reason, are loaded whole: a oneshot with no command but
@@ -1494,7 +1494,7 @@ fn systemd_verifies_every_line_of_the_units_that_start_the_machine_again() {
 
 /// The units that ask the cluster's etcd, read by systemd.
 ///
-/// Requirement: roadmap M5.244 -- the admission, the renewal and the
+/// Roadmap M5.244 -- the admission, the renewal and the
 /// rejoin start on a server whose k3s has not made its client of etcd:
 /// every credential line of theirs is one systemd reads from a unit
 /// file, the default beside each among them. Technique: the three units
@@ -1540,7 +1540,7 @@ fn systemd_verifies_every_line_of_the_units_that_ask_etcd() {
 
 /// The drop-in laid over emergency and rescue mode, read by systemd.
 ///
-/// Requirement: decision 0067 -- a version on trial in emergency or rescue
+/// Decision 0067 -- a version on trial in emergency or rescue
 /// mode starts the machine again within the trial window; laid as
 /// `atomos-trial-generator` lays it over the units Debian's systemd
 /// ships, every word of it read. Technique: the drop-in laid over both units, and a mutant
@@ -1593,7 +1593,7 @@ fn systemd_verifies_what_is_laid_over_emergency_and_rescue_mode() {
 
 /// The minimum's read, a check of the boot's assessment.
 ///
-/// Requirement: decision 0078 -- the read of the minimum is a check
+/// Decision 0078 -- the read of the minimum is a check
 /// `boot-complete.target` requires and is ordered after, whose failure for
 /// good starts the fallback at once; the raise, after the target, is none;
 /// and a machine nobody signs versions for has no units of the updater's,
@@ -1743,7 +1743,7 @@ fn the_velocity_brake_s_ledger_is_kept_every_hour_for_the_security_evidence_s_pe
 
 /// The velocity brake's clocks.
 ///
-/// Requirement: decision 0097 and the brief tpmnv's item 5 -- the writer
+/// Decision 0097 and the brief tpmnv's item 5 -- the writer
 /// reaches no TPM, so the boot and the TPM's clock are read by a oneshot
 /// the writer requires, started again before each pass, into a directory
 /// shown the writer read-only; its second command, the program's `brake
@@ -1828,7 +1828,7 @@ fn the_velocity_brake_s_clocks_are_read_by_a_unit_of_their_own_before_each_pass(
 
 /// The record of the last version marked good.
 ///
-/// Requirement: decision 0094 -- written into the TPM by the program
+/// Decision 0094 -- written into the TPM by the program
 /// before the counter is raised, and nothing kept in `/var`, which is
 /// memory; five minutes each for the record, the clock and the counter.
 /// Technique: the raise's commands compared, in order, with the
@@ -1853,7 +1853,7 @@ fn the_record_of_the_last_version_proven_is_raised_before_the_minimum() {
 
 /// The raise the clock holds back: said, and done once the clock comes.
 ///
-/// Requirement: the brief raiseunsaid -- after every pass of the raise,
+/// The brief raiseunsaid -- after every pass of the raise,
 /// skipped by its condition among them, what is outstanding of it is
 /// judged in its sandbox (`floor outstanding`, after its steps, and
 /// never failing the unit for it), and the clock synchronised later in
@@ -1910,7 +1910,7 @@ fn a_raise_the_clock_held_back_is_judged_after_each_pass_and_started_as_the_cloc
 
 /// The minimum's two units.
 ///
-/// Requirement: decision 0078 -- the counter read through `atomos-tpm` (before
+/// Decision 0078 -- the counter read through `atomos-tpm` (before
 /// `boot-complete.target` and after the TPM's device by its check's
 /// drop-in, which the test of the check holds), a minute of tries under
 /// a deadline, then held by the program, which waits for the clock in its
@@ -1991,7 +1991,7 @@ fn the_minimum_version_is_read_before_boot_complete_and_raised_once_marked_good(
 
 /// What the writer and the reporter judge by.
 ///
-/// Requirement: decision 0078 (as amended 2026-12-23) -- the writer
+/// Decision 0078 (as amended 2026-12-23) -- the writer
 /// judges by what the minimum's units read, after them, shown it
 /// read-only, and never reaches the TPM; the report says the same, after
 /// the read. Of `/run` each is shown exactly what it reads there: the
@@ -2041,7 +2041,7 @@ fn the_writer_judges_by_the_minimum_after_its_units_and_never_reaches_the_tpm() 
 
 /// A machine updated by stick alone.
 ///
-/// Requirement: decision 0098 -- `updates.reachable_from: []` keeps the
+/// Decision 0098 -- `updates.reachable_from: []` keeps the
 /// minimum read and raised, the fallback, its deadline and the reboot it
 /// starts, and the hardware's record, and writes no socket, writer, clock
 /// or report. Technique: boundary value -- the empty list -- against the
@@ -2078,7 +2078,7 @@ fn a_machine_updated_by_stick_alone_keeps_the_minimum_and_listens_for_no_push() 
 
 /// The counter the claims read.
 ///
-/// Requirement: decision 0078 -- the claims of the configuration, which
+/// Decision 0078 -- the claims of the configuration, which
 /// cannot reach `atomos-image`, read the epoch the units count by, and the files the minimum's read leaves where it leaves them.
 /// Technique: equality of each claimed constant to the counter's. Oracle:
 /// `atomos_image::floor`, the counter's own definition.
@@ -2103,7 +2103,7 @@ fn the_claim_reads_the_counter_the_units_keep() {
     }
 }
 
-/// Requirement: decisions 0098 and 0207 -- the claims of the configuration,
+/// Decisions 0098 and 0207 -- the claims of the configuration,
 /// which cannot reach `atomos-time`, tell a clock not set from a reading
 /// refused by the status its wait ends with. Technique: equality of the
 /// claimed status to the program's. Oracle: `atomos_time::program::NOT_YET`, the
@@ -2118,7 +2118,7 @@ fn the_claim_reads_the_status_the_wait_ends_with() {
 
 /// The hardware's record.
 ///
-/// Requirement: decision 0099 and the review of 2026-12-17, H4 -- the
+/// Decision 0099 and the review of 2026-12-17, H4 -- the
 /// hardware is read by a unit of its own, in the machine's network
 /// namespace with no IP and the whole baseline kept, `ProcSubset=pid` among
 /// it, on every machine, pushed to or not, never held back by systemd's
@@ -2174,7 +2174,7 @@ fn the_hardware_is_read_where_it_is_seen_and_shown_the_writer_read_only() {
 
 /// A machine whose clock nothing can set.
 ///
-/// Requirement: decisions 0078 and 0098 -- nothing the machine reaches can
+/// Decisions 0078 and 0098 -- nothing the machine reaches can
 /// set its clock: the minimum's check and the raise ask the kernel once,
 /// where a machine whose clock something can set waits -- the check where
 /// its verdict needs the clock alone, told so by its word -- and the
@@ -2251,7 +2251,7 @@ fn in_mode(words: &[String], mode: &atomos_update::program::Mode) -> bool {
             .all(|(word, named)| named.starts_with('<') || word == named)
 }
 
-/// Requirement: decisions 0067, 0078, 0097, 0098 and 0099 -- every way
+/// Decisions 0067, 0078, 0097, 0098 and 0099 -- every way
 /// `atomos-update` is started is a mode it has, and every mode it has is
 /// started by a unit or a rule the step writes, or is a person's: no
 /// mode is left that nothing starts, and no unit starts one the program
@@ -2372,7 +2372,7 @@ fn every_mode_of_the_program_is_started_by_a_unit_a_rule_or_a_person_and_none_el
 
 /// Every unit the updater's units pull in.
 ///
-/// Requirement: decision 0098 -- a unit required that the image does not
+/// Decision 0098 -- a unit required that the image does not
 /// carry fails every start of the unit that requires it, as
 /// `systemd-time-wait-sync` did, which ships in the timesyncd no atomos
 /// image carries; ordering alone needs none. Technique: closure

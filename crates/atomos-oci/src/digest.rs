@@ -150,7 +150,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a SHA-256 held as its 32 bytes is the digest a
+    /// A SHA-256 held as its 32 bytes is the digest a
     /// registry writes of it -- one name, one spelling -- with nothing to
     /// refuse. Technique: example-based, the empty blob's. Oracle: the
     /// digest read from its written form, and the blob it names.

@@ -293,6 +293,7 @@ mod tests {
         );
     }
 
+    /// Verifies: C-SITE-4.
     #[test]
     fn every_figure_a_measurement_no_longer_holds_is_named_with_why() {
         let directory = workspace("0091-a-build.md", MEASUREMENT);

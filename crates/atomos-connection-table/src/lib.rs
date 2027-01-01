@@ -593,7 +593,7 @@ mod tests {
         std::fs::read_to_string(path).expect("read")
     }
 
-    /// Requirement: a start writes the size it worked out and the
+    /// A start writes the size it worked out and the
     /// thresholds of that table under `/run`, and nothing of the image's
     /// (STD-STRUCT-27). Technique: equivalence partitioning -- an image
     /// that proxies a port, and one that proxies none. Oracle: the files
@@ -626,7 +626,7 @@ mod tests {
         assert!(!both.handshakes.exists());
     }
 
-    /// Requirement: each file is replaced whole, never written over in
+    /// Each file is replaced whole, never written over in
     /// place -- what a reader opened before meets the old content whole,
     /// and the name the new (CONTRIBUTING.md 5d rule 52, REQ-FILE-1).
     /// Technique: a reader holding each file open across a start. Oracle:
@@ -657,7 +657,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a table that cannot be sized leaves the least size the
+    /// A table that cannot be sized leaves the least size the
     /// image holds, and the ruleset the thresholds of the least table, so
     /// that it loads; each reason said by its file. Technique: equivalence
     /// partitioning -- no share, no share in the file, no memory known.
@@ -698,7 +698,7 @@ mod tests {
         least(&none);
     }
 
-    /// Requirement: a file the program cannot read or write is said by its
+    /// A file the program cannot read or write is said by its
     /// name, and the thresholds are always those of the table the kernel is
     /// given -- the least's where the size could not be written. Technique:
     /// error guessing -- a directory where each file is. Oracle: the error,
@@ -748,7 +748,7 @@ mod tests {
         )));
     }
 
-    /// Requirement: where the table is not sized and its thresholds are not
+    /// Where the table is not sized and its thresholds are not
     /// written either, both faults are said -- neither hides the other.
     /// Technique: error guessing -- no share, and a directory where the
     /// thresholds go. Oracle: the error, said whole.

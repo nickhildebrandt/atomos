@@ -1230,7 +1230,7 @@ fn refused(socket: Result<OwnedFd, std::io::Error>) -> (u8, String) {
     (code, journal)
 }
 
-/// Requirement: the service serves the one socket systemd's socket unit
+/// The service serves the one socket systemd's socket unit
 /// hands it as its standard input, a Unix stream socket that listens, and
 /// is refused, said, everything else (roadmap M12.50) -- it binds nothing
 /// itself. Technique: equivalence classes -- no standard input to take,
@@ -1458,7 +1458,7 @@ fn intel_laptop_at_its_default(sysfs: &Path) {
     }
 }
 
-// Requirement: Q-631 as D-20261223-0828 states it -- the service writes
+// Q-631 as D-20261223-0828 states it -- the service writes
 // where a profile is kept, a program holds one, or the machine runs on its
 // battery now; on mains with nothing kept or held every machine keeps its
 // kernel's and firmware's settings, whether it has a battery or not.
@@ -1544,7 +1544,7 @@ fn the_service_acts_where_a_profile_is_kept_or_held_or_the_battery_discharges() 
     without.stopped();
 }
 
-// Requirement: once the machine is on mains again with nothing kept or
+// Once the machine is on mains again with nothing kept or
 // held, the settings the service found at its start are written back, as
 // at a hold's end (Q-631). Technique: the transition from the discharging
 // class to the class on mains with a battery. Oracle: the preference read
@@ -2395,7 +2395,7 @@ fn unanswered_line(bus: &str) -> String {
     )
 }
 
-/// Requirement: decision 0327 as the coordinator ruled the power service's
+/// Decision 0327 as the coordinator ruled the power service's
 /// way to the manager (2026-12-27, condition 1) -- the call has a bound of
 /// its own; a bus that does not answer is said at once, at the highest
 /// priority, and the call is made again, never given up after one try.
@@ -2423,7 +2423,7 @@ fn a_silent_bus_is_said_at_once_at_the_highest_priority_and_asked_again() {
     assert!(!journal.contains("systemd took"), "{journal}");
 }
 
-/// Requirement: as the test before, the second half of condition 1 --
+/// As the test before, the second half of condition 1 --
 /// once the bus answers again, the
 /// power-off the service asks again is taken. Technique: state transition
 /// -- silent for the first try, then the bus and systemd's manager on it

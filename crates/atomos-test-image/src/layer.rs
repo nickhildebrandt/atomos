@@ -1317,7 +1317,7 @@ mod tests {
     };
     use crate::fitting::{Fitting, Observer, TestFitting};
 
-    /// Requirement: the unit that hands the journal onto the harness's port
+    /// The unit that hands the journal onto the harness's port
     /// carries §12's baseline, each directive once, but for the one line
     /// `journalctl` cannot run under ([`LIFTED`]), and is granted the one
     /// device it writes to (the coordinator's ruling of 2026-12-27,
@@ -1374,7 +1374,7 @@ mod tests {
         lives && stays && console
     }
 
-    /// Requirement: no unit of a test image that lives through the
+    /// No unit of a test image that lives through the
     /// machine's stop holds the console, so that systemd's job lines reach
     /// the harness's serial line while it stops -- a test of a stop waits
     /// on them (pools' shutdown test, natpools on 7b51f0c9407, where
@@ -1440,7 +1440,7 @@ mod tests {
             .all(|line| unit.lines().any(|said| said.trim() == *line))
     }
 
-    /// Requirement: every unit the test layer lays without systemd's
+    /// Every unit the test layer lays without systemd's
     /// default dependencies gives way to a stop of the machine, or says in
     /// itself why it lives through it -- the test's slices and the journal's
     /// hand-over alone, which carry the journal to the stop's end. A start

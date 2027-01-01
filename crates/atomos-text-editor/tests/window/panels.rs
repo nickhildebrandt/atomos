@@ -297,7 +297,7 @@ fn row_subtitle(panel: &Panel, id: &str) -> String {
         )
 }
 
-/// Requirement: each of the panel's four rows says its count whole, in
+/// Each of the panel's four rows says its count whole, in
 /// the numbers of the harness's locale, the C locale's, which groups no
 /// digits. Technique: equivalence classes -- a count of five digits in
 /// each of the four rows. Oracle: the count the document was filled with.

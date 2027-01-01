@@ -784,13 +784,15 @@ mod tests {
         assert_eq!(only.subkeys, []);
     }
 
-    /// Requirement: a key file atomos carries and pins is taken as the
+    /// A key file atomos carries and pins is taken as the
     /// pinned certificates alone -- one for each pin, in either case and
     /// any order -- and refused, naming what it holds, for another beside
     /// them, of a kind this reads or not, for one missing, and for none --
     /// else the other could sign by its own self-signatures. Technique:
     /// equivalence classes of what a file holds against what is pinned.
     /// Oracle: the pins of the crafted certificates.
+    ///
+    /// Verifies: C-SIGNATURE-1.
     #[test]
     fn a_pinned_key_file_holds_the_pinned_certificates_alone_or_is_refused() {
         let one = packet(6, &ed25519_key([2; 32]));
@@ -985,7 +987,7 @@ mod tests {
         assert_eq!(signers(&unbound), bound[..1], "the primary alone");
     }
 
-    /// Requirement: a pinned primary signs, and with it the subkeys it bound
+    /// A pinned primary signs, and with it the subkeys it bound
     /// validly to sign -- not one that encrypts, not one bound over SHA-1,
     /// and not a subkey of another primary set beneath it in its file.
     /// Technique: equivalence classes of a subkey, in a key file made by
@@ -1071,7 +1073,9 @@ mod tests {
         )
     }
 
-    /// Verifies: REQ-SIGN-193, REQ-SIGN-194. Requirement: a primary's end is
+    /// Verifies: REQ-SIGN-193, REQ-SIGN-194.
+    ///
+    /// A primary's end is
     /// what its holder last said of it in a self-signature made by then, even
     /// once that self-signature is past its own end -- so that the watch is
     /// told the key ends, never that it does not -- while the key itself
@@ -1116,7 +1120,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-SIGN-192, REQ-SIGN-193. Requirement: a release signed
+    /// Verifies: REQ-SIGN-192, REQ-SIGN-193.
+    ///
+    /// A release signed
     /// while its key lasted verifies past the key's end in a keyring for
     /// releases, and says when the key ends as the key file says it at the
     /// check: a renewed certificate, carried whole, moves the end it names.
@@ -1178,7 +1184,9 @@ mod tests {
             .collect()
     }
 
-    /// Verifies: REQ-SIGN-193. Requirement: each key that may sign says when it
+    /// Verifies: REQ-SIGN-193.
+    ///
+    /// Each key that may sign says when it
     /// stops -- a subkey when its binding or its primary's self-signature ends
     /// it, whichever is first; a pinned primary when its own self-signature
     /// says, though it signs on its pin alone past it -- and a subkey that has
@@ -1228,7 +1236,9 @@ mod tests {
         assert_eq!(ending(&signer, subkey_ends, subkey_ends).len(), 1);
     }
 
-    /// Verifies: REQ-SIGN-192. Requirement: a keyring for releases judges a
+    /// Verifies: REQ-SIGN-192.
+    ///
+    /// A keyring for releases judges a
     /// key's life at the moment each signature was made, its revocations at the
     /// check's -- so that a key ended since still vouches for what it signed
     /// while it lasted, and a revoked one for nothing -- while a keyring

@@ -2277,7 +2277,7 @@ mod tests {
     /// the least `i32`, where an `i32` count stopped the program.
     const PAST_THE_LEAST: i64 = -(1 << 31) - 1;
 
-    /// Requirement: R96-9 and M3.333 -- a fraction's count of digits holds
+    /// R96-9 and M3.333 -- a fraction's count of digits holds
     /// past `i32::MIN`, and the written exponent is added to it before the
     /// sum is bounded, on the short path, where the significand fits 64
     /// bits. Technique: boundary value, the count started two digits
@@ -2295,7 +2295,7 @@ mod tests {
         assert_eq!(read, 1e-3);
     }
 
-    /// Requirement: R96-9 and M3.333 -- on the long path, where the
+    /// R96-9 and M3.333 -- on the long path, where the
     /// fraction's digits no longer fit 64 bits, its leading zeros are kept
     /// as a shift of the exponent, never written out, counted past
     /// `i32::MIN` and added to the written exponent before the sum is

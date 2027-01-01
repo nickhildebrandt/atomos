@@ -196,7 +196,9 @@ fn on_the_emulator(machine: &Machine, emulator: &Emulator, today: Day) -> Contex
     }
 }
 
-/// Verifies: REQ-TPM-22. Requirement: decisions 0078 and 0094 -- the
+/// Verifies: REQ-TPM-22.
+///
+/// Decisions 0078 and 0094 -- the
 /// minimum read, held, raised to the version marked good and never lowered,
 /// and the record beside it written under its write policy,
 /// never lower and never for a version after tomorrow, through
@@ -276,7 +278,9 @@ fn the_minimum_and_the_record_are_read_raised_and_written_as_the_units_ask() {
     assert_eq!(holding(&emulator, NvIndex::Minimum, &[]), Held::Written(at));
 }
 
-/// Verifies: REQ-TPM-22. Requirement: roadmap M9.100 -- a boot not marked
+/// Verifies: REQ-TPM-22.
+///
+/// Roadmap M9.100 -- a boot not marked
 /// good writes nothing to the TPM by the raise's steps, whatever their unit
 /// was taken to have judged: each reads the boot's assessment itself before
 /// it asks the TPM anything, as systemd 257 may count the raise's
@@ -363,7 +367,9 @@ fn a_boot_not_marked_good_records_and_raises_nothing_past_its_condition() {
     );
 }
 
-/// Verifies: REQ-TPM-22. Requirement: D-20261223-0423-2 and decision 0094
+/// Verifies: REQ-TPM-22.
+///
+/// D-20261223-0423-2 and decision 0094
 /// as amended 2026-12-26 -- nothing at run time defines an index: one atomos
 /// Setup did not define is said, and the check fails closed. Technique:
 /// scenario, a TPM never provisioned. Oracle: the TPM's own answer -- no
@@ -401,7 +407,9 @@ fn what_setup_did_not_define_is_said_and_never_defined() {
     }
 }
 
-/// Verifies: REQ-TPM-22. Requirement: decision 0094 as amended 2026-12-26
+/// Verifies: REQ-TPM-22.
+///
+/// Decision 0094 as amended 2026-12-26
 /// (archreview-r37 R37-15) -- an index of another program's at atomos's
 /// handle is refused for what it is and never taken away, by Setup and at
 /// run time alike. Technique: scenario, a breaker that defines the
@@ -461,7 +469,9 @@ fn an_index_of_another_program_s_at_atomos_s_handle_is_refused_and_left() {
     );
 }
 
-/// Verifies: REQ-TPM-22. Requirement: archreview-r37 R37-15 -- atomos's own
+/// Verifies: REQ-TPM-22.
+///
+/// Archreview-r37 R37-15 -- atomos's own
 /// record after a firmware's `dbx` update changed PCR 7 is of its shape
 /// under another write policy: read as lost, never written and never taken
 /// away. Technique: scenario, PCR 7 extended after Setup. Oracle: the
@@ -568,7 +578,9 @@ fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
     assert_eq!(Minimum::of(pumped, today).enforced(), None);
 }
 
-/// Verifies: REQ-TPM-22. Requirement: decision 0097 as amended -- the
+/// Verifies: REQ-TPM-22.
+///
+/// Decision 0097 as amended -- the
 /// ledger's anchor begun once where the ledger asks for it and it was never
 /// counted, the count read written into the record beside it -- a begin cut
 /// off before it is filled at the next reading --, raised one count a pass,
@@ -610,7 +622,9 @@ fn the_ledger_s_anchor_is_begun_when_asked_and_raised_one_count_a_pass() {
     assert!(Updater::under(machine.root()).held().is_ok());
 }
 
-/// Verifies: REQ-TPM-22. Requirement: decision 0097 as amended -- the
+/// Verifies: REQ-TPM-22.
+///
+/// Decision 0097 as amended -- the
 /// begin writes the count it reads into the record over whatever the record
 /// held. Technique: fault injection -- the record written before the begin,
 /// as whoever holds its empty authorization may (the model check's
@@ -646,7 +660,9 @@ fn a_record_written_before_the_begin_is_written_over_by_it() {
     );
 }
 
-/// Verifies: REQ-TPM-22. Requirement: decision 0097 as amended -- a begin
+/// Verifies: REQ-TPM-22.
+///
+/// Decision 0097 as amended -- a begin
 /// cut off after it counted and before it wrote the record is read begun
 /// at that count, the record filled with it. Technique: scenario, the
 /// count made by hand. Oracle: the record, read back.
@@ -679,7 +695,9 @@ fn a_begin_cut_off_before_its_record_is_filled_at_the_next_reading() {
     );
 }
 
-/// Verifies: REQ-TPM-22. Requirement: the brief tpmnv item 5 -- a TPM that
+/// Verifies: REQ-TPM-22.
+///
+/// The brief tpmnv item 5 -- a TPM that
 /// does not answer fails the brake's clock unit, the cause said and left for
 /// the pass, never taken for an anchor. Technique: fault injection, the
 /// TPM stopped. Oracle: the exit status and what the pass reads.
@@ -697,7 +715,9 @@ fn an_anchor_the_tpm_does_not_answer_for_fails_the_unit_and_is_said() {
     assert!(said.contains("was not read"), "{said}");
 }
 
-/// Verifies: REQ-TPM-22. Requirement: decision 0078 -- the raise's unit
+/// Verifies: REQ-TPM-22.
+///
+/// Decision 0078 -- the raise's unit
 /// fails where the TPM refuses the count it read the minimum for.
 /// Technique: fault injection -- `TPM2_NV_Increment` refused
 /// (`TPM_RC_FAILURE`) after the minimum and the record were read. Oracle:
@@ -790,7 +810,9 @@ fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them
     assert_eq!((alone.boot, alone.tpm), (first.boot, None));
 }
 
-/// Verifies: REQ-TPM-22. Requirement: decisions 0078 and 0097 as amended
+/// Verifies: REQ-TPM-22.
+///
+/// Decisions 0078 and 0097 as amended
 /// -- a unit that cannot take away what an earlier run left, or leave what
 /// it read, fails and says so; a ledger that does not read asks nothing of
 /// the anchor; a machine that names no version, or one of a day after
@@ -865,7 +887,9 @@ fn a_unit_that_cannot_leave_what_it_read_fails_and_says_so() {
     assert!(Updater::under(machine.root()).held().is_err());
 }
 
-/// Verifies: REQ-TPM-22. Requirement: decisions 0078, 0094 and 0097 as
+/// Verifies: REQ-TPM-22.
+///
+/// Decisions 0078, 0094 and 0097 as
 /// amended -- indices defined and never written are said for what they
 /// are: a minimum never counted, a record of no version, which the first
 /// start marked good writes, a counter begun beside no record of its

@@ -316,7 +316,7 @@ fn a_desktop_s_machine_claims_its_compositor_starts_as_it_ships() {
     assert_eq!(mends, format!("rm {drop_in} && systemctl daemon-reload"));
 }
 
-/// Requirement: the compositor's program on a desktop's machine is
+/// The compositor's program on a desktop's machine is
 /// executable and not readable by those who run it, so that the kernel
 /// starts the session's compositor undumpable and no other process of the
 /// person's reaches the lock's record it is handed (lane lockrecord).
@@ -356,7 +356,7 @@ fn a_desktop_s_machine_claims_its_compositor_executable_and_unreadable_and_break
     );
 }
 
-/// Requirement: the compositor's program on a desktop's machine is owned by
+/// The compositor's program on a desktop's machine is owned by
 /// root, for its mode keeps it from its person's reading only where the
 /// person is not its owner (decision 0365). Technique: example of the one
 /// desktop claim of a file's owner, and its breaker. Oracle: `root`, and
@@ -433,7 +433,7 @@ fn a_desktop_s_machine_claims_its_compositor_watched_and_breaks_it_by_a_drop_in(
     );
 }
 
-/// Requirement: what is claimed of the scan service follows whether the
+/// What is claimed of the scan service follows whether the
 /// machine runs it (`schema::desktop::scans`): a desktop machine's claims
 /// name it where the Desktop root takes it, and not while it is not carried
 /// (decision 0224, roadmap M22.96 and M22.130); a machine without a desktop
@@ -468,7 +468,7 @@ fn apps_claimed(source: &str) -> Vec<(String, String)> {
 
 #[test]
 fn a_desktop_machine_claims_its_session_and_each_app_it_carries_and_no_other() {
-    // Requirement: the session's unit is active and each app the image
+    // The session's unit is active and each app the image
     // carries is a unit the person's service manager loads, there to be
     // opened and run by none before (rulebook R22.63) -- the Settings and the
     // applications chosen, each claimed at the line that chose it -- and an
@@ -787,7 +787,9 @@ fn a_message_is_expected_from_the_language_the_c_library_finds_it_in_first() {
     }
 }
 
-/// Verifies: STD-SEC-32 (CONTRIBUTING §12b). Requirement: the unit that
+/// Verifies: STD-SEC-32 (CONTRIBUTING §12b).
+///
+/// The unit that
 /// makes the places of a person's home, as the person (D-20261226-1659),
 /// is held under the ceiling its unit says by a claim of its own on a
 /// machine whose desktop that person uses, and on one whose sound stack

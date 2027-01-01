@@ -341,7 +341,7 @@ fn a_path_unit_starts_its_service_while_its_request_is_there() {
     );
 }
 
-/// Requirement: archreview-r21 R21-10 -- a service that answers the
+/// Archreview-r21 R21-10 -- a service that answers the
 /// questions another leaves in a directory runs while one is there, and
 /// only where its conditions hold, asked of the path unit itself; started
 /// by the one unit that asks. Technique: one representative, every line of

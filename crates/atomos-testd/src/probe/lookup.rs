@@ -393,7 +393,7 @@ mod tests {
 
     #[test]
     fn a_resolver_dig_heard_nothing_from_is_silent_and_one_that_turned_it_away_refused() {
-        // Requirement: a question nobody answered is told from one turned
+        // A question nobody answered is told from one turned
         // away and from one answered otherwise (M3.226). Technique:
         // partition of what dig 9.20 prints with no header: its tries timed
         // out; the resolver's host refused, or an ICMP error came; another

@@ -193,7 +193,7 @@ pub(crate) const RULE: Rule = Rule {
             the decisions agree with their index and with one another, the questions' relations \
             are said by both their rows, and every reference to a decision or a numbered rule \
             resolves",
-    verifies: &[],
+    verifies: &["C-RECORDS-2", "C-QUESTIONS-3"],
     // Positive (decision 0279): each id, number, relation and reference
     // names one thing that is there.
     class: Class::Positive,

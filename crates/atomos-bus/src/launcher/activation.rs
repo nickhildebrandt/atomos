@@ -677,7 +677,7 @@ pub(in crate::launcher) mod tests {
         std::fs::write(directory.join(file), format!("[D-BUS Service]\n{lines}")).expect("written");
     }
 
-    /// Requirement: the launcher compiles the names a person's bus starts
+    /// The launcher compiles the names a person's bus starts
     /// from the image's service files, each the person's instance of the
     /// unit its file names, and leaves out and says every file it cannot
     /// start a name by, with why -- but systemd's own, which every image
@@ -771,7 +771,7 @@ pub(in crate::launcher) mod tests {
         assert!(gone.left_out[0].contains("could not be read, and the bus starts no name"));
     }
 
-    /// Requirement: a bus starts at most `atomos_dbus::service::MOST`
+    /// A bus starts at most `atomos_dbus::service::MOST`
     /// names, and says each file past them (the controller's bound on
     /// starts in flight). Technique: boundary value analysis, the bound
     /// and one past it. Oracle: `service::MOST`.
@@ -798,7 +798,7 @@ pub(in crate::launcher) mod tests {
         )));
     }
 
-    /// Requirement: what a failure says is cut to the controller's bound,
+    /// What a failure says is cut to the controller's bound,
     /// at a character's end (the controller's bound on what is in flight).
     /// Technique: boundary value analysis, at the bound, one past it, and
     /// a character across it. Oracle: [`LONGEST_TEXT`].
@@ -827,7 +827,7 @@ pub(in crate::launcher) mod tests {
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
-        /// Requirement: what a failure says is cut to the controller's
+        /// What a failure says is cut to the controller's
         /// bound, at a character's end. Technique: property, texts about as
         /// long as the bound ending in any characters. Oracle: invariant,
         /// the longest beginning of whole characters within the bound.
@@ -845,7 +845,7 @@ pub(in crate::launcher) mod tests {
         }
     }
 
-    /// Requirement: a start the system's manager cannot be asked for fails
+    /// A start the system's manager cannot be asked for fails
     /// at once and says why, and for [`super::BACK_OFF`] after it each start
     /// fails without the system bus being tried again, so that a system bus
     /// that answers nothing holds the launcher's loop at most once
@@ -922,7 +922,7 @@ pub(in crate::launcher) mod tests {
         client.message()
     }
 
-    /// Requirement: a system bus that fails under a start under way fails
+    /// A system bus that fails under a start under way fails
     /// it, and every other, saying why -- whether it fails as the next
     /// start is sent or as an answer is read -- and the next start reaches
     /// the manager anew (decision 0228, amended 2026-12-26). Technique:
@@ -1206,7 +1206,7 @@ pub(in crate::launcher) mod tests {
             .collect()
     }
 
-    /// Requirement: every start the launcher asks ends once, as its job's
+    /// Every start the launcher asks ends once, as its job's
     /// end says -- heard only from the manager; two names of one unit,
     /// whose starts the manager makes one job, each ended by it (decision
     /// 0228, amended 2026-12-26; `org.freedesktop.systemd1(5)`). Technique:
@@ -1279,7 +1279,7 @@ pub(in crate::launcher) mod tests {
         }
     }
 
-    /// Requirement: a refusal of a start by the manager or by the bus is
+    /// A refusal of a start by the manager or by the bus is
     /// passed on as said, an answer by another passed over, an answer that
     /// names no job a failure (decision 0228, amended 2026-12-26).
     /// Technique: state transition over asked and answered. Oracle:
@@ -1350,7 +1350,7 @@ pub(in crate::launcher) mod tests {
         ));
     }
 
-    /// Requirement: a manager executed anew -- gone from the bus, and back
+    /// A manager executed anew -- gone from the bus, and back
     /// under a new name, as the bus tells it -- is waited for with the
     /// starts under way and followed to its new name, its jobs kept; a
     /// manager gone for [`RETURN`] fails every start under way, asked or

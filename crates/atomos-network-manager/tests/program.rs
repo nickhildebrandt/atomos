@@ -394,7 +394,7 @@ impl Kernel for CardArriving {
 
 #[test]
 fn a_card_the_hardware_enumerated_is_coming_not_absent_and_said_once_at_notice() {
-    // Requirement: decision 0338 item 4 -- once udev's coldplug is over, a
+    // Decision 0338 item 4 -- once udev's coldplug is over, a
     // card's absence is judged by the hardware's enumeration: a controller
     // whose driver has made no link yet may be the card known by its
     // address. Technique: state transition -- coming, then judged again
@@ -432,7 +432,7 @@ fn a_card_the_hardware_enumerated_is_coming_not_absent_and_said_once_at_notice()
 
 #[test]
 fn a_controller_handed_to_a_virtual_machine_keeps_no_card_coming() {
-    // Requirement: the coordinator's ruling of 2026-12-24 on decision 0338
+    // The coordinator's ruling of 2026-12-24 on decision 0338
     // item 4, option (a) -- a controller bound to a driver that makes no
     // network device (vfio-pci) is no card coming, so a served card's
     // absence is said at crit (Q-517), never waited for at notice forever.
@@ -463,7 +463,7 @@ fn a_controller_handed_to_a_virtual_machine_keeps_no_card_coming() {
 
 #[test]
 fn a_card_the_kernel_has_under_another_name_is_coming_until_udev_names_it() {
-    // Requirement: decision 0338 item 4 -- a card udev renames after the
+    // Decision 0338 item 4 -- a card udev renames after the
     // first look is coming, judged by its permanent address. Technique:
     // scenario. Oracle: the decision's words.
     let mut fake = Fake::with_cards(&CARDS[..3]);
@@ -532,7 +532,7 @@ fn ran_on(
 
 #[test]
 fn a_coming_card_judged_absent_once_every_controller_has_its_link_is_said_at_crit_then() {
-    // Requirement: decision 0338 item 4 and Q-517 -- judged at every pass,
+    // Decision 0338 item 4 and Q-517 -- judged at every pass,
     // said where the judgement changed. Technique: state transition,
     // coming to absent. Oracle: the decision's words.
     let mut fake = Fake::with_cards(&CARDS[..3]);
@@ -567,7 +567,7 @@ impl Hardware for Unreadable {
 
 #[test]
 fn a_card_is_judged_absent_where_the_hardware_s_enumeration_cannot_be_read() {
-    // Requirement: decision 0338 item 4 -- where the enumeration cannot be
+    // Decision 0338 item 4 -- where the enumeration cannot be
     // read, no card is taken to be coming: the failure is said at error,
     // and the card judged absent. Technique: error guessing. Oracle: the
     // decision's words and Q-517's priorities.

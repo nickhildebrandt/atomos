@@ -66,7 +66,7 @@ fn exited_and_said(at: &Path, arguments: &[&str]) -> (Option<i32>, String) {
 
 #[test]
 fn the_stand_ins_of_the_whole_table_lie_in_a_directory_of_a_bounded_name() {
-    // Requirement: the directory of programs a test hands `--programs` is
+    // The directory of programs a test hands `--programs` is
     // named by what it holds, within the 255 bytes a name may have, however
     // many programs the table grows to. Technique: boundary -- every program
     // of the table at once, its full length; and equivalence -- two sets
@@ -287,7 +287,7 @@ fn a_build_whose_db_key_is_not_its_certificate_s_is_refused_before_it_builds() {
     assert!(!at.join("gw.efi").exists(), "{said}");
 }
 
-/// Requirement: `atomos build` says once, before it reads any machine,
+/// `atomos build` says once, before it reads any machine,
 /// that an atomos image carries the proprietary parts its hardware needs
 /// and that building one agrees to their terms, naming the manual's page
 /// (D-20261229-1147-10) -- once for the command, however many machines it

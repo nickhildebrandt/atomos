@@ -446,7 +446,7 @@ mod tests {
         anchor_taken_away, left_anchor, left_proven,
     };
 
-    /// Requirement: decision 0097 as amended -- what the brake's clock unit
+    /// Decision 0097 as amended -- what the brake's clock unit
     /// leaves of the anchor is read back as it was. Oracle: the readings
     /// themselves, written and read through the file system (round trip).
     /// Technique: partition -- each reading, and a refusal.
@@ -475,7 +475,7 @@ mod tests {
         assert!(!directory.path().join(ANCHOR_FAILED).exists());
     }
 
-    /// Requirement: decision 0097 as amended -- a reading left half, or by
+    /// Decision 0097 as amended -- a reading left half, or by
     /// another, is no reading. Oracle: the grammar `left_anchor` writes.
     /// Technique: boundary -- nothing, an extra word, a count that is not
     /// one, past `u64`.
@@ -498,7 +498,7 @@ mod tests {
         assert_eq!(anchor_left(None, None), Err(Unleft::Unread(String::new())));
     }
 
-    /// Requirement: decision 0094 as amended -- what was read of the record
+    /// Decision 0094 as amended -- what was read of the record
     /// is left as one file, each reason it holds no day under its own name,
     /// what was there before taken away. Oracle: specification. Technique:
     /// partition -- every reason there is no record.

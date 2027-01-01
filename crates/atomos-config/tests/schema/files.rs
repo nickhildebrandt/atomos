@@ -50,7 +50,7 @@ fn a_copy_to_a_file_of_keys_in_a_home_is_refused_naming_ssh_users() {
     }
 }
 
-/// Verifies: REQ-SEC-247. Technique: partition -- each place the hardening
+/// Verifies: REQ-SEC-247, C-HARDENING-15. Technique: partition -- each place the hardening
 /// lives in, and paths beside them. Oracle: specification (Q-099; the
 /// cryptography standard's section 5.2 for OpenSSL's configuration).
 #[test]
@@ -594,7 +594,7 @@ fn both_answers_are_accepted_and_carried() {
 
 #[test]
 fn a_copy_s_security_documents_are_sources_each_named_once() {
-    // Requirement: each document of a copy is a path resolved as `from` is,
+    // Each document of a copy is a path resolved as `from` is,
     // never climbing out of the configuration's directory, and named once
     // (decision 0281, R3; roadmap M4.105). Technique: partitions -- a
     // document named twice, as written and by paths written otherwise that

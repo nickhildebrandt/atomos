@@ -768,7 +768,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a refusal of an older offer says whom and what, and the
+    /// A refusal of an older offer says whom and what, and the
     /// exception that would let it in, on either side
     /// (D-20261227-2253-12). Technique: one end of OpenSSL's own, in a
     /// thread, in the classical X25519 alone; the other a session of this

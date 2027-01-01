@@ -1523,7 +1523,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the routerfirst block (speed-r4-1; decision 0152 §1,
+    /// The routerfirst block (speed-r4-1; decision 0152 §1,
     /// Q-499) -- the program stands in front of the network stack from
     /// early in the start, on nothing of a pool or the vault: its loader,
     /// each network's unit and each card's drop systemd's default

@@ -1541,7 +1541,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: the library speaking TLS 1.0 and 1.1 for the TLS
+    /// The library speaking TLS 1.0 and 1.1 for the TLS
     /// checker alone (decision 0261) never lets a client of atomos speak
     /// either (the coordinator's ruling on archreview-r30 R30-4, item 1),
     /// and a client speaks TLS 1.2 only with a server a declared exception
@@ -1590,7 +1590,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Requirement: a build's fetch refused for what its server offered is
+    /// A build's fetch refused for what its server offered is
     /// told where the machine that builds declares the exception -- the
     /// line of its file of exceptions -- and never the project built's
     /// file; a server by an address no exception names is told as any
@@ -1668,7 +1668,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: a server atomos approves for a need is asked as
+    /// A server atomos approves for a need is asked as
     /// approved by a client fetching for that need, with no exception
     /// declared, and strictly by any other (the owner's answer of
     /// 2026-12-29 to he-1). Technique: an `openssl s_server` of X25519
@@ -1699,7 +1699,7 @@ pub(crate) mod tests {
         assert_eq!(refused, refusal_of("github.com", Offered::OlderExchange));
     }
 
-    /// Requirement: towards a server that is not atomos's, the highest
+    /// Towards a server that is not atomos's, the highest
     /// level is listed first and the middle level's share sent, and
     /// nothing else is offered; a server of neither is refused, saying
     /// what it lacked and the exception that would let it in -- and its
@@ -1827,7 +1827,7 @@ pub(crate) mod tests {
         }
     }
 
-    /// Requirement: a handshake over a socket that does not wait -- which
+    /// A handshake over a socket that does not wait -- which
     /// the waiting client and server are not made for -- ends said unmet on
     /// either side, never taken for an older offer. Technique: error
     /// guessing. Oracle: the kind of error.
@@ -1864,7 +1864,7 @@ pub(crate) mod tests {
         drop(ours);
     }
 
-    /// Requirement: a refusal names the server, what it offered, and the
+    /// A refusal names the server, what it offered, and the
     /// field to write (D-20261227-2253-12, the brief's item 4).
     /// Technique: each kind of refusal, said whole. Oracle: the decision's
     /// words and the project file's form.
@@ -1953,7 +1953,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: the exceptions a client applies are its servers', each
+    /// The exceptions a client applies are its servers', each
     /// by its name whatever its case, a site passed over; and one server's
     /// leaves every other strict. Technique: specification-based.
     #[test]
@@ -2777,7 +2777,7 @@ pub(crate) mod tests {
             (certificate, fingerprint, accept)
         }
 
-        /// Requirement: a machine's own clients -- blocking or not -- agree the
+        /// A machine's own clients -- blocking or not -- agree the
         /// highest level with a server of atomos's; its clients of the world's
         /// servers and of devices agree the middle level that such a server serves
         /// the world with, their one share; none is asked again. Technique: each
@@ -2835,7 +2835,7 @@ pub(crate) mod tests {
             .agreed_at_once(HIGHEST, "a session that does not wait");
         }
 
-        /// Requirement: a server that does not wait meets a machine's own client,
+        /// A server that does not wait meets a machine's own client,
         /// blocking or not, at the highest level; the NTS client asking a clock of
         /// the project's agrees the highest level, and asking a clock of the
         /// world's the middle one, with atomos's own NTS server -- one that serves
@@ -2920,7 +2920,7 @@ pub(crate) mod tests {
             }
         }
 
-        /// Requirement: a machine's receiver of pushed versions, which speaks the
+        /// A machine's receiver of pushed versions, which speaks the
         /// highest level alone, agrees it at once with the administrator's client;
         /// it takes no client of the world's servers -- but by whom it trusts,
         /// never by its exchange: that client is asked again for the highest

@@ -604,7 +604,7 @@ mod tests {
 
     #[test]
     fn alert_sounds_are_said_not_to_play_whatever_the_setting_says() {
-        // Requirement: M22.137, the alert sounds' setting true only once
+        // M22.137, the alert sounds' setting true only once
         // they play. Technique: the schema's default and the person's
         // value both true. Oracle: SILENT.
         let sound = schema(

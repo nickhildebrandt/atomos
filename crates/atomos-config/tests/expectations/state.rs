@@ -47,7 +47,7 @@ const POOL: &str = indoc! {"
             path: /srv
 "};
 
-/// Requirement: STD-STRUCT-27 -- every machine claims that its start wrote
+/// STD-STRUCT-27 -- every machine claims that its start wrote
 /// beside `/var` only the paths the state model declares and the places
 /// the configuration mounts a filesystem at, once the machine settled,
 /// broken by its kind. Technique: equivalence partitioning -- no pool and
@@ -189,6 +189,7 @@ fn each_kept_place_is_claimed_its_dataset_s_and_to_outlive_a_reboot() {
     );
 }
 
+/// Verifies: C-TARGETS-3.
 #[test]
 fn without_a_pool_each_place_is_claimed_in_memory_as_the_build_says() {
     let asked = claims_on(LEASED, ROUTER);

@@ -173,7 +173,7 @@ pub(crate) fn told(watch: &OwnedFd) -> Result<(), Errno> {
 
 #[cfg(test)]
 mod tests {
-    //! Requirement: the bus's socket waited for by its event (decision 0032
+    //! The bus's socket waited for by its event (decision 0032
     //! as amended 2026-12-28). Technique: partition over the path's states
     //! -- every component there, a directory missing, a link on the way, a
     //! cycle of links, a component that is no directory -- and

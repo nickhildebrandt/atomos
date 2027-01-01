@@ -198,6 +198,7 @@ mod tests {
     /// first look is not waited for; one a thread makes after the watch
     /// wakes the wait by its change; one nothing makes is given up on at its
     /// bound; a directory that is gone is looked at once.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_state_is_looked_at_again_as_its_directory_changes() {
@@ -232,6 +233,7 @@ mod tests {
     /// State transition, oracle `inotify(7)`'s `IN_DELETE_SELF`, told by
     /// the watch as its end: a directory removed while the wait watches it
     /// is looked at once more and not waited for to the bound.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_directory_that_goes_while_it_is_watched_ends_the_wait() {
@@ -268,6 +270,7 @@ mod tests {
     /// Decision table, oracle `inotify(7)`: a file another thread creates
     /// and one it moves in are each found made; a name nothing makes is
     /// not, at its bound.
+    ///
     /// Verifies: STD-TEST-12
     #[test]
     fn a_file_created_or_moved_in_is_found_made() {

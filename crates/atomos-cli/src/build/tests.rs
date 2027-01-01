@@ -22,7 +22,7 @@ use super::{
     ran_because, testable, toolchain, version_asked, why_ran,
 };
 
-/// Requirement: a build says once that an image carries the proprietary
+/// A build says once that an image carries the proprietary
 /// parts its hardware needs and that building one agrees to their terms,
 /// with the manual's page that names them (D-20261229-1147-10). Technique:
 /// the one line, as a person reads it. Oracle: the owner's words.
@@ -60,7 +60,7 @@ fn a_stated_compiler_is_named_whole_in_a_record() {
     );
 }
 
-/// Requirement: a build starts only on a machine with the room a
+/// A build starts only on a machine with the room a
 /// package step takes, and says each other shortfall of the table's
 /// rows by its id (M15.54 B3). Technique: boundary at the least room,
 /// on a machine found tight in memory. Oracle: the requirements table
@@ -84,7 +84,7 @@ fn a_build_is_refused_short_of_room_by_the_row_s_id_and_warned_of_the_rest() {
     super::started(&found(atomos_engine::host::LEAST_SPACE), &output).expect("warned only");
 }
 
-/// Requirement: the engine's stages are steps of the build's route,
+/// The engine's stages are steps of the build's route,
 /// from its step `first` on -- each begun and ended, one from the cache
 /// as cached -- and a build that fails fails those still running
 /// (decision 0023). Technique: state transition through began, ended
@@ -424,7 +424,7 @@ fn service(program: &atomos_programs::Program, mode: u32) -> (String, String, u3
 
 #[test]
 fn the_network_manager_s_preview_takes_the_atomos_network_manager_and_nothing_else_more() {
-    // Requirement: decision 0338 item 2 -- with the preview, the image
+    // Decision 0338 item 2 -- with the preview, the image
     // carries `atomos-network-manager`, read with the other programs its
     // modules run; without it, nothing changes. Technique: metamorphic
     // -- the same machine, once for each subsystem. Oracle: the
@@ -462,7 +462,7 @@ fn the_network_manager_s_preview_takes_the_atomos_network_manager_and_nothing_el
 
 #[test]
 fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
-    // Requirement: the build reads the programs of atomos's own the
+    // The build reads the programs of atomos's own the
     // configuration's modules run, each once, where its option names
     // it (roadmap M15.101). Technique: one machine for each module's
     // condition, and one with none. Oracle: the module's condition as
@@ -553,7 +553,7 @@ fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
 
 #[test]
 fn a_machine_that_ships_its_journal_or_keeps_its_domain_is_built_with_their_programs() {
-    // Requirement: as above (roadmap M15.101), for the modules a project
+    // As above (roadmap M15.101), for the modules a project
     // turns on beside the networks. Technique: one machine for each
     // module's condition. Oracle: the module's condition as its units
     // are written on it.
@@ -592,7 +592,7 @@ fn a_machine_that_ships_its_journal_or_keeps_its_domain_is_built_with_their_prog
 
 #[test]
 fn a_router_that_reflects_is_built_with_atomos_reflect_and_one_that_reflects_nothing_is_not() {
-    // Requirement: the reflect module runs atomos-reflect where the
+    // The reflect module runs atomos-reflect where the
     // machine reflects anything (roadmap M5.68). Technique: equivalence
     // partitioning on whether the configuration reflects. Oracle: the
     // reflection's rule (R1) -- a route between two provided, wired,
@@ -1158,7 +1158,7 @@ fn on_cards(sockets: &[(&str, &str)]) -> atomos_config::machine::Machine {
 
 #[test]
 fn a_virtual_machine_s_hardware_is_every_card_it_is_bound_to_derived_or_named() {
-    // Requirement: the summary tells a virtual machine's hypervisor
+    // The summary tells a virtual machine's hypervisor
     // every card the image is bound to -- a card left out is a network
     // down -- and which the build derived (roadmap M11.8, REQ-CONFIG-504).
     // Technique: partition -- cards derived beside a card its settings
@@ -1346,7 +1346,7 @@ fn an_image_whose_vault_opens_at_boot_carries_the_machine_s_own_or_the_one_besid
 
 #[test]
 fn a_build_counts_a_settings_file_s_bond_card_by_card_where_the_ingress_program_judges() {
-    // Requirement: a bond only the settings file declares, which
+    // A bond only the settings file declares, which
     // validating the configuration cannot see, is counted by its cards
     // once the build binds it, and the build refused where the XDP
     // ingress program's table of interfaces has no room (decision 0086;
@@ -1746,7 +1746,7 @@ fn a_build_places_its_files_and_reads_the_record_of_the_build_before() {
 
 #[test]
 fn the_settings_an_earlier_build_derived_go_where_this_one_derives_none_but_given() {
-    // Requirement: what stays beside an image is of that image (roadmap
+    // What stays beside an image is of that image (roadmap
     // M11.8). Technique: decision table -- derived or not, a file given
     // or not, the file given the one there or another. Oracle: the
     // settings taken away, or none.
@@ -1979,7 +1979,7 @@ fn taken(names: &[&str]) -> atomos_engine::deliver::Programs {
 
 #[test]
 fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none() {
-    // Requirement: the bill names, beneath each program the image
+    // The bill names, beneath each program the image
     // holds -- the init, those its modules run and the atomos Desktop's
     // -- the crates of the list the release wrote beside it, and makes
     // up none where no list is (roadmap M4.102). Technique: one of each
@@ -2079,7 +2079,7 @@ fn each_program_taken_is_built_from_the_list_beside_it_and_one_without_from_none
 
 #[test]
 fn every_program_an_image_takes_is_recorded_with_the_list_beside_it() {
-    // Requirement: the record names each program of atomos's an image
+    // The record names each program of atomos's an image
     // takes with the crates its release listed beside it (roadmap
     // M4.102) -- atomos-reflect once taken and not read (line K's first
     // run on real machines, 2026-12-23). Technique: exhaustive over the
@@ -2130,7 +2130,7 @@ fn every_program_an_image_takes_is_recorded_with_the_list_beside_it() {
 
 #[test]
 fn a_list_beside_a_program_that_is_no_list_is_refused_naming_it() {
-    // Requirement: a list the release did not write is said, never
+    // A list the release did not write is said, never
     // read in part or passed over (roadmap M4.102). Technique: one
     // breaker of each kind -- no list's lines, no file to read. Oracle:
     // the refusal's words.

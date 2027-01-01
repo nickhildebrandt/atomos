@@ -446,7 +446,7 @@ fn said_in_the_start_before(journal: &str, unit: &str, line: &str) {
 #[test]
 fn a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_one_stopped_right_before_it_is_recorded_then()
  {
-    // Requirement: Q-300 -- a restore is put in place at the start after
+    // Q-300 -- a restore is put in place at the start after
     // its check, and taken up where a start cut short left it
     // (docs/modules/backup.md); a stop ends the restore's unit by SIGKILL
     // (its program is the first process of a PID namespace of its own,
@@ -655,7 +655,7 @@ fn refused_before_it_moved_anything(site: &mut Site, (version, order, mark): (&s
 #[test]
 fn a_pool_without_a_bookmark_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing()
  {
-    // Requirement: Q-454 as amended by Q-468 (the hub is keyless; the pool's
+    // Q-454 as amended by Q-468 (the hub is keyless; the pool's
     // key is the installation's, D-20261224-0120), Q-300, M10.31's
     // scenario, M10.43; and 01-restoreorderboot's case, merged here: a
     // failed fetch or check restarts nothing and is said. Technique: state
@@ -774,7 +774,7 @@ fn a_pool_without_a_bookmark_is_restored_by_its_signature_and_an_order_the_hub_c
 
 #[test]
 fn a_machine_installed_anew_opens_no_backup_of_the_installation_before_and_changes_nothing() {
-    // Requirement: D-20261224-0120 (the key of a machine's pools is its
+    // D-20261224-0120 (the key of a machine's pools is its
     // installation's own, made by atomos Setup, on every way its vault
     // opens), Q-454, Q-300; the coordinator's ruling of 2026-12-29: until
     // the escrow of every key (47-keyescrow, roadmap M10.16), a machine
@@ -867,9 +867,9 @@ fn taken_by_the_clock_at(site: &Site, seconds: u64) -> (String, String) {
     (said, newest)
 }
 
+/// Verifies: REQ-BACKUP-194, REQ-BACKUP-196, REQ-BACKUP-197,
 #[test]
 fn a_snapshot_named_ten_years_ahead_stops_no_later_backup_and_is_never_the_newest() {
-    // Verifies: REQ-BACKUP-194, REQ-BACKUP-196, REQ-BACKUP-197,
     // REQ-BACKUP-198, REQ-BACKUP-201 on real ZFS and sshd (attack-r2-1,
     // 2026-12-29; the coordinator's ruling 2 of 2026-12-29 on the review).
     // Technique: fault injection of the clocks -- `files`' wall clock set
@@ -1228,7 +1228,7 @@ fn with_a_block_altered(stream: &[u8], altered: Altered) -> Vec<u8> {
 
 #[test]
 fn a_check_reads_only_what_is_allocated_and_refuses_one_dataset_alone_beside_two_whole_ones() {
-    // Requirement: the restore's check (docs/modules/backup.md, decision
+    // The restore's check (docs/modules/backup.md, decision
     // 0058 as amended 2026-12-29): a keyed read of every allocated block,
     // holes passed over (SEEK_DATA, SEEK_HOLE), each dataset judged alone,
     // and a moment marker no account of a service's can rename, replace or
@@ -1448,7 +1448,7 @@ fn received_by_the_restore() -> String {
 #[test]
 fn a_volume_or_a_descendant_received_below_the_staging_reaches_no_device_and_the_next_fetch_is_whole()
  {
-    // Requirement: the coordinator's addendum to restorecheckshape
+    // The coordinator's addendum to restorecheckshape
     // (2026-12-29 16:17): `volmode=none` on the restore's staging, a
     // dataset received held to being sealed, a filesystem and without
     // descendants, and what is refused removed whole -- a volume, a
@@ -1586,7 +1586,7 @@ fn loaded(site: &Site) -> Vec<String> {
 #[test]
 fn a_slow_dataset_is_read_beside_the_others_says_how_far_it_is_and_a_check_stopped_reading_it_leaves_no_key_that_stops_the_next()
  {
-    // Requirement: the restore's check (docs/modules/backup.md, decision
+    // The restore's check (docs/modules/backup.md, decision
     // 0058 as amended 2026-12-29): each dataset judged alone, a slow one
     // read beside the others, which are read whole meanwhile -- and, for an
     // order, marked without waiting for it, which follows at a later start
@@ -1781,7 +1781,7 @@ fn an_order_s_check_leaves_the_slow_dataset_for_a_later_start(site: &Site) {
 #[test]
 fn a_service_that_fills_its_dataset_holds_back_its_own_marker_alone_and_two_that_fill_the_pool_every_snapshot()
  {
-    // Requirement: decision 0058 as amended 2026-12-30 (restorecheckshape's
+    // Decision 0058 as amended 2026-12-30 (restorecheckshape's
     // review, finding 1, the coordinator's ruling (i)): each dataset backed
     // up bounded by a quota that leaves the pool `HEADROOM` free, set as the
     // machine starts, so that a service that fills its own dataset never

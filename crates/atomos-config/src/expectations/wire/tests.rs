@@ -1393,7 +1393,7 @@ fn a_refusing_breaker_is_its_scripts_and_the_refusal_it_provokes() {
     assert!(write(&[claim(Check::NothingRefused)]).ends_with("\tnothing-refused\n"));
 }
 
-/// Requirement: M4.283, the coordinator's ruling of 2026-12-29 on
+/// M4.283, the coordinator's ruling of 2026-12-29 on
 /// denialsall's review (finding 2) -- a claim whose probe an enforcer
 /// refuses on purpose says the refusal before the claim inside it, as
 /// docs/boot/testd.md writes `provoking`. Technique: example. Oracle:
@@ -1422,7 +1422,7 @@ fn the_devices_translated_claim_is_its_kind_alone() {
 
 #[test]
 fn an_attack_and_a_breaker_say_the_voter_they_take_as_the_document_writes_it() {
-    // Requirement: decision 0148, amended 2026-12-26 -- what an attack
+    // Decision 0148, amended 2026-12-26 -- what an attack
     // takes is its first field, and a breaker that takes the voter says so
     // after its scripts and its outcome; M3.226 -- every breaker says
     // the outcome its fault makes of its claim after its scripts.
@@ -1913,7 +1913,7 @@ fn a_log_claim_is_its_directory_and_then_what_it_excuses() {
     );
 }
 
-/// Requirement: STD-STRUCT-27 -- the claim on what a start wrote carries
+/// STD-STRUCT-27 -- the claim on what a start wrote carries
 /// each path declared beside `/var`. Technique: equivalence partitioning
 /// -- paths declared and none. Oracle: docs/boot/testd.md's line of the
 /// kind.
@@ -1932,7 +1932,7 @@ fn a_claim_on_what_the_start_wrote_is_each_path_declared() {
     assert!(written.ends_with("\twrites-declared\n"), "{written}");
 }
 
-// Requirement: the claims of the machine's sockets are written as the
+// The claims of the machine's sockets are written as the
 // daemon reads them -- each tunnel and its port, each served network
 // and its TCP ports apart by commas, `-` for none (docs/boot/testd.md,
 // `sockets-attributed`, `listeners-declared`). Technique: partition (a

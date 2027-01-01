@@ -1416,6 +1416,7 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: C-MATERIAL-1.
     #[test]
     fn the_material_of_a_configuration_sits_beside_it() {
         // The same reasoning as the vault: it belongs to the machine the
@@ -1448,6 +1449,7 @@ pub(crate) mod tests {
         assert_eq!(read_back[name].expose_secret(), pair.private());
     }
 
+    /// Verifies: C-MATERIAL-1.
     #[test]
     fn a_private_key_is_readable_by_its_owner_and_nobody_else() {
         let directory = Directory::new("modes");
@@ -1463,6 +1465,7 @@ pub(crate) mod tests {
         );
     }
 
+    /// Verifies: C-MATERIAL-2.
     #[test]
     fn a_key_that_is_already_there_is_left_exactly_as_it_is() {
         // The property everything else here exists for. The operator has the

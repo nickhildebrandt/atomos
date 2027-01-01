@@ -828,7 +828,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_update_is_never_printed_with_its_secret() {
-        // Requirement: a secret is never printed (decision 0156, §5d rule
+        // A secret is never printed (decision 0156, §5d rule
         // 48). Technique: one case per variant; oracle: the printing holds
         // what names the update and none of its secret.
         let dyndns2 = Update::Dyndns2 {
@@ -1120,7 +1120,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_provider_serves_its_https_as_a_server_of_the_outside_speaks_tls() {
-        // Requirement: the provider's dyndns2 update and its address are
+        // The provider's dyndns2 update and its address are
         // served over the TLS every server of atomos's speaks to the
         // outside, which a machine's strict client reaches without an
         // exception (D-20261227-1555-8); the address it answers is the one
@@ -1170,7 +1170,7 @@ pub(crate) mod tests {
         assert!(back.is_empty() || back.first() == Some(&21), "{back:?}");
     }
 
-    /// Requirement: the world's HTTPS takes dyndns2's update and says the
+    /// The world's HTTPS takes dyndns2's update and says the
     /// address asked from to a client of another's that offers one hybrid
     /// key exchange alone -- the highest level's, and the middle level's --
     /// and refuses one that offers a classical key alone, keeping nothing
@@ -1525,7 +1525,7 @@ pub(crate) mod tests {
         use atomos_cryptography::tls::Uninterrupted;
         use atomos_testkit::timeout::Timeout;
 
-        // Requirement: the world's primary speaks DNS over TLS alone (RFC
+        // The world's primary speaks DNS over TLS alone (RFC
         // 7858), as the machine's claim that nothing leaves it in the clear
         // needs a world that takes nothing so. Technique: the question as a
         // client in the clear asks it; oracle: the connection ends, and not a
@@ -1569,7 +1569,7 @@ pub(crate) mod tests {
         use atomos_cryptography::tls::Uninterrupted;
         use atomos_testkit::timeout::Timeout;
 
-        // Requirement: the zone server answers each message of a client in
+        // The zone server answers each message of a client in
         // turn, and its conversation ends without an error where the client
         // closes its TLS after its question, or sends what is shorter than a
         // header and so has no answer (RFC 1035 section 4.1.1). Technique:

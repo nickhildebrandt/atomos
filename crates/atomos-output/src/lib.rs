@@ -849,6 +849,7 @@ mod tests {
             .collect()
     }
 
+    /// Verifies: C-OUTPUT-2.
     #[test]
     fn the_route_is_said_with_its_length_and_every_step_numbered_from_one() {
         let (output, kept) = Output::kept(false);
@@ -928,6 +929,7 @@ mod tests {
         assert!(lines[1].contains("failed after "), "{text}");
     }
 
+    /// Verifies: C-OUTPUT-4.
     #[test]
     fn a_step_that_fails_on_a_planned_route_says_so_in_its_place() {
         let (output, kept) = Output::kept(false);
@@ -954,7 +956,7 @@ mod tests {
         assert_eq!(said(&kept), "Check \u{b7} 1 step\n", "and planned once");
     }
 
-    /// Verifies: REQ-OUT-1. Technique: partition (a plain line, a tab, an
+    /// Verifies: REQ-OUT-1, C-OUTPUT-8. Technique: partition (a plain line, a tab, an
     /// escape sequence, a line a carriage return ends, a malformed byte, an
     /// empty line, no output, a carriage return no line feed follows). Oracle: specification (ECMA-48's controls
     /// shown in the escaped form).
@@ -994,6 +996,7 @@ mod tests {
         assert!(format!("{route:?}").contains("planned: true"));
     }
 
+    /// Verifies: C-OUTPUT-6.
     #[test]
     fn the_summary_is_framed_as_wide_as_a_line_and_its_columns_line_up() {
         let mut summary = Summary::new("Build complete");
@@ -1429,7 +1432,7 @@ mod tests {
         );
     }
 
-    /// Requirement: every outcome is drawn with its own mark and, where the
+    /// Every outcome is drawn with its own mark and, where the
     /// mark alone does not name it, its word, in the colour of a failure
     /// exactly where it fails the run -- a held claim green, what has no
     /// verdict or nothing to judge dim. Technique:
@@ -1599,7 +1602,7 @@ mod tests {
 
     #[test]
     fn an_acknowledged_warning_is_said_with_its_reason_under_its_label() {
-        // Requirement: an acknowledged finding is said with its entry's
+        // An acknowledged finding is said with its entry's
         // label and its reason (round 16). Oracle: the label's form.
         let (output, kept) = Output::kept(false);
         output.acknowledged(&HELD, "the console\nis remote");
@@ -1611,7 +1614,7 @@ mod tests {
 
     #[test]
     fn a_diagnostic_s_body_is_said_line_by_line_as_it_is() {
-        // Requirement: a refusal's excerpt keeps its mark under what it
+        // A refusal's excerpt keeps its mark under what it
         // marks (D-20261225-0413-6). Oracle: rustc's layout.
         let (output, kept) = Output::kept(false);
         let mut refused = crate::Diagnostic::new("a: refused");
@@ -1631,7 +1634,7 @@ mod tests {
 
     #[test]
     fn a_drawn_diagnostic_wraps_what_it_says_and_never_its_block() {
-        // Requirement: a text to copy is never wrapped or re-indented, and
+        // A text to copy is never wrapped or re-indented, and
         // what a diagnostic says keeps its marks at its lines' start (the
         // brief's items 1 and 2). Technique: boundary (forty columns, the
         // narrowest). Oracle: the block's lines, whole, at one indent.
@@ -1695,7 +1698,7 @@ mod tests {
 
     #[test]
     fn a_block_to_copy_is_whole_at_forty_eighty_and_a_hundred_and_twenty_columns() {
-        // Requirement: the review of outputforms, finding 1 -- a refusal's
+        // The review of outputforms, finding 1 -- a refusal's
         // lines to copy, a machine's hardware held until acknowledged, are
         // a block laid out as written, never broken where the terminal
         // ends; what is said around them is. Technique: boundary -- the
@@ -1751,7 +1754,7 @@ mod tests {
 
     #[test]
     fn a_diagnostic_s_body_shows_a_control_sequence_and_never_obeys_it() {
-        // Requirement: another's text is escaped where it enters the display
+        // Another's text is escaped where it enters the display
         // (this crate's rule); a key or a file's name in a refusal is foreign.
         // Technique: error guessing -- an escape that clears the screen in a
         // file's name. Oracle: the escaped form the finding's text takes.
@@ -1776,7 +1779,7 @@ mod tests {
 
     #[test]
     fn a_label_s_text_continues_the_step_in_and_a_paragraph_keeps_its_indentation() {
-        // Requirement: a continuation of a labelled text hangs a fixed step,
+        // A continuation of a labelled text hangs a fixed step,
         // never the label's width, and a paragraph keeps its own leading
         // spaces (the brief's item 2). Technique: boundary (a terminal of
         // eighty columns, the default where it says none; a label of
@@ -2011,7 +2014,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-OUT-1. Technique: scenario (what a program in the
+    /// Verifies: REQ-OUT-1, C-OUTPUT-8. Technique: scenario (what a program in the
     /// build's sandbox writes, said as the sandbox says it -- its line's
     /// bytes as the message -- and with `--verbose` on a terminal in
     /// colour). Oracle: specification (ECMA-48: the only escape sequences

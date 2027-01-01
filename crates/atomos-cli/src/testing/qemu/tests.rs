@@ -700,7 +700,7 @@ fn a_firmware_whose_variables_are_no_store_is_refused_for_what_its_kernel_would_
 
 #[test]
 fn a_machine_whose_kernel_found_secure_boot_otherwise_than_its_store_is_refused_at_once() {
-    // Requirement: every machine `atomos test` starts runs under Secure
+    // Every machine `atomos test` starts runs under Secure
     // Boot (decision 0063), held on every boot by what its kernel says
     // it found, not by which firmware a source names (roadmap M20.5).
     // Technique: a breaker -- a store that enforces it, a kernel that
@@ -740,7 +740,7 @@ fn a_machine_whose_kernel_found_secure_boot_otherwise_than_its_store_is_refused_
 
 #[test]
 fn a_machine_whose_boot_went_on_without_its_kernel_s_verdict_is_refused_at_every_reading() {
-    // Requirement: every boot of every machine `atomos test` starts
+    // Every boot of every machine `atomos test` starts
     // says it runs under Secure Boot, positively (decision 0063, roadmap
     // M20.5). Technique: the breaker -- a boot that went as far as its
     // daemon's answers with no verdict said, as a kernel told to be
@@ -1384,9 +1384,9 @@ fn a_watch_is_woken_by_what_its_machine_says_and_by_qemu_s_end_never_by_its_pati
     drop(running);
 }
 
+/// Verifies: REQ-TEST-893
 #[test]
 fn a_torn_transcript_is_red_and_a_record_qemu_s_end_cut_is_said_in_its_own_words() {
-    // Verifies: REQ-TEST-893
     use atomos_test_world::transcript::record;
     let temporary = tempfile::Builder::new()
         .prefix("atomos-torn-")
@@ -1501,7 +1501,7 @@ fn unasked() -> Result<Vec<String>, String> {
     panic!("the transcript is asked only for a clean end no order explains")
 }
 
-/// Requirement: a wait on a machine whose test daemon was killed or
+/// A wait on a machine whose test daemon was killed or
 /// failed ends at once, naming systemd's line and the kernel's last kill
 /// for memory before it -- never a wait of its whole patience on a
 /// daemon that answers nothing more (the flagship's breaking run of
@@ -1578,7 +1578,7 @@ fn a_machine_whose_daemon_ended_is_given_up_at_once_saying_why() {
     );
 }
 
-/// Requirement: a reboot the test ordered whose machine never comes back
+/// A reboot the test ordered whose machine never comes back
 /// -- its order's span never closed -- still ends the wait at its own
 /// bound, saying so: the span excuses the daemon's clean end, never the
 /// wait. Technique: a stand-in machine's serial log of a stop that
@@ -1867,7 +1867,7 @@ fn a_line_said_to_the_daemon_is_answered_by_what_it_says_after_it() {
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
 fn a_machine_under_qemu_is_asked_as_any_round_asks_one() {
-    // Requirement: a round and a disturbance ask a machine under QEMU
+    // A round and a disturbance ask a machine under QEMU
     // through [`Asked`] (M3.175), as they ask a stand-in. Technique:
     // interface test against a stand-in daemon on the machine's line;
     // oracle: what the daemon heard and what its console says.

@@ -357,7 +357,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the commands a part was handed are kept in the one
+    /// The commands a part was handed are kept in the one
     /// secret type, in secret memory, once decoded (decision 0156; the
     /// review of 2026-12-27, finding 5). Technique: every word of a
     /// handed list. Oracle: the kernel's own name of the mapping each word

@@ -835,7 +835,7 @@ pub(crate) mod tests {
 
     #[test]
     fn the_image_carries_the_writer_of_quantities_in_german() {
-        // Requirement: a session in German writes its quantities' words in
+        // A session in German writes its quantities' words in
         // German -- the units, the percent, an item's plural -- since the
         // image with the atomos Desktop carries the catalogue of the
         // desktop's one writer of quantities (CONTRIBUTING §5d rule 55).
@@ -1130,7 +1130,7 @@ pub(crate) mod tests {
 
     #[test]
     fn an_internal_program_is_gathered_with_its_catalogue_schema_and_activation_file() {
-        // Requirement: an internal program and an app are gathered in one
+        // An internal program and an app are gathered in one
         // shape, each kind of data its crate declares (archreview-r3's
         // addendum, for the session's services). Technique: an example of
         // a service with every kind but an entry and icons. Oracle: the
@@ -1217,7 +1217,7 @@ pub(crate) mod tests {
 
     #[test]
     fn a_program_is_gathered_with_no_more_data_than_it_declares() {
-        // Requirement: a program carries the data its crate declares, and
+        // A program carries the data its crate declares, and
         // nothing it does not -- its crate's directory found wherever it
         // lies, and the crates' directory listed or the gathering refused.
         // Technique: partition (one kind of data alone, in a crate under its

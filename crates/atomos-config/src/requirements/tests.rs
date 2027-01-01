@@ -176,7 +176,7 @@ fn gateway(more: &str) -> Config {
 
 #[test]
 fn a_gateway_needs_the_services_of_its_networks_and_its_packet_filter_beside_every_part() {
-    // Requirement: makeshift C1-08 -- every built part counts by its
+    // Makeshift C1-08 -- every built part counts by its
     // measured memory, in the minimum derived, once. Technique:
     // partition over machines that serve networks, hand addresses out
     // and fetch feeds and that do not; oracle: measurement 0240's
@@ -659,7 +659,7 @@ fn a_machine_is_refused_below_the_minimum_and_warned_below_the_recommended() {
     );
 }
 
-/// Requirement: D-20261224-0220 item 4 -- a processor's flaw is held as
+/// D-20261224-0220 item 4 -- a processor's flaw is held as
 /// `processor-vulnerable` until acknowledged; a flaw lacking microcode
 /// lacks the one running now, which is the host's where the image
 /// carries none -- a virtual machine's -- and not judged where it
@@ -926,7 +926,7 @@ fn graphics_refused_by_memory_encryption_is_held_where_a_desktop_draws() {
     assert!(judgement.findings.is_empty(), "{judgement:?}");
 }
 
-/// Requirement: D-20261224-0220 item 4 and decision 0308 (detect and
+/// D-20261224-0220 item 4 and decision 0308 (detect and
 /// warn) -- a list of the processor's flaws that could not be read is
 /// warned of as operational, and never held. Technique: one case, the
 /// list unread. Oracle: the catalogue's `hardware-unread` entry.
@@ -966,7 +966,7 @@ fn a_processor_s_flaws_unread_are_warned_of_and_never_held() {
     );
 }
 
-/// Requirement: every rule of the hardware's raises its catalogue's
+/// Every rule of the hardware's raises its catalogue's
 /// entry, of its own kind. Technique: exhaustive over the rule table.
 /// Oracle: decision 0154's kinds and the catalogue.
 #[test]
@@ -987,7 +987,7 @@ fn every_rule_of_the_hardware_s_raises_its_entry_of_its_kind() {
     assert_eq!(super::of_rule("no-such-entry"), None);
 }
 
-/// Requirement: decision 0099 as amended 2026-12-24 (an acknowledgement
+/// Decision 0099 as amended 2026-12-24 (an acknowledgement
 /// in advance) -- refused as answering nothing only where the fact is
 /// known and contradicts it. Technique: partition -- known and
 /// contradicting, not reported, the host's, mended. Oracle: the brief
@@ -1061,7 +1061,7 @@ fn every_dimension_below_its_recommended_level_is_a_warning_of_its_own() {
 
 #[test]
 fn a_part_not_built_yet_names_an_open_row_of_the_roadmap_and_contributes_nothing() {
-    // Requirement: makeshift C1-08 -- every part atomos builds counts by
+    // Makeshift C1-08 -- every part atomos builds counts by
     // its need, and what waits waits for a part on a live row.
     // Technique: oracle; the roadmap as it is written.
     let roadmap = std::fs::read_to_string(
@@ -1145,7 +1145,7 @@ fn the_plane_s_floor_is_its_machine_s_alone_and_raises_what_its_image_needs() {
     assert_eq!(own.minimum.nvme, 0);
 }
 
-/// Requirement: decision 0152 as amended 2026-12-26 (measurement 0412)
+/// Decision 0152 as amended 2026-12-26 (measurement 0412)
 /// -- a workload that declares what it needs holds the machine to the
 /// least memory whose workload's bound holds it, the image's other
 /// slices keeping what its shares keep (here with nothing of the
@@ -1212,7 +1212,9 @@ fn the_workload_s_declared_need_is_held_beside_what_the_slices_keep() {
     );
 }
 
-/// Verifies: REQ-BOOT-220. Requirement: decision 0152 §5 as amended
+/// Verifies: REQ-BOOT-220.
+///
+/// Decision 0152 §5 as amended
 /// 2026-12-27 -- the workload's bound leaves the machine what its own
 /// services, system and kernel
 /// hold within its `MemTotal`, its workload's swap whole and what its
@@ -1298,7 +1300,9 @@ fn the_workload_s_bound_leaves_what_the_machine_holds_of_its_own() {
     );
 }
 
-/// Verifies: REQ-BOOT-220. Requirement: decision 0152 §5 as amended
+/// Verifies: REQ-BOOT-220.
+///
+/// Decision 0152 §5 as amended
 /// 2026-12-27 -- a machine's least memory is one whose own, its
 /// workload's swap and its other
 /// slices' share leave its workload a bound, at it and at every size
@@ -1348,7 +1352,9 @@ fn gateway_holding(held: u64) -> Own {
     }
 }
 
-/// Verifies: REQ-BOOT-220. Requirement: an image's least memory leaves
+/// Verifies: REQ-BOOT-220.
+///
+/// An image's least memory leaves
 /// its workload a throttle that holds a process, not a bound alone
 /// (the review of 2026-12-27: a bound of 31 MB under a twentieth of
 /// 101 MB booted with `MemoryHigh=0`), and one a unit starts under, not
@@ -1392,7 +1398,9 @@ fn the_least_memory_leaves_the_workload_s_throttle_a_process() {
     assert_eq!(super::least_memory_holding(0, 0, &own), 2 * GIB);
 }
 
-/// Verifies: REQ-BOOT-212. Requirement: as the least memory, the least
+/// Verifies: REQ-BOOT-212.
+///
+/// As the least memory, the least
 /// memory whose bound of tasks holds the workload's ceilings holds them
 /// at every size above it, the step past 2 GiB too (the review of
 /// 2026-12-27). Technique: boundary value, a page past 2 GiB. Oracle:
@@ -1783,7 +1791,7 @@ fn the_system_s_basis_names_the_baseline_s_level() {
 
 #[test]
 fn the_rest_of_a_machine_grows_with_its_memory_as_the_kernel_keeps_it() {
-    // Requirement: measurement 0240, amended 2026-12-25 -- the rest of
+    // Measurement 0240, amended 2026-12-25 -- the rest of
     // a machine is counted by its memory. Technique: boundary values at
     // 2 GiB, the most a machine has all below 4 GiB, and a byte above;
     // oracle: the rest the vaulted machine held on 2, 4 and 16 GiB, the
@@ -1820,7 +1828,7 @@ proptest::proptest! {
         rest in 0..=64 * GIB,
         pooled in proptest::bool::ANY,
     ) {
-        // Requirement: what the rest holds of the memory grows with the
+        // What the rest holds of the memory grows with the
         // memory required; the whole counted holds it, at every size to
         // 64 GiB, four times the most a floor states. Technique:
         // property; oracle: the definitions of the shares, summed.
@@ -1853,7 +1861,7 @@ proptest::proptest! {
 
 #[test]
 fn the_system_s_basis_says_the_rule_its_memory_is_derived_by() {
-    // Requirement: Q-289 -- the requirements page, which each
+    // Q-289 -- the requirements page, which each
     // contributor's basis is written into, says how the system's memory
     // is derived, and `atomos test --memory` boots in that memory: the
     // basis says the constants `memory` computes with. Technique:

@@ -1739,7 +1739,9 @@ const GIVERS: [(&str, &str); 2] = [(GIVE, OPENED_UNIT), (EARLY_GIVE, EARLY_UNIT)
 /// nothing answers there -- the vault's gate for the keyring's socket, the
 /// early unit for its own (STD-SEC-77). What [`fit_to_ship`] asks of the finished image.
 ///
-/// Verifies: STD-SEC-77, class C: the build refuses to make an image that
+/// Verifies: STD-SEC-77.
+///
+/// Class C: the build refuses to make an image that
 /// holds such a unit, so no image that ships can.
 ///
 /// # Errors

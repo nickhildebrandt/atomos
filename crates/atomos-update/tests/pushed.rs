@@ -229,7 +229,7 @@ fn a_pushed_version_is_written_into_the_free_slot_and_the_verdict_said() {
 
 #[test]
 fn a_server_of_a_cluster_asks_the_administrator_s_word_on_its_quorum_once_it_wrote() {
-    // Requirement: roadmap M5.244 -- a restart of a server of a cluster is
+    // Roadmap M5.244 -- a restart of a server of a cluster is
     // admitted by its quorum unless the administrator risks it by a named
     // option. Technique: equivalence partitioning over the machine (of a
     // cluster, of none) and the word (kept, risked). Oracle: the reason
@@ -266,7 +266,7 @@ fn a_server_of_a_cluster_asks_the_administrator_s_word_on_its_quorum_once_it_wro
     }
 }
 
-/// Requirement: decision 0067 as amended 2026-12-29 -- a push takes the
+/// Decision 0067 as amended 2026-12-29 -- a push takes the
 /// reasons to start the machine again away only as it first changes the
 /// free slot, so that a push refused leaves the version written before it
 /// and its restart alone, and one that changed the slot leaves none of it.
@@ -345,7 +345,7 @@ fn a_refused_push_leaves_a_version_written_before_and_its_restart_alone() {
     assert_eq!(kept(), None, "a cut once the slot changed");
 }
 
-/// Requirement: decision 0098 as amended 2026-12-23 -- a version written
+/// Decision 0098 as amended 2026-12-23 -- a version written
 /// whose reason to start the machine again cannot be left is no success:
 /// the machine would not start into it, which the administrator's command
 /// is told, and the unit fails. Technique: fault injection -- the units'
@@ -381,7 +381,7 @@ fn a_version_written_whose_reason_to_restart_cannot_be_left_fails_and_says_so() 
     assert_eq!(&system[..update.system.len()], update.system.as_slice());
 }
 
-/// Requirement: decisions 0067 and 0098 as amended 2026-12-26 -- a push
+/// Decisions 0067 and 0098 as amended 2026-12-26 -- a push
 /// changes the free slot only once the reasons earlier runs left are taken
 /// away; where they cannot be, it changes nothing and fails, so that no
 /// reason of a version it overwrote starts the machine again. Technique:
@@ -492,7 +492,7 @@ fn needing(machine: &Machine, version: &str, memory: u64) -> Update {
     update
 }
 
-/// Requirement: decision 0099, amended 2026-12-23 -- a version that needs
+/// Decision 0099, amended 2026-12-23 -- a version that needs
 /// more of the machine than its hardware has is refused before anything of
 /// it is written; a machine whose hardware was not recorded, or whose
 /// record does not read, is held to nothing it has: a version that needs
@@ -783,7 +783,7 @@ fn shown_alerts_first_and_exposed(machine: &Machine, statement: [u8; 32]) {
     );
 }
 
-/// Requirement: decision 0097 -- a push the velocity brake passes is
+/// Decision 0097 -- a push the velocity brake passes is
 /// written, counted; one that wants a consent is refused at every push
 /// until an approval gives it, as nothing is wrong with the machine, and
 /// one the brake cannot judge fails the writer's unit; `brake` shows the

@@ -1527,7 +1527,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-DEP-2, decision 0301. Technique: equivalence
+    /// Verifies: REQ-DEP-2.
+    ///
+    /// Decision 0301. Technique: equivalence
     /// partitioning -- the tuning, the one flag chosen freely. Oracle:
     /// specification -- passed on as it is written.
     #[test]
@@ -1548,7 +1550,9 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-DEP-2, decision 0301. Technique: equivalence
+    /// Verifies: REQ-DEP-2.
+    ///
+    /// Decision 0301. Technique: equivalence
     /// partitioning -- no processor for rustc, for C, a table of none, a
     /// tuning alone. Oracle: specification -- refused naming the compiler.
     #[test]
@@ -1601,7 +1605,9 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-DEP-2, decision 0301. Technique: equivalence
+    /// Verifies: REQ-DEP-2.
+    ///
+    /// Decision 0301. Technique: equivalence
     /// partitioning -- a newer processor, a second one, features added or
     /// taken away, a static C library, a newer or other C processor.
     /// Oracle: specification -- refused naming the line and the flag.
@@ -1851,7 +1857,9 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-DEP-2, decisions 0149 and 0200. Technique: equivalence
+    /// Verifies: REQ-DEP-2.
+    ///
+    /// Decisions 0149 and 0200. Technique: equivalence
     /// partitioning -- settings of no processor, of another than the
     /// baseline, a target feature, the alias alone; and the keys and forms
     /// no reading allows. Oracle: specification -- the deps stage's
@@ -2073,7 +2081,9 @@ mod tests {
             }
         }
 
-        /// Verifies: REQ-DEP-2, decision 0301. Technique: property, over
+        /// Verifies: REQ-DEP-2.
+        ///
+        /// Decision 0301. Technique: property, over
         /// every configuration of the repository's sections, each there or
         /// not, with comments and empty lines between. Oracle:
         /// specification -- read where it names the processor for both
@@ -2126,7 +2136,9 @@ mod tests {
             }
         }
 
-        /// Verifies: REQ-DEP-2, decision 0200. Technique: property, over
+        /// Verifies: REQ-DEP-2.
+        ///
+        /// Decision 0200. Technique: property, over
         /// configurations drawn line by line from [`LINES`]. Oracle: the
         /// build's reading is the deps stage's and more -- what the build
         /// reads, the deps stage reads alike, and what the deps stage

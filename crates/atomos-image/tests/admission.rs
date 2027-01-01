@@ -113,7 +113,7 @@ ms27rD21/aL05TyoBE33VucolR4CMQDPJ2yaw3GSgTZ+tWOv6A9ed+JsaJH+HVcQ\n\
 
 #[test]
 fn an_image_the_db_key_signed_is_vouched_for_and_no_other() {
-    // Requirement: Q-137 and roadmap M8.51 -- what `atomos install`, atomos
+    // Q-137 and roadmap M8.51 -- what `atomos install`, atomos
     // Setup and the updater hold a UKI to: the very SignedData the
     // project's key makes of its hash. Technique: partition over the
     // signer and the damage -- the key's, another's, none, the image
@@ -208,7 +208,7 @@ fn an_image_the_db_key_signed_is_vouched_for_and_no_other() {
 
 #[test]
 fn several_certificates_are_believed_and_what_is_none_is_refused_by_name() {
-    // Requirement: roadmap M8.51 item 5 -- a version signed by the
+    // Roadmap M8.51 item 5 -- a version signed by the
     // project's next key is believed where the running image names both;
     // and what names no certificate firmware verifies is refused, saying
     // so. Technique: partition over the certificates named. Oracle: the
@@ -280,7 +280,7 @@ fn several_certificates_are_believed_and_what_is_none_is_refused_by_name() {
 
 #[test]
 fn a_module_s_signature_is_detached_and_names_its_signer_by_issuer_and_serial() {
-    // Requirement: decision 0054 -- the kernel reads a module's PKCS #7
+    // Decision 0054 -- the kernel reads a module's PKCS #7
     // detached: content plain data, not carried, no certificates, the
     // signer by issuer and serial number, the signature last. Technique:
     // example. Oracle: `scripts/sign-file`'s form (the engine's
@@ -319,7 +319,7 @@ fn root_naming(named: &str) -> tempfile::TempDir {
 
 #[test]
 fn an_image_is_admitted_by_the_running_image_s_certificates_and_its_signed_version() {
-    // Requirement: roadmap M8.51 items 1, 3 and 4 -- an image admitted is
+    // Roadmap M8.51 items 1, 3 and 4 -- an image admitted is
     // signed by a key whose certificate the running image names, and its
     // version is the one its signed os-release says; refused, it is said
     // as what it was found to be: another project's, not signed, damaged,
@@ -409,7 +409,7 @@ fn an_image_is_admitted_by_the_running_image_s_certificates_and_its_signed_versi
 
 #[test]
 fn an_image_changed_after_it_was_signed_or_no_image_is_refused_as_damaged() {
-    // Requirement: roadmap M8.51 item 4 -- damage is said as damage, how
+    // Roadmap M8.51 item 4 -- damage is said as damage, how
     // it was found. Technique: breakers of the partition's damage class.
     // Oracle: the bytes a signature covers, and the signature's own.
     let root = root_naming(&PROJECT.pem());
@@ -456,7 +456,7 @@ fn an_image_changed_after_it_was_signed_or_no_image_is_refused_as_damaged() {
 
 #[test]
 fn the_certificates_a_running_image_names_are_read_from_its_root_or_refused_saying_where() {
-    // Requirement: roadmap M8.51 item 1 -- the anchor is the running
+    // Roadmap M8.51 item 1 -- the anchor is the running
     // image's own, at one path in its /usr; one not there, not read, too
     // large or naming nothing is said with its place. Technique: partition.
     // Oracle: the path the build lays it at.
@@ -536,7 +536,7 @@ fn sbverify(image: &[u8], key: &DbKey) -> (bool, String) {
 #[test]
 #[ignore = "an oracle: needs sbverify, and the mechanism stage runs it"]
 fn sbverify_and_the_admission_agree_on_signer_and_damage() {
-    // Requirement: roadmap M8.51 -- what is admitted is what firmware that
+    // Roadmap M8.51 -- what is admitted is what firmware that
     // trusts the certificate starts, and what firmware refuses is never
     // admitted. Technique: differential over a partition -- signed by the
     // project's key, by another's, unsigned, a byte of a section changed,

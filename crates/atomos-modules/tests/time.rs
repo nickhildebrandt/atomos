@@ -158,6 +158,7 @@ fn the_clock_comes_from_five_operators_over_nts() {
     );
 }
 
+/// Verifies: C-HARDENING-8.
 #[test]
 fn a_network_with_its_own_clock_names_it_and_never_plain_ntp() {
     let configuration = Configuration::read(&text(
@@ -427,7 +428,7 @@ fn the_step_says_what_it_serves() {
 
 // --- the clock of the machine that runs the network ---------------------
 
-/// Requirement: Q-499 and the coordinator's ruling of 2026-12-24 -- a
+/// Q-499 and the coordinator's ruling of 2026-12-24 -- a
 /// machine whose vault did not open keeps its clock and serves it: the
 /// time server is given the certificate and key it serves NTS with by the
 /// keyring where the vault opened, and words that are neither where it did
@@ -910,7 +911,7 @@ const UNREACHED: common::Case<'static> = (
 
 #[test]
 fn a_machine_nothing_can_set_the_clock_of_waits_for_no_clock() {
-    // Requirement: the wait for the clock where anything can set it
+    // The wait for the clock where anything can set it
     // (`atomos_config::schema::time::settable`), and nowhere else: a wait
     // that can only run out holds `time-sync.target` -- and every
     // calendar timer and unit ordered after it -- back for three minutes at

@@ -544,7 +544,7 @@ impl Copying {
     }
 }
 
-/// Requirement: D-20261224-1413-13 (copied text stays after its program is
+/// D-20261224-1413-13 (copied text stays after its program is
 /// closed, held in memory). Technique: scenario, end to end over the wire
 /// with the compositor's selection core. Oracle: the decision -- what was
 /// copied is pasted after its source went -- and the protocol: the
@@ -569,7 +569,7 @@ fn a_copy_is_pasted_from_the_holder_after_its_program_s_source_went() {
     copying.ended();
 }
 
-/// Requirement: decision 0303, items 1 and 6 (a locked session reads
+/// Decision 0303, items 1 and 6 (a locked session reads
 /// nothing; the history empties itself at the lock), as the brief's proof
 /// "a locked session reads nothing" asks of the holder; review 1, finding 5
 /// of block clipboardholder. Technique: state transition, end to end over
@@ -604,7 +604,7 @@ fn a_locked_session_reads_nothing_of_a_kept_copy() {
 /// waits for its reader.
 static LONGER: [u8; 1 << 20] = [b'k'; 1 << 20];
 
-/// Requirement: decision 0303, item 1, and its amendment of 2026-12-26 --
+/// Decision 0303, item 1, and its amendment of 2026-12-26 --
 /// what the holder keeps lives only as long as its stand-in, a paste of it
 /// being written included. Technique: state transition. Oracle: the
 /// amendment: a paste under way when the stand-in is cancelled is written
@@ -638,7 +638,7 @@ fn a_paste_under_way_ends_with_its_stand_in() {
 /// The longest copy: one byte past the bound.
 static TOO_LONG: [u8; KEPT_BYTES + 1] = [b't'; KEPT_BYTES + 1];
 
-/// Requirement: D-20261224-1413-13 keeps copied *text*, within the
+/// D-20261224-1413-13 keeps copied *text*, within the
 /// holder's bound. Technique: equivalence partitioning -- an empty copy,
 /// bytes that are no UTF-8, one byte past the bound. Oracle: the module's
 /// contract: such a copy is let go unkept -- the holder holds nothing of
@@ -665,7 +665,7 @@ fn a_copy_of_no_text_or_past_the_bound_is_not_kept() {
     }
 }
 
-/// Requirement: the clipboard history's globals are its role's alone
+/// The clipboard history's globals are its role's alone
 /// (decision 0303, item 6). Technique: a public connection. Oracle: the
 /// holder's error, naming the first global it is not shown.
 #[test]
@@ -682,7 +682,7 @@ fn a_holder_not_granted_the_role_does_not_start() {
     drop(compositor);
 }
 
-/// Requirement: the program serves until it cannot go on, and then ends
+/// The program serves until it cannot go on, and then ends
 /// with the reason, for its unit to start it again (§5d rule 27).
 /// Technique: scenario -- the program's own `served`, on a granted
 /// connection, its seat taken away. Oracle: the protocol (`finished`: the
@@ -710,7 +710,7 @@ fn the_program_serves_until_its_seat_goes() {
     drop(copying.compositor);
 }
 
-/// Requirement: what pastes ask of the holder is bounded: at most
+/// What pastes ask of the holder is bounded: at most
 /// [`WRITES`] written at once, so that programs that ask and never read
 /// hold no more of its descriptors (§12 bounds). Technique: boundary value
 /// -- one paste past the bound, and a paste whose reader went while it

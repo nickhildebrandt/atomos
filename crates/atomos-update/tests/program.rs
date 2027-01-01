@@ -344,7 +344,7 @@ fn a_machine_short_of_the_floor_its_image_carries_fails_the_reader_and_is_record
 
 #[test]
 fn a_server_s_admission_and_rejoin_run_as_their_units_start_them() {
-    // Requirement: roadmap M5.244. Technique: the program as the units
+    // Roadmap M5.244. Technique: the program as the units
     // start it, handed no credentials -- k3s's client of etcd not there.
     // Oracle: the exits the units expect -- the restart held, so that the
     // unit that starts the machine again is not started; the rejoin no
@@ -432,7 +432,7 @@ fn asked_before_the_reason() -> Result<Option<atomos_peer::peak::Peak>, atomos_p
 /// How often [`asked_before_the_reason`] was asked.
 static ASKED_BEFORE: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
 
-/// Requirement: roadmap M9.103 -- the trial says what its unit held, and
+/// Roadmap M9.103 -- the trial says what its unit held, and
 /// everything else it says, before it leaves its reason, which a path unit
 /// turns into the machine's start again at once. Technique: scenario, a
 /// version on trial whose boot did not complete with the version before
@@ -524,7 +524,7 @@ fn pass_of(machine: &Machine) -> std::path::PathBuf {
     ))
 }
 
-/// Requirement: roadmap M9.101 -- the pass `boot-complete.target` asserts
+/// Roadmap M9.101 -- the pass `boot-complete.target` asserts
 /// is the boot's check's alone (`floor check`): the raise's `floor held`
 /// leaves none and takes none away; a clock word it does not know leaves
 /// none; a pass an earlier run left that cannot be taken away fails the
@@ -736,7 +736,7 @@ fn waits_taken() -> Vec<std::time::Duration> {
 
 #[test]
 fn the_minimum_s_check_waits_for_the_clock_where_its_verdict_needs_it_and_nowhere_else() {
-    // Requirement: the brief trialoffline, decision 0078 as amended
+    // The brief trialoffline, decision 0078 as amended
     // 2026-12-26 -- a version of the minimum's day or later is held at
     // once, the clock neither set nor waited for, so that a version on
     // trial proves itself offline; a version of an earlier day, the one
@@ -817,7 +817,7 @@ fn the_minimum_s_check_waits_for_the_clock_where_its_verdict_needs_it_and_nowher
 
 #[test]
 fn the_machine_s_wait_for_the_clock_answers_as_the_kernel_says_the_clock_stands() {
-    // Requirement: decision 0078 as amended 2026-12-26 -- on a machine the
+    // Decision 0078 as amended 2026-12-26 -- on a machine the
     // check of the minimum waits by the one wait for the clock, the time
     // service's, and says how it ended. Technique: the wait run on this
     // host with no time to wait, the kernel's word read beside it. Oracle:
@@ -839,7 +839,7 @@ fn the_machine_s_wait_for_the_clock_answers_as_the_kernel_says_the_clock_stands(
 
 #[test]
 fn how_a_wait_for_the_clock_ended_is_said_at_the_priority_its_end_takes() {
-    // Requirement: decision 0078 as amended 2026-12-26 -- the wait's end
+    // Decision 0078 as amended 2026-12-26 -- the wait's end
     // said as the time service's `wait` said it in the unit's step before:
     // information where the clock is synchronised, a warning where it is
     // not, an error with its cause where the wait failed. Technique: every
@@ -926,7 +926,7 @@ fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_p
     assert_eq!(ran(&context, &["floor", "record"]), 0);
 }
 
-/// Requirement: decision 0094, amended 2026-12-23 -- with the minimum
+/// Decision 0094, amended 2026-12-23 -- with the minimum
 /// ahead of a clock its keeper set and no record of the last version marked
 /// good, a version passes the check only where its own moment, signed in
 /// its image, is of the last thirty days; a record taken away, written
@@ -1015,7 +1015,7 @@ fn reason(machine: &Machine, reason: atomos_update::machine::Restart) -> Option<
     .ok()
 }
 
-/// Requirement: decision 0067 -- a version on trial whose boot did not
+/// Decision 0067 -- a version on trial whose boot did not
 /// complete starts the machine again where a version keeps a try, and
 /// nothing else does; the decision is the program's, run confined, and
 /// reaches systemd as a reason left where the unit that starts the machine
@@ -1145,7 +1145,7 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     assert_eq!(ran(&context, &["trial"]), 1, "no variables");
 }
 
-/// Requirement: decision 0078 -- the minimum is raised for a version marked
+/// Decision 0078 -- the minimum is raised for a version marked
 /// good on this boot or never on trial, skipped on trial or marked bad, and
 /// where it cannot be said, the raise's unit fails rather than skip: a
 /// minimum never raised and nobody told would be no minimum. Technique:
@@ -1215,7 +1215,7 @@ fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
     assert_eq!(assessed(), 255, "no variables");
 }
 
-/// Requirement: the brief raiseunsaid -- after every pass of the raise,
+/// The brief raiseunsaid -- after every pass of the raise,
 /// whatever it ended with, `floor outstanding <clock>` judges and fails
 /// nothing: no clock, a clock set, the minimum below the version that runs
 /// or of its day, on trial, and the minimum unread, on a machine whose

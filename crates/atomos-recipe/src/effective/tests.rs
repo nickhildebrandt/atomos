@@ -51,7 +51,7 @@ fn entries(pairs: &[(&str, &str)]) -> Effective {
     }
 }
 
-/// Requirement: a symbol the kernel's configuration asks that
+/// A symbol the kernel's configuration asks that
 /// `olddefconfig` set otherwise -- `=y` asked, its dependencies unmet,
 /// not set after -- fails the build naming the symbol, its requested and
 /// its effective value, and one taken as asked passes (brief
@@ -115,7 +115,7 @@ fn a_kernel_symbol_olddefconfig_set_otherwise_is_refused_by_its_two_values() {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Requirement: the check refuses exactly the switches whose entry
+    /// The check refuses exactly the switches whose entry
     /// differs from what is asked and passes a record that holds every one
     /// (brief recipeeffective, test 2). Technique: property over random
     /// requested and effective sets. Oracle: set equality on the requested
@@ -157,7 +157,7 @@ proptest! {
     }
 }
 
-/// Requirement: each kind's switch is held to the entry its record
+/// Each kind's switch is held to the entry its record
 /// gives it, with the value that switch asks, and a switch its record
 /// holds no form of says why (brief recipeeffective, item 2). Technique:
 /// decision table over kind and toggle. Oracle: each record's form --
@@ -238,7 +238,7 @@ fn each_kind_holds_a_switch_to_its_record_s_entry() {
     );
 }
 
-/// Requirement: each record is read whole, as its build system writes
+/// Each record is read whole, as its build system writes
 /// it (brief recipeeffective, item 2: "each record format atomos reads
 /// is a parser"). Technique: equivalence partitioning -- one
 /// well-formed record of each format, with each form of entry it holds.
@@ -410,7 +410,7 @@ fn make_s_data_base_is_read_for_the_command_line_s_variables() {
     }
 }
 
-/// Requirement: Go's record is read whole, as `go version -m` prints it
+/// Go's record is read whole, as `go version -m` prints it
 /// (brief k3srecipe, item 2). Technique: equivalence partitioning --
 /// two programs built alike, with each form of line and setting Go
 /// writes. Oracle: Go's `runtime/debug.BuildInfo.String` and
@@ -472,7 +472,7 @@ fn go_s_record_is_read_whole() {
     );
 }
 
-/// Requirement: a record that is not one of its format is refused at
+/// A record that is not one of its format is refused at
 /// the line where it stops being one (brief recipeeffective, item 2).
 /// Technique: equivalence partitioning -- one malformed line of each
 /// kind a format can hold. Oracle: each format's own definition, as
@@ -673,7 +673,7 @@ fn a_dickey_log_is_read_and_a_log_of_two_runs_refused() {
     }
 }
 
-/// Requirement: as above, for the records of autotools, OpenSSL,
+/// As above, for the records of autotools, OpenSSL,
 /// `CMake` and cargo. Technique: equivalence partitioning. Oracle: each
 /// format's own definition.
 #[test]
@@ -767,7 +767,7 @@ fn a_build_tool_s_record_is_refused_at_the_line_that_is_not_its_format_s() {
     );
 }
 
-/// Requirement: as above, for the modules of Go's record: a module is
+/// As above, for the modules of Go's record: a module is
 /// linked at a version and replaced right after it alone, and the
 /// programs of one build link one version of it, replaced by one
 /// module (k3srecipe review, finding 2). Technique: equivalence
@@ -806,7 +806,7 @@ fn go_s_record_links_one_version_of_each_module() {
     }
 }
 
-/// Requirement: as above, for Go's record: a line that is none of Go's,
+/// As above, for Go's record: a line that is none of Go's,
 /// a setting or a tag said twice, a quote not closed and a program
 /// built otherwise than the first are refused at their line (brief
 /// k3srecipe, item 2). Technique: equivalence partitioning and error
@@ -902,7 +902,7 @@ fn go_s_record_is_refused_at_the_line_that_is_not_its_format_s() {
     }
 }
 
-/// Requirement: GN's record is read whole -- each argument its value
+/// GN's record is read whole -- each argument its value
 /// as GN writes it, the current one where the build is given it, else
 /// its default -- and what is not one is refused, naming the argument
 /// (brief chromiumbuild). Technique: equivalence partitioning -- a
@@ -968,7 +968,7 @@ fn gn_s_record_is_read_whole_and_refused_by_the_argument() {
     }
 }
 
-/// Requirement: a GN build is held to the arguments its plan passes --
+/// A GN build is held to the arguments its plan passes --
 /// the official build, ninja as the executor -- to each switch its
 /// recipe asks, and to what the official build implies by its recipe;
 /// a value taken otherwise, or an argument the build declares not, is
@@ -1048,7 +1048,7 @@ fn a_gn_build_is_held_to_what_it_asks_and_keeps_only_that() {
     );
 }
 
-/// Requirement: a switch the build took otherwise is refused where its
+/// A switch the build took otherwise is refused where its
 /// record shows it only to a careful reader -- a definition made `0`
 /// where the switch enables, a `CMake` option `cmake_dependent_option`
 /// hid because its dependency is unmet -- and a section's title inside
@@ -1131,7 +1131,7 @@ fn a_switch_taken_otherwise_is_refused_where_the_record_hides_it() {
     );
 }
 
-/// Requirement: the summary `configure` logs last is read, each line
+/// The summary `configure` logs last is read, each line
 /// `<label>: <value>` an entry `yes` or `no`, so that a switch its
 /// package records in no conditional or definition is held too (the
 /// coordinator, 2026-12-24: a switch the build ignored fails).
@@ -1189,7 +1189,7 @@ fn configure_s_summary_is_read_as_yes_or_no() {
     );
 }
 
-/// Requirement: the effective switches are kept as what the record
+/// The effective switches are kept as what the record
 /// holds of the values the build took, the same for the same values
 /// whatever else the record held -- a `config.log`'s host and date, the
 /// output variables and answers no switch is held to -- so that one
@@ -1245,7 +1245,7 @@ fn the_effective_switches_are_kept_without_the_record_s_host() {
     );
 }
 
-/// Requirement: a record that is not one refuses the build as such,
+/// A record that is not one refuses the build as such,
 /// before any switch is held to it; the format of each kind is its
 /// build system's (brief recipeeffective, item 2). Technique: example.
 /// Oracle: the table of the module.

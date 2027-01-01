@@ -112,7 +112,7 @@ mod tests {
 
     use super::{WORD, Word, seconds};
 
-    /// Requirement: a word parts a line at its spaces alone. Technique:
+    /// A word parts a line at its spaces alone. Technique:
     /// boundary value analysis at its length and its bytes. Oracle: the
     /// rule of [`Word`].
     #[test]
@@ -142,7 +142,7 @@ mod tests {
         assert_eq!(Word::new("base").expect("a word").to_string(), "base");
     }
 
-    /// Requirement: a moment is written in seconds since 1970. Technique:
+    /// A moment is written in seconds since 1970. Technique:
     /// boundary value analysis at 1970. Oracle: the definition.
     #[test]
     fn a_moment_is_its_seconds_since_1970_and_none_before() {

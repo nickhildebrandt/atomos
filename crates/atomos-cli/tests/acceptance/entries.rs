@@ -177,7 +177,7 @@ mod tests {
 
     use super::{Said, command, instances, texts};
 
-    /// Requirement: an entry of a message found whether it was said
+    /// An entry of a message found whether it was said
     /// natively or on its stream, and a foreign program's bracketed text
     /// never (decision 0256 as amended 2026-12-27). Technique: example --
     /// the same message in both forms, a foreign program's text naming it,

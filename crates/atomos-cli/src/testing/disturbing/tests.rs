@@ -370,7 +370,7 @@ fn a_claim_is_lost_where_neither_machine_said_it_held_again() {
 
 #[test]
 fn an_attack_the_round_after_leaves_to_the_attack_round_is_not_lost_and_nothing_else_is() {
-    // Requirement: decision 0152, amended 2026-12-25 -- a round on the
+    // Decision 0152, amended 2026-12-25 -- a round on the
     // daemon's line makes no attack, and an attack held at the start is
     // not lost by it. Technique: partition over the kind (an attack, a
     // claim of another kind) and the reason it is said elsewhere (the
@@ -720,7 +720,7 @@ fn a_machine_is_disturbed_only_by_what_its_world_holds() {
 
 #[test]
 fn a_machine_on_a_wire_has_its_segments_delayed_and_lossy() {
-    // Requirement: M3.175, delay and loss wherever the machine is on a
+    // M3.175, delay and loss wherever the machine is on a
     // segment. Technique: decision table over the world; oracle: the
     // brief's "every segment the machine is on", its WLANs' air apart
     // (M3.187).
@@ -837,7 +837,7 @@ fn what_did_not_hold_again_is_named_with_where_it_was_written_and_what_was_done(
 
 #[test]
 fn a_degraded_link_fails_what_did_not_hold_meanwhile_and_says_what_cannot() {
-    // Requirement: M3.175, every claim asked while the link is degraded;
+    // M3.175, every claim asked while the link is degraded;
     // one whose nature the link rules out said, never failed. Technique:
     // decision table over held / held meanwhile / beyond the link;
     // oracle: the brief's rule.
@@ -875,7 +875,7 @@ fn a_degraded_link_fails_what_did_not_hold_meanwhile_and_says_what_cannot() {
 
 #[test]
 fn a_degraded_link_s_summary_says_what_it_did_what_held_meanwhile_and_what_cannot() {
-    // Requirement: M3.175, what did not hold meanwhile fails, what
+    // M3.175, what did not hold meanwhile fails, what
     // cannot is said apart, what the links did is said. Technique:
     // example-based test of a failed and a passed summary; oracle: the
     // summary the manual's "How a machine is tested" describes.
@@ -952,7 +952,7 @@ fn a_degraded_link_s_summary_says_what_it_did_what_held_meanwhile_and_what_canno
 
 #[test]
 fn a_member_back_is_waited_for_until_the_quorum_is_whole_again() {
-    // Requirement: decision 0148, amended 2026-12-26 -- once the member
+    // Decision 0148, amended 2026-12-26 -- once the member
     // that was stopped goes on, nothing else is done to the machine
     // before the other voters keep the quorum without it. Technique:
     // equivalence partitioning over the daemon's answer: kept, not
@@ -983,7 +983,7 @@ fn a_member_back_is_waited_for_until_the_quorum_is_whole_again() {
 
 #[test]
 fn a_member_started_alone_is_said_so_in_the_order_of_what_is_done_to_it() {
-    // Requirement: decision 0148, amended 2026-12-27 (the review of
+    // Decision 0148, amended 2026-12-27 (the review of
     // block k3sordered, finding 3) -- a member started again with its
     // cluster's other members gone, after one gone a while and before
     // it is reset or rebooted, left out by its own word. Technique:
@@ -1043,7 +1043,7 @@ fn a_member_started_alone_is_said_so_in_the_order_of_what_is_done_to_it() {
 
 #[test]
 fn a_unit_s_state_at_a_start_alone_is_read_on_the_daemon_s_line() {
-    // Requirement: k3s waits at a start alone, read as its daemon says
+    // K3s waits at a start alone, read as its daemon says
     // it (docs/boot/testd.md, `state <unit>`). Technique: partition of
     // the daemon's answer -- a state, one unread, none. Oracle: the
     // daemon's own line.
@@ -1071,7 +1071,7 @@ fn a_unit_s_state_at_a_start_alone_is_read_on_the_daemon_s_line() {
 
 #[test]
 fn a_start_alone_loses_no_claim_of_its_cluster_s_and_every_other_one_it_does_not_hold() {
-    // Requirement: decision 0148, amended 2026-12-27 -- at a start alone
+    // Decision 0148, amended 2026-12-27 -- at a start alone
     // every claim that held before holds but its cluster's, which are
     // left, said, and counted. Technique: partition of the claims --
     // the base's held, the base's failed, k3s's left by the daemon, an
@@ -1303,7 +1303,7 @@ fn the_long_run_s_summary_says_what_lasts_and_names_what_does_not() {
 
 #[test]
 fn what_held_first_is_every_claim_of_both_and_the_tests_left_to_the_prober() {
-    // Requirement: a disturbance's rounds hold the machine to what held
+    // A disturbance's rounds hold the machine to what held
     // in its first, of both machines, and the operator's tests the
     // prober asks are asked of it in every round. Technique:
     // example-based over a first round of both daemons; oracle: the
@@ -1345,7 +1345,7 @@ fn held_by_both() -> Held {
 
 #[test]
 fn every_claim_of_both_machines_is_asked_beside_each_other_while_the_link_is_degraded_and_again() {
-    // Requirement: M3.175 and its cost (M3.197) -- while a link is
+    // M3.175 and its cost (M3.197) -- while a link is
     // degraded, every claim of both machines is asked, the prober's
     // round and the operator's tests it asks beside the image's round,
     // and again once it is clear; a claim that held and does not hold
@@ -1440,7 +1440,7 @@ fn every_claim_of_both_machines_is_asked_beside_each_other_while_the_link_is_deg
 
 #[test]
 fn a_degraded_link_s_round_that_does_not_end_fails_and_the_link_is_cleared_all_the_same() {
-    // Requirement: M3.175 -- a round that does not end fails the
+    // M3.175 -- a round that does not end fails the
     // disturbance, said with the round it was, and the link is clear
     // again all the same. Technique: error guessing with silent scripted
     // daemons; oracle: the wait's own words.
@@ -1493,7 +1493,7 @@ const LINK_HELD: &str = "TESTD probed ok links:carries/ber-ham [links:3]\n\
 
 #[test]
 fn each_lease_aimed_past_the_tunnels_is_asked_under_and_the_plain_one_given_back() {
-    // Requirement: attack-r7-1 (CVE-2024-3661) -- the machine's lease
+    // Attack-r7-1 (CVE-2024-3661) -- the machine's lease
     // answered with routes aimed past its tunnels by option 121 alone,
     // 249 alone and 33 beside 3, in turn, every claim of both machines
     // asked under each once the machine renewed it; a claim lost under
@@ -1600,7 +1600,7 @@ fn three_leases() -> Vec<String> {
 
 #[test]
 fn each_tunnel_is_taken_down_under_a_hostile_lease_and_what_it_carries_refused_meanwhile() {
-    // Requirement: attack-r7-1 -- after the three leases, still under
+    // Attack-r7-1 -- after the three leases, still under
     // option 121, each tunnel taken down by its route's breaker: what it
     // carried is then the hostile routes', and the claim that shows it
     // refused on every other way out is asked meanwhile; the tunnel
@@ -1716,7 +1716,7 @@ fn each_tunnel_is_taken_down_under_a_hostile_lease_and_what_it_carries_refused_m
 
 #[test]
 fn develop_s_form_loses_a_link_s_route_to_each_classless_lease_and_to_no_other() {
-    // Requirement: attack-r7-1 and its review's finding 1 -- under each
+    // Attack-r7-1 and its review's finding 1 -- under each
     // hostile lease the lease's routes are shown to be on the machine,
     // aimed into what a link carries, and develop's form is laid by the
     // link's table's breaker: its route fails under options 121 and 249,
@@ -1786,7 +1786,7 @@ fn develop_s_form_loses_a_link_s_route_to_each_classless_lease_and_to_no_other()
 
 #[test]
 fn a_lease_whose_routes_are_not_there_or_a_peer_s_more_routed_in_is_lost_saying_so() {
-    // Requirement: attack-r7-1's review, finding 1 -- a lease
+    // Attack-r7-1's review, finding 1 -- a lease
     // NetworkManager took no route of, so that develop's form holds under
     // it, says so: no red is an attack that never happened; a route of
     // the other end's more into the tunnel is lost too; and a hostile
@@ -1853,7 +1853,7 @@ fn a_lease_whose_routes_are_not_there_or_a_peer_s_more_routed_in_is_lost_saying_
 
 #[test]
 fn a_lease_the_prober_cannot_answer_ends_the_disturbance_and_the_plain_one_is_given_back() {
-    // Requirement: attack-r7-1 -- a lease the prober could not answer,
+    // Attack-r7-1 -- a lease the prober could not answer,
     // or a round under one that does not end, fails the disturbance,
     // saying why; the plain answer is given back all the same, and one
     // it could not give back fails it as much. Technique: error guessing
@@ -2140,7 +2140,7 @@ const RELOADED: &str = "networks:lease_names_reloaded/lan\t3\tnetworks.dhcp:14\t
 
 #[test]
 fn the_round_after_a_disturbance_asks_the_prober_and_then_the_name_kept_of_the_image() {
-    // Requirement: networks:lease_names_reloaded (decision 0076) after
+    // Networks:lease_names_reloaded (decision 0076) after
     // each disturbance -- the image's round, then the prober's, then
     // each lease's name the prober held asked of the image after its
     // reload, a name lost said as the prober's failure after its round.
@@ -2218,7 +2218,7 @@ fn disturbed_once(
 
 #[test]
 fn a_reboot_is_followed_by_both_rounds_and_the_name_kept_asked_after_the_reload() {
-    // Requirement: Q-265's reboot, and networks:lease_names_reloaded
+    // Q-265's reboot, and networks:lease_names_reloaded
     // after each disturbance (decision 0076) -- the machine started
     // again in place, its round waited for to its summary, a reboot it
     // asks for ending it again after; the prober's round asked; the
@@ -2268,7 +2268,7 @@ fn a_reboot_is_followed_by_both_rounds_and_the_name_kept_asked_after_the_reload(
 
 #[test]
 fn each_disturbance_the_image_answers_alone_is_done_and_its_round_waited_for() {
-    // Requirement: Q-265, Q-272, M0.138 -- the cables pulled and
+    // Q-265, Q-272, M0.138 -- the cables pulled and
     // plugged, the long run, the air, the disk, and the world's DHCP
     // taken away, each followed by the machine's round; what a
     // disturbance cannot be done to fails it, named. Technique:
@@ -2332,7 +2332,7 @@ fn each_disturbance_the_image_answers_alone_is_done_and_its_round_waited_for() {
 
 #[test]
 fn each_disturbance_chosen_is_done_in_turn_a_step_of_the_run_each() {
-    // Requirement: Q-265 -- each disturbance chosen done one after the
+    // Q-265 -- each disturbance chosen done one after the
     // other, each followed by its round, a degraded link's rounds asked
     // while it is degraded. Technique: two disturbances of a scripted
     // machine. Oracle: the order of what was done to it.
@@ -2366,7 +2366,7 @@ fn each_disturbance_chosen_is_done_in_turn_a_step_of_the_run_each() {
 
 #[test]
 fn the_world_s_dhcp_or_resolvers_are_taken_away_their_while_and_given_back() {
-    // Requirement: Q-265's outages of the world -- DHCP away longer than
+    // Q-265's outages of the world -- DHCP away longer than
     // a lease, the resolvers a while -- and back; a prober that could
     // not, or none at all, fails the disturbance. Technique: partition
     // of the two services and of the prober's answers. Oracle:
@@ -2392,7 +2392,7 @@ fn the_world_s_dhcp_or_resolvers_are_taken_away_their_while_and_given_back() {
 
 #[test]
 fn the_machine_s_access_points_are_put_off_the_air_and_on_it_again_or_say_why_not() {
-    // Requirement: the air's disturbance -- the access points the
+    // The air's disturbance -- the access points the
     // machine's daemon stands for off the air, and on it again.
     // Technique: partition -- done, done after the journal's stamp, and
     // refused with why. Oracle: docs/boot/testd.md, `air`.
@@ -2414,7 +2414,7 @@ fn the_machine_s_access_points_are_put_off_the_air_and_on_it_again_or_say_why_no
 
 #[test]
 fn each_place_the_machine_writes_to_is_filled_as_its_daemon_says_since_the_disturbance() {
-    // Requirement: Q-265 -- every place filled and emptied, each pool
+    // Q-265 -- every place filled and emptied, each pool
     // whose room claim held among them. Technique: a scripted daemon's
     // lines after a mark. Oracle: docs/boot/testd.md, `full`.
     let held = BTreeMap::from([("storage:room/data".to_owned(), "storage:3".to_owned())]);
@@ -2434,7 +2434,7 @@ fn each_place_the_machine_writes_to_is_filled_as_its_daemon_says_since_the_distu
 
 #[test]
 fn the_prober_is_told_where_the_machine_is_only_after_a_disturbance_that_dials_again() {
-    // Requirement: a session dialled again after a provider's hang-up,
+    // A session dialled again after a provider's hang-up,
     // a reset or a reboot is followed by the prober before the round;
     // after any other, or with no prober, nothing is told. Technique:
     // partition of the disturbances. Oracle: the rule of `told_early`.
@@ -2651,7 +2651,7 @@ fn alone_and_back_answering<'a>(done: &'a Done, again: &str) -> (Restarted<'a>, 
 
 #[test]
 fn a_start_alone_waits_for_k3s_until_one_member_is_back_and_for_the_quorum_until_all_are() {
-    // Requirement: decision 0148, amended 2026-12-27 -- every other
+    // Decision 0148, amended 2026-12-27 -- every other
     // member stopped, the image started again in place; its targets
     // reached and k3s waiting; one member back, its round answered and
     // k3s ready within JOINED, then active; every member back, the
@@ -2742,7 +2742,7 @@ fn a_start_alone_waits_for_k3s_until_one_member_is_back_and_for_the_quorum_until
 
 #[test]
 fn a_claim_left_while_alone_and_never_answered_once_back_is_lost() {
-    // Requirement: decision 0148, amended 2026-12-27 -- each claim a start
+    // Decision 0148, amended 2026-12-27 -- each claim a start
     // alone left to its cluster, k3s's own or one whose writer waits for
     // the turn's rejoin, stays open until it is answered with the members
     // back; one that is said elsewhere again, never answered, is lost and
@@ -2915,7 +2915,7 @@ fn joins_that_go_wrong(round: &str) -> [(&'static str, bool, Vec<String>, &'stat
 
 #[test]
 fn a_start_alone_that_goes_wrong_says_where_and_leaves_no_member_stopped() {
-    // Requirement: decision 0148, amended 2026-12-27 -- a start alone
+    // Decision 0148, amended 2026-12-27 -- a start alone
     // that cannot be made, that does not say it is alone, whose units are
     // not in their states, whose round never ends, whose k3s does not
     // start or is not active once it did, whose quorum is not whole

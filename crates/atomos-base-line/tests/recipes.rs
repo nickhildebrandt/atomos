@@ -70,7 +70,7 @@ fn recipe(name: &str) -> Recipe {
         .expect("the recipe")
 }
 
-/// Requirement: the base line is exactly its data files, each a recipe
+/// The base line is exactly its data files, each a recipe
 /// named by its file -- an image's or the toolchain's, every one read in
 /// the one form of the format (the coordinator's ruling on recipekinds2,
 /// 2026-12-25) -- whose keys, tag objects and kernel configurations the
@@ -167,7 +167,7 @@ fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
     );
 }
 
-/// Requirement: a reviewer reads every command and variable a recipe's
+/// A reviewer reads every command and variable a recipe's
 /// build runs with before it runs, and every switch with its citation, its
 /// reason and what of the build's record it is held to (brief: "a golden of
 /// the three recipes' plans"; recipeeffective, items 1 and 2). Technique:
@@ -288,7 +288,7 @@ fn measured_switches(recipe: &Recipe) -> impl Iterator<Item = (&str, Measurement
         })
 }
 
-/// Requirement: a source whose publisher serves it from a host that agrees
+/// A source whose publisher serves it from a host that agrees
 /// a post-quantum key exchange is fetched from there, as atomos asks every
 /// server of the outside (D-20261227-1555-8; the coordinator's ruling of
 /// 2026-12-28): kernel.org's from www.kernel.org, not from cdn.kernel.org
@@ -331,7 +331,7 @@ fn a_source_is_fetched_where_its_publisher_agrees_a_post_quantum_exchange() {
     }
 }
 
-/// Requirement: `read_recipe`'s seeds are the line's own recipes and
+/// `read_recipe`'s seeds are the line's own recipes and
 /// finished releases, so that
 /// the fuzzer starts from what the reader must take (CONTRIBUTING §7: a
 /// fuzz target for every parser). Technique: the corpus held to the data,
@@ -442,7 +442,9 @@ const OTHER_PROFILE: BuildProfile = BuildProfile {
     ..PROFILE
 };
 
-/// Verifies: REQ-BUILD-702. Requirement: each recipe of the line has a
+/// Verifies: REQ-BUILD-702.
+///
+/// Each recipe of the line has a
 /// key of its own, the same each time and another for other code that
 /// carries a plan out (decision 0056: "the engine's code that ran it").
 /// Technique: examples of the line's own recipes, beside the property
@@ -465,7 +467,9 @@ fn the_line_s_keys_are_each_recipe_s_own_and_stable() {
 
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Verifies: REQ-BUILD-702. Requirement: a recipe's key changes with
+    /// Verifies: REQ-BUILD-702.
+    ///
+    /// A recipe's key changes with
     /// every input -- source, switch, environment, baseline, build
     /// profile, the code that carries a plan out (brief) -- and with
     /// nothing that makes no other bytes: the watch, a citation, the
@@ -575,7 +579,7 @@ proptest! {
         prop_assert_eq!(base, key(&reasoned, &BASE, &environment, &protocol));
     }
 
-    /// Requirement: every recipe's compile line carries the baseline, its
+    /// Every recipe's compile line carries the baseline, its
     /// project's release flags and the default profile plus exactly its
     /// declared departures (brief; decision 0300, point 10). Technique:
     /// property over random departures and constraints. Oracle: the line's
@@ -657,7 +661,7 @@ proptest! {
     }
 }
 
-/// Requirement: a cargo recipe builds with the workspace's release profile
+/// A cargo recipe builds with the workspace's release profile
 /// and the line's baseline as rustc names it, and links its C library with
 /// the profile's link flags (brief). Technique: example of the line's own
 /// cargo recipe. Oracle: the release profile and `-C target-cpu`.
@@ -715,7 +719,7 @@ fn a_cargo_recipe_builds_with_the_release_profile_and_the_baseline() {
     );
 }
 
-/// Requirement: a C library made by cargo is linked from the static archive
+/// A C library made by cargo is linked from the static archive
 /// of the package's library whatever crate types its manifest declares,
 /// and with its symbols' version script only where the project has one
 /// (M24.18: libbz2-rs declares a `cdylib` alone, and bzip2 versions no
@@ -775,7 +779,7 @@ fn a_cargo_library_is_linked_from_its_static_archive_with_its_script_where_it_ha
     }
 }
 
-/// Requirement: a cargo recipe without a C library to link is cargo's
+/// A cargo recipe without a C library to link is cargo's
 /// build alone, its default features off where it disables them (the
 /// module's table: `default` only, `--no-default-features`). Technique:
 /// the line's cargo recipe varied. Oracle: cargo's own options.
@@ -804,7 +808,7 @@ fn a_cargo_recipe_without_a_library_is_cargo_s_build_alone() {
     assert!(!runs[0].contains(&"--features".to_owned()), "{runs:?}");
 }
 
-/// Requirement: what a build is held to is in its plan, so that a
+/// What a build is held to is in its plan, so that a
 /// recipe's key changes with it (brief recipeeffective, item 2: every
 /// requested switch is in the record). Technique: the line's util-linux
 /// recipe with one switch's conditional renamed, as written. Oracle: the
@@ -838,7 +842,7 @@ fn a_build_is_held_to_what_its_plan_says() {
     assert_ne!(base, key(&renamed, &BASE, &environment, &[1; 32]));
 }
 
-/// Requirement: Clang builds a recipe by default; GCC only where the
+/// Clang builds a recipe by default; GCC only where the
 /// project prefers it, the recipe saying why (D-20261224-0014,
 /// D-20261224-0016). Technique: the line's recipes, and one of them with
 /// GCC written in, for a reason of two kinds. Oracle: the plan's `CC` and
@@ -1016,7 +1020,7 @@ fn kernel_with_its_security_modules() -> String {
     )
 }
 
-/// Requirement: the kernel's build has no compile line of the profile:
+/// The kernel's build has no compile line of the profile:
 /// its release's moment, as every recipe's, glibc's heap step, as every
 /// build's but a cargo build's, pkg-config's directories, none as it has
 /// no input, the line's level by the variable Kbuild
@@ -1050,7 +1054,7 @@ fn a_kernel_s_build_is_given_its_level_and_its_moment_by_kbuild_s_variables() {
     );
 }
 
-/// Requirement: the kernel is built by its own configuration: the
+/// The kernel is built by its own configuration: the
 /// configuration the line carries written first into `.config` and its
 /// switches after it, each as Kconfig spells it -- a string quoted --, and
 /// its modules and image installed under the layout's prefix (brief
@@ -1150,7 +1154,7 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
     assert!(atomos_error::said(&refused).contains("its own configuration"));
 }
 
-/// Requirement: a kernel's build trusts the certificate its modules are
+/// A kernel's build trusts the certificate its modules are
 /// signed for by its trusted keys, laid in its tree before anything is
 /// configured, and makes no key of its own -- the kernel's reproducible
 /// signing (the review of kernelline, finding 1, and the coordinator's
@@ -1191,7 +1195,7 @@ fn a_kernel_trusts_the_module_certificate_its_key_was_given() {
     }
 }
 
-/// Requirement: the modules only the tests load are built in the one tree
+/// The modules only the tests load are built in the one tree
 /// and moved apart after the install, and the tree's indexes made again
 /// without them, so that what an image lays names no module it does not hold
 /// (the review of kernelline, finding 2, and the coordinator's ruling on it;
@@ -1234,7 +1238,7 @@ fn a_kernel_s_test_modules_are_moved_apart_and_the_indexes_made_again() {
     assert!(left_out.contains(&format!("/usr/lib/modules/{release}/modules.order")));
 }
 
-/// Requirement: meson and `CMake` build apart from their source, in
+/// Meson and `CMake` build apart from their source, in
 /// [`atomos_recipe::plan::BUILD`], into the line's layout, their switches
 /// after the configuration (brief: the build system's kind). Technique: one
 /// example of each kind. Oracle: meson's and `CMake`'s own manuals (`meson
@@ -2118,7 +2122,7 @@ proptest! {
     }
 }
 
-/// Requirement: a recipe names the upstream project its features are owned
+/// A recipe names the upstream project its features are owned
 /// by (roadmap M15.65), never its own name in its place: one that names none
 /// is refused. Technique: a breaker of the line's own recipe. Oracle: the
 /// module's rules.
@@ -2131,7 +2135,7 @@ fn a_recipe_that_names_no_upstream_project_is_refused() {
     assert!(said.contains("missing field `project`"), "{said}");
 }
 
-/// Requirement: a recipe is refused where it contradicts itself: a claim
+/// A recipe is refused where it contradicts itself: a claim
 /// about its release with no citation, a `from` outside cargo or missing
 /// in it or leaving the release's directory, a directory of cargo's, a mode
 /// that is not four octal digits, nothing made (Go's own cases:
@@ -2222,7 +2226,7 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
     }
 }
 
-/// Requirement: a recipe whose name is not its file's is refused saying
+/// A recipe whose name is not its file's is refused saying
 /// both. Technique: a single case. Oracle: the module's rules.
 #[test]
 fn a_misnamed_recipe_says_both_names() {
@@ -2236,7 +2240,7 @@ fn a_misnamed_recipe_says_both_names() {
     );
 }
 
-/// Requirement: a recipe's profile fits it -- a departure of its language
+/// A recipe's profile fits it -- a departure of its language
 /// that sets no key twice and chooses no processor's features, a
 /// constraint with its citation -- every recipe has its tuning row (why its
 /// project's release stands, or its departures, never neither and never
@@ -2322,7 +2326,7 @@ fn a_recipe_s_profile_that_does_not_fit_or_lacks_its_tuning_row_is_refused() {
     }
 }
 
-/// Requirement: a recipe departs from its project's release only by a
+/// A recipe departs from its project's release only by a
 /// measured way: a meson or `CMake` build's level by its build system's
 /// option, said why for each kind; no switch sets the build type the plan
 /// passes; a switch of the release's LTO stands only with a measurement;
@@ -2405,7 +2409,7 @@ fn a_recipe_departs_from_its_release_only_by_a_measured_way() {
     }
 }
 
-/// Requirement: a file taken from within the release's directory is taken
+/// A file taken from within the release's directory is taken
 /// however it is written: with `.` and an empty part, or climbing no higher
 /// than the release. Technique: the line's own recipe with each spelling.
 /// Oracle: the module's rules -- read, not refused.
@@ -2422,7 +2426,7 @@ fn a_file_from_within_the_release_is_taken_however_written() {
     }
 }
 
-/// Requirement: what each recipe's plan makes is linked as
+/// What each recipe's plan makes is linked as
 /// the profile asks -- position-independent, RELRO, bound at once, its stack
 /// not executable (brief: readelf-style positive checks; decision 0300).
 /// Technique: oracle over real outputs: one binary of each recipe that has
@@ -2477,7 +2481,7 @@ fn each_recipe_s_outputs_are_linked_hardened() {
     }
 }
 
-/// Requirement: what kbd's recipe lays loads no library by `dlopen`, since
+/// What kbd's recipe lays loads no library by `dlopen`, since
 /// its build declares none (roadmap M24.19: the four decompression
 /// libraries off); a build that saw a library of its host does
 /// (configure.ac:295-301@v2.10.0 looks for libbz2 whatever
@@ -2504,7 +2508,7 @@ fn kbd_s_programs_load_no_library_by_dlopen() {
     assert_eq!(named, [(Some("bzip2"), &["libbz2.so.1".to_owned()][..])]);
 }
 
-/// Requirement: each departure's measurement resolves to a measurement
+/// Each departure's measurement resolves to a measurement
 /// document (brief M24.55: "each departure's measurement id resolves to a
 /// measurement document"). Technique: every departure of the profile and
 /// every switch a measurement chose, of the line's recipes and its
@@ -2554,7 +2558,7 @@ fn every_departure_s_measurement_is_a_record_of_the_measurements() {
     assert!(cited.contains(&"glibc 0355".to_owned()), "{cited:?}");
 }
 
-/// Requirement: the profile's bounds of trailing arrays,
+/// The profile's bounds of trailing arrays,
 /// `-fstrict-flex-arrays=3`, is left out only for the release whose source
 /// cannot take it, and at the strongest level that release builds with
 /// (D-20261227-1936, Nick, 2026-12-27 19:36: elfutils from its official
@@ -2619,7 +2623,7 @@ fn elfutils_departs_from_the_profile_only_for_the_release_that_needs_it() {
     );
 }
 
-/// Requirement: every program of a recipe's build is given the moment its
+/// Every program of a recipe's build is given the moment its
 /// project signed the release as `SOURCE_DATE_EPOCH`, and the recipe's key
 /// moves with it (M24.7; Q-277 as amended by decision 0300: a recipe
 /// carries its source release's date). Technique: examples of the line's
@@ -2753,7 +2757,7 @@ fn every_build_but_a_cargo_build_is_given_glibc_s_heap_step_of_64_mib() {
     assert_eq!(kinds.len(), 2, "{kinds:?}");
 }
 
-/// Requirement: every recipe of the line can be signed into its line's
+/// Every recipe of the line can be signed into its line's
 /// release index: its name and its version are the index's words (M24.7;
 /// the review of block baseindex, finding 4). Technique: examples, the
 /// line's own recipes. Oracle: `atomos_release_index::Word`, the index's
@@ -2784,7 +2788,7 @@ fn versions() -> impl Strategy<Value = String> {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
-    /// Requirement: a recipe's version reads exactly when the release
+    /// A recipe's version reads exactly when the release
     /// index can write it, so that a version is refused at its recipe's
     /// line and never first at the release (the review of block baseindex,
     /// finding 4). Technique: property, a differential of the two

@@ -1741,7 +1741,7 @@ fn tcp_flags(frame: &[u8]) -> u8 {
     tcp_header(frame).map_or(0, |(_, header)| header.flags)
 }
 
-/// Requirement: the image's ruleset loads on an image that carries no
+/// The image's ruleset loads on an image that carries no
 /// `/etc/protocols` -- netbase's, which atomos's images need not carry --
 /// as nft resolves a protocol's name through that file and refuses the
 /// whole ruleset where one does not resolve, and the firewall, the network

@@ -94,7 +94,7 @@ mod tests {
 
     #[test]
     fn a_link_names_a_document_s_serial_its_version_and_an_element() {
-        // Requirement: `affects` reaches another document's element only by
+        // `affects` reaches another document's element only by
         // a well-formed BOM-Link (decision 0281, R2). Technique: the valid
         // form and each malformed partition. Oracle: CycloneDX 1.7's
         // `bomLinkElementType` pattern.
@@ -147,7 +147,7 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_link_reads_back_as_it_is_written(version in 1u64.., reference in "[^#]{1,20}") {
-            // Requirement: a link is kept as written (decision 0281, R2).
+            // A link is kept as written (decision 0281, R2).
             // Technique: property, written and read back. Oracle: the
             // identity.
             let link = Link { serial: SERIAL.to_owned(), version, reference };
@@ -156,7 +156,7 @@ mod tests {
 
         #[test]
         fn any_text_is_a_link_or_refused(text in any::<String>()) {
-            // Requirement: no input makes the reader panic (CONTRIBUTING
+            // No input makes the reader panic (CONTRIBUTING
             // §7). Technique: property over arbitrary text. Oracle: the
             // reader returns.
             let _ = text.parse::<Link>();

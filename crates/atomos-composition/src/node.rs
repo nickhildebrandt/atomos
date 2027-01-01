@@ -1533,7 +1533,7 @@ mod tests {
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
 
-        /// Requirement: the composition spells a recipe in the line's own
+        /// The composition spells a recipe in the line's own
         /// grammar, and that wider spelling opens no ambiguity -- no name
         /// or version the grammar takes holds a separator of the
         /// composition's text form (the coordinator's ruling of

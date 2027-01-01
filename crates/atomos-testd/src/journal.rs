@@ -1428,7 +1428,7 @@ pub(crate) mod tests {
         (directory, journalctl)
     }
 
-    /// Requirement: the journal is read by what was written before it is
+    /// The journal is read by what was written before it is
     /// asked (the hardwaresaid brief; the effect stage's failure of
     /// a9472066df). Technique: state transition -- a line written and not
     /// yet stored. Oracle: journalctl(1), `--sync`: it returns once every
@@ -1449,7 +1449,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: a person's read is of what journald has stored, asking
+    /// A person's read is of what journald has stored, asking
     /// no synchronisation journald refuses them (`journal:read_by_whom`,
     /// train K's QEMU tests, 2026-12-26). Technique: equivalence partitions
     /// -- a reader journald synchronises for, and one it does not. Oracle:
@@ -1475,7 +1475,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: a synchronisation that does not end is bounded, and
+    /// A synchronisation that does not end is bounded, and
     /// said. Technique: boundary -- a `--sync` that never returns, given no
     /// time at all. Oracle: the patience given.
     #[test]
@@ -1495,7 +1495,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: a synchronised read that cannot be relied on says
+    /// A synchronised read that cannot be relied on says
     /// why. Technique: equivalence partitions -- the synchronisation
     /// failed, the read failed, the read left a file out each time.
     /// Oracle: journalctl's exit status and its complaints.
@@ -2143,7 +2143,7 @@ pub(crate) mod tests {
         assert!(super::json_entries(&[&failing, "--grep=\\Qx\\E"], patience()).is_err());
     }
 
-    /// Requirement: M3.226 -- a read of the journal that does not end
+    /// M3.226 -- a read of the journal that does not end
     /// within its patience leaves a journal claim with no answer, never
     /// with another one. Technique: error guessing, a `journalctl` that
     /// never ends, asked to write journald's queue and to read. Oracle: the
@@ -2697,7 +2697,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: what a unit said since a cursor at a severity is its own
+    /// What a unit said since a cursor at a severity is its own
     /// lines at that severity or more severe, and the lines of no unit that
     /// may be its own at it, each marked -- the card's refused run read so
     /// (decision 0256 §1, measurement 0523). Technique: a stand-in journalctl
@@ -2753,7 +2753,7 @@ pub(crate) mod tests {
         );
     }
 
-    /// Requirement: the hardware claim's read of what its unit said since
+    /// The hardware claim's read of what its unit said since
     /// its cursor that journalctl refuses says the read and its complaint,
     /// never an empty run (decision 0256 §1, hardware-seen). Technique:
     /// error guessing -- the synchronisation answered, the read refused.

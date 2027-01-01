@@ -138,6 +138,7 @@ fn a_person_is_not_named_like_an_account_every_image_has() {
     accepts("users:\n  - name: postgres\n    service: false\n");
 }
 
+/// Verifies: C-ACCOUNTS-7.
 #[test]
 fn an_account_is_not_named_like_one_atomos_makes_for_itself() {
     // Every account of atomos's own (§12b) -- the restore's, the feeds',

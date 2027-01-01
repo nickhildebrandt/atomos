@@ -115,7 +115,7 @@ const LOCAL_NETWORKS: [Prefix; 2] = [
 /// The multicast DNS group of IPv4, as a browse asks at it.
 const MDNS: [Group; 1] = [Group::new(IpAddr::V4(Ipv4Addr::new(224, 0, 0, 251)))];
 
-// Requirement: a program held to the local networks reaches IP's families
+// A program held to the local networks reaches IP's families
 // in the machine's namespace, every address refused but its networks' and
 // its groups', each written as systemd reads it (decision 0224). Technique:
 // the one case against the internet's reach. Oracle:
@@ -148,7 +148,7 @@ fn a_reach_held_to_the_local_networks_allows_their_addresses_alone() {
     assert_eq!(values(&internet, "IPAddressAllow"), Vec::<&str>::new());
 }
 
-// Requirement: a program held to the machine's own loopback reaches IPv4
+// A program held to the machine's own loopback reaches IPv4
 // in the machine's namespace, every address refused but the loopback's
 // (roadmap M5.244: the updater's admission asks the cluster's etcd on the
 // server alone). Technique: the one case. Oracle:
@@ -247,7 +247,7 @@ fn netlink_is_added_to_what_the_network_opens_and_said_once() {
     );
 }
 
-/// Requirement: a program that opens Bluetooth's sockets -- the sound
+/// A program that opens Bluetooth's sockets -- the sound
 /// stack's session manager, where the image lays PipeWire's Bluetooth
 /// plugin -- is granted their family beside what its network opens, and no
 /// program without it is. Technique: partition by the field, over a network
@@ -665,7 +665,7 @@ fn realtime_is_refused_by_the_limit_where_it_is_granted_from_outside_and_else_by
 
 #[test]
 fn a_program_a_person_answers_at_the_console_is_granted_the_console_alone() {
-    // Requirement: realuse-r4-1 (the independent review's finding 7) -- the
+    // Realuse-r4-1 (the independent review's finding 7) -- the
     // console a person answers on is granted within the unit's closed
     // device policy, once, beside the devices the program names, and only
     // where it reads it. Technique: partition -- the console with a device
@@ -1119,7 +1119,7 @@ fn a_root_case_that_reads_the_machine_s_processes_keeps_them_and_says_why() {
     }
 }
 
-/// Requirement: section 12b -- a daemon a package ships that its unit runs
+/// Section 12b -- a daemon a package ships that its unit runs
 /// as root is one of four cases of the closed list, never one a unit atomos
 /// writes runs as, each saying why, running among the machine's processes
 /// as its package's unit runs it, and opening only the sockets its case
@@ -1450,7 +1450,7 @@ fn a_read_of_proc_its_walls_hide_is_refused_and_one_handed_or_lifted_is_not() {
     }
 }
 
-/// Requirement: the lines a console's holder and a person's own say, as the
+/// The lines a console's holder and a person's own say, as the
 /// unit module writes them. Technique: one example of each, a place read
 /// and one written. Oracle: systemd.exec(5)'s directives, the values the
 /// documentation of each function names.
@@ -1530,7 +1530,7 @@ fn a_program_killed_within_seconds_answers_no_sigterm() {
     }
 }
 
-/// Requirement: M4.283 -- a refusal a program's walls give it by design is
+/// M4.283 -- a refusal a program's walls give it by design is
 /// declared beside them, by program, enforcer, answer and call, each with
 /// why; the browser's alone, and none of another case. Technique:
 /// exhaustive over the cases. Oracle: the signin row's serial line on
@@ -1584,7 +1584,7 @@ fn the_refusals_a_program_bears_are_the_browser_s_and_each_says_why() {
     }
 }
 
-/// Requirement: M4.283 -- every refusal a program bears by design is
+/// M4.283 -- every refusal a program bears by design is
 /// declared once, in one of the lists beside the walls, by program,
 /// enforcer, answer and call, and says why: a socket's says the family the
 /// program was measured to ask for and that the record cannot tell families

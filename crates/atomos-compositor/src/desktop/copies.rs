@@ -81,7 +81,7 @@ pub(super) fn outlive(
 
 #[cfg(test)]
 mod tests {
-    //! Requirement: a copy of a program the compositor tells as Chromium
+    //! A copy of a program the compositor tells as Chromium
     //! goes with it, one of atomos's own stays, and one of a program it
     //! cannot tell goes too (D-20261224-1413-13, the coordinator's ruling of
     //! 2026-12-27 on review 1, finding 1). Technique: equivalence

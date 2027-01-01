@@ -476,7 +476,7 @@ mod tests {
 
     use super::{Telemetry, Url, by_address, host_of};
 
-    /// Requirement: the receiver's host is its URL's, an IPv6 literal read
+    /// The receiver's host is its URL's, an IPv6 literal read
     /// as one host, and a receiver named by an address however written is
     /// one. Technique: partition, a name, an IPv4 address, an IPv6 literal
     /// with a port and without, one without brackets, a number, and a text
@@ -503,7 +503,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a receiver is under the project's domain where its
+    /// A receiver is under the project's domain where its
     /// host is the domain or a name below it, and no receiver without a
     /// host is. Technique: partition, the domain, a name below it, one
     /// that only ends in its letters, another domain, and an address with

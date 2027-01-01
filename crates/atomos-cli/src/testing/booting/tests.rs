@@ -31,7 +31,7 @@ const ROUND: &str = "TESTD probed ok firewall:synproxy/fibre/22 [networks.intern
 #[test]
 fn after_the_round_the_floods_and_the_reload_are_steps_of_their_own_each_failure_told_as_it_comes()
 {
-    // Requirement: CONTRIBUTING §6b, the route first and a failed claim
+    // CONTRIBUTING §6b, the route first and a failed claim
     // said where it fails -- the floods counted and each lease's name
     // asked again once the machine reloaded its resolver are each a
     // step on the route, and a claim the prober's round told as held
@@ -115,7 +115,7 @@ fn after_the_round_the_floods_and_the_reload_are_steps_of_their_own_each_failure
 
 #[test]
 fn no_step_comes_after_the_round_where_no_prober_asks_or_nothing_is_claimed_of_it() {
-    // Requirement: a step is on the route only where it asks something
+    // A step is on the route only where it asks something
     // -- a prober, and a claim of its kind --, a claims file whose name
     // is short of its fields refused before any machine starts, and a
     // run without a prober asks nothing. Technique: partition -- no
@@ -165,7 +165,7 @@ fn no_step_comes_after_the_round_where_no_prober_asks_or_nothing_is_claimed_of_i
 
 #[test]
 fn a_running_prober_is_asked_as_any_machine_and_none_is_asked_nothing() {
-    // Requirement: the steps after the round and the disturbances ask
+    // The steps after the round and the disturbances ask
     // the prober as they ask any machine ([`super::Asked`]). Technique:
     // partition -- a prober running, none. Oracle: the cast's own type.
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
@@ -409,7 +409,7 @@ fn the_project_s_machines_keep_their_files_apart_from_the_image_and_the_prober()
 
 #[test]
 fn every_wire_of_the_image_s_is_on_a_switch_whose_links_its_disturbances_degrade() {
-    // Requirement: M3.175 -- every wired segment the image is on runs through
+    // M3.175 -- every wired segment the image is on runs through
     // a switch of the test's: a wire of its own a switch of two ports, a
     // shared one the segment's, a provider's one patched into the
     // provider's end with the prober beyond it. Technique: scenario over

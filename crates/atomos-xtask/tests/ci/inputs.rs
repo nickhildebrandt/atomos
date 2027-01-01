@@ -6,7 +6,7 @@
 
 use crate::{Fixture, TOOLS};
 
-/// Verifies: REQ-CI-601. Technique: partition (each writer mode, the empty
+/// Verifies: REQ-CI-601, C-PIPELINE-4. Technique: partition (each writer mode, the empty
 /// value at its boundary). Oracle: specification (CONTRIBUTING §5d rule 32:
 /// a golden is blessed by a person's command, never by a gate).
 /// A stage that would write what it judges under a caller's writer mode

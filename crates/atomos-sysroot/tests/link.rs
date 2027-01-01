@@ -88,7 +88,7 @@ fn laid(directory: &Path) -> (Pin, PathBuf) {
 
 #[test]
 fn the_linker_is_pointed_at_links_to_the_sysroot_s_libraries_and_nothing_else() {
-    // Requirement: cargo links through the sysroot alone (zfssysroot, item
+    // Cargo links through the sysroot alone (zfssysroot, item
     // 3). Technique: the directives of a laid sysroot, read back. Oracle:
     // cargo's build script protocol, and the pin's library paths.
     let directory = tempfile::tempdir().expect("a directory");
@@ -186,7 +186,7 @@ fn the_linker_is_pointed_at_links_to_the_sysroot_s_libraries_and_nothing_else() 
 
 #[test]
 fn a_library_a_component_lays_in_both_directories_is_linked_from_multiarch() {
-    // Requirement: a component of the line's layout (`usr/lib`) beside
+    // A component of the line's layout (`usr/lib`) beside
     // Debian's multiarch one is linked as the loader would find it, the
     // multiarch file first, and the directory is still made (roadmap M24.8,
     // amended 2026-12-30). Technique: one name laid in both directories.
@@ -241,7 +241,7 @@ fn a_library_a_component_lays_in_both_directories_is_linked_from_multiarch() {
 
 #[test]
 fn a_changed_sysroot_an_unknown_library_or_none_ends_the_build_in_one_sentence() {
-    // Requirement: a missing or stale sysroot fails with one sentence
+    // A missing or stale sysroot fails with one sentence
     // naming the command that lays it (zfssysroot, item 3). Technique: one
     // case per refusal. Oracle: cargo's `cargo::error=` directive, one line.
     let directory = tempfile::tempdir().expect("a directory");
@@ -316,7 +316,7 @@ fn a_changed_sysroot_an_unknown_library_or_none_ends_the_build_in_one_sentence()
 
 #[test]
 fn two_components_that_lay_one_library_are_refused_by_its_link() {
-    // Requirement: every failure says where. Technique: the one component
+    // Every failure says where. Technique: the one component
     // twice, so that its libraries' links collide. Oracle: the link's path.
     let directory = tempfile::tempdir().expect("a directory");
     let (pin, root) = laid(directory.path());
@@ -337,7 +337,7 @@ fn sysroot() -> PathBuf {
 
 #[test]
 fn the_sysroot_laid_for_this_build_is_every_component_s_pin() {
-    // Requirement: the sysroot is laid and verified before anything
+    // The sysroot is laid and verified before anything
     // compiles (zfssysroot, items 1 and 3). Technique: the real sysroot,
     // held to the real pins. Oracle: the pins, by every file's SHA-256.
     let laid = verified(std::env::var_os)
@@ -436,7 +436,7 @@ fn linked(
 
 #[test]
 fn a_program_links_the_sysroot_s_library_and_never_the_machine_s_of_the_same_name() {
-    // Requirement: host packages of the same name are never used
+    // Host packages of the same name are never used
     // (zfssysroot, Tests: the breaker). Technique: a library of the very
     // file name the linker looks for, `libzfs_core.so`, with another
     // soname, in a directory searched *before* the sysroot's -- as the

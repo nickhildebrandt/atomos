@@ -670,7 +670,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a step's outcome, which its line and the timeline say
+    /// A step's outcome, which its line and the timeline say
     /// alike, is read from its phase alone: done, cached and unanswered
     /// from how it ended, failed from its failure, none before it ended
     /// (the review of outcomewords, finding 7). Technique: exhaustive over
@@ -697,7 +697,7 @@ mod tests {
         assert_eq!(running.outcome(), None);
     }
 
-    /// Requirement: a step that asked and got nothing it could use ends
+    /// A step that asked and got nothing it could use ends
     /// `no answer after` its time, with no check mark and not in the colour
     /// of a failure, the command going on -- in a pipe and on a terminal
     /// that takes colour; one that answered ends done; the timeline's and

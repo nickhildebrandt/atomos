@@ -558,6 +558,7 @@ mod tests {
         assert_eq!(FieldName::checked("_PID"), None);
     }
 
+    /// Verifies: C-JOURNAL-8.
     #[test]
     fn an_identified_entry_carries_its_message_id_and_its_own_fields() {
         let own = [(UNIT, "a.service")];

@@ -588,6 +588,8 @@ fn mended_trash() {
     std::fs::create_dir(&info).unwrap_or_else(|error| panic!("{}", said(&error)));
 }
 
+/// Verifies: R11.1.
+///
 /// The window drawn and its tree once no work that ended shows in it
 /// ([`atomos_desktop_testkit::operations::settled`]), compared with the
 /// goldens of `topic`, with no control unnamed; `under` is written

@@ -409,7 +409,7 @@ pub(super) fn a_project_s_directory(names: &[&str]) -> tempfile::TempDir {
 
 #[test]
 fn a_machine_beside_others_leaves_them_their_networks_and_knows_a_member_of_its_cluster() {
-    // Requirement: docs/planning/the-project-test-world.md, a network
+    // Docs/planning/the-project-test-world.md, a network
     // another machine of the project runs is that machine's, not the
     // world's; decision 0148, a member of the cluster booted beside it
     // is one a disturbance can take away. Technique: partition -- the
@@ -523,7 +523,7 @@ impl super::pulling::Beside for StartedBeside {
 
 #[test]
 fn the_members_of_the_cluster_beside_the_machine_are_set_apart_and_the_hub_alone_is_asked() {
-    // Requirement: decision 0148 -- the other members of the machine's
+    // Decision 0148 -- the other members of the machine's
     // cluster booted beside it are handed to the test, which a
     // disturbance stops a while, the first alone or every one (amended
     // 2026-12-27) -- and Q-454, the hub that pulls the machine asked on
@@ -1311,7 +1311,7 @@ fn a_configuration_s_test_named_a_vault_is_refused_before_anything_is_built() {
 
 #[test]
 fn an_image_tested_with_the_network_manager_s_preview_is_refused_and_a_plain_one_is_not() {
-    // Requirement: decision 0338 item 1 -- the preview is how a test
+    // Decision 0338 item 1 -- the preview is how a test
     // builds an image; an image built already carries what it carries,
     // and asking it of one is refused, naming it. Technique: partition
     // -- the same image with and without the preview. Oracle: the
@@ -1345,7 +1345,7 @@ fn an_image_tested_with_the_network_manager_s_preview_is_refused_and_a_plain_one
 
 #[test]
 fn the_network_manager_s_preview_is_what_the_test_s_arguments_say() {
-    // Requirement: decision 0338 item 1 -- only `--network-manager-preview`
+    // Decision 0338 item 1 -- only `--network-manager-preview`
     // asks for it. Technique: partition -- with and without the
     // argument. Oracle: the decision's words.
     let parsed = |words: &[&str]| {
@@ -2521,7 +2521,7 @@ pub(in crate::testing) mod scripted {
 
     #[test]
     fn a_scripted_machine_says_its_answers_in_turn_and_keeps_what_it_was_told() {
-        // Requirement: the stand-in answers as a machine's daemon does --
+        // The stand-in answers as a machine's daemon does --
         // each line told it answered by the next of its script, a wait
         // ending where what it said is enough, its time its own.
         // Technique: state transition over its script. Oracle: `Asked`'s

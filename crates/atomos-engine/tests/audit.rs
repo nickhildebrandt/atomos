@@ -379,12 +379,13 @@ fn raising(path: &str, entry: Entry) -> Result<(), audit::Carries> {
     audit::fit_to_ship(&Rootfs::seeded(entries).expect("a tree the image can hold"))
 }
 
-/// Verifies: REQ-SEC-3. Technique: partition. Oracle: specification.
+/// Verifies: REQ-SEC-3, C-DEBIAN-4. Technique: partition. Oracle: specification.
 #[test]
 #[expect(
     clippy::disallowed_methods,
     reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
 )]
+/// Verifies: REQ-SEC-3, C-DEBIAN-4.
 fn a_file_that_raises_a_privilege_is_refused_whatever_raises_it() {
     for (entry, raises) in [
         (
@@ -548,7 +549,9 @@ fn session_service(name: &str, text: &str) -> Result<(), audit::Carries> {
     audit::fit_to_ship(&Rootfs::seeded(entries).expect("a tree the image can hold"))
 }
 
-/// Verifies: REQ-SEC-3. Requirement: a person's bus starts a name only as
+/// Verifies: REQ-SEC-3.
+///
+/// A person's bus starts a name only as
 /// the person's instance of the unit its service file names, a unit of the
 /// system's manager, so the image refuses a file of it that names none, or
 /// one no person's instance can be made of (decision 0228, amended
@@ -562,6 +565,7 @@ fn session_service(name: &str, text: &str) -> Result<(), audit::Carries> {
     clippy::disallowed_methods,
     reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
 )]
+/// Verifies: REQ-SEC-3.
 fn a_person_s_bus_service_that_names_no_person_s_unit_is_refused() {
     for (name, text) in [
         (
@@ -635,7 +639,9 @@ fn a_person_s_bus_service_that_names_no_person_s_unit_is_refused() {
     assert!(why.starts_with("it is no text"), "{why}");
 }
 
-/// Verifies: REQ-SEC-3. Requirement: the directory a person's bus reads
+/// Verifies: REQ-SEC-3.
+///
+/// The directory a person's bus reads
 /// holds no more names than the bus starts, so that the launcher leaves
 /// none of a release image's out (decision 0228, amended 2026-12-26).
 /// Technique: boundary value analysis, the bound and one past it; systemd's
@@ -646,6 +652,7 @@ fn a_person_s_bus_service_that_names_no_person_s_unit_is_refused() {
     clippy::disallowed_methods,
     reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
 )]
+/// Verifies: REQ-SEC-3.
 fn a_person_s_bus_carries_no_more_names_than_it_starts() {
     let most = atomos_dbus::service::MOST;
     let services = |count: usize| {
@@ -794,11 +801,13 @@ fn a_symbolic_link_is_not_a_thing_with_a_mode() {
 
 // --- what a module may not write ---------------------------------------
 
+/// Verifies: C-DEBIAN-1.
 #[test]
 #[expect(
     clippy::disallowed_methods,
     reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
 )]
+/// Verifies: C-DEBIAN-1.
 fn a_module_that_writes_a_packaged_unit_stops_the_build() {
     // §12a, the one rule in this project that is not negotiable: a unit a
     // package shipped stays as it was shipped. Whether it *starts* is this
@@ -1069,6 +1078,7 @@ const LOGROTATE: &str = "Package: logrotate\n\
     Status: install ok installed\n\
     Depends: cron | anacron | cron-daemon | systemd-sysv, libacl1, libc6 (>= 2.38)";
 
+/// Verifies: C-JOURNAL-9.
 #[test]
 fn a_log_daemon_is_refused_naming_what_brought_it() {
     // What an operator would change is the package they asked for, so that is
@@ -1103,6 +1113,7 @@ fn a_log_daemon_is_refused_naming_what_brought_it() {
     assert!(said.ends_with("Take sympa out of `packages`"), "{said}");
 }
 
+/// Verifies: C-JOURNAL-9.
 #[test]
 fn log_rotation_is_refused_and_named_when_nothing_asked_for_it() {
     let Err(refused) = audit::fit_to_ship(&installed(&[LOGROTATE])) else {
@@ -1863,6 +1874,7 @@ fn what_is_left_behind(files: &[(&str, &str)]) -> Option<(String, String)> {
 const WRITTEN: &str = "/etc/systemd/system";
 const SHIPPED: &str = "/usr/lib/systemd/system";
 
+/// Verifies: C-ACCOUNTS-4.
 #[test]
 fn a_user_of_the_moment_that_may_leave_something_behind_is_refused() {
     let site = format!("{WRITTEN}/site.service");
@@ -2086,7 +2098,9 @@ fn a_unit_of_roots_that_may_reach_the_keyring_it_is_given_by_is_refused() {
     assert!(audit::who_the_services_run_as(&elsewhere).is_ok());
 }
 
-/// Verifies: STD-SEC-77. Requirement: a unit that loads a credential from
+/// Verifies: STD-SEC-77.
+///
+/// A unit that loads a credential from
 /// a keyring starts after the unit until which nothing answers there --
 /// for the vault's keyring its gate (Q-499) -- so the credential is
 /// there when it is asked for (decision 0033). Technique: partition --
@@ -2278,6 +2292,7 @@ fn a_unit_that_keeps_the_baseline_sees_its_own_processes_alone_or_says_why() {
     );
 }
 
+/// Verifies: C-ACCOUNTS-6.
 #[test]
 fn a_unit_of_roots_written_for_the_machine_runs_in_a_pid_namespace_of_its_own() {
     // kill(-1) from root reaches every process of root's: the keyring, and
@@ -2360,7 +2375,7 @@ fn a_unit_of_roots_written_for_the_machine_runs_in_a_pid_namespace_of_its_own() 
     ));
 }
 
-/// Requirement: no unit, drop-in or `AppArmor` profile of any writer's names
+/// No unit, drop-in or `AppArmor` profile of any writer's names
 /// atomos's directory on the ESP otherwise than by its one spelling, which
 /// the kernel names it by. Technique: equivalence partitioning over the
 /// spelling (its own, in small letters, in mixed ones, below it, a longer
@@ -2435,7 +2450,7 @@ fn a_place_on_the_esp_is_spelt_as_its_owner_spells_atomos_s_directory() {
     }
 }
 
-/// Requirement: a stop reaches the service it stops -- no halt or shutdown
+/// A stop reaches the service it stops -- no halt or shutdown
 /// waits for a unit whose program its signal cannot end (measurement 0358:
 /// the minimum's wait for the clock held every halt during its run, for 90
 /// or 120 s). Technique: equivalence partitioning over the signal
@@ -2520,7 +2535,7 @@ fn a_unit_in_a_pid_namespace_of_its_own_is_stopped_by_a_signal_that_reaches_it()
     ));
 }
 
-/// Requirement: a stop reaches the service it stops, whatever file says
+/// A stop reaches the service it stops, whatever file says
 /// how. Technique: equivalence partitioning over where the namespace and
 /// the signal are said (the unit, a drop-in over it, the drop-in taking
 /// back the unit's). Oracle: systemd.unit(5) -- a drop-in's assignment

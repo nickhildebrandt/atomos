@@ -140,7 +140,7 @@ mod tests {
 
     #[test]
     fn the_names_asked_after_a_reload_are_the_claims_of_their_kind() {
-        // Requirement: networks:lease_names_reloaded -- the machine is
+        // Networks:lease_names_reloaded -- the machine is
         // told the name of each claim of the kind, and of no other.
         // Technique: a claims file of that kind and another name's.
         // Oracle: docs/boot/testd.md, `names-reloaded`.
@@ -155,7 +155,7 @@ mod tests {
 
     #[test]
     fn a_claim_of_the_kind_short_of_its_fields_is_refused_never_left_unasked() {
-        // Requirement: networks:lease_names_reloaded -- a claim of the kind
+        // Networks:lease_names_reloaded -- a claim of the kind
         // whose line names no name is an error of the claims file, not a
         // claim the machine is never asked. Technique: error guessing --
         // a field short, one more. Oracle: docs/boot/testd.md,
@@ -181,7 +181,7 @@ mod tests {
 
     #[test]
     fn a_name_the_machine_answers_after_its_reload_leaves_what_the_prober_said() {
-        // Requirement: networks:lease_names_reloaded (decision 0076) -- the
+        // Networks:lease_names_reloaded (decision 0076) -- the
         // prober's held line stands where the machine's resolver answers
         // the name as before once reloaded, and only the claim of the kind
         // is asked of it. Technique: a scripted machine. Oracle:
@@ -195,7 +195,7 @@ mod tests {
 
     #[test]
     fn a_name_the_machine_lost_with_its_reload_fails_its_claim_as_the_prober_s() {
-        // Requirement: networks:lease_names_reloaded -- the claim fails,
+        // Networks:lease_names_reloaded -- the claim fails,
         // said as the prober's after what it said, with the machine's why;
         // a claim the prober did not hold, or that no prober asked, is not
         // asked of the machine at all. Technique: a scripted machine that
@@ -226,7 +226,7 @@ mod tests {
 
     #[test]
     fn a_claim_without_a_reloaded_name_asks_the_machine_nothing() {
-        // Requirement: the breaking run asks the machine only of a claim
+        // The breaking run asks the machine only of a claim
         // whose name is asked again once reloaded. Technique: partition --
         // a name, none. Oracle: docs/boot/testd.md, `names-reloaded`.
         let mut image = machine(&[]);
@@ -236,7 +236,7 @@ mod tests {
 
     #[test]
     fn a_machine_that_answers_another_name_has_not_answered() {
-        // Requirement: an answer that is no answer to `reloaded <name>` is
+        // An answer that is no answer to `reloaded <name>` is
         // no pass: the wait for it ends in an error. Technique: error
         // guessing -- the machine says a line of another name, one the
         // name begins. Oracle: docs/boot/testd.md, `reloaded <name>`; the

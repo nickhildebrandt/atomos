@@ -194,7 +194,7 @@ mod tests {
         );
     }
 
-    /// Requirement: M3.226 -- the claim's own reads of the network's
+    /// M3.226 -- the claim's own reads of the network's
     /// Kea finding it not running are a stopped unit: before it is made
     /// again, and at the last look of the wait once it is back -- what the
     /// rule held aside makes of it. Technique: equivalence partitioning

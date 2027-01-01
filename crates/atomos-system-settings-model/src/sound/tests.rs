@@ -115,7 +115,7 @@ fn laptop() -> Devices {
 
 #[test]
 fn the_default_devices_are_chosen_with_their_volumes() {
-    // Requirement: M22.75, the output and input shown as the server's
+    // M22.75, the output and input shown as the server's
     // defaults, with their volumes. Technique: partition (a muted output,
     // an unmuted input, a monitor among the inputs).
     let shown = view(&Devices {
@@ -355,7 +355,7 @@ fn a_volume_unmutes_first_and_keeps_the_balance() {
 
 #[test]
 fn a_device_s_usable_ports_are_entries_of_their_own() {
-    // Requirement: M22.137, ports. Technique: partition (a port of unknown
+    // M22.137, ports. Technique: partition (a port of unknown
     // availability, one plugged in, one unplugged; a device of one port,
     // of none). Oracle: upstream's device row, which lists a card's ports
     // as `description - origin` and hides one unplugged.
@@ -458,7 +458,7 @@ fn choosing_an_entry_asks_its_port_and_then_its_device() {
 
 #[test]
 fn the_configuration_offers_the_available_profiles_of_the_device_s_port() {
-    // Requirement: M22.137, profiles. Technique: partition (a profile
+    // M22.137, profiles. Technique: partition (a profile
     // holding the port and available, one not available, one not holding
     // the port; a port the card does not list; no card). Oracle:
     // upstream's profile row, offered where there are two or more.
@@ -519,7 +519,7 @@ fn the_configuration_offers_the_available_profiles_of_the_device_s_port() {
 
 #[test]
 fn an_output_s_sliders_are_those_its_channels_have() {
-    // Requirement: M22.137, balance, fade and subwoofer. Technique:
+    // M22.137, balance, fade and subwoofer. Technique:
     // partition (stereo, mono, 5.1). Oracle: upstream's rows, shown where
     // the channel map can balance, fade, and has a subwoofer.
     let mut surround = device("surround", NORM, false, false);
@@ -625,7 +625,7 @@ fn a_slider_moved_asks_the_output_s_volumes_leaned() {
 
 #[test]
 fn the_applications_volumes_are_listed_by_name_and_set_by_index() {
-    // Requirement: M22.137, the applications' volumes. Technique:
+    // M22.137, the applications' volumes. Technique:
     // partition (the page's own stream, an event's, one without a name,
     // one whose volume cannot be set, a person's, a volume control's that
     // is not the page's). Oracle: upstream's filter_stream and
@@ -799,7 +799,7 @@ fn each_slider_is_named_as_upstream_names_it_to_a_screen_reader() {
 
 #[test]
 fn the_test_s_sound_is_a_second_of_pink_noise_that_starts_and_ends_in_silence() {
-    // Requirement: M22.137, the speaker test. Technique: the signal's
+    // M22.137, the speaker test. Technique: the signal's
     // properties. Oracle: pink noise's spectrum falls by 3 dB an octave,
     // so the energy of a first difference -- which weighs high
     // frequencies -- is below half the signal's own, where white noise's is

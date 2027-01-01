@@ -992,6 +992,7 @@ mod tests {
         }
     }
 
+    /// Verifies: R9.4.
     #[test]
     fn interface_definitions_give_their_translatable_elements_in_the_order_of_their_names() {
         let ui = directory(&[
@@ -1166,6 +1167,7 @@ mod tests {
     /// definitions they name, after its own; a menu GTK builds holds the
     /// program's items alone, marked GTK's; a menu no definition names, and
     /// an item that is no message of the template, are refused.
+    ///
     /// Verifies: R9.5. Technique: example-based testing, with error
     /// guessing. Oracle: the menus written out by hand, the refusals'
     /// texts.

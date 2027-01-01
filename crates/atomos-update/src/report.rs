@@ -527,7 +527,7 @@ mod tests {
 
     #[test]
     fn a_server_of_a_cluster_says_how_its_restart_and_its_return_stand() {
-        // Requirement: roadmap M5.244 -- `atomos publish` reads the
+        // Roadmap M5.244 -- `atomos publish` reads the
         // admission's and the rejoin's standing in the report. Technique:
         // every word, written and read back; and what is no such value.
         // Oracle: the one way each is written.
@@ -594,7 +594,7 @@ mod tests {
 
     #[test]
     fn what_is_said_is_cut_before_it_is_quoted_at_a_character_s_boundary() {
-        // Requirement: the bound of what the cluster says (LONGEST_SAID,
+        // The bound of what the cluster says (LONGEST_SAID,
         // bytes of the quoted value), held at a character's boundary, the
         // value still one that reads back. Technique: boundary values --
         // one-byte, three-byte and escaped characters past the bound, and
@@ -645,7 +645,7 @@ mod tests {
 
     #[test]
     fn a_version_written_and_not_yet_run_is_said_with_its_deadline_or_none() {
-        // Requirement: M9.63 reading 5 -- the pending version and its
+        // M9.63 reading 5 -- the pending version and its
         // deadline in the machine's report. Technique: equivalence
         // partitioning over the class -- a deadline, none -- read back;
         // oracle: the line's one way of being written.

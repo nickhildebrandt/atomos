@@ -16,7 +16,7 @@ fn own_weight() -> i16 {
         .expect("a number")
 }
 
-/// Requirement: a program started as `weighed` runs at the weight it is
+/// A program started as `weighed` runs at the weight it is
 /// told, as the program itself, its arguments and standard streams its
 /// own. Technique: a child's own `oom_score_adj` read from inside it, at a
 /// weight above the test's own, which any process may take. Oracle:
@@ -38,7 +38,7 @@ fn a_weighed_program_runs_at_the_weight_it_is_told() {
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
 }
 
-/// Requirement: a program the daemon starts carries its own name, not the
+/// A program the daemon starts carries its own name, not the
 /// weigher's: the kernel names a process by the file it last became, and
 /// the daemon's child becomes the daemon as `/proc/self/exe` -- the name
 /// `exe` -- before it becomes the program; whatever reads a process's name
@@ -65,7 +65,7 @@ fn a_weighed_program_carries_its_own_name_and_arguments() {
     }
 }
 
-/// Requirement: told too little, a weight that is none or the kernel
+/// Told too little, a weight that is none or the kernel
 /// refuses, or a program that is not there, `weighed` runs nothing and says
 /// why. Technique: partition (the program not there told the test's own
 /// weight, which a process without privileges may always take). Oracle: its

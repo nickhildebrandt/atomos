@@ -313,7 +313,7 @@ fn the_base_module_has_no_legacy_part() {
     );
 }
 
-/// Requirement: a unit in an image is the unit builder's typed record
+/// A unit in an image is the unit builder's typed record
 /// rendered, so the system-file writer refuses every directory systemd reads
 /// units from (archreview-r3). Technique: equivalence partitioning over the
 /// directories of the system's manager and of a person's, a directory itself
@@ -325,6 +325,8 @@ fn the_base_module_has_no_legacy_part() {
 /// systemd.unit(5)'s unit search path, as
 /// `atomos_config::schema::UNIT_DIRECTORIES` lists it, and its "Unit File
 /// Load Path": a link in it is loaded as the unit it points at.
+///
+/// Verifies: C-HARDENING-2.
 #[test]
 fn the_system_file_writer_refuses_the_directories_systemd_reads_units_from() {
     use atomos_modules::systemfile::{
@@ -610,7 +612,7 @@ fn a_module_s_load_and_options_are_its_instance_s_two_files() {
     }
 }
 
-/// Requirement: archreview-r16 R16-5 (review finding 6) -- a link put in
+/// Archreview-r16 R16-5 (review finding 6) -- a link put in
 /// the place of what is there is refused in or above systemd's directories
 /// before anything is taken away: `/usr/local/lib/systemd` as a link would
 /// decide where systemd reads units from. Technique: error guessing, the
@@ -849,7 +851,7 @@ fn a_step_any_module_is_given_without_what_it_needs_is_refused() {
 
 #[test]
 fn a_desktop_step_naming_a_program_atomos_does_not_have_is_refused() {
-    // Requirement: a desktop step naming a program the table does not have
+    // A desktop step naming a program the table does not have
     // is refused before anything is laid (roadmap M22.298). Technique: error
     // guessing. Oracle: the table of programs.
     let mut workspace = Tree::new();

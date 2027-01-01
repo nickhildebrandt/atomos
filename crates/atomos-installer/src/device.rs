@@ -1981,7 +1981,7 @@ mod tests {
 
     #[test]
     fn a_stream_whose_blocks_cannot_be_shared_is_read_and_written_and_held_the_same() {
-        // Requirement: a system streamed from a file whose blocks the disk's
+        // A system streamed from a file whose blocks the disk's
         // file cannot share -- another file system's -- is written whole and
         // held to the bytes it was verified by, as a shared one is.
         // Technique: a memory file as the source, whose FICLONERANGE into a
@@ -2034,7 +2034,7 @@ mod tests {
 
     #[test]
     fn a_disk_s_file_that_cannot_be_written_shares_nothing_and_is_said() {
-        // Requirement: a refusal to share blocks sends the stream to be read
+        // A refusal to share blocks sends the stream to be read
         // and written, which says the fault of the files themselves.
         // Technique: a disk's file opened for reading alone, which
         // FICLONERANGE refuses and a write refuses as no file to write
@@ -2058,7 +2058,7 @@ mod tests {
 
     #[test]
     fn the_rest_of_a_shared_stream_is_written_from_its_offset_as_far_as_it_reaches() {
-        // Requirement: the part of a system after its shared blocks is
+        // The part of a system after its shared blocks is
         // written from where they end, and no further than asked or than
         // the source reaches. Technique: a source of known bytes, copied
         // from an offset within it and past its end. Oracle: the bytes
@@ -2074,7 +2074,7 @@ mod tests {
 
     #[test]
     fn a_stream_on_a_file_system_that_shares_blocks_is_placed_by_them_and_read_back() {
-        // Requirement: a system streamed into a disk's file on the file
+        // A system streamed into a disk's file on the file
         // system of its build is placed by sharing its whole blocks, the
         // rest of a block written, and held to the bytes it was verified by
         // as they lie in the disk's file. Technique: the files beside this

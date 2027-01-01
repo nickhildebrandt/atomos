@@ -410,7 +410,7 @@ mod tests {
         confirm_from("Delete the key?", "delete", reader.as_fd())
     }
 
-    /// Requirement: a confirmation is the word typed in full and nothing
+    /// A confirmation is the word typed in full and nothing
     /// else, answered as a script answers it. Technique: equivalence
     /// classes of the line. Oracle: [`confirm_from`]'s contract.
     #[test]
@@ -557,7 +557,7 @@ mod tests {
 
     #[test]
     fn a_confirmation_beside_a_log_is_the_word_typed_in_full_on_a_terminal_alone() {
-        // Requirement: realuse-r4-1, an erasure confirmed by the machine's
+        // Realuse-r4-1, an erasure confirmed by the machine's
         // name typed out on the console, and nothing else confirming it.
         // Technique: partition of what is typed on a pseudo-terminal -- the
         // word, the word among spaces, another word, Enter alone, the end
@@ -603,7 +603,7 @@ mod tests {
 
     #[test]
     fn a_confirmation_beside_a_log_waits_its_time_and_takes_nothing_typed_before_it() {
-        // Requirement: the coordinator's ruling of 2026-12-30 on the
+        // The coordinator's ruling of 2026-12-30 on the
         // independent review of realuse-r4-1, decision 2 -- the question
         // ends unanswered after its time, nothing confirmed, and what lay
         // typed before it was asked is thrown away. Technique: example on a

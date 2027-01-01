@@ -464,7 +464,7 @@ mod tests {
         );
     }
 
-    // Requirement: a named mirror stands alone (a firewalled builder).
+    // A named mirror stands alone (a firewalled builder).
     // Technique: partition; oracle: decision 0357.
     #[test]
     fn a_named_mirror_stands_alone_and_the_network_named_is_no_mirror() {
@@ -485,7 +485,7 @@ mod tests {
         );
     }
 
-    // Requirement: a mirror that serves nothing, or other bytes than a
+    // A mirror that serves nothing, or other bytes than a
     // by-hash name says, is passed over for the network, and named.
     // Technique: decision table over (mirror answers, bytes right);
     // oracle: the hash in the path.
@@ -559,7 +559,7 @@ mod tests {
         assert!(said.contains(&network), "{said}");
     }
 
-    // Requirement: the lock list keeps paths below the archive root, never
+    // The lock list keeps paths below the archive root, never
     // an address. Technique: boundary values per rule of `is_path`;
     // oracle: decision 0357's grammar.
     #[test]

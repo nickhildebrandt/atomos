@@ -1024,7 +1024,7 @@ proptest! {
 
 #[test]
 fn the_preview_s_files_are_the_plan_and_a_link_file_naming_each_card_and_no_keyfile() {
-    // Requirement: decision 0338 item 2 -- under the preview the binding
+    // Decision 0338 item 2 -- under the preview the binding
     // writes the network plan, everyone's to read, in place of the
     // keyfiles, and a `.link` file per card that gives it the plan's name.
     // Technique: exhaustive over the fixture machines. Oracle: the plan's
@@ -1097,7 +1097,7 @@ fn the_preview_s_files_are_the_plan_and_a_link_file_naming_each_card_and_no_keyf
 
 #[test]
 fn a_socket_that_names_no_card_is_refused_by_the_plan_and_by_the_keyfiles() {
-    // Requirement: decision 0338 item 4 -- a card is known by its permanent
+    // Decision 0338 item 4 -- a card is known by its permanent
     // address or its path, one definition for both subsystems; a socket the
     // settings' own check would refuse, handed past it, is refused by each
     // writer, naming the network and what it needs. Technique: partition

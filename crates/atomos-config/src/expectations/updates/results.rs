@@ -370,7 +370,7 @@ mod tests {
         )
     }
 
-    /// Requirement: roadmap M9.101 -- the claim holds where the target
+    /// Roadmap M9.101 -- the claim holds where the target
     /// asserts the check's pass and the pass is there exactly where the
     /// check passed, naming the version that runs; it fails, saying what it
     /// found, where the target asserts none, where a check that passed left
@@ -500,7 +500,7 @@ mod tests {
         )
     }
 
-    /// Requirement: roadmap M9.100 -- the claim holds where each step of
+    /// Roadmap M9.100 -- the claim holds where each step of
     /// the raise, on the boot on trial the claim stands in for -- the
     /// firmware's variable as systemd-boot leaves it, UTF-16 behind its
     /// attributes, and the image it names on the ESP -- ends 1 saying what
@@ -578,7 +578,7 @@ mod tests {
         )
     }
 
-    /// Requirement: roadmap M9.103 -- the claim holds where the fallback
+    /// Roadmap M9.103 -- the claim holds where the fallback
     /// starts nothing by its success, stays active once it ran, and the
     /// trial's reason, watched by an active path unit, reaches a target
     /// that wants the reboot or the admission, and that is not reached

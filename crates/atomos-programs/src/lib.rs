@@ -861,7 +861,7 @@ mod tests {
         session: None,
     };
 
-    /// Requirement: each kind of data a program carries is laid where the
+    /// Each kind of data a program carries is laid where the
     /// freedesktop.org specifications have a session read it. Technique:
     /// equivalence classes -- each kind carried, and not carried. Oracle:
     /// the Desktop Entry, Icon Theme and D-Bus specifications' places and
@@ -893,7 +893,7 @@ mod tests {
         assert!(!CLOCKS.names_icon("de.ts13.atomos.Clock.svg"));
     }
 
-    /// Requirement: each place of a person's home the shell's parts see is
+    /// Each place of a person's home the shell's parts see is
     /// where the XDG Base Directory Specification has it, and found by its
     /// variable. Technique: one case a base, each place of the list.
     /// Oracle: the specification's defaults and variables.
@@ -966,7 +966,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the three directories of atomos's rule. Technique: one
+    /// The three directories of atomos's rule. Technique: one
     /// case a role. Oracle: the rule's text.
     #[test]
     fn each_role_says_its_directory_and_its_word() {
@@ -980,7 +980,7 @@ mod tests {
         );
     }
 
-    /// Requirement: the Desktop root takes its session's services and its
+    /// The Desktop root takes its session's services and its
     /// apps with everything they need (decision 0264; the owner's 20:19
     /// "desktop in sensible blocks"); a program needed twice is taken once.
     /// Technique: the closure of the Clocks against its declared needs.
@@ -1005,7 +1005,7 @@ mod tests {
         assert_eq!(program(CLOCKS.name), Some(&CLOCKS));
     }
 
-    /// Requirement: a need of the desktop's that every image's base meets
+    /// A need of the desktop's that every image's base meets
     /// already is the base's, shipped beside the command line once and
     /// never with the desktop (Q-631, roadmap M12.104): the power service,
     /// which the Settings and the settings daemon need. Technique: the
@@ -1027,7 +1027,7 @@ mod tests {
         }
     }
 
-    /// Requirement: each program's constant in the table is named by its
+    /// Each program's constant in the table is named by its
     /// name, by one rule its derivation and the CI's driver share.
     /// Technique: partition (a name of one word and of several after
     /// `atomos-`, and one without it). Oracle: the table's constants
@@ -1039,7 +1039,7 @@ mod tests {
         assert_eq!(constant("example-tool"), "EXAMPLE_TOOL");
     }
 
-    /// Requirement: the effect stage builds for machines' tests every
+    /// The effect stage builds for machines' tests every
     /// program an image carries and those not carried that declare
     /// themselves tested on machines, and no other. Technique: decision
     /// table over the three reaches. Oracle: the rule as `Program`'s
@@ -1069,7 +1069,7 @@ mod tests {
         }
     }
 
-    /// Requirement: a desktop takes its session's own programs whatever
+    /// A desktop takes its session's own programs whatever
     /// is chosen -- its login screen and the login daemon among them --,
     /// and of the applications those chosen, each with what it
     /// needs -- nothing of one not chosen (the owner, 2026-12-22: the
@@ -1128,7 +1128,7 @@ mod tests {
         );
     }
 
-    /// Requirement: a program's one word is its name without `atomos-`.
+    /// A program's one word is its name without `atomos-`.
     /// Technique: equivalence classes. Oracle: the table's names.
     #[test]
     fn a_program_s_word_is_its_name_without_atomos() {
@@ -1136,7 +1136,7 @@ mod tests {
         assert_eq!(SYSTEM_SETTINGS.word(), "system-settings");
     }
 
-    /// Requirement: the units of the shell's parts are named by a list that
+    /// The units of the shell's parts are named by a list that
     /// follows the program's name (roadmap M22.262: the repository's move
     /// renames the program, and the units with it). Technique: the pattern
     /// read against each part's unit, `<program>-<part>.service`, and
@@ -1161,7 +1161,7 @@ mod tests {
         assert!(std::panic::catch_unwind(|| joined::<29>("atomos-desktop-shell", UNITS)).is_err());
     }
 
-    /// Requirement: every image carries the init, the time service
+    /// Every image carries the init, the time service
     /// (decision 0207), atomos Setup's install program (roadmap M8.29), the
     /// power service (roadmap M12.104) and the health watch (roadmap
     /// M7.16), whatever its configuration, each a program of the crate's own
