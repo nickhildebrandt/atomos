@@ -33,6 +33,10 @@
 //! - **One derivation** ([`Code::seed`]): HKDF under `atomos recovery v1`,
 //!   the kind, the scope and the key's name; verified against the derived
 //!   public half alone ([`Construction`]).
+//! - **One wrap to a recovery key** ([`Recipient::wrap`],
+//!   [`Code::unwrap`]): atomos-cryptography's one wrap, to the HPKE key
+//!   pair the code derives, its `info` naming the kind, the scope and the
+//!   use, so that a key wrapped to a code opens by that code alone.
 //! - **One ceremony** ([`Ceremony`]): made, shown, confirmed and committed,
 //!   or abandoned without effect.
 //! - **One event shape** ([`Event`]) for each kind's own [`Ledger`].
@@ -72,6 +76,7 @@ mod presentation;
 mod proposal;
 mod read;
 mod words;
+mod wrap;
 
 pub use ceremony::{
     Abandonment, Ceremony, Committed, Confirmed, ENDED_AFTER, HIDDEN_AFTER, Mistake, Outcome,
@@ -87,6 +92,7 @@ pub use presentation::{Cell, Presentation, ROW, ROWS};
 pub use proposal::{PROPOSED, proposal};
 pub use read::{Correction, Reading, Refusal, read};
 pub use words::{Language, Lookup};
+pub use wrap::{Recipient, Unwrapped, Wrapping};
 
 /// How many words a code has: 24 that carry it and three that check them.
 pub const WORDS: usize = check::WORDS;

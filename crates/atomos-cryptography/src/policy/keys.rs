@@ -173,7 +173,7 @@ impl Home {
         match self {
             Self::Person => matches!(
                 place,
-                Place::AdministratorFile | Place::Paper | Place::PersonHome
+                Place::AdministratorFile | Place::Paper | Place::PersonHome | Place::Collection
             ),
             Self::Vault => matches!(
                 place,
@@ -228,6 +228,9 @@ pub enum Place {
     Paper,
     /// A file in the person's home, theirs alone.
     PersonHome,
+    /// The person's collection, wrapped to each of their devices and their
+    /// recovery key (decision 0316 point 4).
+    Collection,
     /// Sealed to the machine's TPM, on its EFI System Partition.
     TpmSealed,
     /// Wrapped to the project's recovery key, on every EFI System
@@ -256,6 +259,9 @@ impl std::fmt::Display for Place {
             Self::AdministratorFile => "the administrator's key file",
             Self::Paper => "paper",
             Self::PersonHome => "the person's home",
+            Self::Collection => {
+                "the person's collection, wrapped to each of their devices and their recovery key"
+            }
             Self::TpmSealed => "sealed to the TPM",
             Self::Escrow => "the escrow on the device's EFI System Partitions",
             Self::MasterWrap => "the master wrap on the device's EFI System Partitions",
@@ -286,6 +292,7 @@ impl Place {
             | Self::AdministratorFile
             | Self::Paper
             | Self::PersonHome
+            | Self::Collection
             | Self::TpmSealed
             | Self::TpmWrapped
             | Self::Memory => None,
@@ -549,6 +556,8 @@ impl Profile {
             Self::Seal(seal) => Some(Algorithm::Symmetric(seal.aead.key())),
             // A key of its own per object, wrapped under the caller's.
             Self::ObjectSeal(object) => Some(Algorithm::Symmetric(object.aead.key())),
+            // A collection's key, whose one-time keys are derived from it.
+            Self::OneSeal(one_seal) => Some(Algorithm::Symmetric(one_seal.aead.key())),
             Self::RawKey(bytes) => Some(Algorithm::Symmetric(bytes)),
             // HMAC's key: 256 bits, the Mac row's least.
             Self::Mac(_) => Some(Algorithm::Symmetric(atomos_secret::KEY)),
@@ -1432,6 +1441,28 @@ register! {
         ),
         revocation: "its file removed, with the secrets sealed under it",
         loss: "the person's secrets lost with it",
+    },
+    /// The key of a person's synchronised or local collection, one for each
+    /// generation (decision 0316 point 4): each entry is sealed under a key
+    /// derived from it for that entry alone (`crate::one_seal`).
+    Collection = "collection" => KeyRow {
+        what: "the key of a person's collection, one for each generation",
+        class: Class::DataEncryption,
+        holder: Holder::Person,
+        home: Home::Person,
+        kept: &[Place::Collection],
+        copies: &[],
+        moving: None,
+        purpose: Purpose::OneTimeAead,
+        origin: Origin::Made,
+        lifetime: Lifetime::Rotated,
+        rotation: Rotation::Itself(
+            "a new generation as a device leaves the person's roster or their root is replaced, \
+             every live entry sealed again under it",
+        ),
+        revocation: "a new generation, wrapped to the devices that remain",
+        loss: "wrapped to every device of the person and their recovery key: lost only with all \
+               of them",
     },
     /// The key of the MAC a QUIC endpoint makes its stateless reset tokens
     /// with (RFC 9000 section 10.3), drawn for each endpoint
