@@ -51,7 +51,7 @@ use std::io::{BufReader, Write as _};
 use std::net::{SocketAddrV4, TcpStream};
 use std::path::Path;
 use std::process::ExitCode;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_cryptography::tls::audit::{
@@ -199,9 +199,13 @@ fn findings(
     root: Option<&Path>,
     (served, excepted): (Served, bool),
 ) -> Result<Vec<String>, Failing> {
-    let offered = |offer: &Offer<'_>| -> Result<Met, String> {
-        let stream = connected(address)?;
-        handshake(stream, name, offer).map_err(|error| said(&error))
+    let offered = |offer: &Offer<'_>| -> Result<Met, Unmet> {
+        let began = Instant::now();
+        made_again(
+            || once(address, name, offer),
+            crate::nts::refilled,
+            || began.elapsed(),
+        )
     };
     // Every offer asks by ALPN what the server's clients ask for.
     let asked = Offer {
@@ -236,36 +240,27 @@ fn findings(
     // own groups, not atomos's -- so that a server that takes it only with
     // a group of its own choosing is found out too.
     for (version, said) in OLDER {
-        if offered(&Offer {
+        let made = offered(&Offer {
             versions: (version, version),
             groups: None,
             ..asked
-        })
-        .is_ok()
-        {
-            found.push(format!("{said} is agreed"));
-        }
+        });
+        found.extend(unrefused(made, said));
     }
     for suite in REFUSED_SUITES {
-        if offered(&Offer {
+        let made = offered(&Offer {
             suites: Some(suite),
             groups: None,
             ..asked
-        })
-        .is_ok()
-        {
-            found.push(format!("the suite {suite} is agreed"));
-        }
+        });
+        found.extend(unrefused(made, &format!("the suite {suite}")));
     }
     for group in REFUSED_GROUPS {
-        if offered(&Offer {
+        let made = offered(&Offer {
             groups: Some(group),
             ..asked
-        })
-        .is_ok()
-        {
-            found.push(format!("the group {group} is agreed"));
-        }
+        });
+        found.extend(unrefused(made, &format!("the group {group}")));
     }
     let said = "a client that asks for the highest level";
     found.extend(
@@ -274,18 +269,20 @@ fn findings(
             ..asked
         }) {
             Ok(met) => group(&met, HIGHEST).map(|why| format!("{said}: {why}")),
-            Err(why) => Some(format!("{said} is refused: {why}")),
+            Err(unmet) => Some(unmet.of(said)),
         },
     );
-    found.extend(classical(
-        offered(&Offer {
+    found.extend(
+        match offered(&Offer {
             groups: Some(CLASSICAL),
             ..asked
-        })
-        .is_ok(),
-        excepted,
-        name,
-    ));
+        }) {
+            Err(reset @ Unmet::Reset(_)) => {
+                Some(reset.of(&format!("a client offering {CLASSICAL} alone")))
+            }
+            made => classical(made.is_ok(), excepted, name),
+        },
+    );
     let said = "a client that lists the middle level and shares a key of x25519 alone";
     found.extend(
         match offered(&Offer {
@@ -293,10 +290,90 @@ fn findings(
             ..asked
         }) {
             Ok(met) => group(&met, MIDDLE).map(|why| format!("{said}: {why}")),
-            Err(why) => Some(format!("{said} is refused: {why}")),
+            Err(unmet) => Some(unmet.of(said)),
         },
     );
     Ok(found)
+}
+
+/// How long, all told, an offer is made again that a reset ended before
+/// the server said a byte.
+const AGAIN_WITHIN: Duration = Duration::from_secs(30);
+
+/// How an offer met no server.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Unmet {
+    /// It was refused, or broken off after the server said something, or
+    /// no connection was made: why.
+    Refused(String),
+    /// It was reset before the server said one byte: by the port's ceiling
+    /// of connections from one address, or by the server. Never a refusal
+    /// of what was offered -- a server says that by its alert -- so never
+    /// counted as one, for an offer to be refused as little as for one to
+    /// be met: why.
+    Reset(String),
+}
+
+impl Unmet {
+    /// What it is of an offer of `said`'s, as a finding says it.
+    fn of(self, said: &str) -> String {
+        match self {
+            Unmet::Refused(why) => format!("{said} is refused: {why}"),
+            Unmet::Reset(why) => format!(
+                "{said} is neither met nor refused: {why}, reset each time within {} s before the \
+                 server said a byte -- by the port's ceiling of connections from one address, or \
+                 by the server itself",
+                AGAIN_WITHIN.as_secs()
+            ),
+        }
+    }
+}
+
+/// What is wrong with an offer of `said`'s the server is to refuse, made as
+/// `made`: agreed, or only ever reset, which refuses nothing.
+fn unrefused<T>(made: Result<T, Unmet>, said: &str) -> Option<String> {
+    match made {
+        Ok(_) => Some(format!("{said} is agreed")),
+        Err(Unmet::Refused(_)) => None,
+        Err(reset @ Unmet::Reset(_)) => Some(reset.of(said)),
+    }
+}
+
+/// An offer made once to the server at `address` for `name`: met, or how
+/// not.
+fn once(address: SocketAddrV4, name: &str, offer: &Offer<'_>) -> Result<Met, Unmet> {
+    let stream = connected(address).map_err(|unconnected| Unmet::Refused(unconnected.into()))?;
+    // The socket kept past the handshake, whose stream is dropped with a
+    // failure: whether the server said a byte is read of it then.
+    let socket = stream
+        .get_ref()
+        .try_clone()
+        .map_err(|error| Unmet::Refused(format!("{address}: {}", said(&error))))?;
+    handshake(stream, name, offer).map_err(|error| {
+        let reset = matches!(error, atomos_cryptography::tls::audit::Error::Reset { .. });
+        let why = said(&error);
+        match atomos_syscall::net::sockopt::tcp_received_bytes(&socket) {
+            Ok(0) if reset => Unmet::Reset(why),
+            Ok(_) | Err(_) => Unmet::Refused(why),
+        }
+    })
+}
+
+/// What `offer` came to, made again each time a reset ended it before the
+/// server said a byte, once `refilled` has waited for the port's ceiling
+/// to give a connection back, while what `elapsed` says leaves room for
+/// another within [`AGAIN_WITHIN`]: a reset that lasts stays a reset.
+fn made_again<T>(
+    mut offer: impl FnMut() -> Result<T, Unmet>,
+    mut refilled: impl FnMut(),
+    elapsed: impl Fn() -> Duration,
+) -> Result<T, Unmet> {
+    loop {
+        match offer() {
+            Err(Unmet::Reset(_)) if elapsed() + crate::nts::REFILLED <= AGAIN_WITHIN => refilled(),
+            made => return made,
+        }
+    }
 }
 
 /// What is wrong with a client of [`CLASSICAL`] alone having been `agreed`
@@ -1534,6 +1611,65 @@ mod tests {
         assert!(
             found.starts_with("asking for / over the connection: "),
             "{found}"
+        );
+    }
+
+    /// Technique: partition of what an offer the server is to refuse came
+    /// to -- reset once and then refused, reset until the deadline,
+    /// agreed. Oracle: the coordinator's ruling of 2027-01-01 on the
+    /// clock's audit (a reset is no refusal) and the firewall's ceiling of
+    /// 30 connections a minute from one address, which resets the 11th at
+    /// once.
+    #[test]
+    fn an_offer_reset_is_made_again_after_the_refill_and_never_read_as_refused() {
+        use std::cell::Cell;
+
+        use std::time::Duration;
+
+        use super::{AGAIN_WITHIN, Unmet, made_again, unrefused};
+        use crate::nts::REFILLED;
+
+        let reset = || Unmet::Reset("no handshake: Connection reset by peer".to_owned());
+        // Reset once, then refused by the server: the refusal the claim
+        // asks for, after one wait.
+        let waited = Cell::new(Duration::ZERO);
+        let mut made = [
+            Err(reset()),
+            Err(Unmet::Refused("protocol_version".to_owned())),
+        ]
+        .into_iter();
+        let once = made_again(
+            || made.next().expect("made no more than twice"),
+            || waited.set(waited.get() + REFILLED),
+            || waited.get(),
+        );
+        assert_eq!(waited.get(), REFILLED);
+        assert_eq!(unrefused::<()>(once, "TLS 1.2"), None);
+        // Reset until the deadline: no refusal, a finding naming both causes.
+        let waited = Cell::new(Duration::ZERO);
+        let made = Cell::new(0_u32);
+        let lasting = made_again::<()>(
+            || {
+                made.set(made.get() + 1);
+                Err(reset())
+            },
+            || waited.set(waited.get() + REFILLED),
+            || waited.get(),
+        );
+        assert!(waited.get() <= AGAIN_WITHIN, "{:?}", waited.get());
+        assert_eq!(made.get(), 16, "made at once and after each of 15 waits");
+        let finding = unrefused(lasting, "TLS 1.2").expect("a finding");
+        assert!(
+            finding.contains("neither met nor refused")
+                && finding.contains("ceiling")
+                && finding.contains("the server itself"),
+            "{finding}"
+        );
+        // Agreed: a finding, at once.
+        let agreed = made_again(|| Ok(()), || panic!("no wait"), || Duration::ZERO);
+        assert_eq!(
+            unrefused(agreed, "TLS 1.2").as_deref(),
+            Some("TLS 1.2 is agreed")
         );
     }
 }

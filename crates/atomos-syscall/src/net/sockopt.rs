@@ -590,6 +590,27 @@ pub fn tcp_unsent_bytes(socket: impl AsFd) -> Result<u32, Errno> {
         .ok_or(Errno::NOPROTOOPT)
 }
 
+/// The bytes a TCP socket has received from its peer, all told
+/// (`getsockopt(TCP_INFO)`'s `tcpi_bytes_received`, tcp(7)): nought where
+/// the peer sent nothing -- what is still told once a reset ended the
+/// connection, the socket kept open.
+///
+/// # Errors
+///
+/// What the kernel answered: `EOPNOTSUPP` for a socket that is no TCP's;
+/// [`Errno::NOPROTOOPT`] where a kernel older than 4.1 says no such count.
+pub fn tcp_received_bytes(socket: impl AsFd) -> Result<u64, Errno> {
+    let mut info = [0_u8; std::mem::size_of::<libc::tcp_info>()];
+    let length =
+        raw::net::getsockopt_bytes(socket.as_fd(), libc::IPPROTO_TCP, libc::TCP_INFO, &mut info)?;
+    let at = std::mem::offset_of!(libc::tcp_info, tcpi_bytes_received);
+    info.get(at..at + 8)
+        .filter(|_| length >= at + 8)
+        .and_then(|bytes| <[u8; 8]>::try_from(bytes).ok())
+        .map(u64::from_ne_bytes)
+        .ok_or(Errno::NOPROTOOPT)
+}
+
 /// The longest name of a congestion control (`TCP_CA_NAME_MAX` less its
 /// NUL).
 const LONGEST_CONGESTION_CONTROL: usize = 15;
@@ -1131,6 +1152,29 @@ mod tests {
             Err(Errno::NOPROTOOPT)
         );
         assert!(super::tcp_unsent_bytes(&udp).is_err());
+    }
+
+    /// Technique: boundary -- nothing sent, then five bytes. Oracle:
+    /// specification, tcp(7) (`TCP_INFO`'s `tcpi_bytes_received`).
+    ///
+    /// A connection its peer sent nothing on has received nought; once the
+    /// peer sends five bytes and they are read, five. A socket of UDP has
+    /// no such count.
+    #[test]
+    fn a_tcp_socket_says_the_bytes_its_peer_sent_it() {
+        use std::io::{Read as _, Write as _};
+        let listener =
+            std::net::TcpListener::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        let (mut ours, mut theirs) = accepted(&listener);
+        assert_eq!(super::tcp_received_bytes(&ours), Ok(0));
+        theirs.set_nonblocking(false).expect("waiting");
+        ours.set_nonblocking(false).expect("waiting");
+        theirs.write_all(b"hello").expect("sent");
+        let mut read = [0_u8; 5];
+        ours.read_exact(&mut read).expect("read");
+        assert_eq!(super::tcp_received_bytes(&ours), Ok(5));
+        let udp = UdpSocket::bind(SocketAddrV4::new(Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        assert!(super::tcp_received_bytes(&udp).is_err());
     }
 
     #[test]

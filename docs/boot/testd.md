@@ -2512,6 +2512,12 @@ for a machine's server says where to ask, and its certificates live hours or
 days; SSL 3 and 2, which Debian's OpenSSL cannot offer; and the keys of the
 CA's own chain, which are the CA's choice. Every connection is given ten seconds a step; against a
 server that answers, the audit takes well under a second.
+An offer that a reset ends before the server says one byte is made again
+once the port's ceiling of connections from one address can give one back
+(two seconds, one connection at 30 a minute, as tight as the clock's key
+exchanges have been held; the audit opens nine), within 30 seconds all told. A reset is no
+refusal, of an offer to be refused as little as of one to be met: one that
+lasts is a finding naming both causes, the ceiling and the server.
 
 A certificate's horizon (`valid_for`, M3.150) is asked by the same
 checker's handshake, run as `horizon [--at=<instant>] <address> <port> <name> <roots>
