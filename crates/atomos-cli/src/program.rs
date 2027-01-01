@@ -562,6 +562,7 @@ impl Testing<'_> {
                         .contains(&crate::command_line::arguments::LeftOut::Breaking),
                     left_out,
                     unbroken: &[],
+                    warn: None,
                     // `build --test` borrows no device: its devices are the
                     // build's own and the test's.
                     borrowed: &[],
@@ -656,6 +657,7 @@ fn tested(
         coverage,
         parallel,
         field_version,
+        warn,
         ..
     } = arguments;
     let breaking = !leave_out.contains(&crate::command_line::arguments::LeftOut::Breaking);
@@ -681,6 +683,7 @@ fn tested(
         breaking,
         left_out: leave_out,
         unbroken,
+        warn: warn.as_deref(),
         borrowed: peer,
         building: Where {
             output: None,

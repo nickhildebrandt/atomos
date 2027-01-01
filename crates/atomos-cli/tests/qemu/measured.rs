@@ -80,7 +80,7 @@ fn a_coverage_run_measures_a_node_service_s_request_path_and_says_why_of_the_oth
             ],
             &[],
         ),
-        "real",
+        ("real", None),
     );
     assert!(
         passed,

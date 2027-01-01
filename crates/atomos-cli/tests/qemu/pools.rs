@@ -85,6 +85,7 @@ use crate::acceptance::power_cuts::{
     keeps_each_write_said_through_a_cut_at_it,
 };
 use crate::acceptance::raidz::a_raidz_short_absent_gone_and_back;
+use crate::acceptance::start_said::{StartOf, breaker, said_its_list_and_its_breaker};
 use crate::acceptance::threats::kept_through_a_reboot;
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::acceptance::vm::root_logs_in;
@@ -161,9 +162,11 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
                     // Beside its passphrase, the image's key the stand-in
                     // for atomos Setup installs its vault with at the first
                     // start (D-20261224-0120).
+                    // And the breaker of each start's list (M22.420).
                     credentials: vec![
                         credential("atomos.vault", &own),
                         setup_credential(&at, &vault, &own),
+                        breaker(),
                     ],
                     ..described(&workspace)
                 },
@@ -200,6 +203,16 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
             );
         }
         every_claim_it_makes_about_itself(&said, &[], 20);
+        // Each start, up to its daemon's first line, says at `warning` or
+        // worse exactly the lines its list names and its breaker's
+        // (M22.420): the first, which makes the pool, and the next, which
+        // opens it.
+        let start = if last {
+            StartOf::PoolOpened
+        } else {
+            StartOf::PoolMade
+        };
+        said_its_list_and_its_breaker(start, &machine.journal());
         // The early datasets' key, available and read from no file, as
         // ZFS says it: the one derived at this start.
         let key = at.join("keys/ssh-root");

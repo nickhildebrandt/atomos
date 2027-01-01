@@ -357,9 +357,12 @@ pub(crate) fn a_desktop_machine_raised(
 
 /// [`a_desktop_machine_raised`] on a VGA screen, its session's compositor
 /// asked `asked` too at every start, by the drop-in of
-/// [`a_desktop_machine_asking`]: the detail its image raises and what a
-/// test asks of it, side by side.
-pub(crate) fn a_desktop_machine_raised_asking(
+/// [`a_desktop_machine_asking`] -- the detail its image raises and what a
+/// test asks of it, side by side -- and its test daemon handed the breaker
+/// of the claim that its start says at `warning` only what its list names
+/// ([`crate::acceptance::start_said::breaker`]): a line no list names, said
+/// at `warning` as the daemon begins.
+pub(crate) fn a_desktop_machine_raised_asking_broken(
     at: &Path,
     asked: &[&str],
 ) -> PoweredOn<DesktopMachine> {
@@ -371,7 +374,10 @@ pub(crate) fn a_desktop_machine_raised_asking(
     a_desktop_started_showing(
         at,
         at,
-        (machine::Display::Vga, Vec::new()),
+        (
+            machine::Display::Vga,
+            vec![crate::acceptance::start_said::breaker()],
+        ),
         None,
         (key, PROCESSORS),
     )

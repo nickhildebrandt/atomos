@@ -913,6 +913,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`test-setup-foreign-index`](#test-setup-foreign-index) | `atomos-test-setup` | The test's stand-in for Setup set another program's index in atomos's place |
 | [`test-setup-index-restored`](#test-setup-index-restored) | `atomos-test-setup` | The test's stand-in for Setup defined an index of atomos's again |
 | [`test-setup-failed`](#test-setup-failed) | `atomos-test-setup` | The test's stand-in for Setup failed |
+| [`testd-warned-as-handed`](#testd-warned-as-handed) | `atomos-testd` | The test daemon said the warning it was handed |
 | [`text-editor-document-not-read`](#text-editor-document-not-read) | `atomos-text-editor` | A document could not be read into the Text Editor |
 | [`text-editor-document-not-saved`](#text-editor-document-not-saved) | `atomos-text-editor` | A document of the Text Editor could not be saved |
 | [`text-editor-document-not-printed`](#text-editor-document-not-printed) | `atomos-text-editor` | A document of the Text Editor could not be printed |
@@ -12063,6 +12064,18 @@ The stand-in for atomos Setup ended with status 1 without doing what it was aske
 ### What to do
 
 Read the cause. Words or files that do not fit are a fault of the test's layer, which writes the stand-in's unit; a TPM that refuses is the test machine's: see its software TPM's state.
+
+## testd-warned-as-handed
+
+**The test daemon said the warning it was handed.** · Said by `atomos-testd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the test · `MESSAGE_ID=ebe844011acd441997c06141e04ca91f`
+
+### What it says
+
+The test that started this machine handed its test daemon the system credential atomos.warned, and the daemon said what it holds at warning as it began, before its first line: a line no start's list names, by which the test shows that its claim on the start's warnings fails where a line nobody listed is said. The entry's text is the credential's.
+
+### What to do
+
+Nothing: a test asked for it. A machine no test started is never handed the credential.
 
 ## text-editor-document-not-read
 

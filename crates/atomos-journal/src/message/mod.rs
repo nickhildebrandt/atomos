@@ -98,6 +98,7 @@ pub mod shell;
 pub mod sound_recorder;
 pub mod system_monitor;
 pub mod system_settings;
+pub mod test_daemon;
 pub mod test_kit;
 pub mod test_setup;
 pub mod text_editor;
@@ -433,6 +434,11 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-test-setup",
         messages: test_setup::MESSAGES,
+        said_on: SaidOn::Machine,
+    },
+    Program {
+        name: "atomos-testd",
+        messages: test_daemon::MESSAGES,
         said_on: SaidOn::Machine,
     },
     Program {

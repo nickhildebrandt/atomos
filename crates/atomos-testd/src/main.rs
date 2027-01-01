@@ -161,6 +161,7 @@ mod undumpable;
 mod units;
 mod unsynchronised;
 mod usurped;
+mod warned;
 mod watched;
 mod way;
 mod windows;

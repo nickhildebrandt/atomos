@@ -803,6 +803,7 @@ mod tests {
             logins: Some("root\tkey\n"),
             stood: Some(&stood),
             left_out: Some("disturbing:x\n"),
+            warn: None,
             provided: Some("lan\tgw\n"),
             besides: Some(&besides),
             unasked: true,

@@ -21,9 +21,14 @@ use crate::acceptance::router::{
     CARD_RETURNED, CLIENT_CARDS, CLIENT_SLOTS, DEFERRING, WORLD_CARD, cables_pulled_and_reset,
     on_wires_alone, router_client_and_world_built, the_partner_gone_and_back, the_router,
 };
+use crate::acceptance::start_said::{StartOf, breaker, said_its_list_and_its_breaker};
 use crate::common::fixtures::WAY_OUT;
 
 #[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "the three machines' starts and rounds in their order, each with its control, read as the comments name them"
+)]
 fn a_router_serves_its_network_to_a_machine_on_it() {
     // Q-052, Q-091, Q-116 and Q-119 end to end: a machine that runs two
     // networks, bound to its cards by its settings, and a second one on two
@@ -63,7 +68,11 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
     // bond's agreement is the client's answer as much as the router's, and
     // asked before the client is up it could only fail.
     let mut its_router = the_router(&router_at, (&vault, &own), the_world_s_wire(&world_at), &[]);
-    its_router.credentials.extend([attacked(), deferred()]);
+    // And the breaker of its start's list (M22.420), whose one line the
+    // claim below names.
+    its_router
+        .credentials
+        .extend([attacked(), deferred(), breaker()]);
     let router_described = machine::Machine {
         // On the prober's wire: started in the test's workspace, which
         // holds both machines' directories.
@@ -150,6 +159,9 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         );
     }
     every_claim_it_makes_about_itself(&router_round, &[], 30);
+    // Its start, up to its daemon's first line, says at `warning` or worse
+    // exactly the lines its list names and its breaker's (M22.420).
+    said_its_list_and_its_breaker(StartOf::Router, &router.journal());
     every_attack_made(&router_round);
     // A card of `trunk` taken off its bus and plugged in again, judged by
     // its own unit (REQ-FIREWALL-219): the program on every card of the

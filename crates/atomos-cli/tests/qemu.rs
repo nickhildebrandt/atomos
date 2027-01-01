@@ -2777,7 +2777,7 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
         &project.join("node2.atomos.yaml"),
         &at,
         (&A_MEMBER_S_ARGUMENTS, &[PASSPHRASE]),
-        "real",
+        ("real", None),
     );
     // Everything it said, for whoever reads the run's log.
     println!("{said}");

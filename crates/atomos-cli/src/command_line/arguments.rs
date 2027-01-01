@@ -1989,6 +1989,19 @@ pub struct TestArguments {
     /// be the one the image lets in for it. Given again for each device.
     #[arg(long, value_name = "NETWORK/NAME=FILE")]
     pub peer: Vec<Borrowed>,
+
+    /// A line the machine under test's own test daemon says at `warning`
+    /// as it begins, handed it as the system credential `atomos.warned`
+    /// (docs/boot/testd.md, "A line made to warn"): for atomos's own test
+    /// that a start says at `warning` exactly the lines of its list, the
+    /// one line no list names, which breaks that claim on the machine.
+    #[arg(
+        long,
+        value_name = "LINE",
+        help_heading = DEVELOPMENT,
+        hide_short_help = true
+    )]
+    pub warn: Option<String>,
 }
 
 /// What `atomos scan` is told.
