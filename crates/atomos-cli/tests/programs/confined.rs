@@ -22,8 +22,14 @@
 //! profile in enforce mode and the kernel holds that profile and each
 //! `<profile>` -- the image's enforced ones -- in enforce mode and nothing
 //! else: no program but the enforced profiles' one loader and containerd ran
-//! the parser. It takes away what it laid, and ends 0 where it holds, 1
-//! where it does not and 2 where it could not ask. Every wait is
+//! the parser. A `<profile>` that is empty, or named twice, is no list to
+//! judge by: refused, named. Its judge of the kernel's list, `held_exactly`,
+//! is broken by its own tests over fixed lists -- one held beyond, one
+//! lacking, as the test's list once lacked the device vault's two, which
+//! the member loads since they joined the enforced units --, which the QEMU
+//! target builds with `rustc --test` and runs (`enforced::tests`). It takes
+//! away what it laid, and ends 0 where it holds, 1 where it does not and 2
+//! where it could not ask. Every wait is
 //! kubectl_asked's or systemd's, bounded by its `--timeout`, its
 //! `--request-timeout` or the unit's own, and the whole by the test's
 //! `timeout`.
@@ -219,6 +225,63 @@ fn pod_confined(k3s: &str, policy: &str, enforced: &[String]) -> Result<bool, St
     let said = kubectl_asked(k3s, &["logs", &format!("pod/{POD}")], None)?;
     let label = said.lines().next().unwrap_or_default().trim().to_owned();
     println!("the pod runs under: {label}");
+    let held = held_by_the_kernel(policy)?;
+    let wanted = enforcing(enforced.iter().map(String::as_str).chain([CONTAINERD]))?;
+    let confined = label == format!("{CONTAINERD} (enforce)");
+    if !confined {
+        println!("the pod does not run under {CONTAINERD} in enforce mode");
+    }
+    let exact = match held_exactly(&held, &wanted) {
+        Ok(()) => true,
+        Err(difference) => {
+            println!(
+                "the kernel is to hold exactly:\n{}\nit holds beyond that: {:?}; it lacks: {:?}",
+                wanted.join("\n"),
+                difference.beyond,
+                difference.lacking
+            );
+            false
+        }
+    };
+    Ok(confined && exact)
+}
+
+/// What the kernel's list holds that is not wanted, and what is wanted
+/// that it does not hold.
+#[derive(Debug, PartialEq, Eq)]
+struct Difference {
+    /// Held, and not wanted.
+    beyond: Vec<String>,
+    /// Wanted, and not held.
+    lacking: Vec<String>,
+}
+
+/// The one judge of the profiles a member holds: whether `held` is
+/// exactly `wanted`, each a profile and its mode as the kernel's list says
+/// them, in the order of their names; how they differ where it is not.
+fn held_exactly(held: &[String], wanted: &[String]) -> Result<(), Difference> {
+    let difference = Difference {
+        beyond: held
+            .iter()
+            .filter(|profile| !wanted.contains(profile))
+            .cloned()
+            .collect(),
+        lacking: wanted
+            .iter()
+            .filter(|profile| !held.contains(profile))
+            .cloned()
+            .collect(),
+    };
+    if difference.beyond.is_empty() && difference.lacking.is_empty() {
+        Ok(())
+    } else {
+        Err(difference)
+    }
+}
+
+/// The profiles the kernel's list `policy` holds, each with its mode as the
+/// list says it (`<profile> (enforce)`), in the order of their names.
+fn held_by_the_kernel(policy: &str) -> Result<Vec<String>, String> {
     let listed = std::fs::read_to_string(policy)
         .map_err(|error| format!("{policy}: {}", error_said(&error)))?;
     println!("the kernel holds:\n{}", listed.trim_end());
@@ -229,19 +292,110 @@ fn pod_confined(k3s: &str, policy: &str, enforced: &[String]) -> Result<bool, St
         .map(str::to_owned)
         .collect();
     held.sort();
-    let mut wanted: Vec<String> = enforced
-        .iter()
-        .map(String::as_str)
-        .chain([CONTAINERD])
-        .map(|profile| format!("{profile} (enforce)"))
-        .collect();
-    wanted.sort();
-    let confined = label == format!("{CONTAINERD} (enforce)");
-    if !confined {
-        println!("the pod does not run under {CONTAINERD} in enforce mode");
+    Ok(held)
+}
+
+/// `profiles` in enforce mode, as the kernel's list says them, in the
+/// order of their names; or why they are no list to judge by: a name that
+/// is empty, or one named twice, said.
+fn enforcing<'a>(profiles: impl IntoIterator<Item = &'a str>) -> Result<Vec<String>, String> {
+    let mut enforcing = Vec::new();
+    for profile in profiles {
+        if profile.trim().is_empty() {
+            return Err(format!("an empty profile among those to enforce: {profile:?}"));
+        }
+        let said = format!("{profile} (enforce)");
+        if enforcing.contains(&said) {
+            return Err(format!("the profile {profile} named twice among those to enforce"));
+        }
+        enforcing.push(said);
     }
-    if held != wanted {
-        println!("the kernel is to hold exactly:\n{}", wanted.join("\n"));
+    enforcing.sort();
+    Ok(enforcing)
+}
+
+#[cfg(test)]
+mod tests {
+    //! The judge of the kernel's list, and the list it judges by, over
+    //! fixed lists: built by the QEMU target with `rustc --test` and run
+    //! there (`enforced::tests`), as the program has no crate of its own.
+
+    use super::{CONTAINERD, Difference, enforcing, held_exactly};
+
+    /// `profiles`, each in enforce mode as the kernel's list says it.
+    fn listed(profiles: &[&str]) -> Vec<String> {
+        profiles
+            .iter()
+            .map(|profile| format!("{profile} (enforce)"))
+            .collect()
     }
-    Ok(confined && held == wanted)
+
+    /// Verifies: STD-SEC-38, M4.9 (the review of tracereds, finding 1).
+    /// Technique: decision table over the kernel's list against the one
+    /// wanted: exact, one held beyond, one lacking, both, one in complain
+    /// mode. Oracle: specification (the claim: the kernel holds exactly
+    /// containerd's profile and the enforced ones, each enforcing).
+    ///
+    /// The judge holds a list that is exactly the one wanted and no other:
+    /// a profile loaded that the list lacks -- the red of a list written by
+    /// hand that left out the device vault's two -- is said beyond, one
+    /// wanted and not loaded lacking, and one loaded in complain mode both.
+    #[test]
+    fn the_kernel_s_list_holds_only_where_it_is_exactly_the_one_wanted() {
+        let wanted = listed(&["atomos-zfs-arc", CONTAINERD]);
+        let mut held = wanted.clone();
+        held.sort();
+        assert_eq!(held_exactly(&held, &wanted), Ok(()));
+        let beyond = listed(&["atomos-device-vault-kept", "atomos-zfs-arc", CONTAINERD]);
+        assert_eq!(
+            held_exactly(&beyond, &wanted),
+            Err(Difference {
+                beyond: listed(&["atomos-device-vault-kept"]),
+                lacking: Vec::new(),
+            })
+        );
+        let lacking = listed(&[CONTAINERD]);
+        assert_eq!(
+            held_exactly(&lacking, &wanted),
+            Err(Difference {
+                beyond: Vec::new(),
+                lacking: listed(&["atomos-zfs-arc"]),
+            })
+        );
+        let complain = vec![
+            "atomos-zfs-arc (complain)".to_owned(),
+            format!("{CONTAINERD} (enforce)"),
+        ];
+        assert_eq!(
+            held_exactly(&complain, &wanted),
+            Err(Difference {
+                beyond: vec!["atomos-zfs-arc (complain)".to_owned()],
+                lacking: listed(&["atomos-zfs-arc"]),
+            })
+        );
+    }
+
+    /// Verifies: STD-SEC-38, M4.9 (the review of tracereds, finding 5).
+    /// Technique: partition over the names handed: distinct, one empty,
+    /// one of spaces, one twice. Oracle: specification.
+    ///
+    /// The list judged by is every name handed, enforcing, in the order of
+    /// their names; an empty name or one named twice is refused, said --
+    /// never passed over, which would judge by another list than the one
+    /// handed.
+    #[test]
+    fn a_list_to_judge_by_with_an_empty_or_a_repeated_name_is_refused() {
+        assert_eq!(
+            enforcing(["b", "a"]),
+            Ok(vec!["a (enforce)".to_owned(), "b (enforce)".to_owned()])
+        );
+        for (names, begins) in [
+            (vec!["a", ""], "an empty profile among those to enforce"),
+            (vec![" ", "a"], "an empty profile among those to enforce"),
+            (vec!["a", "b", "a"], "the profile a named twice"),
+        ] {
+            let why = enforcing(names.iter().copied()).expect_err("refused");
+            assert!(why.starts_with(begins), "{names:?}: {why}");
+        }
+    }
 }
