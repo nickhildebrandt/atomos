@@ -25,7 +25,12 @@
 //!   <directory>] [--messages <file>]` -- every program a release carries,
 //!   the release set, built the one way the effect stage, the release step,
 //!   the README and every hint build them, and the programs a machine's test
-//!   alone runs ([`programs`], decision 0318).
+//!   alone runs ([`programs`], decision 0318), taken from the tests' store
+//!   where a run that tests may ([`store`]);
+//! - `release store key|write|serve|build|check ...` -- the tests' store of
+//!   built programs: its key, an entry built, the store's unit's one
+//!   request, the builder's unit's one build, and the check that no other
+//!   account writes it ([`store`]).
 //!
 //! What a release builds in its one cargo invocation, the release set, is
 //! [`set`]'s: read from where each program is declared, recorded as the
@@ -48,6 +53,7 @@ pub mod programs;
 pub mod provenance;
 pub mod set;
 pub mod sign;
+pub mod store;
 pub mod sums;
 
 use std::path::{Path, PathBuf};
@@ -103,16 +109,18 @@ pub enum Command {
     },
     /// `programs`.
     Programs(atomos_programs::built_by::Request),
+    /// `store`.
+    Store(store::Command),
 }
 
 /// A usage error of `release`.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Misused {
     /// No such command.
-    #[error("release takes build, compare, request, sign or programs, not {0}")]
+    #[error("release takes build, compare, request, sign, programs or store, not {0}")]
     Command(String),
     /// None at all.
-    #[error("release takes build, compare, request, sign or programs")]
+    #[error("release takes build, compare, request, sign, programs or store")]
     None,
     /// Not the words the command takes.
     #[error("usage: cargo xtask release {0}")]
@@ -146,6 +154,7 @@ pub fn read_command(words: &[String]) -> Result<Command, Misused> {
     match command.as_str() {
         "build" => return read_build(rest),
         "programs" => return programs::read(rest).map(Command::Programs),
+        "store" => return store::read(rest).map(Command::Store),
         _ => {}
     }
     let (option, rest) = match (command.as_str(), rest) {
@@ -285,6 +294,7 @@ pub fn main(words: &[String], output: &Output) -> ExitCode {
             Ok(root) => built_programs(output, &root, &request, &programs::stated),
             Err(why) => failed(output, &why),
         },
+        Command::Store(command) => stored(output, &command, &root),
         Command::Sign { exchange } => {
             let Some(credentials) = std::env::var_os("CREDENTIALS_DIRECTORY") else {
                 return failed(
@@ -361,7 +371,13 @@ fn built_programs(
             // As `release build`'s: a signal ends the build with its
             // process group (`process::Error::Interrupted`).
             let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
-            programs::main(output, root, (&chosen, request), stated)
+            programs::main(
+                output,
+                root,
+                (&chosen, request),
+                (stated, &store::keyed),
+                &store::Places::this(),
+            )
         }
         Err(why) => failed(output, &atomos_error::said(&why)),
     }
@@ -408,6 +424,26 @@ fn requested(
 }
 
 /// `why` said, and failure.
+/// `release store`'s `command`, in the checkout `root` finds where it reads
+/// one: its status.
+fn stored(
+    output: &Output,
+    command: &store::Command,
+    root: &dyn Fn() -> Result<PathBuf, String>,
+) -> ExitCode {
+    match command {
+        // `serve`, `build` and `check` read no checkout: the units run the
+        // installed driver, and an account checks the store from anywhere.
+        store::Command::Serve | store::Command::Build | store::Command::Check => {
+            store::main(output, Path::new("/"), command)
+        }
+        store::Command::Key(_) | store::Command::Write(..) => match root() {
+            Ok(root) => store::main(output, &root, command),
+            Err(why) => failed(output, &why),
+        },
+    }
+}
+
 fn failed(output: &Output, why: &str) -> ExitCode {
     output.error(why);
     ExitCode::FAILURE
@@ -420,7 +456,7 @@ mod tests {
 
     use atomos_output::Output;
 
-    use super::{Command, Misused, built_programs, programs, read_command, set};
+    use super::{Command, Misused, built_programs, programs, read_command, set, store};
     use crate::release::build::Environment;
 
     fn read(words: &[&str]) -> Result<Command, Misused> {
@@ -430,6 +466,35 @@ mod tests {
                 .map(|word| (*word).to_owned())
                 .collect::<Vec<_>>(),
         )
+    }
+
+    /// Verifies: REQ-CI-6256. Technique: decision table of `release
+    /// store`'s commands and of a checkout found or none. Oracle:
+    /// specification -- `key` and `write` read the checkout the driver runs
+    /// in, and fail where there is none; `check` reads none.
+    #[test]
+    fn the_store_s_commands_read_the_checkout_only_where_they_key_it() {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let (output, kept) = Output::kept(false);
+        let none = || -> Result<PathBuf, String> { Err("no repository here".to_owned()) };
+        let key = store::Command::Key(store::Part::Set);
+        assert_eq!(super::stored(&output, &key, &none), ExitCode::FAILURE);
+        assert!(
+            kept.status().contains("no repository here"),
+            "{}",
+            kept.status()
+        );
+        let asked = std::cell::Cell::new(0);
+        let bare = || -> Result<PathBuf, String> {
+            asked.set(asked.get() + 1);
+            Ok(scratch.path().to_path_buf())
+        };
+        let write = store::Command::Write(store::Part::Set, scratch.path().join("entry"));
+        assert_eq!(super::stored(&output, &write, &bare), ExitCode::FAILURE);
+        let _ = super::stored(&output, &store::Command::Check, &bare);
+        assert_eq!(asked.get(), 1, "`check` found no checkout");
+        // As `cargo xtask release` reads the words.
+        let _ = super::main(&["store".to_owned(), "check".to_owned()], &output);
     }
 
     #[test]
@@ -504,11 +569,14 @@ mod tests {
         let said = |words: &[&str]| read(words).map_err(|error| atomos_error::said(&error));
         assert_eq!(
             said(&[]),
-            Err("release takes build, compare, request, sign or programs".to_owned())
+            Err("release takes build, compare, request, sign, programs or store".to_owned())
         );
         assert_eq!(
             said(&["publish"]),
-            Err("release takes build, compare, request, sign or programs, not publish".to_owned())
+            Err(
+                "release takes build, compare, request, sign, programs or store, not publish"
+                    .to_owned()
+            )
         );
         let usage = |command: &str| Err(format!("usage: cargo xtask release {command}"));
         assert_eq!(said(&["build", "main"]), usage(super::BUILD));

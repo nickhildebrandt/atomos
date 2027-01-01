@@ -661,11 +661,16 @@ fn answered(program: &Program) -> Result<Vec<u8>, Error> {
 }
 
 /// `program`, given `surroundings`' variables and none of
-/// [`UNINHERITED`].
+/// [`UNINHERITED`], stated as the release tier's.
 fn surrounded(mut program: Program, surroundings: &Surroundings) -> Program {
     for name in UNINHERITED {
         program = program.env_remove(name);
     }
+    // A release's build publishes what it builds, and so takes nothing from
+    // the tests' store: stated as the release tier's, whose runs build their
+    // own (`crate::release::store::publishing`), its rebuild in changed
+    // surroundings with it.
+    program = program.env(crate::inputs::TIER, crate::model::Tier::Release.word());
     for (name, value) in &surroundings.variables {
         program = program.env(name, value);
     }
@@ -1129,6 +1134,14 @@ mod tests {
             "unknown environment: other (expected reference or changed)"
         );
         assert_eq!(Environment::Changed.word(), "changed");
+        // Either build states the release tier's run, which takes nothing
+        // from the tests' store (REQ-CI-6257).
+        for surroundings in [&reference, &changed] {
+            assert_eq!(
+                super::surrounded(Program::new("x"), surroundings).sets(crate::inputs::TIER),
+                Some(std::ffi::OsStr::new("release"))
+            );
+        }
         // The paths a build takes in differ too.
         assert_eq!(
             Environment::Reference.places(Path::new("/r"), Path::new("/w")),

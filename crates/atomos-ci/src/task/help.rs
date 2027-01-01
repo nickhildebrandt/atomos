@@ -154,6 +154,10 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                  [--messages <file>]\n\
     \x20                    every program a release carries, built the one way a release\n\
     \x20                    builds them, from the release set (decision 0318)\n\
+    \x20 release store key|write|serve|build|check ...\n\
+    \x20                    the tests' store of built programs: a key's set built\n\
+    \x20                    once on a build host by its own account, and taken by\n\
+    \x20                    every run that tests that key\n\
     \x20 unicode <directory>\n\
     \x20                    the Unicode Character Database's files, fetched by hand into\n\
     \x20                    <directory>, checked against their published SHA-256 and taken\n\

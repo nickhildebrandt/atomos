@@ -16,7 +16,9 @@
 # --slots <count> makes the machine a gate host that runs up to <count>
 # gates at once, each as a Unix user of its own, and --runs the run
 # accounts of the roles named beside them (below, "A gate host's
-# accounts"); the rows named, or every row, are set up as without it.
+# accounts"), with its tests' store of built programs (below, "A gate
+# host's tests' store"); the rows named, or every row, are set up as
+# without it.
 #
 # It touches nothing of the machine's network: every measurement and test
 # runs in a network namespace of its own or in a virtual machine, never in
@@ -469,6 +471,87 @@ keeper_account() {
     printf 'keeper %s\n' "$1" >> /etc/atomos/accounts.new
 }
 
+# A gate host's tests' store of built programs (atomos_ci::release::store,
+# roadmap M0.796; the coordinator's ruling of 2026-12-31 10:14): two accounts
+# and their units, both running root's copy of the driver in the keeper
+# advisories' home (`cargo xtask schedule lay`, above). The store's account,
+# atomos-tests-store, alone writes the store on the work disk: its socket
+# every account of the host may ask at for a commit's set -- a request
+# writes nothing --, its service fetches the commit from the asker's
+# checkout by Git's own transfer, has it built, holds the entry to the
+# commit's tree and keeps it, written once and read-only after. The
+# builder's account, atomos-tests-build, builds -- the commit's own code
+# runs as it, which cannot write the store --: its socket the store's
+# account alone may ask at, one build at a time -- its socket takes the next
+# connection only once the unit of the last is stopped, every process of it
+# killed within five seconds --, each in a directory and a cargo home of its
+# own, which root makes anew before the build and removes after it, beneath
+# root's directory, and with no home of the account's: nothing a commit's
+# code writes outlives its build to reach the next. Neither is in a run
+# account's groups but the store's in lanes, to see the work disk's places;
+# the builder has subordinate IDs for the sandbox the sysroot's laying
+# starts, and reads root's toolchain and cargo programs as every run does
+# (/etc/atomos/build.env's). Their places on the work disk are made by
+# systemd-tmpfiles, before each request too, so that an eviction that
+# empties the disk leaves them made again by root. Without the work disk,
+# no store and nothing said but that.
+tests_store() {
+    local store=atomos-tests-store builder=atomos-tests-build driver
+    if [ ! -d /srv/work ]; then
+        echo "host-setup: no tests' store: this machine has no /srv/work"
+        return
+    fi
+    driver=$advisories_home/.local/libexec/atomos/atomos-xtask
+    if ! id -u "$store" >/dev/null 2>&1; then
+        useradd --system --create-home --home-dir "/var/lib/$store" --shell /usr/sbin/nologin \
+            --user-group --comment "atomos tests' store" "$store"
+    fi
+    # The builder has no home: nothing it writes outlives its build.
+    if ! id -u "$builder" >/dev/null 2>&1; then
+        useradd --system --no-create-home --home-dir /nonexistent --shell /usr/sbin/nologin \
+            --user-group --comment "atomos tests' store's builds" "$builder"
+    fi
+    usermod --append --groups lanes "$store"
+    subordinate_ids "$builder"
+    printf '%s\n' "d /srv/work/tests-store 0755 $store $store -" \
+        "d /srv/work/tests-build 0755 root root -" \
+        >/etc/tmpfiles.d/atomos-tests-store.conf
+    systemd-tmpfiles --create /etc/tmpfiles.d/atomos-tests-store.conf
+    printf '%s\n' '[Unit]' "Description=The tests' store of built programs, asked for a commit's set" '' \
+        '[Socket]' 'ListenStream=/run/atomos-tests-store.socket' "SocketUser=$store" \
+        "SocketGroup=$store" 'SocketMode=0666' 'Accept=yes' 'MaxConnections=8' '' \
+        '[Install]' 'WantedBy=sockets.target' >"/etc/systemd/system/$store.socket"
+    printf '%s\n' '[Unit]' "Description=The tests' store of built programs: one request" \
+        'RequiresMountsFor=/srv/work' '' '[Service]' "User=$store" "Group=$store" \
+        'StandardInput=socket' 'StandardOutput=socket' 'StandardError=journal' 'Nice=19' \
+        'UMask=0022' 'PrivateTmp=yes' \
+        'ExecStartPre=+/usr/bin/systemd-tmpfiles --create /etc/tmpfiles.d/atomos-tests-store.conf' \
+        "ExecStart=$driver release store serve" >"/etc/systemd/system/$store@.service"
+    printf '%s\n' '[Unit]' "Description=The tests' store's builds, asked by its account alone" '' \
+        '[Socket]' 'ListenStream=/run/atomos-tests-build.socket' "SocketUser=$store" \
+        "SocketGroup=$store" 'SocketMode=0600' 'Accept=yes' 'MaxConnections=1' '' \
+        '[Install]' 'WantedBy=sockets.target' >"/etc/systemd/system/$builder.socket"
+    # At the niceness of the QEMU runs whose builds it stands for (vm-qemu.sh's
+    # release step, run as the slot's unit starts it), not below them: a build
+    # behind every slot's would outlast its askers' wait.
+    printf '%s\n' '[Unit]' "Description=The tests' store's build of one commit" \
+        'RequiresMountsFor=/srv/work' '' '[Service]' "User=$builder" "Group=$builder" \
+        'StandardInput=socket' 'StandardOutput=socket' 'StandardError=journal' 'Nice=0' \
+        'UMask=0022' 'PrivateTmp=yes' 'RemoveIPC=yes' 'KillMode=control-group' 'TimeoutStopSec=5s' \
+        'Environment=RUSTUP_HOME=/opt/atomos/rustup' \
+        'Environment=PATH=/opt/atomos/cargo/bin:/usr/local/bin:/usr/bin:/bin' \
+        'ExecStartPre=+/usr/bin/systemd-tmpfiles --create /etc/tmpfiles.d/atomos-tests-store.conf' \
+        'ExecStartPre=+/usr/bin/rm -rf --one-file-system /srv/work/tests-build/build' \
+        "ExecStartPre=+/usr/bin/install -d -o $builder -g $builder -m 0755 /srv/work/tests-build/build" \
+        "ExecStart=$driver release store build" \
+        'ExecStopPost=+/usr/bin/rm -rf --one-file-system /srv/work/tests-build/build' \
+        >"/etc/systemd/system/$builder@.service"
+    systemctl daemon-reload
+    # Restarted, so that a socket whose unit changed is bound anew.
+    systemctl enable "$store.socket" "$builder.socket"
+    systemctl restart "$store.socket" "$builder.socket"
+}
+
 if [ "$slots" -gt 0 ]; then
     getent group lanes >/dev/null || groupadd --system lanes
     refused=()
@@ -538,6 +621,7 @@ if [ "$slots" -gt 0 ]; then
         echo "host-setup: the account(s) ${refused[*]} could not be set up in their homes (above)" >&2
         exit 1
     fi
+    tests_store
 fi
 
 echo "host-setup: done"
