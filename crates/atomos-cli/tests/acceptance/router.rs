@@ -203,9 +203,8 @@ pub(crate) fn router_and_world_built(
 /// The router of `at`, opened by `own`, its way out on `way_out` and its
 /// two private cards each on a wire it makes, for the client to connect to
 /// -- and told that the claims `failing_where_it_boots` fail where it boots
-/// (docs/boot/testd.md): started in its own directory, on the floor its
-/// image carries, as it runs the project's Management Plane
-/// ([`on_what_it_needs`]).
+/// (docs/boot/testd.md): started in its own directory, on what its image
+/// needs ([`on_what_it_needs`]).
 pub(crate) fn the_router(
     at: &Path,
     (vault, own): (&str, &str),
