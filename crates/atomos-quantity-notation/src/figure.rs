@@ -95,19 +95,57 @@ impl Figure {
     /// nought --, its sign kept and nought never negative; none where it
     /// is no finite number or too large to be written. A figure has at most
     /// [`Self::MOST_DECIMALS`]; more are that many.
+    ///
+    /// The value rounded is the one the double holds, exactly, and it is
+    /// rounded once. A double is a whole number times a power of two, so
+    /// its value is a decimal that ends: `2.675` holds
+    /// 2.67499999999999982236431605997495353221893310546875, which is
+    /// "2.67", and `0.49999999999999994` holds a value below a half, which
+    /// is "0". Scaling by ten to the power of `decimals` and adding a half
+    /// in floating point would round before the cut -- 2.675 times 100 is
+    /// 267.5 there, a half that was never in the value, and
+    /// 0.49999999999999994 and a half is 1 -- so the digits are scaled in
+    /// whole numbers instead: the double's significand, a whole number,
+    /// times ten to the power of `decimals`, then times its power of two,
+    /// or divided by it and rounded as [`Rounding::Nearest`] rounds. That
+    /// is what glibc's `printf "%.*f"` writes wherever the value is no
+    /// exact half; at an exact half, which glibc rounds to the even digit,
+    /// a figure rounds away from nought, as a person does.
     #[must_use]
-    #[expect(
-        clippy::cast_possible_truncation,
-        clippy::cast_sign_loss,
-        reason = "the magnitude is rounded and below 2^127 once checked finite and in range"
-    )]
     pub fn rounded(value: f64, decimals: u8) -> Option<Self> {
+        /// The exponent at which a double's significand, a whole number of
+        /// 53 bits, counts ones: the exponent's bias, 1023, and the 52 bits
+        /// after the point.
+        const ONE: u64 = 1075;
         let decimals = decimals.min(Self::MOST_DECIMALS);
-        let scaled = value.abs() * 10_f64.powi(i32::from(decimals));
-        if !scaled.is_finite() || scaled >= 1e30 {
+        // Only whether the figure is too large to be written is asked of
+        // floating point here, never its digits.
+        if !value.is_finite() || value.abs() * 10_f64.powi(i32::from(decimals)) >= 1e30 {
             return None;
         }
-        let units = (scaled + 0.5).floor() as u128;
+        let bits = value.abs().to_bits();
+        let fraction = bits & ((1 << 52) - 1);
+        // The double as `significand * 2^(exponent - ONE)`, exactly; a
+        // subnormal one has the smallest exponent and no leading one.
+        let (significand, exponent) = match bits >> 52 {
+            0 => (fraction, 1),
+            exponent => (fraction | (1 << 52), exponent),
+        };
+        let digits = u128::from(significand) * 10_u128.pow(u32::from(decimals));
+        let units = if exponent >= ONE {
+            // A whole number: the digits times its power of two, below
+            // 10^30 once the value is in range, so no bit is shifted out.
+            u32::try_from(exponent - ONE)
+                .ok()
+                .and_then(|up| digits.checked_shl(up))?
+        } else {
+            // A power of two too large for 128 bits is more than twice the
+            // digits, which are below 2^73: the figure is nought.
+            u32::try_from(ONE - exponent)
+                .ok()
+                .and_then(|down| 1_u128.checked_shl(down))
+                .map_or(0, |power| Rounding::Nearest.divided(digits, power))
+        };
         Some(Self {
             negative: value < 0.0 && units > 0,
             units,
@@ -336,6 +374,161 @@ mod tests {
         );
     }
 
+    /// `value` rounded to `decimals` and written in the C locale; none
+    /// where it is not rounded.
+    fn rounded(value: f64, decimals: u8) -> Option<String> {
+        Figure::rounded(value, decimals).map(|figure| figure.written(Numbers::C))
+    }
+
+    /// The digits of the value a double holds, exactly: it is a whole
+    /// number times a power of two, whose decimal ends within 1074 digits
+    /// after the point.
+    fn exact(value: f64) -> String {
+        let text = format!("{value:.1074}");
+        text.trim_end_matches('0').trim_end_matches('.').to_owned()
+    }
+
+    #[test]
+    fn a_double_is_rounded_once_as_the_value_it_holds() {
+        // Each holds a value just below the half the literal writes, and a
+        // product rounded before the cut reached the half and went up.
+        assert_eq!(rounded(2.675, 2).as_deref(), Some("2.67"));
+        assert_eq!(rounded(12.35, 1).as_deref(), Some("12.3"));
+        assert_eq!(rounded(0.499_999_999_999_999_94, 0).as_deref(), Some("0"));
+        assert_eq!(rounded(-2.675, 2).as_deref(), Some("\u{2212}2.67"));
+        assert_eq!(rounded(-0.499_999_999_999_999_94, 0).as_deref(), Some("0"));
+    }
+
+    /// The value each double holds, rounded as glibc's `printf "%.*f"`
+    /// rounds it. Pinned, not asked at run time: each `glibc` column is
+    /// what `LC_ALL=C /usr/bin/printf '%.*f' <decimals> <exact>` wrote on
+    /// 2027-01-01 with GNU coreutils 9.7 on glibc 2.41 (Debian 13), given
+    /// the `exact` column, the double's digits as Python's
+    /// `format(Decimal(<literal>), 'f')` writes them; coreutils reads them
+    /// into a long double, which holds a double's value exactly. None of
+    /// them is an exact half, where glibc rounds to the even digit.
+    #[test]
+    fn a_double_is_written_as_glibc_s_printf_writes_its_value() {
+        for (value, decimals, exact_digits, glibc) in [
+            (
+                2.675,
+                2,
+                "2.67499999999999982236431605997495353221893310546875",
+                "2.67",
+            ),
+            (
+                12.35,
+                1,
+                "12.3499999999999996447286321199499070644378662109375",
+                "12.3",
+            ),
+            (
+                0.499_999_999_999_999_94,
+                0,
+                "0.499999999999999944488848768742172978818416595458984375",
+                "0",
+            ),
+            (
+                1.005,
+                2,
+                "1.00499999999999989341858963598497211933135986328125",
+                "1.00",
+            ),
+            (
+                0.15,
+                1,
+                "0.1499999999999999944488848768742172978818416595458984375",
+                "0.1",
+            ),
+            (
+                1.45,
+                1,
+                "1.4499999999999999555910790149937383830547332763671875",
+                "1.4",
+            ),
+            (
+                99.95,
+                1,
+                "99.9500000000000028421709430404007434844970703125",
+                "100.0",
+            ),
+            (
+                -2.675,
+                2,
+                "-2.67499999999999982236431605997495353221893310546875",
+                "-2.67",
+            ),
+            (
+                1234.5675,
+                3,
+                "1234.5675000000001091393642127513885498046875",
+                "1234.568",
+            ),
+            (
+                8.345,
+                2,
+                "8.3450000000000006394884621840901672840118408203125",
+                "8.35",
+            ),
+            (
+                0.000_000_5,
+                6,
+                "0.0000004999999999999999773740559129431293428069693618454039096832275390625",
+                "0.000000",
+            ),
+            (
+                1.000_000_5,
+                6,
+                "1.000000500000000069888983489363454282283782958984375",
+                "1.000001",
+            ),
+            (
+                1e22,
+                0,
+                "10000000000000000000000",
+                "10000000000000000000000",
+            ),
+        ] {
+            assert_eq!(exact(value), exact_digits, "{value}");
+            // The property below asks Rust's own exact formatting in
+            // glibc's place: it agrees with glibc on each of these.
+            let width = usize::from(decimals);
+            assert_eq!(format!("{value:.width$}"), glibc, "{value}");
+            let written = glibc.replace('-', "\u{2212}");
+            assert_eq!(
+                rounded(value, decimals).as_deref(),
+                Some(written.as_str()),
+                "{value}"
+            );
+        }
+        // glibc writes -0.000000; a figure never writes a negative nought.
+        assert_eq!(rounded(-0.000_000_1, 6).as_deref(), Some("0.000000"));
+    }
+
+    /// An exact half, in a double's exact value, rounds away from nought,
+    /// where glibc's `printf "%.*f"` rounds it to the even digit: 0.125
+    /// is "0.12" there and 2.5 is "2".
+    #[test]
+    fn an_exact_half_rounds_away_from_nought() {
+        for (value, decimals, written) in [
+            (0.125, 2, "0.13"),
+            (-0.125, 2, "\u{2212}0.13"),
+            (2.5, 0, "3"),
+            (-2.5, 0, "\u{2212}3"),
+            (0.5, 0, "1"),
+            (1.375, 2, "1.38"),
+            (0.0625, 3, "0.063"),
+            (0.015_625, 5, "0.01563"),
+            (4_503_599_627_370_494.5, 0, "4503599627370495"),
+        ] {
+            assert_eq!(
+                rounded(value, decimals).as_deref(),
+                Some(written),
+                "{value}"
+            );
+        }
+    }
+
     #[test]
     fn the_unit_is_chosen_after_the_rounding() {
         // 999.96 kB is 1.0 MB, not "1000 kB".
@@ -393,6 +586,51 @@ mod tests {
             if step > 0 && step < 6 {
                 prop_assert!(figure.whole_part() < u128::from(factor));
             }
+        }
+
+        /// A double rounded to any precision is written as the value it
+        /// holds is: where that value is no exact half at the precision,
+        /// as glibc's `printf "%.*f"` writes it -- Rust's own exact
+        /// formatting asked in its place, which agrees with glibc's on
+        /// the pinned values above --, and where it is, a half away from
+        /// nought; with U+2212 before a negative figure that is not
+        /// nought. Doubles of every size, tenths and halves of whole
+        /// numbers near a cut, and multiples of 1/64, some of which are
+        /// exact halves.
+        #[test]
+        fn a_double_is_written_as_the_value_it_holds_rounded_once(
+            (value, decimals) in prop_oneof![
+                (any::<f64>(), 0_u8..=6),
+                (atomos_testkit::floats::within(-1e7..1e7_f64), 0_u8..=6),
+                (any::<i32>(), 0_u8..=6).prop_map(|(whole, decimals)| {
+                    ((f64::from(whole) + 0.5) / 10_f64.powi(i32::from(decimals)), decimals)
+                }),
+                (any::<i16>(), 0_u8..=6)
+                    .prop_map(|(whole, decimals)| (f64::from(whole) / 64.0, decimals)),
+            ],
+        ) {
+            let Some(written) = rounded(value, decimals) else {
+                let scaled = value.abs() * 10_f64.powi(i32::from(decimals));
+                prop_assert!(!scaled.is_finite() || scaled >= 1e30);
+                return Ok(());
+            };
+            let width = usize::from(decimals);
+            let digits = exact(value.abs());
+            let (whole, fraction) = digits.split_once('.').unwrap_or((digits.as_str(), ""));
+            let half = fraction.len() == width + 1 && fraction.ends_with('5');
+            let magnitude = if half {
+                let below: u128 = format!("{whole}{}", &fraction[..width]).parse().unwrap();
+                Figure { negative: false, units: below + 1, decimals }.written(Numbers::C)
+            } else {
+                format!("{:.width$}", value.abs())
+            };
+            let nought = magnitude.bytes().all(|digit| matches!(digit, b'0' | b'.'));
+            let expected = if value < 0.0 && !nought {
+                format!("\u{2212}{magnitude}")
+            } else {
+                magnitude
+            };
+            prop_assert_eq!(written, expected, "{} at {}", value, decimals);
         }
 
         /// Writing is monotonic: a larger amount is never written as a
