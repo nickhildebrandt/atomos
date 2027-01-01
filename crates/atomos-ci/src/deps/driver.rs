@@ -195,7 +195,7 @@ pub fn findings(linking: &[Linking], installed: &[String], tools: &[Tool]) -> Ve
 pub enum Error {
     /// Cargo could not be asked for the graph.
     #[error("cargo tree could not be asked for the build program's graph")]
-    Asked(#[from] crate::process::Error),
+    Asked(#[from] atomos_syscall_process::supervision::Error),
     /// Cargo was asked, and did not say the graph.
     #[error("cargo tree did not say the build program's graph: {why}")]
     Refused {

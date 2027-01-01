@@ -109,22 +109,28 @@ name holding a NUL is refused rather than read by the kernel up to it, and
 a buffer the kernel writes is zeroed before the call (`Zeroable`), where
 rustix hands the kernel uninitialised memory.
 
-Five of its files translate rustix files atomos-syscall lists, cut from
+Seven of its files translate rustix files atomos-syscall lists, cut from
 them when the calls moved beneath it (decision 0200): `src/raw/mod.rs` the
 conversions of `src/backend/libc/conv.rs`, `src/raw/file.rs` the calls of
 `src/backend/libc/fs/syscalls.rs` the replacement makes, `src/raw/process.rs`
-and `src/process.rs` `kill` and `waitid` of
-`src/backend/libc/process/syscalls.rs`, and `src/raw/thread.rs` `unshare`
-of `src/backend/libc/thread/syscalls.rs`; atomos-syscall in turn cuts its
-typed `openat2`, `retry_on_intr`, `umask`, `waitid_pidfd` and the dumpable
-flag from files this crate lists. Its own beside rustix's: the signals a
-process notes instead of ending by them, `kill_every_process`, `wait4` and
-the processor time a reaped child spent, `close_range` marking descriptors
-close-on-exec, a card's flags read and set, the locks held on files
-(`locked`), `/proc`'s processes and threads (`proc_pid`), the control
-groups (`control_group`), the one replacement of a file's content and move
-of a name (`replacement`, CONTRIBUTING §5d rule 52) and the one temporary
-directory (`temporary`).
+and `src/process.rs` `kill`, `waitid` and `pidfd_open` of
+`src/backend/libc/process/syscalls.rs`, `src/raw/thread.rs` `unshare` of
+`src/backend/libc/thread/syscalls.rs`, and `src/raw/event.rs` and
+`src/event.rs` `poll(2)` of `src/backend/libc/event/syscalls.rs`,
+`src/backend/libc/event/poll_fd.rs` and `src/event/poll.rs`, the one
+wrapper of the call beneath atomos-syscall's typed front and the runner
+(roadmap M0.294); atomos-syscall in turn cuts its typed `openat2`,
+`retry_on_intr`, `umask`, `waitid_pidfd` and the dumpable flag from files
+this crate lists. Its own beside rustix's: the signals a process notes
+instead of ending by them, and the pipe their handler tells the first of,
+`kill_every_process`, `wait4` and the processor time a reaped child spent,
+`close_range` marking descriptors close-on-exec, a card's flags read and
+set, the locks held on files (`locked`), `/proc`'s processes and threads
+(`proc_pid`), the control groups (`control_group`), the one runner of a
+child program, which bounds, drains and ends it with its group
+(`supervision`, decision 0200), the one replacement of a file's content and
+move of a name (`replacement`, CONTRIBUTING §5d rule 52) and the one
+temporary directory (`temporary`).
 
 The code follows rustix 1.1.7. Of the files this crate lists, 1.1.7 changes
 three, and none in what the crate took: `src/backend/libc/io/errno.rs` adds
@@ -211,6 +217,7 @@ rustix's items that have another name here, each pair a line of `## Files`; ever
 
 - `rustix:src/backend/libc/conv.rs` `ret_c_int` -> `src/raw/mod.rs` `checked`
 - `rustix:src/backend/libc/conv.rs` `ret_owned_fd` -> `src/raw/mod.rs` `owned` -- safe to call: the number is checked before it is owned (SC-5)
+- `rustix:src/backend/libc/event/syscalls.rs` `poll` -> `src/raw/event.rs` `ppoll`
 - `rustix:src/backend/libc/fs/syscalls.rs` `fcntl_get_seals` -> `src/raw/file.rs` `get_seals` -- moved from atomos-syscall's one `fcntl`, beside the mapping its seals judge (SC-20)
 - `rustix:src/backend/libc/io/errno.rs` `Errno::last_os_error` -> `src/errno.rs` `Errno::last` -- public: atomos-syscall's raw module reads the number through it
 - `rustix:src/backend/libc/net/netdevice.rs` `name_to_index` -> `src/raw/netdevice.rs` `interface_index` -- named for `SIOCGIFINDEX`, beside `interface_flags` and `set_interface_flags`
@@ -234,16 +241,19 @@ None.
 ## Files
 
 - `rustix:src/backend/libc/conv.rs` (listed by atomos-syscall) -> `src/raw/mod.rs` -- `checked`, `owned` and `counted` turn a call's return into a value or the `Errno` the C library set, as rustix's `ret_c_int`, `ret_owned_fd` and `ret_usize` do, and `owned_long` does it for a descriptor `syscall(2)` returns, its number checked to fit; `zeroed` and the unsafe trait `Zeroable` atomos's own in place of rustix's `MaybeUninit`, and the file's C strings, borrowed descriptors and send and receive lengths not taken: this crate makes only a process's own calls, beneath atomos-syscall, whose `src/raw/mod.rs` keeps the rest (decision 0200), and a buffer the kernel writes is zeroed before the call (SC-4)
+- `rustix:src/backend/libc/event/poll_fd.rs` (listed by atomos-syscall) -> `src/event.rs` -- `PollFd` borrowing its file from `new` for the value's life and keeping `new` and `revents` alone, its events the C library's `POLL*` bits as an `i16` where atomos-syscall's typed front names them: the one wrapper of `poll(2)` beneath atomos-syscall's `src/event/mod.rs` and the runner, so that the CI's driver waits for a program's end beside its pipes without atomos-syscall (decision 0200, roadmap M0.294)
+- `rustix:src/backend/libc/event/syscalls.rs` (listed by atomos-syscall) -> `src/raw/event.rs` -- `ppoll` alone, moved here from atomos-syscall's `raw/event.rs` with its SAFETY comment, with no signal mask and a borrowed `timespec` or none: the one call of `poll(2)`, beneath atomos-syscall's `poll` and the runner's wait (decision 0200, roadmap M0.294)
 - `rustix:src/backend/libc/fs/syscalls.rs` (listed by atomos-syscall) -> `src/raw/file.rs` -- `openat`, `openat2`, `mkdirat`, `mknodat`, `linkat`, `unlinkat`, `renameat2`, `fstatfs` and `syncfs` alone, moved from atomos-syscall's `raw::fs` with their SAFETY comments (`mknodat` on 2027-01-01, for the named pipe the CI's driver makes its run's jobserver of), each taking its directory as a borrowed descriptor's number or `AT_FDCWD` and the kernel's flags and mode as integers; `openat2` through `syscall(2)` with `struct open_how` as three `u64`s, as rustix makes it, and `renameat2` and `openat` on glibc's wrappers without rustix's fallbacks for other C libraries and for glibc before 2.25: the calls of the one replacement and of the CI's driver, which build where atomos-syscall does not (decision 0200), on Linux with glibc alone (decision 0125); `fcntl(2)`'s `F_GET_SEALS` atomos's own, moved from atomos-syscall's `fcntl`: the question for a memory file's seals the one mapping's unchanging kind is judged by (SC-20)
 - `rustix:src/backend/libc/io/errno.rs` -> `src/errno.rs` -- a newtype over the number with only the 44 constants atomos tells apart, `last` reading the thread's number through the standard library (`EIO` where none was set), `from_io_error` keeping any number, and `Display` by `thiserror` as the standard library says the number; `try_from_raw_os_error` and the other platforms' constants not taken: atomos makes an `Errno` only from what the C library set, on Linux with glibc alone (decision 0125)
 - `rustix:src/backend/libc/net/netdevice.rs` -> `src/raw/netdevice.rs` -- `name_to_index` as `interface_index`, its `struct ifreq` made by `interface_request`, which refuses a name of 16 bytes or more and one holding a NUL with `ENODEV`, and an index the kernel could only say negative; `SIOCGIFFLAGS` and `SIOCSIFFLAGS` atomos's own beside it, `index_to_name` not taken: a card's flags read and set bring the loopback of a network of a process's own up, and no caller names a card by its index (the list of every card is atomos-syscall's `src/net/netdevice.rs`); not-forwarded: waits for the owner
 - `rustix:src/backend/libc/process/syscalls.rs` (listed by atomos-syscall) -> `src/process.rs` -- `kill_process_group`'s negated ID and `waitid`'s `P_PID` and `P_ALL` cases made in the safe module, over the one `raw::process::kill` and `raw::process::waitid`: the safe module decides a call's arguments and the raw one makes one call of the C library (decision 0125)
-- `rustix:src/backend/libc/process/syscalls.rs` (listed by atomos-syscall) -> `src/raw/process.rs` -- `kill`, `waitid`, `umask` and `prlimit` as the libc backend makes them, `kill` one call for a process and a group by the sign of the ID, `waitid` answering the child's ID read from a zeroed `siginfo_t` rather than a `WaitIdStatus`, `umask` of a plain `mode_t`, `prlimit` through `prlimit64` with a null new limit for a read, so that a read fails where rustix's `getrlimit` takes it as infallible; the signals noted, `wait4` and `close_range` atomos's own, the subreaper and the parent's death signal following `src/process/prctl.rs`: the calls a process makes of its own, beneath atomos-syscall (decision 0200), on glibc alone (decision 0125)
+- `rustix:src/backend/libc/process/syscalls.rs` (listed by atomos-syscall) -> `src/raw/process.rs` -- `kill`, `waitid`, `umask`, `prlimit` and `pidfd_open` as the libc backend makes them, `pidfd_open` moved here from atomos-syscall's `raw/process.rs`, the one, `kill` one call for a process and a group by the sign of the ID, `waitid` answering the child's ID read from a zeroed `siginfo_t` rather than a `WaitIdStatus`, `umask` of a plain `mode_t`, `prlimit` through `prlimit64` with a null new limit for a read, so that a read fails where rustix's `getrlimit` takes it as infallible; the signals noted and the pipe their handler tells the first of, `wait4` and `close_range` atomos's own, the subreaper and the parent's death signal following `src/process/prctl.rs`: the calls a process makes of its own, beneath atomos-syscall (decision 0200), on glibc alone (decision 0125)
 - `rustix:src/backend/libc/process/types.rs` -> `src/limit.rs` -- `Resource` cut to the nine resources atomos limits, its variants named for what they limit (`AddressSpace`, `FileSize`, `ProcessorTime`, `Processes`), mapped to the C library's number by a function rather than `#[repr]` discriminants; `RawId` and the other resources not taken: the limits atomos sets, said in words (decision 0125)
 - `rustix:src/backend/libc/process/wait.rs` -> `src/process.rs` -- the `W*` options of `WaitIdOptions`, `WEXITED`, `WNOWAIT` and `WNOHANG` alone, named from the C library where rustix re-exports them; atomos-syscall's `waitid_pidfd` takes the same: the options atomos's waits ask, on glibc alone (decision 0125)
 - `rustix:src/backend/libc/rand/syscalls.rs` -> `src/raw/random.rs` -- `getrandom(2)` through `syscall(2)` without flags, its count held to the buffer's length, where rustix calls glibc's wrapper, falling back to `syscall(2)` for a glibc before 2.25, and takes `GetRandomFlags`: glibc 2.41's wrapper sets up a state of its own in each thread at its first call, which a program drawing a few bytes once pays 20 us and 12 kB for (measurement 0525), and atomos asks no flag (decision 0125)
 - `rustix:src/backend/libc/termios/syscalls.rs` -> `src/raw/termios.rs` -- `tcgetattr` and `tcsetattr` through glibc's functions on its `struct termios`, where rustix makes `TCGETS2` and `TCSETS2` and falls back to `TCGETS`, and `tcgetwinsize` as rustix makes it; a test's terminal by `openpty(3)` atomos's own: atomos reads and sets no line speed, so the C library's `struct termios` holds all it changes (decision 0125)
 - `rustix:src/backend/libc/thread/syscalls.rs` (listed by atomos-syscall) -> `src/raw/thread.rs` -- `unshare` alone, safe to call since its flags never hold `CLONE_FILES` (SC-8), where rustix's is `unsafe`: the namespaces a process's thread leaves, beneath atomos-syscall (decision 0200), the call safe by what it can be told (decision 0125)
+- `rustix:src/event/poll.rs` (listed by atomos-syscall) -> `src/event.rs` -- `poll` copies its descriptors into a vector of the C library's `pollfd` and back for `ppoll(2)`, and takes what is left of its timeout from a function of the time passed in place of a `Timespec`; `uninterrupted`, the one wait held to its timeout through signals, atomos's own: atomos-syscall's `event::poll` and `epoll::wait` are its typed front and call down to it, and the runner waits for a program's end through it (decision 0200, roadmap M0.294)
 - `rustix:src/fs/openat2.rs` -> `src/file.rs` -- `struct open_how` as `OpenHow`, of the C library's bits, with `READ_BENEATH` and `WRITE_BENEATH`, and the directory an `At`; the typed interface, of `OFlags`, `Mode` and `ResolveFlags`, is atomos-syscall's `src/fs/mod.rs`: the replacement and the CI's driver open beneath a directory without atomos-syscall's flag types (decision 0200)
 - `rustix:src/io/errno.rs` -> `src/errno.rs` -- `kind` and the conversion into `std::io::Error` kept, `Display` and `Debug` by `thiserror` and the derive, as the standard library says the number; the `Result` alias, the builds without the standard library and `retry_on_intr` not taken here: atomos builds with the standard library, and a call a signal interrupts is made again by its caller (`random::fill` here, atomos-syscall's `io::retry_on_intr` there)
 - `rustix:src/net/netdevice.rs` -> `src/netdevice.rs` -- `name_to_index` alone, through any socket that is `AsFd`, beside a card's flags read and set (`InterfaceFlags`, `interface_flags`, `set_interface_flags`), atomos's own; `index_to_name`, `index_to_name_inlined` and `InlinedName` not taken: no caller names a card by its index, and the flags bring up the loopback of a network of a process's own
@@ -284,4 +294,8 @@ None.
 - own -> `src/processor_time.rs` -- a process's processor time of `/proc/<pid>/stat`, as proc(5) gives it; the standard library's parsing, moved from the CI's driver
 - own -> `src/replacement/mod.rs` -- a file's content replaced whole and a name moved, the one way (CONTRIBUTING §5d rule 52)
 - own -> `src/replacement/tests.rs`
+- own -> `src/supervision/bound.rs` -- the runner's bound, ending and stop (decision 0200, roadmap M0.294)
+- own -> `src/supervision/mod.rs` -- the one runner of a child program (decision 0200, roadmap M0.294)
+- own -> `src/supervision/started.rs` -- a started program followed to its end: its streams drained, its end heard by its pidfd in one `poll(2)` of `src/event.rs`
+- own -> `src/supervision/tests.rs` -- the tests of `src/supervision/`
 - own -> `src/temporary.rs` -- the one temporary directory of atomos's programs, removed when dropped

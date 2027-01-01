@@ -796,7 +796,7 @@ pub enum Failed {
     Program(#[source] std::io::Error),
     /// A stage's run could not be started.
     #[error("the stage's run could not be started")]
-    Unrun(#[from] crate::process::Error),
+    Unrun(#[from] atomos_syscall_process::supervision::Error),
     /// What a stage builds with could not be had.
     #[error("the job's stage {stage} could not have what it builds with, so it ran nothing")]
     Unprovided {
@@ -982,7 +982,7 @@ pub enum Failed {
         arguments: String,
         /// Why.
         #[source]
-        source: crate::process::Error,
+        source: atomos_syscall_process::supervision::Error,
     },
     /// A unit could not be written as systemd reads it back.
     #[error("a unit could not be written as systemd reads it back")]

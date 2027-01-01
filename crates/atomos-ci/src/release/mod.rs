@@ -337,7 +337,7 @@ fn built_programs(
     match programs::chosen(root, request) {
         Ok(chosen) => {
             // As `build release`'s: a signal ends the build with its
-            // process group (`process::Error::Interrupted`).
+            // process group (`supervision::Error::Interrupted`).
             let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
             programs::main(output, root, (&chosen, request), stated)
         }
@@ -741,7 +741,7 @@ mod tests {
         let stated = |at: &Path| -> Result<Vec<(String, String)>, programs::Error> {
             assert!(at.ends_with("checkout"), "the checkout's: {}", at.display());
             Err(programs::Error::Program(
-                crate::process::Error::Interrupted {
+                atomos_syscall_process::supervision::Error::Interrupted {
                     program: "ci/revision.py".to_owned(),
                     signal: 15,
                 },

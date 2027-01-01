@@ -14,12 +14,12 @@
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
 use atomos_ci::process::Program;
 use atomos_ci::run::Outcome;
 use atomos_ci::snapshot::{Current, Kind, NotCurrent};
 use atomos_ci::{deps, generate};
+use atomos_syscall_process::supervision::Stop;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
@@ -1835,8 +1835,10 @@ fn a_job_asked_to_end_is_cancelled_with_no_finding_and_a_tool_s_own_signal_fails
     ]);
     // Asked to end before the tool could end of itself, by the job's stop
     // -- the driver's own signal, which ends a job of the pipeline, is the
-    // other end asked for (`process::Error::asked`, its own test).
-    let cargo = &Program::new(&held).until(Arc::new(AtomicBool::new(true)));
+    // other end asked for (`supervision::Error::asked`, its own test).
+    let stop = Stop::new();
+    stop.set();
+    let cargo = &Program::new(&held).until(Arc::new(stop));
     let jobs: [(&str, Box<Job<'_>>); 5] = [
         ("graph", Box::new(|root, log| deps::graph(root, cargo, log))),
         (

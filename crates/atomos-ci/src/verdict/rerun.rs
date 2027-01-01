@@ -44,10 +44,10 @@
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 
 use atomos_conformance::quarantine::MENDED_AFTER;
 use atomos_output::Output;
+use atomos_syscall_process::supervision::Stop;
 
 use super::{REPETITION_WITHIN, starts, whole};
 use crate::programs::bound::Network;
@@ -539,7 +539,7 @@ pub fn run(asked: &Asked, output: &Output) -> ExitCode {
     };
     let profiles = run.join("repeated");
     let _ = std::fs::create_dir_all(&profiles);
-    let stop = Arc::new(AtomicBool::new(false));
+    let stop = Arc::new(Stop::new());
     let mut outcomes = Vec::new();
     // The row's temporary directory, made once, removed at the end.
     let mut made = None;

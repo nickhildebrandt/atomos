@@ -14,8 +14,9 @@
 use std::fs::File;
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
+
+use atomos_syscall_process::supervision::Stop;
 
 use crate::process::Program;
 use crate::run::Outcome;
@@ -32,7 +33,7 @@ pub const DEADLINE: Duration = Duration::from_mins(10);
 /// written to `log`, and how the job came out: cancelled where Vale was
 /// ended because `stop` was set, the job asked to end.
 #[must_use]
-pub fn run(root: &Path, log: File, stop: Arc<AtomicBool>) -> Outcome {
+pub fn run(root: &Path, log: File, stop: Arc<Stop>) -> Outcome {
     let (lines, outcome) = styled(root, "vale", stop);
     crate::run::written(log, &lines);
     outcome
@@ -40,7 +41,7 @@ pub fn run(root: &Path, log: File, stop: Arc<AtomicBool>) -> Outcome {
 
 /// What [`run`] writes and how the job comes out, with `vale` the program
 /// asked, ended once `stop` is set.
-fn styled(root: &Path, vale: &str, stop: Arc<AtomicBool>) -> (Vec<String>, Outcome) {
+fn styled(root: &Path, vale: &str, stop: Arc<Stop>) -> (Vec<String>, Outcome) {
     styled_in(
         root,
         (vale, Path::new("src")),
@@ -55,7 +56,7 @@ fn styled(root: &Path, vale: &str, stop: Arc<AtomicBool>) -> (Vec<String>, Outco
 /// reads the manual's sources: what it found, and how it came out
 /// (§8a, the docbuild stage's, [`crate::docbuild`]).
 #[must_use]
-pub fn generated(root: &Path, directory: &Path, stop: Arc<AtomicBool>) -> (Vec<String>, Outcome) {
+pub fn generated(root: &Path, directory: &Path, stop: Arc<Stop>) -> (Vec<String>, Outcome) {
     styled_in(
         root,
         ("vale", directory),
@@ -72,7 +73,7 @@ fn styled_in(
     root: &Path,
     (vale, directory): (&str, &Path),
     clean: &str,
-    stop: Arc<AtomicBool>,
+    stop: Arc<Stop>,
 ) -> (Vec<String>, Outcome) {
     if !root.join(CONFIGURATION).is_file() {
         let why = format!(
@@ -105,7 +106,7 @@ fn styled_in(
             return (vec![format!("  FAIL  {why}")], Outcome::Failed(why));
         }
         // Asked to end: by the job's stop, or by the driver's signal
-        // ([`crate::process::Error::asked`]).
+        // ([`atomos_syscall_process::supervision::Error::asked`]).
         Err(error) if error.asked() => {
             return (
                 vec!["        Vale was ended: the job was asked to end".to_owned()],
@@ -152,14 +153,15 @@ fn styled_in(
 mod tests {
     use std::path::Path;
     use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
+
+    use atomos_syscall_process::supervision::Stop;
 
     use super::{CONFIGURATION, run, styled};
     use crate::run::Outcome;
 
     /// A flag no one sets: the job is not asked to end.
-    fn running() -> Arc<AtomicBool> {
-        Arc::new(AtomicBool::new(false))
+    fn running() -> Arc<Stop> {
+        Arc::new(Stop::new())
     }
 
     /// A program at `path` that says `output`, and `errors` on its
@@ -268,7 +270,8 @@ mod tests {
         let vale = root.join("vale");
         // A Vale that would run for a minute, were it not ended.
         atomos_testkit::executable::write(&vale, "#!/bin/sh\nexec sleep 60\n", 0o755);
-        let asked = Arc::new(AtomicBool::new(true));
+        let asked = Arc::new(Stop::new());
+        asked.set();
         let began = std::time::Instant::now();
         let (lines, outcome) = styled(root, &vale.to_string_lossy(), asked);
         assert_eq!(outcome, Outcome::Cancelled, "{lines:?}");
