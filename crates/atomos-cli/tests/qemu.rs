@@ -2730,8 +2730,9 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
     // and its kubelet Ready after a reload -- asked again after each
     // restart of k3s the breakers make and after the reboot -- no
     // namespace labelled below the restricted standard, no object written
-    // by hand into a workload's namespace (M5.88), a workload's autoscaler
-    // holding its copies within its bounds (M5.272), its pods held to its
+    // by hand into a workload's namespace (M5.88), no pod created by a
+    // node (decision 0148), a workload's autoscaler holding its copies
+    // within its bounds (M5.272), its pods held to its
     // own subnet, its kubelet telling them of atomos's resolver file --
     // naming nobody, as the member asks nobody -- never one k3s's agent
     // writes (roadmap M5.245), a device granted to a container as KubeVirt
@@ -2789,9 +2790,9 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
     assert!(said.contains("Disturbing passed"), "{said}");
     assert!(said.contains("a member of its cluster gone"), "{said}");
     every_claim_of_the_member_held(&said);
-    // Each claim of the running cluster broken -- k3s stopped, the labels'
-    // or the workload objects' policy bound to warn alone, the autoscaler's
-    // scale refused, the pods' set emptied, the kubelet started without
+    // Each claim of the running cluster broken -- k3s stopped, the labels',
+    // the workload objects' or the node pods' policy bound to warn alone (a
+    // node's pod then a ready endpoint), the autoscaler's scale refused, the pods' set emptied, the kubelet started without
     // atomos's resolver file or with no bound of a pod's tasks, k3s put
     // back on systemd's driver, the authorities' credential one the keyring
     // gives nothing for (k3s's start refused at once and never tried again),
@@ -2815,6 +2816,7 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
             "k3s:tls/etcd",
             "k3s:pod_security_labels",
             "k3s:workload_objects",
+            "k3s:node_pods",
             "k3s:workload_bounds",
             "k3s:pod_sources",
             "k3s:pods_resolver",
@@ -2822,6 +2824,7 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
             "k3s:pods_tasks",
         ],
     );
+    acceptance::atomos_test::a_node_s_pod_was_a_ready_endpoint_while_broken(&said);
     the_grant_was_lost_where_systemd_applied_the_scope(&said);
     // Started again with both other members stopped (decision 0148,
     // amended 2026-12-27): its start reaches its own targets and holds
