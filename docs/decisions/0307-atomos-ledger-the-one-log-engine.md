@@ -51,6 +51,39 @@ roadmap M22.270, 2026-12-31 (several writers of one log)
 > and proofs, and a collection's pruning statement carried out by
 > `Log::prune`.
 
+> **Amended 2027-01-01** (roadmap M18.6, block ledger; decision 0379 as
+> D-20261230-2035 rewrote its writer, and finding simpler-r53-1): **the CA
+> keeps no log of its own.** The authority's decisions of the table below
+> are the admission register's (decision 0379), and the register has no
+> writer of the CA's: each site's member agent logs the valid acts in a
+> log of this engine and signs its checkpoints with its composite key,
+> whose ECDSA half is born in the TPM (47-memberagent1), and a checkpoint
+> counts once a majority of the voter set has cosigned it
+> (47-certifiedlog). M18.6's "checkpoints signed in the TPM and
+> countersigned by the other CA hosts" are theirs, and no second log is
+> kept beside the register. A TPM's usage key already stands behind
+> `Signer` (`atomos_tpm::note::NoteSigner`, M18.4, and the device signer's
+> typed checkpoint operation, M4.69), so the "TPM signer's type" and "the
+> CA's log" of the list under Consequences are done. **A log's export is
+> its tile form** (the coordinator's ruling of 2027-01-01 on the ledger
+> review's decision 3): the tiles, bundles and signed checkpoint are the
+> files a copy carries, read by any reader with the verifier key alone;
+> the copy written at every commit and its head adopted are M9.33's
+> remainder (40-ledgerlogs). **What M18.6 added:** the verifiers'
+> proofs -- the length law over every 64-bit size by Kani's harnesses
+> (`#[cfg(kani)]`, for the router's VM, in no stage; written, their run
+> owed after the landing on M0.140, the coordinator's note of 2027-01-01),
+> by a property and by boundaries (REQ-OBSERVE-395), and a forger who
+> holds every hash of the tree judged whole by a decision table per
+> verifier (REQ-OBSERVE-396) -- and the import fuzzed: a log's store
+> changed file by file and read whole (`verify_ledger_log`, a property
+> over a directory; REQ-OBSERVE-397). That fuzzing's reading found a
+> reader walking every tile below a signed minimum one by one, which a
+> head held to no key can set to any size: `Reader::verify` and
+> `Reader::entries` now count the tiles gone below it and read only those
+> a listing of the store finds there. A power cut between an append and
+> its checkpoint stays REQ-FLEET-300's tests.
+
 ## Context
 
 The roadmap planned one job twice. M9.33 was "one engine for the
@@ -90,7 +123,7 @@ The kinds of leaf, each the consumer's to define:
 | the brake's decisions | the updater, and every executor of decision 0097 | its own SHA-256 chain becomes leaves of a log of this engine (0097, amended here); built 2026-12-25 (M4.178): the machine's log on the ESP, kept for the security evidence's period by authenticated time |
 | the journal's checkpoints | atomos's own journal checkpointer (03-sealer, roadmap M4.123) | planned on this crate; journald's FSS is off (the owner, 21:54) |
 | the project's acts and approvals | the project ledger (M9.16, M9.39, M9.43) | planned |
-| the authority's and the keyring's decisions | the CA's log (21-ledger, M18.6 re-pointed), trusteddialog | planned |
+| the authority's and the keyring's decisions | the admission register's logs, the sites' member agents' (decision 0379, 47-memberagent1; written 2027-01-01, it read "the CA's log (21-ledger, M18.6 re-pointed)"), trusteddialog | planned |
 | signed manifests, release inclusion | the transparency log (M9.6, M9.45) | planned |
 | backups' provenance | the backup service (32-backupd's addendum), the hub as a C2SP tlog-witness | planned; until then `ssh-keygen -Y` per snapshot |
 | S3's and PostgreSQL's manifests | the S3 subset, the database's ledger table as its outbox (0230) | planned |
