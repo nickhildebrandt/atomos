@@ -120,6 +120,11 @@ pub const HASH_STYLE: &str = "-Wl,--hash-style=gnu";
 /// instructions the same (measurement 0571; the coordinator, 2026-12-31).
 pub const PACKED_RELOCATIONS: &str = "-Wl,-z,pack-relative-relocs";
 
+/// The profile's flag of debugging information for C and C++, whose
+/// variadic functions the recipe runner reads from what it writes
+/// (REQ-BUILD-795).
+pub const DEBUGGING: &str = "-g";
+
 /// The base line's one build profile: atomos's common part, on top of each
 /// project's own release configuration.
 ///
@@ -161,7 +166,7 @@ pub const PACKED_RELOCATIONS: &str = "-Wl,-z,pack-relative-relocs";
 /// - **`-fPIE` and `-pie`**: the toolchain's default (above).
 pub const PROFILE: BuildProfile = BuildProfile {
     compile: &[
-        "-g",
+        DEBUGGING,
         "-D_FORTIFY_SOURCE=3",
         "-fstack-protector-strong",
         "-fstack-clash-protection",
@@ -361,6 +366,15 @@ pub enum Unfit {
          there"
     )]
     LevelRemoved(Setting),
+    /// A change of a C or C++ build that takes the profile's `-g` away
+    /// or puts another debugging level in its place, or a release flag of
+    /// debugging information beside it.
+    #[error(
+        "{0} takes away, replaces or changes the profile's -g: the recipe runner reads a C or C++ \
+         build's variadic functions from the debugging information -g writes, whole \
+         (REQ-BUILD-795), so no recipe changes it"
+    )]
+    DebugLowered(Setting),
 }
 
 impl TryFrom<String> for Setting {
@@ -648,6 +662,27 @@ impl Changes {
         }) {
             return Err(Unfit::ReleaseConstrained(constraint.remove.clone()));
         }
+        // The recipe runner reads every variadic function of a C or C++
+        // build from the debugging information the profile's -g writes
+        // (measurement 0584): none is taken away, and no other level or mode
+        // of it -- -g0, -g1, -gline-tables-only, a split or compressed form
+        // -- is put last on the line, where it would stand for -g, nor named
+        // among the project's release flags, where a mode -g does not undo
+        // (-gsplit-dwarf) would stay on under it.
+        if language == Language::C
+            && let Some(setting) = (self.departures.iter())
+                .filter_map(|departure| departure.remove.as_ref())
+                .chain(self.constraints.iter().map(|constraint| &constraint.remove))
+                .find(|setting| setting.as_str() == DEBUGGING)
+                .or_else(|| {
+                    (self.departures.iter())
+                        .filter_map(|departure| departure.add.as_ref())
+                        .chain(self.release.iter().flat_map(|release| &release.flags))
+                        .find(|setting| setting.as_str().starts_with(DEBUGGING))
+                })
+        {
+            return Err(Unfit::DebugLowered(setting.clone()));
+        }
         let mut removed: Vec<&str> = Vec::new();
         let removals = self
             .departures
@@ -794,8 +829,8 @@ mod tests {
     use atomos_hardware::level::BASELINE;
 
     use super::{
-        BuildProfile, Changes, HASH_STYLE, Kept, Language, Measurement, PROFILE, Phase, Setting,
-        Unfit,
+        BuildProfile, Changes, DEBUGGING, HASH_STYLE, Kept, Language, Measurement, PROFILE, Phase,
+        Setting, Unfit,
     };
 
     /// The workspace's Cargo configuration, as cargo reads it.
@@ -972,7 +1007,7 @@ mod tests {
                 Language::C,
             ),
             (
-                "departures:\n  - remove: -g\n    measurement: 1\nconstraints:\n  - remove: -g\n    verified_in: [Makefile:1]\n",
+                "departures:\n  - remove: -fdata-sections\n    measurement: 1\nconstraints:\n  - remove: -fdata-sections\n    verified_in: [Makefile:1]\n",
                 Language::C,
             ),
         ] {
@@ -1025,11 +1060,12 @@ mod tests {
                 "{departures}"
             );
         }
-        // A constraint on the common part stands.
+        // A constraint on the common part stands -- but on its -g, which
+        // no change takes away.
         assert_eq!(
             fit(&format!(
                 "{release}constraints:\n  - remove: {}\n    verified_in: [configure:2]\n",
-                PROFILE.compile[0]
+                PROFILE.compile[1]
             )),
             Ok(())
         );
@@ -1068,6 +1104,72 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-BUILD-795. Technique: partition; breaker. Oracle:
+    /// specification -- the recipe runner reads a C or C++ build's
+    /// variadic functions from the debugging information the profile's
+    /// `-g` writes (measurement 0584).
+    ///
+    /// A C or C++ recipe's change takes the profile's `-g` away neither by
+    /// a departure nor by a constraint, and puts no other level of it last
+    /// on the line (`-g1`, `-gline-tables-only`, `-g0`), where it would
+    /// stand for `-g`, nor names one among its release flags, where a mode
+    /// `-g` does not undo (`-gsplit-dwarf`) would stay on; another
+    /// setting's change, and a Go recipe's `-gcflags=`, stand (the review
+    /// of clangvariadic's fix round 1, decision 2, and of fix round 2,
+    /// finding 1).
+    #[test]
+    fn a_c_recipe_s_change_keeps_the_profile_s_debugging_information() {
+        let fit = |text: &str, language| changes(text).expect("read").fit(language, &PROFILE);
+        let debugging = || Setting(DEBUGGING.to_owned());
+        for (text, refused) in [
+            (
+                "departures:\n  - remove: -g\n    measurement: 1\n".to_owned(),
+                debugging(),
+            ),
+            (
+                "constraints:\n  - remove: -g\n    verified_in: [Makefile:1]\n".to_owned(),
+                debugging(),
+            ),
+            (
+                "departures:\n  - remove: -g\n    add: -g1\n    measurement: 1\n".to_owned(),
+                debugging(),
+            ),
+            (
+                "departures:\n  - add: -gline-tables-only\n    measurement: 1\n".to_owned(),
+                Setting("-gline-tables-only".to_owned()),
+            ),
+            (
+                "departures:\n  - add: -g0\n    measurement: 1\n".to_owned(),
+                Setting("-g0".to_owned()),
+            ),
+            (
+                "release:\n  flags: [-O2, -gsplit-dwarf]\n  verified_in: [configure:1]\n"
+                    .to_owned(),
+                Setting("-gsplit-dwarf".to_owned()),
+            ),
+        ] {
+            assert_eq!(
+                fit(&text, Language::C),
+                Err(Unfit::DebugLowered(refused)),
+                "{text}"
+            );
+        }
+        assert_eq!(
+            fit(
+                "constraints:\n  - remove: -fdata-sections\n    verified_in: [Makefile:1]\n",
+                Language::C
+            ),
+            Ok(())
+        );
+        assert_eq!(
+            fit(
+                "departures:\n  - add: -gcflags=-B\n    measurement: 1\n",
+                Language::Go
+            ),
+            Ok(())
+        );
+    }
+
     /// Requirement: a recipe's compile line is the profile less what its
     /// departures and constraints remove, then what its departures add
     /// (brief). Technique: one example of each change, beside the property
@@ -1075,7 +1177,7 @@ mod tests {
     #[test]
     fn a_change_removes_its_settings_and_adds_its_own_last() {
         let changed = changes(
-            "release:\n  flags: [-O2]\n  verified_in: [configure:1]\ndepartures:\n  - remove: -O2\n    add: -O3\n    measurement: 1\nconstraints:\n  - remove: -g\n    verified_in: [Makefile:1]\n",
+            "release:\n  flags: [-O2]\n  verified_in: [configure:1]\ndepartures:\n  - remove: -O2\n    add: -O3\n    measurement: 1\nconstraints:\n  - remove: -fstrict-flex-arrays=3\n    verified_in: [Makefile:1]\n",
         )
         .expect("read");
         let applied: Vec<String> = PROFILE
@@ -1086,7 +1188,7 @@ mod tests {
         assert!(
             !applied
                 .iter()
-                .any(|setting| setting == "-O2" || setting == "-g")
+                .any(|setting| setting == "-O2" || setting == "-fstrict-flex-arrays=3")
         );
         assert_eq!(applied.last().map(String::as_str), Some("-O3"));
         assert_eq!(applied.len(), PROFILE.compile.len() + PROFILE.link.len());
