@@ -634,23 +634,28 @@ fn a_boot_is_named_by_its_images_digests_and_held_to_the_record_only_of_the_same
     assert!(other.held.is_none(), "an image of other bytes");
 }
 
-/// Requirement decision 0152 (the attack round asked of a test's
-/// machine), Q-187 (the claims left out, handed to the daemon) and
-/// decision 0277 §3 with the coordinator's ruling of 2026-12-26 (a
-/// step's world held to the main world's record leaves its daemon's
-/// round unasked): the attack round always, the claims left out only
-/// where there are any, the round left unasked only on a boot the record
-/// holds, in that order. Technique: decision table over the two
-/// conditions, and a directory nothing can be written in. Oracle:
-/// systemd's credential of SMBIOS type 11,
+/// Verifies: REQ-CLI-298 (`--warn`). Requirement decision 0152 (the
+/// attack round asked of a test's machine), Q-187 (the claims left out,
+/// handed to the daemon) and decision 0277 §3 with the coordinator's
+/// ruling of 2026-12-26 (a step's world held to the main world's record
+/// leaves its daemon's round unasked): the attack round always, the
+/// claims left out, the round left unasked on a boot the record holds
+/// and the line to warn with each only where it is, in that order.
+/// Technique: decision table, and a directory nothing can be written
+/// in. Oracle: systemd's credential of SMBIOS type 11,
 /// `io.systemd.credential:<name>=<value>` (smbios-type-11(7)), and
-/// docs/boot/testd.md (`atomos.unasked`, whatever it holds).
+/// docs/boot/testd.md (`atomos.unasked`, `atomos.warned`).
 #[test]
 fn the_daemon_is_handed_the_attack_round_and_what_is_left_out_or_unasked_only_where_it_is() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let at = directory.path();
-    let handed = |left: Option<&str>, held: bool| {
-        let files = super::credentials(at, left, held).expect("written");
+    let handed = |left_out: Option<&str>, held: bool, warn: Option<&str>| {
+        let keys = super::super::Beside {
+            left_out,
+            warn,
+            ..Default::default()
+        };
+        let files = super::credentials(at, &keys, held).expect("written");
         assert!(files.iter().all(|file| file.parent() == Some(at)));
         files
             .iter()
@@ -660,15 +665,16 @@ fn the_daemon_is_handed_the_attack_round_and_what_is_left_out_or_unasked_only_wh
     let attacks = "io.systemd.credential:atomos.attacks=asked";
     let left = "io.systemd.credential:atomos.left-out=base:hostname\n";
     let unasked = "io.systemd.credential:atomos.unasked=main";
-    assert_eq!(handed(None, false), [attacks]);
-    assert_eq!(handed(Some("base:hostname\n"), false), [attacks, left]);
-    assert_eq!(handed(None, true), [attacks, unasked]);
-    assert_eq!(
-        handed(Some("base:hostname\n"), true),
-        [attacks, left, unasked]
-    );
+    let warned = "io.systemd.credential:atomos.warned=x";
+    let base = Some("base:hostname\n");
+    assert_eq!(handed(None, false, None), [attacks]);
+    assert_eq!(handed(base, false, None), [attacks, left]);
+    assert_eq!(handed(None, true, None), [attacks, unasked]);
+    assert_eq!(handed(base, true, None), [attacks, left, unasked]);
+    assert_eq!(handed(None, false, Some("x")), [attacks, warned]);
     let nowhere = at.join("not made");
-    let refused = super::credentials(&nowhere, None, true).expect_err("nowhere to write");
+    let nothing = super::super::Beside::default();
+    let refused = super::credentials(&nowhere, &nothing, true).expect_err("nowhere to write");
     assert!(
         atomos_error::said(refused.as_ref()).starts_with(&format!(
             "writing {}: ",

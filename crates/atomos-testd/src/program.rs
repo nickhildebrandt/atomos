@@ -22,7 +22,7 @@ use crate::{
     opened_beneath, opening, page, page_asked, probe, profiles, provider, quorum, radios,
     read_cost, reloaded, resident_pages, resolver, rest_trace, scanners, service_manager, settling,
     signer, sockets, ssh, systemd, taken, threads, tls, tracked, transcript, undumpable, units,
-    unsynchronised, usurped, way, woken, written,
+    unsynchronised, usurped, warned, way, woken, written,
 };
 
 /// Where the build puts the claims.
@@ -94,6 +94,12 @@ const READ_FROM: (&network_state::Network<'static>, &memory::Machine<'static>) =
 /// daemon's line served -- 0 where every claim, the breaking run and the
 /// probe held.
 fn verify(path: &str) -> ExitCode {
+    // A line made to warn, where the test handed one: said before the
+    // daemon's first line, inside the start's window (roadmap M22.420).
+    warned::said(
+        std::path::Path::new(warned::WARNED),
+        &mut atomos_journal::Process,
+    );
     // Every line the daemon says from here on is a record of its
     // transcript too, where whoever runs the machine gave it the port:
     // made here, once, and handed to whatever says a line.

@@ -3129,8 +3129,13 @@ own, `journal.export` in its workspace (the harness's) or
 `<machine>.journal.export` beside its console (`atomos test`'s), from its
 every start: the file holds what the machine wrote up to the moment it,
 QEMU or the test stopped, however that was -- a machine that hung, a test
-that panicked, a run that was stopped or lost its machine. Nobody reads it
-while the machine runs; a port whose end is a file is always taken from.
+that panicked, a run that was stopped or lost its machine. A port whose
+end is a file is always taken from. A QEMU test reads it while the
+machine runs only for what came before -- what its start said at
+`warning` or worse (`Machine::journal`, roadmap M22.420): up to the
+daemon's first line, or a desktop's up to the read, after its session's
+units run --, read by the journal's one reader of the format
+(`atomos_journal_export::forwarded`).
 
 The harness gives this port and the daemon's ([its transcript](#its-transcript))
 by one way: each a file in the machine's workspace that QEMU appends to,
@@ -3283,6 +3288,25 @@ console then shows more stops than any journal holds. The journal judged is the 
 every machine started in it to the one file, so the stops of a machine
 whose own were not judged are judged with the next machine's of its
 workspace; each machine's own part alone is counted against its console.
+
+### A line made to warn
+
+Handed the system credential `atomos.warned`, the daemon says what it
+holds, trimmed, in the journal at `warning` as it begins -- before its
+first line, `TESTD early-tasks`, and so inside the window a router's and a
+server's start is read in -- as the message `testd-warned-as-handed`. It
+is the breaker of the claim that a start says at `warning` only what its
+list names (roadmap M22.420): the desktop's, the router's and the pooled
+server's QEMU tests hand it at every start they hold to that claim, which
+holds only where that line is the one said and listed nowhere -- the claim
+shown failing on the machine, naming the line, in every start it judges.
+`atomos test` hands it to the machine under test where it is told the
+line with `--warn` (a development option), at every boot of the run --
+so that a test that boots its machine through `atomos test` holds a
+start to that claim too: the pooled router's start after its reboot
+(`pools::a_router_on_a_pool_keeps_its_leases_and_its_threat_zones_through_a_reboot`).
+A machine handed nothing says nothing, and `atomos test` told no line
+hands it to none.
 
 ### What its sockets are
 After each summary -- of a round, and of the breaking run -- the daemon says
