@@ -843,6 +843,111 @@ fn the_checked_in_resolved_features_were_written_from_this_workspace() {
     assert!(roots.contains(&"atomos-cli"), "{roots:?}");
 }
 
+/// The secret scan's patterns, and the feature that builds the scan and
+/// its regular expressions: a tool's, which no shipped program links.
+const SCAN: (&str, &str) = ("atomos-secret-patterns", "scan");
+
+/// The roots of `resolved` that ship: every one but the workspace's own
+/// two, which build the tools and the tests. The one place the rule is
+/// written.
+fn shipped(
+    resolved: &resolved::Resolved,
+) -> impl Iterator<Item = &(String, Vec<(String, String)>)> {
+    resolved
+        .roots
+        .iter()
+        .filter(|(root, _)| root != "workspace" && root != resolved::WITH_TESTS)
+}
+
+/// The [`shipped`] roots of `resolved` that turn [`SCAN`]'s feature on in
+/// its crate.
+fn shipped_with_the_scan(resolved: &resolved::Resolved) -> Vec<&str> {
+    let (package, feature) = SCAN;
+    shipped(resolved)
+        .filter(|(_, rows)| {
+            rows.iter().any(|(built, features)| {
+                built.split_once(' ').map(|(name, _)| name) == Some(package)
+                    && features.split(',').any(|on| on == feature)
+            })
+        })
+        .map(|(root, _)| root.as_str())
+        .collect()
+}
+
+/// Verifies: REQ-SEC-286. Technique: partition of the roots -- the
+/// workspace's two and the others, each with the scan's feature on, off,
+/// or the crate not built. Oracle: the specification -- the workspace's
+/// two build the scan for the tools and the tests and are never named;
+/// every other root is shipped, and named exactly where it turns the scan
+/// on.
+#[test]
+fn a_root_is_shipped_unless_it_is_the_workspace_s_and_named_where_it_builds_the_scan() {
+    let (package, feature) = SCAN;
+    let built = format!("{package} 0.1.0");
+    let root = |name: &str, features: &str| {
+        (
+            name.to_owned(),
+            vec![
+                ("memchr 2.7.4".to_owned(), "std".to_owned()),
+                (built.clone(), features.to_owned()),
+            ],
+        )
+    };
+    let mut other = root("tools", resolved::NONE);
+    other.1.pop();
+    let read = resolved::Resolved {
+        inputs: 0,
+        roots: vec![
+            root("workspace", feature),
+            root(resolved::WITH_TESTS, feature),
+            root("release", resolved::NONE),
+            root("atomos-cli", &format!("std,{feature}")),
+            root("atomos-manual-build", &format!("{feature}-like")),
+            other,
+        ],
+    };
+    let names: Vec<&str> = shipped(&read).map(|(root, _)| root.as_str()).collect();
+    assert_eq!(
+        names,
+        ["release", "atomos-cli", "atomos-manual-build", "tools"]
+    );
+    assert_eq!(shipped_with_the_scan(&read), ["atomos-cli"]);
+}
+
+/// Verifies: REQ-SEC-286. Technique: consistency check against the
+/// repository's resolved features, and its breaker: the same file with the
+/// release's row of the scan's patterns turned to `scan`. Oracle: the
+/// specification -- a field of text is judged by the always-built list of
+/// token forms, and no shipped program builds the scan, its regular
+/// expressions among it: every shipped root builds the crate with no
+/// feature, and a root that turns the scan on is named.
+#[test]
+fn no_shipped_root_builds_the_secret_scan() {
+    let root = atomos_epoch::workspace_directory();
+    let text = std::fs::read_to_string(root.join(resolved::PATH)).expect("checked in");
+    let read = resolved::read(&text).expect("read");
+    let (package, feature) = SCAN;
+    let names: Vec<&str> = shipped(&read).map(|(root, _)| root.as_str()).collect();
+    assert_eq!(names, ["release", "atomos-cli", "atomos-manual-build"]);
+    assert_eq!(shipped_with_the_scan(&read), Vec::<&str>::new());
+    // The breaker: the release root turning the scan on is named, and the
+    // workspace's roots, which build it for the tools, are not.
+    let (release, none) = (
+        format!("release\t{package} "),
+        format!("\t{}", resolved::NONE),
+    );
+    let turned: String = text
+        .lines()
+        .map(|line| match line.strip_suffix(&none) {
+            Some(row) if line.starts_with(&release) => format!("{row}\t{feature}\n"),
+            _ => format!("{line}\n"),
+        })
+        .collect();
+    assert_ne!(turned, text);
+    let turned = resolved::read(&turned).expect("read");
+    assert_eq!(shipped_with_the_scan(&turned), ["release"]);
+}
+
 /// The epochs of `a`'s modules named `realiser_...`, apart.
 fn realisers(root: &Path) -> Result<std::collections::BTreeMap<String, Derived>, Error> {
     Epochs::read(root, (&root.join("crates/a"), "a"), "0.1.0", None)?.apart("realiser_")

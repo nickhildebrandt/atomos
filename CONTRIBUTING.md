@@ -2626,7 +2626,7 @@ can test.
 | `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, the host's tools checked before a job starts and set up on asking, and the sysroot laid before a job that reads it; adopted code's record and the advisories against it judged for the `deps` stage, as `cargo xtask adopted`; the toolchain's pin held in the release tier to Rust's stable release once the intake's hold of it has passed; atomos's builds and tests measured by phase, the version before and the candidate in turn, as `cargo xtask bench`; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; and the features cargo resolves in each build root written down for the cache epochs, as `cargo xtask features`; never shipped |
 | `atomos-claims` | The claims a run's machine tests judged, read back from their records -- each test daemon's answers in its gzip-compressed transcript, counted by kind and verdict and held to what each record kept: `cargo xtask claims`, started by the build program as a program of its own, so that the build program links no C library but OpenSSL; never shipped |
 | `atomos-watch` | The upstream watch, run as `cargo xtask schedule run upstream-watch`: every upstream the code of a checkout follows or is generated from, and every crate its locks pin, read for newer releases, each kept as a dated work item due by the intake's rule, an upstream's archive read in memory by atomos's own tar reader; started by the build program as a program of its own, so that the build program links no C library but OpenSSL; never shipped |
-| `atomos-secret-patterns` | What reads as a secret: whether a text holds a private key, the one judgement of it both sides ask; the words that name a secret in a field's name, by which no derived Debug prints one (CONTRIBUTING §5d rule 48); and, behind its feature, the secrets scan of one file (decision 0059) and the one redaction of evidence, each finding withheld |
+| `atomos-secret-patterns` | What reads as a secret: whether a text holds a private key, the one judgement of it both sides ask, and whether it holds a token of a service's form, by the one list of the forms the scan reads too; the words that name a secret in a field's name, by which no derived Debug prints one (CONTRIBUTING §5d rule 48); and, behind its feature, the secrets scan of one file (decision 0059) and the one redaction of evidence, each finding withheld |
 | `atomos-example-operation` | How each example project that builds only with an administrator is operated to its first build: the writes its administrator makes, each keyed by the refusal of atomos's it answers, and the vault entries made -- one data, and the one loop that answers atomos's refusals by it, which the bench operates its copies by and the effect stage's test founds them by -- and the settings files its operator binds each machine by to test it |
 | `atomos-patterns` | The one matcher of inspection and validation (roadmap M5.254): a set of thousands of literals found in one pass, and regular expressions read from their dialects into one program and run in bounded time, by a lazy automaton that gives up into a Pike machine whose every step the caller grants, resumable across a stream's segments |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser, a settings schema by the one XML reader -- each with the breakers that show it can fail |
@@ -9427,45 +9427,49 @@ rule with these two carriers on 2026-12-23 15:00, archreview-r34 R34-16).
 
 **The line, every value masked** (D-20261225-0413-6, the owner's: a
 configuration's refusal helps as Rust's compiler does -- the faulty line, the
-place, a suggestion for the mend, never a secret;
-[decision 0018](docs/decisions/0018-what-a-template-error-says.md), amended
-2026-12-25). A refusal of a configuration is shown as a compiler shows a
-diagnostic, by its one renderer (`atomos_config::diagnostic`): the label and
-the field's path, the file, line and column, the line itself with what is
-refused marked beneath it -- for a contradiction each of its places with its
-own line -- what was expected, what was found, and `help:` with the mend where
-one is known: the nearest key of the block, the nearest name the project
-gives, the words a choice has (`atomos_yaml::near`, the one function every
-suggestion is made by). In the line every value and every comment is
-asterisks, the keys, the indentation and the punctuation as written
-(`atomos_yaml::excerpt`): one asterisk a character, and a fixed number under a
-field a secret is referred to in and under every key of the file its block
-does not take, so that not even a secret's length is shown; past the last
-thing the reader read in a line that stopped it, everything, as that fixed
-number. The words of a refusal quote the value of
-the field it is about only where the schema knows that field holds no secret,
-and name what was typed when it is a name -- a key, a variable, a module;
-never the text after `vault:` of a refused reference, where a person who
-mistypes pastes the secret itself. A field that holds a URL holds it read,
-as `atomos_config::schema::address::Url` (the schema's value `url`) over
-`atomos_uri::Written`, whose `Display` and
-`Debug` show no user, password, query or fragment, no text at all of an
-address that holds an `@` -- a password holding `/`, `?` or `#` reads as a
-host and a port -- and a fault by its part and byte without the text
-(REQ-FORMAT-290); its text as written goes only to what sends to it, a
-refusal at the field is built by `Invalid::of_address` from the address
-read, and any other line that names it formats the read address
-(REQ-CONFIG-727), so that no `format!` of the field can quote it. Every
-refusal a reading can tell apart is
-said -- every file of a project read whatever another says, every key nobody
-knows in one file, every machine assembled whatever another's assembly says
--- and their count after the last; a refusal that follows from one said, a
-field missing for a key mistyped, a type's check of itself once a field of it
-was refused, is not said again. A removed key is refused at the key, its
-reason the mend. The checks of one machine's coherence still stop at their
-first contradiction (roadmap M3.293, Left). A
-file template is no configuration's YAML: its errors still quote no line
-(0018).
+place, a suggestion for the mend, never a secret; [decision
+0018](docs/decisions/0018-what-a-template-error-says.md), amended 2026-12-25).
+A refusal of a configuration is shown as a compiler shows a diagnostic, by its
+one renderer (`atomos_config::diagnostic`): the label and the field's path,
+the file, line and column, the line itself with what is refused marked beneath
+it -- for a contradiction each of its places with its own line -- what was
+expected, what was found, and `help:` with the mend where one is known: the
+nearest key of the block, the nearest name the project gives, the words a
+choice has (`atomos_yaml::near`, the one function every suggestion is made
+by). In the line every value and every comment is asterisks, the keys, the
+indentation and the punctuation as written (`atomos_yaml::excerpt`): one
+asterisk a character, and a fixed number under a field a secret is referred to
+in, under a field of text and under every key of the file its block does not
+take, so that not even a secret's length is shown; past the last thing the
+reader read in a line that stopped it, everything, as that fixed number. The
+words of a refusal quote the value of the field it is about only where the
+schema knows that field holds no secret, and name what was typed when it is a
+name -- a key, a variable, a module; never the text after `vault:` of a
+refused reference, where a person who mistypes pastes the secret itself. A
+field of text -- a description, the organisation, the title, a duty, a reason
+(`because:`) -- is read in one place (`atomos_config::schema::text`), which
+refuses a private key or a token among its words at its line by its kind
+before anything else of the field is checked, by the crate's two judgements
+(`atomos_secret_patterns::private_key` and `token`), and the SSH keys' field
+refuses one by the same refusal; a password among words has no form to be
+known by. A field that holds a URL holds it read, as
+`atomos_config::schema::address::Url` (the schema's value `url`) over
+`atomos_uri::Written`, whose `Display` and `Debug` show no user, password,
+query or fragment, no text at all of an address that holds an `@` -- a
+password holding `/`, `?` or `#` reads as a host and a port -- and a fault by
+its part and byte without the text (REQ-FORMAT-290); its text as written goes
+only to what sends to it, a refusal at the field is built by
+`Invalid::of_address` from the address read, and any other line that names it
+formats the read address (REQ-CONFIG-727), so that no `format!` of the field
+can quote it. Every refusal a reading can tell apart is said -- every file of
+a project read whatever another says, every key nobody knows in one file,
+every machine assembled whatever another's assembly says -- and their count
+after the last; a refusal that follows from one said, a field missing for a
+key mistyped, a type's check of itself once a field of it was refused, is not
+said again. A removed key is refused at the key, its reason the mend. The
+checks of one machine's coherence still stop at their first contradiction
+(roadmap M3.293, Left). A file template is no configuration's YAML: its errors
+still quote no line (0018).
 
 **A refusal names its place: file, line and column, in every text format**
 (C-REFUSALS-1; archreview-r33 R33-12; libwayland's scanner, which names `file:line:` and

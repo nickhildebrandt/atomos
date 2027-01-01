@@ -63,6 +63,7 @@ use serde::Deserialize;
 
 use super::administrators::{Administrator, Admission, invalid};
 use super::at;
+use super::text::{self, TextField};
 use super::units;
 use crate::error::Error;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
@@ -947,15 +948,15 @@ fn known(
     (confirmed, record): (&Confirmed, &RecoveryUse),
     (recovery, list): (&Recovery, &[Administrator]),
 ) -> Result<(), Error> {
-    let because = &confirmed.because.value;
+    let because = text::read(path, TextField::Confirmation, &confirmed.because)?;
     if because.trim().is_empty() || because.chars().any(char::is_control) {
         return Err(invalid(
             path,
             at(&confirmed.because),
-            "recovery.used.confirmed.because",
+            TextField::Confirmation.word(),
             (
                 "no reason, or more than a line",
-                "a sentence saying why the use is right",
+                &TextField::Confirmation.expected(),
             ),
             format!("{because:?}"),
             "say on one line why the recovery key was used rightly, as a confirmation of a \
@@ -986,7 +987,7 @@ fn known(
     }
     let confirmation = Confirmation {
         used: record.clone(),
-        because: because.clone(),
+        because: because.to_owned(),
     };
     Signature::read(&confirmed.signature.value)
         .and_then(|signature| confirmation.is_signed(&signature, &signer_of))
@@ -1243,6 +1244,7 @@ pub fn notices(
 
 #[cfg(test)]
 mod tests {
+    use atomos_testkit::withheld::{Pasted, pasted};
     use atomos_vault::administrator::rights::Grants;
     use atomos_vault::administrator::{
         Administrator, Appointment, Confirmation, PrivateKey, Recovery, RecoveryKey, RecoveryUse,
@@ -2000,6 +2002,63 @@ mod tests {
             said.contains("recovery.rotated.uses") && said.contains("after 1 covered before"),
             "{said}"
         );
+    }
+
+    /// Verifies: REQ-CONFIG-734. Technique: partition -- the one partition
+    /// of pasted secrets (`atomos_testkit::withheld::pasted`): an OpenSSH
+    /// key, a PKCS #8 key, an age identity and a token of each form among
+    /// words, each on one line and as a block. Oracle: specification -- the
+    /// reason of a confirmation is a field of text, refused at it by the
+    /// secret's kind before its signature is asked -- and differential: a
+    /// twin of the secret, of its kind and length and every byte of its
+    /// body other, is refused in the same words.
+    #[test]
+    fn a_secret_in_a_confirmation_s_reason_is_refused_by_its_kind() {
+        let it = Recovered::new();
+        let entries = it.entries();
+        let bert_s = it.bert_s();
+        let cases = pasted();
+        let mut refusals = 0;
+        for Pasted {
+            lines,
+            twin,
+            kind,
+            part,
+            ..
+        } in &cases
+        {
+            let ways: [fn(&[String]) -> String; 2] = [
+                |lines: &[String]| format!("{:?}", lines.join(" ")),
+                |lines: &[String]| {
+                    let block: Vec<String> = lines
+                        .iter()
+                        .map(|line| format!("\n          {line}"))
+                        .collect();
+                    format!("|{}", block.concat())
+                },
+            ];
+            // A token too is pasted both ways here: a reason's block is
+            // read whole, whatever its lines hold.
+            for way in ways {
+                let said = |lines: &[String]| {
+                    let because = way(lines);
+                    refused(
+                        &entries,
+                        &it.block(&[written(&bert_s, Some(("carl", &it.carl, &because)))]),
+                    )
+                };
+                let one = said(lines);
+                assert!(
+                    one.contains("recovery.used.confirmed.because: this holds a")
+                        && one.contains(kind)
+                        && !one.contains(part.as_str()),
+                    "{kind}: {one}"
+                );
+                assert_eq!(one, said(twin), "{kind}");
+                refusals += 1;
+            }
+        }
+        assert_eq!(refusals, 2 * (3 + 7));
     }
 
     #[test]

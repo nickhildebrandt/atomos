@@ -466,30 +466,22 @@ const MAKE_ONE: &str = "sign in with an Ed25519 key, made with `ssh-keygen -t ed
 /// A private key pasted here is called out by its kind rather than reported
 /// as a malformed public key: it is a mistake with consequences, and the
 /// message should say so. A key is what the one judgement of one takes for
-/// a key ([`atomos_secret_patterns::private_key()`]); a value that only
-/// names the words is no key, and is refused as the public key it is not.
+/// a key ([`atomos_secret_patterns::private_key()`]), a token what the
+/// judgement of a token takes for one, each refused as a field of text
+/// refuses it ([`super::text::secret`]); a value that only names the words
+/// is no key, and is refused as the public key it is not.
 pub(super) fn validate_ssh_key(
     path: &str,
     key: &Spanned<String>,
     field: &str,
 ) -> Result<(), Error> {
+    super::text::secret(
+        path,
+        (field, "a public key, as found in a .pub file"),
+        key,
+        Some("the private key belongs on the machine you connect *from*"),
+    )?;
     let value = key.value.trim();
-
-    if let Some(kind) = atomos_secret_patterns::private_key(value.as_bytes()) {
-        return Err(crate::error::Invalid {
-            path: path.to_owned(),
-            location: at(key),
-            field: field.to_owned(),
-            problem: "this is a private key".to_owned(),
-            expected: "a public key, as found in a .pub file".to_owned(),
-            found: kind.to_string(),
-            remedy: "the private key belongs on the machine you connect *from*, and it is now \
-                     in this file and in your shell history; treat it as compromised and \
-                     generate a new pair"
-                .to_owned(),
-        }
-        .at());
-    }
 
     // One line: `authorized_keys` is read a line at a time, so a newline inside
     // a key is a second line nothing here has checked -- options, another key,
