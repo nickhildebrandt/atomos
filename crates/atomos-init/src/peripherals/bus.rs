@@ -220,12 +220,16 @@ impl Device {
     }
 
     /// Whether it is fixed in the machine: its port hard-wired, as the
-    /// firmware describes it, and the device not removable from it.
+    /// firmware describes it, and the device not removable from it -- the
+    /// one fact of it ([`atomos_device_place::fixed_in_the_machine`]), read
+    /// here through the device's handle.
     #[must_use]
     pub fn built_in(&self) -> bool {
         let fact = |name| read(&self.directory, name).ok();
-        fact("port/connect_type").is_some_and(|value| value.trim_ascii() == b"hardwired")
-            && fact("removable").is_some_and(|value| value.trim_ascii() == b"fixed")
+        atomos_device_place::fixed_in_the_machine(
+            fact("port/connect_type").as_deref(),
+            fact("removable").as_deref(),
+        )
     }
 
     /// Where it is plugged in: its path below `/sys/devices`, the controller

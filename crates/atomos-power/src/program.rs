@@ -384,22 +384,33 @@ fn remember(file: &Path, profile: Profile) -> Result<(), io::Error> {
 }
 
 /// The supply `sysfs` says and its batteries' gauge read, every supply
-/// or part of one passed over said -- once while it stays so: `passed`
-/// holds what the last reading passed over, and is replaced by this
-/// reading's, so that a file that cannot be read is said again only after
-/// it was read once.
+/// or part of one passed over said at `warning`, and every supply left out
+/// of the machine's at `notice` -- once while it stays so: `passed` holds
+/// what the last reading passed over or left out, and is replaced by this
+/// reading's, so that a file that cannot be read, or a supply plugged in,
+/// is said again only after it was read, or gone, once.
 fn supplied(
     sysfs: &Path,
     passed: &mut Vec<String>,
     journal: &mut dyn atomos_journal::Journal,
 ) -> (Supply, Reading) {
-    let (sources, unread) = supply::listed(sysfs);
-    let unread: Vec<String> = unread.iter().map(|unread| said(unread)).collect();
-    for text in unread.iter().filter(|text| !passed.contains(text)) {
-        say(journal, Priority::Warning, text);
+    let listed = supply::listed(sysfs);
+    let now: Vec<(Priority, String)> = listed
+        .unread
+        .iter()
+        .map(|unread| (Priority::Warning, said(unread)))
+        .chain(
+            listed
+                .excluded
+                .iter()
+                .map(|excluded| (Priority::Notice, said(excluded))),
+        )
+        .collect();
+    for (priority, text) in now.iter().filter(|(_, text)| !passed.contains(text)) {
+        say(journal, *priority, text);
     }
-    *passed = unread;
-    (Supply::of(&sources), Reading::of(&sources))
+    *passed = now.into_iter().map(|(_, text)| text).collect();
+    (Supply::of(&listed.sources), Reading::of(&listed.sources))
 }
 
 /// What the row in force is, and what came of it.

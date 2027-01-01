@@ -258,6 +258,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-fat | yes | yes | yes | yes |
 | atomos-uefi-variables | yes | no -- its five calls are held by its unit tests on its stand-in, which holds a write to the kernel's rules of efivarfs, and on a directory of the test's own; and through its callers' integration tests -- the installer's boot entries, Setup's one-shot entry, the updater's -- and the QEMU tests, which write the boot entries through a real efivarfs | yes | yes |
+| atomos-device-place | no -- its whole surface is public and held by its integration, property and doc tests as a caller uses it, on trees each test lays as the kernel lays them; and through its callers' tests -- the power service's, the census's, PID 1's admission of USB devices | yes | yes | no -- it reads no format: two of a device's files are compared whole with the words the kernel writes, a `uevent` is searched for one line, and a link is read by its last name |
 | atomos-feeds | yes | yes | yes | yes |
 | atomos-firewall | yes | yes | yes | yes |
 | atomos-firewall-interface | yes | yes | yes | yes |

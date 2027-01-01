@@ -1,0 +1,46 @@
+[package]
+name = "atomos-device-place"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Whether a kernel device is part of the machine, read from its place in sysfs's tree of devices: below what the firmware describes, with no USB device on its way that is not fixed in the machine, no Bluetooth link and no removable PCI device; the one fact the power service's supplies, the hardware's census and PID 1's admission of USB devices are judged by"
+
+[package.metadata.atomos]
+domain = "foundation"
+# Devices laid in a test's sysfs as the kernel lays them (`laying`): a
+# test's helper, which every build root but the workspace with its tests'
+# dependencies leaves off (C-CRYPTO-3).
+testing-only = ["laying"]
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Its own tests lay their devices as the readers' tests do.
+atomos-device-place = { features = ["laying"], workspace = true }
+# A reason a property test fails said with every cause under it (§5d rule
+# 39).
+atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The property over every way down the kernel can lay (§7).
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052): the sysfs tree the fact is read from.
+tempfile = { workspace = true }
+
+[features]
+# Devices laid in a test's sysfs as the kernel lays them (`laying`), turned
+# on by the development dependencies of the crates whose readers are
+# tested on such a tree, and off in every program.
+laying = []
+
+[lints]
+workspace = true

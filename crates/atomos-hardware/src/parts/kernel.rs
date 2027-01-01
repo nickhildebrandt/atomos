@@ -535,15 +535,20 @@ fn disks(root: &Path, found: &mut Found) -> Result<(), Unread> {
     Ok(())
 }
 
-/// Each battery of the system's in its slot: a peripheral's (`scope`
-/// `Device`) none, and an empty slot -- `present` `0`, every other file of
-/// it refused by the driver -- none.
+/// Each battery of the system's in its slot: one whose device the
+/// firmware does not place in the machine none -- a battery a person plugs
+/// in, pairs or tunnels, or one of no device (attack-r70-1), by the one
+/// fact of a device's place --, a peripheral's (`scope` `Device`) none,
+/// and an empty slot -- `present` `0`, every other file of it refused by
+/// the driver -- none. A place that cannot be read is said as the battery's
+/// file that cannot be.
 fn batteries(root: &Path, found: &mut Found) -> Result<(), Unread> {
     let at = root.join("sys/class/power_supply");
     for name in entries(&at, true)? {
         let supply = at.join(&name);
         let system = (|| -> Result<bool, Unread> {
             Ok(said(&supply.join("type"))?.as_deref() == Some(b"Battery")
+                && placed(root, &supply)?
                 && said(&supply.join("scope"))?.as_deref() != Some(b"Device")
                 && said(&supply.join("present"))?.as_deref() != Some(b"0"))
         })();
@@ -566,6 +571,20 @@ fn batteries(root: &Path, found: &mut Found) -> Result<(), Unread> {
         });
     }
     Ok(())
+}
+
+/// Whether the device of the supply at `supply` is part of the machine
+/// under `root` ([`atomos_device_place::part_of_the_machine`]): a place
+/// that cannot be read is said, any other reason leaves it out.
+fn placed(root: &Path, supply: &Path) -> Result<bool, Unread> {
+    match atomos_device_place::part_of_the_machine(&root.join("sys"), &supply.join("device")) {
+        Ok(()) => Ok(true),
+        Err(atomos_device_place::Error::Unread { place, source }) => Err(Unread::File {
+            path: place.into(),
+            source,
+        }),
+        Err(_) => Ok(false),
+    }
 }
 
 /// Each TPM, its resource manager's node (`tpmrm<n>`) none of its own.
@@ -740,6 +759,8 @@ fn linked(path: &Path) -> Result<Option<Vec<u8>>, Unread> {
 #[cfg(test)]
 mod tests {
     use std::path::Path;
+
+    use atomos_device_place::laying::{self, ACPI_ADAPTER, ACPI_BATTERY};
 
     use super::DATABASES;
     use crate::cpuid::Identity;
@@ -1003,7 +1024,31 @@ mod tests {
         std::fs::create_dir_all(at.join("bus/usb")).expect("made");
         std::os::unix::fs::symlink(at.join("bus/usb"), at.join("sys/block/sdb/subsystem"))
             .expect("linked");
-        // The system's battery, a mouse's, and the mains.
+        // The system's battery and its empty slot below the ACPI
+        // namespace, the mains on the platform bus; a mouse's below a
+        // receiver on a port a person plugs into; a built-in stylus's,
+        // scoped to it; and a 1-Wire gauge's, which says no scope and hangs
+        // from a bus master of no parent (attack-r70-1).
+        let sys = at.join("sys");
+        for name in ["BAT0", "BAT1"] {
+            laying::member(&sys, "power_supply", name, ACPI_BATTERY).expect("laid");
+        }
+        laying::member(&sys, "power_supply", "AC", ACPI_ADAPTER).expect("laid");
+        laying::member(&sys, "power_supply", "hidpp_battery_0", laying::PLUGGED_USB).expect("laid");
+        laying::member(
+            &sys,
+            "power_supply",
+            "wacom_battery_0",
+            laying::I2C_DIGITISER,
+        )
+        .expect("laid");
+        laying::member(
+            &sys,
+            "power_supply",
+            "ds2760-battery.0",
+            laying::ONE_WIRE_GAUGE,
+        )
+        .expect("laid");
         for (supply, file, said) in [
             ("BAT0", "type", "Battery\n"),
             ("BAT0", "scope", "System\n"),
@@ -1018,6 +1063,11 @@ mod tests {
             ("BAT1", "present", "0\n"),
             ("hidpp_battery_0", "type", "Battery\n"),
             ("hidpp_battery_0", "scope", "Device\n"),
+            ("wacom_battery_0", "type", "Battery\n"),
+            ("wacom_battery_0", "scope", "Device\n"),
+            ("ds2760-battery.0", "type", "Battery\n"),
+            ("ds2760-battery.0", "status", "Discharging\n"),
+            ("ds2760-battery.0", "manufacturer", "Maxim/Dallas\n"),
             ("AC", "type", "Mains\n"),
         ] {
             put(at, &format!("sys/class/power_supply/{supply}/{file}"), said);
@@ -1373,6 +1423,15 @@ mod tests {
             (
                 "sys/class/power_supply/BAT0/technology",
                 Directory,
+                Kind::Battery,
+                "BAT0",
+                "",
+            ),
+            // A battery whose place cannot be read: its device's link in a
+            // loop (attack-r70-1).
+            (
+                "sys/class/power_supply/BAT0/device",
+                Loop,
                 Kind::Battery,
                 "BAT0",
                 "",

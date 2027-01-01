@@ -24,6 +24,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_dbus::value::Value;
+use atomos_device_place::laying::{self, ACPI_ADAPTER, ACPI_BATTERY};
 use atomos_journal::notify::Told;
 use atomos_power::program::{Kernel, Pace, Places, serve};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
@@ -44,9 +45,14 @@ fn write(root: &Path, place: &str, text: &str) {
     moved(Name::path(&beside), Name::path(&file), Existing::Replaced).expect("in place");
 }
 
-/// The laptop's supplies under `sysfs`: its adapter on line or not, and its
-/// battery of 50 Wh holding `energy` µWh, charging or discharging.
+/// The laptop's supplies under `sysfs`, each where its kernel lays it --
+/// the adapter on the platform bus, the battery in the ACPI namespace, so
+/// that the power service counts both as the machine's: its adapter on line
+/// or not, and its battery of 50 Wh holding `energy` µWh, charging or
+/// discharging.
 fn supplies(sysfs: &Path, online: bool, energy: u64) {
+    laying::member(sysfs, "power_supply", "AC", ACPI_ADAPTER).expect("laid");
+    laying::member(sysfs, "power_supply", "BAT0", ACPI_BATTERY).expect("laid");
     write(
         sysfs,
         "class/power_supply/AC/uevent",

@@ -376,11 +376,17 @@ fn draining(energy: u64) -> String {
 /// kernel builds no `test_power` (decision 0202): its new mount namespace
 /// is made from the machine's with the tree in it, and its start reads the
 /// supplies. The tree is the machine's tmpfs, so that a battery's file
-/// written there later is what the service reads at its next look.
+/// written there later is what the service reads at its next look. Each
+/// supply's `device` links to the guest's own ACPI namespace
+/// (`/sys/devices/LNXSYSTM:00`), a place its firmware describes, so that
+/// the service counts both as the machine's (decision 0202 as amended
+/// 2027-01-01, attack-r70-1).
 fn a_battery_draining_beside_a_weak_charger() -> String {
     format!(
         "mount -t tmpfs -o mode=0755 supplies /sys/class/power_supply && \
          mkdir /sys/class/power_supply/AC /sys/class/power_supply/BAT0 && \
+         ln -s /sys/devices/LNXSYSTM:00 /sys/class/power_supply/AC/device && \
+         ln -s /sys/devices/LNXSYSTM:00 /sys/class/power_supply/BAT0/device && \
          printf 'POWER_SUPPLY_NAME=AC\\nPOWER_SUPPLY_TYPE=Mains\\nPOWER_SUPPLY_ONLINE=1\\n' \
          > /sys/class/power_supply/AC/uevent && {} && \
          systemctl restart atomos-power.service",
