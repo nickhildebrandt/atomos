@@ -85,6 +85,7 @@ mod ready;
 pub mod responsiveness;
 mod restore;
 mod sandbox;
+mod seen;
 mod shell;
 mod single_pixel;
 mod slide;
@@ -160,6 +161,7 @@ use crate::scene::Opaque;
 use crate::scene::region::Region as Covered;
 use drawn::TreeDrawn;
 use pointer::Pointer;
+use seen::{FeedbackHeld, Pixels, Seen};
 
 pub use bar::BAR_AWAITED_US;
 pub use focus::{Granted, Ground, Group};
@@ -311,6 +313,13 @@ struct Content {
     /// a client lays under a translucent buffer it would have scanned out
     /// ([`crate::kms::scanout`]).
     black: bool,
+    /// Whether its buffer waits because nothing of what it changes could
+    /// be seen ([`seen`]): once something is, it is read ahead of the
+    /// turn of reads.
+    unseen: bool,
+    /// The shared-memory buffer it was read from last: a client that
+    /// commits it again reuses one buffer ([`seen`]).
+    read_from: Option<ObjectId>,
 }
 
 /// How a surface's level of the tree is laid out: its window geometry, its
@@ -498,7 +507,7 @@ pub struct Desktop {
     /// is told `discarded` there and then (Weston's
     /// `weston_surface_commit_state`): one entry a surface, however long
     /// frames wait.
-    feedback: BTreeMap<ObjectId, (WlSurface, Vec<WpPresentationFeedback>)>,
+    feedback: BTreeMap<ObjectId, FeedbackHeld>,
     seat: SeatState,
     /// The outputs, the primary first.
     outputs: Vec<outputs::Shown>,
@@ -524,6 +533,10 @@ pub struct Desktop {
     /// What a person sees, as the last frame of the primary output found
     /// it ([`occlusion`]).
     occlusion: occlusion::Occlusion,
+    /// What a person can see of each surface in the layout of the buffers
+    /// committed, as the last frame's reads or a commit since found it,
+    /// until something changes it ([`seen`]).
+    seen: Option<Seen>,
     /// Where the pointer's image shows, and whether it moved since the
     /// session last put it there.
     placing: pointer::Placing,
@@ -708,16 +721,18 @@ pub(crate) enum Placed {
     },
 }
 
-/// Something to draw, bottom to top.
+/// Something to draw, bottom to top: of the textures a frame draws, or of
+/// what the buffers committed would draw once read (`P`, the module
+/// `seen`).
 #[derive(Debug)]
-pub enum Drawn<'a> {
+pub enum Drawn<'a, P = &'a Texture> {
     /// A texture: where it goes on the output, and the part of the output
     /// it may show on.
     Texture {
         /// The surface it is of; none of the compositor's own.
         surface: Option<ObjectId>,
         /// The pixels.
-        texture: &'a Texture,
+        texture: P,
         /// The part of the texture drawn, in its own pixels.
         source: Rect,
         /// The corner of the tree it is of, which an output's pixels are
@@ -812,6 +827,7 @@ impl Desktop {
             changed: Changed::Places,
             followed: 0,
             occlusion: occlusion::Occlusion::default(),
+            seen: None,
             placing: pointer::Placing::default(),
             pictures_gone: 0,
             rows: Vec::new(),
@@ -1173,13 +1189,20 @@ impl Desktop {
     /// surface and sets waiting where it does not; or a callback is to be
     /// answered at the next frame whatever it shows -- of a window told it
     /// is suspended, or past [`HELD_CALLBACKS`]; or a fifo barrier stands
-    /// that no frame has latched ([`Self::wants_latch`]). What moves asks
-    /// for its own ([`Self::moving_areas`]).
+    /// that no frame has latched ([`Self::wants_latch`]); or presentation
+    /// feedback of a surface seen waits for the frame that tells it, where
+    /// its commit changed nothing seen. That of a surface nothing of which
+    /// is seen asks for no frame: the surface's next commit tells it
+    /// `discarded`, or else the next frame anything else asks for
+    /// ([`Self::take_feedback`]), as R22.29 holds a hidden surface's frame
+    /// callbacks.
+    /// What moves asks for its own ([`Self::moving_areas`]).
     #[must_use]
     pub fn wants_frame(&self) -> bool {
         self.is_damaged()
             || !self.callbacks.is_empty()
             || !self.occlusion.released.is_empty()
+            || self.feedback.values().any(|held| held.seen)
             || self.wants_latch()
     }
 
@@ -1346,49 +1369,9 @@ impl Desktop {
         self.management.frame_us
     }
 
-    /// The presentation feedback committed since the last frame, taken:
-    /// that of a surface the next frame shows, to be told when that frame
-    /// is presented; that of a surface it does not show is told now that
-    /// its content was never shown. A surface whose buffer the turn of the
-    /// frame's reads left waiting ([`Desktop::grant_reads`]) shows its old
-    /// pixels in this frame: its feedback waits with the buffer, for the
-    /// frame that reads it. A frame that read nothing -- dropped, or drawn
-    /// from what was read before -- holds back no other. The feedback of
-    /// the surface `scanned`, where the frame shows its client's buffer as
-    /// it is ([`crate::kms::scanout`]), is apart, after the rest: it is told
-    /// no copy was made (`zero_copy`).
-    pub fn take_feedback(
-        &mut self,
-        scanned: Option<&ObjectId>,
-    ) -> (Vec<WpPresentationFeedback>, Vec<WpPresentationFeedback>) {
-        let shown = self.surfaces_of(self.placed());
-        let mut presented = Vec::new();
-        let mut zero_copy = Vec::new();
-        let mut waiting = BTreeMap::new();
-        for (id, (surface, feedback)) in mem::take(&mut self.feedback) {
-            if !surface.is_alive() || !shown.contains(&id) {
-                atomos_wayland::presentation::discarded(feedback);
-            } else if self.reads_waiting.contains(&id) {
-                waiting.insert(id, (surface, feedback));
-            } else if scanned == Some(&id) {
-                zero_copy.extend(feedback);
-            } else {
-                presented.extend(feedback);
-            }
-        }
-        self.feedback = waiting;
-        (presented, zero_copy)
-    }
-
-    /// Every surface of `placed`, by its id: each tree placed, a drag's
-    /// icon, and the pointer's image where a client set it -- of
-    /// [`Self::placed`], every surface the next frame shows.
-    fn surfaces_of(&self, placed: Vec<Placed>) -> Vec<ObjectId> {
-        self.trees_of(placed).into_iter().flatten().collect()
-    }
-
-    /// The surfaces of `placed` as [`Self::surfaces_of`] has them, tree by
-    /// tree: each root's with its subsurfaces, which commit as one.
+    /// The surfaces of `placed`, tree by tree -- each tree placed, a drag's
+    /// icon, and the pointer's image where a client set it --: each root's
+    /// with its subsurfaces, which commit as one.
     fn trees_of(&self, placed: Vec<Placed>) -> Vec<Vec<ObjectId>> {
         placed
             .into_iter()
@@ -1434,17 +1417,40 @@ impl Desktop {
     /// holds. A buffer that cannot be read leaves the surface's old
     /// pixels, and is said.
     pub fn upload(&mut self, renderer: &mut Renderer) {
+        self.upload_of(renderer, false);
+    }
+
+    /// Reads as [`Self::upload`] does, but every buffer waiting of a tree
+    /// placed, whatever is seen of it on the screen: for a capture, which
+    /// leaves out surfaces the screen shows (`capture::leaves_out`), and
+    /// shows what they cover.
+    pub fn upload_whole(&mut self, renderer: &mut Renderer) {
+        self.upload_of(renderer, true);
+    }
+
+    /// Reads as [`Self::upload`] does, every placed tree's buffer where
+    /// `whole`, else those seen.
+    fn upload_of(&mut self, renderer: &mut Renderer, whole: bool) {
         // Only what a frame shows is read -- and the overview's component
-        // held ready, below --: a surface of no window, or of a
-        // window not placed, keeps its buffer until it is. A window
-        // withheld is read too, though not drawn: it is reckoned as drawn
-        // for what is seen ([`Desktop::update_occlusion`]), by its pixels --
-        // one the dark fell on before a frame read it is seen on its return
-        // only so, and only so told it is not suspended. And what the
-        // overview's passage is to show from its first moving frame on --
-        // its windows' icons -- is read as it comes while the overview is
-        // shown, before the passage moves ([`Self::icons_to_read`]).
-        let mut read = self.trees_of(self.placed_withheld_too());
+        // held ready, below --, and of it only what changes what a person
+        // can see in the layout of the frame about to be composed, the
+        // buffers committed included ([`seen`]): a surface of no window, of
+        // a window not placed, or hidden where it changed, keeps its buffer
+        // until it is seen. A window withheld is read too, though not
+        // drawn: it is reckoned as drawn for what is seen
+        // ([`Desktop::update_occlusion`]), by its pixels -- one the dark fell
+        // on before a frame read it is seen on its return only so, and only
+        // so told it is not suspended. And what the overview's passage is to
+        // show from its first moving frame on -- its windows' icons -- is
+        // read as it comes while the overview is shown, before the passage
+        // moves ([`Self::icons_to_read`]).
+        self.seen = None;
+        let placed = self.trees_of(self.placed_withheld_too());
+        let mut read = if whole {
+            placed
+        } else {
+            self.seen_trees(placed)
+        };
         read.extend(self.icons_to_read());
         // And the overview's component held ready unseen, as it draws
         // (`ready`): the opening's first frame finds its picture.
@@ -1776,6 +1782,19 @@ impl Desktop {
         area: Rectangle<Logical>,
         kept: fn(&WlSurface) -> bool,
     ) -> impl Iterator<Item = Drawn<'_>> {
+        self.laid_of(placed, area, kept)
+    }
+
+    /// What `placed` draws on `area`, as [`Self::drawn_of`] says, each
+    /// surface drawn from what `P` finds of it ([`Pixels`]): the texture a
+    /// frame draws, or the buffer committed, which no frame has read yet
+    /// ([`seen`]). One reckoning of every place, whatever it is drawn from.
+    fn laid_of<'a, P: Pixels<'a> + 'a>(
+        &'a self,
+        placed: Vec<Placed>,
+        area: Rectangle<Logical>,
+        kept: fn(&WlSurface) -> bool,
+    ) -> impl Iterator<Item = Drawn<'a, P>> + 'a {
         let output = area;
         placed
             .into_iter()
@@ -1784,7 +1803,7 @@ impl Desktop {
                 Placed::Shade { of, .. } | Placed::Close { of, .. } => kept(of),
                 Placed::Fill { .. } => true,
             })
-            .flat_map(move |placed| -> Vec<Drawn<'_>> {
+            .flat_map(move |placed| -> Vec<Drawn<'a, P>> {
                 match placed {
                     Placed::Fill { rect, colour } | Placed::Shade { rect, colour, .. } => {
                         vec![Drawn::Fill { rect, colour }]
@@ -1801,7 +1820,7 @@ impl Desktop {
                             let texture = if hovered { under } else { plain };
                             Drawn::Texture {
                                 surface: None,
-                                texture,
+                                texture: P::own(texture),
                                 source: Rect::of(texture.size()),
                                 anchor: None,
                                 place,
@@ -1915,9 +1934,15 @@ impl Desktop {
     /// texture's own size, since a buffer refused since leaves the pixels
     /// shown at the size they have.
     fn drawn(&self, surface: &WlSurface) -> Option<(&Texture, Size<Logical>)> {
-        let content = self.contents.get(&surface.id())?;
-        let texture = content.texture.as_deref()?;
-        let size = texture.size();
+        self.measured(surface)
+    }
+
+    /// What `surface` is drawn from as `P` finds it ([`Pixels`]), and its
+    /// size in logical pixels: the size of those pixels, as
+    /// [`Self::drawn`] measures a texture's.
+    fn measured<'a, P: Pixels<'a>>(&'a self, surface: &WlSurface) -> Option<(P, Size<Logical>)> {
+        let pixels_of = P::of(self.contents.get(&surface.id())?)?;
+        let size = pixels_of.size();
         let pixels = Size::<Buffer>::new(
             i32::try_from(size.width).unwrap_or(i32::MAX),
             i32::try_from(size.height).unwrap_or(i32::MAX),
@@ -1931,7 +1956,7 @@ impl Desktop {
         })
         .flatten()
         .unwrap_or_default();
-        Some((texture, logical))
+        Some((pixels_of, logical))
     }
 
     /// The window geometry of `surface`: what the client set, held to its
@@ -2043,11 +2068,17 @@ impl Desktop {
         let earlier = if feedback.is_empty() {
             self.feedback.remove(&surface.id())
         } else {
-            self.feedback
-                .insert(surface.id(), (surface.clone(), feedback))
+            self.feedback.insert(
+                surface.id(),
+                FeedbackHeld {
+                    surface: surface.clone(),
+                    feedback,
+                    seen: true,
+                },
+            )
         };
-        if let Some((_, earlier)) = earlier {
-            atomos_wayland::presentation::discarded(earlier);
+        if let Some(earlier) = earlier {
+            atomos_wayland::presentation::discarded(earlier.feedback);
         }
         let held = self.held.entry(client.cloned()).or_default();
         let room = HELD_CALLBACKS.saturating_sub(*held);
@@ -2389,6 +2420,13 @@ impl CompositorHandler for Desktop {
         // what changed before it once reckoned: the commit's own, for the
         // attribution of the frame it wants.
         let before = mem::replace(&mut self.changed, Changed::Nothing);
+        // What the surface hides of the others as committed, before: a
+        // change of it changes what is seen of them.
+        let hid = self.contents.get(&surface.id()).and_then(seen::hiding);
+        if before == Changed::Places {
+            // Something moved since what is seen was reckoned.
+            self.seen = None;
+        }
         // How the commit draws the surface -- a motion, the factor, the
         // opaque region -- is this commit's own change too.
         self.commit_drawing(surface);
@@ -2432,12 +2470,15 @@ impl CompositorHandler for Desktop {
                 // nothing else -- this commit, the buffer shown, another
                 // surface -- holds it.
                 if let Some(replaced) = content.pending.take() {
+                    // A client that committed another buffer over it has
+                    // a buffer to draw in besides the one it was read
+                    // from: that one, committed again, waits as any does.
+                    if replaced.buffer().id() != held.buffer().id() {
+                        content.read_from = None;
+                    }
                     replaced.release();
                 }
                 content.pending = Some(Attached::new(held, releases));
-                // New pixels where they were: nothing moved, unless the
-                // layout said so above.
-                self.changed = self.changed.max(Changed::Pixels);
                 self.count_commit(surface);
             }
             Some(BufferAssignment::Removed) => {
@@ -2460,7 +2501,19 @@ impl CompositorHandler for Desktop {
             self.toplevel_committed(index, surface, unmapping, drew);
         }
         self.role_committed(surface);
+        // New pixels where they were -- nothing moved, unless the layout
+        // said so above.
+        if drew && self.changed == Changed::Nothing {
+            self.pixels_committed(surface, before);
+        }
+        self.feedback_seen(surface);
         let changed = self.changed != Changed::Nothing;
+        if self.changed == Changed::Places
+            || self.contents.get(&surface.id()).and_then(seen::hiding) != hid
+        {
+            // What it hides of the others changed, or where it lies.
+            self.seen = None;
+        }
         self.changed = self.changed.max(before);
         if self.changed == Changed::Places {
             // What is under the pointer may have moved with what was drawn.
@@ -2499,6 +2552,7 @@ impl CompositorHandler for Desktop {
     }
 
     fn destroyed(&mut self, surface: &WlSurface) {
+        self.seen = None;
         self.pointer_lost(surface);
         self.attribution_forgets(surface);
         self.stop_motion(&surface.id());
@@ -2507,8 +2561,8 @@ impl CompositorHandler for Desktop {
         }
         // The protocol module discards what the surface's state holds;
         // what the compositor took from it waits here.
-        if let Some((_, feedback)) = self.feedback.remove(&surface.id()) {
-            atomos_wayland::presentation::discarded(feedback);
+        if let Some(held) = self.feedback.remove(&surface.id()) {
+            atomos_wayland::presentation::discarded(held.feedback);
         }
         if let Some(content) = self.contents.remove(&surface.id()) {
             // Its client may keep the buffers, and reuse them.

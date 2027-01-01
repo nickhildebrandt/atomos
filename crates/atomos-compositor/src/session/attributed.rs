@@ -128,9 +128,9 @@ mod tests {
         );
         let sources = [
             "surface=xdg_toplevel_wl_surface@3 seen=1 commits=1 damage-drawn=1 \
-             damage-unchanged=0 callback-drawn=0 callback-unchanged=0 role=panel",
+             damage-unchanged=0 callback-drawn=0 callback-unchanged=0 read=0 role=panel",
             "surface=xdg_toplevel_wl_surface@4 seen=0 commits=0 damage-drawn=0 \
-             damage-unchanged=0 callback-drawn=0 callback-unchanged=0 \
+             damage-unchanged=0 callback-drawn=0 callback-unchanged=0 read=0 \
              claimed=\"a\\nATOMOS_FORGED=1\"",
         ];
         for (name, value) in [
