@@ -223,7 +223,7 @@ pub fn start_unit(
     let mut environment = vec![
         format!("TERM={TERM}"),
         "COLORTERM=truecolor".to_owned(),
-        format!("LANG={}", atomos_gettext::COMMAND_LINE),
+        format!("LANG={}", atomos_gettext::locale::COMMAND_LINE),
     ];
     environment.extend(
         request
@@ -231,7 +231,7 @@ pub fn start_unit(
             .map(|version| format!("VTE_VERSION={version}")),
     );
     let exec = Value::Struct(vec![program.into(), strings(arguments)?, false.into()]);
-    let unset = atomos_gettext::BESIDE_LANG
+    let unset = atomos_gettext::locale::BESIDE_LANG
         .iter()
         .map(|variable| (*variable).to_owned())
         .collect();

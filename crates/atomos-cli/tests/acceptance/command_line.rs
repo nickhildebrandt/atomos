@@ -40,7 +40,7 @@ pub(crate) fn english() -> String {
          mkdir: cannot create directory \u{2018}/proc/x\u{2019}: No such file or directory\n\
          3.5 0\n\
          Thursday January\n",
-        atomos_gettext::COMMAND_LINE
+        atomos_gettext::locale::COMMAND_LINE
     )
 }
 

@@ -197,7 +197,7 @@ fn a_shell_starts_as_the_person_on_a_terminal_that_works() {
         terminal.run(&format!(
             "echo \"$LANG ${{LANGUAGE-none}} ${{LC_TIME-none}} ${{LC_MESSAGES-none}}\"; \
              env | grep -c -E '^({})='",
-            atomos_gettext::BESIDE_LANG.join("|")
+            atomos_gettext::locale::BESIDE_LANG.join("|")
         )),
         "C.UTF-8 none none none\r\n0\r\n"
     );
@@ -259,7 +259,7 @@ fn the_unit_is_the_shell_s_own_as_a_terminal_s_child_needs() {
         .iter()
         .filter_map(Value::string)
         .collect();
-    assert_eq!(unset, atomos_gettext::BESIDE_LANG);
+    assert_eq!(unset, atomos_gettext::locale::BESIDE_LANG);
     assert!(unit.starts_with(atomos_peer::unit::TERMINAL_PREFIX));
     world.end().expect("the service ends with its bus");
 }

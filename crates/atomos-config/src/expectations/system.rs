@@ -672,7 +672,9 @@ fn command_line(locale: &str, origin: &Origin) -> Vec<Expectation> {
             needle: command_line_said(),
         },
     }];
-    if !matches!(atomos_gettext::language(locale), "C" | "POSIX" | "en") {
+    let english = atomos_gettext::locale::read(locale)
+        .is_ok_and(|read| matches!(read.language(), "C" | "POSIX" | "en"));
+    if !english {
         out.extend([
             Expectation {
                 breaker: command_line_broken(&["LC_MESSAGES"], locale),
@@ -718,8 +720,8 @@ fn command_line(locale: &str, origin: &Origin) -> Vec<Expectation> {
 /// library's lines, in its order -- `LANG`, `LANGUAGE` empty, each category
 /// the value `LANG` gives it between quotes, `LC_ALL` empty.
 fn command_line_said() -> String {
-    let language = atomos_gettext::COMMAND_LINE;
-    let categories = atomos_gettext::BESIDE_LANG
+    let language = atomos_gettext::locale::COMMAND_LINE;
+    let categories = atomos_gettext::locale::BESIDE_LANG
         .iter()
         .filter(|variable| !matches!(**variable, "LANGUAGE" | "LC_ALL"))
         .fold(String::new(), |mut lines, variable| {

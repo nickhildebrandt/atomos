@@ -105,7 +105,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
-use std::str::FromStr;
+
+use atomos_gettext::locale::Locale;
 
 /// The longest key file read, in bytes: a mebibyte, thirty times the
 /// longest desktop entry of a GNOME workstation's (34,434 bytes, the
@@ -208,19 +209,6 @@ pub struct Pair {
 pub struct Value {
     /// The value as written: no line break, and no blank at its start.
     raw: String,
-}
-
-/// A locale as the Desktop Entry Specification matches one ("Localized
-/// values for keys"): `lang_COUNTRY.ENCODING@MODIFIER`, the encoding
-/// dropped, the country and the modifier each optional.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Locale {
-    /// The language.
-    language: String,
-    /// The country, after `_`.
-    country: Option<String>,
-    /// The modifier, after `@`.
-    modifier: Option<String>,
 }
 
 /// Why a text is no key file, at the line, counted from one, where GLib
@@ -360,10 +348,6 @@ pub enum Malformed {
     /// nothing or by a blank.
     #[error("{0:?} is no integer")]
     Integer(String),
-    /// No locale: a language, then `_COUNTRY`, `.ENCODING` and
-    /// `@MODIFIER`, each optional, none empty.
-    #[error("{0:?} is no locale")]
-    Locale(String),
 }
 
 /// Why a line or a value cannot be written so that it reads back.
@@ -830,12 +814,13 @@ impl KeyFile {
 
     /// The value of `key` in `group` for `locale`, as the Desktop Entry
     /// Specification matches one: `lang_COUNTRY@MODIFIER`, then
-    /// `lang_COUNTRY`, `lang@MODIFIER`, `lang`, and the key without a
-    /// locale, the first the file gives.
+    /// `lang_COUNTRY`, `lang@MODIFIER`, `lang`
+    /// ([`Locale::desktop_entry_order`]), and the key without a locale, the
+    /// first the file gives.
     #[must_use]
     pub fn localised(&self, group: &str, key: &str, locale: &Locale) -> Option<&Value> {
         locale
-            .candidates()
+            .desktop_entry_order()
             .iter()
             .find_map(|candidate| self.exact(group, key, Some(candidate)))
             .or_else(|| self.value(group, key))
@@ -1227,67 +1212,12 @@ fn escape(text: &str, form: Form, writer: Writer, raw: &mut String) -> Result<()
     Ok(())
 }
 
-impl Locale {
-    /// The names a key's locale is matched against, in the specification's
-    /// order of preference.
-    fn candidates(&self) -> Vec<String> {
-        let language = &self.language;
-        let mut candidates = Vec::new();
-        match (&self.country, &self.modifier) {
-            (Some(country), Some(modifier)) => {
-                candidates.push(format!("{language}_{country}@{modifier}"));
-                candidates.push(format!("{language}_{country}"));
-                candidates.push(format!("{language}@{modifier}"));
-            }
-            (Some(country), None) => candidates.push(format!("{language}_{country}")),
-            (None, Some(modifier)) => candidates.push(format!("{language}@{modifier}")),
-            (None, None) => {}
-        }
-        candidates.push(language.clone());
-        candidates
-    }
-}
-
-impl FromStr for Locale {
-    type Err = Malformed;
-
-    /// A locale as `LC_MESSAGES` names it, `lang_COUNTRY.ENCODING@MODIFIER`.
-    fn from_str(text: &str) -> Result<Self, Self::Err> {
-        let refused = || Malformed::Locale(text.to_owned());
-        let (rest, modifier) = match text.split_once('@') {
-            Some((rest, modifier)) => (rest, Some(modifier)),
-            None => (text, None),
-        };
-        let rest = match rest.split_once('.') {
-            Some((rest, encoding)) if !encoding.is_empty() => rest,
-            Some(_) => return Err(refused()),
-            None => rest,
-        };
-        let (language, country) = match rest.split_once('_') {
-            Some((language, country)) => (language, Some(country)),
-            None => (rest, None),
-        };
-        let part = |part: &str| {
-            !part.is_empty()
-                && part
-                    .chars()
-                    .all(|character| character.is_alphanumeric() || character == '-')
-        };
-        if !part(language) || !country.is_none_or(part) || !modifier.is_none_or(part) {
-            return Err(refused());
-        }
-        Ok(Self {
-            language: language.to_owned(),
-            country: country.map(str::to_owned),
-            modifier: modifier.map(str::to_owned),
-        })
-    }
-}
-
 #[cfg(test)]
 mod tests {
+    use atomos_gettext::locale;
+
     use super::{
-        DBUS_LONGEST, Departure, Dialect, Error, KeyFile, LONGEST, Line, Locale, Malformed, Pair,
+        DBUS_LONGEST, Departure, Dialect, Error, KeyFile, LONGEST, Line, Malformed, Pair,
         Unwritable, Value, read, read_in, read_service,
     };
 
@@ -1630,7 +1560,7 @@ mod tests {
         )
         .expect("read");
         let name = |locale: &str| {
-            let locale: Locale = locale.parse().expect("a locale");
+            let locale = locale::read(locale).expect("a locale");
             file.localised("G", "Name", &locale)
                 .map(|value| value.raw().to_owned())
         };
@@ -1642,16 +1572,9 @@ mod tests {
         assert_eq!(name("sr@ijekavian").as_deref(), Some("sr"));
         assert_eq!(name("de_DE").as_deref(), Some("C"));
         assert_eq!(
-            file.localised("G", "Comment", &"de".parse().expect("a locale")),
+            file.localised("G", "Comment", &locale::read("de").expect("a locale")),
             None
         );
-        for refused in ["", "_DE", "de_", "de.", "de@", "d e"] {
-            assert_eq!(
-                refused.parse::<Locale>(),
-                Err(Malformed::Locale(refused.to_owned())),
-                "{refused:?}"
-            );
-        }
     }
 
     /// The service file `text` read in the daemon's dialect.
