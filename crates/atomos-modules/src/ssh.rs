@@ -970,6 +970,32 @@ const AGENT_SOCKET: Variable = match Variable::new("SSH_AUTH_SOCK") {
     Err(_) => panic!("SSH_AUTH_SOCK is a variable a unit sets"),
 };
 
+/// The variable that names the zone of the C library's clock.
+const ZONE: Variable = match Variable::new("TZ") {
+    Ok(variable) => variable,
+    Err(_) => panic!("TZ is a variable a unit sets"),
+};
+
+/// The host key agent's zone: UTC in POSIX's form, offset zero, whatever
+/// the machine's, read from no file. The agent says no local time, but it
+/// logs through glibc's `syslog`, which stamps each message in local time
+/// and so reads a zone the first time it logs -- from `/etc/localtime`
+/// where no `TZ` says otherwise, the machine's, any of
+/// `/usr/share/zoneinfo`, which the agent's `AppArmor` profile does not
+/// name (QA, cut 8's trace of the shipping machine, 2027-01-01). Given
+/// `UTC0`, glibc looks for a zone file of that name, which Debian's tzdata
+/// has none of, so the kernel refuses the name before `AppArmor` is asked,
+/// and glibc reads the words themselves: no file is read, and no profile
+/// names one. `TZ=UTC` would read `/usr/share/zoneinfo/UTC`, a file.
+/// Measured on Debian's OpenSSH 10.0p1-7+deb13u4 and glibc 2.41-12+deb13u6
+/// under strace: nothing of a zone as the agent started or as a key was
+/// added and listed; stopped, it opened `/etc/localtime` and then sent
+/// "exiting on signal 15" to `/dev/log`; with `TZ=UTC` it opened
+/// `/usr/share/zoneinfo/UTC` in its place, and with `TZ=UTC0` its open of
+/// `/usr/share/zoneinfo/UTC0` failed with `ENOENT`, and it stamped the
+/// message in UTC.
+pub const AGENT_ZONE: &str = "UTC0";
+
 /// The host key agent, and `sshd` signing through it.
 ///
 /// An `ssh-agent` of its own, as a user of the moment that owns nothing that
@@ -1017,7 +1043,14 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
         // Restarted however it ended: sshd signs nothing without it.
         restart: Restart::Always,
         stopped: Stopped::AsAnSshAgent,
-        environment: [(AGENT_SOCKET, SSH_HOST_KEY_AGENT_SOCKET.to_owned())].into(),
+        // Its socket, and UTC for its clock ([`AGENT_ZONE`]): glibc reads
+        // no zone file, neither the machine's nor another, which its profile
+        // does not name.
+        environment: [
+            (AGENT_SOCKET, SSH_HOST_KEY_AGENT_SOCKET.to_owned()),
+            (ZONE, AGENT_ZONE.to_owned()),
+        ]
+        .into(),
         credentials: vec![(
             ED25519.to_owned(),
             (if kept { GIVE } else { MADE }).to_owned(),
