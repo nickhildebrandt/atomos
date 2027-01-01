@@ -21,8 +21,8 @@ use atomos_config::schema::update::{
     FALLBACK, FALLBACK_TIMER, FLOOR, FLOOR_TIMEOUT, HARDWARE, NETWORKS, NETWORKS_ACCOUNT, PROGRAM,
     QUORUM_ACCOUNT, RAISE, RAISE_TIMEOUT, REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER,
     RECEIVER_CONNECTIONS, RECEIVER_KEY, RECEIVING, REJOIN, REJOIN_STANDING, RENEWAL, REPORTED_AT,
-    REPORTER, RESTART, RESTART_ACCOUNT, RESTARTER, SLOTS, SOCKETS, TAKE_REFUSED, TRIAL_REASON,
-    TRIAL_RESTART, TRIAL_WINDOW, WAITING, pushed_at, writer,
+    REPORTER, RESTART, RESTART_ACCOUNT, RESTARTER, SLOTS, SOCKETS, STANDING, TAKE_REFUSED,
+    TRIAL_REASON, TRIAL_RESTART, TRIAL_WINDOW, WAITING, pushed_at, writer,
 };
 use atomos_config::schema::vault::{GIVE, KEYRING_UNIT};
 use atomos_hardware::inventory::RECORDED as HARDWARE_RECORDED;
@@ -62,8 +62,10 @@ const A_PUSH: &str = "1d";
 /// receiver listening on the interfaces `listened` alone
 /// ([`atomos_config::openings::received_on`]) -- none where versions are
 /// taken by stick alone -- but the timed one that keeps the brake's ledger
-/// ([`brake_keep`]), which its timer writes; and each unit that waits for
-/// the clock to be set waits for it where something can set it, `settable`
+/// ([`brake_keep`]), which its timer writes, and the unit that installs a
+/// table of standing the image carries, which its caller adds where it
+/// carries one ([`standing`]); and each unit that waits for the clock to be
+/// set waits for it where something can set it, `settable`
 /// ([`atomos_config::schema::time::settable`]), and asks once where nothing
 /// the machine reaches can: a wait would delay that verdict and never
 /// change it. On a server of a site's cluster, `clustered`, a restart into
@@ -326,6 +328,10 @@ fn slot_writer(slot: &'static str, clustered: bool) -> Service {
     ]
     .map(str::to_owned)
     .to_vec();
+    // After the table of standing is installed, which its brake refuses a
+    // locked signer by (decision 0379 item 9): a unit not there orders
+    // nothing.
+    service.after.push(STANDING.to_owned());
     // After a rejoin still running, so that the rejoin never gives back
     // the turn this push's admission takes.
     if clustered {
@@ -450,6 +456,43 @@ fn restarter_peak() -> String {
         "-/sys/fs/cgroup/{}/{}/{RESTARTER}/memory.peak",
         atomos_config::layers::BASE,
         Layer::Agent.slice()
+    )
+}
+
+/// The unit that installs the table of standing the image carries as the
+/// machine's at every start (`atomos-update standing`; decisions 0379 and
+/// 0415), before a writer's brake judges a version by it: it reads the
+/// image and writes the table's own place, never waiting for its mount --
+/// a pool that did not import must not keep the image's table from being
+/// installed --, and ends in success whatever it met, as a table that is
+/// not installed is said and never enforced (0379 item 8) -- the last good
+/// one answers. Where the machine has no pool, `on_the_esp`, the table is
+/// kept on the ESP (`atomos-update standing esp`), which it writes too: a
+/// fallback to an older version keeps the later table (the coordinator's
+/// ruling 1 (a) on 47-registeranswer's review, 2026-12-31). It reads the
+/// clocks to say how old a kept table is -- the clock's discipline among
+/// them, `adjtimex(2)` asked to change nothing ([`ClockAccess::Read`]) --
+/// with no capability to change them.
+pub(super) fn standing(on_the_esp: bool) -> Service {
+    let place = atomos_config::state::STANDING.path;
+    let mut words = vec![PROGRAM, "standing"];
+    if on_the_esp {
+        words.push("esp");
+    }
+    let mut program = of_root(
+        STANDING,
+        "Install the table of standing the image carries as the machine's",
+    )
+    .running(&words);
+    program.clock = ClockAccess::Read;
+    program.writable = vec![format!("-{place}")];
+    if on_the_esp {
+        program.writable.push("/efi".to_owned());
+    }
+    Service::declared(program).in_layer(Layer::Agent).at_boot(
+        Stage::MultiUser,
+        "the table every reader of standing reads is installed from the image at every start \
+         (decision 0379 item 9)",
     )
 }
 
