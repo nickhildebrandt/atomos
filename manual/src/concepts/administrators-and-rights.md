@@ -479,6 +479,17 @@ and a line written by hand in the file is anyone's. A confirmation is its
 administrator's word: when they are removed, it leaves with them, and the
 use is said again.
 
+A use, here, is an admission the key signs. A read is none: whoever sees
+the words opens the vault with them, and with a device's disk or a copy of
+its ESP that device's vault and pools, offline, and nothing records it or
+says it. The paper's custody is the one wall against that, as
+[Keep the recovery key's paper](../guides/users/manage-administrators.md#keep-the-recovery-keys-paper)
+describes.
+
+<!-- Said as the product does it today (attack-r61-1): where the answer to
+attack-r61 D1 changes what the paper reaches, the block that builds it
+rewrites this paragraph. -->
+
 ### Replacing it
 
 `atomos key rotate recovery` replaces the recovery key, for example where
@@ -496,6 +507,18 @@ the old paper may have been seen:
   the new recovery key.
 - The summary names every entry of the vault with how to make it anew,
   because whoever saw the old paper could open the vault.
+- The summary says, under *Still opens*, what the replacement cannot
+  close: every device installed from an image built while the old key was
+  the project's keeps its unlock key escrowed to the old paper on its ESPs
+  until that device's escrow is renewed, and an older copy of an ESP keeps
+  it whatever is renewed, as [Replace the recovery
+  key](../guides/users/manage-administrators.md#replace-the-recovery-key)
+  describes.
+
+<!-- What a replacement leaves on the devices is said as the product does
+it today: whether a device gets a new key of its own after it is the
+owner's question esc-1, and 04-escrowrotation renews the escrows; the block
+that changes either rewrites this item. -->
 
 ## When the velocity brake raises an alarm
 

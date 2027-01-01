@@ -91,21 +91,28 @@ pub(crate) enum Rotations {
 /// keys its machines derive, as `atomos key rotate` finds them -- never told
 /// from an entry's name.
 pub(crate) fn rotations(project: &Path) -> Rotations {
-    let read = crate::reading::resolution(project).and_then(|read| {
-        Ok(read
-            .machines()?
+    let read =
+        crate::reading::resolution(project).and_then(|read| Ok(rotations_of(read.machines()?)));
+    match read {
+        Ok(read) => read,
+        Err(error) => Rotations::Unread(atomos_error::said(error.as_ref())),
+    }
+}
+
+/// The [`Rotations`] of a project whose machines read as `machines`: what
+/// [`rotations`] finds, for a command that reads them once for more than
+/// this.
+pub(crate) fn rotations_of(machines: &[crate::reading::Machine]) -> Rotations {
+    Rotations::Read(
+        machines
             .iter()
             .flat_map(|machine| needed(&machine.config))
             .map(|key| {
                 let rotation = key.rotation();
                 (key.entry, (key.what, rotation))
             })
-            .collect())
-    });
-    match read {
-        Ok(read) => Rotations::Read(read),
-        Err(error) => Rotations::Unread(atomos_error::said(error.as_ref())),
-    }
+            .collect(),
+    )
 }
 
 /// One key the project derives: its entry in the vault, the file its public

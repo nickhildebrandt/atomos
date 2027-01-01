@@ -191,6 +191,27 @@ $ atomos admin remove bert --rotate-recovery --recovery-key-file recovery.txt
 └─[..]
 ```
 
+## Keep the recovery key's paper
+
+The paper is the one wall around what the recovery key opens. Whoever
+reads its 27 words opens the project's vault with them, and with a
+device's disk or a copy of its ESP that device's vault and pools, offline:
+nothing records such a read, and no warning says it. Only what the key
+signs -- an administrator admitted, an approval of the velocity brake --
+is recorded and said.
+
+- Never photograph or scan the paper: programs that steal from phones
+  read their galleries for recovery words, as SparkCat does by text
+  recognition (Kaspersky, February 2025, and a new variant in both
+  official app stores in April 2026).
+- Keep it in a sealed envelope, and check the seal whenever you pass it: a
+  broken seal is a paper that may have been read, and you [replace the
+  recovery key](#replace-the-recovery-key).
+
+<!-- Said as the product does it today (attack-r61-1): where the answer to
+attack-r61 D1 changes what the paper reaches, the block that builds it
+rewrites this section. -->
+
 ## Use the recovery key
 
 Where no owner is left -- the only owner's computer lost, the last owner
@@ -224,8 +245,8 @@ $ atomos key rotate recovery --recovery-key-file recovery.txt
 ┌─ Recovery key replaced ─[..]
 │ Fingerprint  SHA256:[..] [..]
 │ Scope        office [..]
-│ Replaced     SHA256:[..], made [..]: it opens [..]
-│              nothing written from now, and admits nobody [..]
+│ Replaced     SHA256:[..], made [..]: the project's [..]
+│              vault as written from now does not open with it, and it admits nobody [..]
 │ Made by      reader [..]
 │ Vault        atomos.project.vault, encrypted anew, to the new key in place of the old [..]
 ...
@@ -236,6 +257,21 @@ Between the two boxes, type the 27 words back from your paper. Then
 delete `recovery.txt`, or keep it as safely as the paper. Keep the paper
 where you keep other documents that must not be lost: atomos keeps the key
 nowhere.
+
+The row *Still opens* names what the replacement cannot close. Every
+device installed from an image built while the old key was the project's
+keeps its unlock key escrowed to the old paper on its ESPs until that
+device's escrow is renewed, and an older copy of an ESP keeps it whatever
+is renewed: with the device's disk or such a copy, the old paper opens
+that device's vault and pools. Keep those disks and every copy of an ESP
+out of reach. A device installed anew with atomos Setup, from an image
+built after the replacement, gets a new unlock key, escrowed to the new
+paper.
+
+<!-- What a replacement leaves on the devices is said as the product does
+it today: whether a device gets a new key of its own after it is the
+owner's question esc-1, and 04-escrowrotation renews the escrows; the block
+that changes either rewrites this paragraph. -->
 
 ## Verify
 
