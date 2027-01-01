@@ -317,7 +317,7 @@ mod steps {
         };
         assert_eq!(close.destination, client());
         assert_eq!(close.size, answer.len());
-        assert_eq!(end.endpoint().open_connections(), 0);
+        assert_eq!(end.endpoint().known_connections(), 0);
     }
 
     /// Verifies: REQ-QUIC-11, REQ-QUIC-1. Technique: boundary. Oracle: specification.

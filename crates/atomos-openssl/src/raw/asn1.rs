@@ -697,7 +697,7 @@ mod tests {
     fn an_integer_is_the_number_it_was_made_of() {
         let small = Asn1Integer::from_bn(&BigNum::from_u32(7).expect("7")).expect("an integer");
         let large = Asn1Integer::from_bn(
-            &BigNum::from_dec_str("-123456789012345678901234567890").expect("a number"),
+            &BigNum::from_hex_str("-18EE90FF6C373E0EE4E3F0AD2").expect("a number"),
         )
         .expect("an integer");
         assert_eq!(small.to_bn().expect("its number").to_vec(), [7]);

@@ -289,7 +289,7 @@ fn a_finding_is_said_once_by_its_weight() {
 fn a_congestion_control_the_kernel_cannot_load_is_said_once_at_warning() {
     let mut fake = Fake::with_cards(&CARDS);
     fake.unloadable.insert(Congestion::BBR);
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     for network in &mut plan.networks {
         if network.name == name("iot") {
             network.way_out = Some(WayOut {
@@ -1303,7 +1303,7 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
     );
     // Two VLAN devices each on the other: refused with every link of the
     // cycle named, none of it made.
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     for (vlan, parent, id) in [("one", "two", 1), ("two", "one", 2)] {
         plan.links.push(atomos_network_plan::Link {
             name: name(vlan),
@@ -1342,7 +1342,7 @@ fn a_plan_written_the_wrong_way_up_is_served_in_the_order_its_links_are_made_in(
     // before.
     let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
     let path = directory.path().join("network-plan.json");
-    let mut written = gateway().into_plan();
+    let mut written = (*gateway()).clone();
     written.links.reverse();
     assert!(
         written

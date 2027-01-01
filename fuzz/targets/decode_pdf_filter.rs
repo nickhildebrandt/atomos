@@ -33,13 +33,9 @@ use atomos_pdf_syntax::filter::Filter;
 use atomos_pdf_syntax::object::{ObjectIdentifier, Stream};
 
 /// The document's budget of one run: a stream decodes to at most 1,100
-/// bytes per encoded byte, at least 1 MiB (`Limits::DEFAULT`), and never
-/// past this budget, which a decode of more refuses.
+/// bytes per encoded byte, at least 1 MiB (`Limits::DEFAULT`, the limits of
+/// the run), and never past this budget, which a decode of more refuses.
 const BYTES: u64 = 2 << 20;
-
-/// The limits of one run: those a document is read with by default, a
-/// stream decoding to at most the budget.
-const LIMITS: Limits = Limits::DEFAULT.with_stream_bytes(2 << 20);
 
 /// The filters a choice byte chooses from.
 const FILTERS: [&str; 6] = [
@@ -175,7 +171,7 @@ fn exercise(data: &[u8]) {
     {
         let Ok(document) = Document::read(
             file(&entries(&links), data),
-            Context::new(budget.clone(), LIMITS),
+            Context::new(budget.clone(), Limits::DEFAULT),
         ) else {
             return;
         };
@@ -193,7 +189,7 @@ fn exercise(data: &[u8]) {
             "the stream names the filters chosen, in their order"
         );
         let decoded = stream.decode(document.context(), None);
-        let limit = LIMITS.stream_limit(data.len()).min(BYTES);
+        let limit = Limits::DEFAULT.stream_limit(data.len()).min(BYTES);
         let length = u64::try_from(decoded.bytes().len()).unwrap_or(u64::MAX);
         assert!(length <= decoded.reserved(), "the bytes are reserved");
         assert!(decoded.reserved() <= limit, "within the stream's limit");

@@ -807,9 +807,9 @@ fn given_offset(offset: Option<&mut u64>) -> Result<Option<(&mut u64, i64)>, Err
 ///
 /// What the kernel answered: [`Errno::INVAL`] where neither is a pipe or a
 /// descriptor cannot be spliced, or for an offset beyond what a file can
-/// hold, before the kernel is asked; [`Errno::SPIPE`] for an offset given
-/// to a pipe; [`Errno::AGAIN`] with [`SpliceFlags::NONBLOCK`] where it
-/// would wait.
+/// hold, before the kernel is asked; `ESPIPE` for an offset given to a
+/// pipe; [`Errno::AGAIN`] with [`SpliceFlags::NONBLOCK`] where it would
+/// wait.
 pub fn splice(
     from: impl AsFd,
     from_offset: Option<&mut u64>,
@@ -1235,8 +1235,9 @@ mod tests {
         let (reader, writer) = std::io::pipe().expect("a pipe");
         let mut offset = 0;
         assert_eq!(
-            super::splice(&source, None, &writer, Some(&mut offset), 5, flags),
-            Err(Errno::SPIPE)
+            super::splice(&source, None, &writer, Some(&mut offset), 5, flags)
+                .map_err(Errno::raw_os_error),
+            Err(libc::ESPIPE)
         );
         assert_eq!(
             super::splice(

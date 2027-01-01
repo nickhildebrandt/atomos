@@ -852,12 +852,6 @@ impl Listed {
     }
 }
 
-/// A unit's state of activation.
-pub const ACTIVE_STATE: Property<ActiveState> = Property::new(UNIT, "ActiveState", active_state);
-
-/// Its kind's own state.
-pub const SUB_STATE: Property<String> = Property::new(UNIT, "SubState", text);
-
 /// Whether its processes are frozen (`FreezerState`): `running`,
 /// `freezing`, `frozen` or `thawing`.
 pub const FREEZER_STATE: Property<String> = Property::new(UNIT, "FreezerState", text);

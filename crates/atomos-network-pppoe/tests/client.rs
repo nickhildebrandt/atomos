@@ -23,7 +23,7 @@ use atomos_network_pppoe::{
 use atomos_packet::ethernet;
 use atomos_pppoe::discovery::{Code, Tag, tag};
 use atomos_pppoe::ppp::control::code;
-use atomos_pppoe::ppp::protocol::{CCP, CHAP, EAP, IPCP, IPV6CP, LCP, PAP};
+use atomos_pppoe::ppp::protocol::{CHAP, EAP, IPCP, IPV6CP, LCP, PAP};
 use atomos_pppoe::ppp::{Method, chap, options, pap};
 
 use crate::common::{
@@ -31,6 +31,10 @@ use crate::common::{
     ROGUE, SESSION, authenticated, challenge, concentrator_request, confirmation, control_write,
     interval, ipv4_up, left_behind, offer, option_written, settings, spread, termination,
 };
+
+/// The Compression Control Protocol (RFC 1962), which a session refuses as
+/// any protocol it does not speak.
+const CCP: atomos_pppoe::ppp::Protocol = atomos_pppoe::ppp::Protocol::fixed::<0x80fd>();
 
 mod settings_refused {
     use super::{Client, Duration, Error, Watch, settings};

@@ -44,9 +44,7 @@ use atomos_confinement::trace;
 use atomos_netlink::route::{KernelKind, KernelLink, Observed, OperationalState};
 use atomos_network_manager::control::Fact;
 use atomos_network_manager::engine::confinement::{LIMITS, allow_list, restrictions};
-use atomos_network_manager::engine::confinement::{
-    LINE_SYSTEM_CALLS, START_SYSTEM_CALLS, SYSTEM_CALLS,
-};
+use atomos_network_manager::engine::confinement::{LINE_SYSTEM_CALLS, SYSTEM_CALLS};
 use atomos_network_manager::engine::interface::{REFUSED, serve_call};
 use atomos_network_manager::engine::lldp::MOST_MANAGEMENT_ADDRESSES;
 use atomos_network_manager::engine::neighbours::MOST;
@@ -1572,6 +1570,15 @@ const LIST_FILE: &str = "data/engine-system-calls";
 /// Where the list of every call the engine makes from its start is kept,
 /// beside the crate.
 const START_FILE: &str = "data/engine-start-system-calls";
+
+/// Every system call the engine makes from its start -- its program
+/// loaded, its confinement laid, and then its list's -- as its trace shows
+/// them, one name a line: what its unit's filter is held to allow. Traced
+/// on the test's own program in the engine's mode, which connects to its
+/// socket by path where systemd hands the program its connection, so that
+/// `socket` and `connect` stand beside the program's own. Not compiled
+/// into what the engine runs; its unit's oracle reads it.
+const START_SYSTEM_CALLS: &str = include_str!("../data/engine-start-system-calls");
 
 /// Verifies: REQ-NET-10, REQ-PERM-186, REQ-PERM-267. Technique: scenario.
 /// Oracle: observation (the trace).

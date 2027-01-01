@@ -5,17 +5,16 @@
 //! (`atomos_watch::items::read` and `read_readings`; roadmap M24.9;
 //! §7: every parser boundary): a file another run, or a person, wrote; and
 //! the tables it publishes beside them, as the dashboard and the release
-//! gate read them (`atomos_watch::published::read`, `read_items` and
-//! `read_sources`; roadmap M0.681):
-//! a file fetched from another host.
+//! gate read them (`atomos_watch::published::read` and `read_sources`;
+//! roadmap M0.681): a file fetched from another host.
 //!
 //! Each reader answers or refuses, never panics, and stops. What it answers,
-//! written again by the watch's own writer, reads back the same; a published
-//! table answered names no embargoed advisory's trigger, and the items a
-//! published table is written of are the public ones alone. Seeds are an
-//! items file, of every trigger, and a file of days as the watch writes
-//! them, a published table of items and one of sources, and a line out of
-//! form.
+//! written again by the watch's own writer, reads back the same; the items
+//! a published table is written of are the public ones alone, and the
+//! table the watch writes of them names no embargoed advisory's trigger.
+//! Seeds are an items file, of every trigger, and a file of days as the
+//! watch writes them, a published table of items and one of sources, and a
+//! line out of form.
 //!
 //! Checksums: none.
 
@@ -39,16 +38,14 @@ fn exercise(data: &[u8]) {
             jiff::SignedDuration::from_hours(24),
         );
         if let Ok(table) = published::items(&public, &stamp) {
-            let read = published::read_items(&table).expect("a table the watch wrote reads");
+            let read = published::read(&table, &ITEM_FORM).expect("a table the watch wrote reads");
             assert_eq!(read.rows.len(), public.len(), "a row an item");
             assert_eq!(read.stamp, stamp, "the stamp read as written");
+            assert!(
+                read.rows.iter().all(|(_, row)| row[4] != "embargoed"),
+                "a published table written names an embargoed advisory"
+            );
         }
-    }
-    if let Ok(table) = published::read_items(text) {
-        assert!(
-            table.rows.iter().all(|(_, row)| row[4] != "embargoed"),
-            "a published table read names an embargoed advisory"
-        );
     }
     if let Ok(table) = published::read_sources(text) {
         let _ = published::stale(&table);

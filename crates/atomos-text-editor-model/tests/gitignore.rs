@@ -26,12 +26,13 @@ fn rules(text: impl AsRef<[u8]>) -> Rules {
 /// folder whose `.gitignore` files are given -- each by its directory's
 /// path from the folder, `""` the folder's own, and its bytes -- made for
 /// each directory on the way from its parent's, as the folder pane makes
-/// them; and the entry's name, and whether it is a directory: it ends in
-/// `/`. Paths and names are bytes, as on the disk.
+/// them; the entry's name, and whether it is a directory: it ends in `/`;
+/// and whether a directory on the way is excluded, ignored by the rules of
+/// its parent (gitignore(5)). Paths and names are bytes, as on the disk.
 fn located<'path>(
     files: &[(&str, impl AsRef<[u8]>)],
     path: &'path (impl AsRef<[u8]> + ?Sized),
-) -> (Ignores, &'path [u8], bool) {
+) -> (Ignores, &'path [u8], bool, bool) {
     let own = |directory: &[u8]| {
         files
             .iter()
@@ -49,6 +50,7 @@ fn located<'path>(
         });
     let mut ignores = Ignores::root(own(b""));
     let mut at = Vec::new();
+    let mut excluded = false;
     for directory in directories
         .split(|byte| *byte == b'/')
         .filter(|part| !part.is_empty())
@@ -57,15 +59,16 @@ fn located<'path>(
             at.push(b'/');
         }
         at.extend_from_slice(directory);
+        excluded = excluded || ignores.is_ignored(directory, true);
         ignores = ignores.descend(directory, own(&at));
     }
-    (ignores, name, is_directory)
+    (ignores, name, is_directory, excluded)
 }
 
 /// Whether a folder's `.gitignore` files ignore the entry at `path`, as
 /// `located` finds it.
 fn decided(files: &[(&str, impl AsRef<[u8]>)], path: &(impl AsRef<[u8]> + ?Sized)) -> bool {
-    let (ignores, name, is_directory) = located(files, path);
+    let (ignores, name, is_directory, _) = located(files, path);
     ignores.is_ignored(name, is_directory)
 }
 
@@ -669,9 +672,9 @@ proptest! {
         let text = format!("{}/\n", line.replace('\r', ""));
         let files = [("", text.as_str())];
         for entry in TREE.iter().filter(|entry| !entry.ends_with('/')) {
-            let (ignores, name, _) = located(&files, entry);
-            prop_assert!(ignores.is_excluded() || !ignores.is_ignored(name, false), "{:?} by {:?}", entry, text);
-            prop_assert!(!ignores.is_excluded() || ignores.is_ignored(name, false));
+            let (ignores, name, _, excluded) = located(&files, entry);
+            prop_assert!(excluded || !ignores.is_ignored(name, false), "{:?} by {:?}", entry, text);
+            prop_assert!(!excluded || ignores.is_ignored(name, false));
         }
     }
 
@@ -706,8 +709,9 @@ proptest! {
 
     /// gitignore(5): "It is not possible to re-include a file if a parent
     /// directory of that file is excluded". The technique is metamorphic:
-    /// generated rules, and below each directory they ignore a file that
-    /// re-includes everything; the oracle is the directory's own verdict.
+    /// generated rules, and below each directory a file that re-includes
+    /// everything, taken only where they do not ignore the directory; the
+    /// oracle is the directory's own verdict.
     #[test]
     fn nothing_below_an_excluded_directory_is_ever_not_ignored(
         lines in prop::collection::vec(line(), 0..6),
@@ -717,13 +721,12 @@ proptest! {
         let everything = rules("!*\n!*/\n!**\n!/**/\n");
         for directory in ["a", "b", "[x]", "a b"] {
             let below = root.descend(directory, Some(everything.clone()));
-            prop_assert_eq!(below.is_excluded(), root.is_ignored(directory, true));
-            if below.is_excluded() {
-                for name in &names {
-                    prop_assert!(below.is_ignored(name, false));
-                    prop_assert!(below.is_ignored(name, true));
-                    prop_assert!(below.descend(name, Some(everything.clone())).is_excluded());
-                }
+            let excluded = root.is_ignored(directory, true);
+            for name in &names {
+                prop_assert_eq!(below.is_ignored(name, false), excluded);
+                prop_assert_eq!(below.is_ignored(name, true), excluded);
+                let further = below.descend(name, Some(everything.clone()));
+                prop_assert_eq!(further.is_ignored(name, false), excluded);
             }
         }
     }
@@ -845,19 +848,20 @@ fn blank_lines_and_comments_are_no_patterns() {
 #[test]
 fn the_opened_folder_starts_with_its_own_file_alone() {
     for nothing in [Ignores::new(), Ignores::default(), Ignores::root(None)] {
-        assert!(!nothing.is_excluded());
         assert!(!nothing.is_ignored("target", true));
-        assert!(!nothing.descend("target", None).is_excluded());
+        assert!(!nothing.descend("target", None).is_ignored("kept", false));
     }
     let own = Ignores::root(Some(rules("/target/\n")));
-    assert!(!own.is_excluded());
+    assert!(!own.is_ignored("kept", false));
     assert!(own.is_ignored("target", true));
     assert!(!own.is_ignored("target", false));
     let target = own.descend("target", Some(rules("!*\n")));
-    assert!(target.is_excluded());
-    assert!(target.is_ignored("kept", false));
+    assert!(
+        target.is_ignored("kept", false),
+        "excluded: its `!*` not taken"
+    );
     let source = own.descend("src", None);
-    assert!(!source.is_excluded());
+    assert!(!source.is_ignored("kept", false));
     assert!(!source.is_ignored("target", true), "anchored to the folder");
 }
 
@@ -981,7 +985,7 @@ fn the_rules_in_force_are_bounded_as_a_file_is() {
     // An excluded directory's file is never taken, and so never refused.
     let excluding = Ignores::root(Some(rules(format!("{half}d/\n"))));
     let excluded = excluding.descend("d", Some(rules(format!("{half}x\n"))));
-    assert!(excluded.is_excluded());
+    assert!(excluded.is_ignored("kept", false));
     assert_eq!(excluded.refusal(), None);
 }
 
@@ -1016,7 +1020,6 @@ fn the_worst_file_is_answered_within_its_measured_time() {
     for _ in 0..511 {
         deep = deep.descend("a", None);
     }
-    assert!(!deep.is_excluded());
     let began = Instant::now();
     assert!(!deep.is_ignored("b", false));
     let took = began.elapsed();

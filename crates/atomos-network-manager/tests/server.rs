@@ -178,7 +178,7 @@ impl Socket {
         let (server, path) = server(directory.path(), scope);
         Self {
             server,
-            plan: gateway().into_plan(),
+            plan: (*gateway()).clone(),
             model: started(),
             path,
             _directory: directory,
@@ -193,7 +193,7 @@ impl Socket {
         let server = Server::bind(&path, scopes).expect("the socket");
         Self {
             server,
-            plan: gateway().into_plan(),
+            plan: (*gateway()).clone(),
             model: started(),
             path,
             _directory: directory,
@@ -726,7 +726,7 @@ fn a_packet_is_explained_by_the_image_s_ruleset() {
     let server = program::bound(&places, scopes(EVERYTHING), "cd".repeat(32)).expect("bound");
     let mut socket = Socket {
         server,
-        plan: gateway().into_plan(),
+        plan: (*gateway()).clone(),
         model: started(),
         path,
         _directory: directory,
@@ -813,7 +813,7 @@ fn the_snapshot_is_pseudonymised_unless_the_full_form_is_asked_for() {
     let (server, path) = server(directory.path(), EVERYTHING);
     let mut socket = Socket {
         server: server.of_plan("cd".repeat(32)),
-        plan: gateway().into_plan(),
+        plan: (*gateway()).clone(),
         model: started(),
         path,
         _directory: directory,
@@ -1496,7 +1496,7 @@ fn the_socket_is_bound_in_place_of_what_a_stop_left_behind() {
     let mut client = Client::connect(&path, LIMIT, Timeout::Answer.duration()).expect("a client");
     let mut socket = Socket {
         server,
-        plan: gateway().into_plan(),
+        plan: (*gateway()).clone(),
         model: started(),
         path: path.clone(),
         _directory: directory,

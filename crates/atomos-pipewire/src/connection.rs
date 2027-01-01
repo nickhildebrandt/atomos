@@ -800,22 +800,6 @@ impl Connection {
         )
     }
 
-    /// Every key of the metadata object of `proxy` taken away, within
-    /// `within`.
-    ///
-    /// # Errors
-    ///
-    /// As [`Connection::enum_params`]'s.
-    pub fn clear_metadata(&mut self, proxy: &Proxy, within: Duration) -> Result<(), Error> {
-        self.call(
-            proxy,
-            &[Interface::Metadata],
-            "metadata",
-            &MetadataMethod::Clear,
-            within,
-        )
-    }
-
     /// `method` sent through `proxy`, which must be one of `interfaces`
     /// (`word` says them), and a sync after it, within `within`.
     fn call(

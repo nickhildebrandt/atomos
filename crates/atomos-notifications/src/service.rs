@@ -114,9 +114,6 @@ pub const FREEDESKTOP_PATH: &str = "/org/freedesktop/Notifications";
 pub const GTK: ReverseDomainName =
     ReverseDomainName::standard(Standard::Gtk, "org.gtk.Notifications");
 
-/// GLib's object.
-pub const GTK_PATH: &str = "/org/gtk/Notifications";
-
 /// The names the daemon owns on the bus.
 pub const NAMES: [ReverseDomainName; 3] = [FREEDESKTOP, GTK, INTERFACE];
 

@@ -662,8 +662,6 @@ pub struct RecipeList {
     /// replacement still to stand takes away -- every one a replaced entry
     /// names --; never a module's.
     unbuilt: BTreeSet<Library>,
-    /// Each development package an entry names, by its name.
-    developers: BTreeMap<Package, Source>,
 }
 
 impl RecipeList {
@@ -782,13 +780,6 @@ impl RecipeList {
             })
             .map(|(source, _)| source)
             .collect()
-    }
-
-    /// The source whose entry names the build hosts' development package
-    /// `package`: none where no entry does.
-    #[must_use]
-    pub fn developed_by(&self, package: &str) -> Option<&Source> {
-        self.developers.get(package)
     }
 }
 
@@ -941,7 +932,6 @@ pub fn read(
         replaced,
         laid_by,
         unbuilt,
-        developers,
     })
 }
 

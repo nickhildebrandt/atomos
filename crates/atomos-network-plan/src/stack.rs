@@ -97,15 +97,6 @@ pub(crate) fn no_link_below_itself(plan: &Plan) -> Result<(), Error> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OrderedPlan(Plan);
 
-impl OrderedPlan {
-    /// The plan, for whoever changes it: in order again only by
-    /// [`Plan::ordered`].
-    #[must_use]
-    pub fn into_plan(self) -> Plan {
-        self.0
-    }
-}
-
 impl std::ops::Deref for OrderedPlan {
     type Target = Plan;
 

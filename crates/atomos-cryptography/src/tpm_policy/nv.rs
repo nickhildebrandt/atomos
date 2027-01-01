@@ -32,8 +32,6 @@ use crate::digest::{Standard, standard};
 /// The bits of `TPMA_NV` (TPM 2.0 Part 2, §13.4) atomos's indices are
 /// defined with, or read for, by their names there.
 pub mod attribute {
-    /// `TPMA_NV_PPWRITE`: written by the platform's authorization.
-    pub const PPWRITE: u32 = 1 << 0;
     /// `TPMA_NV_OWNERWRITE`: written by the owner's authorization.
     pub const OWNERWRITE: u32 = 1 << 1;
     /// `TPMA_NV_AUTHWRITE`: written by the index's own authorization value.
@@ -47,8 +45,6 @@ pub mod attribute {
     pub const TYPE: u32 = 0xF << 4;
     /// `TPMA_NV_GLOBALLOCK`: write-locked by `TPM2_NV_GlobalWriteLock`.
     pub const GLOBALLOCK: u32 = 1 << 15;
-    /// `TPMA_NV_PPREAD`: read by the platform's authorization.
-    pub const PPREAD: u32 = 1 << 16;
     /// `TPMA_NV_OWNERREAD`: read by the owner's authorization.
     pub const OWNERREAD: u32 = 1 << 17;
     /// `TPMA_NV_AUTHREAD`: read by the index's own authorization value.

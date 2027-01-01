@@ -224,8 +224,6 @@ fn a_node_made_and_a_metadata_object_bound_take_their_commands_volumes_and_keys(
             vec![Value::Int(0), key, Value::None, Value::None]
         );
         peer.synchronise(Footer::default());
-        assert_eq!(peer.method(4, 2), vec![Value::None]);
-        peer.synchronise(Footer::default());
         assert_eq!(peer.method(2, 2), vec![Value::Int(52)], "Registry::Destroy");
         peer.synchronise(Footer::default());
         assert!(peer.closed());
@@ -256,9 +254,6 @@ fn a_node_made_and_a_metadata_object_bound_take_their_commands_volumes_and_keys(
     connection
         .set_metadata(&metadata, 0, &key, None, ANSWER)
         .expect("taken away");
-    connection
-        .clear_metadata(&metadata, ANSWER)
-        .expect("cleared");
     connection.destroy_global(52, ANSWER).expect("destroyed");
     drop(connection);
     fake.ended();
@@ -313,7 +308,6 @@ fn a_method_an_object_s_interface_has_not_is_refused_before_anything_is_sent() {
         connection.set_metadata(&device, 0, &text("key"), None, ANSWER),
         "metadata",
     );
-    refused(connection.clear_metadata(&link, ANSWER), "metadata");
     refused(
         connection.enum_params(&link, 9, ANSWER).map(drop),
         "node, port or device",

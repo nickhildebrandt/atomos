@@ -97,13 +97,6 @@ impl EndpointConfig {
         Ok(self)
     }
 
-    /// The largest UDP payload it takes from a peer, which a receive buffer
-    /// is sized by.
-    #[must_use]
-    pub fn get_max_udp_payload_size(&self) -> u64 {
-        self.max_udp_payload_size.into()
-    }
-
     /// Whether it answers a short header of no connection it knows with a
     /// stateless reset; on by default. The link attestation's endpoints
     /// send none (D-20261224-1337, section 4, the pre-filter's step 5): a peer

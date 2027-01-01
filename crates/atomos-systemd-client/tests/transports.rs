@@ -74,7 +74,7 @@ fn answer_of(call: &Message) -> Message {
             "org.freedesktop.DBus.Error.InteractiveAuthorizationRequired",
             "Interactive authentication required.",
         ),
-        "RestartUnit" => error(
+        "TryRestartUnit" => error(
             "org.freedesktop.systemd1.UnitMasked",
             "Unit masked.service is masked.",
         ),
@@ -157,7 +157,7 @@ fn over_the_bus_each_answer_is_read_and_each_refusal_is_its_error() {
     );
     assert_eq!(
         made(
-            manager::restart_unit(Instance::System, "masked.service", Mode::Replace)
+            manager::try_restart_unit(Instance::System, "masked.service", Mode::Replace)
                 .expect("a call"),
             &mut connection
         ),
@@ -417,13 +417,6 @@ fn the_properties_of_a_timer_and_a_unit_are_read_typed_and_another_type_is_none(
     );
     assert_eq!(
         read_as(
-            unit::SUB_STATE.of(Instance::System, &path).expect("a call"),
-            variant("waiting".into())
-        ),
-        Ok("waiting".to_owned())
-    );
-    assert_eq!(
-        read_as(
             unit::FREEZER_STATE
                 .of(Instance::System, &path)
                 .expect("a call"),
@@ -468,15 +461,6 @@ fn the_properties_of_a_timer_and_a_unit_are_read_typed_and_another_type_is_none(
             Err(shapeless.clone())
         );
     }
-    assert_eq!(
-        read_as(
-            unit::ACTIVE_STATE
-                .of(Instance::System, &path)
-                .expect("a call"),
-            variant("sleeping".into())
-        ),
-        Err(shapeless)
-    );
 }
 
 #[test]
