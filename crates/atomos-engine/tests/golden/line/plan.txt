@@ -39,6 +39,7 @@ systemd (critical path 2), after the toolchain, ninja
 vulkan-headers (critical path 2), after the toolchain
 brotli (critical path 1), after the toolchain
 chromium (critical path 1), after the toolchain, curl, expat, libdrm, libffi, libglvnd, libva, mesa, systemd, vulkan-headers, zlib-rs
+etcd (critical path 1), after the toolchain
 ffmpeg (critical path 1), after the toolchain, dav1d, lame, libdrm, libva, libvorbis, libvpx, opus, svt-av1, zlib-rs
 ffmpeg-corpus (critical path 1), after the toolchain, dav1d, kvazaar, lame, libdrm, libtheora, libva, libvorbis, libvpx, openh264, opus, svt-av1, zlib-rs
 ffmpeg-pool (critical path 1), after the toolchain, dav1d, lame, libdrm, libva, libvorbis, libvpx, opus, svt-av1, zlib-rs
