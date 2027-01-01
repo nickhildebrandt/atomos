@@ -241,7 +241,8 @@ pub trait Downloads: Sync {
     fn downloaded(&self, name: &str) -> Result<Vec<u8>, Refusal>;
 
     /// The bytes of `entry`, one file of the step's download `name`, an
-    /// archive its publisher releases the file in: the archive read from
+    /// archive its publisher releases the file in -- a ZIP, or a tar in a
+    /// gzip stream --: the archive read from
     /// where the build keeps it, held to the pin's SHA-256 and size before
     /// any entry of it is read, the entry found by its whole name -- never
     /// used as a path -- and streamed out held to its size, then to its own
@@ -260,8 +261,9 @@ pub trait Downloads: Sync {
     }
 }
 
-/// One file of a download that is an archive -- a release's ZIP, of which a
-/// module wants a single file -- as its module pins it: the file is
+/// One file of a download that is an archive -- a release's ZIP or its
+/// gzipped tar, of which a module wants a single file -- as its module pins
+/// it: the file is
 /// reviewed, not the archive around it (decision 0148).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Entry {
