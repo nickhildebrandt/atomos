@@ -2,8 +2,8 @@
 
 //! The machine's one switch for detail on a booted machine (decision 0352,
 //! roadmap M7.73): the pooled machine, its image raising `everything`,
-//! holds every claim it makes -- `diagnostics:detail_reaches_every_component`
-//! and `diagnostics:record_listens` among them -- and its diagnostic record,
+//! holds every claim it makes -- `diagnostics:record_listens` among them --,
+//! its detail reaches every component, and its diagnostic record,
 //! journald's namespace `atomos-record` on its own dataset of the pool,
 //! keeps what it was told across a restart. And what measurement 0351 asks
 //! of a booted machine: how much the kernel and systemd say at debug at its
@@ -122,6 +122,75 @@ fn kept_apart(port: u16, root: &Path) {
     );
 }
 
+/// What the machine says of its services raised and of the detail they
+/// said this boot: a line `raised <unit> <atomos|other> <active state>
+/// <environment>` for each service whose drop-ins hold the build's, a line
+/// `record <unit>` for each unit whose `detail-raised` entry is in the
+/// record, and `manager <entries>` of the service manager's debug.
+fn raised_and_said(port: u16, root: &Path) -> String {
+    let drop_in = atomos_modules::diagnostics::DROP_IN;
+    let detail_raised = atomos_journal::message::journal::DETAIL_RAISED.id();
+    as_root(
+        port,
+        root,
+        &format!(
+            "for unit in $(systemctl list-units --type=service --all --plain --no-legend \
+             | cut -d' ' -f1); do case \"$(systemctl show --property=DropInPaths --value \
+             \"$unit\")\" in *{drop_in}.conf*) if systemctl show --property=ExecStart \
+             --value \"$unit\" | grep -q /atomos-; then own=atomos; else own=other; fi; \
+             echo \"raised $unit $own $(systemctl is-active \"$unit\") $(systemctl show \
+             --property=Environment --value \"$unit\")\";; esac; done; \
+             journalctl --namespace=atomos-record --boot --quiet --output=export \
+             MESSAGE_ID={detail_raised} | sed -n 's/^_SYSTEMD_UNIT=/record /p'; \
+             echo \"manager $(journalctl --boot --quiet --priority=7..7 _PID=1 --no-pager \
+             | wc -l)\""
+        ),
+    )
+}
+
+/// Detail reaches every component of a machine raised to `everything`
+/// (decision 0352, as amended 2027-01-01; the typed claim is roadmap
+/// M7.133's): systemd gives each raised service the signal, a raised
+/// program of atomos's that runs has said `detail-raised` into the record
+/// from inside its unit -- one at least, where any runs -- and, `system`
+/// raised, the service manager's debug is in the journal.
+fn detail_reaches_every_component(port: u16, root: &Path) {
+    let said = raised_and_said(port, root);
+    let signal = format!("{}=1", atomos_journal::detail::SIGNAL);
+    let raised = said
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("raised "))
+        .map(|line| line.split_whitespace().collect::<Vec<_>>())
+        .collect::<Vec<_>>();
+    assert!(!raised.is_empty(), "no service raised:\n{said}");
+    for service in &raised {
+        assert!(
+            service[3..].contains(&signal.as_str()),
+            "{} lacks {signal}:\n{said}",
+            service[0]
+        );
+    }
+    let recorded = said
+        .lines()
+        .filter_map(|line| line.trim().strip_prefix("record "))
+        .collect::<Vec<_>>();
+    let running = raised
+        .iter()
+        .filter(|service| service[1] == "atomos" && service[2] == "active")
+        .map(|service| service[0])
+        .collect::<Vec<_>>();
+    assert!(
+        running.is_empty() || running.iter().any(|unit| recorded.contains(unit)),
+        "no raised program of atomos's that runs said detail-raised:\n{said}"
+    );
+    let manager = said
+        .lines()
+        .find_map(|line| line.trim().strip_prefix("manager "))
+        .and_then(|count| count.trim().parse::<u64>().ok())
+        .unwrap_or_else(|| panic!("no count of the manager's debug:\n{said}"));
+    assert!(manager > 0, "the service manager said no debug:\n{said}");
+}
+
 /// What the start `told_in` said once it was up: from its first login to
 /// its last entry, the restart asked, with the test's logins between.
 fn once_up(port: u16, root: &Path, told_in: &str) -> String {
@@ -158,16 +227,13 @@ fn a_machine_raised_to_debug_keeps_its_record_on_its_pool_across_a_restart() {
     // The record's place first: claims of the machine are about it.
     kept_apart(port, &root);
     every_claim_it_makes_about_itself(&said, &[], 20);
-    for claim in [
-        "diagnostics:detail_reaches_every_component",
-        "diagnostics:record_listens",
-    ] {
-        assert!(
-            said.transcript().contains(&format!("TESTD ok {claim} ")),
-            "{claim} was not held:\n{}",
-            tail(said.transcript())
-        );
-    }
+    assert!(
+        said.transcript()
+            .contains("TESTD ok diagnostics:record_listens "),
+        "diagnostics:record_listens was not held:\n{}",
+        tail(said.transcript())
+    );
+    detail_reaches_every_component(port, &root);
     eprintln!("MEASURED at the first start:\n{}", volume(port, &root));
 
     // A line told to the record, synced to its file on the pool, and the
