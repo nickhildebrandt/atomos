@@ -1,6 +1,9 @@
 # 0393 -- atomos's own user interface library replaces GTK, libadwaita and GLib
 
-**Date:** 2026-12-26 · **Status:** amended 2026-12-27 by 0397 (point 9's
+**Date:** 2026-12-26 · **Status:** amended 2026-12-31 by 0457 (point 2's
+"never leaves the process", design C6 and R59: the tree leaves an app over
+a socket the compositor hands in, to atomos-mcp while the AI interface
+is on, never from a protected view), 2026-12-27 by 0397 (point 9's
 tables the libraries' own, held to the tree's one Unicode database) and by
 0407 (F1's every modern card Intel's and AMD's, no NVIDIA's); accepted; the
 owner's order, dictated
@@ -63,7 +66,9 @@ by:** [0397](0397-the-text-stack-s-unicode-is-the-tree-s-one-database-s.md),
 2026-12-27: point 9's tables are the libraries' own, held to the tree's one
 Unicode database over every code point; [0407](0407-no-nvidia-graphics-in-atomos-1-0.md)
 (2026-12-27, D-20261227-1051: the graphics card a program draws on is any but
-NVIDIA's; no NVIDIA graphics in 1.0)
+NVIDIA's; no NVIDIA graphics in 1.0); [0457](0457-one-optional-ai-interface-over-the-model-context-protocol.md)
+(2026-12-31, the coordinator's ruling Q1 on D-20261231-1818: point 2's
+tree leaves an app only over a handed socket; design C6 and R59)
 
 ## Context
 
@@ -455,3 +460,26 @@ The two conditional rows are built only on those answers.
 every program that draws on Intel's and AMD's cards and any other but NVIDIA's; no
 NVIDIA card is driven in atomos 1.0. The library and its renderer stay
 vendor-neutral: nothing in them names a vendor.
+
+## Amended 2026-12-31: the tree leaves an app only over a handed socket
+
+[0457](0457-one-optional-ai-interface-over-the-model-context-protocol.md)
+(the owner's D-20261231-1818, "the toolkit and the desktop are designed for
+it from now on"; the coordinator's ruling Q1 of 2026-12-31 19:2x) amends
+point 2's last words, "which never leaves the process", the design's C6
+("the tree never leaves the process") and its R59 ("no accessibility bus
+for secret dialogs", held by construction because no tree leaves the
+process): the element tree leaves an app only to atomos-mcp, over a socket
+the compositor hands in, only while the module is on, never from a
+protected view (prompt, lock screen, greeter, password and secret dialogs);
+no accessibility bus. On two conditions: the person sees by a sign while
+the interface reads or acts, and one compositor key stops it at once. And
+the lab's findings win: identity is the keyed node id with its generation,
+the change list of the runtime's own flush is kept only while a reader is
+attached and bounded, answers are bounded. R59 now holds by the protected
+views' refusal at construction: no socket is handed for them, and a
+protected page shuts its window's socket while it shows (0457 point 4).
+The tree is still no accessibility feature: nothing of D-20261226-1638
+changes, no screen reader, AT-SPI bridge or accessibility bus is built, and
+the development inspector reads the same interface on a development socket
+in a development image alone (0457 point 4).

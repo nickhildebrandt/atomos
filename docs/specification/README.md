@@ -137,6 +137,7 @@ status, quality, level and verification beside them.
 | PATTERN | The one matcher of inspection and validation: a literal set found in one pass, regular expressions read from their dialects into one program and run in bounded time, each search resumable across a stream's segments | `REQ-PATTERN-<n>` | [patterns.md](patterns.md) | `atomos-patterns` |
 | PREFERENCES | A program's preferences: each setting declared once with its type, bounds, summary and the level that decides it, the person's file and the image's settings file, the value in force and its source, the file kept under a lock and watched | `REQ-PREFERENCES-<n>` | [preferences.md](preferences.md) | `atomos-preferences-model`, `atomos-preferences`; `crates/atomos-programs/src/settings.rs` |
 | RENDERER | The user interface's renderer: a scene drawn into a buffer on OpenGL ES 3, its programs, bands, clips, groups and damage | `REQ-RENDERER-<n>` | [renderer.md](renderer.md) | `atomos-renderer` |
+| AI | The AI interface: `atomos-mcp`, the one server for the Model Context Protocol, and its module `ai_interface`; the effects of commands and app actions, the element tree on a View socket the compositor hands in, the leases, grants and confirmations of AI clients, the sign and the stop key, and an image without the module | `REQ-AI-<n>` | [ai-interface.md](ai-interface.md) | -- |
 
 ## The integrity level of every module
 

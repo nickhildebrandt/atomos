@@ -1,6 +1,10 @@
 # 0414 -- One system for testing, measuring and debugging: one claim form, one device agent, the session road, the lab, and the network debugger
 
-**Date:** 2026-12-28 · **Status:** accepted. The mandate is the owner's
+**Date:** 2026-12-28 · **Status:** amended 2026-12-31 by 0457 (point 12:
+the local adapter for AI clients is atomos-mcp, the one MCP server, its
+changing tools apart by their effect; point 4: a person's session's tree
+leaves an app over a handed socket alone, and the observation is one
+interface with the AI window list); accepted. The mandate is the owner's
 (dictated in the chat, 2026-12-27 15:26, D-20261227-1526-4), and so is
 that real hardware is the one test laptop (2026-12-28 03:20,
 D-20261228-0320-5). The debugger's bounds are the coordinator's, by the
@@ -16,7 +20,10 @@ block labagent; the claims, verdicts, captures and statistics kept, in
 atomos-testd), [0277](0277-the-project-s-own-tests-and-one-result-record.md)
 (§5, §6 and §10: one runner and one record for every target, `--on`, the
 outcomes a machine adds, the machine-readable output),
-[0059](0059-the-test-strategy.md) (stage 3's lab job)
+[0059](0059-the-test-strategy.md) (stage 3's lab job) · **Amended by:**
+[0457](0457-one-optional-ai-interface-over-the-model-context-protocol.md)
+(2026-12-31, the coordinator's rulings Q3 and Q4 and Q1 on 0393: point
+12's adapter is atomos-mcp; point 4's tree and observation)
 
 ## Context
 
@@ -269,3 +276,29 @@ where one is given. CONTRIBUTING §7 ("One system for tests on machines")
 and §7a rule 20 hold the rules every test keeps from now on; no exception
 of §15 is added. What it costs to reverse: a second agent and its
 records again, which is what this record ends.
+
+## Amended 2026-12-31: the adapter is atomos-mcp, and the session's tree
+
+[0457](0457-one-optional-ai-interface-over-the-model-context-protocol.md)
+(the owner's D-20261231-1818: one optional AI interface, a central server
+for the Model Context Protocol, nothing built twice; the coordinator's
+ruling Q3 of 2026-12-31 19:5x on the study 00-aiinterface) amends point
+12's "a local adapter over standard input and output serves AI assistants,
+its reading tools on and its changing ones apart": that adapter is
+atomos-mcp, atomos's one MCP server, serving the workspace's test and debug
+commands as it serves every command -- each a tool by its model, its
+changing ones apart from its reading ones by their declared effect
+(`reads` against `changes` and above, 0457 point 3), never in a second
+program. 06-agentadapter is withdrawn into it (00-mcpcommands, roadmap
+M3.413). The coordinator's reading of D-20261224-1434-6 for tests and
+diagnosis is overtaken: D-20261231-1818 replaces it whole.
+
+Point 4's last clause, "a person's session keeps its tree in its process
+(0393 §2)", follows 0393 point 2 as 0457 amends it (Q1): in a person's
+session an app's tree leaves the app only over a View socket the
+compositor hands in, to atomos-mcp under a lease while the AI interface is
+on, never from a protected view; the session road still finds an app's
+elements through the inspector in QEMU test sessions alone. The
+compositor's read-only observation and the AI interface's window list are
+one interface when either is built (Q4, the coordinator, 2026-12-31 19:5x;
+00-compositorchannel).
