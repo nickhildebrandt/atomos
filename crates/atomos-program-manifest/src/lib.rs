@@ -53,8 +53,8 @@ use atomos_programs::Program;
 
 pub use addresses::Group;
 pub use apparmor::{
-    ABI, Access, Class, Disconnected, Enforcement, Grant, Handed, Observed, Profile, Rule,
-    SocketType, TRACED_STEPS, Unsayable,
+    ABI, Access, Class, Disconnected, Enforcement, Grant, Handed, OBSERVED_BECAUSE, Observed,
+    Profile, Rule, SocketType, TRACED_STEPS, Unsayable,
 };
 pub use baseline::{BASELINE, OPENS_BENEATH, REALTIME_LIMITED_BECAUSE, Realtime};
 pub use compile::Walls;
@@ -467,7 +467,7 @@ impl ProgramManifest {
             helpers: Helpers::None,
             mounting: Mounting::Never,
             exception: None,
-            apparmor: Enforcement::Laid,
+            apparmor: Enforcement::Unprofiled,
             disconnected: None,
             limits: Limits::default(),
         }

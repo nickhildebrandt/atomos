@@ -866,7 +866,6 @@ mod tests {
             let runs_in = together.map_or("workload.slice", |_| "workload-thing.slice");
             assert!(unit.contains(&format!("\nSlice={runs_in}\n")), "{unit}");
             places.extend(together.map(|_| Place::path(slice.clone())));
-            places.push(Place::path("/etc/apparmor.d/thing"));
             places.extend(started(&rootfs, &sockets));
             assert_eq!(
                 body(
@@ -885,16 +884,14 @@ mod tests {
             }
             assert_eq!(written_by(&service), places);
         }
-        // A service of none says its own unit alone.
+        // A service of none says its own unit alone: its profile, not
+        // enforced, is laid nowhere.
         let plain = Service::declared(
             ProgramManifest::new("thing", "A thing").running(&["/usr/bin/thing"]),
         );
         assert_eq!(
             written_by(&plain),
-            [
-                Place::path("/etc/systemd/system/thing.service"),
-                Place::path("/etc/apparmor.d/thing"),
-            ]
+            [Place::path("/etc/systemd/system/thing.service")]
         );
     }
 

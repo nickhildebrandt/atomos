@@ -423,7 +423,8 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
 /// encrypted pool whose key the vault keeps, and a machine an administrator
 /// signs versions for (the observer of overlaps in atomos-modules' tests,
 /// which build its router). Oracle:
-/// the enforced units among the whole list of confined daemons.
+/// the enforced units among the whole list of confined daemons and the
+/// pools' units of their upkeep.
 #[test]
 fn the_enforced_units_are_those_among_the_confined_daemons() {
     let pooled = indoc::indoc! {"
@@ -438,18 +439,20 @@ fn the_enforced_units_are_those_among_the_confined_daemons() {
         "vault:\n  unlock: passphrase\n{}",
         pooled.replace("disks: 2\n", "disks: 2\n    encrypted: true\n")
     );
+    // A pool's five units of its upkeep beside: the reserve and its four;
+    // where the vault is kept, its two units and the barrier before its pools.
     for (source, count) in [
         ("sleep: never\n", 0),
         ("", 1),
-        (pooled, 2),
-        (kept.as_str(), 5),
+        (pooled, 7),
+        (kept.as_str(), 10),
     ] {
         let config = crate::recommended::alone("gw.atomos.yaml", "gw", source)
             .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
         let enforced = enforced_on(&config);
         assert_eq!(
             enforced,
-            enforced_among(&confined_daemons(&config)),
+            enforced_among(&[confined_daemons(&config), super::pool_upkeep(&config)].concat()),
             "{source}"
         );
         assert_eq!(enforced.len(), count, "{source}");
@@ -879,7 +882,7 @@ fn every_unprofiled_row_names_one_unit_one_per_configured_name_or_one_template()
 /// from the machine's configuration, never `*`, never a golden case's own
 /// pool name).
 ///
-/// No unit a machine lets run unprofiled holds a hole; a pool's scrub is
+/// No unit a machine lets run unprofiled holds a hole; a pool's import is
 /// one unit for each pool the machine has, and none of a pool it has not.
 #[test]
 fn a_named_hole_is_filled_with_each_name_the_machine_gives_it() {
@@ -896,25 +899,25 @@ fn a_named_hole_is_filled_with_each_name_the_machine_gives_it() {
                 "{unit} holds a hole the machine did not fill"
             );
         }
-        let scrubbed: Vec<&str> = debt
+        let imported: Vec<&str> = debt
             .iter()
             .map(String::as_str)
-            .filter(|unit| unit.starts_with("atomos-scrub-"))
+            .filter(|unit| unit.starts_with("atomos-pool-import-"))
             .collect();
         let pools: Vec<String> = config
             .pools
             .iter()
-            .map(|pool| format!("atomos-scrub-{}.service", pool.name.value))
+            .map(|pool| format!("atomos-pool-import-{}.service", pool.name.value))
             .collect();
-        assert_eq!(scrubbed, pools, "{source}");
+        assert_eq!(imported, pools, "{source}");
         assert_eq!(
-            pools.contains(&"atomos-scrub-data.service".to_owned()),
+            pools.contains(&"atomos-pool-import-data.service".to_owned()),
             source == POOLED,
             "{source}"
         );
         assert!(
             debt.iter()
-                .all(|unit| !pattern_matches(unit, "atomos-scrub-elsewhere.service")),
+                .all(|unit| !pattern_matches(unit, "atomos-pool-import-elsewhere.service")),
             "{source}"
         );
     }
@@ -933,7 +936,6 @@ fn each_unit_named_by_a_configured_name_is_a_row_with_its_hole() {
         storage::import_unit(pool),
         storage::key_unit(pool),
         storage::lost_unit(pool),
-        storage::reserve_unit(pool),
         backup::mark_unit(pool),
         backup::snapshot_unit(pool),
         backup::pull_unit(machine),

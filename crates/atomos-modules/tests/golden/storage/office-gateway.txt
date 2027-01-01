@@ -42,153 +42,9 @@ profile "atomos-device-errors-system" {
   signal (send, receive) peer="atomos-device-errors-system",
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
-}
-== /etc/apparmor.d/atomos-pool-create-system  file, 0644, 0:0
-# Written by atomos: the AppArmor profile of the atomos-pool-create-system service, compiled from its manifest as its unit is (decision 0323).
-# Changes here are replaced on the next build; change the configuration instead.
-# The profile of the atomos-pool-create-system service, named as its unit is.
-abi <abi/4.0>,
-
-profile "atomos-pool-create-system" {
-  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
-  /etc/ld.so.cache r,
-  /usr/lib/x86_64-linux-gnu/** mr,
-  /dev/null rw,
-  /dev/zero r,
-  /dev/full rw,
-  /dev/random r,
-  /dev/urandom r,
-  network unix stream,
-  # Its program and every command its manager runs under the profile (ExecStart= and the others).
-  /usr/lib/atomos/atomos-pools mr,
-  # ReadWritePaths=/efi/EFI/ATOMOS
-  /efi/EFI/ATOMOS rwkl,
-  /efi/EFI/ATOMOS/ rwkl,
-  /efi/EFI/ATOMOS/** rwkl,
-  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
-  /tmp/ r,
-  owner /tmp/** rwkl,
-  /var/tmp/ r,
-  owner /var/tmp/** rwkl,
-  /dev/shm/ r,
-  owner /dev/shm/** rwkl,
-  # DeviceAllow=/dev/zfs rw, and what libzfs reads of its module, block-sd rw, block-virtblk rw, block-blkext rw, block-mmc rw
-  /dev/zfs rw,
-  /sys/module/zfs/version r,
-  /sys/module/zfs/features.pool/ r,
-  /sys/module/zfs/features.pool/** r,
-  /sys/module/zfs/properties.dataset/ r,
-  /sys/module/zfs/properties.dataset/** r,
-  /sys/module/zfs/properties.pool/ r,
-  /sys/module/zfs/properties.pool/** r,
-  /sys/module/zfs/properties.vdev/ r,
-  /sys/module/zfs/properties.vdev/** r,
-  /dev/sd[a-z]* rw,
-  /dev/vd[a-z]* rw,
-  /dev/nvme[0-9]*n[0-9]* rw,
-  /dev/mmcblk[0-9]* rw,
-  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
-  owner /proc/[0-9]*/** r,
-  # CapabilityBoundingSet=sys_admin
-  capability sys_admin,
-  # RestrictAddressFamilies=none
-  # The signals its manager stops it with, and those among its own processes.
-  signal (receive) peer=unconfined,
-  signal (send, receive) peer="atomos-pool-create-system",
-  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
-  ptrace (readby),
-}
-== /etc/apparmor.d/atomos-pool-import-system  file, 0644, 0:0
-# Written by atomos: the AppArmor profile of the atomos-pool-import-system service, compiled from its manifest as its unit is (decision 0323).
-# Changes here are replaced on the next build; change the configuration instead.
-# The profile of the atomos-pool-import-system service, named as its unit is.
-abi <abi/4.0>,
-
-profile "atomos-pool-import-system" {
-  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
-  /etc/ld.so.cache r,
-  /usr/lib/x86_64-linux-gnu/** mr,
-  /dev/null rw,
-  /dev/zero r,
-  /dev/full rw,
-  /dev/random r,
-  /dev/urandom r,
-  network unix stream,
-  # Its program and every command its manager runs under the profile (ExecStart= and the others).
-  /usr/lib/atomos/atomos-pools mr,
-  # RuntimeDirectory=atomos-pools/held
-  /run/atomos-pools/held/ rwkl,
-  /run/atomos-pools/held/** rwkl,
-  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
-  /tmp/ r,
-  owner /tmp/** rwkl,
-  /var/tmp/ r,
-  owner /var/tmp/** rwkl,
-  /dev/shm/ r,
-  owner /dev/shm/** rwkl,
-  # DeviceAllow=/dev/zfs rw, and what libzfs reads of its module, block-sd rw, block-virtblk rw, block-blkext rw, block-mmc rw
-  /dev/zfs rw,
-  /sys/module/zfs/version r,
-  /sys/module/zfs/features.pool/ r,
-  /sys/module/zfs/features.pool/** r,
-  /sys/module/zfs/properties.dataset/ r,
-  /sys/module/zfs/properties.dataset/** r,
-  /sys/module/zfs/properties.pool/ r,
-  /sys/module/zfs/properties.pool/** r,
-  /sys/module/zfs/properties.vdev/ r,
-  /sys/module/zfs/properties.vdev/** r,
-  /dev/sd[a-z]* rw,
-  /dev/vd[a-z]* rw,
-  /dev/nvme[0-9]*n[0-9]* rw,
-  /dev/mmcblk[0-9]* rw,
-  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
-  owner /proc/[0-9]*/** r,
-  # CapabilityBoundingSet=sys_admin
-  capability sys_admin,
-  # RestrictAddressFamilies=none
-  # The signals its manager stops it with, and those among its own processes.
-  signal (receive) peer=unconfined,
-  signal (send, receive) peer="atomos-pool-import-system",
-  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
-  ptrace (readby),
-}
-== /etc/apparmor.d/atomos-pool-lost-system  file, 0644, 0:0
-# Written by atomos: the AppArmor profile of the atomos-pool-lost-system service, compiled from its manifest as its unit is (decision 0323).
-# Changes here are replaced on the next build; change the configuration instead.
-# The profile of the atomos-pool-lost-system service, named as its unit is.
-abi <abi/4.0>,
-
-profile "atomos-pool-lost-system" {
-  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
-  /etc/ld.so.cache r,
-  /usr/lib/x86_64-linux-gnu/** mr,
-  /dev/null rw,
-  /dev/zero r,
-  /dev/full rw,
-  /dev/random r,
-  /dev/urandom r,
-  network unix stream,
-  # Its program and every command its manager runs under the profile (ExecStart= and the others).
-  /usr/lib/atomos/atomos-pools mr,
-  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
-  /tmp/ r,
-  owner /tmp/** rwkl,
-  /var/tmp/ r,
-  owner /var/tmp/** rwkl,
-  /dev/shm/ r,
-  owner /dev/shm/** rwkl,
-  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
-  owner /proc/[0-9]*/** r,
-  # RestrictAddressFamilies=AF_UNIX
-  network unix dgram,
-  network unix seqpacket,
-  unix,
-  dbus,
-  # The signals its manager stops it with, and those among its own processes.
-  signal (receive) peer=unconfined,
-  signal (send, receive) peer="atomos-pool-lost-system",
-  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
-  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/hostid r,
+  /usr/share/zfs/compatibility.d/openzfs-2.4 r,
 }
 == /etc/apparmor.d/atomos-pool-reserve-system  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-pool-reserve-system service, compiled from its manifest as its unit is (decision 0323).
@@ -240,6 +96,8 @@ profile "atomos-pool-reserve-system" {
   signal (send, receive) peer="atomos-pool-reserve-system",
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/machine-id r,
 }
 == /etc/apparmor.d/atomos-pool-room-system  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-pool-room-system service, compiled from its manifest as its unit is (decision 0323).
@@ -442,6 +300,8 @@ zfs
 [Unit]
 Description=Check the health of the pool system's devices
 After=atomos-pool-import-system.service
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
 
 [Service]
 Type=oneshot
@@ -465,6 +325,7 @@ IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=
 DeviceAllow=/dev/zfs rw
+AppArmorProfile=atomos-device-errors-system
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -711,6 +572,8 @@ After=atomos-pool-import-system.service
 Before=shutdown.target
 RequiresMountsFor=/var/log/journal
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
 
 [Service]
 Type=oneshot
@@ -735,6 +598,7 @@ RestrictAddressFamilies=none
 CapabilityBoundingSet=CAP_SYS_ADMIN
 AmbientCapabilities=CAP_SYS_ADMIN
 DeviceAllow=/dev/zfs rw
+AppArmorProfile=atomos-pool-reserve-system
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -770,6 +634,8 @@ X-AtomosStartedBecause=each kept dataset's room is set once its pool is imported
 [Unit]
 Description=Check how full the pool system is
 After=atomos-pool-import-system.service
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
 
 [Service]
 Type=oneshot
@@ -793,6 +659,7 @@ IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=
 DeviceAllow=/dev/zfs rw
+AppArmorProfile=atomos-pool-room-system
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -838,6 +705,8 @@ WantedBy=timers.target
 [Unit]
 Description=Scrub the pool system
 After=atomos-pool-import-system.service
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
 
 [Service]
 Type=oneshot
@@ -860,6 +729,7 @@ RestrictAddressFamilies=none
 CapabilityBoundingSet=CAP_SYS_ADMIN
 AmbientCapabilities=CAP_SYS_ADMIN
 DeviceAllow=/dev/zfs rw
+AppArmorProfile=atomos-scrub-system
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -905,6 +775,8 @@ WantedBy=timers.target
 [Unit]
 Description=Trim the pool system's disks
 After=atomos-pool-import-system.service
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
 
 [Service]
 Type=oneshot
@@ -927,6 +799,7 @@ RestrictAddressFamilies=none
 CapabilityBoundingSet=CAP_SYS_ADMIN
 AmbientCapabilities=CAP_SYS_ADMIN
 DeviceAllow=/dev/zfs rw
+AppArmorProfile=atomos-trim-system
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

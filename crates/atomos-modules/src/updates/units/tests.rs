@@ -741,7 +741,7 @@ fn the_restart_s_wait_runs_under_its_own_profile_enforced() {
     for line in mark {
         assert!(has(&profile, line), "{line}:\n{profile}");
     }
-    assert!(atomos_config::expectations::ENFORCED.contains(&RESTARTER));
+    assert!(atomos_config::expectations::is_enforced(RESTARTER));
 }
 
 /// A server of a site's cluster's restart into a version written.
@@ -2275,14 +2275,12 @@ fn a_machine_nothing_can_set_the_clock_of_asks_once_and_waits_for_nothing() {
         asks.keys().collect::<Vec<_>>()
     );
     for (path, waited) in &waits {
-        // The keeper differs too: told that nothing sets the clock. And the
-        // check's profile, which reads the time service's directory where
-        // something sets the clock (its `/run` shows it there alone).
-        let floor_profile = format!("etc/apparmor.d/{}", FLOOR.trim_end_matches(".service"));
+        // The keeper differs too: told that nothing sets the clock. The
+        // check's profile is laid nowhere: its unit is not enforced (the
+        // block enforcedonly).
         let asks_the_clock = [FLOOR, RAISE, BRAKE_KEEP]
             .iter()
-            .any(|unit| *path == format!("{}/{unit}", &DIRECTORY[1..]))
-            || *path == floor_profile;
+            .any(|unit| *path == format!("{}/{unit}", &DIRECTORY[1..]));
         assert_eq!(waited != &asks[path], asks_the_clock, "{path}");
     }
     assert_eq!(

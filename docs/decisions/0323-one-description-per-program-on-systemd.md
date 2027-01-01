@@ -156,6 +156,27 @@ themselves (decision 0139) was refused the calls they do it with (F-I1).
    built: it would run the parser at the build, an eighth program
    CONTRIBUTING section 15.18 does not admit, for a mechanism SELinux
    replaces (the coordinator, 2026-12-30, simpler-r33 M7).
+   **Amended 2026-12-31** (the coordinator's ruling of 2026-12-31 02:11,
+   D-20261231-0211-8, on simpler-r31-3 and simpler-r22-4; block
+   enforcedonly, roadmap M4.9): a profile is laid, and its service
+   traced, only where its unit is enforced -- a profile no loader loads
+   confines nothing. The enforced units are a list of names and of
+   kinds: each pool's five units of its upkeep (attack-r35-1, roadmap
+   M19.76) are enforced by their kind, never by a pool's name
+   (devzfsroot's ruling 1 under (c), the coordinator's ruling of
+   2026-12-31 05:16, and the addendum acts-r20 to the block's brief);
+   the timers' four among them have their profiles loaded by the one
+   loader at every start, as the block found it on its base: the loader
+   is started at boot by the ARC's sizing unit, which is enforced
+   wherever a pool is (the block's finding, held by its tests, no
+   ruling's word). What a trace saw a program reach beyond its
+   description is one record of observed reach
+   (crates/atomos-modules/data/observed-reach.tsv) -- the program said
+   of its kind, the access, what it reached, the trace that saw it and
+   the machine it ran on -- which the profiles are compiled from and
+   SELinux's generator reads, so that no program's reach is traced
+   twice; no row of it that grants names a test guest's own PCI slots,
+   which a description says by their kind.
 4. **Who applies what** (derived by this record, not the owner's word).
    systemd applies what a unit can say, at exec:
    identity, cgroup and resources, namespaces and the file system's view,

@@ -742,6 +742,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-connection-table"
+version = "0.1.0"
+dependencies = [
+ "atomos-arguments",
+ "atomos-error",
+ "atomos-hardware",
+ "atomos-journal",
+ "atomos-output",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-version",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-console-host"
 version = "0.1.0"
 dependencies = [
@@ -1573,6 +1588,7 @@ dependencies = [
  "atomos-migrate-simulator",
  "atomos-mime",
  "atomos-modulekit",
+ "atomos-modules",
  "atomos-monitor",
  "atomos-monotonic",
  "atomos-mounts",
@@ -2511,6 +2527,86 @@ dependencies = [
  "atomos-recipe",
  "atomos-ruleset",
  "atomos-unit-file",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-modules"
+version = "0.1.0"
+dependencies = [
+ "atomos-accounts",
+ "atomos-app-id",
+ "atomos-app-profile",
+ "atomos-archive",
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
+ "atomos-archive-methods",
+ "atomos-archive-read",
+ "atomos-arguments",
+ "atomos-backup-moment",
+ "atomos-base-line",
+ "atomos-brake",
+ "atomos-bus-policy",
+ "atomos-catalogue",
+ "atomos-composition",
+ "atomos-config",
+ "atomos-connection-table",
+ "atomos-cryptography",
+ "atomos-debian",
+ "atomos-desktop-entry",
+ "atomos-dns",
+ "atomos-dyndns",
+ "atomos-epoch",
+ "atomos-error",
+ "atomos-feeds",
+ "atomos-fnmatch",
+ "atomos-hardware",
+ "atomos-hexadecimal",
+ "atomos-http",
+ "atomos-image",
+ "atomos-image-names",
+ "atomos-ingress-definition",
+ "atomos-installer",
+ "atomos-ip-address",
+ "atomos-journal",
+ "atomos-json",
+ "atomos-kernel-firmware",
+ "atomos-kernel-modules",
+ "atomos-lease-names-definition",
+ "atomos-machine-record",
+ "atomos-mdns",
+ "atomos-metrics",
+ "atomos-modulekit",
+ "atomos-namespace",
+ "atomos-network-plan",
+ "atomos-node",
+ "atomos-objects",
+ "atomos-peer",
+ "atomos-pools-model",
+ "atomos-program-manifest",
+ "atomos-programs",
+ "atomos-realtime",
+ "atomos-recipe",
+ "atomos-reflect",
+ "atomos-resident-interface",
+ "atomos-ruleset",
+ "atomos-scand",
+ "atomos-secret",
+ "atomos-settings",
+ "atomos-signer",
+ "atomos-template",
+ "atomos-time",
+ "atomos-time-record",
+ "atomos-tsv",
+ "atomos-uefi-variables",
+ "atomos-unbound-control",
+ "atomos-unit-file",
+ "atomos-update",
+ "atomos-vault",
+ "atomos-wake-interface",
+ "atomos-wayland",
+ "atomos-yaml",
+ "atomos-zfs-model",
  "thiserror",
 ]
 

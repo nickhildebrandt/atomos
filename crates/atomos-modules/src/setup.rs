@@ -335,10 +335,8 @@ impl Legacy for Setup {
         .with(DECLARED, declared(config).written())
         .writes(unit(SETUP_TARGET))
         .writes(unit(&format!("{SERVICE}.service")))
-        .writes(systemd::profile_beside(SERVICE))
         .writes(unit(&format!("{SETUP_TARGET}.wants/{SERVICE}.service")))
         .writes(unit(&format!("{RESTART}.service")))
-        .writes(systemd::profile_beside(RESTART))
         .writes(unit(&format!("{INSTALLED}.wants/{RESTART}.service")))
         .writes(Place::path(declared::FILE));
         // The target the program's mark reaches, and its path unit, enabled
