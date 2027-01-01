@@ -137,7 +137,16 @@ everything it listens to.**
    daemon watched (before the session's first, or while a failed one was
    started again by systemd) locks the session too. Where logind cannot be
    read then, or answers `LidClosed` with anything but a boolean, the
-   daemon fails closed and locks the session. The inhibitors
+   daemon fails closed and locks the session. **Amended 2026-12-31**
+   (block lockedsessionend; D-20261230-1224-2, the coordinator's ruling
+   r144-2, archreview-r145 R145-1): `LockedHint` is no longer followed or
+   read -- the session's owner sets it without polkit, so a process of the
+   person could stop the idle lock and the lid lock, or open pairing.
+   Whether the session is locked is the compositor's word alone, over its
+   `de.ts13.atomos.Compositor.Lock` on the session's bus (`Locked`, and
+   its signal `Changed`), its holder judged by its pidfd as the leader of
+   the person's desktop session; where it is not known, Bluetooth is held
+   as locked and the idle and lid locks run. The inhibitors
    are read by `ListInhibitors` whenever
    `BlockInhibited` changes: `idle` held back only by an inhibitor of the
    person's own -- logind lets anyone take one (polkit's

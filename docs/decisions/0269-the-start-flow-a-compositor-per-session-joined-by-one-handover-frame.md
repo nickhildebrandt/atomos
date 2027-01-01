@@ -409,6 +409,11 @@ the session's compositor exists, and keeps the greeter alive 10 s after
      put a frame of black between two pictures. Once every switch runs
      through the login daemon, the session coming to the front takes the
      screen through the handover frame as it did first.
+     **Amended 2026-12-31** (block lockedsessionend; D-20261230-0127): a
+     switch by key conceals the session and locks it as well before the
+     compositor asks logind to switch, and a session that leaves the front
+     by any other way is locked at that moment -- laid by the block
+     01-frontleavelock.
 
 6. **Shutdown and restart** conceal on systemd's SIGTERM before the
    compositor ends. The last close of the device then restores the

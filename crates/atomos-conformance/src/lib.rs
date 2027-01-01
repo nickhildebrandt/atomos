@@ -103,6 +103,7 @@ mod licence_headers;
 mod listed;
 pub mod lists;
 mod lock;
+mod locked_hint;
 mod macros;
 pub mod manifests;
 mod markdown;
@@ -674,6 +675,7 @@ pub const RULES: &[Rule] = &[
     journal_content::RULE,
     calendar::RULE,
     lock::RULE,
+    locked_hint::RULE,
     orderings::RULE,
     said_tests::RULE,
     written_ports::RULE,
@@ -1252,6 +1254,7 @@ mod tests {
         "C-JOURNAL-3",
         "C-CALENDAR-1",
         "R22.61",
+        "R22.89",
         "C-ORDERING-1",
         "C-TESTCODE-7",
         "C-PORTS-1",
