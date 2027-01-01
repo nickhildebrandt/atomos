@@ -8,6 +8,7 @@ mod common;
 use std::time::Duration;
 
 use atomos_modulekit::rootfs::Rootfs;
+use atomos_modules::openssl::{CONFIGURATION, DEBIAN_S_LINK};
 use atomos_unbound_control::command::{WAY_OUT_BACK, line};
 
 use common::files::text;
@@ -177,19 +178,12 @@ fn unbound_answers_soon_after_its_way_out_returns() {
     ] {
         assert!(resolver.contains(mend), "{mend:?} in:\n{resolver}");
     }
-    let unit = text(&image, &unbound_unit());
-    let policy = unit
-        .lines()
-        .find_map(|line| line.strip_prefix("Environment="))
-        .expect("the unit names the policy")
-        .to_owned();
     let cases: Vec<(String, Asked)> = std::thread::scope(|all| {
         let running: Vec<_> = OUTAGES
             .iter()
             .map(|outage| {
                 let image = &image;
-                let policy = &policy;
-                all.spawn(move || outage_run(outage, image, policy))
+                all.spawn(move || outage_run(outage, image))
             })
             .collect();
         running
@@ -245,7 +239,7 @@ fn unbound_answers_soon_after_its_way_out_returns() {
 
 /// One case of [`unbound_answers_soon_after_its_way_out_returns`], on
 /// what the build wrote in `image`: all it said, and that read.
-fn outage_run(outage: &Outage, image: &Rootfs, policy: &str) -> (String, Asked) {
+fn outage_run(outage: &Outage, image: &Rootfs) -> (String, Asked) {
     let temporary = scratch(&format!("atomos-outage-{}-", outage.name));
     let at = temporary.path();
     laid_out(image, &["etc/"], at);
@@ -259,7 +253,7 @@ fn outage_run(outage: &Outage, image: &Rootfs, policy: &str) -> (String, Asked) 
     )
     .expect("written");
     let unbound = confined(image, &unbound_unit(), &at.join("unbound.bpf"));
-    let script = outage_script(outage, &at.display().to_string(), &unbound, policy);
+    let script = outage_script(outage, &at.display().to_string(), &unbound);
     let (ran, said) = contained(&[], &script);
     assert!(ran, "{}: {said}", outage.name);
     let answered = case_read(&said);
@@ -398,11 +392,13 @@ fn the_told_case_tells_what_the_network_manager_tells_in_its_order() {
 
 /// The script of one case of [`unbound_answers_soon_after_its_way_out_returns`]:
 /// the machine's Unbound on what the build wrote in `at`, run as its unit
-/// runs it (`unbound`, the confinement; `policy`, the TLS policy's
-/// variable), and the world's end of its way out in a network namespace of
-/// its own -- the resolvers, an Unbound of the test's own over TLS,
+/// runs it (`unbound`, the confinement), under the machine's one OpenSSL
+/// configuration, which Debian's libssl reaches by the oracle's own link to
+/// it as by the image's (`atomos_modules::openssl`), and the world's end of
+/// its way out in a network namespace of its own -- the resolvers, an
+/// Unbound of the test's own over TLS, under the same configuration,
 /// answering every name below `example.net` with `198.18.0.7`.
-fn outage_script(outage: &Outage, at: &str, unbound: &str, policy: &str) -> String {
+fn outage_script(outage: &Outage, at: &str, unbound: &str) -> String {
     let told = if outage.told {
         told_at_the_return()
     } else {
@@ -410,8 +406,11 @@ fn outage_script(outage: &Outage, at: &str, unbound: &str, policy: &str) -> Stri
     };
     let Outage { cut, seconds, .. } = outage;
     format!(
-        "mount --bind {at}/etc/unbound /etc/unbound && mount -t tmpfs tmpfs /run && \
-         mkdir /run/unbound /run/up && cd /run/up\n\
+        "mount --bind {at}/etc/unbound /etc/unbound\n\
+         mount --bind {at}{CONFIGURATION} {CONFIGURATION}\n\
+         [ \"$(readlink -f {DEBIAN_S_LINK})\" = {CONFIGURATION} ] || \
+         {{ echo \"libssl reads no {CONFIGURATION}\"; exit 1; }}\n\
+         mount -t tmpfs tmpfs /run && mkdir /run/unbound /run/up && cd /run/up\n\
          ip link set lo up\n\
          namespaced world unshare --net sleep 110\n\
          W=\"nsenter -t $world -n\"\n\
@@ -447,7 +446,7 @@ fn outage_script(outage: &Outage, at: &str, unbound: &str, policy: &str) -> Stri
          $W nft add rule inet world in th dport 53 counter name clear\n\
          $W nft add rule inet world in jump cut\n\
          counted() {{ $W nft list counter inet world $1 | sed -n 's/.*packets \\([0-9]*\\).*/\\1/p'; }}\n\
-         {unbound} env {policy} unbound -d > router.log 2>&1 &\n\
+         {unbound} unbound -d > router.log 2>&1 &\n\
          i=0; until unbound-control status >/dev/null 2>&1; do i=$((i + 1)); [ $i -lt 100 ] || \
          exit 1; sleep 0.1; done\n\
          unbound-control reload >/dev/null\n\
