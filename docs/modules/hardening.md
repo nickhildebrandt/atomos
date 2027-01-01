@@ -157,24 +157,39 @@ writes and the claims hold the machine to
 - **`2` on every image without a desktop session**: only a process with
   `CAP_SYS_PTRACE` traces another, so that a service that is taken over
   cannot read the memory of the next one (CIS 1.5, KSPP). Nothing of a
-  person's traces anything there: `gdb ./prog` and `strace` are refused, a
-  kiosk's one page and a person's login without a desktop session included.
+  person's traces anything of the machine's namespace there: `gdb ./prog`
+  and `strace` are refused, a kiosk's one page and a person's login without
+  a desktop session included. The capability is asked in the target's user
+  namespace, though, and she holds it in every namespace she makes (below):
+  her tracer started inside one of hers, root in it, traces what she starts
+  there -- measured on 2026-12-31 by the QEMU test `traced`: her
+  `unshare --user --map-root-user strace ./prog` prints the program's calls,
+  and her gdb runs it but writes no breakpoint into it,
+  `proc_mem.force_override=never` refusing the write as it refuses root's.
 - **`1` where the configuration has a desktop session**: a process traces
   only what it started -- its descendants -- or a process that named it its
-  tracer (`PR_SET_PTRACER`). Scope `2` refuses `PTRACE_TRACEME` as well, so
-  that `gdb ./prog`, `strace` and `rr` would fail even on what they start,
-  against the terminal's rule ([Q-575](../QUESTIONS.md): programs started
-  from a terminal may do everything the person may). The setting is the
+  tracer (`PR_SET_PTRACER`), or anything in a user namespace where it holds
+  `CAP_SYS_PTRACE`, as under scope `2` -- for a process of the person's,
+  anything in a namespace she made (below). Scope `2` refuses
+  `PTRACE_TRACEME` as well, so that `gdb ./prog`, `strace` and `rr` would
+  fail even on what they start, against the terminal's rule
+  ([Q-575](../QUESTIONS.md): programs started from a terminal may do
+  everything the person may). The setting is the
   machine's, so the services of such a machine run under scope `1` too: none
-  of the person's processes is the ancestor of one, which PID 1 starts.
+  of the person's processes is the ancestor of one, which PID 1 starts in
+  the machine's namespace or in one root owns.
 
 **One refusal of the person's own programs stays:** under scope `1` a
 debugger attaches only to a program it started. `gdb -p` of a program the
 person started in another terminal is refused (`EPERM`): it is no
-descendant of the debugger, and the person holds no `CAP_SYS_PTRACE`. The
-way that works is to start the program under the debugger (`gdb --args
-<program> <arguments>`, `strace <program>`) and make the fault happen again
-there; [the manual says so](../../manual/src/guides/environments/debug-a-program.md).
+descendant of the debugger, and the person holds no `CAP_SYS_PTRACE` in the
+machine's user namespace, where the program runs. The way that works is to
+start the program under the debugger (`gdb --args <program> <arguments>`,
+`strace <program>`) and make the fault happen again there;
+[the manual says so](../../manual/src/guides/environments/debug-a-program.md).
+A program she started inside a user namespace of her own is the kernel's
+exception: there she holds the capability, and her `gdb -p` attaches to it
+from any terminal of hers (below).
 
 **The word of the command line that goes with it** (`PtraceScope::forced_writes`):
 `proc_mem.force_override=ptrace` under scope `1` -- the process's own
@@ -188,18 +203,56 @@ amendment of 2026-12-30).
 (`PR_SET_DUMPABLE 0`; [decision 0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md),
 class T): no process of the person's attaches to it or reads its memory, its
 map or its environment, whatever the scope -- Yama guards the attach alone,
-not what `/proc/<pid>` gives a reader of the same account. The compositor
-from its first instruction (its program executable alone, `0711`), the
-clipboard history and the Secret Service by their own call before they hold
-anything, and the confined helpers by their confinement before they read a
-byte of their work.
+not what `/proc/<pid>` gives a reader of the same account. That holds of a
+holder executed in the machine's user namespace, or in one root owns, as
+every holder of atomos's is (below). The compositor from its first
+instruction (its program executable alone, `0711`), the clipboard history
+and the Secret Service by their own call before they hold anything, and the
+confined helpers by their confinement before they read a byte of their
+work.
 
-The QEMU test `traced` holds both sides on a running machine: with a
-desktop session, the person's `gdb` stops a program it starts at a
-breakpoint and `strace` prints its calls, and `gdb -p` of a program of hers
-in another terminal, of a system service and of each secret holder is
-refused; without one, the scope is `2` and her `gdb` and `strace` are
-refused.
+**In a user namespace of her own the person holds every capability**
+(attack-r48-1). Both of Yama's scopes ask `CAP_SYS_PTRACE` in the user
+namespace of the target's credentials -- for `PTRACE_TRACEME`, of the parent
+in the child's -- and the kernel's check of an undumpable process asks it in
+`mm->user_ns`, the namespace its program was executed in
+(`security/yama/yama_lsm.c`, `__ptrace_may_access` in `kernel/ptrace.c`,
+6.12). A person owns every user namespace she makes (`unshare --user`) and
+holds every capability in it and in every namespace below it. So an
+undumpable holder is safe from her only if its program was executed in the
+machine's user namespace, or in one root owns; a program she executes
+inside a namespace of her own is hers to trace and read, undumpable or not.
+Measured on Debian 13's kernel 6.12 at scope `1`: a holder undumpable by
+`prctl`, executed in the machine's namespace, refused a sibling's
+`PTRACE_ATTACH`, `/proc/<pid>/mem` and `environ`; the same holder executed
+under `unshare --user --map-current-user` was attached and its secret read
+by `PTRACE_PEEKDATA`, and under `--map-root-user` its `environ` and memory
+were read as well. Two kinds of holder stay the machine's. One that makes
+a namespace of its own after its exec and then makes itself undumpable:
+`mm->user_ns` is set at the exec, so its memory stays the machine's (the
+document store, `enter` in `atomos-document-store`'s `mount.rs`). And a
+program the person cannot read (the compositor's, `0711`): at its exec the
+kernel moves `mm->user_ns` up to a namespace privileged over the file's
+owner (`would_dump` in `fs/exec.c`), so a program of root's she cannot read
+stays the machine's even when she starts it in a namespace of hers
+(measured on 2026-12-31 by the QEMU test `workflows`: her debugger refused
+root's `0711` copy of a holder she executed in a namespace of hers, as it
+refused her holder that makes its namespace after its exec, and attached to
+her own readable copy executed there). Every
+secret holder atomos ships is executed in the machine's namespace -- by the
+service manager, PID 1 or the person's user manager, or, a confined helper,
+by the app the service manager started there -- and makes none before its
+exec, so the refusals above hold for each.
+
+The QEMU tests `traced` and `workflows` hold both sides on a running
+machine: with a desktop session, the person's `gdb` stops a program it
+starts at a breakpoint and `strace` prints its calls, and `gdb -p` of a
+program of hers in another terminal, of a system service and of each secret
+holder is refused, the compositor's and the clipboard history's
+`/proc/<pid>/ns/user` being PID 1's; without one, the scope is `2` and her
+`gdb` and `strace` are refused. The breaker of the namespace's condition is
+in `workflows`: her `gdb` attaches to a holder she executed in a namespace
+of her own, and is refused the same holder started without it.
 
 ### The blocklist
 
