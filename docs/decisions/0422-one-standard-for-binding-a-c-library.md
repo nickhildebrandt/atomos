@@ -205,6 +205,23 @@ most out of a situation that stays `unsafe`.
    refusing an older one. For a crate the host command line links on
    another distribution (decision 0069), `bindings.list` holds only
    symbols the host floor's release exports (05-hostfloor).
+8. **Lists by subject** (amendment of 2027-01-01, the coordinator's
+   ruling on forwardingkey's binding, which would have taken
+   `atomos-openssl`'s `ffi.rs` past C-LENGTH-1's 3000 lines): a binding
+   whose declarations outgrow one file is split by subject, never made
+   denser to fit and never put on the list of long files. Beside
+   `bindings.list`, each subject the generator's table names for the
+   binding (`Binding::subjects`) has a list of its own,
+   `bindings/<subject>.list`, and a file of its own,
+   `src/raw/ffi/<subject>.rs`, which the binding declares as its module.
+   Every symbol is one list's, and the generator refuses a symbol two
+   lists name; bindgen is asked for each list's symbols with every other
+   list's blocked (`--blocklist-item`), so that each file declares its
+   list's exactly and a type once, and a subject's file takes what it
+   names of the binding by `use super::`. A subject's file is held byte
+   for byte by `deps/binding` as the binding is, and a test shows that the
+   lists of a split binding declare together exactly what its one list
+   did: none lost, none twice.
 
 ### 4. Ownership, lifetimes and threads
 
