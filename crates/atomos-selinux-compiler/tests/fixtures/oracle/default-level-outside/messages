@@ -1,0 +1,8 @@
+Failed to find category c1 in category list
+Low level category set must be a subset of the high level category set
+Default level is invalid for user system_u
+Invalid user at /cases/default-level-outside/policy.cil:23
+Failed to verify cil database
+Failed to verify cil database
+Post process failed
+Failed to compile cildb: -1

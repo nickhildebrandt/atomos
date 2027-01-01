@@ -1,0 +1,5 @@
+Re-declaration of type kernel_t
+Previous declaration of typeattribute at /cases/type-and-attribute/policy.cil:13
+Bad type declaration at /cases/type-and-attribute/policy.cil:13
+Failed to build AST
+Failed to compile cildb: -1

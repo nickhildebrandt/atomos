@@ -3042,6 +3042,14 @@ not the decision tables or the mutants.
 | crates/atomos-secret/src/lib.rs | critical | [0156](../decisions/0156-simplification-audit-first-measured-cuts.md); [0074](../decisions/0074-the-cryptography-crate.md); REQ-VAULT-41; REQ-VAULT-42; REQ-VAULT-46 | the box, and the buffer a secret is read into in place, wiped when they go and never printed, so an error leaks every secret held in them |
 | crates/atomos-secret/src/tests.rs | minor | [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | the tests of what each secret type keeps, where, and how it is printed; no product code |
 | crates/atomos-security-documents/ | major | [0075](../decisions/0075-the-vulnerability-scan.md), amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md); [0046](../decisions/0046-cyclonedx-only.md); [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | the one bounded reader of security documents -- CycloneDX, OSV, statements, package URLs, SARIF -- whose readings the scan's verdict rests on; a misread is refused |
+| crates/atomos-selinux-compiler/ | major | M4.329 | atomos's SELinux policy compiler; a policy compiled otherwise than CIL compiles it grants or refuses what its statements do not say |
+| crates/atomos-selinux-compiler/src/expansion.rs | critical | M4.329 | the attributes and rules expanded to types; a type left out of an attribute escapes every neverallow over it |
+| crates/atomos-selinux-compiler/src/lib.rs | minor | M4.329 | the crate's surface |
+| crates/atomos-selinux-compiler/src/levels.rs | critical | M4.329 | the levels and ranges held as CIL holds them; a range let through that CIL refuses gives a process or a file categories its user may not reach |
+| crates/atomos-selinux-compiler/src/neverallow.rs | critical | M4.329 | the neverallows proven at build; a break missed ships a grant the base forbids |
+| crates/atomos-selinux-compiler/src/refusal.rs | minor | M4.329 | what a refused policy is told; no grant or label is decided here |
+| crates/atomos-selinux-compiler/src/resolution.rs | critical | M4.329 | the names resolved as CIL resolves them; a name resolved otherwise grants another type than the statement says |
+| crates/atomos-selinux-compiler/src/transitions.rs | critical | M4.329 | one result a transition's key, as CIL holds it; two let through leave the binary writer to choose the domain or range a process enters |
 | crates/atomos-selinux-policy/ | major | M4.311 | the SELinux policy atomos writes as a typed model, its one CIL text and the reader of that text; a statement printed or read otherwise grants a domain what its description does not say |
 | crates/atomos-selinux-policy/src/constraint.rs | critical | M4.311 | the MLS constraints' expressions; one printed or read otherwise lets a process reach another's level |
 | crates/atomos-selinux-policy/src/lib.rs | minor | M4.311 | the crate's surface |

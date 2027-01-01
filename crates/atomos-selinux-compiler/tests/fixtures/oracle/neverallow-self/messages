@@ -1,0 +1,8 @@
+neverallow check failed at /cases/neverallow-self/policy.cil:5
+  (neverallow kernel_t self (file (read)))
+    <root>
+    allow at /cases/neverallow-self/policy.cil:28
+      (allow kernel_t self (file (read)))
+
+Failed to generate binary
+Failed to build policydb

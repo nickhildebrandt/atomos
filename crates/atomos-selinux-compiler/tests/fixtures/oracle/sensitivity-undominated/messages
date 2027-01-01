@@ -1,0 +1,7 @@
+Sensitivity s0 does not dominate s1
+Invalid context
+Invalid portcon at /cases/sensitivity-undominated/policy.cil:8
+Failed to verify cil database
+Failed to verify cil database
+Post process failed
+Failed to compile cildb: -1

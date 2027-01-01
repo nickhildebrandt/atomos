@@ -1,0 +1,7 @@
+Low level category set must be a subset of the high level category set
+Invalid context
+Invalid portcon at /cases/range-undominated/policy.cil:5
+Failed to verify cil database
+Failed to verify cil database
+Post process failed
+Failed to compile cildb: -1

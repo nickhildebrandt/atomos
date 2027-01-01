@@ -1,0 +1,3 @@
+Failed to resolve mlsconstrain statement at /cases/a-program-and-the-base/policy.cil:10
+Failed to resolve AST
+Failed to compile cildb: -2

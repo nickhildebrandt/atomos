@@ -1,0 +1,7 @@
+Role person_r is invalid for user system_u
+Invalid context
+Invalid portcon at /cases/role-of-no-user/policy.cil:7
+Failed to verify cil database
+Failed to verify cil database
+Post process failed
+Failed to compile cildb: -1

@@ -1,0 +1,8 @@
+neverallow check failed at /cases/neverallow-attributes/policy.cil:11
+  (neverallow domain kernel_t (file (write)))
+    <root>
+    allow at /cases/neverallow-attributes/policy.cil:10
+      (allow journald_t kernel_t (file (read write)))
+
+Failed to generate binary
+Failed to build policydb
