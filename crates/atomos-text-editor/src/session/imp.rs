@@ -8,6 +8,7 @@ use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use atomos_text_editor_model::arguments::Target;
+use atomos_text_editor_model::keeping::Keeping;
 use atomos_text_editor_model::session::State;
 use glib::prelude::*;
 use glib::subclass::prelude::*;
@@ -56,8 +57,9 @@ pub struct Session {
     pub(super) started: Cell<bool>,
     /// The pending write of the session file.
     pub(super) write_timeout: RefCell<Option<glib::SourceId>>,
-    /// The pending writes of drafts, by draft.
-    pub(super) draft_timeouts: RefCell<HashMap<String, glib::SourceId>>,
+    /// The pending writes of drafts, by draft: each timer armed at the
+    /// first edit no draft holds, and moved by no edit after it (R22.13).
+    pub(super) draft_timeouts: RefCell<HashMap<String, Keeping<glib::SourceId>>>,
     /// Whether the program is quitting.
     pub(super) quitting: Cell<bool>,
     /// Whether the last window's closing wrote the session as ended, its

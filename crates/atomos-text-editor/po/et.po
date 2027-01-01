@@ -243,8 +243,8 @@ msgid "Save _Automatically"
 msgstr "Salvesta _automaatselt"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr "Failiga dokumendid salvestatakse kaks sekundit pärast iga muudatust ja siis, kui aken kaotab fookuse"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
+msgstr "Failiga dokumendid salvestatakse kaks sekundit pärast kirjutamise lõppu ja siis, kui aken kaotab fookuse. Iga muudatus jõuab sellegipoolest mustandisse kahe sekundi jooksul"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Restore Session"
@@ -1587,8 +1587,8 @@ msgid "Save Automatically"
 msgstr "Automaatne salvestamine"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr "Kas failiga dokument salvestatakse sellesse, kui selle mustand kirjutatakse pärast viimast muudatust (auto-save-delay), ja kui selle aken kaotab fookuse. Mustandid säilitatakse igal juhul."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
+msgstr "Kas failiga dokument salvestatakse oma faili, kui selle viimasest muudatusest on möödunud auto-save-delay, ja kui selle aken kaotab fookuse. Mustandid säilitatakse igal juhul ja iga mustand kirjutatakse auto-save-delay jooksul pärast muudatust."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Hidden Files"

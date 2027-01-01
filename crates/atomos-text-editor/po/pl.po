@@ -205,8 +205,8 @@ msgid "Save _Automatically"
 msgstr "_Automatyczne zapisywanie"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr "Zapisywanie dokumentów, które mają plik, dwie sekundy po każdej zmianie oraz gdy okno przestaje być aktywne"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
+msgstr "Zapisywanie dokumentów, które mają plik, dwie sekundy po zakończeniu pisania oraz gdy okno przestaje być aktywne. Szkice i tak zachowują każdą zmianę w ciągu dwóch sekund"
 
 msgid "_Restore Session"
 msgstr "P_rzywracanie sesji"
@@ -1367,8 +1367,8 @@ msgid "Save Automatically"
 msgstr "Automatyczne zapisywanie"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr "Czy dokument mający plik jest do niego zapisywany, gdy jego szkic jest zapisywany po ostatniej zmianie (auto-save-delay) oraz gdy jego okno przestaje być aktywne. Szkice są zachowywane w obu przypadkach."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
+msgstr "Czy dokument mający plik jest do niego zapisywany, gdy od jego ostatniej zmiany upłynie auto-save-delay, oraz gdy jego okno przestaje być aktywne. Szkice są zachowywane w obu przypadkach, każdy zapisywany w ciągu auto-save-delay od zmiany."
 
 # Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"
