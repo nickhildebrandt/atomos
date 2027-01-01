@@ -214,9 +214,10 @@ impl Listening {
             } => self.journal.say(priority, message, line),
             // A failure of a run's that is not said.
             Accepted::Refused { said: None, .. } => {}
-            // Shut for reading, gone for good by the core's own judgment:
-            // the program ends, and its socket unit starts it again with
-            // the next connection.
+            // Gone for good, by the core's own judgment -- shut, or no
+            // listening socket any more, as its line says --: the program
+            // ends, and its socket unit starts it again with the next
+            // connection.
             Accepted::Shut((_, _, line)) => {
                 self.journal.say(
                     Priority::Error,
