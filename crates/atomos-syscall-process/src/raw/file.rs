@@ -65,6 +65,13 @@ pub(crate) fn mkdirat(directory: RawFd, path: &CStr, mode: u32) -> Result<(), Er
     checked(unsafe { libc::mkdirat(directory, path.as_ptr(), mode) }).map(drop)
 }
 
+/// `mknodat(2)`.
+pub(crate) fn mknodat(directory: RawFd, path: &CStr, mode: u32, device: u64) -> Result<(), Errno> {
+    // SAFETY: SC-1 and SC-2 as `openat`; the mode and the device are
+    // integers.
+    checked(unsafe { libc::mknodat(directory, path.as_ptr(), mode, device) }).map(drop)
+}
+
 /// `utimensat(2)`. `directory` is an open descriptor or `AT_FDCWD`, as
 /// [`At`](crate::file::At) alone makes it.
 pub(crate) fn utimensat(

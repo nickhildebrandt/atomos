@@ -2139,8 +2139,35 @@ fn status_of(mut reaper: std::process::Child) -> std::process::ExitStatus {
 fn ended_while_running(fixture: &Fixture, deaf: bool) -> (std::process::ExitStatus, [String; 2]) {
     let said = fixture.directory.path().join("said");
     let (reaper, pids) = sleeping(fixture, deaf, &said);
+    assert_eq!(jobservers(fixture).len(), 1, "the running run's jobserver");
     send("-TERM", &reaper.id().to_string());
     (status_of(reaper), pids)
+}
+
+/// The named pipes of the runs' jobservers in `fixture`, each in the
+/// directory of its own the driver made for it in its run's directory
+/// (`target/ci/<run>/.jobserver-<random>/jobserver`).
+fn jobservers(fixture: &Fixture) -> Vec<std::path::PathBuf> {
+    use std::os::unix::fs::FileTypeExt as _;
+    let runs = std::fs::read_dir(fixture.directory.path().join("target/ci"))
+        .expect("the runs' directory")
+        .flatten()
+        .map(|run| run.path());
+    runs.flat_map(|run| std::fs::read_dir(run).into_iter().flatten().flatten())
+        .filter(|entry| {
+            entry
+                .file_name()
+                .to_string_lossy()
+                .starts_with(".jobserver-")
+        })
+        .map(|entry| entry.path().join("jobserver"))
+        .inspect(|pipe| {
+            let kind = std::fs::symlink_metadata(pipe)
+                .expect("its pipe")
+                .file_type();
+            assert!(kind.is_fifo(), "{}", pipe.display());
+        })
+        .collect()
 }
 
 /// The children of the process `pid`, as the kernel lists them.
@@ -2167,6 +2194,9 @@ fn a_driver_killed_outright_leaves_no_job_behind() {
         for pid in &pids {
             gone("the stage's group is gone", pid);
         }
+        // A driver killed removes nothing: its jobserver stays in its run's
+        // directory, which goes with the run.
+        assert_eq!(jobservers(&fixture).len(), 1, "deaf: {deaf}");
         let errors = std::fs::read_to_string(said.with_extension("errors")).expect("read");
         // The stage's shell at least.
         assert!(
@@ -2340,6 +2370,13 @@ fn a_signal_to_the_driver_ends_every_job_s_group_and_its_status_says_it() {
         for pid in &pids {
             gone("the stage's group is gone", pid);
         }
+        // Its jobserver, made in its run's directory, is removed as the
+        // driver ends by the signal (decision 0200, amended 2027-01-01).
+        assert_eq!(
+            jobservers(&fixture),
+            Vec::<std::path::PathBuf>::new(),
+            "deaf: {deaf}"
+        );
         assert!(
             began.elapsed() < Timeout::Start.duration(),
             "{:?}",

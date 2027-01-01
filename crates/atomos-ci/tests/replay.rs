@@ -170,7 +170,13 @@ impl Fixture {
             root: self.root().to_owned(),
             build: self.root().join(replay::BUILD),
             environment: self.environment(),
-            jobserver: Some(jobserver::Client::new(2).expect("a jobserver")),
+            jobserver: Some(
+                atomos_syscall_process::jobserver::Server::new_in(
+                    self.root().parent().expect("the fixture's own directory"),
+                    2,
+                )
+                .expect("a jobserver"),
+            ),
             stop: Arc::new(AtomicBool::new(stop)),
         }
     }

@@ -31,7 +31,8 @@
 //! ([`processor_ticks`]), which `atomos test` and the CI's driver share;
 //! the cores a process may use, counted once for the CI's driver and the
 //! engine's job server ([`machine`]), and the GNU make jobserver a process
-//! is handed, as its environment names it ([`jobserver`]); and secret
+//! is handed, as its environment names it, and the one the CI's driver
+//! makes for its run, of GNU make 4.4's named form ([`jobserver`]); and secret
 //! memory, which the kernel itself does not map, with the size of a page
 //! ([`memory`]) -- beneath atomos-secret as well, which keeps every secret
 //! in it (decision 0156, its amendment of 2026-12-27); and the one

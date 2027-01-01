@@ -758,7 +758,6 @@ dependencies = [
  "atomos-uri",
  "atomos-version",
  "jiff",
- "jobserver",
  "proptest",
  "serde",
  "tempfile",
@@ -7190,7 +7189,6 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-task-grammar",
  "atomos-testkit",
- "jobserver",
  "tempfile",
 ]
 

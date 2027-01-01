@@ -141,7 +141,9 @@ fn part_ran(
         tree,
         Some("0123456789abcdef0123456789abcdef01234567".to_owned()),
     );
-    let jobserver = jobserver::Client::new(2).expect("a jobserver");
+    let jobserver_place = tempfile::tempdir().expect("a directory of the test's own");
+    let jobserver = atomos_syscall_process::jobserver::Server::new_in(jobserver_place.path(), 2)
+        .expect("a jobserver");
     let ran = execute(
         &plan,
         &Setting {
