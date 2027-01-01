@@ -1696,7 +1696,7 @@ mod tests {
     fn captured(name: &str) -> tempfile::TempDir {
         let machines = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/machines");
         let copy = tempfile::tempdir().expect("a directory");
-        copied(&machines.join(name), copy.path());
+        atomos_testkit::tree::copied(&machines.join(name), copy.path());
         let links = std::fs::read_to_string(machines.join("links.tsv")).expect("the links");
         for line in links.lines().filter(|line| !line.starts_with('#')) {
             let fields: Vec<&str> = line.split('\t').collect();
@@ -1708,20 +1708,6 @@ mod tests {
             }
         }
         copy
-    }
-
-    /// The tree beneath `from`, its directories and files, copied to `to`.
-    fn copied(from: &Path, to: &Path) {
-        for entry in std::fs::read_dir(from).expect("a directory") {
-            let entry = entry.expect("an entry");
-            let into = to.join(entry.file_name());
-            if entry.file_type().expect("its type").is_dir() {
-                std::fs::create_dir(&into).expect("made");
-                copied(&entry.path(), &into);
-            } else {
-                std::fs::copy(entry.path(), &into).expect("copied");
-            }
-        }
     }
 
     /// Requirement: the brief's oracle -- the kernel's own files of real

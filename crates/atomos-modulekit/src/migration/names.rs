@@ -60,7 +60,7 @@ impl Identifier {
     #[must_use]
     pub const fn new(identifier: &'static str) -> Self {
         assert!(
-            is_identifier(identifier.as_bytes()),
+            is_upstream_identifier(identifier.as_bytes()),
             "an identifier begins with a lower-case letter and holds lower-case letters, digits, \
              '_', '-' and '.'"
         );
@@ -99,7 +99,7 @@ impl fmt::Display for Percent {
 
 /// Whether `bytes` begin with a lower-case ASCII letter and hold only
 /// lower-case ASCII letters, digits, `_`, `-` and `.`.
-const fn is_identifier(bytes: &[u8]) -> bool {
+const fn is_upstream_identifier(bytes: &[u8]) -> bool {
     let [first, ..] = bytes else {
         return false;
     };
@@ -215,7 +215,7 @@ impl fmt::Display for Generation {
 mod tests {
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
-    use super::{Generation, Identifier, Name, Percent, is_identifier, is_kebab};
+    use super::{Generation, Identifier, Name, Percent, is_kebab, is_upstream_identifier};
 
     /// Verifies: REQ-MIGRATIONS-3. Technique: partition. Oracle: specification.
     #[test]
@@ -251,7 +251,10 @@ mod tests {
             assert_eq!(Identifier::new(identifier).to_string(), identifier);
         }
         for identifier in ["", "2fa", "_x", ".x", "-x", "Schema", "a b", "a/b"] {
-            assert!(!is_identifier(identifier.as_bytes()), "{identifier:?}");
+            assert!(
+                !is_upstream_identifier(identifier.as_bytes()),
+                "{identifier:?}"
+            );
         }
     }
 
