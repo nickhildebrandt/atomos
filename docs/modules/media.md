@@ -135,7 +135,10 @@ person's before the first login. PipeWire and its PulseAudio server speak
 unix sockets alone and get an empty network of their own
 (`PrivateNetwork=yes`); WirePlumber hears udev's announcements in the
 machine's network namespace (`AF_NETLINK`, and `AF_UNIX` for the bus and
-PipeWire's socket). Beside the baseline, each keeps the walls the same
+PipeWire's socket), and, where the image lays PipeWire's Bluetooth plugin,
+opens Bluetooth's sockets (`AF_BLUETOOTH`): its Bluetooth monitor makes the
+plugin's enumerator in its own process, whose headset backend listens on a
+controller's audio channel (SCO). Beside the baseline, each keeps the walls the same
 program had as a unit of the person's own manager (archreview-r129
 R129-2): System V's IPC and POSIX message queues of its own
 (`PrivateIPC=yes`), and the calls that need a capability refused
