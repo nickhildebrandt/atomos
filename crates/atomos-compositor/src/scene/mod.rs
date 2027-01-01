@@ -48,10 +48,13 @@
 //! Within the damage, each element is drawn only where nothing opaque above
 //! it hides it, and the background is cleared only where no opaque element
 //! lies, so that a window covering the output costs one quad, not one per
-//! window beneath. What of each element a person can see at all -- shown
-//! on the output and not hidden by what is above -- is the same reckoning
-//! over the whole output ([`Exposure`]): what the desktop answers frame
-//! callbacks and suspends windows by.
+//! window beneath. What of each element a person can see -- shown on the
+//! output and not hidden by what is above, the part seen and whether any
+//! is -- is the same reckoning over the whole output ([`Exposure`]), of
+//! each element's place and what it hides alone ([`Outline`]): what the
+//! desktop answers frame callbacks and suspends windows by, and what it
+//! reads a client's buffer for (`desktop::seen`), reckoned there of the
+//! buffers committed before any is read.
 //!
 //! Its buffers are kept from frame to frame: once warm, finding the damage
 //! and what to draw allocates nothing.
@@ -127,16 +130,78 @@ pub struct Element<'a> {
     pub opaque: Opaque<'a>,
 }
 
-impl Element<'_> {
+/// What of an element hides what lies beneath it, drawn at full opacity.
+#[derive(Debug, Clone, Copy)]
+pub enum Hides<'a> {
+    /// Nothing: a fill of a colour not of full alpha.
+    Nothing,
+    /// All of it where it is shown: a fill of full alpha, a texture whose
+    /// format has no alpha.
+    Whole,
+    /// What its surface's opaque region says, mapped inwards onto the
+    /// output: a texture of a format with alpha, drawn `scaled` to its
+    /// destination or pixel for pixel.
+    Said {
+        /// The surface's opaque region.
+        opaque: Opaque<'a>,
+        /// Whether its texture is resampled onto the output.
+        scaled: bool,
+    },
+}
+
+impl<'a> Hides<'a> {
+    /// What a fill of `colour` hides: all of it where the colour's alpha
+    /// is full, nothing otherwise.
+    #[must_use]
+    pub fn of_fill(colour: Colour) -> Self {
+        if colour.alpha >= 1.0 {
+            Self::Whole
+        } else {
+            Self::Nothing
+        }
+    }
+
+    /// What a texture hides whose format has no alpha where `opaque`, of
+    /// a surface whose opaque region is `said`, its part `source` drawn at
+    /// `destination`: all of it, or what the region says, resampled where
+    /// the two differ in size.
+    #[must_use]
+    pub fn of_texture(opaque: bool, said: Opaque<'a>, source: Rect, destination: Rect) -> Self {
+        if opaque {
+            Self::Whole
+        } else {
+            Self::Said {
+                opaque: said,
+                scaled: resampled(source, destination),
+            }
+        }
+    }
+}
+
+/// An element's place on the output and what it hides, whatever it shows:
+/// what is seen of the elements is reckoned by it alone ([`Exposure`]),
+/// for the elements a frame draws, and for the buffers committed before
+/// any is read, which no texture holds yet (`desktop::seen`).
+#[derive(Debug, Clone, Copy)]
+pub struct Outline<'a> {
+    /// Where it is drawn, in the output's pixels.
+    pub destination: Rect,
+    /// The part of the output outside which nothing of it shows.
+    pub clip: Rect,
+    /// Its opacity, from 0 to 1.
+    pub alpha: f32,
+    /// What of it hides what lies beneath, drawn at full opacity.
+    pub hides: Hides<'a>,
+}
+
+impl Outline<'_> {
     /// What of the output it shows on, inside `output`.
     fn shown(&self, output: Rect) -> Option<Rect> {
         intersection(self.destination, self.clip).and_then(|shown| intersection(shown, output))
     }
 
-    /// Adds to `hidden` what of `output` it hides: where it is shown, of a
-    /// fill of full alpha or a texture whose format has none, all of it;
-    /// of any other texture its opaque region mapped onto the output; of
-    /// an element drawn translucent, nothing.
+    /// Adds to `hidden` what of `output` it hides: where it is shown, all
+    /// of it that [`Hides`] says; of an element drawn translucent, nothing.
     fn hide(&self, output: Rect, hidden: &mut Region) {
         if self.alpha < 1.0 {
             return;
@@ -144,17 +209,13 @@ impl Element<'_> {
         let Some(shown) = self.shown(output) else {
             return;
         };
-        match self.content {
-            Content::Fill(colour) => {
-                if colour.alpha >= 1.0 {
-                    hidden.add_exact(shown);
-                }
-            }
-            Content::Texture { texture, .. } if texture.format().is_some_and(Format::is_opaque) => {
+        match self.hides {
+            Hides::Nothing => {}
+            Hides::Whole => {
                 hidden.add_exact(shown);
             }
-            Content::Texture { source, .. } => {
-                for part in self.said_opaque(source) {
+            Hides::Said { opaque, scaled } => {
+                for part in said_opaque(opaque, self.destination, scaled) {
                     if let Some(part) = intersection(part, shown) {
                         hidden.add_exact(part);
                     }
@@ -162,19 +223,62 @@ impl Element<'_> {
             }
         }
     }
+}
 
-    /// What its surface's opaque region says, mapped inwards onto the
-    /// output: what it hides, and what is drawn as opaque. Scaled as the
-    /// texture's `source` is, as `mapped` reckons it: a surface of a
-    /// scale's buffer on an output of that scale is not, though its
-    /// logical pixels are.
-    fn said_opaque(&self, source: Rect) -> impl Iterator<Item = Rect> + '_ {
-        let scaled =
-            source.width != self.destination.width || source.height != self.destination.height;
-        self.opaque
-            .region
-            .iter()
-            .filter_map(move |rect| inward(*rect, self.opaque.size, self.destination, scaled))
+/// What a surface's opaque region `opaque` says of its element drawn at
+/// `destination`, mapped inwards onto the output: what it hides, and what
+/// is drawn as opaque. Scaled as the texture's `source` is, as `mapped`
+/// reckons it, where `scaled`: a surface of a scale's buffer on an output
+/// of that scale is not, though its logical pixels are.
+fn said_opaque(
+    opaque: Opaque<'_>,
+    destination: Rect,
+    scaled: bool,
+) -> impl Iterator<Item = Rect> + '_ {
+    opaque
+        .region
+        .iter()
+        .filter_map(move |rect| inward(*rect, opaque.size, destination, scaled))
+}
+
+/// Whether a texture's part `source` is resampled to be drawn at
+/// `destination`: the two differ in size.
+fn resampled(source: Rect, destination: Rect) -> bool {
+    source.width != destination.width || source.height != destination.height
+}
+
+impl<'a> Element<'a> {
+    /// Its place on the output and what it hides: all of it where it is a
+    /// fill of full alpha or a texture whose format has none, its
+    /// surface's opaque region where it is any other texture, nothing where
+    /// it is a fill of less than full alpha.
+    #[must_use]
+    pub fn outline(&self) -> Outline<'a> {
+        let hides = match self.content {
+            Content::Fill(colour) => Hides::of_fill(colour),
+            Content::Texture { texture, source } => Hides::of_texture(
+                texture.format().is_some_and(Format::is_opaque),
+                self.opaque,
+                source,
+                self.destination,
+            ),
+        };
+        Outline {
+            destination: self.destination,
+            clip: self.clip,
+            alpha: self.alpha,
+            hides,
+        }
+    }
+
+    /// What of the output it shows on, inside `output`.
+    fn shown(&self, output: Rect) -> Option<Rect> {
+        self.outline().shown(output)
+    }
+
+    /// Adds to `hidden` what of `output` it hides ([`Outline::hide`]).
+    fn hide(&self, output: Rect, hidden: &mut Region) {
+        self.outline().hide(output, hidden);
     }
 
     /// Its identity from frame to frame.
@@ -602,7 +706,11 @@ impl Element<'_> {
                 // The opaque region's rectangles never overlap, nor do
                 // they once mapped inwards: each fits the region whole.
                 let mut solid = Region::new();
-                for part in self.said_opaque(source) {
+                for part in said_opaque(
+                    self.opaque,
+                    self.destination,
+                    resampled(source, self.destination),
+                ) {
                     solid.add_exact(part);
                 }
                 let mut blended = Vec::new();
@@ -651,14 +759,18 @@ pub fn draw_whole(elements: &[Element<'_>], frame: &mut Frame<'_>, size: Size, b
     }
 }
 
-/// What of a frame's elements a person can see: for each element, whether
-/// any of it is shown on the output and not hidden by what is opaque above
+/// What of a frame's elements a person can see: for each element, the
+/// part of it shown on the output and not hidden by what is opaque above
 /// it -- what Mutter's culling leaves of a surface actor, its unobscured
-/// region, empty or not. Its buffers are kept from frame to frame.
+/// region -- and whether that part is any. Its buffers are kept from frame
+/// to frame.
 #[derive(Debug, Default)]
 pub struct Exposure {
     hidden: Region,
+    /// The parts seen, each element's in a span of its own.
     pieces: Vec<Rect>,
+    /// Each element's span of `pieces`.
+    spans: Vec<(usize, usize)>,
     exposed: Vec<bool>,
 }
 
@@ -667,20 +779,56 @@ impl Exposure {
     /// whether a person can see any of it: one drawn wholly transparent
     /// shows nothing.
     pub fn of(&mut self, elements: &[Element<'_>], size: Size) -> &[bool] {
+        self.reckoned(elements.iter().map(Element::outline), size)
+    }
+
+    /// For each element of `outlines`, bottom to top, on an output of
+    /// `size`, whether a person can see any of it, as [`Exposure::of`]
+    /// says of the elements they are of; the part seen is then
+    /// [`Exposure::seen`].
+    pub fn outlined(&mut self, outlines: &[Outline<'_>], size: Size) -> &[bool] {
+        self.reckoned(outlines.iter().copied(), size)
+    }
+
+    /// The reckoning of [`Exposure::outlined`] over `outlines`, bottom to
+    /// top, taken from the top down: no list of them is made.
+    fn reckoned<'a>(
+        &mut self,
+        outlines: impl DoubleEndedIterator<Item = Outline<'a>> + ExactSizeIterator,
+        size: Size,
+    ) -> &[bool] {
         let output = Rect::of(size);
         self.hidden.clear();
+        self.pieces.clear();
+        self.spans.clear();
+        self.spans.resize(outlines.len(), (0, 0));
         self.exposed.clear();
-        self.exposed.resize(elements.len(), false);
-        for (index, element) in elements.iter().enumerate().rev() {
-            let Some(shown) = element.shown(output) else {
+        self.exposed.resize(outlines.len(), false);
+        for (index, outline) in outlines.enumerate().rev() {
+            let Some(shown) = outline.shown(output) else {
                 continue;
             };
-            self.pieces.clear();
+            let start = self.pieces.len();
             self.hidden.subtracted_from(shown, &mut self.pieces);
-            self.exposed[index] = element.alpha > 0.0 && !self.pieces.is_empty();
-            element.hide(output, &mut self.hidden);
+            self.spans[index] = (start, self.pieces.len());
+            self.exposed[index] = outline.alpha > 0.0 && self.pieces.len() > start;
+            outline.hide(output, &mut self.hidden);
         }
         &self.exposed
+    }
+
+    /// The part of the element at `index` of the last reckoning a person
+    /// can see, in the output's pixels, as rectangles none of which
+    /// overlaps another: none of an element wholly hidden or off the
+    /// output. Of one drawn wholly transparent, the part a person would see
+    /// of it drawn at all: a fade from nothing, whose first frame draws it
+    /// so, shows it at the next.
+    #[must_use]
+    pub fn seen(&self, index: usize) -> &[Rect] {
+        self.spans
+            .get(index)
+            .and_then(|(start, end)| self.pieces.get(*start..*end))
+            .unwrap_or_default()
     }
 }
 
@@ -743,7 +891,7 @@ fn matched(by_key: &[(Key, usize)], taken_of_key: &mut [usize], key: Key) -> Opt
 /// is first widened by a texel on each side, inside the texture -- a texel
 /// just outside `source` blends into its edge -- and then mapped, its edges
 /// rounded outwards. `None` where none of it is shown.
-fn mapped(changed: Rect, size: Size, source: Rect, destination: Rect) -> Option<Rect> {
+pub(crate) fn mapped(changed: Rect, size: Size, source: Rect, destination: Rect) -> Option<Rect> {
     let (source_width, source_height) = (i128::from(source.width), i128::from(source.height));
     let (width, height) = (
         i128::from(destination.width),

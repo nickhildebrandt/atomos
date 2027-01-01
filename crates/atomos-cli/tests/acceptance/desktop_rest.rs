@@ -112,6 +112,10 @@ const MONITOR_INTERVALS_US: [i64; 3] = [1_000_000, 3_000_000, 5_000_000];
 pub(crate) struct Attributed {
     /// Its interval, in microseconds.
     pub(crate) interval_us: i64,
+    /// The frames the heads drew in it, whatever their cause.
+    pub(crate) drawn: u64,
+    /// The frames the heads dispatched and found to change nothing.
+    pub(crate) unchanged: u64,
     /// The compositor's own frames: the pointer's, animations', the
     /// scene's.
     pub(crate) own: [u64; 3],
@@ -132,19 +136,25 @@ pub(crate) struct Source {
     pub(crate) surface: String,
     /// Whether it was seen.
     pub(crate) seen: bool,
+    /// Its commits.
+    pub(crate) commits: u64,
     /// Its frames, drawn and found unchanged, for its damage and its
     /// callbacks.
     pub(crate) frames: u64,
+    /// Of them, those for its damage.
+    pub(crate) damage: u64,
+    /// The bytes read from its buffers.
+    pub(crate) read: u64,
 }
 
 impl Source {
     /// The surface a line of `ATOMOS_FRAME_SOURCE` names, as the
-    /// compositor writes it (`Counted::word`): seven `name=value` words in
+    /// compositor writes it (`Counted::word`): eight `name=value` words in
     /// their order, and the line's rest its client -- `role=` and a role's
     /// word, or `app=` or `claimed=` and one quoted value, which may hold
     /// spaces, read back whole ([`atomos_terminal_text::unquoted`]).
     fn read(line: &str) -> Option<Self> {
-        let mut words = line.splitn(8, ' ');
+        let mut words = line.splitn(9, ' ');
         let mut word = |name: &str| {
             words
                 .next()?
@@ -154,16 +164,24 @@ impl Source {
         };
         let surface = word("surface")?;
         let seen = word("seen")? == "1";
-        let _commits = word("commits")?.parse::<u64>().ok()?;
-        let mut frames = 0;
-        for name in [
+        let commits = word("commits")?.parse::<u64>().ok()?;
+        let mut counted = [0; 4];
+        for (count, name) in counted.iter_mut().zip([
             "damage-drawn",
             "damage-unchanged",
             "callback-drawn",
             "callback-unchanged",
-        ] {
-            frames += word(name)?.parse::<u64>().ok()?;
+        ]) {
+            *count = word(name)?.parse::<u64>().ok()?;
         }
+        let [
+            damage_drawn,
+            damage_unchanged,
+            callback_drawn,
+            callback_unchanged,
+        ] = counted;
+        let damage = damage_drawn + damage_unchanged;
+        let read = word("read")?.parse::<u64>().ok()?;
         let client = words.next()?;
         let named = match client.split_once('=')? {
             ("role", role) => {
@@ -179,7 +197,10 @@ impl Source {
             client: client.to_owned(),
             surface,
             seen,
-            frames,
+            commits,
+            frames: damage + callback_drawn + callback_unchanged,
+            damage,
+            read,
         })
     }
 }
@@ -201,6 +222,8 @@ impl Attributed {
         };
         Some(Self {
             interval_us: i64::try_from(number("ATOMOS_INTERVAL_US")?).ok()?,
+            drawn: number("ATOMOS_FRAMES_DRAWN")?,
+            unchanged: number("ATOMOS_FRAMES_UNCHANGED")?,
             own: [
                 number("ATOMOS_COMPOSITOR_POINTER")?,
                 number("ATOMOS_COMPOSITOR_ANIMATION")?,
@@ -303,7 +326,7 @@ pub(crate) fn synced_cursor(port: u16, root: &Path) -> String {
 
 /// The diagnostic record's cursor now, as root reads it, once its journald
 /// has stored every entry sent before ([`cursor_in`]).
-fn record_cursor(port: u16, root: &Path) -> String {
+pub(crate) fn record_cursor(port: u16, root: &Path) -> String {
     cursor_in(port, root, DIAGNOSTIC_RECORD)
 }
 
@@ -335,7 +358,7 @@ fn entry(line: &str) -> Attributed {
 /// followed over one login, each entry read as journald writes it, as it
 /// comes; the follow ended by the machine's own `timeout` at
 /// [`Timeout::Boot`], a liveness bound, should `what` not come.
-fn attribution_followed<T>(
+pub(crate) fn attribution_followed<T>(
     port: u16,
     root: &Path,
     cursor: &str,
@@ -444,7 +467,7 @@ fn the_monitor_raised_under_the_resting_pointer(machine: &Machine, port: u16, ke
 /// record `said` keeps the place of: 100 columns in from its left edge, 22
 /// rows down -- in the System Monitor's, between its edge and its view
 /// switcher, which it centres -- where the record says so.
-fn header_of(said: &str, app: &str) -> Option<(u32, u32)> {
+pub(crate) fn header_of(said: &str, app: &str) -> Option<(u32, u32)> {
     let record = atomos_json::from_str::<atomos_json::Value>(said.trim()).ok()?;
     let slot = record["entries"]
         .as_array()?
@@ -540,7 +563,10 @@ mod tests {
             client: client.to_owned(),
             surface: "xdg_toplevel_wl_surface@3".to_owned(),
             seen,
+            commits: frames,
             frames,
+            damage: frames,
+            read: 0,
         }
     }
 
@@ -548,6 +574,8 @@ mod tests {
     fn entry(sources: Vec<Source>, own: [u64; 3]) -> Attributed {
         Attributed {
             interval_us: 10_000_000,
+            drawn: 0,
+            unchanged: 0,
             own,
             sources,
         }
@@ -689,30 +717,40 @@ mod tests {
     /// `journalctl -o json`.
     #[test]
     fn an_entry_reads_from_the_journal_s_json_with_one_source_or_several() {
-        let one = r#"{"ATOMOS_INTERVAL_US":"10000000","ATOMOS_FRAMES_DRAWN":"3","ATOMOS_COMPOSITOR_POINTER":"0","ATOMOS_COMPOSITOR_ANIMATION":"2","ATOMOS_COMPOSITOR_SCENE":"1","ATOMOS_FRAME_SOURCE":"surface=xdg_toplevel_wl_surface@3 seen=1 commits=1 damage-drawn=1 damage-unchanged=0 callback-drawn=0 callback-unchanged=0 role=panel"}"#;
+        let one = r#"{"ATOMOS_INTERVAL_US":"10000000","ATOMOS_FRAMES_DRAWN":"3","ATOMOS_FRAMES_UNCHANGED":"4","ATOMOS_COMPOSITOR_POINTER":"0","ATOMOS_COMPOSITOR_ANIMATION":"2","ATOMOS_COMPOSITOR_SCENE":"1","ATOMOS_FRAME_SOURCE":"surface=xdg_toplevel_wl_surface@3 seen=1 commits=1 damage-drawn=1 damage-unchanged=0 callback-drawn=0 callback-unchanged=0 read=40960 role=panel"}"#;
         assert_eq!(
             Attributed::read(one),
             Some(Attributed {
                 interval_us: 10_000_000,
+                drawn: 3,
+                unchanged: 4,
                 own: [0, 2, 1],
                 sources: vec![Source {
                     client: BAR.to_owned(),
                     surface: "xdg_toplevel_wl_surface@3".to_owned(),
                     seen: true,
+                    commits: 1,
                     frames: 1,
+                    damage: 1,
+                    read: 40_960,
                 }],
             })
         );
-        let several = r#"{"ATOMOS_INTERVAL_US":"5","ATOMOS_COMPOSITOR_POINTER":"0","ATOMOS_COMPOSITOR_ANIMATION":"0","ATOMOS_COMPOSITOR_SCENE":"0","ATOMOS_FRAME_SOURCE":["surface=s seen=0 commits=2 damage-drawn=1 damage-unchanged=1 callback-drawn=1 callback-unchanged=1 claimed=\"a b\\n seen=1 role=panel\"","surface=t seen=1 commits=0 damage-drawn=0 damage-unchanged=0 callback-drawn=0 callback-unchanged=0 app=\"org.example.Boxed\""]}"#;
+        let several = r#"{"ATOMOS_INTERVAL_US":"5","ATOMOS_FRAMES_DRAWN":"2","ATOMOS_FRAMES_UNCHANGED":"2","ATOMOS_COMPOSITOR_POINTER":"0","ATOMOS_COMPOSITOR_ANIMATION":"0","ATOMOS_COMPOSITOR_SCENE":"0","ATOMOS_FRAME_SOURCE":["surface=s seen=0 commits=2 damage-drawn=1 damage-unchanged=1 callback-drawn=1 callback-unchanged=1 read=0 claimed=\"a b\\n seen=1 role=panel\"","surface=t seen=1 commits=0 damage-drawn=0 damage-unchanged=0 callback-drawn=0 callback-unchanged=0 read=0 app=\"org.example.Boxed\""]}"#;
         let read = Attributed::read(several).expect("read");
         assert_eq!(
             read.sources
                 .iter()
-                .map(|source| (source.client.as_str(), source.seen, source.frames))
+                .map(|source| (
+                    source.client.as_str(),
+                    source.seen,
+                    source.frames,
+                    source.damage
+                ))
                 .collect::<Vec<_>>(),
             [
-                (r#"claimed="a b\n seen=1 role=panel""#, false, 4),
-                (r#"app="org.example.Boxed""#, true, 0)
+                (r#"claimed="a b\n seen=1 role=panel""#, false, 4, 2),
+                (r#"app="org.example.Boxed""#, true, 0, 0)
             ]
         );
         // A client under a word the compositor does not write, a claim not
@@ -720,16 +758,19 @@ mod tests {
         // without its counts are none of the compositor's.
         for line in [
             "surface=s seen=0 commits=0 damage-drawn=0 damage-unchanged=0 callback-drawn=0 \
-             callback-unchanged=0 client=panel",
+             callback-unchanged=0 read=0 client=panel",
             "surface=s seen=0 commits=0 damage-drawn=0 damage-unchanged=0 callback-drawn=0 \
-             callback-unchanged=0 claimed=panel",
+             callback-unchanged=0 read=0 claimed=panel",
             "surface=s seen=0 commits=0 damage-drawn=0 damage-unchanged=0 callback-drawn=0 \
-             callback-unchanged=0 role=\"panel\"",
+             callback-unchanged=0 read=0 role=\"panel\"",
             "surface=s seen=0 commits=0 damage-drawn=0 damage-unchanged=0 callback-drawn=0 \
-             callback-unchanged=0 app=\"org.example.Boxed\"...",
+             callback-unchanged=0 read=0 app=\"org.example.Boxed\"...",
         ] {
             assert_eq!(Source::read(line), None, "{line}");
         }
         assert_eq!(Attributed::read(r#"{"ATOMOS_INTERVAL_US":"5"}"#), None);
+        // Nor is one without the frames its heads drew.
+        let undrawn = several.replace(r#""ATOMOS_FRAMES_DRAWN":"2","#, "");
+        assert_eq!(Attributed::read(&undrawn), None);
     }
 }

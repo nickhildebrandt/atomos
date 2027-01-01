@@ -1609,33 +1609,51 @@ fn two_connections_of_one_process_share_one_frame_s_reads() {
 
 /// Verifies: desktop-quality ST-7, a buffer left waiting is read when the
 /// frame that left it changed nothing seen. Technique: state transition --
-/// a covered window's buffer read first and taking the holder's share, the
-/// window above it left waiting, the frame finding nothing new to draw.
-/// Oracle: specification (`Desktop::is_damaged`: a buffer waiting is a
-/// change; `Session::advance` asks at each turn for the frames a change
-/// wants, and the frame that drew nothing is presented at a turn of its
-/// own) and the screen read back: the window above shows its new pixels.
+/// a window seen in a strip, whose client draws into one buffer, committed
+/// again with damage all beneath the window above, read first and taking
+/// the holder's share; the window above left waiting, the frame finding
+/// nothing new to draw. Oracle: specification (`Desktop::is_damaged`: a
+/// buffer waiting is a change; `Session::advance` asks at each turn for
+/// the frames a change wants, and the frame that drew nothing is presented
+/// at a turn of its own; rules R22.29: a surface seen in part whose
+/// client commits again the buffer it was last read from is read, seen or
+/// not where it changed) and the screen read back: the window above shows
+/// its new pixels.
 #[test]
 fn a_buffer_left_waiting_by_a_frame_that_drew_nothing_is_read_at_the_next() {
     let (screen, clock) = stepped_headless(1280, 1024, 60_000);
     let session = Session::new(screen, us(), None).expect("a session");
     let mut world = World::serving_stepped(session, clock);
     let handle = world.handle();
-    // Beneath: a window whose every buffer is a whole share.
+    // Beneath: a window of one buffer, two rows of texels more than a
+    // whole share.
     let beneath = world.window();
-    commit_heavy(&world, &beneath.surface);
+    let one = world.buffer(3840, 2192, 0xff11_2233);
+    let _feedback = world.feedback(&beneath.surface);
+    beneath.surface.set_buffer_scale(16);
+    beneath.surface.attach(Some(&one), 0, 0);
+    beneath.surface.damage_buffer(0, 0, 3840, 2192);
+    beneath.surface.commit();
     world.until(|told| presented(&told.feedback) == 1, "beneath shown");
-    // Above: an opaque window over the whole screen.
+    let (left, top) = location(&world, &beneath).expect("beneath placed");
+    // Above: a window over the whole screen, opaque but for the strip of
+    // the window's top row.
     let cover = world.window();
     let compositor: wl_compositor::WlCompositor = world.bind("wl_compositor", COMPOSITOR_VERSION);
     let region = compositor.create_region(&handle, ());
     region.add(0, 0, 1280, 1024);
+    region.subtract(left, top, 240, 1);
     cover.surface.set_opaque_region(Some(&region));
     world.show(&cover.surface, 1280, 1024, 0xff00_ff00);
     assert_eq!(location(&world, &cover), Some((0, 0)));
-    // In one flush: the covered window's buffer, read first, takes the
-    // share; the cover's new pixels wait. That frame shows nothing new.
-    commit_heavy(&world, &beneath.surface);
+    // In one flush: the buffer beneath, committed again and damaged in a
+    // whole share's rows below its two top rows of texels, read first,
+    // takes the share; the cover's new pixels wait. That frame shows
+    // nothing new.
+    let _feedback = world.feedback(&beneath.surface);
+    beneath.surface.attach(Some(&one), 0, 0);
+    beneath.surface.damage_buffer(0, 32, 3840, 2160);
+    beneath.surface.commit();
     let blue = world.buffer(1280, 1024, 0xff00_00ff);
     cover.surface.attach(Some(&blue), 0, 0);
     cover.surface.damage_buffer(0, 0, 1280, 1024);

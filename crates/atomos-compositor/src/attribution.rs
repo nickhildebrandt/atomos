@@ -8,13 +8,14 @@
 //! that a desktop that draws with nobody at it names who draws and why,
 //! from its diagnostic record (roadmap M22.426). `ATOMOS_INTERVAL_US` is
 //! the interval's length, `ATOMOS_FRAMES_DRAWN` and
-//! `ATOMOS_FRAMES_UNCHANGED` the frames, each `ATOMOS_COMPOSITOR_` field the
-//! compositor's own frames of one cause, and each `ATOMOS_FRAME_SOURCE`
-//! one surface ([`Counted::word`]), personal detail: the surface, whether it
-//! was seen, its commits and its frames by cause and outcome, and last its
-//! client by who named it. No title and nothing a client shows is said; a
-//! desktop at rest says none. Where frames are drawn with nobody at the
-//! machine, the surface with the most frames is the one that draws.
+//! `ATOMOS_FRAMES_UNCHANGED` the frames, each `ATOMOS_COMPOSITOR_` field
+//! the compositor's own frames of one cause, and each `ATOMOS_FRAME_SOURCE`
+//! one surface ([`Counted::word`]), personal detail: the surface, whether
+//! it was seen, its commits, its frames by cause and outcome, the bytes
+//! read from its buffers (`read=`), and last its client by who named it. No
+//! title and nothing a client shows is said; a desktop at rest says none.
+//! Where frames are drawn with nobody at the machine, the surface with the
+//! most frames is the one that draws.
 //!
 //! **What wants a frame.** A client's surface, by a commit that changed
 //! what it shows -- a buffer, its damage, its layout -- ([`Cause::Damage`]),
@@ -142,6 +143,9 @@ pub struct Counts {
     pub callback_drawn: u64,
     /// Frames dispatched for its callbacks that changed nothing shown.
     pub callback_unchanged: u64,
+    /// The bytes read from its buffers into its textures: none of a
+    /// buffer sampled where it lies.
+    pub read: u64,
 }
 
 impl Counts {
@@ -168,7 +172,8 @@ impl Counted {
     /// The line as the field `ATOMOS_FRAME_SOURCE` carries it: its words, each
     /// `name=value` and separated by a space -- the surface, the space
     /// between its role and its object written `_`, whether it was seen,
-    /// its commits and each cause's counts by the cause's word -- and its
+    /// its commits, each cause's counts by the cause's word and the bytes
+    /// read from its buffers -- and its
     /// client last, under the word of who named it ([`ClientName`]): a
     /// name another gave is one quoted value, which may hold spaces, so
     /// that the line's rest after its last count is the client's word
@@ -179,7 +184,7 @@ impl Counted {
         let (damage, callback) = (Cause::Damage.word(), Cause::Callback.word());
         format!(
             "surface={} seen={} commits={} {damage}-drawn={} {damage}-unchanged={} \
-             {callback}-drawn={} {callback}-unchanged={} {}",
+             {callback}-drawn={} {callback}-unchanged={} read={} {}",
             spaceless(&self.surface.surface),
             u8::from(self.seen),
             counts.commits,
@@ -187,6 +192,7 @@ impl Counted {
             counts.damage_unchanged,
             counts.callback_drawn,
             counts.callback_unchanged,
+            counts.read,
             self.surface.client
         )
     }
@@ -242,7 +248,7 @@ impl Summary {
             let _ = write!(
                 said,
                 "; {} {} ({}): {} commits, for its damage {} drawn and {} unchanged, \
-                 for its frame callbacks {} drawn and {} unchanged",
+                 for its frame callbacks {} drawn and {} unchanged, {} bytes read",
                 counted.surface.client,
                 counted.surface.surface,
                 if counted.seen { "seen" } else { "not seen" },
@@ -250,7 +256,8 @@ impl Summary {
                 counts.damage_drawn,
                 counts.damage_unchanged,
                 counts.callback_drawn,
-                counts.callback_unchanged
+                counts.callback_unchanged,
+                counts.read
             );
         }
         let own: Vec<String> = Cause::OWN
@@ -329,6 +336,10 @@ pub struct Attribution<K> {
     pending: BTreeMap<K, Pending>,
     /// Each surface counted in the interval.
     tallies: BTreeMap<K, Tally>,
+    /// What named each surface at its last count, until it is gone: a
+    /// buffer read at a frame of an interval after its commit's is counted
+    /// under it.
+    names: BTreeMap<K, Surface>,
     /// The changes counted so far -- a surface's damage, the pointer's
     /// move --, the last one's number: each head's frame takes what came
     /// after its last.
@@ -352,6 +363,7 @@ impl<K> Default for Attribution<K> {
             latest_us: i64::MIN,
             pending: BTreeMap::new(),
             tallies: BTreeMap::new(),
+            names: BTreeMap::new(),
             changes: 0,
             // The primary head is always there, whether or not it drew yet.
             heads: BTreeMap::from([(0, 0)]),
@@ -398,6 +410,9 @@ impl<K: Ord + Clone> Attribution<K> {
             counts: Counts::default(),
         });
         tally.counts.commits += 1;
+        if self.names.get(key) != Some(&tally.surface) {
+            self.names.insert(key.clone(), tally.surface.clone());
+        }
         if changed || callback {
             let surface = &tally.surface;
             let pending = self.pending.entry(key.clone()).or_insert_with(|| Pending {
@@ -438,6 +453,23 @@ impl<K: Ord + Clone> Attribution<K> {
     /// interval is said with the interval.
     pub fn forget(&mut self, key: &K) {
         self.pending.remove(key);
+        self.names.remove(key);
+    }
+
+    /// `bytes` read from the buffer the surface `key` committed, at
+    /// `now_us`: counted under the name it was last counted by, where it
+    /// was -- a surface never counted committed nothing to read.
+    pub fn read(&mut self, key: &K, bytes: u64, now_us: i64) {
+        let Some(surface) = self.names.get(key) else {
+            return;
+        };
+        let tally = self.tallies.entry(key.clone()).or_insert_with(|| Tally {
+            surface: surface.clone(),
+            seen: false,
+            counts: Counts::default(),
+        });
+        tally.counts.read = tally.counts.read.saturating_add(bytes);
+        self.begin(now_us);
     }
 
     /// How many surfaces wait for a frame: whose damage a head has not
@@ -856,7 +888,7 @@ mod tests {
             summary.said(),
             "frames in 2.0 s: 0 drawn, 1 found to change nothing; \
              role=panel xdg_toplevel wl_surface@8 (not seen): 1 commits, for its damage 0 drawn \
-             and 0 unchanged, for its frame callbacks 0 drawn and 0 unchanged"
+             and 0 unchanged, for its frame callbacks 0 drawn and 0 unchanged, 0 bytes read"
         );
     }
 
@@ -882,6 +914,48 @@ mod tests {
         );
         // A callback is no damage: the frame drew the compositor's scene.
         assert_eq!(summary.own, BTreeMap::from([(Cause::Scene, 1)]));
+    }
+
+    /// Verifies: M22.827 (the bytes read per hidden commit's instrument).
+    /// Technique: state-transition -- a buffer read in the interval of its
+    /// commit, one read in the interval after, one of a surface never
+    /// counted, one of a surface gone. Oracle: specification -- each read
+    /// is counted under the surface's last name, in the interval it is
+    /// read in, and no other.
+    #[test]
+    fn the_bytes_read_are_counted_under_the_surface_in_the_interval_they_are_read_in() {
+        let mut attribution = Attribution::new();
+        attribution.committed(&5, || named("clock", 5), true, false, 0);
+        attribution.read(&5, 400, 1);
+        attribution.read(&6, 900, 1);
+        let first = attribution.take(2).expect("counted");
+        assert_eq!(first.surfaces.len(), 1, "{first:?}");
+        assert_eq!(first.surfaces[0].counts.read, 400);
+        assert_eq!(first.surfaces[0].counts.commits, 1);
+        // Read in the next interval, with no commit of its own there.
+        attribution.read(&5, 300, 3);
+        let second = attribution.take(4).expect("counted");
+        assert_eq!(
+            second.surfaces,
+            [Counted {
+                surface: named("clock", 5),
+                seen: false,
+                counts: Counts {
+                    read: 300,
+                    ..Counts::default()
+                },
+            }]
+        );
+        assert!(
+            second.said().ends_with("0 unchanged, 300 bytes read"),
+            "{}",
+            second.said()
+        );
+        assert!(second.surfaces[0].word().contains(" read=300 "));
+        // Gone, it is read no more.
+        attribution.forget(&5);
+        attribution.read(&5, 300, 5);
+        assert_eq!(attribution.take(6), None);
     }
 
     /// Verifies: M22.426. Technique: example. Oracle: specification (the
@@ -920,9 +994,9 @@ mod tests {
             "frames in 10.0 s: 26 drawn, 600 found to change nothing; \
              claimed=\"de.ts13.atomos.SystemMonitor\" xdg_toplevel wl_surface@12 (seen): 626 \
              commits, for its damage 26 drawn and 0 unchanged, for its frame callbacks 0 drawn \
-             and 600 unchanged; claimed=\"de.ts13.atomos.Clocks\" xdg_toplevel wl_surface@9 \
+             and 600 unchanged, 0 bytes read; claimed=\"de.ts13.atomos.Clocks\" xdg_toplevel wl_surface@9 \
              (not seen): 1 commits, for its damage 0 drawn and 1 unchanged, for its frame \
-             callbacks 0 drawn and 0 unchanged; the compositor's own: 2 for its pointer"
+             callbacks 0 drawn and 0 unchanged, 0 bytes read; the compositor's own: 2 for its pointer"
         );
         let fields: Vec<(String, String)> = summary
             .fields()
@@ -939,13 +1013,13 @@ mod tests {
             (
                 "ATOMOS_FRAME_SOURCE",
                 "surface=xdg_toplevel_wl_surface@9 seen=0 commits=1 damage-drawn=0 \
-                 damage-unchanged=1 callback-drawn=0 callback-unchanged=0 \
+                 damage-unchanged=1 callback-drawn=0 callback-unchanged=0 read=0 \
                  claimed=\"de.ts13.atomos.Clocks\"",
             ),
             (
                 "ATOMOS_FRAME_SOURCE",
                 "surface=xdg_toplevel_wl_surface@12 seen=1 commits=626 damage-drawn=26 \
-                 damage-unchanged=0 callback-drawn=0 callback-unchanged=600 \
+                 damage-unchanged=0 callback-drawn=0 callback-unchanged=600 read=0 \
                  claimed=\"de.ts13.atomos.SystemMonitor\"",
             ),
         ]
@@ -954,12 +1028,12 @@ mod tests {
     }
 
     /// The client a line of `ATOMOS_FRAME_SOURCE` names, as a reader of the
-    /// journal takes it: the line's rest after its seven counted words, its
+    /// journal takes it: the line's rest after its eight counted words, its
     /// word and its value read back -- a role by its word, a name another
     /// gave by its quoted form, whole.
     fn client_of(line: &str) -> Option<(String, Vec<u8>)> {
         let mut rest = line;
-        for _ in 0..7 {
+        for _ in 0..8 {
             rest = rest.split_once(' ')?.1;
         }
         let (word, value) = rest.split_once('=')?;
@@ -1022,7 +1096,7 @@ mod tests {
             let _ = write!(
                 expected,
                 "; {client} xdg_toplevel wl_surface@{id} (not seen): 0 commits, for its damage 0 \
-                 drawn and 0 unchanged, for its frame callbacks 0 drawn and 0 unchanged"
+                 drawn and 0 unchanged, for its frame callbacks 0 drawn and 0 unchanged, 0 bytes read"
             );
         }
         assert_eq!(summary.said(), expected);
@@ -1137,7 +1211,7 @@ mod tests {
             prop_assert!(!line.contains('\n'));
             let prefix = format!(
                 "surface=xdg_popup_wl_surface@7 seen=1 commits={commits} damage-drawn=0 \
-                 damage-unchanged=0 callback-drawn=0 callback-unchanged=0 "
+                 damage-unchanged=0 callback-drawn=0 callback-unchanged=0 read=0 "
             );
             prop_assert!(line.starts_with(&prefix), "{}", line);
             let (word, read) = client_of(&line).expect("one client");

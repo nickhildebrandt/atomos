@@ -9,7 +9,7 @@ use atomos_wayland::access::{self, Access};
 use atomos_wayland::compositor::{self, Role, role};
 use atomos_wayland::naming::ClientName;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
-use atomos_wayland_server::Resource as _;
+use atomos_wayland_server::{ObjectId, Resource as _};
 
 use super::Desktop;
 use crate::attribution::{Attribution, Outcome, Summary, Surface};
@@ -74,6 +74,14 @@ impl Desktop {
     pub fn attribution_laid_out(&mut self, count: usize) {
         if let Some(attribution) = self.attribution.as_mut() {
             attribution.laid_out(count);
+        }
+    }
+
+    /// `bytes` read from the buffer `surface` committed
+    /// ([`Attribution::read`]).
+    pub(super) fn attribute_read(&mut self, surface: &ObjectId, bytes: u64) {
+        if let Some(attribution) = self.attribution.as_mut() {
+            attribution.read(surface, bytes, self.dispatched_us);
         }
     }
 
