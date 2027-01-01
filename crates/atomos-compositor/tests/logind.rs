@@ -16,6 +16,7 @@ mod common;
 
 use std::cell::RefCell;
 use std::ffi::OsStr;
+use std::os::fd::AsFd as _;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 use std::process::Stdio;
@@ -24,17 +25,22 @@ use std::time::{Duration, Instant};
 
 use atomos_compositor::input::reader::Keeper as _;
 use atomos_compositor::logind::{Change, Error, Logind, Pausing};
+use atomos_compositor::session::Seat;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::specified::{BUS, BUS_PATH};
+use atomos_journal::message::compositor::FRAMES_PRESENTED;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::timeout::Timeout;
 
+use common::devices::FakeDevices;
 use common::logind::{
     Bus, Flooder, Keeping, LogindStandIn, MANAGER, Misanswer, NULL, SESSION, Say, Switch,
     flooded_system_bus, system_bus,
 };
+use common::socket::readable;
+use common::world::World;
 
 /// How long a signal is waited for.
 const ANSWER: Duration = Timeout::Answer.duration();
@@ -54,10 +60,6 @@ const CHILD: &str = "ATOMOS_COMPOSITOR_LOGIND_CHILD";
 /// The changes `logind` read, waited for until there are `count`: between
 /// reads the test waits for the connection's socket, readable once the bus
 /// brought something -- as the compositor's loop waits for it.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
-)]
 fn changes(logind: &mut Logind, count: usize) -> Vec<Change> {
     let started = Instant::now();
     let watched = logind.watch().expect("the socket");
@@ -68,17 +70,7 @@ fn changes(logind: &mut Logind, count: usize) -> Vec<Change> {
             return changes;
         }
         assert!(started.elapsed() < ANSWER, "only these came: {changes:?}");
-        let mut polled = [atomos_syscall::event::PollFd::new(
-            &watched,
-            atomos_syscall::event::PollFlags::IN,
-        )];
-        let left = atomos_syscall::time::Timespec::from(ANSWER.saturating_sub(started.elapsed()));
-        match atomos_syscall::event::poll(&mut polled, Some(&left)) {
-            // A signal ends the wait early: the read after it waits again.
-            Ok(_) => {}
-            Err(error) if error == atomos_syscall_process::Errno::INTR => {}
-            Err(error) => panic!("polled: {}", atomos_error::said(&error)),
-        }
+        readable(&[watched.as_fd()], ANSWER.saturating_sub(started.elapsed()));
     }
 }
 
@@ -835,6 +827,50 @@ fn a_bus_gone_is_said_when_the_changes_are_read() {
     );
     let refused = logind.changes().expect_err("the bus gone");
     assert!(matches!(refused, Error::Read(_)), "{refused:?}");
+}
+
+/// Verifies: REQ-COMPOSITOR-27. Technique: state-transition. Oracle:
+/// specification.
+#[test]
+fn the_frames_each_output_kept_are_said_as_logind_says_the_machine_goes_to_sleep() {
+    // Roadmap M7.75 as the coordinator ruled it, review 2 of the brief
+    // poolrest: the ten minutes in which an output dropped no frame and
+    // missed no refresh are kept, not said, and said before the machine
+    // sleeps -- a session that then crashes would lose them.
+    let bus = system_bus();
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
+    // The session's own connection, watched as the compositor's loop
+    // watches it (`serving::watch_seat`), so that the test waits for
+    // logind's word rather than spin.
+    let logind = session(&bus);
+    let watched = logind.watch().expect("the socket");
+    let mut world = World::on_seat(Seat::with_devices(logind, FakeDevices::none()));
+    let presented = |world: &mut World| {
+        world
+            .session
+            .take_records()
+            .into_iter()
+            .filter(|record| record.message == &FRAMES_PRESENTED)
+            .filter_map(|record| record.field("ATOMOS_OUTPUT").map(str::to_owned))
+            .collect::<Vec<_>>()
+    };
+    world.session.advance(world.now_us()).expect("a turn");
+    assert_eq!(presented(&mut world), Vec::<String>::new());
+    stand_in.say(Say::Sleep(true));
+    let started = Instant::now();
+    loop {
+        world
+            .session
+            .read_logind(world.now_us())
+            .expect("logind read");
+        let said = presented(&mut world);
+        if !said.is_empty() {
+            assert_eq!(said, ["HEADLESS-1"]);
+            break;
+        }
+        assert!(started.elapsed() < ANSWER, "never said before the sleep");
+        readable(&[watched.as_fd()], ANSWER.saturating_sub(started.elapsed()));
+    }
 }
 
 #[test]
