@@ -20,10 +20,11 @@
 //!   in, as the one metadata engine reads it in the helper
 //!   (`atomos_metadata::Record::orientation`, decisions 0233 and 0315), in
 //!   a block of at most one byte ([`metadata`]) -- followed by a
-//!   [`Message::Frame`], whose [`Header`] says the
-//!   frame's size, memory format and colour space once its pixels are in
-//!   the memory. The parent then seals the memory against every change and
-//!   holds its length to the header ([`crate::client`]).
+//!   [`Message::Frame`], whose [`Header`] says the frame's size, memory
+//!   format and colour space once its pixels are in the memory, and what
+//!   of the file the helper dropped to show it, and why ([`Dropped`]). The
+//!   parent then seals the memory against every change and holds its
+//!   length to the header ([`crate::client`]).
 //!
 //! The helper hands over no descriptor, only messages. A descriptor's send
 //! is refused (`ETOOMANYREFS`) while its sender's user has more
@@ -110,7 +111,7 @@ pub const MAGIC: [u8; 4] = *b"ATPI";
 pub const REQUEST_LENGTH: usize = 16;
 
 /// The bytes of a frame's message.
-pub const FRAME_LENGTH: usize = 29;
+pub const FRAME_LENGTH: usize = 30;
 
 /// The bytes of a refusal.
 pub const REFUSED_LENGTH: usize = 6;
@@ -354,6 +355,15 @@ impl Format {
         Self::ALL.into_iter().find(|format| format.code() == code)
     }
 
+    /// Its name in words, as a message says it.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Jpeg => "JPEG",
+            Self::Png => "PNG",
+        }
+    }
+
     /// The format whose first bytes `first` begins with -- PNG's signature,
     /// a JPEG's start of image and first marker -- never by a name its file
     /// was given; none for any other.
@@ -500,6 +510,55 @@ pub struct Header {
     /// index or data after its end), a PNG's animation, which its decoder
     /// does: no save of the picture keeps them.
     pub more_images: bool,
+    /// What of the file the helper dropped to make the frame, and why --
+    /// the frame shows the picture without it --; none where it dropped
+    /// nothing it says.
+    pub dropped: Option<Dropped>,
+}
+
+/// What of a picture's file the helper dropped, showing the picture
+/// without it, and why: the owner's "detect and warn", said so that the
+/// program writes it to the journal (03-colouradopt3 (e)). A profile
+/// dropped is a picture shown in sRGB, as every viewer shows one without a
+/// profile.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
+pub enum Dropped {
+    /// The picture's ICC profile is longer than a profile may be: nothing
+    /// past the bound was decoded or copied (`atomos_colour::Embedded`).
+    #[error("its ICC profile is longer than a profile may be")]
+    ProfileBound,
+    /// The picture's ICC profile's tag table asks more of its reading than
+    /// a profile may (`atomos_colour::table`).
+    #[error("its ICC profile's tag table asks more of its reading than a profile may")]
+    ProfileTable,
+}
+
+impl Dropped {
+    /// Everything the helper says it dropped, in the order of its code.
+    pub const ALL: [Self; 2] = [Self::ProfileBound, Self::ProfileTable];
+
+    /// Its code in a frame's message: 1 and up, nought for nothing
+    /// dropped.
+    #[must_use]
+    pub fn code(self) -> u8 {
+        match self {
+            Self::ProfileBound => 1,
+            Self::ProfileTable => 2,
+        }
+    }
+
+    /// What a code says was dropped: `Some(None)` for nought, nothing
+    /// dropped; none for a code that names nothing.
+    #[must_use]
+    pub fn of_code(code: u8) -> Option<Option<Self>> {
+        if code == 0 {
+            return Some(None);
+        }
+        Self::ALL
+            .into_iter()
+            .find(|dropped| dropped.code() == code)
+            .map(Some)
+    }
 }
 
 impl Header {
@@ -614,6 +673,7 @@ impl Message {
                 ] {
                     bytes.extend_from_slice(&word.to_le_bytes());
                 }
+                bytes.push(header.dropped.map_or(0, Dropped::code));
             }
             Self::Refused(refusal) => bytes.extend([REFUSED, refusal.code()]),
         }
@@ -665,10 +725,11 @@ pub enum Malformed {
         /// Its height.
         height: u32,
     },
-    /// A frame's format, memory format or space names none.
+    /// A frame's format, memory format, space or what it dropped names
+    /// none.
     #[error("the frame's {field} {code} names none")]
     Code {
-        /// Which: format, memory format or space.
+        /// Which: format, memory format, space or dropped part.
         field: &'static str,
         /// The code.
         code: u8,
@@ -816,6 +877,7 @@ fn frame(input: &[u8]) -> Result<Header, Malformed> {
     };
     let [stored_width, stored_height, width, height, stride] =
         [9, 13, 17, 21, 25].map(|at| word(input, at));
+    let dropped = Dropped::of_code(input[29]).ok_or(code("dropped part", input[29]))?;
     if !side(stored_width)
         || !side(stored_height)
         || u64::from(stored_width) * u64::from(stored_height) > MOST_PIXELS
@@ -844,6 +906,7 @@ fn frame(input: &[u8]) -> Result<Header, Malformed> {
         memory,
         space,
         more_images,
+        dropped,
     })
 }
 

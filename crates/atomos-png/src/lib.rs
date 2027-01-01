@@ -28,6 +28,10 @@
 //! [`framed`] makes a chunk for writing. No chunk's data is copied when
 //! one is read: a chunk is slices of the bytes read.
 //!
+//! [`profile`] finds a PNG's ICC profile, its `iCCP` chunk, and hands it
+//! over as a stream the one bounded decoder inflates as it is read, so
+//! that its reader takes no more of it than a profile may be.
+//!
 //! [`picture`] reads and writes the pixels of the pictures atomos makes
 //! itself on that framing -- eight bits of RGB, with opacity or without --
 //! its rows inflated by the one bounded decoder and deflated by zlib
@@ -37,6 +41,7 @@
 #![forbid(unsafe_code)]
 
 pub mod picture;
+pub mod profile;
 
 /// The signature every PNG begins with (section 5.2).
 pub const SIGNATURE: [u8; 8] = [0x89, b'P', b'N', b'G', b'\r', b'\n', 0x1a, b'\n'];

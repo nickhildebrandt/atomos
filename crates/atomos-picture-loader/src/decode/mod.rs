@@ -12,11 +12,19 @@
 //! corrupt: shown in part it would be a picture the file is not. A JPEG
 //! whose decode the helper's budget of bytes refuses holds too many
 //! pixels.
+//!
+//! A picture's profile is gathered through the one door of an embedded
+//! profile (`atomos_colour::Embedded`), never by the decoder: a JPEG's
+//! `APP2` pieces joined, a PNG's `iCCP` inflated, each only up to the
+//! bound of a profile's bytes. A profile past it is dropped and said
+//! ([`Description::Dropped`]): an ancillary part's fault drops the part,
+//! never the picture.
 
 mod jpeg;
 mod png;
 
-use atomos_picture::protocol::{Format, LONGEST_SIDE, MOST_PIXELS, MemoryFormat, Refusal};
+use atomos_colour::Embedded;
+use atomos_picture::protocol::{Dropped, Format, LONGEST_SIDE, MOST_PIXELS, MemoryFormat, Refusal};
 
 /// A picture's pixels: rows packed, each `width` pixels of `memory`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,8 +44,12 @@ pub struct Raster {
 pub enum Description {
     /// It says nothing: sRGB, as the web and every viewer take it.
     Unmanaged,
-    /// An ICC profile: a JPEG's `APP2` segments, a PNG's `iCCP`.
-    Icc(Vec<u8>),
+    /// An ICC profile: a JPEG's `APP2` segments, a PNG's `iCCP`, gathered
+    /// through the profile's one door within its bound.
+    Icc(Embedded),
+    /// A profile the file carries, dropped before it was gathered whole --
+    /// past its bound --: the picture is taken as sRGB, and why is said.
+    Dropped(Dropped),
     /// Coding-independent code points (ITU-T H.273): a PNG's `cICP`, which
     /// takes precedence over its profile -- primaries, transfer, matrix
     /// and the full-range flag.

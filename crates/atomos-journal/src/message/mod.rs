@@ -78,6 +78,7 @@ pub mod node;
 pub mod node_health;
 pub mod notifications;
 pub mod operations;
+pub mod picture;
 pub mod polkit_agent;
 pub mod pools;
 pub mod portal;
@@ -332,6 +333,11 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-operations",
         messages: operations::MESSAGES,
+        said_on: SaidOn::Machine,
+    },
+    Program {
+        name: "atomos-picture",
+        messages: picture::MESSAGES,
         said_on: SaidOn::Machine,
     },
     Program {
