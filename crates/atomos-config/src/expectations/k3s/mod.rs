@@ -119,7 +119,7 @@ pub(super) fn taken_by_an_attack(config: &Config) -> Takes {
 }
 
 /// `script`, run by the shell with `arguments` after it as `$0`, `$1`...
-fn shell(script: &str, arguments: &[&str]) -> Vec<String> {
+pub(super) fn shell(script: &str, arguments: &[&str]) -> Vec<String> {
     ["sh", "-c", script]
         .into_iter()
         .chain(arguments.iter().copied())
@@ -359,6 +359,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     .chain([
         pod_security(origin("sites.cluster")),
         workload_objects(name, origin("sites.cluster")),
+        super::cluster_nodes::node_pods(name, origin("sites.cluster")),
         workload_bounds(name, origin("sites.cluster")),
         pod_sources(name, origin("sites.cluster")),
         pods_resolver(name, config.pods_resolver(), origin("sites.cluster")),
@@ -660,7 +661,7 @@ fn pod_security(origin: Origin) -> Expectation {
 /// binding waits for the API server, and for the admission plugin, which
 /// reads its policies again every second. The start again takes this
 /// server's voter for its while (decision 0148, amended 2026-12-26).
-fn warned(policy: &str, manifest: &str) -> Breaker {
+pub(super) fn warned(policy: &str, manifest: &str) -> Breaker {
     let bound = |action: &str| {
         format!(
             "bound=; for i in $(seq 30); do {} && {{ bound=1; break; }}; sleep 2; done; [ -n \
@@ -687,7 +688,7 @@ fn warned(policy: &str, manifest: &str) -> Breaker {
 /// namespace's delete asked and not waited for, an interrupt or a `TERM`
 /// held off while it is ([`super::layers::on_every_end`]) -- and then the
 /// rest, `asked`.
-fn namespace_taken_away(made: &str, asked: &str) -> String {
+pub(super) fn namespace_taken_away(made: &str, asked: &str) -> String {
     let taken = super::layers::on_every_end(
         "kc delete namespace \"$ns\" $applier --wait=false >/dev/null 2>&1",
         "exit 1",

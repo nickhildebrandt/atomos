@@ -330,6 +330,35 @@ one server once the machine is out, which writes every Secret anew under
 a new key and removes the old (the coordinator, 2026-12-30, on the review
 of block kmsremoval) -- is roadmap M5.217, with M5.216's spike S2 first.
 
+*Amended 2027-01-01 (block nodeslaynopods; finding attack-r65-1; the
+coordinator's word of 2026-12-30 20:16, "a captured worker must not hold
+the cluster's authority keys"):* **a node writes about itself only what
+the module's table says, and lays no pod.** A node that holds no more than
+its kubelet's certificate -- an agent's, once agents join -- is held by
+Kubernetes's node authorizer and `NodeRestriction` to its own objects; the
+table of what it may still write, measured by request on the pinned k3s,
+and who believes each, is the k3s module page's "What a node writes about
+itself" ([k3s.md](../modules/k3s.md#what-a-node-writes-about-itself)). One
+of them reached past the node's own business: a *mirror pod*, the pod a
+kubelet says it runs from a file, bound to itself and owned by its own
+`Node`, in any namespace and with any labels. Said Ready, it was a ready
+endpoint of the workload whose labels it carried and a copy its disruption
+budget counted (measured: eight of ten endpoints a captured node's, one at
+an address outside every pod range; an honest copy evicted under
+`minAvailable: 1`). atomos runs no static pod, so no node has a pod of its
+own to say: a third `ValidatingAdmissionPolicy`, `atomos-node-pods`, laid
+as the other two are, refuses a pod's create to every requester whose name
+begins `system:node:`, and a Service's endpoints are the workload's copies
+alone. It matches no subresource: a node still says the status of the pods
+bound to it, which it runs and whose traffic it holds already. It takes
+away no mirror pod laid before it -- an administrator's delete does, or
+the garbage collector once its `Node` is deleted -- so it stands before
+any agent joins. Claimed: `k3s:node_pods` ([below](#the-claims)). Two more
+rows reach past the node's business: its hostname label, which the
+scheduler believes (finding attack-r51-1, carried by its own blocks), and
+another member's pod subnet named as its own as it registers, which
+flannel routes by (finding nodeslaynopods-1, not mended here).
+
 ### How a member starts
 
 `atomos-node cluster-join`, k3s's own `ExecStartPre`, decides how k3s
@@ -881,6 +910,12 @@ before k3s answers; broken by giving k3s its default dependencies back --
 amended 2026-12-27), `k3s:pod_security_labels`
 ([above](#professional-operation-kubevirt-on-the-container-host)),
 `k3s:workload_objects` ([below](#a-workloads-objects-amended-2026-12-25)),
+`k3s:node_pods` (this member's node, by its kubelet's certificate, refused
+a mirror pod, asked and made, by the policy `atomos-node-pods`, the same
+pod admitted to an administrator, no mirror pod in the cluster, and no
+failed one in the journal of k3s's start; broken, the node's pod is made a
+ready endpoint of a workload's Service; amended 2027-01-01,
+[above](#what-one-members-root-holds)),
 `k3s:pod_sources` (the firewall's set `pods_own` holds this member's
 subnet alone, as the cluster gave it to its node, `.spec.podCIDR`; broken
 by emptying the set, mended by loading the unit's file again);

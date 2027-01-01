@@ -768,6 +768,23 @@ pub(crate) fn broken_and_mended(said: &str, claims: &[&str]) {
     }
 }
 
+/// That the breaking run `said` tells the claim of the pods a node creates
+/// (`k3s:node_pods`) failed while broken for the harm its breaker lets in:
+/// the node's mirror pod, admitted with the policy bound to warn alone,
+/// made and read as a ready endpoint of a workload's `Service` at the
+/// address the node said of it -- never merely for a wait run out.
+pub(crate) fn a_node_s_pod_was_a_ready_endpoint_while_broken(said: &str) {
+    let because = broken_because(said, "k3s:node_pods");
+    assert!(
+        !because.is_empty()
+            && because.iter().all(|why| {
+                why.contains("admitted to the node, its mirror pod a ready endpoint of the Service")
+                    && why.contains("=192.0.2.1/true")
+            }),
+        "k3s:node_pods failed while broken for another reason: {because:?}\n{said}"
+    );
+}
+
 /// Each file `directory` holds, by name, with its SHA-256 in hexadecimal.
 fn digests_in(directory: &Path) -> std::collections::BTreeMap<String, String> {
     names_in(directory)
@@ -1098,6 +1115,7 @@ pub(crate) fn every_claim_of_the_member_held(said: &str) {
         "k3s:tls/etcd_peers",
         "k3s:pod_security_labels",
         "k3s:workload_objects",
+        "k3s:node_pods",
         "k3s:workload_bounds",
         "k3s:pod_sources",
         "k3s:pods_resolver",

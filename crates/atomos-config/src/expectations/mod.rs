@@ -20,6 +20,7 @@ mod base;
 pub mod blocklist;
 mod bus;
 mod claimed;
+mod cluster_nodes;
 mod cryptography;
 mod delivery;
 mod desktop;

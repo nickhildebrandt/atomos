@@ -20,13 +20,14 @@
 //!   the cluster. What k3s is told is a file of its configuration's
 //!   drop-ins ([`JOINED`]); and the policies the image ships -- the one
 //!   that holds every namespace's Pod Security labels to the restricted
-//!   standard ([`POLICY`]), and the one that keeps every object written by
-//!   hand out of a workload's namespace ([`WORKLOAD_OBJECTS`]) -- are laid
-//!   among the manifests k3s applies at its start, on k3s's dataset,
+//!   standard ([`POLICY`]), the one that keeps every object written by
+//!   hand out of a workload's namespace ([`WORKLOAD_OBJECTS`]), and the one
+//!   that refuses every pod a node asks to create ([`NODE_PODS`]) -- are
+//!   laid among the manifests k3s applies at its start, on k3s's dataset,
 //!   which the image cannot reach -- and beside them the objects of the
-//!   workloads the cluster runs ([`WORKLOADS`]), derived from their lines as
-//!   the image was built (roadmap M5.87). Run in k3s's own
-//!   unit, which reaches the network and holds no credential.
+//!   workloads the cluster runs ([`WORKLOADS`]), derived from their lines
+//!   as the image was built (roadmap M5.87). Run in k3s's own unit, which
+//!   reaches the network and holds no credential.
 //!
 //! A cluster is founded once (the owner's D-20261225-0413-3): its member's
 //! pool records etcd's data, planned with k3s's dataset and recorded made
@@ -116,6 +117,15 @@ pub const WORKLOAD_OBJECTS: &str = "/etc/rancher/k3s/workload-objects.yaml";
 /// Below [`DATA`], where that policy is laid for k3s to apply at its
 /// start: among the manifests its deploy controller applies.
 pub const WORKLOAD_OBJECTS_MANIFEST: &str = "server/manifests/atomos-workload-objects.yaml";
+
+/// The policy the image ships that refuses every pod a node asks to create
+/// (decision 0148): atomos runs no static pod, so a node has no pod of its
+/// own to say.
+pub const NODE_PODS: &str = "/etc/rancher/k3s/node-pods.yaml";
+
+/// Below [`DATA`], where that policy is laid for k3s to apply at its
+/// start: among the manifests its deploy controller applies.
+pub const NODE_PODS_MANIFEST: &str = "server/manifests/atomos-node-pods.yaml";
 
 /// The credential the keyring gives the authorities' unit: the cluster's
 /// entry of the project's vault.
@@ -515,8 +525,10 @@ pub fn servers_authority(data: &Path) -> PathBuf {
 /// `joined`, with `answers` asking the other members; what the kubelet
 /// keeps, written as the drop-in `reserved`; the policy at `policy` laid
 /// at [`POLICY_MANIFEST`] under `data`; the policy at `workload_objects`
-/// laid at [`WORKLOAD_OBJECTS_MANIFEST`] under `data`; and the workloads'
-/// objects at `workloads` laid at [`WORKLOADS_MANIFEST`] under `data`.
+/// laid at [`WORKLOAD_OBJECTS_MANIFEST`] under `data`; the policy at
+/// `node_pods` laid at [`NODE_PODS_MANIFEST`] under `data`; and the
+/// workloads' objects at `workloads` laid at [`WORKLOADS_MANIFEST`] under
+/// `data`.
 ///
 /// # Errors
 ///
@@ -545,6 +557,7 @@ pub fn join(
         workloads,
         workload_objects,
         founding: _,
+        node_pods,
     } = *places;
     if !token.is_file() {
         return Err(Error::NoToken {
@@ -569,15 +582,18 @@ pub fn join(
     let shipped = std::fs::read(policy).map_err(failed("reading", policy))?;
     let objects = std::fs::read(workloads).map_err(failed("reading", workloads))?;
     let confining = std::fs::read(workload_objects).map_err(failed("reading", workload_objects))?;
+    let refusing = std::fs::read(node_pods).map_err(failed("reading", node_pods))?;
     let manifest = data.join(POLICY_MANIFEST);
     let derived = data.join(WORKLOADS_MANIFEST);
     let confined = data.join(WORKLOAD_OBJECTS_MANIFEST);
+    let refused = data.join(NODE_PODS_MANIFEST);
     for (path, contents) in [
         (joined, joining.drop_in().into_bytes()),
         (reserved, kept.drop_in().into_bytes()),
         (manifest.as_path(), shipped),
         (derived.as_path(), objects),
         (confined.as_path(), confining),
+        (refused.as_path(), refusing),
     ] {
         if let Some(parent) = path.parent() {
             made(parent)?;
@@ -617,6 +633,9 @@ pub struct Places<'a> {
     /// Where the pools' act answers what its pool's record holds of etcd's
     /// data ([`founding::SOCKET`]).
     pub founding: &'a Path,
+    /// The policy of the pods a node creates the image ships
+    /// ([`NODE_PODS`]).
+    pub node_pods: &'a Path,
 }
 
 impl Places<'static> {
@@ -635,6 +654,7 @@ impl Places<'static> {
             workloads: Path::new(WORKLOADS),
             workload_objects: Path::new(WORKLOAD_OBJECTS),
             founding: Path::new(founding::SOCKET),
+            node_pods: Path::new(NODE_PODS),
         }
     }
 }
@@ -737,7 +757,7 @@ pub fn recorded(socket: &Path, journal: &mut dyn atomos_journal::Journal) -> boo
 #[cfg(test)]
 mod tests {
     use std::os::unix::fs::PermissionsExt as _;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
     use std::time::SystemTime;
 
     use atomos_cryptography::tls::revocation::{Checked, Unchecked};
@@ -778,6 +798,27 @@ mod tests {
         std::fs::create_dir_all(own.parent().expect("a directory")).expect("made");
         std::fs::write(&own, "held 0\nabove 2147483648 0\nbefore 0 0 0\n").expect("written");
         directory.path()
+    }
+
+    /// What the image ships for `atomos-node cluster-join` to lay, in
+    /// `directory`, each a text of its own: the labels' policy, the
+    /// workloads' objects, the workload objects' policy and the node pods'
+    /// policy.
+    fn shipped(directory: &tempfile::TempDir) -> [PathBuf; 4] {
+        [
+            (
+                "pod-security-labels.yaml",
+                "kind: ValidatingAdmissionPolicy\n",
+            ),
+            ("workloads.yaml", "kind: Deployment\n"),
+            ("workload-objects.yaml", "name: atomos-workload-objects\n"),
+            ("node-pods.yaml", "name: atomos-node-pods\n"),
+        ]
+        .map(|(name, text)| {
+            let path = directory.path().join(name);
+            std::fs::write(&path, text).expect("written");
+            path
+        })
     }
 
     fn entry() -> (Cluster, Vec<u8>) {
@@ -856,12 +897,7 @@ mod tests {
         let written = directory.path().join("run/config.yaml.d/50-joined.yaml");
         let reserved = directory.path().join("run/config.yaml.d/40-reserved.yaml");
         let cgroups = cgroups(&directory);
-        let policy = directory.path().join("pod-security-labels.yaml");
-        std::fs::write(&policy, "kind: ValidatingAdmissionPolicy\n").expect("written");
-        let workloads = directory.path().join("workloads.yaml");
-        std::fs::write(&workloads, "kind: Deployment\n").expect("written");
-        let workload_objects = directory.path().join("workload-objects.yaml");
-        std::fs::write(&workload_objects, "name: atomos-workload-objects\n").expect("written");
+        let [policy, workloads, workload_objects, node_pods] = shipped(&directory);
         let places = Places {
             data: &data,
             token: &token,
@@ -874,6 +910,7 @@ mod tests {
             workloads: &workloads,
             workload_objects: &workload_objects,
             founding: &directory.path().join("founding"),
+            node_pods: &node_pods,
         };
         let founder = Told {
             founder: true,
@@ -1360,12 +1397,7 @@ mod tests {
         let joined = directory.path().join("run/config.yaml.d/50-joined.yaml");
         let reserved = directory.path().join("run/config.yaml.d/40-reserved.yaml");
         let cgroups = cgroups(&directory);
-        let policy = directory.path().join("pod-security-labels.yaml");
-        std::fs::write(&policy, "kind: ValidatingAdmissionPolicy\n").expect("written");
-        let workloads = directory.path().join("workloads.yaml");
-        std::fs::write(&workloads, "kind: Deployment\n").expect("written");
-        let workload_objects = directory.path().join("workload-objects.yaml");
-        std::fs::write(&workload_objects, "name: atomos-workload-objects\n").expect("written");
+        let [policy, workloads, workload_objects, node_pods] = shipped(&directory);
         let places = Places {
             data: &data,
             token: &token,
@@ -1378,6 +1410,7 @@ mod tests {
             workloads: &workloads,
             workload_objects: &workload_objects,
             founding: &directory.path().join("founding"),
+            node_pods: &node_pods,
         };
         // The pool's record, never founded: asked once by each join that
         // gets that far, the thread ending with the test.
@@ -1414,7 +1447,7 @@ mod tests {
                 },
                 "writing ",
             ),
-            // Either policy not shipped.
+            // Any policy not shipped.
             (
                 Places {
                     policy: &missing,
@@ -1425,6 +1458,13 @@ mod tests {
             (
                 Places {
                     workload_objects: &missing,
+                    ..places
+                },
+                unread.as_str(),
+            ),
+            (
+                Places {
+                    node_pods: &missing,
                     ..places
                 },
                 unread.as_str(),
@@ -1474,12 +1514,7 @@ mod tests {
         let joined = directory.path().join("run/config.yaml.d/50-joined.yaml");
         let reserved = directory.path().join("run/config.yaml.d/40-reserved.yaml");
         let cgroups = cgroups(&directory);
-        let policy = directory.path().join("pod-security-labels.yaml");
-        std::fs::write(&policy, "kind: ValidatingAdmissionPolicy\n").expect("written");
-        let workloads = directory.path().join("workloads.yaml");
-        std::fs::write(&workloads, "kind: Deployment\n").expect("written");
-        let workload_objects = directory.path().join("workload-objects.yaml");
-        std::fs::write(&workload_objects, "name: atomos-workload-objects\n").expect("written");
+        let [policy, workloads, workload_objects, node_pods] = shipped(&directory);
         let places = Places {
             data: &data,
             token: &token,
@@ -1492,6 +1527,7 @@ mod tests {
             workloads: &workloads,
             workload_objects: &workload_objects,
             founding: &directory.path().join("founding"),
+            node_pods: &node_pods,
         };
         // Before the authorities' unit laid the token down: k3s does not
         // start, and is started again until it has.
@@ -1549,6 +1585,7 @@ mod tests {
                 super::WORKLOAD_OBJECTS_MANIFEST,
                 "name: atomos-workload-objects\n",
             ),
+            (super::NODE_PODS_MANIFEST, "name: atomos-node-pods\n"),
             (super::WORKLOADS_MANIFEST, "kind: Deployment\n"),
         ] {
             let manifest = data.join(laid);
