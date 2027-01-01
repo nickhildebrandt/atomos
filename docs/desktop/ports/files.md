@@ -235,9 +235,17 @@ locations are (R23.1, R23.4, R23.5):
   the focus, turns it into a search entry; it lists the files whose names
   hold every word typed, case and accents aside (D6), in the folder shown
   and below it, each with its location, batch by batch as they are found;
-  Ctrl+L turns the
-  path bar into the location entry, and `/` and `~` open it holding `/` and
-  `~/`; Escape returns the crumbs;
+  Ctrl+L turns the path bar into the location entry, and `/` and `~` open it
+  holding `/` and `~/`; Escape returns the crumbs. Text that names no place
+  Files opens stays in the entry, marked as an error, the view on the
+  current folder, and a toast says why: "“%s” locations are not supported."
+  for a scheme Files does not open (`smb://`), else "Unable to handle this
+  kind of location." (the model's `location::Error::text`); an empty text,
+  or white space alone, is passed over in silence. Upstream says it in its
+  failure dialog, under the heading "Oops! Something went wrong."
+  (`nautilus_window_slot_display_view_selection_failure`, the dialog F18
+  replaces); the toast departs from that form, as no new dialog enters this
+  window (decision 0393; M22.847);
 - **empty and failed places** (R23.6) are a status page in the view:
   "Folder is Empty", "Trash is Empty", "No Starred Files", "No Recent
   Files", "No Results Found", and for a place that could not be read
@@ -250,8 +258,9 @@ locations are (R23.1, R23.4, R23.5):
   runs on when its window closes, the application held (decision 0140);
 - **results** are toasts in the overlay, a newer one replacing the one
   shown: "“%s” moved to trash" or "%d file(s) moved to trash" with "Undo"
-  (`win.undo`), "“%s” unstarred" or "%d file(s) unstarred" in Starred, and
-  every failure as "%s: %s" -- what failed and why.
+  (`win.undo`), "“%s” unstarred" or "%d file(s) unstarred" in Starred, a
+  typed location refused by its own sentence (above), and every other
+  failure as "%s: %s" -- what failed and why.
 
 Context menus, on a secondary click, Shift+F10 or the Menu key: on a
 selection -- "_Open", "Open in New T_ab" and "Open in New _Window" (where
