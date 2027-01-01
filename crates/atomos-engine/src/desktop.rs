@@ -117,7 +117,7 @@ fn compiled() -> String {
 /// form, where any declares one, its D-Bus activation file, an icon named
 /// by its identifier in the `hicolor` theme, and a message catalogue of its
 /// domain, its name; and a catalogue of a library with a domain of its own
-/// ([`atomos_programs::CATALOGUE_LIBRARIES`], roadmap M22.628).
+/// ([`atomos_programs::CATALOGUE_LIBRARIES`], roadmap M22.352 and M22.628).
 fn placed(programs: &[&'static Program], file: &str) -> Option<Placed> {
     if let Some(program) = programs.iter().find(|program| file == under(program.path)) {
         return Some(Placed::Program(program));
@@ -515,9 +515,11 @@ pub(crate) mod tests {
             format!("usr/share/icons/hicolor/48x48/apps/{identifier}.png"),
             format!("usr/share/icons/hicolor/symbolic/apps/{identifier}-symbolic.svg"),
             "usr/share/locale/pt_BR/LC_MESSAGES/atomos-text-editor.mo".to_owned(),
-            // The catalogue of the desktop's one writer of quantities, a
-            // library with a domain of its own.
+            // The catalogues of the desktop's one writer of quantities and
+            // of its one writer of times, libraries with a domain of their
+            // own.
             "usr/share/locale/de/LC_MESSAGES/atomos-quantity-notation.mo".to_owned(),
+            "usr/share/locale/de/LC_MESSAGES/atomos-time-notation.mo".to_owned(),
         ] {
             assert_eq!(placed(&programs, &data), Some(Placed::Data), "{data}");
         }
@@ -535,6 +537,8 @@ pub(crate) mod tests {
             "usr/share/locale//LC_MESSAGES/atomos-calculator.mo",
             "usr/share/locale//LC_MESSAGES/atomos-quantity-notation.mo",
             "usr/share/locale/de/LC_MESSAGES/atomos-quantity-notation.po",
+            "usr/share/locale//LC_MESSAGES/atomos-time-notation.mo",
+            "usr/share/locale/de/LC_MESSAGES/atomos-time-notation.po",
             "usr/share/locale/de",
             "etc/passwd",
             // AppStream's metadata, which the bundle does not carry: there

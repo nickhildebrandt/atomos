@@ -18,9 +18,9 @@ Window AtomosSoundRecorderWindow [named]
                                 Generic GtkBox
                                   Generic GtkBox
                                     Label GtkLabel "Interview" [named]
-                                    Label GtkLabel "3 days ago" [named]
+                                    Label GtkLabel "Yesterday" [named]
                                   Generic GtkBox
-                                    Label GtkLabel "00 \u{2236} 00 \u{2236} 02 . <small>5</small>" [named]
+                                    Label GtkLabel "0\u{2236}02.<small>5</small>" [named]
                               TabPanel GtkStackPage
                             Group GtkRevealer
                         ListItem AtomosSoundRecorderRow
@@ -63,9 +63,9 @@ Window AtomosSoundRecorderWindow [named]
                                 Generic GtkBox
                                   Generic GtkBox
                                     Label GtkLabel "Recording 1" [named]
-                                    Label GtkLabel "Last year" [named]
+                                    Label GtkLabel "Yesterday" [named]
                                   Generic GtkBox
-                                    Label GtkLabel "00 \u{2236} 00 \u{2236} 01 . <small>0</small>" [named]
+                                    Label GtkLabel "0\u{2236}01.<small>0</small>" [named]
                               TabPanel GtkStackPage
                             Group GtkRevealer
               TabPanel AdwViewStackPage

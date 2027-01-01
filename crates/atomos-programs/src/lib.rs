@@ -596,13 +596,15 @@ pub const ICONS: &str = "/usr/share/icons/hicolor";
 
 /// The libraries with a message domain of their own, whose catalogues every
 /// image with the atomos Desktop carries beside its programs' (roadmap
-/// M22.628), as GNOME's own libraries keep theirs: each a crate of the
-/// workspace, its `po/` shipped as a program's is, in the domain of the
-/// crate's name, at [`catalogue_place`]. One line each, so that a library
-/// joins in a line of its own.
+/// M22.352 and M22.628), as GNOME's own libraries keep theirs: each a crate
+/// of the workspace, its `po/` shipped as a program's is, in the domain of
+/// the crate's name, at [`catalogue_place`]. One line each, so that a
+/// library joins in a line of its own.
 pub const CATALOGUE_LIBRARIES: &[&str] = &[
     // The desktop's one writer of quantities (CONTRIBUTING §5d rule 55).
     "atomos-quantity-notation",
+    // The desktop's one writer of times (roadmap M22.352).
+    "atomos-time-notation",
 ];
 
 /// The place of `domain`'s message catalogue of `language`, where the C

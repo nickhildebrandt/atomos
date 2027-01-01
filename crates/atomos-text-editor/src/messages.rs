@@ -143,17 +143,6 @@ pub const TAB: Message = Message::new("Tab");
 /// A document without a language.
 pub const PLAIN_TEXT: Message = Message::new("Plain Text");
 
-/// How long ago a recent document was opened: within the minute.
-pub const JUST_NOW: Message = Message::new("Just now");
-/// Within the hour.
-pub const AN_HOUR_AGO: Message = Message::new("An hour ago");
-/// The day before.
-pub const YESTERDAY: Message = Message::new("Yesterday");
-/// About a year before.
-pub const A_YEAR_AGO: Message = Message::new("About a year ago");
-/// Years before, `%u` how many.
-pub const YEARS_AGO: Message = Message::counted("About %u year ago", "About %u years ago");
-
 /// A failure of the session's file, said in an alert over the window as
 /// the program quits (new in the port: upstream kept it to its log).
 pub const SESSION_UNSAVED: Message = Message::new("The session could not be saved");
@@ -638,11 +627,6 @@ pub fn all() -> Vec<Message> {
         SPACE,
         TAB,
         PLAIN_TEXT,
-        JUST_NOW,
-        AN_HOUR_AGO,
-        YESTERDAY,
-        A_YEAR_AGO,
-        YEARS_AGO,
         SESSION_UNSAVED,
         DRAFT_UNKEPT,
         DRAFTS_FULL,
@@ -670,7 +654,6 @@ pub fn all() -> Vec<Message> {
     all.extend(crate::language_dialog::messages());
     all.extend(crate::print::messages());
     all.extend(crate::properties::messages());
-    all.extend(crate::recent::messages());
     all.extend(crate::save_changes::messages());
     all.extend(crate::search_bar::messages());
     all.sort();
@@ -759,7 +742,6 @@ pub fn note(message: Message) -> Option<&'static str> {
         COULD_NOT_RUN => {
             Some("translators: %s is what an app offers to do with a file, such as Open in Console")
         }
-        YEARS_AGO => Some("translators: %u is the number of years"),
         RESTORED_DRAFT_CHANGED => Some(
             "translators: %s is replaced with when the draft was last changed, a weekday, a date and a time of day, such as Friday, 1 January 2027, 01:28",
         ),
@@ -810,14 +792,20 @@ pub fn note(message: Message) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Message, YEARS_AGO, counted};
+    use super::{Message, UNENCODABLE, counted};
 
     /// A counted message takes the form its count asks, filled; without a
     /// catalogue, English's.
     #[test]
     fn a_counted_message_takes_the_form_of_its_count() {
-        assert_eq!(counted(YEARS_AGO, 1, &["1"]), "About 1 year ago");
-        assert_eq!(counted(YEARS_AGO, 3, &["3"]), "About 3 years ago");
+        assert_eq!(
+            counted(UNENCODABLE, 1, &["1", "ISO-8859-1"]),
+            "1 character cannot be written in ISO-8859-1"
+        );
+        assert_eq!(
+            counted(UNENCODABLE, 3, &["3", "ISO-8859-1"]),
+            "3 characters cannot be written in ISO-8859-1"
+        );
         let unpaired = Message::new("%u time");
         assert_eq!(
             counted(unpaired, 2, &["2"]),

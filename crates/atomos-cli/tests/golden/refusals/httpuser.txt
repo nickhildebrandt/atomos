@@ -1,6 +1,6 @@
 Validate ./gw01.atomos.yaml · 6 steps
- ✓ [1/6] Read configuration and resolve variables [..] s
-   [2/6] Check schema and coherence                                               failed after [..] s
+ ✓ [1/6] Read configuration and resolve variables [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
 error[value-refused]: tests.http: not a page a browser is asked for
   --> ./gw01.atomos.yaml:25:11
    |

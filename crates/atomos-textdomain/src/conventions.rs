@@ -3,9 +3,11 @@
 //! The locale's conventions for numbers and weeks, as the C library holds
 //! them and GNOME reads them: the radix and the digit group separator
 //! (`nl_langinfo (RADIXCHAR)` and `THOUSEP`, GNOME Calculator's
-//! `mp-serializer.vala`), and the first day of the week
+//! `mp-serializer.vala`), the first day of the week
 //! (`_NL_TIME_FIRST_WEEKDAY` counted from `_NL_TIME_WEEK_1STDAY`, GTK's
-//! `gtkcalendar.c` and gnome-shell's `shell_util_get_week_start`).
+//! `gtkcalendar.c` and gnome-shell's `shell_util_get_week_start`), and the
+//! digits a time's `%O` numbers are written in (`_NL_CTYPE_OUTDIGIT0_MB`
+//! on, GLib's `g_date_time_format`).
 //!
 //! The locale is the one the environment names, read as `setlocale(LC_ALL,
 //! "")` reads it -- the locale GTK runs the program in -- but into an
@@ -33,17 +35,21 @@ pub struct Conventions {
     pub measurement: Measurement,
     /// The day a week starts on in a calendar.
     pub first_weekday: Weekday,
+    /// The locale's digits, nought first: `LC_CTYPE`'s `outdigit`,
+    /// ASCII's where the locale names none -- Persian's in `fa_IR`.
+    pub digits: [char; 10],
 }
 
 impl Conventions {
     /// The C locale's: the conventions a program runs in where the
     /// environment names a locale the C library does not have, as
     /// `setlocale(3)` leaves it then. glibc's built-in C locale: a full
-    /// stop, no separator, and weeks from Sunday.
+    /// stop, no separator, weeks from Sunday, and ASCII's digits.
     pub const C: Self = Self {
         numbers: Numbers::C,
         measurement: Measurement::Metric,
         first_weekday: Weekday::Sunday,
+        digits: ['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'],
     };
 }
 
@@ -113,22 +119,28 @@ pub fn conventions_of(name: &CStr) -> Result<Conventions, Unread> {
         },
         measurement: Measurement::of_locale(&measured),
         first_weekday: first_weekday(read.week_origin, read.first_weekday)?,
+        digits: digits(&read.digits)?,
     })
 }
 
-/// The variables the C library reads `LC_MEASUREMENT`'s locale from, in
-/// its order (POSIX.1-2017 8.2).
-const MEASUREMENT_VARIABLES: [&str; 3] = ["LC_ALL", "LC_MEASUREMENT", "LANG"];
-
 /// The name of the locale of `LC_MEASUREMENT`, as the C library resolves
-/// a category from the environment `variable` reads: the first of
-/// [`MEASUREMENT_VARIABLES`] set and not empty; empty, the C locale's,
-/// where none is.
+/// a category from the environment `variable` reads -- by
+/// [`crate::locale_of`], the desktop's one resolver of a category; empty,
+/// the C locale's, where none is.
 fn measurement_name(variable: &dyn Fn(&str) -> Option<String>) -> String {
-    MEASUREMENT_VARIABLES
-        .iter()
-        .find_map(|name| variable(name).filter(|value| !value.is_empty()))
-        .unwrap_or_default()
+    crate::locale_of(crate::Category::Measurement, variable).unwrap_or_default()
+}
+
+/// The ten digits `written` holds, nought first: one character each.
+fn digits(written: &[Vec<u8>; 10]) -> Result<[char; 10], Unread> {
+    let mut digits = Conventions::C.digits;
+    for (digit, written) in digits.iter_mut().zip(written) {
+        *digit = character("digit", written)?.ok_or(Unread::Character {
+            item: "digit",
+            written: Vec::new(),
+        })?;
+    }
+    Ok(digits)
 }
 
 /// The radix `written` holds: one character, which POSIX requires of
@@ -179,7 +191,7 @@ mod tests {
     use jiff::civil::Weekday;
 
     use super::{
-        Conventions, Unread, character, conventions, conventions_of, first_weekday,
+        Conventions, Unread, character, conventions, conventions_of, digits, first_weekday,
         measurement_name, radix,
     };
 
@@ -278,6 +290,33 @@ mod tests {
                     .to_owned()
             )
         );
+    }
+
+    #[test]
+    fn the_digits_are_ten_characters_of_utf_8_each() {
+        // fa_IR's outdigit: U+06F0 to U+06F9; the C locale's, ASCII's.
+        let persian: [Vec<u8>; 10] = std::array::from_fn(|digit| {
+            char::from_u32(0x6f0 + u32::try_from(digit).unwrap_or_default())
+                .unwrap_or_default()
+                .to_string()
+                .into_bytes()
+        });
+        assert_eq!(
+            digits(&persian).ok().map(String::from_iter).as_deref(),
+            Some("\u{6f0}\u{6f1}\u{6f2}\u{6f3}\u{6f4}\u{6f5}\u{6f6}\u{6f7}\u{6f8}\u{6f9}")
+        );
+        let ascii: [Vec<u8>; 10] = Conventions::C
+            .digits
+            .map(|digit| vec![u8::try_from(digit).unwrap_or_default()]);
+        assert_eq!(digits(&ascii).ok(), Some(Conventions::C.digits));
+        for (wrong, written) in [(Vec::new(), Vec::new()), (b"12".to_vec(), b"12".to_vec())] {
+            let mut read = ascii.clone();
+            read[3] = wrong;
+            assert!(
+                matches!(digits(&read), Err(Unread::Character { item: "digit", written: held }) if held == written),
+                "{written:?}"
+            );
+        }
     }
 
     #[test]

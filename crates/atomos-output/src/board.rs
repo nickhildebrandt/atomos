@@ -840,7 +840,7 @@ pub(crate) mod tests {
             "{screen:?}"
         );
         assert!(
-            screen[0].ends_with(" s"),
+            screen[0].ends_with("\u{a0}s"),
             "the time it has taken: {screen:?}"
         );
         assert!(screen[1].contains("Unpacking chromium ..."), "{screen:?}");
@@ -1018,7 +1018,7 @@ pub(crate) mod tests {
         assert_eq!(said.lines().count(), 1, "{said}");
         assert!(said.starts_with("   [3/9] Build OpenZFS 2.4.5 "), "{said}");
         assert!(
-            said.ends_with(" still running after 5 min 00 s\n"),
+            said.ends_with(" still running after 5\u{a0}min\n"),
             "{said}"
         );
         assert!(
@@ -1049,7 +1049,10 @@ pub(crate) mod tests {
         turned(&board, &hand, bound(0) + MOMENT);
         let said = String::from_utf8(kept.bytes()).expect("text");
         assert_eq!(said.lines().count(), 1, "{said}");
-        assert!(said.ends_with(" still running after 30.0 s\n"), "{said}");
+        assert!(
+            said.ends_with(" still running after 30.0\u{a0}s\n"),
+            "{said}"
+        );
         assert_eq!(
             board.turn(),
             bound(1).saturating_sub(bound(0) + MOMENT),
@@ -1076,7 +1079,7 @@ pub(crate) mod tests {
         hand.set(bound(1) + bound(0));
         assert_eq!(board.turn(), TICK, "drawn, the next turn is a tick away");
         let screen = seen(&kept);
-        assert!(screen[0].ends_with(" 1 min 30 s"), "{screen:?}");
+        assert!(screen[0].ends_with(" 1\u{a0}min 30\u{a0}s"), "{screen:?}");
     }
 
     /// Verifies: REQ-CLI-290. Technique: fault-injection. Oracle:
@@ -1187,7 +1190,10 @@ pub(crate) mod tests {
         hand.set(bound(0) + bound(0) / 2);
         board.turn();
         let said = String::from_utf8(kept.bytes()).expect("text");
-        assert!(said.ends_with(" still running after 45.0 s\n"), "{said}");
+        assert!(
+            said.ends_with(" still running after 45.0\u{a0}s\n"),
+            "{said}"
+        );
     }
 
     /// Verifies: REQ-CLI-290. Technique: state-transition. Oracle:
@@ -1209,7 +1215,7 @@ pub(crate) mod tests {
         // scheduled: never a bound the code under test answers within.
         assert_eq!(told.recv_timeout(TICK * 600), Ok(()), "said by the thread");
         assert!(
-            last(&kept).ends_with(" still running after 9 min 00 s"),
+            last(&kept).ends_with(" still running after 9\u{a0}min"),
             "{:?}",
             last(&kept)
         );
@@ -1225,7 +1231,7 @@ pub(crate) mod tests {
         );
         assert!(
             last(&kept).contains("Fetch the firmware")
-                && last(&kept).ends_with(" still running after 30.0 s"),
+                && last(&kept).ends_with(" still running after 30.0\u{a0}s"),
             "{:?}",
             last(&kept)
         );
@@ -1262,7 +1268,7 @@ pub(crate) mod tests {
         );
         assert!(
             last(&kept).contains("Open the vault")
-                && last(&kept).ends_with(" still running after 18 min 00 s"),
+                && last(&kept).ends_with(" still running after 18\u{a0}min"),
             "{:?}",
             last(&kept)
         );

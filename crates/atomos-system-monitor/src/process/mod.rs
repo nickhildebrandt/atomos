@@ -21,7 +21,6 @@ use atomos_quantity_notation::{NOT_KNOWN, Stored};
 use atomos_system_monitor_model::priority;
 use atomos_system_monitor_model::processes::{self, Column, Process as Value};
 use atomos_system_monitor_model::signal::Target;
-use atomos_system_monitor_model::text;
 use glib::subclass::prelude::*;
 
 use crate::dates;
@@ -36,7 +35,7 @@ impl Process {
     /// The item of `value`, its start as seen at `now`, where the clock
     /// could be read.
     #[must_use]
-    pub fn new(value: Value, now: Option<&glib::DateTime>) -> Self {
+    pub fn new(value: Value, now: Option<&jiff::ZonedDateTime>) -> Self {
         let item: Self = glib::Object::new();
         item.set_value(value, now);
         item
@@ -44,7 +43,7 @@ impl Process {
 
     /// Takes `value`, the same process as the next table has it, and
     /// changes the revision where any column's text changed.
-    pub fn set_value(&self, value: Value, now: Option<&glib::DateTime>) {
+    pub fn set_value(&self, value: Value, now: Option<&jiff::ZonedDateTime>) {
         let imp = self.imp();
         let texts: Vec<String> = Column::ALL
             .iter()
@@ -123,7 +122,7 @@ impl Process {
 /// could not be read -- and the dash for what is not known (upstream's cell
 /// functions, `src/util.cpp`); a measured nought is nought.
 #[must_use]
-pub fn written(value: &Value, column: Column, now: Option<&glib::DateTime>) -> String {
+pub fn written(value: &Value, column: Column, now: Option<&jiff::ZonedDateTime>) -> String {
     let notation = numbers::notation();
     let known = |text: Option<&String>| text.map_or_else(|| NOT_KNOWN.to_owned(), Clone::clone);
     let memory = |bytes: u64| messages::memory(bytes, &notation);
@@ -144,7 +143,7 @@ pub fn written(value: &Value, column: Column, now: Option<&glib::DateTime>) -> S
             .map_or_else(|| NOT_KNOWN.to_owned(), memory),
         Column::SharedMemory => memory(value.shared_memory),
         Column::Cpu => messages::share(value.cpu, &notation),
-        Column::CpuTime => messages::text(&text::duration(value.cpu_time)),
+        Column::CpuTime => messages::cpu_time(value.cpu_time),
         Column::Started => now.map_or_else(
             || NOT_KNOWN.to_owned(),
             |now| dates::started(value.started, now),

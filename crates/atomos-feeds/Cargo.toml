@@ -38,6 +38,9 @@ atomos-dns = { workspace = true }
 # One bounded exchange with one resolver, the answer held to the question.
 atomos-dns-exchange = { workspace = true }
 atomos-error = { workspace = true }
+# The one lookup's English, which a span is said in by the one writer of
+# times (roadmap M22.352, R9-1).
+atomos-gettext = { workspace = true }
 # A Remote Settings record's SHA-256, written in lowercase hexadecimal, read
 # and compared with what an attachment's bytes hash to.
 atomos-hexadecimal = { workspace = true }
@@ -95,6 +98,9 @@ atomos-syscall-process = { workspace = true }
 # What the resolver answered said on one journal line as one quoted value,
 # the one form of another's text on a line (§6b): a pure leaf.
 atomos-terminal-text = { workspace = true }
+# How long ago a version was fetched, by the one writer of a duration
+# (roadmap M22.352).
+atomos-time-notation = { workspace = true }
 # The resolver told to read its zones again over its control socket, by
 # atomos's own client (decision 0313).
 atomos-unbound-control = { workspace = true }

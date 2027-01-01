@@ -532,19 +532,6 @@ pub fn read(list: &[Vec<(String, Value)>]) -> Result<Vec<Item>, Malformed> {
         .collect()
 }
 
-/// A count's text, as GNOME Clocks shows a timer: `M:SS` below an hour,
-/// `H:MM:SS` from an hour on, of the whole seconds of `nanoseconds`.
-#[must_use]
-pub fn clock_text(nanoseconds: i64) -> String {
-    let seconds = nanoseconds.max(0) / SECOND;
-    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
-    if hours > 0 {
-        format!("{hours}:{minutes:02}:{seconds:02}")
-    } else {
-        format!("{minutes}:{seconds:02}")
-    }
-}
-
 /// A search result's description, as `GetResultMetas` gives it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Meta {
@@ -1129,7 +1116,7 @@ mod tests {
     }
 
     mod times {
-        use crate::provided::{Item, Time, clock_text};
+        use crate::provided::{Item, Time};
 
         const SECOND: i64 = 1_000_000_000;
 
@@ -1185,16 +1172,6 @@ mod tests {
             let plain = Item::default();
             assert_eq!(plain.counted(0), None);
             assert_eq!(plain.next_change(0), None);
-        }
-
-        #[test]
-        fn a_count_is_written_as_gnome_clocks_writes_a_timer() {
-            assert_eq!(clock_text(0), "0:00");
-            assert_eq!(clock_text(-SECOND), "0:00");
-            assert_eq!(clock_text(59 * SECOND + 999), "0:59");
-            assert_eq!(clock_text(61 * SECOND), "1:01");
-            assert_eq!(clock_text(3600 * SECOND), "1:00:00");
-            assert_eq!(clock_text((36_000 + 61) * SECOND), "10:01:01");
         }
     }
 

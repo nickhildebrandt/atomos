@@ -49,6 +49,7 @@ use atomos_journal::message::document_scanner::{
 };
 use atomos_quantity_notation::paper;
 use atomos_scanner_interface::service::{self, Scan, Scanned};
+use atomos_system_clock::SystemClock;
 
 use crate::drafting::{self, Drafts, Kept};
 use crate::messages;
@@ -71,18 +72,21 @@ glib::wrapper! {
 
 impl Window {
     /// A window of `application`, keeping its state in `settings`, scanning
-    /// through `scanning`. The scanners are looked for at once.
+    /// through `scanning` and dating a document saved by `clock`'s time in
+    /// the machine's zone. The scanners are looked for at once.
     #[must_use]
     pub fn new(
         application: &adw::Application,
         settings: &gio::Settings,
         scanning: Scanning,
+        clock: SystemClock,
     ) -> Self {
         let window: Self = glib::Object::builder()
             .property("application", application)
             .property("settings", settings)
             .build();
         window.imp().service.replace(scanning);
+        window.imp().clock.replace(clock);
         window.say_unkept();
         window.add_setting_actions();
         window.restore_draft();
@@ -1326,8 +1330,10 @@ impl Window {
         // `named` leaves a file's name, so the path has a folder.
         let directory = path.parent().unwrap_or(&path);
         let _ = settings.set_string(keys::SAVE_DIRECTORY, &gio::File::for_path(directory).uri());
-        let saving =
-            saving(u8::try_from(settings.int(keys::JPEG_QUALITY).clamp(1, 100)).unwrap_or(75));
+        let saving = saving(
+            u8::try_from(settings.int(keys::JPEG_QUALITY).clamp(1, 100)).unwrap_or(75),
+            &self.imp().clock.borrow().zoned(),
+        );
         let pages = self.pages();
         let version = self.imp().book.borrow().version();
         let target = path.clone();
@@ -1573,22 +1579,20 @@ fn pixels(value: f64) -> u32 {
     value.round().max(0.0) as u32
 }
 
-/// What a document is saved with now: at JPEG `quality`, made at the
-/// local time now, as a PDF dates it.
-fn saving(quality: u8) -> Saving {
-    let now = glib::DateTime::now_local().ok();
-    let part = |value: i32| u8::try_from(value).unwrap_or(0);
-    let created = now.map_or(export::moment(1970, 1, 1, 0, 0, 0, 0), |now| {
-        export::moment(
-            u16::try_from(now.year()).unwrap_or(1970),
-            part(now.month()),
-            part(now.day_of_month()),
-            part(now.hour()),
-            part(now.minute()),
-            part(now.second()),
-            i16::try_from(now.utc_offset().as_minutes()).unwrap_or(0),
-        )
-    });
+/// What a document is saved with now: at JPEG `quality`, made at `now`,
+/// the clock's time in the machine's zone, as a PDF dates it: to the
+/// minute of its zone's offset; a year before the common era, which a
+/// PDF's date cannot write, as nought.
+fn saving(quality: u8, now: &jiff::ZonedDateTime) -> Saving {
+    let created = export::moment(
+        u16::try_from(now.year()).unwrap_or(0),
+        now.month().unsigned_abs(),
+        now.day().unsigned_abs(),
+        now.hour().unsigned_abs(),
+        now.minute().unsigned_abs(),
+        now.second().unsigned_abs(),
+        i16::try_from(now.offset().seconds() / 60).unwrap_or(0),
+    );
     Saving { quality, created }
 }
 

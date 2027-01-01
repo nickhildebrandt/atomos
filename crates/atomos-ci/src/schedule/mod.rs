@@ -586,15 +586,16 @@ pub fn table() -> String {
 /// date) and the crates beneath every program of the driver
 /// (`atomos-arguments`, `atomos-error`, `atomos-json`, `atomos-output`,
 /// `atomos-syscall-process`, `atomos-directories`, where a person's
-/// directories are, and the readers of the machine's own files the setup
-/// looks with, dpkg's status by `atomos-debian` and a program's ELF header
-/// by `atomos-elf`) are not the schedule's own: a change to them renews no
-/// machine's program. Nor is the one writer of systemd's unit files
-/// (`atomos-unit-file`), which renders the units this code declares,
-/// directive by directive, in their one form. The jobs' liveness is of it
-/// too: which jobs the watch judges, and so which drop-ins the install
-/// writes, and the reading and records of ends a machine's program keeps,
-/// which the watch reads in another line's form
+/// directories are, `atomos-time-notation`, whose spans `atomos-output`
+/// writes, `atomos-gettext`, whose English those spans are in, and the
+/// readers of the machine's own files the setup looks with, dpkg's status by
+/// `atomos-debian` and a program's ELF header by `atomos-elf`) are not the
+/// schedule's own: a change to them renews no machine's program. Nor is the
+/// one writer of systemd's unit files (`atomos-unit-file`), which renders
+/// the units this code declares, directive by directive, in their one form.
+/// The jobs' liveness is of it too: which jobs the watch judges, and so
+/// which drop-ins the install writes, and the reading and records of ends a
+/// machine's program keeps, which the watch reads in another line's form
 /// ([`crate::liveness`]).
 pub const CODE: [(&str, &[u8]); 21] = [
     (
