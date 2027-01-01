@@ -222,6 +222,40 @@ fn emptying_leaves_the_information_of_a_put_under_way() {
     assert!(!info.exists() && !files.join("late").exists());
 }
 
+/// Verifies: R23.6. Technique: boundary. Oracle: specification.
+///
+/// The trash listed to a bound it holds more than says so, with the bound's
+/// figure and which are listed: those first by their names' bytes (assurance
+/// round 16, finding 4). Inputs: four files put in, listed to three and to
+/// four. Judged by: the names put in, in their bytes' order.
+#[test]
+fn a_trash_past_its_bound_keeps_its_first_names_and_says_so() {
+    let names = ["d", "b", "a", "c"];
+    let nodes: Vec<(&str, Node)> = names
+        .iter()
+        .map(|name| (*name, Node::File(name.as_bytes().to_vec(), 0o644)))
+        .collect();
+    let (root, trash) = home(&nodes, &[]);
+    for name in names {
+        sure(trash.put(&root.path().join("home").join(name), &when()));
+    }
+    let part = sure(trash.list(3));
+    assert!(part.truncated);
+    let listed: Vec<String> = part
+        .entries
+        .iter()
+        .map(|entry| entry.name.to_string_lossy().into_owned())
+        .collect();
+    assert_eq!(listed, ["a", "b", "c"]);
+    assert_eq!(
+        trash::more_trashed(3).to_string(),
+        "The trash holds more than the 3 items listed: your home's trash first, then each disk's, each by the bytes of their names."
+    );
+    let whole = sure(trash.list(4));
+    assert!(!whole.truncated);
+    assert_eq!(whole.entries.len(), 4);
+}
+
 /// Verifies: a trash that cannot be read, or whose information cannot go,
 /// or whose file cannot be let go, says so as a deletion's failure.
 /// Technique: error guessing -- `files` unreadable, `info` and `files`

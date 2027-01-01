@@ -10,7 +10,11 @@
 //!
 //! Every read runs off the main thread (R12.4) and listens to the flag the
 //! next place, query or reload raises (R12.3); a result that comes back
-//! for a place no longer shown is dropped. A folder shown is watched, and
+//! for a place no longer shown is dropped. A place shown in part -- a
+//! search cut short or that passed a folder over, a folder or the trash
+//! listed to their bounds, a disk's trash not read -- says what is missing
+//! in the person's words ([`Browser::gaps`]), one sentence each, the
+//! model's and Files' catalogue's (R12.2). A folder shown is watched, and
 //! read again a moment after it changes (R22.4); a place read again keeps
 //! its items, each told what its file is now, so that the selection, the
 //! keyboard's item and the place scrolled to stay the person's
@@ -21,7 +25,7 @@ mod imp;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
@@ -33,7 +37,7 @@ use atomos_files_model::messages::Text;
 use atomos_files_model::navigation::Navigation;
 use atomos_files_model::order::{self, Sorted};
 use atomos_files_model::reread;
-use atomos_files_model::search::{self, Hit, Query, SearchBounds};
+use atomos_files_model::search::{Deadline, Hit, Query, SearchBounds};
 use atomos_files_model::starred::Starred;
 use atomos_files_model::trash;
 use atomos_journal::Priority;
@@ -58,6 +62,31 @@ pub const RECENT_FILES: usize = 1_000;
 /// How many items the trash lists.
 pub const TRASH_ITEMS: usize = 100_000;
 
+/// How far a place is read: a search's hits and time, a folder's entries,
+/// the trash's items.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bounds {
+    /// The most hits a search lists.
+    pub results: usize,
+    /// How long a search runs before it stops with what it found.
+    pub search_time: Duration,
+    /// The most entries of a folder listed.
+    pub entries: listing::Bounds,
+    /// The most items of the trash listed.
+    pub trashed: usize,
+}
+
+impl Bounds {
+    /// [`SEARCH_RESULTS`], [`SEARCH_TIME`], the model's
+    /// [`listing::Bounds::DEFAULT`] and [`TRASH_ITEMS`].
+    pub const DEFAULT: Self = Self {
+        results: SEARCH_RESULTS,
+        search_time: SEARCH_TIME,
+        entries: listing::Bounds::DEFAULT,
+        trashed: TRASH_ITEMS,
+    };
+}
+
 /// What a view shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, glib::Enum)]
 #[enum_type(name = "AtomosFilesState")]
@@ -69,7 +98,8 @@ pub enum State {
     Items,
     /// The place holds nothing.
     Empty,
-    /// The search found nothing.
+    /// The search found nothing: where it left something out, its page
+    /// says what ([`Browser::gaps`]).
     NoResults,
     /// The place could not be read.
     Failed,
@@ -86,6 +116,15 @@ type Read = (PathBuf, Entry, String, String);
 
 /// Why a place could not be read, in the person's words.
 type Unread = String;
+
+/// What a place shown in part leaves out, one sentence each, in the
+/// person's words.
+type Gaps = Vec<String>;
+
+/// What a search's work answers at its end: its last hits, each with
+/// whether it is starred, and what it left out, or why the folder could
+/// not be searched.
+type Searched = (Vec<(Read, bool)>, Result<Gaps, Unread>);
 
 impl Browser {
     /// A browser of `home`'s files, showing nothing yet.
@@ -172,6 +211,38 @@ impl Browser {
     #[must_use]
     pub fn home(&self) -> PathBuf {
         self.imp().home.borrow().clone()
+    }
+
+    /// How far a place is read.
+    #[must_use]
+    pub fn bounds(&self) -> Bounds {
+        self.imp().bounds.get()
+    }
+
+    /// Reads the place shown again within `bounds`.
+    pub fn set_bounds(&self, bounds: Bounds) {
+        self.imp().bounds.set(bounds);
+        self.reload();
+    }
+
+    /// What the place shown leaves out, one sentence each, in the person's
+    /// words: what ended a search or cut it short and the folders it passed
+    /// over; a folder's or the trash's items past their bounds; a disk's
+    /// trash not read. None for a place shown whole.
+    #[must_use]
+    pub fn gaps(&self) -> Gaps {
+        self.imp().gaps.borrow().clone()
+    }
+
+    /// Says what the place shown leaves out: the sentences, the banner's
+    /// text, and whether anything is left out.
+    fn set_gaps(&self, gaps: Gaps) {
+        let (text, incomplete) = (gaps.join(" "), !gaps.is_empty());
+        // The sentences first: what the texts' notifications redraw reads
+        // them.
+        self.imp().gaps.replace(gaps);
+        self.set_incompleteness(text);
+        self.set_incomplete(incomplete);
     }
 
     /// Sorts the items by `column`, reversed or not.
@@ -366,9 +437,10 @@ impl Browser {
         let generation = imp.generation.get() + 1;
         imp.generation.set(generation);
         self.set_state(State::Loading);
-        self.set_incomplete(false);
+        self.set_gaps(Gaps::new());
         let query = Query::new(&imp.query.borrow());
         let place = self.place();
+        let bounds = self.bounds();
         match (&place, query) {
             (Location::Folder(folder), Some(query)) => {
                 self.searched(folder.clone(), query, cancel, generation);
@@ -376,13 +448,13 @@ impl Browser {
             (Location::Folder(folder), None) => {
                 let folder = folder.clone();
                 self.read(generation, move || {
-                    Ok((read_folder(&folder, &cancel)?, false))
+                    read_folder(&folder, bounds.entries, &cancel)
                 });
             }
             (Location::Starred, _) => {
                 let starred = starred_file();
                 self.read(generation, move || {
-                    Ok((read_starred(&starred, &cancel)?, false))
+                    Ok((read_starred(&starred, &cancel)?, Gaps::new()))
                 });
             }
             (Location::Trash, _) => {
@@ -390,7 +462,7 @@ impl Browser {
                     &glib::user_data_dir(),
                     &self.imp().mount_table.borrow(),
                 );
-                self.read(generation, move || read_trash(&trash));
+                self.read(generation, move || read_trash(&trash, bounds.trashed));
             }
             (Location::Recent, _) => {
                 let paths: Vec<PathBuf> = gtk::RecentManager::default()
@@ -399,17 +471,19 @@ impl Browser {
                     .filter_map(|info| gio::File::for_uri(&info.uri()).path())
                     .take(RECENT_FILES)
                     .collect();
-                self.read(generation, move || Ok((read_paths(&paths, &cancel), false)));
+                self.read(generation, move || {
+                    Ok((read_paths(&paths, &cancel), Gaps::new()))
+                });
             }
         }
     }
 
     /// Runs `work` off the main thread, and lists what it read where the
-    /// place is still the one it read: the items, and whether some of the
-    /// place's could not be read.
+    /// place is still the one it read: the items, and what of the place's
+    /// it left out.
     fn read<F>(&self, generation: u64, work: F)
     where
-        F: FnOnce() -> Result<(Vec<Read>, bool), Unread> + Send + 'static,
+        F: FnOnce() -> Result<(Vec<Read>, Gaps), Unread> + Send + 'static,
     {
         let starred = starred_file();
         glib::spawn_future_local(glib::clone!(
@@ -417,11 +491,8 @@ impl Browser {
             self,
             async move {
                 let read = gio::spawn_blocking(move || {
-                    work().map(|(read, incomplete)| {
-                        (
-                            marked(read, Starred::load(&starred).ok().as_ref()),
-                            incomplete,
-                        )
+                    work().map(|(read, gaps)| {
+                        (marked(read, Starred::load(&starred).ok().as_ref()), gaps)
                     })
                 })
                 .await;
@@ -431,9 +502,9 @@ impl Browser {
                 match read
                     .unwrap_or_else(|_| Err(translated(atomos_files_model::messages::TROUBLE)))
                 {
-                    Ok((read, incomplete)) => {
+                    Ok((read, gaps)) => {
+                        browser.set_gaps(gaps);
                         browser.read_listed(read);
-                        browser.set_incomplete(incomplete);
                     }
                     Err(why) => {
                         browser.unlisted();
@@ -528,10 +599,11 @@ impl Browser {
     /// the browser go on the main thread, and the search stops (R12.3).
     fn searched(&self, folder: PathBuf, query: Query, cancel: Arc<AtomicBool>, generation: u64) {
         self.unlisted();
+        let bounds = self.bounds();
         let bounds = SearchBounds {
             hidden: self.show_hidden(),
-            results: SEARCH_RESULTS,
-            deadline: Instant::now().checked_add(SEARCH_TIME),
+            results: bounds.results,
+            deadline: Deadline::after(bounds.search_time),
         };
         let starred = starred_file();
         let stop = Arc::clone(&cancel);
@@ -560,13 +632,12 @@ impl Browser {
                 &stop,
                 &mut found,
             );
-            // A search cut short by its bounds says so; one cancelled is
-            // no longer shown.
-            let incomplete = matches!(
-                outcome,
-                Ok(search::Outcome::Truncated | search::Outcome::PastDeadline)
-            );
-            (marked(batch, kept.as_ref()), incomplete)
+            // What the search left out, said; a folder searched that could
+            // not be read is said as a place that could not be.
+            let ended = outcome
+                .map(|outcome| outcome.gaps().iter().map(said).collect::<Gaps>())
+                .map_err(|error| unread(&error));
+            (marked(batch, kept.as_ref()), ended)
         };
         let ran = worker::run_for(self, cancel, search, move |browser, batch| {
             browser.found(generation, &batch, None);
@@ -577,25 +648,32 @@ impl Browser {
         let context = glib::MainContext::ref_thread_default();
         context.spawn_local_with_priority(glib::Priority::DEFAULT_IDLE, async move {
             if let Some((browser, ended)) = ran.await {
-                // A search whose worker panicked, which the kit has said to
-                // the journal, ended before its end: what it found is shown,
-                // and said to be incomplete (R12.2).
-                let (rest, incomplete) = ended.unwrap_or((Vec::new(), true));
-                browser.found(generation, &rest, Some(incomplete));
+                let (rest, ended) = ended_or_broken(ended);
+                browser.found(generation, &rest, Some(ended));
             }
         });
     }
 
     /// Lists a search's `batch`, where it is still the search shown; at
-    /// its end, `done` says whether its bounds cut it short.
-    fn found(&self, generation: u64, batch: &[(Read, bool)], done: Option<bool>) {
+    /// its end, `done` says what it left out, or why the folder could not
+    /// be searched.
+    fn found(&self, generation: u64, batch: &[(Read, bool)], done: Option<Result<Gaps, Unread>>) {
         if self.imp().generation.get() != generation {
             return;
         }
-        self.listed(batch, false);
-        if let Some(incomplete) = done {
-            self.set_incomplete(incomplete);
+        match done {
+            // Said before its last hits are listed, so that the page of a
+            // search without any says it.
+            Some(Ok(gaps)) => self.set_gaps(gaps),
+            Some(Err(why)) => {
+                self.unlisted();
+                self.set_failure(why);
+                self.set_state(State::Failed);
+                return;
+            }
+            None => {}
         }
+        self.listed(batch, false);
     }
 
     /// Watches the folder shown, and reads it again a moment after it
@@ -716,15 +794,36 @@ pub fn content_type(path: &Path, entry: &Entry) -> String {
     }
 }
 
-/// The entries of `folder`.
-fn read_folder(folder: &Path, cancel: &AtomicBool) -> Result<Vec<Read>, Unread> {
-    let listing = listing::read(folder, &listing::Bounds::DEFAULT, cancel).map_err(|error| {
-        error.text().map_or_else(
-            || translated(atomos_files_model::messages::TROUBLE),
-            |text| said(&text),
-        )
-    })?;
-    Ok(listing
+/// What a search's work answered at its end, `ended`; for work that
+/// panicked, which the kit has said to the journal, no more hits and the
+/// search said to have stopped before its end (R12.2), never a search that
+/// found nothing.
+fn ended_or_broken(ended: Result<Searched, worker::Panic>) -> Searched {
+    ended.unwrap_or_else(|_| (Vec::new(), Ok(vec![translated(messages::SEARCH_BROKEN)])))
+}
+
+/// Why a place could not be read, `error`, in the person's words.
+fn unread(error: &listing::Error) -> Unread {
+    error.text().map_or_else(
+        || translated(atomos_files_model::messages::TROUBLE),
+        |text| said(&text),
+    )
+}
+
+/// The entries of `folder`, `bounds.entries` at most, and, where it held
+/// more, which of them are listed.
+fn read_folder(
+    folder: &Path,
+    bounds: listing::Bounds,
+    cancel: &AtomicBool,
+) -> Result<(Vec<Read>, Gaps), Unread> {
+    let listing = listing::read(folder, &bounds, cancel).map_err(|error| unread(&error))?;
+    let gaps = if listing.truncated {
+        vec![said(&listing::more_entries(&bounds))]
+    } else {
+        Gaps::new()
+    };
+    let read = listing
         .entries
         .into_iter()
         .map(|entry| {
@@ -732,7 +831,8 @@ fn read_folder(folder: &Path, cancel: &AtomicBool) -> Result<Vec<Read>, Unread> 
             let content_type = content_type(&path, &entry);
             (path, entry, content_type, String::new())
         })
-        .collect())
+        .collect();
+    Ok((read, gaps))
 }
 
 /// The entries of `paths`, each with the folder it is in; a path that is
@@ -766,11 +866,12 @@ fn read_starred(file: &Path, cancel: &AtomicBool) -> Result<Vec<Read>, Unread> {
     Ok(read_paths(&paths, cancel))
 }
 
-/// The items of `trash`, each named and placed as where it came from, and
-/// whether a disk's trash could not be read.
-fn read_trash(trash: &Trash) -> Result<(Vec<Read>, bool), Unread> {
+/// The items of `trash`, `bound` at most, each named and placed as where
+/// it came from, and what it left out: a disk's trash that could not be
+/// read, the items past the bound.
+fn read_trash(trash: &Trash, bound: usize) -> Result<(Vec<Read>, Gaps), Unread> {
     let contents = trash
-        .list(TRASH_ITEMS)
+        .list(bound)
         .map_err(|error| said(&trash::text(&error)))?;
     // A disk whose trash cannot be listed is passed over, the rest shown,
     // the view said to be incomplete (R12.2), and why to the journal.
@@ -784,7 +885,13 @@ fn read_trash(trash: &Trash) -> Result<(Vec<Read>, bool), Unread> {
             ),
         );
     }
-    let incomplete = !contents.unlisted.is_empty();
+    let mut gaps = Gaps::new();
+    if !contents.unlisted.is_empty() {
+        gaps.push(translated(messages::TRASH_UNLISTED));
+    }
+    if contents.truncated {
+        gaps.push(said(&trash::more_trashed(bound)));
+    }
     let read = contents
         .entries
         .into_iter()
@@ -804,5 +911,63 @@ fn read_trash(trash: &Trash) -> Result<(Vec<Read>, bool), Unread> {
             Some((file, entry, content_type, location))
         })
         .collect();
-    Ok((read, incomplete))
+    Ok((read, gaps))
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_desktop_kit::worker;
+    use atomos_files_model::search::{Ending, Outcome, PassedOver};
+
+    use super::{SEARCH_TIME, Searched, ended_or_broken};
+    use crate::messages::{self, translated};
+
+    /// Verifies: R12.2, R23.6. Technique: fault-injection. Oracle:
+    /// specification.
+    ///
+    /// A search whose work panicked ends with no more hits and says it
+    /// stopped before its end, never as a search that found nothing; work
+    /// that ended answers as it answered. Inputs: a panic's payload, and an
+    /// end of one gap. Judged by: the catalogue's sentence for a broken
+    /// search.
+    #[test]
+    fn a_search_whose_work_panicked_says_it_stopped_before_its_end() {
+        let panicked: worker::Panic = Box::new("the work broke");
+        let broken: Searched = (Vec::new(), Ok(vec![translated(messages::SEARCH_BROKEN)]));
+        assert_eq!(ended_or_broken(Err(panicked)), broken);
+        assert_eq!(
+            messages::SEARCH_BROKEN.identifier,
+            "The search stopped at a fault before it was complete."
+        );
+        let answered: Searched = (Vec::new(), Ok(vec!["a gap".to_owned()]));
+        assert_eq!(ended_or_broken(Ok(answered.clone())), answered);
+    }
+
+    /// Verifies: R23.6. Technique: boundary. Oracle: specification.
+    ///
+    /// A search Files stopped at its time says the time Files gives it, the
+    /// figure the manual's page names: with the hits found by then, and
+    /// with none (clarity round 57, root S). Inputs: Files' own bound, with
+    /// three hits and none. Judged by: the brief's sentence, and the
+    /// manual's figure of 30 seconds.
+    #[test]
+    fn a_search_past_its_time_says_the_time_files_gives_it() {
+        let late = |shown: usize| -> Vec<String> {
+            let outcome = Outcome {
+                shown,
+                ending: Ending::PastDeadline(SEARCH_TIME),
+                passed_over: PassedOver::default(),
+                index_unread: true,
+            };
+            outcome.gaps().iter().map(ToString::to_string).collect()
+        };
+        assert_eq!(
+            late(3),
+            ["The search stopped after 30 seconds; these are the results so far."]
+        );
+        assert_eq!(
+            late(0),
+            ["The search stopped after 30 seconds and found nothing so far."]
+        );
+    }
 }

@@ -10,10 +10,6 @@ msgstr ""
 "Content-Transfer-Encoding: 8bit\n"
 "Plural-Forms: nplurals=2; plural=(n != 1);\n"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Only the first results are shown. Search a smaller folder to see every match."
-msgstr "Endast de första resultaten visas. Sök i en mindre mapp för att se alla träffar."
-
 msgid "_Empty Trash"
 msgstr "_Töm papperskorgen"
 
@@ -425,6 +421,9 @@ msgid "Trash is Empty"
 msgstr "Papperskorgen är tom"
 
 msgid "A disk's trash could not be read. Its files are not shown."
+msgstr ""
+
+msgid "The search stopped at a fault before it was complete."
 msgstr ""
 
 msgid "No Starred Files"
@@ -1135,6 +1134,63 @@ msgstr "_Ångra Skapa mapp"
 
 msgid "_Redo Create Folder"
 msgstr "_Gör om Skapa mapp"
+
+#. Translators: %d is a number of files and folders a search found.
+msgid "%d result"
+msgid_plural "%d results"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of files and folders a search found.
+msgid "Showing the first %d result; there are more."
+msgid_plural "Showing the first %d results; there are more."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is the most folders a search holds waiting to be searched.
+msgid "The search held %d folder to search next and left the others out; there may be more."
+msgid_plural "The search held %d folders to search next and left the others out; there may be more."
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "The search service did not list every match; there may be more."
+msgstr ""
+
+msgid "Nothing was found, but the search service may have left out folders it could not read."
+msgstr ""
+
+msgid "The search service did not answer, so nothing was searched."
+msgstr ""
+
+#. Translators: %d is the number of seconds a search may run.
+msgid "The search stopped after %d second; these are the results so far."
+msgid_plural "The search stopped after %d seconds; these are the results so far."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is the number of seconds a search may run.
+msgid "The search stopped after %d second and found nothing so far."
+msgid_plural "The search stopped after %d seconds and found nothing so far."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is a number of folders a search could not read, %s the name of the first of them.
+msgid "%d folder could not be searched: “%s”."
+msgid_plural "%d folders could not be searched, among them “%s”."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is the most files and folders a folder's view lists.
+msgid "This folder holds more than the %d item listed: the one whose name comes first by its bytes."
+msgid_plural "This folder holds more than the %d items listed: those whose names come first by their bytes."
+msgstr[0] ""
+msgstr[1] ""
+
+#. Translators: %d is the most files and folders the trash's view lists.
+msgid "The trash holds more than the %d item listed: the one first in your home's trash by the bytes of its name."
+msgid_plural "The trash holds more than the %d items listed: your home's trash first, then each disk's, each by the bytes of their names."
+msgstr[0] ""
+msgstr[1] ""
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

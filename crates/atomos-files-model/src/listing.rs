@@ -42,6 +42,7 @@ use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
+use atomos_gettext::Message;
 use atomos_syscall::fs::{AtFlags, Dir, FileType, Mode, OFlags, Stat};
 use atomos_syscall_process::Errno;
 
@@ -91,6 +92,25 @@ pub struct Bounds {
 impl Bounds {
     /// A million entries: more than a person browses, few enough to hold.
     pub const DEFAULT: Self = Self { entries: 1_000_000 };
+}
+
+/// A folder listed in part, `%d` the most entries listed (new in the port,
+/// where GNOME Files lists a folder whole: assurance round 16, finding 4).
+pub const MORE_ENTRIES: Message = Message::counted(
+    "This folder holds more than the %d item listed: the one whose name comes first by its bytes.",
+    "This folder holds more than the %d items listed: those whose names come first by their bytes.",
+);
+
+/// What a person reads of a folder listed within `bounds` that held more
+/// ([`Listing::truncated`]): how many it lists, and which -- the first by
+/// their names' bytes, not the view's order.
+#[must_use]
+pub fn more_entries(bounds: &Bounds) -> Text {
+    Text::counted(
+        MORE_ENTRIES,
+        u64::try_from(bounds.entries).unwrap_or(u64::MAX),
+        &[],
+    )
 }
 
 /// A folder's entries.

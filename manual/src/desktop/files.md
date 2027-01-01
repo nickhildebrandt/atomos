@@ -132,6 +132,14 @@ with its folder, as any other file.
 In **Recent**, **Starred**, the **Trash** and a search, the list has a
 **Location** column too, the folder each file is in.
 
+Files lists at most 1,000,000 files of a folder, and at most 100,000 in
+the **Trash**. A folder that holds more shows those whose names come first
+by their bytes, which is not the view's order, and a bar over the view
+says so: a name that begins with a letter outside the English alphabet,
+such as a German U with two dots, comes after every name that begins with
+one inside it. The Trash shows your home folder's trash first, then each
+disk's.
+
 ## Thumbnails
 
 A picture in PNG or JPEG format is shown by a small copy of itself, its
@@ -198,19 +206,39 @@ in. Escape ends the search and returns the folder.
 
 {{#picture files-search}}
 
-A search walks the folders one level at a time, nearest first, and lists
-what it finds as it goes. It follows no symbolic link into another
-folder, enters no folder on another file system, such as a USB stick
-mounted below your home folder, and skips hidden files unless they are
-shown.
+In your home folder, Files asks the desktop's search service, whose index
+of names holds the folder already, and walks itself only the folders the
+index leaves out, such as a project's `node_modules` or a cache. A folder
+outside your home folder, or one the index does not hold yet, Files walks
+itself. Either way the view lists what is found as it comes, and sorts it
+as it sorts any folder. A search reaches every depth. It follows no
+symbolic link into another folder, enters no folder on another file
+system, such as a USB stick mounted below your home folder, and skips
+hidden files unless they are shown.
 
-A search stops after 10,000 files found, 64 folders deep or 30 seconds,
-whichever comes first, and a bar over the view then says that only the
-first results are shown. Search a smaller folder to see every match.
+A search stops after 10,000 results or 30 seconds, whichever comes first,
+and a bar over the results says which: that it shows the first 10,000
+results and there are more, or that it stopped after 30 seconds. A walk
+that finds more than 1,000,000 folders waiting to be searched leaves the
+rest out, and the bar says that there may be more. The bar names a folder
+the search could not read, such as one you may not open, and how many
+there were: "1 folder could not be searched: “locked”." Where a search
+found nothing, the page in the view's place says the same, and says "No
+Results Found" only where Files knows the search searched everything.
+Where the search service does not answer, Files says so and searches
+nothing, rather than walking the folder in its place, so that a broken
+index is seen.
 
-Caveat: a search ignores the case of letters but not their accents, as
-GNOME Files does. A plain `e` finds a name with an accented `e`, but a
-typed accented `e` does not find a plain one.
+Caveat: in your home folder, a folder the search service's index could
+not read itself, such as one you may not open, is not named yet; the
+search service does not tell Files of it. Files names only the folders it
+walks itself. Where a search through the index finds nothing, the page
+says so: "Nothing was found, but the search service may have left out
+folders it could not read."
+
+A search ignores the case of letters and their accents either way round:
+a plain `e` finds a name with an accented `e`, and a typed accented `e`
+finds a plain one.
 
 ## Open a file
 
@@ -250,8 +278,11 @@ of a type cannot, Files takes the first of the type's other apps that
 can; when none can, Files says that it could not open the file.
 
 Every app of the atomos Desktop can be reached this way, as can many GNOME
-apps. Caveats: the token that brings the app's window to the front has
-no effect yet, as the desktop's compositor does not yet take it.
+apps. The token brings the app's window to the front and gives it the
+keyboard, where you pressed no key or button since you opened the file
+and the app shows its window within 30 seconds. Where you did, or the
+screen is locked, the window does not take your work from you: it asks
+for your attention instead, and you bring it to the front yourself.
 
 A file is never run, whatever its permissions: a program or a script is
 opened with the app its type has, such as an editor for a script,
@@ -417,11 +448,20 @@ it.
 
 {{#picture files-trash}}
 
-Caveats:
+A file on a USB stick or another disk goes into that disk's own trash,
+a folder at the top of the disk: `.Trash/<your user number>` where the
+disk's owner made a shared `.Trash` folder that passes the specification's
+checks, else `.Trash-<your user number>`. The **Trash** lists the trash of
+every disk that may keep one, and **Empty Trash** empties them all. Such a
+file keeps taking room on its disk until the trash is emptied.
 
-- A file can be put in the trash only from the file system your home
-  folder is on. A file on a USB stick or another disk is refused, and
-  stays where it is; the trash of each such disk comes later.
+Caveat: a disk that keeps no trash refuses a file, which stays where it
+is. Such a disk is one mounted read-only, one that lives in memory such as
+`tmpfs`, a network share other than NFS, such as a Windows (SMB) share or
+a folder mounted over SSH, any file system Files does not name as a disk,
+such as a CD or a system image, and a disk whose top folder lets you make
+no trash folder of your own there, such as a second disk whose top folder
+only the administrator may write to.
 
 ## Earlier versions
 
@@ -642,9 +682,9 @@ hands its folders to the one already running.
 ## What Files does not do yet
 
 This is the first part of Files. Later parts bring tabs; zooming the
-icons; bookmarks, other locations and the network; unmounting and
-ejecting drives; the trash of other disks; a dialog that asks what to do
-with a file of the same name; thumbnails kept on the disk and for more
-formats; a quick preview on the space bar; dates said as "Today" or "Yesterday"; disk usage and the drives'
-health; archives opened as folders; and writing images to drives and
-discs.
+icons; bookmarks, other locations and the network; unmounting and ejecting
+drives; a dialog that asks what to do with a file of the same name;
+thumbnails kept on the disk and for more formats; a quick preview on the
+space bar; dates said as "Today" or "Yesterday"; disk usage and the
+drives' health; archives opened as folders; and writing images to drives
+and discs.

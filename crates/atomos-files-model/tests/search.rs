@@ -8,21 +8,36 @@
 //! through the index and by the walk, is the search service's own test
 //! (`atomos-search`'s `tests/files.rs`, §5d rule 4).
 
+#[expect(
+    dead_code,
+    reason = "the helpers of the other test targets, which this one does not need"
+)]
+mod common {
+    pub(crate) mod tree;
+}
+
 use std::fs;
 use std::os::fd::AsRawFd as _;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::Instant;
+use std::time::Duration;
 
+use atomos_files_model::engine;
 use atomos_files_model::listing::{Error, Kind};
 use atomos_files_model::search::{
-    Hit, Indexed, LONGEST_QUERY, Outcome, Query, SearchBounds, indexed, walked,
+    Deadline, Ending, Hit, Indexed, LONGEST_QUERY, Outcome, PassedOver, Query, SearchBounds,
+    indexed, walked,
 };
 use atomos_matching::folded;
+use atomos_search_interface::find::{self, FOUND, Found};
+use atomos_syscall_process::Errno;
+use atomos_testkit::bus::Scripted;
 use proptest::collection::vec;
 use proptest::prelude::*;
 use tempfile::TempDir;
+
+use common::tree::{Scratch, scratch};
 
 /// A directory for one test, under Cargo's temporary directory.
 fn search_directory() -> TempDir {
@@ -49,14 +64,14 @@ fn query(text: &str) -> Query {
     Query::new(text).unwrap_or_else(|| panic!("{text:?} makes a query"))
 }
 
-/// The hits of a walk of `root`, relative to `relative_to`, sorted, and how
-/// it ended.
+/// The hits of a walk of `root`, relative to `relative_to`, sorted, and what
+/// ended it.
 fn walked_below(
     root: &Path,
     relative_to: &Path,
     text: &str,
     bounds: &SearchBounds,
-) -> (Vec<String>, Outcome) {
+) -> (Vec<String>, Ending) {
     let mut found = Vec::new();
     let outcome = walked(
         root,
@@ -68,6 +83,7 @@ fn walked_below(
         },
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(outcome.shown, found.len(), "each hit counted");
     let mut relative: Vec<String> = found
         .iter()
         .map(|hit| {
@@ -79,11 +95,11 @@ fn walked_below(
         })
         .collect();
     relative.sort();
-    (relative, outcome)
+    (relative, outcome.ending)
 }
 
-/// The hits of a walk of `root`, relative to it, sorted, and how it ended.
-fn hits(root: &Path, text: &str, bounds: &SearchBounds) -> (Vec<String>, Outcome) {
+/// The hits of a walk of `root`, relative to it, sorted, and what ended it.
+fn hits(root: &Path, text: &str, bounds: &SearchBounds) -> (Vec<String>, Ending) {
     walked_below(root, root, text, bounds)
 }
 
@@ -122,7 +138,7 @@ fn upstreams_tree_is_searched_as_recorded() {
     let paths: Vec<&str> = rows.iter().map(|(path, _)| path.as_str()).collect();
     search_tree(directory.path(), &paths);
     let (found, outcome) = hits(directory.path(), "engine_simple", &SearchBounds::DEFAULT);
-    assert_eq!(outcome, Outcome::Complete);
+    assert_eq!(outcome, Ending::Complete);
     let mut expected: Vec<String> = rows
         .iter()
         .filter(|(_, any)| *any)
@@ -251,7 +267,7 @@ fn a_hit_carries_its_entry() {
         &mut |hit| found.push(hit),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(outcome, Outcome::Complete);
+    assert_eq!(outcome.ending, Ending::Complete);
     let [hit] = &found[..] else {
         panic!("one hit, not {}", found.len());
     };
@@ -269,12 +285,12 @@ fn the_count_of_hits_is_bounded() {
         ..SearchBounds::DEFAULT
     };
     let (found, outcome) = hits(directory.path(), "a", &bounds);
-    assert_eq!((found.len(), outcome), (2, Outcome::Truncated));
+    assert_eq!((found.len(), outcome), (2, Ending::Results));
     let exact = SearchBounds {
         results: 3,
         ..SearchBounds::DEFAULT
     };
-    assert_eq!(hits(directory.path(), "a", &exact).1, Outcome::Complete);
+    assert_eq!(hits(directory.path(), "a", &exact).1, Ending::Complete);
 }
 
 #[test]
@@ -289,7 +305,10 @@ fn a_search_ends_at_a_cancel_and_at_its_deadline() {
         &cancel,
         &mut |_| {},
     );
-    assert!(matches!(outcome, Ok(Outcome::Cancelled)));
+    assert!(matches!(
+        outcome.map(|ended| ended.ending),
+        Ok(Ending::Cancelled)
+    ));
     let cancel = AtomicBool::new(false);
     let mut count = 0;
     let outcome = walked(
@@ -304,15 +323,18 @@ fn a_search_ends_at_a_cancel_and_at_its_deadline() {
             cancel.store(true, Ordering::Relaxed);
         },
     );
-    assert!(matches!(outcome, Ok(Outcome::Cancelled)));
+    assert!(matches!(
+        outcome.map(|ended| ended.ending),
+        Ok(Ending::Cancelled)
+    ));
     assert_eq!(count, 1);
     let past = SearchBounds {
-        deadline: Some(Instant::now()),
+        deadline: Deadline::after(Duration::ZERO),
         ..SearchBounds::DEFAULT
     };
     assert_eq!(
         hits(directory.path(), "a", &past),
-        (Vec::new(), Outcome::PastDeadline)
+        (Vec::new(), Ending::PastDeadline(Duration::ZERO))
     );
 }
 
@@ -344,7 +366,7 @@ fn the_starting_folder_must_be_read_and_the_rest_may_not() {
     let (found, outcome) = hits(directory.path(), "x", &SearchBounds::DEFAULT);
     fs::set_permissions(&closed, std::os::unix::fs::PermissionsExt::from_mode(0o755))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(outcome, Outcome::Complete);
+    assert_eq!(outcome, Ending::Complete);
     if !readable {
         assert_eq!(
             found,
@@ -410,9 +432,12 @@ fn an_entry_whose_information_may_not_be_read_is_what_its_folder_says() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
         (within, searched),
-        (vec!["x-inside".to_owned()], Outcome::Complete)
+        (vec!["x-inside".to_owned()], Ending::Complete)
     );
-    assert!(matches!(outcome, Ok(Outcome::Complete)));
+    assert!(matches!(
+        outcome.map(|ended| ended.ending),
+        Ok(Ending::Complete)
+    ));
     found.sort_by(|one, other| one.path.cmp(&other.path));
     let inside = found
         .iter()
@@ -430,14 +455,14 @@ fn uri(path: &Path) -> String {
 
 /// What Files lists of an index's answer for `folder` -- the names
 /// `found` beneath it, whether they are all, the folders `closed` beneath
-/// it -- searched for `text`, relative to the folder, and how it ended.
+/// it -- searched for `text`, relative to the folder, and what ended it.
 fn indexed_in(
     folder: &Path,
     (found, complete, closed): (&[&str], bool, &[&str]),
     text: &str,
     bounds: &SearchBounds,
     cancel: &AtomicBool,
-) -> (Vec<String>, Outcome) {
+) -> (Vec<String>, Ending) {
     let uris = |paths: &[&str]| -> Vec<String> {
         paths.iter().map(|path| uri(&folder.join(path))).collect()
     };
@@ -457,7 +482,8 @@ fn indexed_in(
                 .into_owned(),
         );
     });
-    (hits, outcome)
+    assert_eq!(outcome.shown, hits.len(), "each hit counted");
+    (hits, outcome.ending)
 }
 
 /// [`indexed_in`] of the names `found` alone, for a text every name holds,
@@ -467,7 +493,7 @@ fn indexed_below(
     found: &[&str],
     complete: bool,
     bounds: &SearchBounds,
-) -> (Vec<String>, Outcome) {
+) -> (Vec<String>, Ending) {
     let never = AtomicBool::new(false);
     indexed_in(folder, (found, complete, &[]), "a", bounds, &never)
 }
@@ -511,7 +537,7 @@ fn the_index_s_names_are_shown_as_entries_and_hidden_as_a_walk_hides_them() {
         (found, outcome),
         (
             vec!["shown".to_owned(), "open/note".to_owned()],
-            Outcome::Complete
+            Ending::Complete
         )
     );
     let (all, _) = indexed_below(directory.path(), &named, true, &EVERYTHING);
@@ -542,7 +568,7 @@ fn the_index_s_names_are_shown_as_entries_and_hidden_as_a_walk_hides_them() {
         &AtomicBool::new(false),
         &mut |_| count += 1,
     );
-    assert_eq!((count, outcome), (0, Outcome::Complete));
+    assert_eq!((count, outcome.ending), (0, Ending::Complete));
 }
 
 /// Verifies: R4.6. Technique: state-transition. Oracle: specification.
@@ -583,7 +609,7 @@ fn a_folder_s_hidden_list_is_read_once_a_search_of_the_index_s_names() {
             hits.push((hit.entry.display_name, hit.entry.hidden));
         },
     );
-    assert_eq!(outcome, Outcome::Complete);
+    assert_eq!(outcome.ending, Ending::Complete);
     assert_eq!(
         hits,
         [
@@ -614,7 +640,7 @@ fn the_folders_held_open_for_the_index_s_names_are_bounded() {
     }
     let found: Vec<&str> = names.iter().map(String::as_str).collect();
     let (hits, outcome) = indexed_below(directory.path(), &found, true, &EVERYTHING);
-    assert_eq!(outcome, Outcome::Complete);
+    assert_eq!(outcome, Ending::Complete);
     assert_eq!(hits, names);
 }
 
@@ -635,11 +661,21 @@ fn the_index_s_names_are_bounded_as_a_walk_is() {
     };
     assert_eq!(
         indexed_below(directory.path(), &named, true, &two).1,
-        Outcome::Truncated
+        Ending::Results
     );
     assert_eq!(
         indexed_below(directory.path(), &named, false, &SearchBounds::DEFAULT),
-        (named.map(str::to_owned).to_vec(), Outcome::Truncated)
+        (named.map(str::to_owned).to_vec(), Ending::Index)
+    );
+    // An answer cut short that fills the hits' bound: the index found more
+    // than are shown.
+    let three = SearchBounds {
+        results: 3,
+        ..SearchBounds::DEFAULT
+    };
+    assert_eq!(
+        indexed_below(directory.path(), &named, false, &three).1,
+        Ending::Results
     );
     let (never, cancel) = (AtomicBool::new(false), AtomicBool::new(true));
     let answer = (named.as_slice(), true, [].as_slice());
@@ -650,13 +686,13 @@ fn the_index_s_names_are_bounded_as_a_walk_is() {
         &SearchBounds::DEFAULT,
         &cancel,
     );
-    assert_eq!(cancelled.1, Outcome::Cancelled);
+    assert_eq!(cancelled.1, Ending::Cancelled);
     let past = SearchBounds {
-        deadline: Some(Instant::now()),
+        deadline: Deadline::after(Duration::ZERO),
         ..SearchBounds::DEFAULT
     };
     let late = indexed_in(directory.path(), answer, "a", &past, &never);
-    assert_eq!(late.1, Outcome::PastDeadline);
+    assert_eq!(late.1, Ending::PastDeadline(Duration::ZERO));
 }
 
 /// Verifies: R18.2. Technique: partition, boundary. Oracle: specification.
@@ -694,7 +730,7 @@ fn the_folders_the_index_holds_closed_are_walked() {
     let modules = ["node_modules/pad/report.js", "node_modules/report.md"];
     assert_eq!(
         walked_closed(&SearchBounds::DEFAULT),
-        (modules.map(str::to_owned).to_vec(), Outcome::Complete)
+        (modules.map(str::to_owned).to_vec(), Ending::Complete)
     );
     let mut every = vec![".git/report"];
     every.extend(modules);
@@ -702,7 +738,7 @@ fn the_folders_the_index_holds_closed_are_walked() {
         walked_closed(&EVERYTHING),
         (
             every.into_iter().map(str::to_owned).collect(),
-            Outcome::Complete
+            Ending::Complete
         )
     );
     // `/proc` is a mount of its own beneath `/`: held closed, not walked.
@@ -720,17 +756,460 @@ fn the_folders_the_index_holds_closed_are_walked() {
         &never,
         &mut |_| beneath_root += 1,
     );
-    assert_eq!((beneath_root, outcome), (0, Outcome::Complete));
+    assert_eq!((beneath_root, outcome.ending), (0, Ending::Complete));
     let one = SearchBounds {
         results: 1,
         ..SearchBounds::DEFAULT
     };
     let two_closed = ([].as_slice(), true, ["node_modules", "cache"].as_slice());
     let (cut, outcome) = indexed_in(directory.path(), two_closed, "report", &one, &never);
-    assert_eq!((cut.len(), outcome), (1, Outcome::Truncated));
+    assert_eq!((cut.len(), outcome), (1, Ending::Results));
     let cancel = AtomicBool::new(true);
     let cancelled = indexed_in(directory.path(), two_closed, "report", &one, &cancel);
-    assert_eq!(cancelled, (Vec::new(), Outcome::Cancelled));
+    assert_eq!(cancelled, (Vec::new(), Ending::Cancelled));
+}
+
+/// The tree clarity round 57's strand F searched in Files (clarity-r57,
+/// strand-f-files.md section 3, `clarity_search`): three reports, one of
+/// them two folders down; one in `locked/`, a folder of mode 000 once laid;
+/// a file 70 folders deep; and 10,050 files in `many/`. Its folder is a
+/// [`Scratch`], which opens `locked/` to its owner again as it is dropped,
+/// so that it can be removed.
+struct ClaritySearch {
+    /// The folder searched.
+    directory: Scratch,
+}
+
+/// How deep the deep file lies.
+const DEEP: usize = 70;
+/// How many files `many/` holds: past the hits' bound of
+/// [`SearchBounds::DEFAULT`].
+const MANY: usize = 10_050;
+
+impl ClaritySearch {
+    /// The tree laid, `locked/` closed: the test process may not open it,
+    /// asserted first, so that the case it tests happens.
+    fn laid() -> Self {
+        let directory = scratch();
+        let root = directory.path();
+        search_tree(
+            root,
+            &[
+                "report.txt",
+                "Documents/",
+                "Documents/report-2025.txt",
+                "Documents/old/",
+                "Documents/old/report-2024.txt",
+                "locked/",
+                "locked/report-secret.txt",
+                "many/",
+            ],
+        );
+        let deep = root.join(Self::deep_folder());
+        fs::create_dir_all(&deep).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        fs::write(deep.join("deepmatch.txt"), b"")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        for number in 0..MANY {
+            fs::write(root.join(format!("many/hit-{number:05}.txt")), b"")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        }
+        let laid = Self { directory };
+        laid.mode_of_locked(0o000);
+        let refused = fs::read_dir(laid.locked())
+            .map(drop)
+            .map_err(|error| error.raw_os_error());
+        assert_eq!(
+            refused,
+            Err(Some(Errno::ACCESS.raw_os_error())),
+            "the test process may not open locked/"
+        );
+        laid
+    }
+
+    /// The path of the folders above the deep file, beneath the root.
+    fn deep_folder() -> String {
+        vec!["d"; DEEP].join("/")
+    }
+
+    /// The folder searched.
+    fn path(&self) -> &Path {
+        self.directory.path()
+    }
+
+    /// The folder that may not be read.
+    fn locked(&self) -> PathBuf {
+        self.path().join("locked")
+    }
+
+    /// `locked/` given `mode`.
+    fn mode_of_locked(&self, mode: u32) {
+        fs::set_permissions(
+            self.locked(),
+            std::os::unix::fs::PermissionsExt::from_mode(mode),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+}
+
+/// What a person reads of `outcome`: its count, then what it left out.
+fn read_out(outcome: &Outcome) -> (String, Vec<String>) {
+    (
+        outcome.count().to_string(),
+        outcome.gaps().iter().map(ToString::to_string).collect(),
+    )
+}
+
+/// The sentence of `locked/` passed over.
+const LOCKED: &str = "1 folder could not be searched: \u{201c}locked\u{201d}.";
+
+/// The sentence of a search through the index that found nothing, whose
+/// answer names no folder the index could not read (roadmap M22.834).
+const UNREAD: &str =
+    "Nothing was found, but the search service may have left out folders it could not read.";
+
+/// Verifies: R23.6. Technique: partition. Oracle: specification.
+///
+/// A walk of clarity round 57's tree says how many it found and what it
+/// could not search, and never nothing found for a search that passed a
+/// folder over (clarity round 57, root S): the three reports, with the
+/// folder of mode 000 passed over and named; the match in it alone, no
+/// hit but the folder said; the file 70 folders deep, found; and the 10,050
+/// matches, cut at the hits' bound with more said. Inputs: equivalence
+/// partitioning of the tree's four searches. Judged by: the tree as laid.
+#[test]
+fn the_clarity_tree_walked_says_its_count_and_its_gaps() {
+    let tree = ClaritySearch::laid();
+    let walk = |text: &str| -> (Vec<String>, Outcome) {
+        let mut found = Vec::new();
+        let outcome = walked(
+            tree.path(),
+            &query(text),
+            &SearchBounds::DEFAULT,
+            &AtomicBool::new(false),
+            &mut |hit| found.push(hit.path),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let mut relative: Vec<String> = found
+            .iter()
+            .map(|path| {
+                path.strip_prefix(tree.path())
+                    .expect("beneath the folder")
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        relative.sort();
+        (relative, outcome)
+    };
+    let passed_over = PassedOver {
+        count: 1,
+        first: Some(tree.locked()),
+    };
+    let (reports, outcome) = walk("report");
+    assert_eq!(
+        reports,
+        [
+            "Documents/old/report-2024.txt",
+            "Documents/report-2025.txt",
+            "report.txt"
+        ]
+    );
+    assert_eq!(
+        outcome,
+        Outcome {
+            shown: 3,
+            ending: Ending::Complete,
+            passed_over: passed_over.clone(),
+            index_unread: false,
+        }
+    );
+    assert_eq!(
+        read_out(&outcome),
+        ("3 results".to_owned(), vec![LOCKED.to_owned()])
+    );
+    let (secret, outcome) = walk("secret");
+    assert_eq!(secret, Vec::<String>::new());
+    assert_eq!(
+        read_out(&outcome),
+        ("0 results".to_owned(), vec![LOCKED.to_owned()]),
+        "a folder passed over is said where nothing was found"
+    );
+    let (deep, outcome) = walk("deepmatch");
+    assert_eq!(
+        deep,
+        [format!("{}/deepmatch.txt", ClaritySearch::deep_folder())]
+    );
+    assert_eq!((outcome.shown, outcome.ending), (1, Ending::Complete));
+    let (many, outcome) = walk("hit-");
+    assert_eq!(many.len(), SearchBounds::DEFAULT.results);
+    assert_eq!(
+        outcome,
+        Outcome {
+            shown: 10_000,
+            ending: Ending::Results,
+            passed_over,
+            index_unread: false,
+        }
+    );
+    assert_eq!(
+        read_out(&outcome),
+        (
+            "10000 results".to_owned(),
+            vec![
+                "Showing the first 10000 results; there are more.".to_owned(),
+                LOCKED.to_owned()
+            ]
+        )
+    );
+}
+
+/// Verifies: R23.6. Technique: state-transition. Oracle: specification.
+///
+/// A folder listed and gone before the walk opens it, or become a file, is
+/// not said as a folder the search could not read: it is no longer there as
+/// a folder (clarity round 57, root S). States: `gone/` removed and
+/// `filed/` made a file by the first hit's report, after the folder
+/// searched was listed and before either was opened. Judged by: the hits
+/// and an outcome with nothing passed over.
+#[test]
+fn a_folder_gone_or_become_a_file_since_it_was_listed_is_not_passed_over() {
+    let directory = scratch();
+    let root = directory.path();
+    search_tree(root, &["hit-a.txt", "hit-b.txt", "gone/", "filed/"]);
+    let mut hits = 0;
+    let outcome = walked(
+        root,
+        &query("hit"),
+        &SearchBounds::DEFAULT,
+        &AtomicBool::new(false),
+        &mut |_| {
+            if hits == 0 {
+                fs::remove_dir(root.join("gone"))
+                    .and_then(|()| fs::remove_dir(root.join("filed")))
+                    .and_then(|()| fs::write(root.join("filed"), b""))
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            }
+            hits += 1;
+        },
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        outcome,
+        Outcome {
+            shown: 2,
+            ending: Ending::Complete,
+            passed_over: PassedOver::default(),
+            index_unread: false,
+        }
+    );
+    assert_eq!(read_out(&outcome), ("2 results".to_owned(), Vec::new()));
+}
+
+/// Verifies: R23.6. Technique: partition. Oracle: specification.
+///
+/// Of the folders a search could not read, the one named is the first by
+/// its path's bytes, not the first the walk met, so that the same tree is
+/// said the same way on every machine (§5d rule 41); each is counted.
+/// Inputs: two folders of mode 000, `z/` met first, beside the folder
+/// searched, and `a/a/` below another. Judged by: the names laid.
+#[test]
+fn the_folder_named_passed_over_is_the_first_by_its_bytes() {
+    let directory = scratch();
+    let root = directory.path();
+    search_tree(root, &["z/", "z/x", "a/", "a/a/", "a/a/x", "x"]);
+    for closed in ["z", "a/a"] {
+        fs::set_permissions(
+            root.join(closed),
+            std::os::unix::fs::PermissionsExt::from_mode(0o000),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+    let outcome = walked(
+        root,
+        &query("x"),
+        &SearchBounds::DEFAULT,
+        &AtomicBool::new(false),
+        &mut |_| {},
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        (outcome.shown, &outcome.passed_over),
+        (
+            1,
+            &PassedOver {
+                count: 2,
+                first: Some(root.join("a/a")),
+            }
+        )
+    );
+    assert_eq!(
+        read_out(&outcome).1,
+        ["2 folders could not be searched, among them \u{201c}a\u{201d}."]
+    );
+}
+
+/// A bus on which the person's search answers its one question with
+/// `found`, for a search of the home at `home`: its hits beneath the
+/// folder searched, relative to it and sorted, and how the search ended.
+fn behind_the_index(
+    home: &Path,
+    text: &str,
+    found: Option<Found>,
+    bounds: &SearchBounds,
+) -> (Vec<String>, Outcome) {
+    let bus = found.map(|found| {
+        Scripted::serve(move |client| {
+            client.authenticate(false);
+            client.welcome();
+            let call = client.message();
+            client.send(&find::answer(&call, &found).expect("an answer"));
+        })
+    });
+    let mut hits = Vec::new();
+    let outcome = engine::searched(
+        home,
+        home,
+        bus.as_ref()
+            .map(Scripted::address)
+            .ok_or(atomos_dbus::address::Unnamed::Session),
+        &query(text),
+        bounds,
+        &AtomicBool::new(false),
+        &mut |hit| {
+            hits.push(
+                hit.path
+                    .strip_prefix(home)
+                    .expect("beneath the home")
+                    .to_string_lossy()
+                    .into_owned(),
+            );
+        },
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    if let Some(bus) = bus {
+        bus.ended();
+    }
+    hits.sort();
+    (hits, outcome)
+}
+
+/// Verifies: R23.6. Technique: partition. Oracle: specification.
+///
+/// Clarity round 57's tree as the home, searched through an index of the
+/// test's own, says its count and what it left out as the walk does, and
+/// what only the index's path knows (clarity round 57, root S): the reports
+/// the index found, with `locked/` among the directories it holds closed,
+/// walked and passed over, named; `locked/` unread by the index's own walk,
+/// which its answer names nowhere (roadmap M22.834), nothing found said as
+/// perhaps not everything read; the index's answer cut at its bound of
+/// 10,000, more said; an answer of three names that says it is not whole,
+/// "there may be more"; a service not asked, nothing searched; and the
+/// deadline, with nothing found by then. Inputs: equivalence partitioning
+/// of the index's answers, a bus not named, a deadline past. Judged by: the
+/// answers the index of the test's own gave, and the coordinator's ruling
+/// on the review's decision 1.
+#[test]
+fn the_clarity_tree_behind_an_index_says_its_count_and_its_gaps() {
+    let tree = ClaritySearch::laid();
+    let home = tree.path();
+    let uris = |paths: &[&str]| -> Vec<String> {
+        paths.iter().map(|path| uri(&home.join(path))).collect()
+    };
+    let reports = [
+        "report.txt",
+        "Documents/report-2025.txt",
+        "Documents/old/report-2024.txt",
+    ];
+    let held = |found: Vec<String>, complete: bool, closed: &[&str]| Found::Held {
+        found,
+        complete,
+        closed: uris(closed),
+    };
+    let (found, outcome) = behind_the_index(
+        home,
+        "report",
+        Some(held(uris(&reports), true, &["locked"])),
+        &SearchBounds::DEFAULT,
+    );
+    assert_eq!(found.len(), 3);
+    assert_eq!(
+        (outcome.ending, &outcome.passed_over),
+        (
+            Ending::Complete,
+            &PassedOver {
+                count: 1,
+                first: Some(tree.locked()),
+            }
+        )
+    );
+    assert_eq!(
+        read_out(&outcome),
+        ("3 results".to_owned(), vec![LOCKED.to_owned()])
+    );
+    let (found, outcome) = behind_the_index(
+        home,
+        "secret",
+        Some(held(Vec::new(), true, &[])),
+        &SearchBounds::DEFAULT,
+    );
+    assert_eq!(found, Vec::<String>::new());
+    assert_eq!(
+        read_out(&outcome),
+        ("0 results".to_owned(), vec![UNREAD.to_owned()]),
+        "nothing found through the index is never said as everything read"
+    );
+    let many: Vec<String> = (0..FOUND)
+        .map(|number| uri(&home.join(format!("many/hit-{number:05}.txt"))))
+        .collect();
+    let (found, outcome) = behind_the_index(
+        home,
+        "hit-",
+        Some(held(many, false, &[])),
+        &SearchBounds::DEFAULT,
+    );
+    assert_eq!(found.len(), 10_000);
+    assert_eq!(
+        read_out(&outcome),
+        (
+            "10000 results".to_owned(),
+            vec!["Showing the first 10000 results; there are more.".to_owned()]
+        )
+    );
+    let (found, outcome) = behind_the_index(
+        home,
+        "report",
+        Some(held(uris(&reports), false, &[])),
+        &SearchBounds::DEFAULT,
+    );
+    assert_eq!(found.len(), 3);
+    assert_eq!(
+        read_out(&outcome),
+        (
+            "3 results".to_owned(),
+            vec!["The search service did not list every match; there may be more.".to_owned()]
+        )
+    );
+    let (found, outcome) = behind_the_index(home, "report", None, &SearchBounds::DEFAULT);
+    assert_eq!(found, Vec::<String>::new());
+    assert_eq!(
+        read_out(&outcome),
+        (
+            "0 results".to_owned(),
+            vec!["The search service did not answer, so nothing was searched.".to_owned()]
+        )
+    );
+    let past = SearchBounds {
+        deadline: Deadline::after(Duration::ZERO),
+        ..SearchBounds::DEFAULT
+    };
+    let (found, outcome) =
+        behind_the_index(home, "report", Some(held(uris(&reports), true, &[])), &past);
+    assert_eq!(found, Vec::<String>::new());
+    assert_eq!(outcome.ending, Ending::PastDeadline(Duration::ZERO));
+    assert_eq!(
+        read_out(&outcome).1,
+        ["The search stopped after 0 seconds and found nothing so far."]
+    );
 }
 
 /// A run of white space, perhaps empty: Unicode's `White_Space` (the

@@ -2,7 +2,7 @@
 
 //! Files' search where the person's search service cannot be asked
 //! (roadmap M22.54; decision 0205 as amended on 2026-12-29): said to the
-//! journal, and the search ended cut short with nothing found -- no walk in
+//! journal, and the search ended unasked with nothing found -- no walk in
 //! its place, so that a broken index is seen. Files' search as Files makes
 //! it (`atomos_files_model::engine::searched`), with this program's
 //! service served behind it and then ended. The process's journal is given
@@ -16,7 +16,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex, PoisonError};
 
 use atomos_files_model::engine;
-use atomos_files_model::search::{Outcome, Query, SearchBounds};
+use atomos_files_model::search::{Ending, Query, SearchBounds};
 use atomos_journal::entry::Entry;
 use atomos_journal::message::files::FILES_INDEX_NOT_ASKED;
 use atomos_journal::{Journal, Priority};
@@ -44,8 +44,8 @@ impl Journal for Kept {
 }
 
 /// What Files' search of `home` for "report" lists, as Files makes it on
-/// the bus at `bus`, and how it ended.
-fn searched_as_files(home: &Path, bus: &str) -> (Vec<PathBuf>, Outcome) {
+/// the bus at `bus`, and what ended it.
+fn searched_as_files(home: &Path, bus: &str) -> (Vec<PathBuf>, Ending) {
     let query = Query::new("report").expect("a query");
     let mut listed = Vec::new();
     let outcome = engine::searched(
@@ -58,21 +58,21 @@ fn searched_as_files(home: &Path, bus: &str) -> (Vec<PathBuf>, Outcome) {
         &mut |hit| listed.push(hit.path),
     )
     .expect("searched");
-    (listed, outcome)
+    (listed, outcome.ending)
 }
 
 /// Verifies: R13.2. Technique: state-transition. Oracle: observation.
 ///
 /// A search the person's search service cannot be asked for is said to the
-/// journal and ends cut short with nothing found (the coordinator's ruling
-/// on the independent review of filesonsearch, finding 2: the bus and the
+/// journal and ends unasked with nothing found (the coordinator's ruling on
+/// the independent review of filesonsearch, finding 2: the bus and the
 /// journal line, with the real service behind them). States: the service
 /// served -- the home's file found through it, nothing said of it -- and
 /// the service ended, its name owned by none on the bus still named.
 /// Judged by: the hits and the outcome of each, and the journal's one
 /// `files-index-not-asked` warning, which names no folder.
 #[test]
-fn a_search_the_service_cannot_be_asked_for_is_said_and_ends_cut_short() {
+fn a_search_the_service_cannot_be_asked_for_is_said_and_ends_unasked() {
     let kept = Kept::default();
     assert!(
         atomos_journal::say_to(kept.clone()),
@@ -86,15 +86,15 @@ fn a_search_the_service_cannot_be_asked_for_is_said_and_ends_cut_short() {
     let (stop, served) = serving_on(&bus, &index, home.path());
     assert_eq!(
         searched_as_files(home.path(), bus.address()),
-        (vec![report], Outcome::Complete),
+        (vec![report], Ending::Complete),
         "found through the service"
     );
     serving::stopped(&stop).expect("stopped");
     served.join().expect("served").expect("ended as asked");
     assert_eq!(
         searched_as_files(home.path(), bus.address()),
-        (Vec::new(), Outcome::Truncated),
-        "cut short with nothing found, no walk in its place"
+        (Vec::new(), Ending::NotAsked),
+        "unasked with nothing found, no walk in its place"
     );
     let said = kept
         .0

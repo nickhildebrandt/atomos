@@ -17,7 +17,8 @@ use std::sync::atomic::AtomicBool;
 use std::sync::mpsc;
 
 use atomos_files_model::listing::{
-    Bounds, Entry, Error, Kind, LONGEST_HIDDEN_FILE, entry, hidden_names, is_hidden, read,
+    Bounds, Entry, Error, Kind, LONGEST_HIDDEN_FILE, entry, hidden_names, is_hidden, more_entries,
+    read,
 };
 use atomos_files_model::messages;
 use atomos_testkit::timeout::Timeout;
@@ -255,7 +256,8 @@ fn a_folder_past_its_bound_keeps_its_first_names() {
     for name in ["d", "b", "e", "a", "c"] {
         listing_write(&root.join(name), b"");
     }
-    let listing = read(root, &Bounds { entries: 3 }, &AtomicBool::new(false))
+    // One entry past the bound: the least a listing cut short holds.
+    let listing = read(root, &Bounds { entries: 4 }, &AtomicBool::new(false))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(listing.truncated);
     let names: Vec<&str> = listing
@@ -263,7 +265,12 @@ fn a_folder_past_its_bound_keeps_its_first_names() {
         .iter()
         .map(|entry| entry.display_name.as_str())
         .collect();
-    assert_eq!(names, ["a", "b", "c"]);
+    assert_eq!(names, ["a", "b", "c", "d"]);
+    // What a person reads of it: the bound's figure, and which are listed.
+    assert_eq!(
+        more_entries(&Bounds { entries: 4 }).to_string(),
+        "This folder holds more than the 4 items listed: those whose names come first by their bytes."
+    );
     let whole = read(root, &Bounds { entries: 5 }, &AtomicBool::new(false))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(!whole.truncated);

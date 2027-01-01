@@ -108,24 +108,26 @@ impl Slot {
     fn bound(&self) {
         let imp = self.imp();
         let browser = self.browser();
+        // The banner says what the place shown leaves out, in the browser's
+        // words, over its items; the page of a search without results says
+        // it in the banner's place.
         browser
-            .bind_property("incomplete", &*imp.incomplete_banner, "revealed")
+            .bind_property("incompleteness", &*imp.incomplete_banner, "title")
             .sync_create()
             .build();
-        // The banner says what is missing: a search's later results, or a
-        // disk's trash.
-        let searched = imp.incomplete_banner.title();
-        browser.connect_incomplete_notify(glib::clone!(
+        browser.connect_incompleteness_notify(glib::clone!(
             #[weak(rename_to = slot)]
             self,
             move |browser| {
-                let title = if browser.place() == Location::Trash {
-                    translated(messages::TRASH_UNLISTED)
-                } else {
-                    searched.to_string()
-                };
-                slot.imp().incomplete_banner.set_title(&title);
+                if browser.state() == State::NoResults {
+                    slot.paged();
+                }
             }
+        ));
+        browser.connect_incomplete_notify(glib::clone!(
+            #[weak(rename_to = slot)]
+            self,
+            move |_| slot.bannered()
         ));
         browser.connect_state_notify(glib::clone!(
             #[weak(rename_to = slot)]
@@ -161,6 +163,15 @@ impl Slot {
         ));
         self.placed();
         self.paged();
+    }
+
+    /// Shows the banner of what the place leaves out over its items: not
+    /// over the page of a search without results, which says it.
+    fn bannered(&self) {
+        let browser = self.browser();
+        self.imp()
+            .incomplete_banner
+            .set_revealed(browser.incomplete() && browser.state() != State::NoResults);
     }
 
     /// Shows the list's location column where it lists files of many
@@ -219,6 +230,7 @@ impl Slot {
                 self.keyboard_handed(kept);
             }
         }
+        self.bannered();
         self.placed();
     }
 
@@ -244,15 +256,19 @@ impl Slot {
     }
 
     /// What the page of a place without items shows: its icon, its
-    /// title and what to do.
+    /// title and what to do. A search that left something out says what,
+    /// never that it found nothing.
     fn emptiness(&self, state: State) -> (&'static str, String, Option<String>) {
         let browser = self.browser();
         match (state, browser.place()) {
-            (State::NoResults, _) => (
-                "edit-find-symbolic",
-                translated(atomos_desktop_kit::translation::NO_RESULTS),
-                None,
-            ),
+            (State::NoResults, _) => {
+                let mut gaps = browser.gaps().into_iter();
+                let title = gaps
+                    .next()
+                    .unwrap_or_else(|| translated(atomos_desktop_kit::translation::NO_RESULTS));
+                let rest: Vec<String> = gaps.collect();
+                ("edit-find-symbolic", title, described(&rest))
+            }
             (State::Failed, _) => (
                 "dialog-error-symbolic",
                 filled(messages::UNABLE_TO_ACCESS, &[&browser.title()]),
@@ -650,5 +666,39 @@ const fn view_page(view: View) -> &'static str {
     match view {
         View::Grid => "grid",
         View::List => "list",
+    }
+}
+
+/// The description of the page of a search without results: the sentences
+/// after its title, joined. `AdwStatusPage` reads its description as Pango
+/// markup, and a sentence names a folder passed over by its own name, so the
+/// text is escaped: a name holding `<` or `&` is said as it is written, never
+/// taken for markup nor left unsaid for markup that does not parse.
+fn described(rest: &[String]) -> Option<String> {
+    (!rest.is_empty()).then(|| glib::markup_escape_text(&rest.join(" ")).to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::described;
+
+    /// A folder's name in a sentence of the page's description is said as
+    /// written: no markup of it is parsed, and the sentences are joined by
+    /// a space; no sentence, no description.
+    #[test]
+    fn a_folder_s_name_in_the_page_s_description_is_said_as_written() {
+        assert_eq!(described(&[]), None);
+        let sentences = [
+            "1 folder could not be searched: \u{201c}<b>a & b</b>\u{201d}.".to_owned(),
+            "The search stopped after 0 seconds.".to_owned(),
+        ];
+        let markup = described(&sentences).expect("a description");
+        assert_eq!(
+            markup,
+            "1 folder could not be searched: \u{201c}&lt;b&gt;a &amp; b&lt;/b&gt;\u{201d}. \
+             The search stopped after 0 seconds."
+        );
+        let (_, text, _) = gtk::pango::parse_markup(&markup, '\0').expect("markup");
+        assert_eq!(text, sentences.join(" "));
     }
 }

@@ -11,6 +11,7 @@ use atomos_files_model::listing::Error as ListingError;
 use atomos_files_model::location::Error as LocationError;
 use atomos_files_model::messages::{self, Text, all};
 use atomos_files_model::naming::{Subject, judge};
+use atomos_files_model::{listing, search, trash};
 use atomos_gettext::Message;
 
 #[test]
@@ -138,4 +139,51 @@ fn a_text_fills_its_english_original() {
         Text::with(messages::UNHANDLED_ERROR, &["%s"]).to_string(),
         "Unhandled error message: %s"
     );
+}
+
+/// Verifies: R9.5. Technique: boundary. Oracle: specification.
+///
+/// A plural text takes the form its count chooses, the count its first
+/// placeholder and the arguments the rest, as `ngettext` and the desktop's
+/// filler make it without a catalogue; and every message new in the port
+/// with a placeholder says to its translator what it stands for. Inputs:
+/// the counts 1, 0 and 2; the messages new in the port with placeholders.
+/// Judged by: English's two forms, and each note naming each placeholder.
+#[test]
+fn a_counted_text_takes_the_form_of_its_count() {
+    let passed = |count: u64| Text::counted(search::PASSED_OVER, count, &["locked"]).to_string();
+    assert_eq!(
+        passed(1),
+        "1 folder could not be searched: \u{201c}locked\u{201d}."
+    );
+    assert_eq!(
+        passed(0),
+        "0 folders could not be searched, among them \u{201c}locked\u{201d}."
+    );
+    assert_eq!(
+        passed(2),
+        "2 folders could not be searched, among them \u{201c}locked\u{201d}."
+    );
+    assert_eq!(Text::of(messages::TROUBLE).count, None);
+    let placed = [
+        search::RESULTS,
+        search::FIRST_RESULTS,
+        search::FOLDERS_HELD,
+        search::STOPPED_SO_FAR,
+        search::STOPPED_EMPTY,
+        search::PASSED_OVER,
+        listing::MORE_ENTRIES,
+        trash::MORE_TRASHED,
+    ];
+    for message in placed {
+        let note = messages::note(message).unwrap_or_else(|| panic!("{message:?} has a note"));
+        for placeholder in ["%d", "%s"] {
+            assert_eq!(
+                note.contains(placeholder),
+                message.identifier.contains(placeholder),
+                "{message:?}: {note}"
+            );
+        }
+    }
+    assert_eq!(messages::note(search::NOT_ASKED), None);
 }
