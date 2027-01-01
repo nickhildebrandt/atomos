@@ -1137,7 +1137,6 @@ mod tests {
              | atomos-modules | no -- a fixture | yes | no -- a fixture | no -- a fixture |\n\
              | atomos-program-manifest | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
-             | atomos-test-image | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-terminal-text | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-web-protocol | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
@@ -1247,10 +1246,6 @@ mod tests {
             (
                 "crates/atomos-engine/src/deliver.rs",
                 format!("//! The delivery.\n\n{WRITER}"),
-            ),
-            (
-                "crates/atomos-test-image/src/layer.rs",
-                format!("//! The test's layer.\n\n{WRITER}"),
             ),
             (
                 "crates/atomos-ci/src/job_units.rs",

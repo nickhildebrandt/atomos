@@ -1025,10 +1025,25 @@ network): every file and link in systemd's directories is the builder's,
 entry for entry, or one a package ships by dpkg's lists, or one of the
 named links every image keeps, and nothing else.
 
-What the construction leaves open: the units a test image's layer lays
-(`atomos_engine::deliver`) never pass through the tree, and are text of
-their own until roadmap M3.259 and the brief that carries them
-(05-testunits).
+A test image's own units -- the daemon that answers the claims, the
+journal's hand-over (its socket and the copier of each connection), the
+access points, atomos Setup's two stand-ins and the test's slices, which its
+layer lays after the image's archive and never in the tree, each laid
+without systemd's default dependencies saying how it meets a stop of the
+machine -- are
+this module's too, in a case of their own (`systemd::tested`, roadmap
+M3.259): each a `Tester` that says the walls of the baseline it lifts and
+why, and the capabilities, address families, devices and the paths below
+`ProtectSystem=strict` it keeps, those the kernel recorded it using over
+the acceptance tier's claims (measurement 0574);
+and the drop-ins the test lays over the image's own units, a closed list of
+what none of them lifts a wall by, and the two the claims' daemon copies over
+a unit its breaker breaks. The case renders and places nothing: it
+hands the test image's layer the files, and the tree's door into systemd's
+directories stays this module's grant alone. What the construction leaves
+open: the delivery's drop-ins over a measured image's units
+(`atomos_engine::deliver`, roadmap M0.101), the one writer of a unit's text
+beside this module and the claims' breakers.
 
 ### The exposure each unit says
 
