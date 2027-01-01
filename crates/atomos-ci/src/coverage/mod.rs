@@ -43,6 +43,7 @@
 //! as its own. It replaces `ci/coverage.py`, removed with decision 0358.
 
 pub mod lcov;
+pub mod regions;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -52,8 +53,10 @@ use std::process::ExitCode;
 use atomos_arguments::Invocation;
 use atomos_conformance::Tree;
 use atomos_conformance::coverage::{
-    EXCEPTIONS, Excepted, Lists, MACHINES, Marking, PLACES, TestLines, ranges, written_gaps,
+    EXCEPTIONS, Excepted, Lists, MACHINES, Marking, PLACES, REGIONS, TestLines, ranges,
+    written_gaps, written_regions,
 };
+use atomos_conformance::specification::Levels;
 use atomos_output::Output;
 
 use crate::repository;
@@ -914,6 +917,9 @@ pub enum Error {
     /// The directory the run is in could not be read.
     #[error("the directory the run is in could not be read")]
     Here(#[source] std::io::Error),
+    /// A region export that is none of llvm-cov's.
+    #[error(transparent)]
+    Regions(#[from] regions::Unread),
     /// An export could not be read.
     #[error("the export {path} could not be read")]
     Export {
@@ -935,7 +941,9 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// The gaps could not be written, or read back.
+    /// A list the run writes could not be written, or read back: the
+    /// gaps' (`ci/coverage-gaps.tsv`) or the regions' (`ci/coverage-regions.tsv`),
+    /// as `ATOMOS_COVERAGE_GAPS=write` asks; `path` names which.
     #[error("{} could not be written", path.display())]
     Gaps {
         /// The list.
@@ -1009,6 +1017,137 @@ fn ran_of(ran: &str) -> Result<Ran, Error> {
     }
 }
 
+/// The lists `lists` of the tree at `root`, each read into a tree of
+/// them, and apart, each that could not be read, said.
+fn lists_at<'l>(root: &Path, lists: impl Iterator<Item = &'l str>) -> (Tree, Vec<String>) {
+    let mut tree = Tree::new();
+    let mut unread = Vec::new();
+    for list in lists {
+        match std::fs::read(root.join(list)) {
+            Ok(bytes) => {
+                tree.insert(list, bytes);
+            }
+            Err(error) => unread.push(format!(
+                "{list} could not be read: {}",
+                atomos_error::said(&error)
+            )),
+        }
+    }
+    (tree, unread)
+}
+
+/// The gaps' list written into the tree at `root` from `measured`, held
+/// to `lists`, as `ATOMOS_COVERAGE_GAPS=write` asks: its text.
+///
+/// # Errors
+///
+/// The list could not be written.
+fn gaps_written(measured: &Measured, lists: &Lists, root: &Path) -> Result<String, Error> {
+    let counts: BTreeMap<String, u64> = uncovered(measured)
+        .into_iter()
+        .map(|(path, lines)| {
+            let left = outside(&lines, lists, &path).len() as u64;
+            (path, left)
+        })
+        .collect();
+    let gaps = root.join(atomos_conformance::coverage::GAPS);
+    let text = written_gaps(&counts, lists);
+    std::fs::write(&gaps, &text).map_err(|source| Error::Gaps {
+        path: gaps.clone(),
+        source,
+    })?;
+    Ok(text)
+}
+
+/// What the region export at `export` says of the tree at `root`: the
+/// regions of critical code the lines of `measured` cannot see, and the
+/// critical files it holds no region of -- the files `levels` rates
+/// critical.
+///
+/// # Errors
+///
+/// The export could not be read, or is none of llvm-cov's.
+fn unseen_in(
+    export: &str,
+    root: &Path,
+    measured: &Measured,
+    levels: &impl regions::Rates,
+) -> Result<Unseen, Error> {
+    let file = std::fs::File::open(export).map_err(|source| Error::Export {
+        path: export.to_owned(),
+        source,
+    })?;
+    let read = regions::read(std::io::BufReader::new(file), root, export)?;
+    Ok((
+        regions::unseen(&read, measured, levels),
+        regions::uncovered(&read, measured, levels),
+    ))
+}
+
+/// The regions of critical code the lines cannot see, by file, and the
+/// critical files the region export holds no region of.
+type Unseen = (BTreeMap<String, BTreeSet<regions::Span>>, BTreeSet<String>);
+
+/// The regions' list written into the tree at `root` from `unseen`, as
+/// `ATOMOS_COVERAGE_GAPS=write` asks: its text.
+///
+/// # Errors
+///
+/// The list could not be written.
+fn regions_written(
+    unseen: &BTreeMap<String, BTreeSet<regions::Span>>,
+    root: &Path,
+) -> Result<String, Error> {
+    let path = root.join(REGIONS);
+    let text = written_regions(&regions::counted(unseen));
+    std::fs::write(&path, &text).map_err(|source| Error::Gaps {
+        path: path.clone(),
+        source,
+    })?;
+    Ok(text)
+}
+
+/// What a run `asked` judges of the repository at `root`, the base read
+/// by `variable`; with it, where the regions are judged (`regions`) in a
+/// change, its base's table of levels and the files it moved: a change is
+/// held to the higher of its base's level and its own for each file, at
+/// its old path too where it moved it, so that it grants itself no lower
+/// one.
+///
+/// # Errors
+///
+/// The base could not be resolved, or the repository read.
+fn scope_of(
+    asked: Asked,
+    root: &Path,
+    variable: &dyn Fn(&str) -> Option<String>,
+    regions: bool,
+) -> Result<(Scope, Option<Base>), Error> {
+    Ok(match asked {
+        Asked::Whole => (Scope::Whole, None),
+        Asked::Change => {
+            let base = crate::base::resolved(root, variable(crate::base::VARIABLE).as_deref())?;
+            // Nothing before the change: every line is the change's own.
+            match base.commit() {
+                Some(commit) => (
+                    Scope::Change(repository::changed_lines(root, commit)?),
+                    regions
+                        .then(|| -> Result<Base, Error> {
+                            let book = repository::committed(root, commit, &[Levels::PATH])?;
+                            Ok((Levels::read(&book), repository::moved(root, commit)?))
+                        })
+                        .transpose()?,
+                ),
+                None => (Scope::Whole, None),
+            }
+        }
+    })
+}
+
+/// A change's base as its regions are judged: its table of levels, and
+/// each file the change moved, by its new path with its old.
+type Base = (Levels, BTreeMap<String, String>);
+
 /// The judging of [`run`] in the repository `here` is in, every variable
 /// read by `variable`.
 fn judged_here(
@@ -1049,26 +1188,39 @@ fn judged_here(
         let passes = left_out(&list, &root)?;
         said.extend(excused(&mut measured, &passes));
     }
+    let export = variable(regions::EXPORT).filter(|export| !export.is_empty());
+    let (scope, base_levels) = scope_of(asked, &root, variable, export.is_some())?;
+    // The regions of critical code the lines cannot see, where the run
+    // hands its region export (REQ-CI-425): the files the table of levels
+    // rates critical, as the files lie -- and as the base rates them.
+    let levels = Levels::read(&tree);
+    let rated = regions::Higher {
+        now: &levels,
+        base: base_levels.as_ref().map(|(levels, _)| levels),
+        moved: base_levels.as_ref().map(|(_, moved)| moved),
+    };
+    let unseen = export
+        .map(|export| unseen_in(&export, &root, &measured, &rated))
+        .transpose()?;
     // Every list read, or its absence a wrong of its own: a core of nothing,
-    // or no exceptions, would pass what they hold.
-    let mut lists_tree = Tree::new();
-    let mut unread = Vec::new();
-    for list in [
-        atomos_conformance::coverage::GAPS,
-        EXCEPTIONS,
-        MACHINES,
-        atomos_conformance::coverage::CORE,
-    ] {
-        match std::fs::read(root.join(list)) {
-            Ok(bytes) => {
-                lists_tree.insert(list, bytes);
-            }
-            Err(error) => unread.push(format!(
-                "{list} could not be read: {}",
-                atomos_error::said(&error)
-            )),
-        }
-    }
+    // or no exceptions, would pass what they hold; the regions' where the
+    // whole tree's regions are judged, and not written anew from this run
+    // -- a change's own regions no row grants.
+    let regions_list = unseen
+        .as_ref()
+        .filter(|_| !write && scope == Scope::Whole)
+        .map(|_| REGIONS);
+    let (mut lists_tree, unread) = lists_at(
+        &root,
+        [
+            atomos_conformance::coverage::GAPS,
+            EXCEPTIONS,
+            MACHINES,
+            atomos_conformance::coverage::CORE,
+        ]
+        .into_iter()
+        .chain(regions_list),
+    );
     let (mut lists, mut wrong) = Lists::read(&lists_tree);
     if gaps_asked.as_deref() == Some("lower") {
         let run = variable(crate::inputs::RUN)
@@ -1077,20 +1229,11 @@ fn judged_here(
         said.push(lowered_into(Path::new(&run), &measured, &lists)?);
     }
     if write {
-        let counts: BTreeMap<String, u64> = uncovered(&measured)
-            .into_iter()
-            .map(|(path, lines)| {
-                let left = outside(&lines, &lists, &path).len() as u64;
-                (path, left)
-            })
-            .collect();
-        let gaps = root.join(atomos_conformance::coverage::GAPS);
-        let text = written_gaps(&counts, &lists);
-        std::fs::write(&gaps, &text).map_err(|source| Error::Gaps {
-            path: gaps.clone(),
-            source,
-        })?;
+        let text = gaps_written(&measured, &lists, &root)?;
         lists_tree.insert(atomos_conformance::coverage::GAPS, text);
+        if let Some((unseen, _)) = &unseen {
+            lists_tree.insert(REGIONS, regions_written(unseen, &root)?);
+        }
         (lists, wrong) = Lists::read(&lists_tree);
     }
     if lists.core.is_empty()
@@ -1104,18 +1247,12 @@ fn judged_here(
         ));
     }
     wrong.extend(unread);
-    let scope = match asked {
-        Asked::Whole => Scope::Whole,
-        Asked::Change => {
-            let base = crate::base::resolved(&root, variable(crate::base::VARIABLE).as_deref())?;
-            // Nothing before the change: every line is the change's own.
-            match base.commit() {
-                Some(commit) => Scope::Change(repository::changed_lines(&root, commit)?),
-                None => Scope::Whole,
-            }
-        }
-    };
     said.extend(judged(&measured, &lists, &wrong, &root, ran, &scope));
+    if let Some((unseen, uncovered)) = &unseen {
+        said.extend(regions::judged(
+            unseen, uncovered, &measured, &rated, &lists, &scope,
+        ));
+    }
     Ok(said)
 }
 

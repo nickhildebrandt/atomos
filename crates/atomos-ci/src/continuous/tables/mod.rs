@@ -16,6 +16,9 @@
 //! - [`scores`], `ci/mutation-scores.tsv`: each crate's mutation score
 //!   from its newest complete pass, which only ever rises -- a fall is a
 //!   find;
+//! - [`modules`], `ci/mutation-module-scores.tsv`: the score of each
+//!   module the specification levels apart from its crate, held to its
+//!   level -- a major module's only ever rises;
 //! - [`regressions`], `ci/fuzz-regressions.tsv`: each input whose
 //!   regression is a unit test, and that test -- the one of the five a
 //!   person writes; [`super::import`] writes the other four alone;
@@ -30,6 +33,7 @@
 //! `outstanding` (01-cirust7).
 
 pub mod crashes;
+pub mod modules;
 pub mod regressions;
 pub mod sanitizers;
 pub mod scores;

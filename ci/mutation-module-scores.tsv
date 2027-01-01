@@ -1,0 +1,11 @@
+# The mutation score of each module the specification's table of levels
+# names apart from its crate (CONTRIBUTING 7a rules 10 and 11; roadmap
+# M0.133): its mutants killed (caught or timed out) over those killed
+# and missed, in per cent to two places, unviable mutants left out, from
+# its crate's newest complete pass, each part's own run; then its level,
+# the counts it is made of, the pass's revision and when it ended.
+# Written by `cargo xtask __continuous import` alone. A major module's
+# score only ever rises: a lower one leaves the row, and is a find; a
+# minor or critical module's is measured, written as it comes.
+# kind: data
+# columns:	module	level	score	killed	missed	unviable	revision	ended

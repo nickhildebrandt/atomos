@@ -1490,3 +1490,415 @@ fn a_lowered_list_only_ever_falls() {
         ]
     );
 }
+
+/// The repository of [`repository`] in `directory`, its file rated
+/// critical, every line of it reached and a region of its third line, the
+/// change's own, run by no test: the repository, its base, the lcov export
+/// and the region export.
+fn critical_repository(
+    directory: &Path,
+) -> (std::path::PathBuf, String, String, std::path::PathBuf) {
+    let (made, base, _) = repository(directory);
+    let root = crate::repository::root(&made).expect("its root");
+    let readme = made.join(atomos_conformance::specification::Levels::PATH);
+    std::fs::create_dir_all(readme.parent().expect("a parent")).expect("made");
+    std::fs::write(
+        &readme,
+        "| Path | Level | Requirements | Why |\n| --- | --- | --- | --- |\n\
+         | crates/a/src/x.rs | critical | Q-1 | x |\n",
+    )
+    .expect("written");
+    // Every line of x.rs reached, the third, the change's own, among them;
+    // the third's second region run by no test.
+    let lcov = directory.join("host.info");
+    std::fs::write(
+        &lcov,
+        format!(
+            "SF:{}\nDA:1,1\nDA:2,1\nDA:3,1\nend_of_record\nSF:{}\nDA:1,1\nend_of_record\n",
+            root.join(X).display(),
+            root.join("crates/a/src/core.rs").display()
+        ),
+    )
+    .expect("written");
+    let export = directory.join("regions.json");
+    std::fs::write(
+        &export,
+        format!(
+            "{{\"data\": [{{\"functions\": [{{\"name\": \"c\", \"filenames\": [\"{}\"], \
+             \"regions\": [[3,1,3,10,1,0,0,0],[3,4,3,8,0,0,0,0]]}}]}}], \
+             \"type\": \"llvm.coverage.json.export\", \"version\": \"3.1.0\"}}",
+            root.join(X).display()
+        ),
+    )
+    .expect("written");
+    (made, base, lcov.display().to_string(), export)
+}
+
+/// Verifies: REQ-CI-425. Technique: scenario over a repository -- its
+/// file rated critical, a region on a line that runs that no test runs,
+/// judged by the driver with the run's region export handed as a landing,
+/// as the whole tree with no list, its header alone and the list written
+/// (and one that cannot be), and with no export, an unreadable and a
+/// missing one. Oracle: section 7a rule 11 and decision 0358: a landing
+/// fails its own region and reads no list, the whole tree a critical file
+/// on no row, and the written list then holds; no export, no region
+/// judged.
+#[test]
+fn the_driver_judges_the_regions_of_critical_code_where_an_export_is_handed() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (made, base, exports, export) = critical_repository(directory.path());
+    let handing = |scope: &'static str, gaps: Option<&'static str>| {
+        let asked = asked(scope, gaps, &base);
+        let export = export.display().to_string();
+        move |name: &str| {
+            if name == super::regions::EXPORT {
+                Some(export.clone())
+            } else {
+                asked(name)
+            }
+        }
+    };
+    let region_failures = |said: &[Said]| -> Vec<String> {
+        failures(said)
+            .into_iter()
+            .filter(|text| text.contains("region"))
+            .map(ToOwned::to_owned)
+            .collect()
+    };
+    // A landing: its own region fails, and the regions' list, which grants
+    // a change nothing, is not read -- the tree holds none yet.
+    let list = made.join("ci/coverage-regions.tsv");
+    let landing =
+        super::judged_here(&exports, "host", &made, &handing("change", None)).expect("judged");
+    assert_eq!(
+        failures(&landing)
+            .into_iter()
+            .filter(|text| text.contains("region"))
+            .collect::<Vec<_>>(),
+        [format!(
+            "{X} is critical, and regions the change adds or alters no test runs, on lines that \
+             run: 3:4-3:8: run each -- an operand, an arm, a `?`'s error (\u{a7}7a rule 11) -- a \
+             row of ci/coverage-regions.tsv is no grant"
+        )]
+    );
+    // The whole tree with no list: its absence said, and the file on no
+    // row a loss; with its header alone, the loss alone.
+    let whole =
+        super::judged_here(&exports, "host", &made, &handing("whole", None)).expect("judged");
+    assert!(
+        failures(&whole)
+            .iter()
+            .any(|text| text.starts_with("ci/coverage-regions.tsv could not be read")),
+        "{whole:?}"
+    );
+    assert_eq!(region_failures(&whole).len(), 2, "{whole:?}");
+    std::fs::write(
+        &list,
+        atomos_conformance::coverage::written_regions(&BTreeMap::new()),
+    )
+    .expect("written");
+    let unlisted =
+        super::judged_here(&exports, "host", &made, &handing("whole", None)).expect("judged");
+    assert_eq!(region_failures(&unlisted).len(), 1, "{unlisted:?}");
+    // A list that cannot be written ends the writing, naming it.
+    std::fs::remove_file(&list).expect("removed");
+    std::fs::create_dir(&list).expect("made");
+    let unwritten = super::judged_here(&exports, "host", &made, &handing("whole", Some("write")));
+    assert!(
+        matches!(&unwritten, Err(super::Error::Gaps { path, .. }) if path.ends_with("ci/coverage-regions.tsv")),
+        "{unwritten:?}"
+    );
+    std::fs::remove_dir(&list).expect("removed");
+    let written = super::judged_here(&exports, "host", &made, &handing("whole", Some("write")))
+        .expect("judged");
+    assert_eq!(failures(&written), Vec::<&str>::new());
+    let written_list = std::fs::read_to_string(&list).expect("written");
+    assert!(
+        written_list.ends_with(&format!("{X}\t1\n")),
+        "{written_list}"
+    );
+    assert!(
+        written_list.contains("# kind: exceptions\n"),
+        "{written_list}"
+    );
+    let held =
+        super::judged_here(&exports, "host", &made, &handing("whole", None)).expect("judged");
+    assert_eq!(failures(&held), Vec::<&str>::new());
+    // No export handed: no region judged, whatever the list says.
+    let unhanded =
+        super::judged_here(&exports, "host", &made, &asked("change", None, &base)).expect("judged");
+    assert_eq!(region_failures(&unhanded), Vec::<String>::new());
+    // An export that does not read ends the judging, naming it.
+    std::fs::write(&export, "[").expect("written");
+    let unread = super::judged_here(&exports, "host", &made, &handing("change", None));
+    assert!(matches!(unread, Err(super::Error::Regions(_))));
+    std::fs::remove_file(&export).expect("removed");
+    let gone = super::judged_here(&exports, "host", &made, &handing("change", None));
+    assert!(matches!(gone, Err(super::Error::Export { .. })));
+}
+
+/// Verifies: REQ-CI-425. Technique: scenario over a repository -- its
+/// base rating a file critical, the change rating it major and altering
+/// the line of a region no test runs -- judged by the driver as a
+/// landing, against the base the scope resolves. Oracle: section 7a rule
+/// 11 and the rule that a change grants itself nothing: the landing is
+/// held at the higher of its base's level and its own, so the demoted
+/// file's region still fails.
+#[test]
+fn a_landing_that_demotes_a_critical_file_is_held_to_its_regions() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (made, _, exports, export) = critical_repository(directory.path());
+    let git = |arguments: &[&str]| git_in(&made, arguments);
+    // The base: the file critical, its third line as it is.
+    git(&["add", "--all"]);
+    git(&["commit", "-q", "-m", "levelled"]);
+    let base = git(&["rev-parse", "HEAD"]);
+    // The change: the file rated major, its third line altered.
+    std::fs::write(
+        made.join(atomos_conformance::specification::Levels::PATH),
+        "| Path | Level | Requirements | Why |\n| --- | --- | --- | --- |\n\
+         | crates/a/src/x.rs | major | Q-1 | x |\n",
+    )
+    .expect("written");
+    std::fs::write(made.join(X), "fn a() {}\nfn b() {}\nfn c() { }\n").expect("written");
+    git(&["add", "--all"]);
+    let asked = asked("change", None, &base);
+    let export = export.display().to_string();
+    let handing = move |name: &str| {
+        if name == super::regions::EXPORT {
+            Some(export.clone())
+        } else {
+            asked(name)
+        }
+    };
+    let landing = super::judged_here(&exports, "host", &made, &handing).expect("judged");
+    assert!(
+        failures(&landing)
+            .iter()
+            .any(|text| text.starts_with(&format!(
+                "{X} is critical, and regions the change adds or alters no test runs, on lines \
+             that run: 3:4-3:8"
+            ))),
+        "{landing:?}"
+    );
+}
+
+/// Git asked in the repository `made`, which must agree: what it said.
+fn git_in(made: &Path, arguments: &[&str]) -> String {
+    let said = crate::process::Program::new("git")
+        .args(arguments)
+        .current_dir(made)
+        .env("GIT_AUTHOR_NAME", "atomos")
+        .env("GIT_AUTHOR_EMAIL", "atomos@invalid")
+        .env("GIT_COMMITTER_NAME", "atomos")
+        .env("GIT_COMMITTER_EMAIL", "atomos@invalid")
+        .output(atomos_testkit::timeout::Timeout::Start.duration())
+        .expect("git ran");
+    assert!(said.exit.success(), "git {arguments:?}: {said:?}");
+    String::from_utf8_lossy(&said.output).trim().to_owned()
+}
+
+/// Verifies: REQ-CI-425. Technique: scenario over a repository -- its
+/// base rating a directory critical, the change moving a file of it into
+/// a major crate, the table of levels untouched, and altering the line of
+/// a region no test runs -- judged by the driver as a landing. Oracle:
+/// section 7a rule 11 and the rule that a change grants itself nothing: a
+/// level follows the file across a move, so the moved file's region
+/// fails.
+#[test]
+fn a_landing_that_moves_a_critical_file_into_a_major_crate_is_held_to_its_regions() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (made, _, _) = repository(directory.path());
+    let root = crate::repository::root(&made).expect("its root");
+    let git = |arguments: &[&str]| git_in(&made, arguments);
+    let write = |path: &str, text: &str| {
+        let path = made.join(path);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
+        std::fs::write(path, text).expect("written");
+    };
+    let (old, new) = ("crates/a/src/deep/k.rs", "crates/b/src/k.rs");
+    write(
+        atomos_conformance::specification::Levels::PATH,
+        "| Path | Level | Requirements | Why |\n| --- | --- | --- | --- |\n\
+         | crates/a/ | major | Q-1 | x |\n\
+         | crates/a/src/deep/ | critical | Q-1 | x |\n\
+         | crates/b/ | major | Q-1 | x |\n",
+    );
+    write(old, "fn a() {}\nfn b() {}\nfn c() {}\nfn d() {}\n");
+    git(&["add", "--all"]);
+    git(&["commit", "-q", "-m", "levelled"]);
+    let base = git(&["rev-parse", "HEAD"]);
+    // The change: the file moved into crate b, its third line altered.
+    std::fs::create_dir_all(made.join("crates/b/src")).expect("made");
+    git(&["mv", old, new]);
+    write(new, "fn a() {}\nfn b() {}\nfn c() { }\nfn d() {}\n");
+    git(&["add", "--all"]);
+    let lcov = directory.path().join("moved.info");
+    std::fs::write(
+        &lcov,
+        format!(
+            "SF:{}\nDA:1,1\nDA:2,1\nDA:3,1\nDA:4,1\nend_of_record\nSF:{}\nDA:1,1\nend_of_record\n",
+            root.join(new).display(),
+            root.join("crates/a/src/core.rs").display()
+        ),
+    )
+    .expect("written");
+    let export = directory.path().join("moved.json");
+    std::fs::write(
+        &export,
+        format!(
+            "{{\"data\": [{{\"functions\": [{{\"name\": \"c\", \"filenames\": [\"{}\"], \
+             \"regions\": [[3,1,3,10,1,0,0,0],[3,4,3,8,0,0,0,0]]}}]}}], \
+             \"type\": \"llvm.coverage.json.export\", \"version\": \"3.1.0\"}}",
+            root.join(new).display()
+        ),
+    )
+    .expect("written");
+    let asked = asked("change", None, &base);
+    let export = export.display().to_string();
+    let handing = move |name: &str| {
+        if name == super::regions::EXPORT {
+            Some(export.clone())
+        } else {
+            asked(name)
+        }
+    };
+    let lcov = lcov.display().to_string();
+    let landing = super::judged_here(&lcov, "host", &made, &handing).expect("judged");
+    assert!(
+        failures(&landing)
+            .iter()
+            .any(|text| text.starts_with(&format!(
+                "{new} is critical, and regions the change adds or alters no test runs, on lines \
+             that run: 3:4-3:8"
+            ))),
+        "{landing:?}"
+    );
+}
+
+/// Verifies: REQ-CI-425. Technique: boundary of a change's base -- a
+/// repository with nothing committed, no base named -- with a region
+/// export handed. Oracle: decision 0358 (nothing before the change: every
+/// line is the change's own, the whole tree judged) and section 7a rule
+/// 11: with no base there is no base's table of levels, and the regions
+/// are judged as the whole tree's.
+#[test]
+fn a_change_with_nothing_before_it_judges_its_regions_as_the_whole_tree() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let made = directory.path().join("unborn");
+    std::fs::create_dir_all(made.join("crates/a/src")).expect("made");
+    atomos_testkit::repository::made(&made, &[]);
+    std::fs::write(made.join(X), "fn a() {}\n").expect("written");
+    let root = crate::repository::root(&made).expect("its root");
+    let lcov = directory.path().join("unborn.info");
+    std::fs::write(
+        &lcov,
+        format!("SF:{}\nDA:1,1\nend_of_record\n", root.join(X).display()),
+    )
+    .expect("written");
+    let export = directory.path().join("unborn.json");
+    std::fs::write(
+        &export,
+        format!(
+            "{{\"data\": [{{\"functions\": [{{\"name\": \"a\", \"filenames\": [\"{}\"], \
+             \"regions\": [[1,1,1,10,1,0,0,0]]}}]}}], \
+             \"type\": \"llvm.coverage.json.export\", \"version\": \"3.1.0\"}}",
+            root.join(X).display()
+        ),
+    )
+    .expect("written");
+    let asked = asked("change", None, "");
+    let export = export.display().to_string();
+    let handing = move |name: &str| {
+        if name == super::regions::EXPORT {
+            Some(export.clone())
+        } else {
+            asked(name)
+        }
+    };
+    let lcov = lcov.display().to_string();
+    let said = super::judged_here(&lcov, "host", &made, &handing).expect("judged");
+    let notes = notes(&said);
+    assert!(
+        notes.iter().any(|note| note
+            .starts_with("0 of 0 critical files run in every region the lines cannot see")),
+        "{said:?}"
+    );
+    assert!(
+        !notes
+            .iter()
+            .any(|note| note.starts_with("the change's own regions")),
+        "{said:?}"
+    );
+}
+
+/// Verifies: REQ-CI-425. Technique: error path -- a base whose table of
+/// levels stands beneath a symbolic link, the change's own beneath a
+/// directory, the change judged by its lines and by its regions.
+/// Oracle: section 7a rule 11 and the repository's reading: a base's
+/// table the rules cannot read grants no level, so the run fails as the
+/// repository unread rather than judging the change by no table.
+#[test]
+fn a_base_whose_table_of_levels_cannot_be_read_fails_the_regions_run() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let made = directory.path().join("linked");
+    std::fs::create_dir_all(made.join("crates/a/src")).expect("made");
+    std::fs::create_dir_all(made.join("elsewhere")).expect("made");
+    atomos_testkit::repository::made(&made, &[]);
+    std::fs::write(made.join("elsewhere/README.md"), "# The specification\n").expect("written");
+    std::fs::create_dir_all(made.join("docs")).expect("made");
+    std::os::unix::fs::symlink("../elsewhere", made.join("docs/specification")).expect("linked");
+    std::fs::write(made.join(X), "fn a() {}\n").expect("written");
+    git_in(&made, &["add", "--all"]);
+    git_in(&made, &["commit", "-q", "-m", "linked"]);
+    let base = git_in(&made, &["rev-parse", "HEAD"]);
+    // The change: the link made a directory of its own, as the working
+    // tree is read.
+    git_in(&made, &["rm", "-q", "docs/specification"]);
+    std::fs::create_dir_all(made.join("docs/specification")).expect("made");
+    std::fs::write(
+        made.join("docs/specification/README.md"),
+        "# The specification\n",
+    )
+    .expect("written");
+    git_in(&made, &["add", "--all"]);
+    let root = crate::repository::root(&made).expect("its root");
+    let lcov = directory.path().join("linked.info");
+    std::fs::write(
+        &lcov,
+        format!("SF:{}\nDA:1,1\nend_of_record\n", root.join(X).display()),
+    )
+    .expect("written");
+    let export = directory.path().join("linked.json");
+    std::fs::write(
+        &export,
+        format!(
+            "{{\"data\": [{{\"functions\": [{{\"name\": \"a\", \"filenames\": [\"{}\"], \
+             \"regions\": [[1,1,1,10,1,0,0,0]]}}]}}], \
+             \"type\": \"llvm.coverage.json.export\", \"version\": \"3.1.0\"}}",
+            root.join(X).display()
+        ),
+    )
+    .expect("written");
+    let lines_only = asked("change", None, &base);
+    let lcov = lcov.display().to_string();
+    // The lines alone read no table: the run judges.
+    assert!(super::judged_here(&lcov, "host", &made, &lines_only).is_ok());
+    let export = export.display().to_string();
+    let handing = move |name: &str| {
+        if name == super::regions::EXPORT {
+            Some(export.clone())
+        } else {
+            lines_only(name)
+        }
+    };
+    let said = super::judged_here(&lcov, "host", &made, &handing);
+    assert!(
+        matches!(
+            said,
+            Err(super::Error::Repository(crate::repository::Error::Linked(ref links)))
+                if links == &["docs/specification".to_owned()]
+        ),
+        "{said:?}"
+    );
+}
