@@ -559,7 +559,8 @@ pub enum Check {
     /// proxy answers them -- its SYN-ACK offers the one byte of window the
     /// firewall writes ([`crate::filtering::PROXIED_WINDOW`]), where a
     /// listening socket's offers its receive window, and the window scale
-    /// `scale` -- and keeps no client of the prober's own out.
+    /// `scale` -- and keeps no client of the prober's own out, a `crowd` of
+    /// one address at once and one after them each handed on at once.
     Synproxied {
         /// The network asked from, and the one whose address is asked.
         network: String,
@@ -567,6 +568,8 @@ pub enum Check {
         port: Port,
         /// The window scale the proxy announces.
         scale: u8,
+        /// How many begin at once beside the flood (`firewall::crowd`).
+        crowd: u32,
     },
     /// A SYN under no flood, at this TCP port of this machine's address on a
     /// network the internet reaches into, is answered by the listening
@@ -733,8 +736,7 @@ pub enum Check {
     /// end systemd's `JobRemoved`, how its run ended its `Result` and
     /// `ExecMainStatus` -- every ask after within that asking answered from
     /// that run (roadmap M19.47), so that a claim asked again while it
-    /// fails never meets systemd's start limit and fails for its own
-    /// reason.
+    /// fails never meets systemd's start limit and fails for its own reason.
     PoolServiceRuns {
         /// The pool, which is to be imported.
         pool: String,
@@ -1261,8 +1263,7 @@ pub enum Check {
     /// scan sees completed, and data its tracking drops, which only bytes
     /// acknowledged tell.
     ReachedApart {
-        /// The network asked from, and the one whose address of this
-        /// machine is asked.
+        /// The network asked from, and the one whose address of this machine is asked.
         network: String,
         /// The TCP port this machine opens there.
         port: Port,
@@ -1623,8 +1624,7 @@ pub struct Translated {
     pub context: Option<String>,
     /// The message (`msgid`).
     pub identifier: String,
-    /// The SHA-256 of the translation its release gives it, in
-    /// hexadecimal.
+    /// The SHA-256 of the translation its release gives it, in hexadecimal.
     pub sha256: String,
 }
 

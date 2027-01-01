@@ -853,7 +853,7 @@ fn probed(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
         ["flood-syns"] => probe::forged::flood_syns(
             (address(invocation, 0)?, endpoint(invocation, 1)?),
             (probe::forged::raw_sender, probe::forged::packet_receiver),
-            &probe::forged::FLOOD,
+            &probe::forged::FLOOD.crowded(one(invocation, 3)?),
         ),
         [word @ ("syns-in-its-name" | "initiations-in-its-name")] => in_its_name(word, invocation)?,
         _ => return Ok(None),

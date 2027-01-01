@@ -170,7 +170,17 @@ on the side ([Q-018](../QUESTIONS.md#settled)).
 
 Thirty a minute leaves a person with a careless terminal untouched and makes a
 password-guessing run pointless as well as slow — it cannot succeed anyway,
-since there are no passwords.
+since there are no passwords. The firewall counts a connection once its
+handshake completed, so that nothing sent in an address's name spends its
+ceiling, and below the SYN proxy's threshold one past it is refused with a
+reset its client sees at once. Above it the ceiling remembers nobody on the
+administrators' way in (A-8 (a)): a handshake the proxy answered past it is
+dropped alone. An address many people share -- an office's, a carrier's
+-- still meets a person's ceiling here: one sized for it waits with a bound
+of `sshd`'s per address, `PerSourceMaxStartups`, asked of the owner
+(question sshd-1, [decision
+0465](../decisions/0465-a-ceiling-per-address-is-sized-for-an-address-many-share.md)),
+not set.
 
 ## Hardening
 

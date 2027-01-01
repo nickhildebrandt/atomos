@@ -729,6 +729,52 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FIREWALL-4, decision 0465. Technique: mutation of a
+    /// real ruleset, the refusal of an address past its ceiling -- its set
+    /// written on the loopback, looked up on the wire -- laid on the
+    /// administrators' way in, which the module lays on no such way.
+    /// Oracle: specification (V2, A-8 (a): no set the machine fills itself
+    /// may cut the administrators' way in).
+    #[test]
+    fn a_refusal_remembered_on_the_administrators_way_in_is_refused() {
+        let config = router();
+        let (step, text) = written(&config);
+        let (table, input) = (
+            "table inet atomos {\n",
+            "type filter hook input priority filter; policy drop;\n",
+        );
+        assert!(
+            text.contains(table) && text.contains(input) && !text.contains("@refused.tcp22"),
+            "{text}"
+        );
+        let mutant = text
+            .replacen(
+                table,
+                &format!(
+                    "{table}\tset refused.tcp22 {{\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags \
+                     dynamic,timeout\n\t\ttimeout 4s\n\t}}\n"
+                ),
+                1,
+            )
+            .replacen(
+                input,
+                &format!(
+                    "{input}\t\tiif lo tcp dport 22 ct state new update @refused.tcp22 {{ ip saddr \
+                     }}\n\t\tiifname \"private\" tcp dport 22 ct state {{ new, untracked }} ip saddr \
+                     @refused.tcp22 counter reject with tcp reset\n"
+                ),
+                1,
+            );
+        let said = refused(&config, &step, &mutant);
+        assert!(
+            said.contains(
+                "V2, the administrators' way in: its first packet of ssh on private is not \
+                 accepted"
+            ) && said.contains("the set refused.tcp22, filled at run time, holds its ip saddr"),
+            "{said}"
+        );
+    }
+
     /// Verifies: REQ-FIREWALL-3. Technique: mutation of a real ruleset, a
     /// forward rule that opens the guests to the private network. Oracle:
     /// specification (V1).

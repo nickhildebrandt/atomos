@@ -465,6 +465,7 @@ fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
                     network: opening.network.clone(),
                     port: Port::tcp(opening.port),
                     scale: WINDOW_SCALE,
+                    crowd: crowd(config, opening),
                 },
             });
             out.push(Expectation {
@@ -855,6 +856,43 @@ fn unspoofed(config: &Config) -> Vec<Expectation> {
     }
     out
 }
+
+/// How many connections one address begins at once beside a flood at
+/// the port of `proxied` (`Check::Synproxied`), by the greatest burst of
+/// its openings there, which the port's one guard counts: [`crowd_of`].
+fn crowd(config: &Config, proxied: &crate::filtering::Proxied) -> u32 {
+    let burst = crate::openings::openings(config)
+        .iter()
+        .filter(|opening| {
+            opening.network() == proxied.network
+                && opening.protocol() == Protocol::Tcp
+                && opening.port() == proxied.port
+        })
+        .map(|opening| opening.limit().burst.get())
+        .max()
+        .unwrap_or(0);
+    crowd_of(burst)
+}
+
+/// The crowd at a port whose ceiling lets one address `burst` at once:
+/// twenty where more than twenty, as people behind an office's or a
+/// carrier's one address begin them (decision 0465) -- and one where the
+/// ceiling is still a person's, SSH's five at once until a bound of
+/// `sshd`'s per address is answered (question sshd-1), and the receiver's
+/// of pushed versions. The port has one guard whatever way a handshake
+/// came by, so each way's claim, asked one after another from the same
+/// shared address, takes its crowd and the one after it of the same
+/// burst: two of a person's take four of five.
+const fn crowd_of(burst: u32) -> u32 {
+    if burst > CROWD { CROWD } else { PERSON }
+}
+
+/// The connections one address begins at once beside a flood, at a port
+/// whose ceiling is sized for an address many share ([`crowd_of`]).
+const CROWD: u32 = 20;
+
+/// The same at a port whose ceiling is a person's ([`crowd_of`]).
+const PERSON: u32 = 1;
 
 /// The ports the SYN proxy answers on that the prober is answered at: none
 /// narrowed to countries, whose rule in the early chain drops the prober's
@@ -2019,8 +2057,31 @@ fn resolver_walled(config: &Config) -> Option<Expectation> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Breaker, pooled};
+    use super::{Breaker, CROWD, PERSON, crowd_of, pooled};
     use crate::expectations::reading::tests::{daemon_words_in, held_by_the_daemon};
+
+    /// Verifies: REQ-FIREWALL-2. Technique: equivalence classes -- a
+    /// person's ceiling and one sized for an address many share -- and
+    /// boundary value at twenty. Oracle: specification (decision 0465: the
+    /// crowd where a ceiling is sized for an address many share is twenty;
+    /// where it is a person's, two ways' crowds and the one after each stay
+    /// within its burst, which the one guard of the port counts them
+    /// against).
+    #[test]
+    fn a_flood_s_crowd_is_twenty_where_the_ceiling_is_an_address_s_and_fits_a_person_s_twice() {
+        use crate::openings::{CLOCK_KEYS, RECEIVER, SSH};
+        assert_eq!(CROWD, 20);
+        for person in [SSH, RECEIVER] {
+            let burst = person.burst.get();
+            assert_eq!(crowd_of(burst), PERSON);
+            assert!(2 * (PERSON + 1) <= burst, "{PERSON} against {burst}");
+        }
+        assert_eq!(crowd_of(CLOCK_KEYS.burst.get()), CROWD);
+        assert_eq!(
+            (crowd_of(50), crowd_of(21), crowd_of(20)),
+            (CROWD, CROWD, PERSON)
+        );
+    }
 
     /// Verifies: REQ-ARG-17. Technique: boundary value -- the address
     /// offered after the machine's, and the network's first where the
