@@ -52,10 +52,10 @@
 //! **The ledger is never taken for one with nothing in it.** Before a
 //! publish is judged, an epoch is begun ([`atomos_brake::ledger::Cause`])
 //! where the TPM's clock went back, where the ledger's anchor in the TPM
-//! (`atomos_tpm_model::NvIndex::LedgerAnchor`) shows it cut or put back, or
-//! where the version that runs came by an update the ledger does not hold
-//! -- the ledger taken away or emptied: every act is held for a day, and
-//! said at the highest priority.
+//! (`atomos_cryptography::tpm_policy::nv::NvIndex::LedgerAnchor`) shows it
+//! cut or put back, or where the version that runs came by an update the
+//! ledger does not hold -- the ledger taken away or emptied: every act is
+//! held for a day, and said at the highest priority.
 //!
 //! **Every publication wants four eyes where several administrators are
 //! trusted** (the coordinator, 2026-12-16). An administrator's key signs

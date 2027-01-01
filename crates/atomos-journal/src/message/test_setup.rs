@@ -268,7 +268,7 @@ messages! {
         subject: "The test's stand-in for Setup set another program's index in atomos's place",
         explanation: "A claim's breaker asked the stand-in for atomos Setup to \
                       take one of atomos's NV indices away and define another \
-                      program's index of another shape at its handle, as a \
+                      program's index of another Name at its handle, as a \
                       program not of atomos's might. What atomos's held was kept \
                       in the file the breaker named. The entry names the index \
                       taken away.",

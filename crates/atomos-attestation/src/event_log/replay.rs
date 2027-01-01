@@ -33,7 +33,8 @@
 //! event is named, with the bank.
 
 use atomos_cryptography::digest::{Sha2, tcg_event};
-use atomos_image::pcr::{SHA256_BANK, extend};
+use atomos_cryptography::tpm_policy::SHA256;
+use atomos_image::pcr::extend;
 
 use super::{Event, Kind, Log, variable};
 use crate::public::sha2;
@@ -244,7 +245,7 @@ impl Log {
             .specification
             .algorithms
             .iter()
-            .any(|algorithm| algorithm.id == SHA256_BANK && algorithm.size == 32)
+            .any(|algorithm| algorithm.id == SHA256 && algorithm.size == 32)
         {
             return Err(Error::NoBank);
         }
@@ -260,7 +261,7 @@ impl Log {
                     pcr: event.pcr,
                 })?;
                 event
-                    .digest(SHA256_BANK)
+                    .digest(SHA256)
                     .and_then(|digest| digest.try_into().ok())
                     .map(|digest| Some(Extension { pcr, digest }))
                     .ok_or(Error::Unmeasured {

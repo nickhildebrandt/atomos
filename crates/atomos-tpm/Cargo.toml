@@ -23,7 +23,10 @@ atomos-attestation = { workspace = true }
 # Software Stack ask it (decision 0074, REQ-TPM-11; the hardware harness's
 # own commands and the brake's `tpm2_readclock` move onto it by roadmap
 # M3.309); a key's public half and its signature in DER, and the digests a
-# policy is made of.
+# policy is made of; and the TPM as data (`tpm_policy`):
+# atomos's NV indices, their attributes and Names (decision 0094), the one
+# reckoner of policy digests the moment is worked out by, the build's too
+# (coretech-r81 S-1), `.pcrsig`'s one type and `TPM_ALG_SHA256`.
 atomos-cryptography = { features = ["tpm"], workspace = true }
 # What the file system said where a seal could not be read or written.
 atomos-error = { workspace = true }
@@ -56,13 +59,9 @@ atomos-monotonic = { workspace = true }
 atomos-secret = { workspace = true }
 # The seal written on the ESP by the one replacement (§5d rule 52).
 atomos-syscall-process = { workspace = true }
-# atomos's NV indices, their attributes and Names, as data (decision 0094).
-atomos-tpm-model = { workspace = true }
 # A device's own unlock key, the vault's master key wrapped under it and
 # its escrow, which the device's installation makes (D-20261224-0120).
 atomos-vault = { workspace = true }
-# `.pcrsig`, systemd-measure's JSON (decision 0007).
-serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

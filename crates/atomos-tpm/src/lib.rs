@@ -129,7 +129,7 @@ pub enum Error {
     )]
     SecureBootChanged {
         /// The record.
-        index: atomos_tpm_model::NvIndex,
+        index: atomos_cryptography::tpm_policy::nv::NvIndex,
         /// PCR 7 as it was read, hexadecimal.
         held: String,
         /// PCR 7 now, hexadecimal.
@@ -157,7 +157,7 @@ pub enum Error {
          otherwise, or the TPM cleared or the index taken away since; installing the machine \
          with atomos Setup lays it"
     )]
-    Missing(atomos_tpm_model::NvIndex),
+    Missing(atomos_cryptography::tpm_policy::nv::NvIndex),
     /// What the TPM holds at the handle of an index of atomos's is named
     /// otherwise: another program's, or defined of other attributes or
     /// under another policy.
@@ -169,7 +169,7 @@ pub enum Error {
     )]
     Foreign {
         /// The index of atomos's whose handle it holds.
-        index: atomos_tpm_model::NvIndex,
+        index: atomos_cryptography::tpm_policy::nv::NvIndex,
         /// The Name the TPM gives it.
         found: Vec<u8>,
     },

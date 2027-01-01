@@ -380,39 +380,43 @@ coretech-r61 P3), sealroot (`0x01A70007` and `0x01A70008`, coretech-r64,
 and its gate `0x01A7000C`, the coordinator's reservation of 2026-12-29
 23:04) and tpmservicecore (`0x01A7000D`, D-20261230-0516-8) claim before
 they land. The code names them, with whose each is, as
-`atomos_tpm_model::Reserved`; an index at one reds the test of
-`NvIndex::ALL`, and a block that lands its index moves the handle from
-there into `NvIndex`.
+`atomos_cryptography::tpm_policy::nv::Reserved`; an index at one reds the
+test of `NvIndex::ALL`, and a block that lands its index moves the handle
+from there into `NvIndex`.
 
 Amended 2026-12-26 (roadmap M18.4, the block tpmnv; archreview-r8 R8-6,
 archreview-r35 R35-2): the table is one type in the code,
-`atomos_tpm_model::NvIndex`, a `#[repr(u32)]` enum whose discriminant is
-each index's handle -- the compiler refuses a handle given twice (E0081),
-the collision a constant per crate once hid (R8-1) -- with each index's
-attributes, size and Name beside it. It links no TPM library, so that the
-configuration's claims, the image's facts and `atomos-tpm`, which acts on
-the TPM, read the same definition; `atomos-tpm` asks nothing of an index
-before its Name, which its attributes and its write policy make, is the
-one this table gives it. Each is defined by atomos Setup, under the owner
-hierarchy by the authorization it holds as it installs the machine, in one
-function (`atomos_tpm::nv::provision`), which counts the minimum to the
-installed version's day and writes the record where PCR 7 already holds
-the machine's own; nothing at run time defines, takes away or replaces an
-index -- one missing is said as not defined, and the check fails closed
-(D-20261223-0423-2). The record's write policy stays `PolicyPCR` over PCR 7
-by value. Setup's own branch beside it -- the `PolicyOR` with
-`PolicySecret` of the owner hierarchy, which the TPM needs where Setup's
-boot is not the one it installs for -- comes with the owner authorization
-Setup sets and escrows (roadmap M4.64): with the owner's authorization
-empty, as it is until then, any system the firmware starts would satisfy
-that branch and write the record lower, which `PolicyPCR` alone keeps it
-from. Until then a machine Setup installs has its record written by its
-first start marked good. An index of the record's shape under another
-policy -- another system's, or atomos's own after a firmware's `dbx`
-update changed PCR 7 -- is said and left as it is, never taken away
-(archreview-r37 R37-15); the record is held to as lost then, and a version
-to the minimum alone. Whether the record is bound to PCR 7 by value is the
-block dbxappend's to change.
+`atomos_cryptography::tpm_policy::nv::NvIndex`, a `#[repr(u32)]` enum whose
+discriminant is each index's handle -- the compiler refuses a handle given
+twice (E0081), the collision a constant per crate once hid (R8-1) -- with
+each index's attributes, size and Name beside it. It links no TPM library,
+so that the configuration's claims, the image's facts and `atomos-tpm`,
+which acts on the TPM, read the same definition (amended 2026-12-31, the
+coordinator's ruling of 09:13 on coretech-r81 S-1 and K-3: it stands in the
+pure module `atomos_cryptography::tpm_policy`, outside the feature `tpm`,
+beside the one reckoner of policy digests, so that the TPM's binding names
+it too; the crate `atomos-tpm-model` that held it is gone); `atomos-tpm`
+asks nothing of an index before its Name, which its attributes and its
+write policy make, is the one this table gives it. Each is defined by
+atomos Setup, under the owner hierarchy by the authorization it holds as it
+installs the machine, in one function (`atomos_tpm::nv::provision`), which
+counts the minimum to the installed version's day and writes the record
+where PCR 7 already holds the machine's own; nothing at run time defines,
+takes away or replaces an index -- one missing is said as not defined, and
+the check fails closed (D-20261223-0423-2). The record's write policy stays
+`PolicyPCR` over PCR 7 by value. Setup's own branch beside it -- the
+`PolicyOR` with `PolicySecret` of the owner hierarchy, which the TPM needs
+where Setup's boot is not the one it installs for -- comes with the owner
+authorization Setup sets and escrows (roadmap M4.64): with the owner's
+authorization empty, as it is until then, any system the firmware starts
+would satisfy that branch and write the record lower, which `PolicyPCR`
+alone keeps it from. Until then a machine Setup installs has its record
+written by its first start marked good. An index of the record's shape
+under another policy -- another system's, or atomos's own after a
+firmware's `dbx` update changed PCR 7 -- is said and left as it is, never
+taken away (archreview-r37 R37-15); the record is held to as lost then, and
+a version to the minimum alone. Whether the record is bound to PCR 7 by
+value is the block dbxappend's to change.
 
 Amended 2026-12-27 (roadmap M18.54, the block tpmprovision): the indices
 are laid by one call, `atomos_tpm::nv::lay` -- the TPM opened, its storage
@@ -464,7 +468,8 @@ begun and raised by the record's writer. The handles other blocks claim
 before they land are two more: `0x01A7000C`, sealroot's gate, and
 `0x01A7000D`, tpmservicecore's mark of an installation (the coordinator's
 reservation of 2026-12-29 23:04 and D-20261230-0516-8), among
-`atomos_tpm_model::Reserved`, the one list of them, which no index takes.
+`atomos_cryptography::tpm_policy::nv::Reserved`, the one list of them,
+which no index takes.
 
 Amended 2026-12-23 (D-20261223-0242): `0x01A70005`, the mark that the
 vault was sealed in full, is no index of atomos's any more. It ended the
