@@ -24,9 +24,10 @@ use super::{FileType, Mode, OFlags};
 use crate::malformed::{Malformed, Unreadable};
 use crate::raw;
 
-/// Where a record's length is, where its type is, and how long the fixed
-/// part before the name is: `d_ino` and `d_off` of eight bytes each,
-/// `d_reclen` of two, `d_type` of one.
+/// Where a record's offset is, where its length is, where its type is, and
+/// how long the fixed part before the name is: `d_ino` and `d_off` of eight
+/// bytes each, `d_reclen` of two, `d_type` of one.
+const OFFSET_AT: usize = 8;
 const LENGTH_AT: usize = 16;
 const TYPE_AT: usize = 18;
 const NAME_AT: usize = 19;
@@ -85,13 +86,23 @@ impl std::fmt::Debug for Dir {
     }
 }
 
-/// One entry of a directory: its name, and its type where the file
-/// system keeps it.
+/// One entry of a directory: its name, its type where the file system
+/// keeps it, and where the directory's reading goes on after it.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct DirEntry {
     name: CString,
     kind: u8,
+    after: DirPosition,
 }
+
+/// Where a directory's reading goes on after an entry: the record's
+/// `d_off`, a mark of the file system's own -- a hash, a cursor or an
+/// index, never a count of entries -- which only a reading of the same
+/// directory understands ([`Dir::from_position`]), through any descriptor
+/// of it, for as long as the directory is not changed: telldir(3) and
+/// seekdir(3) without the C library's stream.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct DirPosition(i64);
 
 impl DirEntry {
     /// The entry's name, `.` and `..` among them.
@@ -117,6 +128,14 @@ impl DirEntry {
             libc::DT_BLK => Some(FileType::BlockDevice),
             _ => Some(FileType::Unknown),
         }
+    }
+
+    /// Where the reading of its directory goes on after it: a reading made
+    /// at this position ([`Dir::from_position`]) begins with the entry
+    /// after this one.
+    #[must_use]
+    pub const fn position_after(&self) -> DirPosition {
+        self.after
     }
 
     /// The entries of the records in `bytes`, one batch as getdents64(2)
@@ -165,9 +184,12 @@ fn record(batch: &[u8], at: usize) -> Result<(DirEntry, usize), Malformed> {
     }
     let name = CStr::from_bytes_until_nul(&rest[NAME_AT..length])
         .map_err(|_| Malformed::Record { at, length })?;
+    let mut offset = [0; 8];
+    offset.copy_from_slice(&fixed[OFFSET_AT..LENGTH_AT]);
     let entry = DirEntry {
         name: name.to_owned(),
         kind: fixed[TYPE_AT],
+        after: DirPosition(i64::from_ne_bytes(offset)),
     };
     Ok((entry, at + length))
 }
@@ -207,6 +229,24 @@ impl Dir {
             filled: 0,
             at: 0,
         }
+    }
+
+    /// The entries of the directory `directory` is open on from
+    /// `position`, which a reading of the same directory gave
+    /// ([`DirEntry::position_after`]), through that descriptor itself, as
+    /// [`Dir::from_owned`] reads: its offset moved there first -- lseek(2)
+    /// of a directory takes a position its reading gave. A walk that went
+    /// into a directory and back out of it so goes on where it was without
+    /// keeping the names it had not read yet, nor a descriptor.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered: [`Errno::BADF`] for a descriptor opened
+    /// for no reading ([`OFlags::PATH`]), [`Errno::INVAL`] for a position
+    /// the file system refuses.
+    pub fn from_position(directory: OwnedFd, position: DirPosition) -> Result<Self, Errno> {
+        raw::fs::lseek(directory.as_fd(), position.0, libc::SEEK_SET)?;
+        Ok(Self::from_owned(directory))
     }
 }
 
@@ -264,7 +304,9 @@ mod tests {
     use atomos_syscall_process::Errno;
     use proptest::prelude::{any, prop, proptest};
 
-    use super::{BATCH, Dir, DirEntry, LENGTH_AT, NAME_AT, SHORTEST, TYPE_AT};
+    use super::{
+        BATCH, Dir, DirEntry, DirPosition, LENGTH_AT, NAME_AT, OFFSET_AT, SHORTEST, TYPE_AT,
+    };
     use crate::fs::{FileType, Mode, OFlags};
     use crate::malformed::{Malformed, Unreadable};
 
@@ -339,6 +381,71 @@ mod tests {
         };
         // Read again from its start, the caller's descriptor untouched.
         assert_eq!(Dir::read_from(&opened).expect("read").count(), 2002);
+    }
+
+    /// Verifies: REQ-SYSCALL-113. Technique: boundary (a position inside
+    /// the second of several batches) and state-transition (a reading
+    /// left, the directory opened anew, read on from where the first
+    /// stood). Oracle: specification -- getdents64(2)'s `d_off` is where
+    /// the reading goes on after its entry, which lseek(2) of the
+    /// directory takes: the two readings together list every name once.
+    #[test]
+    fn a_reading_made_at_a_position_goes_on_with_the_entry_after_it() {
+        let directory = tempfile::tempdir().expect("a directory");
+        for number in 0..2000 {
+            std::fs::write(directory.path().join(format!("entry-{number:05}")), b"").expect("made");
+        }
+        let name = |entry: &DirEntry| entry.file_name().to_string_lossy().into_owned();
+        let mut first = Dir::from_owned(opened(directory.path()));
+        let before: Vec<DirEntry> = first
+            .by_ref()
+            .take(1500)
+            .map(|entry| entry.expect("an entry"))
+            .collect();
+        drop(first);
+        let position = before.last().expect("read").position_after();
+        let after: Vec<String> = Dir::from_position(opened(directory.path()), position)
+            .expect("moved")
+            .map(|entry| name(&entry.expect("an entry")))
+            .collect();
+        assert_eq!(after.len(), 2002 - 1500);
+        let mut every: Vec<String> = before.iter().map(name).chain(after).collect();
+        every.sort();
+        let mut expected: Vec<String> = (0..2000)
+            .map(|number| format!("entry-{number:05}"))
+            .chain([".".to_owned(), "..".to_owned()])
+            .collect();
+        expected.sort();
+        assert_eq!(every, expected);
+    }
+
+    /// Verifies: REQ-SYSCALL-113. Technique: partition (a descriptor
+    /// opened for no reading). Oracle: specification -- lseek(2) answers
+    /// `EBADF` for an `O_PATH` descriptor, and the reading is not made.
+    #[test]
+    fn a_reading_at_a_position_of_a_descriptor_opened_for_no_reading_is_refused() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let handle =
+            crate::fs::open(directory.path(), OFlags::PATH, Mode::empty()).expect("opened");
+        assert_eq!(
+            Dir::from_position(handle, DirPosition(0)).map(drop),
+            Err(Errno::BADF)
+        );
+    }
+
+    /// Verifies: REQ-SYSCALL-113. Technique: partition (an offset of
+    /// either sign, as the kernel's `s64 d_off` holds one). Oracle:
+    /// specification -- `struct linux_dirent64`: the eight bytes after the
+    /// inode number are the position after the entry, in the machine's
+    /// order.
+    #[test]
+    fn an_entry_s_position_after_it_is_the_record_s_offset() {
+        for offset in [0_i64, 1, 0x7fff_ffff_ffff_fffe, -2] {
+            let mut bytes = record(b"entry");
+            bytes[OFFSET_AT..LENGTH_AT].copy_from_slice(&offset.to_ne_bytes());
+            let read = DirEntry::read(&bytes).expect("a record");
+            assert_eq!(read[0].position_after(), DirPosition(offset));
+        }
     }
 
     /// Technique: state-transition (a name made between two readings of

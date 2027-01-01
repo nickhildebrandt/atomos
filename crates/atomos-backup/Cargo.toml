@@ -50,6 +50,9 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 atomos-testkit = { workspace = true }
+# Trees of random depth, width and names' lengths, each walked within its
+# bound (§7).
+proptest = { workspace = true }
 tempfile = { workspace = true }
 
 [lints]

@@ -28,7 +28,7 @@
 
 use std::path::Path;
 
-use atomos_backup_moment::keeping::{ORDERED, ORDERS, RESTORED};
+use atomos_backup_moment::keeping::{ORDERED, ORDERS, PLACED, RESTORED};
 use atomos_error::said;
 use atomos_pools_model::acts::Told;
 use atomos_pools_model::datasets::{Given, Named};
@@ -141,7 +141,9 @@ fn given_and_loaded(
 /// carries ([`ORDERS`]), or none the pool -- read anew here, in
 /// the act's own process -- marks begun ([`restoring::REPLACED`]), has moved
 /// one of `datasets` aside for ([`restoring::moved_aside`]) and does not
-/// record carried out on its root ([`restoring::due`]).
+/// record carried out on its root -- but one left pending, its root's mark
+/// spent and each dataset moved aside recorded put in place ([`PLACED`]),
+/// the rest waiting for a later start ([`restoring::due`]).
 ///
 /// # Errors
 ///
@@ -159,27 +161,35 @@ fn no_restore_due(zfs: &Zfs, pool: &str, datasets: &[Named]) -> Result<(), Strin
     let Some(carried) = carried else {
         return Ok(());
     };
-    let restored = zfs
-        .dataset(pool)
-        .and_then(|root| root.user_property(RESTORED))
-        .map_err(|why| said(&why))?;
+    let root = zfs.dataset(pool).map_err(|why| said(&why))?;
+    let restored = root.user_property(RESTORED).map_err(|why| said(&why))?;
+    let placed = root.user_property(PLACED).map_err(|why| said(&why))?;
+    // The root's own: it has no parent to inherit from.
+    let marked = root.user_property(ORDERED).map_err(|why| said(&why))?;
     let replaced = format!("{pool}/{}", restoring::REPLACED);
     let (begun, moved) = if zfs.exists(&replaced).map_err(|why| said(&why))? {
         let begun = zfs
             .dataset(&replaced)
             .and_then(|replaced| replaced.user_property(ORDERED))
             .map_err(|why| said(&why))?;
-        let mut moved = false;
+        let mut moved = Vec::new();
         let names: Vec<String> = datasets.iter().map(|one| one.name.clone()).collect();
         for aside in restoring::moved_aside(pool, &names) {
-            moved |= zfs.exists(&aside).map_err(|why| said(&why))?;
+            if zfs.exists(&aside).map_err(|why| said(&why))? {
+                moved.push(aside);
+            }
         }
         (begun, moved)
     } else {
-        (None, false)
+        (None, Vec::new())
     };
-    let marks = (restored.as_deref(), begun.as_deref(), moved);
-    match restoring::due(pool, Some(&carried), marks) {
+    let marks = (
+        restored.as_deref(),
+        marked.as_deref(),
+        begun.as_deref(),
+        placed.as_deref(),
+    );
+    match restoring::due(pool, Some(&carried), marks, &moved) {
         Ok(None) => Ok(()),
         Ok(Some(due)) => Err(said(&due)),
         Err(unordered) => Err(said(&unordered)),

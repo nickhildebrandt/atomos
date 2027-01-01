@@ -69,14 +69,18 @@ Each act's first word is its verb (`atomos_pools_model::acts`):
 - `key <pool> <encryption> <dataset>...` — the pool's own key, a key the
   vault derives, handed as a credential loaded into each dataset, or the
   dataset made with it -- one marked `+` with its names in form D, as
-  `import`'s --; nothing loaded or made while the image carries a
-  restore order of the pool that the pool marks begun (`atomos-replaced`'s
+  `import`'s --; nothing loaded or made while the image carries a restore
+  order of the pool that the pool marks begun (`atomos-replaced`'s
   `atomos:restore-order`), for which a dataset of the key is moved aside
   below `atomos-replaced`, and which it does not record carried out -- a
   restore systemd counted done while it still ran, and killed, which the
   next start takes up -- said at the error level, the unit failed
   (REQ-ZFS-21; the earlydone study, row D8); a restore that refused before
-  it moved anything holds nothing back;
+  it moved anything holds nothing back, and so does one left pending --
+  the root's `atomos:restore-order` naming the order no more and each
+  dataset moved aside recorded put in place (`atomos:restore-placed`), as
+  a restore leaves an order pending for a dataset its check refused --,
+  whose datasets in place are loaded;
 - `early-key <pool> <encryption> <dataset>...` — the same of the early key,
   derived at every start and kept nowhere (decision 0258 as amended
   2026-12-23), whose datasets no restore puts back;
