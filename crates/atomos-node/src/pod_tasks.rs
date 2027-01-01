@@ -47,6 +47,7 @@ use atomos_journal::field::{Field, Technical};
 use atomos_journal::message::node::{POD_TASKS_BOUNDED, POD_TASKS_UNWATCHED};
 use atomos_journal::{Journal, Priority};
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::control_group::{self, Group};
 
 /// The entry's own fields, in the order they are written.
 pub const FIELDS: [&str; 5] = [
@@ -105,16 +106,10 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// A file says something Linux does not write there.
-    #[error("{path} says {said:?}, not {what}")]
-    Unsaid {
-        /// Where.
-        path: String,
-        /// What it said.
-        said: String,
-        /// What was looked for.
-        what: &'static str,
-    },
+    /// A pod's group's `pids.max` or `pids.events` could not be read, or
+    /// says something Linux does not write there.
+    #[error("reading a pod's group")]
+    Group(#[source] control_group::Error),
     /// The kernel's watch could not be had or waited on.
     #[error("watching {path}")]
     Watch {
@@ -124,24 +119,6 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-}
-
-/// How often a group was refused a task at a bound, as its `pids.events`
-/// says it: the number of its line `max`.
-fn refused(events: &str) -> Option<u64> {
-    events
-        .lines()
-        .find_map(|line| line.strip_prefix("max "))
-        .and_then(|count| count.parse().ok())
-}
-
-/// A group's bound, as its `pids.max` says it: a number, or none for
-/// `max`.
-fn most(said: &str) -> Result<Option<u64>, std::num::ParseIntError> {
-    match said.trim_end() {
-        "max" => Ok(None),
-        number => number.parse().map(Some),
-    }
 }
 
 /// Whether `error` says that what was read is gone: not there, or a group
@@ -228,39 +205,26 @@ fn entries(directory: &Path) -> Result<Vec<(String, PathBuf, bool)>, Error> {
 ///
 /// # Errors
 ///
-/// [`Error::Read`] where a group's files cannot be read but for its
-/// having ended, [`Error::Unsaid`] where one says what Linux does not.
+/// [`Error::Group`] where a group's `pids.events` or `pids.max` cannot be
+/// read but for its having ended ([`Group::pids_refused`],
+/// [`Group::pids_bound`]), or says what Linux does not.
 pub fn read(groups: &BTreeMap<String, PathBuf>) -> Result<Vec<Reading>, Error> {
     let mut readings = Vec::new();
     for (uid, group) in groups {
-        let text = |name: &str| {
-            let path = group.join(name);
-            match std::fs::read_to_string(&path) {
-                Ok(text) => Ok(Some((path, text))),
-                Err(error) if gone(&error) => Ok(None),
-                Err(source) => Err(Error::Read {
-                    path: path.display().to_string(),
-                    source,
-                }),
-            }
-        };
-        let (Some((events_path, events)), Some((most_path, bound))) =
-            (text("pids.events")?, text("pids.max")?)
-        else {
-            // The pod ended between the listing and the reading.
-            continue;
-        };
-        let unsaid = |path: PathBuf, said: &str, what| Error::Unsaid {
-            path: path.display().to_string(),
-            said: said.to_owned(),
-            what,
-        };
-        readings.push(Reading {
-            uid: uid.clone(),
-            refused: refused(&events)
-                .ok_or_else(|| unsaid(events_path, &events, "a line `max <n>`"))?,
-            most: most(&bound).map_err(|_| unsaid(most_path, &bound, "a number or `max`"))?,
+        let group = Group::at(group);
+        let said = group.pids_refused().and_then(|refused| {
+            group.pids_bound().map(|most| Reading {
+                uid: uid.clone(),
+                most,
+                refused,
+            })
         });
+        match said {
+            Ok(reading) => readings.push(reading),
+            // The pod ended between the listing and the reading.
+            Err(control_group::Error::Io { ref source, .. }) if gone(source) => {}
+            Err(error) => return Err(Error::Group(error)),
+        }
     }
     Ok(readings)
 }
@@ -894,26 +858,28 @@ mod tests {
     /// Verifies: REQ-BOOT-226. Technique: fault-injection. Oracle: specification.
     #[test]
     fn a_group_that_says_what_linux_does_not_is_said_with_its_file() {
-        for (most, events, expected) in [
-            (
-                "many\n",
-                "max 0\n",
-                "pids.max says \"many\\n\", not a number or `max`",
-            ),
-            (
-                "10\n",
-                "maximum 0\n",
-                "pids.events says \"maximum 0\\n\", not a line `max <n>`",
-            ),
+        use atomos_syscall_process::control_group::Error as Unread;
+        for (most, events, file) in [
+            ("many\n", "max 0\n", "pids.max"),
+            ("10\n", "maximum 0\n", "pids.events"),
         ] {
             let root = tempfile::tempdir().expect("a directory");
             let group = pod(root.path(), FIRST, "1", 0);
             std::fs::write(group.join("pids.max"), most).expect("written");
             std::fs::write(group.join("pids.events"), events).expect("written");
-            let said = read(&groups(root.path()).expect("listed"))
-                .expect_err("refused")
-                .to_string();
-            assert!(said.ends_with(expected), "{said}");
+            let error = read(&groups(root.path()).expect("listed")).expect_err("refused");
+            let unread = match &error {
+                Error::Group(Unread::Uncounted { path, .. } | Unread::Unread { path, .. }) => {
+                    Some(path)
+                }
+                _ => None,
+            };
+            assert_eq!(
+                unread,
+                Some(&group.join(file)),
+                "{}",
+                atomos_error::said(&error)
+            );
         }
         // A group that cannot be read as text.
         let root = tempfile::tempdir().expect("a directory");
@@ -922,7 +888,7 @@ mod tests {
         std::fs::create_dir(group.join("pids.max")).expect("a directory in its place");
         assert!(matches!(
             read(&groups(root.path()).expect("listed")),
-            Err(Error::Read { .. })
+            Err(Error::Group(Unread::Io { what: "read", .. }))
         ));
         // A pods' group that is no directory.
         let file = root.path().join("file");
@@ -1317,7 +1283,10 @@ mod tests {
             ended
                 .text
                 .starts_with("the pods' tasks are watched no more, as ")
-                && ended.text.contains("not a number or `max`"),
+                && ended.text.contains(&format!(
+                    "{} says no count",
+                    group.join("pids.max").display()
+                )),
             "{}",
             ended.text
         );
