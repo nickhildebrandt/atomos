@@ -428,3 +428,46 @@ fn the_portal_s_picture_flashes(
         )
     );
 }
+
+/// What `ada` runs for the probe of archreview-r178-8 (c): her PipeWire's
+/// graph watched while the portal's stand-in asks for a cast, so that the
+/// compositor's client is seen as it connects; the monitor's own client's
+/// permissions read, a client of the same socket and person; the graph's
+/// sources listed; the watch's whole record sent back compressed.
+const PROBE: &str = "cd \"$XDG_RUNTIME_DIR\" || exit 1\n\
+pipewire --version; wireplumber --version 2>&1 | head -3\n\
+echo '== static dump before'; pw-dump -N > before.json 2>&1; wc -c before.json\n\
+pw-dump -N -m > mon.json 2> mon.err & m=$!\n\
+sleep 2\n\
+systemctl --user daemon-reload\n\
+systemctl --user start atomos-portal.service; echo \"cast: $(cat atomos-portal.said)\"\n\
+sleep 1\n\
+echo '== pw-cli ls Client'; pw-cli ls Client\n\
+me=$(pw-cli ls Client | awk '/^[[:space:]]*id [0-9]+,/ {id=$2; sub(\",\", \"\", id)} /application.name = \"pw-dump\"/ {print id}' | tail -1)\n\
+echo \"== permissions of the monitor's client $me\"; pw-cli gp \"$me\"\n\
+sleep 2\n\
+kill $m; wait $m\n\
+echo '== mon.err'; cat mon.err\n\
+echo '== sources'; pw-cli ls Node | grep -E 'id [0-9]+,|media.class|node.name|node.description'\n\
+echo '== wpctl status'; wpctl status\n\
+echo MON-BEGIN; gzip -c mon.json | base64 -w0; echo; echo MON-END\n\
+echo BEFORE-BEGIN; gzip -c before.json | base64 -w0; echo; echo BEFORE-END\n";
+
+/// What root reads for the same probe: the daemon's and WirePlumber's
+/// access configuration as the image carries it, and the compositor's unit.
+const PROBE_POLICY: &str = "ls -la /etc/pipewire /etc/wireplumber /usr/share/pipewire/pipewire.conf.d \
+/usr/share/wireplumber/wireplumber.conf.d 2>&1\n\
+echo '== module-access in pipewire.conf'; grep -n -A8 'module-access' /usr/share/pipewire/pipewire.conf\n\
+echo '== access in wireplumber'; grep -rn -i 'access' /usr/share/wireplumber/wireplumber.conf | head -60\n\
+ls /usr/share/wireplumber/scripts/client 2>&1\n\
+for f in /usr/share/wireplumber/scripts/client/access-default.lua /usr/share/wireplumber/scripts/client/access-portal.lua; do echo \"== $f\"; cat \"$f\"; done\n\
+echo '== the compositor unit'; systemctl cat 'atomos-session@*' 2>&1 | grep -n -i -E 'pipewire|Bind|^User|ExecStart' | head -20; systemctl list-units --all 'atomos-session*' --no-legend\n\
+echo '== the compositor journal of casts'; journalctl -b --no-pager -o cat | grep -i -E 'cast' | tail -20\n";
+
+/// The probe of archreview-r178-8 (c), not a test of record: what the
+/// compositor's PipeWire client may reach, read while a cast is asked.
+pub(crate) fn probe_the_compositor_s_pipewire_client(desktop: &super::alarms::Desktop) {
+    desktop.write_as_root(&portal_unit(), PORTAL_CASTING.as_bytes());
+    println!("PROBE-POLICY\n{}", desktop.as_root(PROBE_POLICY));
+    println!("PROBE-ADA\n{}", desktop.as_ada(PROBE));
+}

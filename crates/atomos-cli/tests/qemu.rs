@@ -94,6 +94,8 @@ mod desktop_session;
 // purpose, told from a unit that failed to start.
 #[path = "qemu/desktop_places.rs"]
 mod desktop_places;
+#[path = "qemu/pwprobe.rs"]
+mod pwprobe;
 // A run of the hardware harness's app-starts killed mid-measurement: its
 // tracing taken away and the next claims measuring (decision 0263).
 #[path = "qemu/app_starts_killed.rs"]
