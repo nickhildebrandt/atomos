@@ -670,6 +670,13 @@ entries! {
     /// 0201, the owner's P-1).
     LOCATION_ON_GOOGLE_MAPS_ONLY = "location-on-google-maps-only", Sense, Held(Low), Configuration, None,
         "Google's terms allow the positions it finds on Google's maps alone";
+    /// A route of every port from a network whose names this machine
+    /// serves to a network where a machine of the project speaks DNS
+    /// (roadmap M5.61, the coordinator's ruling of 2027-01-01): what the
+    /// route's clients ask of that server on port 53 this machine's
+    /// resolver answers in its place -- once for each such route.
+    DNS_SERVER_ANSWERED_HERE = "dns-server-answered-here", Sense, Held(Low), Configuration, Some("route, by its networks -- `lan->dmz`"),
+        "A DNS server a route reaches is answered for by this machine";
     /// An emergency contact whose duty reads like a person's name -- two or
     /// three words, each a capital and small letters (Q-504): a contact is
     /// written by the duty it holds, and the project's history holds no

@@ -22,6 +22,9 @@
 //! - **Bogons**: on a network the internet reaches into, a new conversation
 //!   from an address no internet sender has ([`BOGONS`], RFC 6890) to an
 //!   address of this machine's that the internet routes to is a forgery.
+//! - **What no router forwards**: a new conversation to or from a block
+//!   the registry marks not forwardable never crosses the machine
+//!   ([`UNFORWARDED`], RFC 3927 section 7).
 //! - **Fragments** addressed to this machine on a network where nothing it
 //!   runs or translates can need one are dropped before the kernel
 //!   spends memory reassembling them ([`unfragmented`]).
@@ -86,6 +89,33 @@ pub static MARTIANS: LazyLock<Vec<Prefix>> = LazyLock::new(|| {
         )
     })
 });
+
+/// The IPv4 networks no router forwards to or from (RFC 3927 section 7, a
+/// MUST of the link-local block's; RFC 6890 section 2.2.2): every block of
+/// IANA's IPv4 Special-Purpose Address Registry marked *forwardable:
+/// false*, less the blocks inside them marked true -- `192.0.0.0/29`,
+/// `192.0.0.9` and `192.0.0.10` carved out of `192.0.0.0/24` -- drawn from
+/// the one scope table (decision 0364), and less the three blocks of the
+/// documentation (RFC 5737), where `atomos test`'s world plays the
+/// internet: they never route on the internet, so forwarding them costs
+/// nothing outside a test (norms-r6; the departure is written in the
+/// firewall module's page). Dropped, counted, where the machine forwards
+/// ([`UNFORWARDED_SET`]).
+pub static UNFORWARDED: LazyLock<Vec<Prefix>> = LazyLock::new(|| {
+    atomos_ip_address::unforwarded(Family::Ipv4, |scope| scope != Scope::Documentation)
+});
+
+/// The set [`UNFORWARDED`] is in the ruleset, constant.
+pub const UNFORWARDED_SET: &str = "unforwarded";
+
+/// The counter of what the forward chain drops to or from [`UNFORWARDED`].
+pub const UNFORWARDED_COUNTED: &str = "dropped.unforwarded";
+
+/// [`UNFORWARDED`] as nftables writes a set's elements.
+#[must_use]
+pub fn unforwarded() -> Vec<String> {
+    elements(&UNFORWARDED)
+}
 
 /// Where a packet from `0.0.0.0/8` may go: a client without an address
 /// asking for one, to the limited broadcast, and the local multicast its
@@ -430,13 +460,19 @@ pub fn translated(config: &Config) -> Vec<&str> {
 /// [`BOGONS`] as nftables writes a set's elements.
 #[must_use]
 pub fn bogons() -> Vec<String> {
-    BOGONS
+    elements(&BOGONS)
+}
+
+/// `networks` as nftables writes a set's elements: a network of one
+/// address as that address.
+fn elements(networks: &[Prefix]) -> Vec<String> {
+    networks
         .iter()
-        .map(|bogon| {
-            if bogon.length() == 32 {
-                bogon.address().to_string()
+        .map(|network| {
+            if network.length() == 32 {
+                network.address().to_string()
             } else {
-                bogon.to_string()
+                network.to_string()
             }
         })
         .collect()

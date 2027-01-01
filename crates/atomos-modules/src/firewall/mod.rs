@@ -46,6 +46,10 @@
 //! | Fragments to this machine dropped before reassembly, where none is needed, over either family | On a network where nothing it runs or translates takes one; over IPv6 whether IPv6 is on there or not, as the boundary in `early` comes after reassembly |
 //! | `ip daddr @blocked.<feed> … drop`, in `blocked`, and `ip saddr @blocked.<feed> drop` in `screened`, on a machine that forwards for others | A new connection to or from an address a threat feed lists -- abuse.ch Feodo Tracker's botnet controllers, Spamhaus's hijacked netblocks -- dropped, counted, and what a client sends logged at most ten a second (decision 0092). The sets are declared empty and filled by `atomos-feeds-sets`, the loader, in one transaction |
 //! | `ip saddr != @countries.<codes> … drop`, in `early`, for a service narrowed to countries | What the internet sends a public service from outside its countries, by DB-IP's database, before the tracker or the SYN proxy hears of it (decision 0092). The set is declared empty and filled from the image's floor of DB-IP's database in the same transaction, by a file the ruleset includes after its table: at every start and every reload, never the whole internet. The loader fills it again from a version believed |
+//! | `ip saddr @unforwarded drop` and `ip daddr @unforwarded drop`, counted (`dropped.unforwarded`), in `forward` after the state check, on a machine that forwards | A new conversation to or from an address no router forwards: the IANA special-purpose registry's blocks that are not forwardable, the most specific block deciding (RFC 6890, RFC 3927 section 7; norms-r6), beside the martians `early` drops before the kernel sees them to log. The documentation's three blocks are forwarded, a departure written in docs/modules/firewall.md: a test plays the internet there |
+//! | `meta nfproto ipv4 fib daddr type != { local, broadcast, multicast } meta l4proto { tcp, udp } th dport 53 update @dns.redirected.<network> { ip saddr counter }`, then the same `redirect`, in `redirection`, nat on prerouting, for each network whose names this machine serves | A client's question to port 53 of any resolver is answered by this machine's (roadmap M5.61): its filtering holds whatever resolver the client was told or chose, and each client is counted in a set of its own -- by a rule before the redirect's, so that a full set fails the count and never the redirect. `th dport 853 drop`, counted, in `forward`: DNS over TLS and over QUIC crosses to nobody, this machine alone answering there ([`atomos_config::egress`]) |
+//! | `iifname <from> oifname <to> tcp dport { 23, 25, ... } log prefix "atomos-egress-denied <from>: "`, ten a second at most, and `counter name "egress.denied.<from>" drop`, in `forward` before the routes, for each route to a way out | The egress default (roadmap M5.124, Q-561): a route to the internet carries every port but mail between servers and the legacy protocols of a LAN, the protocol catalogue's families ([`atomos_config::protocols::DENIED_OUTWARD`]), but a route that names its ports carries those, a port of the denylist among them -- the exception is a route. Each drop said and counted for its network, a containment signal |
+//! | `iifname <network> oifname <ways out> log prefix "atomos-egress-unrouted <network>: "`, ten a second at most, and `counter name "egress.unrouted.<network>" drop`, last in `forward`, for each network this machine serves that no route takes out | An egress attempt from a network without an internet route, said and counted for its network before the policy drops it: a containment signal (Q-561, decision 0161) |
 //! | `icmp type echo-request accept`, on a network this machine serves | An echo, which is how a client asks whether the machine that gave it its address is there; counted per client, and never on a network the internet is behind (Q-255). On an end of a link between sites, the other end's echo through it (Q-274) |
 //! | `ip saddr { <the other seats' addresses> } tcp dport { 2385, 2386 } accept`, on a machine whose image lays a seat of the sites' agreement group (`Config::laid_seat`; none until the members' certificates are issued) | The group's client and peer ports, to its other seats alone (`sites_group`, decision 0081 as amended 2026-12-31): from their own addresses, on whatever interface the reverse-path filter takes them from -- a link's other end over the link, a seat behind another site's router through it, a seat of the same site on the network they share. Who may speak there the sites' authorities say, by the certificate etcd asks of every client and peer |
 //! | `update @<set>.seen { ip saddr }`, and over IPv6 `@<set>.6.seen` where it is on, in an opening, after its port | Accepted by recording the sender in a plain set beside its ceiling's: a full set takes no new sender and its ceiling then matches nothing, so the sender is refused rather than let through uncounted. Not on the network the internet reaches into, where forged senders would fill the set and a refusing one would take every public service away |
@@ -124,6 +128,7 @@
 mod boundary;
 mod browse;
 mod crossing;
+mod egress;
 mod pods;
 mod proof;
 mod reach;
@@ -338,7 +343,7 @@ const BASELINE: &str = "\
 flush ruleset
 
 table inet atomos {
-{{ sets }}{{ browse_sets }}{{ walled_counted }}{{ objects }}{{ reputation }}{{ ceiling_sets }}{{ named_limits }}{{ boundary }}{{ fragments }}\n\tchain early {
+{{ sets }}{{ browse_sets }}{{ walled_counted }}{{ objects }}{{ egress_objects }}{{ reputation }}{{ ceiling_sets }}{{ named_limits }}{{ boundary }}{{ fragments }}\n\tchain early {
 \t\t# What is dropped before the connection tracker looks at it, so that a
 \t\t# flood of it costs no entry in its table and no lookup: sources no
 \t\t# packet has, TCP flags no stack sends, and a source this machine would
@@ -380,18 +385,18 @@ table inet atomos {
 {{ carried }}{{ limits }}
 \t\tct state established,related accept
 \t\tct state invalid drop
-{{ blocked }}
+{{ unforwarded }}{{ blocked }}
 {{ ceilings }}
 \t\t# Between networks, nothing -- until a route in the configuration
 \t\t# says otherwise, and then only that route.
-{{ forwarding }}\t}
+{{ withheld }}{{ forwarding }}{{ unrouted }}\t}
 
 \tchain output {
 \t\t# Outbound is allowed. What this machine says is its own business;
 \t\t# what reaches it is not.
 \t\ttype filter hook output priority filter; policy accept;
 {{ carried_sent }}{{ reserved }}{{ answered }}{{ browse_asked }}{{ walled }}\t}
-{{ translation }}}
+{{ redirection }}{{ translation }}}
 {{ floor }}{{ pods }}";
 
 /// What the baseline expects to be given, and therefore what a step carries.
@@ -431,6 +436,11 @@ const SLOTS: &[&str] = &[
     "carried",
     "carried_sent",
     "answered",
+    "egress_objects",
+    "unforwarded",
+    "withheld",
+    "unrouted",
+    "redirection",
 ];
 
 /// The sets the ceilings count in: each client's forwarded connections, and
@@ -661,6 +671,7 @@ impl Legacy for Firewall {
 
         let browse = browse(atomos_config::schema::desktop::scans(config));
         let walled = resolver::walled(config);
+        let egress = egress::egress(config);
         let step = systemd::Failed::carried(
             apt::installing(Step::new(ID, summary, crate::limits::INSTALLS), [PACKAGE]),
             config,
@@ -705,6 +716,11 @@ impl Legacy for Firewall {
         .with("limits", limits(config))
         .with("forwarding", forwarding(config))
         .with("translation", translation(config))
+        .with("egress_objects", egress.objects)
+        .with("unforwarded", egress.unforwarded)
+        .with("withheld", egress.withheld)
+        .with("unrouted", egress.unrouted)
+        .with("redirection", egress.redirection)
         // What brings the networks up, which waits for the firewall, on a
         // machine that has a network at all: NetworkManager, or the atomos
         // Network Manager where it owns the links (decision 0338).

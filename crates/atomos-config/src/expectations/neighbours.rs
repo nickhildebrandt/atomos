@@ -13,7 +13,10 @@
 //! network asks it, is its own address there -- the one it was written, or
 //! the lease it was handed, which only the machine itself knows.
 
-use super::{Breaker, Check, Expectation, Level, NameFrom, Origin, dropped_on_the_way_out};
+use super::{
+    Breaker, Check, Expectation, Level, NameFrom, Origin, Outcome, dropped_on_the_way_out, quoted,
+    reading,
+};
 use crate::schema::networks::Served;
 use crate::schema::{Config, at};
 
@@ -102,9 +105,10 @@ fn answered(config: &Config) -> Vec<Expectation> {
                         address: Some(address.to_owned()),
                         dnssec: false,
                         answered: true,
+                        at: None,
                     }),
                     // Told nowhere in the network's view, which holds it.
-                    breaker: super::told_the_view(on, &name, None),
+                    breaker: told_the_view(on, &name, None),
                 });
             }
         }
@@ -201,4 +205,46 @@ fn dropped_on_the_way(on: &str) -> Breaker {
         "oifname '\"{on}\"' tcp dport {}",
         atomos_dns::TLS_PORT
     ))
+}
+
+/// A breaker of a name the resolver answers a client on `network` (Q-230):
+/// the running Unbound told, through its control socket, what `network`'s
+/// view answers of `name` -- that it is nowhere, or, given `address`, that
+/// it is at that address alone -- by a zone of the name's own in that
+/// view; and the zone taken away again, with whatever it was given, which
+/// leaves the view as it was written.
+///
+/// The view is what a client on the network is answered from first
+/// (`view-first`, `atomos_modules::unbound::serve`). It holds the records
+/// of the names the network is told -- the machine's own, its pair's, its
+/// neighbours' -- in the one zone its records make, `.`, transparent, so
+/// that a zone of the server's alone is never asked for them from there;
+/// a name it holds no record of falls through to the server's zones. A
+/// zone of the name's own is the closest to the name in the view, whether
+/// or not the view holds it, and so answers it either way, as it says.
+/// Nothing is read again: the resolver answers throughout, so a client that
+/// asks while the name is broken is told the name does not exist, or the
+/// address, and is never left without an answer; and the service that
+/// tells Unbound the leases' names, which tells the server alone, leaves the
+/// view as the breaker made it. Told by the test daemon, over the
+/// resolver's control socket by atomos's own client: no image carries
+/// Debian's `unbound-control` (decision 0313). Its claim meets another
+/// answer: the resolver answers as it is told.
+pub(super) fn told_the_view(network: &str, name: &str, address: Option<&str>) -> Breaker {
+    // A name written whole, with its root's dot, is the same name.
+    let name = name.strip_suffix('.').unwrap_or(name);
+    let (view, zone) = (quoted(network), quoted(&format!("{name}.")));
+    let testd = reading::TESTD;
+    Breaker::Commands {
+        breaks: match address {
+            None => format!("{testd} view-local-zone {view} {zone} always_nxdomain"),
+            Some(address) => format!(
+                "{testd} view-local-zone {view} {zone} static && {testd} view-local-data {view} \
+                 {zone} {}",
+                quoted(address)
+            ),
+        },
+        mends: format!("{testd} view-local-zone-remove {view} {zone}"),
+        outcome: Outcome::Otherwise,
+    }
 }

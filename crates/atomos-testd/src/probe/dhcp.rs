@@ -19,7 +19,7 @@ use crate::asked::Service;
 /// busybox's DHCP client hands it -- which decides the script the client
 /// runs and how it asks ([`exchanged`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Exchange {
+pub(super) enum Exchange {
     /// Said and taken for nothing (`handed.sh`): which server answers, and
     /// with what.
     Said,
@@ -78,7 +78,7 @@ fn exchanged_within(argv: &[&str]) -> Result<String, String> {
 /// exchange runs in [`RUN`]. Every client of the prober's asks through it,
 /// so that none takes an address it did not probe first; and asks on the
 /// namespace's card `wire`, a name busybox's probe can send on ([`client`]).
-fn exchanged(
+pub(super) fn exchanged(
     namespace: &str,
     exchange: Exchange,
     (tries, pause): (u8, u8),
@@ -120,7 +120,7 @@ fn exchanged(
 }
 
 /// The words of `argv`, as the runners take them.
-fn words(argv: &[String]) -> Vec<&str> {
+pub(super) fn words(argv: &[String]) -> Vec<&str> {
     argv.iter().map(String::as_str).collect()
 }
 
@@ -214,11 +214,12 @@ pub(super) struct Settled {
 /// What the DHCP client runs once it is handed an address: says it, and
 /// the server that handed it, and takes it for nothing -- the namespace
 /// keeps the address it has.
-const HANDED_TO: &str = "#!/bin/sh
+pub(super) const HANDED_TO: &str = "#!/bin/sh
 \
     if [ \"$1\" = bound ]; then\n\
     \techo \"handed $ip\"\n\
     \techo \"server $serverid\"\n\
+    \t[ -z \"$wpad$opt252\" ] || echo \"proxy $wpad$opt252\"\n\
     fi\n\
     exit 0\n";
 

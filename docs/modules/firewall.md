@@ -722,6 +722,86 @@ includes after its table -- so that a narrowed service is never reached
 from the whole internet, not even before the loader runs
 ([decision 0092](../decisions/0092-ip-reputation-and-country-narrowing.md)).
 
+## What leaves the networks it serves
+
+Beyond what a route permits, four things are decided of what a client of a
+network the machine serves sends out -- each once, in
+`atomos_config::egress` and `atomos_config::filtering`, which the ruleset,
+the proof and the claims read:
+
+- **What no router forwards** (norms-r6). On a machine that forwards, the
+  forward chain drops a new conversation to or from an address of the IANA
+  special-purpose registry's blocks that are not forwardable -- the most
+  specific block deciding, as the registry's Forwardable column says it
+  (RFC 6890; RFC 3927 section 7 for the link-local block) -- counted as
+  `dropped.unforwarded`, after the state check. The set `unforwarded` is
+  constant: 0.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, the protocol
+  assignments' blocks of 192.0.0.0/24 the registry does not forward, and
+  240.0.0.0/4 with the limited broadcast. **A departure:** the three
+  documentation blocks -- 192.0.2.0/24, 198.51.100.0/24, 203.0.113.0/24 --
+  are not forwardable by the registry, and are forwarded here, because a
+  test plays the internet there: the examples and the tests number what
+  lies beyond the house in them, and a router that dropped them would
+  leave the internet's side untestable. No real
+  network is numbered in them (RFC 5737), so the departure costs nothing
+  but what a misconfigured client sends there, which crosses as anything
+  else does. The kernel's `log_martians` logs what its routing finds
+  impossible before the forward hook -- a destination in 0.0.0.0/8 or the
+  loopback's -- and sees none of what the early chain drops before it
+  ([hardening](hardening.md)).
+- **The DNS bypass closed** (roadmap M5.61). On every network whose names
+  the machine serves, a client's question to port 53 of any address but the
+  machine's own, a broadcast or a group is redirected to the machine's
+  resolver, by a chain `redirection` of type nat on prerouting, and the
+  client counted in a set of the network's own, `dns.redirected.<network>`,
+  its element's counter what was redirected of it. The resolver answers it
+  in the network's view -- its filtering, its names, the names it answers
+  absent -- whatever resolver the client was told or chose. DNS over TLS
+  and over QUIC, port 853, crosses to nobody, counted: the machine alone
+  answers there. In the network's view the resolver answers absent Firefox's
+  canary `use-application-dns.net` -- which turns Firefox's own DNS over
+  HTTPS off -- and `wpad` and `isatap`, alone and beneath every domain its
+  clients search, as a client devolves (REQ-NET-609); a network that
+  declares a proxy (roadmap M5.130, not built yet) will answer `wpad` with
+  it. Kea tells a client of no proxy: its leases carry the router, the
+  resolver, the clock and the domain alone, never option 252. Where a
+  network's names are left out (`without: [dns, ntp]`, the clock being
+  asked by name) the bypass is left open with them: its clients ask a
+  resolver that is not this machine's. A route from a network whose
+  bypass is closed that names 53 or 853 is refused, as it would say what
+  the firewall does not do; one of every port to a network where a machine
+  of the project speaks DNS is held as `dns-server-answered-here`, which
+  names `without: [dns, ntp]` as the way for its clients to ask that server
+  (REQ-FIREWALL-237).
+  `atomos dns why`, run on a computer that is a client of such a network,
+  says when the answer it was given upstream was the machine's own -- a
+  question redirected -- by a question to 240.0.0.53, where nothing
+  answers and to which no router forwards, being answered too: the
+  redirect takes it before the forward chain drops it, whoever the
+  upstream is (REQ-NET-610).
+- **The egress default** (roadmap M5.124, Q-561). A route of every port
+  from a network to a way out carries every port but a short denylist: the
+  registered ports of the protocol catalogue's families `mail_transfer` and
+  `legacy_lan` (`atomos_config::protocols::DENIED_OUTWARD`) -- 25, 23, 135
+  to 139, 445, 161 and 162, over TCP and UDP. **An exception is a route:**
+  a route that names its ports carries those, a port of the denylist among
+  them. Each drop is said in the
+  kernel's log, `atomos-egress-denied <network>: `, ten a second at most,
+  and counted, `egress.denied.<network>`.
+- **An egress attempt from a network without an internet route** -- one
+  the machine serves that no route takes to a way out -- is said,
+  `atomos-egress-unrouted <network>: `, ten a second at most, and counted,
+  `egress.unrouted.<network>`, last in the forward chain, before the policy
+  drops it.
+
+The two last are **containment signals** (decision 0161,
+REQ-OBSERVE-240): the containment engine (roadmap M5.127) reads them, by
+the log's prefix and the counter's name. What the input and forward
+chains' policies drop is logged by M21.57's policy-drop log, not here.
+The proof before the version knows all four: a crossing of the intent
+withholds what they drop and redirect, and V1 proves the ruleset drops
+exactly that ([below](#the-proof-before-the-version)).
+
 ## The proof before the version
 
 Before a plan with the firewall's step exists, the ruleset the step writes
@@ -810,8 +890,14 @@ declared twice, an interface name with `*`, `oifname` before the routing
 decision, the routing table asked of the interface a packet came in on
 (`fib ... iif`, the reverse-path check) on a hook it leaves by, a fragment's offset after the kernel
 reassembles fragments (at -400) or a port before, a drop in a translation
-chain, a translation of destinations (which the block that forwards a
-service the internet reaches will model), a socket's owner by its number
+chain, a translation of destinations but a `redirect` to the machine
+itself on the prerouting hook -- which the proof models: a new packet
+translated and addressed to the machine, an established or related one
+followed both ways, as its connection may be one the tracker kept from
+before the ruleset, an invalid or untracked one going on as it came; a
+translation to another
+address or port the block that forwards a service the internet reaches
+will model --, a socket's owner by its number
 rather than its account's name, the SYN proxy outside the input hook, a set
 looked up on an arriving packet's way that a rule writes (the ways out's
 learnt addresses are looked up on the output hook, which no arriving packet

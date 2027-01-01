@@ -674,6 +674,7 @@ fn check(check: &Check) -> Vec<String> {
             vec!["udf-read-only".to_owned(), directory.clone()]
         }
         Check::Apart { network } => vec!["apart".to_owned(), network.clone()],
+        Check::ProxyUntold { network } => vec!["proxy-untold".to_owned(), network.clone()],
         Check::NeighbourTold {
             link,
             network,
@@ -1114,17 +1115,21 @@ fn check(check: &Check) -> Vec<String> {
 }
 
 /// A name asked for from a network: the kind, the network, the network
-/// whose address is asked, the name, the address or `-`, and whether the
-/// answer is to be authenticated.
+/// whose address is asked, the name, the address or `-`, whether the
+/// answer is to be authenticated, and -- where it is asked of a resolver
+/// beyond the machine instead -- that resolver's address.
 fn resolving(asked: &super::NameFrom) -> Vec<String> {
-    vec![
+    let mut fields = vec![
         either(asked.answered, "resolves", "resolves-not"),
         asked.network.clone(),
         asked.on.clone(),
         asked.name.clone(),
         asked.address.clone().unwrap_or_else(|| "-".to_owned()),
         either(asked.dnssec, "dnssec", "plain"),
-    ]
+    ];
+    // The resolver beyond the machine it is asked of, last, where it is.
+    fields.extend(asked.at.clone());
+    fields
 }
 
 /// A name asked as a program of this machine asks it: `resolved-here`, the

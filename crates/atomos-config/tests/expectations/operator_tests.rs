@@ -288,7 +288,8 @@ fn an_operators_name_is_asked_of_the_resolver_and_broken_by_telling_it_otherwise
             name: "wiki.example.org".to_owned(),
             address: None,
             dnssec: true,
-            answered: true
+            answered: true,
+            at: None,
         })
     );
     assert_eq!(found.origin.field(), "tests.resolves");

@@ -435,6 +435,7 @@ fn from_outside(config: &Config, test: &Test, kind: Kind<'_>, not: bool) -> Opti
                 address: test.address.as_ref().map(|address| address.value.clone()),
                 dnssec: test.authenticated(),
                 answered: !not,
+                at: None,
             };
             let breaker = answered_otherwise(config, &asked);
             (
@@ -756,7 +757,7 @@ const ANSWERED_BY_THE_OPERATOR: &str = "a name asked on a network the machine's 
 /// another of the machine's addresses, which is why a name asked at one
 /// network from another is refused when the configuration is read -- and
 /// answered from that network's view of the resolver first
-/// ([`super::told_the_view`]):
+/// ([`super::neighbours::told_the_view`]):
 ///
 /// | Asked at, and from | Broken |
 /// |---|---|
@@ -773,7 +774,7 @@ fn answered_otherwise(config: &Config, asked: &NameFrom) -> Breaker {
     if !serves(config, &asked.on) {
         return Breaker::Unbreakable(Why::Operators, ANSWERED_BY_THE_OPERATOR);
     }
-    super::told_the_view(
+    super::neighbours::told_the_view(
         &asked.on,
         &asked.name,
         (!asked.answered).then(|| asked.address.as_deref().unwrap_or("192.0.2.53")),

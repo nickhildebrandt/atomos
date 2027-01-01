@@ -93,6 +93,27 @@ fn every_image_is_hardened_without_being_asked() {
     }
 }
 
+/// Verifies: REQ-SEC-284. Technique: partition, a machine that serves no
+/// network and one that does. Oracle: specification (RFC 2644; RFC 1812
+/// 4.3.2.8 and RFC 4443 2.4 (f): the kernel's own values, each asked).
+#[test]
+fn every_image_holds_the_router_s_defaults_the_kernel_is_asked_for() {
+    let claims = atomos_config::expectations::derive(&provider());
+    let asked = |id: &str| claims.iter().any(|claim| claim.id == id);
+    let serving = common::build_config(&provider(), &Nothing);
+    for image in [build("", &Nothing), serving] {
+        let settings = text(&image, "/etc/sysctl.d/90-atomos.conf");
+        for (wanted, id) in [
+            ("conf.all.bc_forwarding = 0", "broadcasts/forwarded"),
+            ("net.ipv4.icmp_ratelimit = 1000", "icmp/ratelimit"),
+            ("net.ipv6.icmp.ratelimit = 1000", "icmp/ratelimit/ipv6"),
+        ] {
+            assert!(settings.contains(wanted), "{settings}");
+            assert!(asked(&format!("hardening:{id}")), "{id}");
+        }
+    }
+}
+
 #[test]
 fn no_generator_of_systemd_s_opens_a_way_in_by_ssh_the_ssh_block_did_not_declare() {
     // systemd-ssh-generator binds sshd to vsock and to local sockets of its
