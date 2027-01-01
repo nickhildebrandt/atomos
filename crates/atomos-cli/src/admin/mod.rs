@@ -32,6 +32,7 @@ pub(crate) mod appointment;
 pub(crate) mod recovery;
 pub(crate) mod renew;
 pub(crate) mod sheet;
+pub(crate) mod vouching;
 
 use std::path::{Path, PathBuf};
 
@@ -703,16 +704,18 @@ impl Granting<'_> {
 
 /// `atomos admin add <name>`: the person `name`, who asked with `atomos
 /// admin init` -- or whose public key `key` is given, which lists them now --
-/// admitted by the owner at the keyboard to the rights `granting` names,
-/// whose key signs their entry. The owner's key opens the vault, which keeps
-/// the admission in its anchor -- and, where they are granted `full`, is
+/// their key vouched for by `fingerprints` or at the terminal, admitted by
+/// the owner at the keyboard to the rights `granting` names, whose key
+/// signs their entry. The owner's key opens the vault, which keeps the
+/// admission in its anchor -- and, where they are granted `full`, is
 /// encrypted to the new key as well.
 ///
 /// # Errors
 ///
 /// An administrator who is none, holds no `full` or whose key has expired,
-/// nobody of that name or one admitted already, a key that is not one,
-/// grants the catalogue refuses, or a file that cannot be written.
+/// nobody of that name or one admitted already, a key that is not one or
+/// is not vouched for, grants the catalogue refuses, or a file that cannot
+/// be written.
 pub(crate) fn add(
     project: &Path,
     name: &str,
@@ -724,7 +727,7 @@ pub(crate) fn add(
     let rights = granting.grants()?;
     let before = read(project)?;
     let original = crate::reading::hand_written(project)?;
-    let (entry, mail, source) = admittee(
+    let (vouched, mail, source) = admittee(
         project,
         (&before, &original),
         name,
@@ -732,6 +735,7 @@ pub(crate) fn add(
         asking,
         output,
     )?;
+    let entry = vouched.entry();
     let appointment = granting.appointment(&mail, rights);
     let owner = appointment.rights.is_full();
     asking.ready(&vault::opening_asks(project))?;
@@ -808,14 +812,15 @@ pub(crate) fn add(
 
 /// The person `name` an admission is for, of the project whose file is
 /// `project` -- which reads as `before` and says `original` -- their mail,
-/// and the file with them listed: one who asked, their key vouched for
-/// first, or one whose public key `key` and `mail` are given, listed now.
+/// and the file with them listed: one who asked, or one whose public key
+/// `key` and `mail` are given, listed now -- the key, either way, vouched
+/// for first ([`vouching::Vouched`]).
 ///
 /// # Errors
 ///
 /// Nobody of that name and no key, one admitted already, a key given for
-/// one listed (`--mail` comes only with `--key`), none for one who is not, a key that is not one, or
-/// a fingerprint not vouched for.
+/// one listed (`--mail` comes only with `--key`), none for one who is not,
+/// a key that is not one, or a key not vouched for.
 pub(crate) fn admittee(
     project: &Path,
     (before, original): (&atomos_config::project::Project, &str),
@@ -823,7 +828,7 @@ pub(crate) fn admittee(
     (key, fingerprints, mail): (Option<&str>, &[String], Option<&str>),
     asking: &Asking,
     output: &Output,
-) -> Result<(Administrator, String, String), Error> {
+) -> Result<(vouching::Vouched, String, String), Error> {
     let display = project.display().to_string();
     let listed_entry = before
         .administrators
@@ -851,98 +856,52 @@ pub(crate) fn admittee(
                          {recipient} and the login key {login},"
                     )
                 });
-            vouched(
+            let vouched = vouching::Vouched::for_admission(
                 &format!("{name}{seeded} will be admitted with"),
-                &[Recipient::from(&entry)],
+                entry,
                 fingerprints,
                 asking,
                 output,
             )?;
-            Ok((entry, listed.mail.value.clone(), original.to_owned()))
+            Ok((vouched, listed.mail.value.clone(), original.to_owned()))
         }
         (None, Some(line)) => {
             let mail = mail.with_context(|| {
                 format!("{name} is listed now, with --key: give their mail with --mail as well")
             })?;
             let created = Day::today();
-            let entry = Administrator {
-                name: name.to_owned(),
-                key: PublicKey::read(line).context("the key given with --key")?,
-                created,
-                expires: created.years_later(administrator::YEARS),
-            };
+            // The key given came the way it was sent -- a mail, a message,
+            // a stick -- and is anyone's who could change it on its way:
+            // vouched for as a listed one is, before it is signed and the
+            // vault encrypted to it.
+            let vouched = vouching::Vouched::for_admission(
+                &format!("{name} will be listed and admitted with"),
+                Administrator {
+                    name: name.to_owned(),
+                    key: PublicKey::read(line).context("the key given with --key")?,
+                    created,
+                    expires: created.years_later(administrator::YEARS),
+                },
+                fingerprints,
+                asking,
+                output,
+            )?;
             let changed = change::changed(
                 original,
                 &[Change::Listed {
-                    entry: &entry,
+                    entry: vouched.entry(),
                     mail,
                     seeded: None,
                     admission: None,
                 }],
             )?;
-            Ok((entry, mail.to_owned(), changed))
+            Ok((vouched, mail.to_owned(), changed))
         }
         (None, None) => anyhow::bail!(
             "{display} lists nobody called {name:?}: they run `atomos admin init {name}` on \
              their copy of the project, or their public key is given here with --key"
         ),
     }
-}
-
-/// The administrators `listed` vouched for by the person at the keyboard
-/// before `act`: each said by name and fingerprint, and every fingerprint
-/// given with `--fingerprint` -- which a run nobody watches, or one under
-/// `--yes`, has to give, each of them and no other -- or, where none is
-/// given, `yes` typed on the terminal. A list the project's file says is
-/// anyone's who can write to the repository: this is where a key swapped in
-/// is found.
-///
-/// # Errors
-///
-/// A fingerprint missing, one given that is nobody's of the list, none
-/// given where nobody is asked, or no confirmation.
-pub(crate) fn vouched(
-    act: &str,
-    listed: &[Recipient],
-    fingerprints: &[String],
-    asking: &Asking,
-    output: &Output,
-) -> Result<(), Error> {
-    let said: Vec<String> = listed
-        .iter()
-        .map(|each| format!("{} ({})", each.name, each.key.fingerprint()))
-        .collect();
-    let said = said.join(", ");
-    if fingerprints.is_empty() {
-        let unattended = format!(
-            "{act} {said}: give each fingerprint with --fingerprint, as its holder read it to \
-             you from `atomos admin init`, where nobody is asked on a terminal"
-        );
-        anyhow::ensure!(!asking.yes(), unattended.clone());
-        let question = format!("{act} {said}. Is each fingerprint the one its holder has?");
-        let asked = output.suspended(|| atomos_tui::confirm(&question, "yes"));
-        return confirmation(asked, unattended);
-    }
-    for each in listed {
-        let fingerprint = each.key.fingerprint();
-        let missing = format!(
-            "{act} {}, whose fingerprint {fingerprint} is none of those given: nothing was \
-             changed -- a key that is not the one its holder has may have been put in the file",
-            each.name
-        );
-        anyhow::ensure!(fingerprints.contains(&fingerprint), missing);
-    }
-    for given in fingerprints {
-        let stray = format!(
-            "{given} was given, and is nobody's of {said}: nothing was changed -- a key that is \
-             not the one its holder has may have been put in the file"
-        );
-        anyhow::ensure!(
-            listed.iter().any(|each| each.key.fingerprint() == *given),
-            stray
-        );
-    }
-    Ok(())
 }
 
 /// What a person `asked` answered, as a vouching or a signature: `yes`

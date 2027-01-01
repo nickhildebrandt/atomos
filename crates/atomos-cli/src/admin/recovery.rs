@@ -692,7 +692,7 @@ pub(crate) fn admitted(
     };
     let theirs = atomos_config::schema::recovery::read(&display, recovery)?;
     let original = crate::reading::hand_written(project)?;
-    let (entry, mail, source) = admittee(
+    let (vouched, mail, source) = admittee(
         project,
         (&before, &original),
         name,
@@ -700,6 +700,7 @@ pub(crate) fn admitted(
         asking,
         output,
     )?;
+    let entry = vouched.entry();
     let appointment = granting.appointment(&mail, rights);
     let Typed {
         key: recovery_key,
