@@ -33,6 +33,12 @@
 //! and draft-ietf-hpke-hpke-06 (its one-stage `LabeledDerive`, which
 //! `DeriveKeyPair` takes).
 //!
+//! Every key atomos wraps to a holder is wrapped by this suite's one
+//! [`wrap`] and opened by its one [`unwrap`], in one form ([`Wrapped`]),
+//! and a container that wraps one key to several holders carries the key's
+//! [`Commitment`] (decision 0074; simpler-r29's finding 6, archreview-r155's
+//! finding 6).
+//!
 //! Base mode alone: the PSK and authenticated modes are no part of the
 //! standard's suite, and are not written.
 //!
@@ -43,11 +49,13 @@
 
 mod context;
 mod hybrid;
+mod wrap;
 
 pub use context::{RecipientContext, SenderContext, TAG, Unopened};
 pub use hybrid::{
     ENCAPSULATED_KEY, EncapsulatedKey, KEY_MATERIAL, PUBLIC_KEY, PrivateKey, PublicKey,
 };
+pub use wrap::{COMMITMENT, Commitment, Unreadable, WRAPPED, Wrapped, unwrap, wrap};
 
 #[cfg(test)]
 mod tests;

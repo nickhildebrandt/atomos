@@ -178,11 +178,14 @@ pub enum Namespace {
     /// A release's document: the manifest of its archive (Q-504, roadmap
     /// M14.1).
     ReleaseDocument,
+    /// A batch of a person's collection, signed by the device that wrote it
+    /// (`atomos-collection`, decision 0316 point 4).
+    CollectionBatch,
 }
 
 impl Namespace {
     /// Every namespace.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Ledger,
         Self::ReleaseIndex,
         Self::ReleaseTimestamp,
@@ -190,6 +193,7 @@ impl Namespace {
         Self::ReleaseStatement,
         Self::ReleaseBillOfMaterials,
         Self::ReleaseDocument,
+        Self::CollectionBatch,
     ];
 
     /// The application context it signs under.
@@ -211,6 +215,7 @@ impl Namespace {
             Self::ReleaseStatement => b"\x1batomos/release-statement/v1",
             Self::ReleaseBillOfMaterials => b"\x23atomos/release-bill-of-materials/v1",
             Self::ReleaseDocument => b"\x1aatomos/release-document/v1",
+            Self::CollectionBatch => b"\x1aatomos/collection-batch/v1",
         }
     }
 }
@@ -348,6 +353,7 @@ impl SigningKey {
             derive::hkdf(
                 KEY_DERIVATION.digest,
                 seed.expose_secret(),
+                None,
                 ML_DSA_SEED,
                 xi.expose_secret_mut(),
             )?;
@@ -928,6 +934,7 @@ mod tests {
                 "atomos/release-statement/v1",
                 "atomos/release-bill-of-materials/v1",
                 "atomos/release-document/v1",
+                "atomos/collection-batch/v1",
             ]
         );
         let distinct: std::collections::BTreeSet<_> = contexts.iter().collect();

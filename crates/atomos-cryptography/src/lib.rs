@@ -9,7 +9,8 @@
 //! the standard's words -- with the standing exceptions a constraint outside
 //! atomos dictates. Every other module here is what a crate asks for in its
 //! stead: a [`digest`], [`random`] bytes, a [`seal`], an [`object`] sealed
-//! in segments under a key of its own, a key from a
+//! in segments under a key of its own, a seal under a key used once
+//! ([`one_seal`]: a synchronised collection's entries), a key from a
 //! [`password`] or from another key ([`mod@derive`]), a [`mac`], CHAP's
 //! response a PPPoE line's concentrator dictates ([`chap`]), Mozilla's
 //! content signatures as Firefox verifies them ([`content_signature`]), the Secret
@@ -19,8 +20,9 @@
 //! someone else made verified by its key, CMS's `SignedData` a signature
 //! travels in where a format asks for CMS or PKCS #7 ([`cms`]:
 //! Authenticode, a kernel module's signature), HPKE with MLKEM1024-P384,
-//! the suite the vault's key will be wrapped to its holders by (roadmap
-//! M4.18; [`hpke`]), every key of an identity made from one seed --
+//! the suite every key atomos wraps to a holder is wrapped by, its one
+//! `wrap` and `unwrap` and the key commitment of a container that wraps
+//! one key to several (roadmap M4.18; [`hpke`]), every key of an identity made from one seed --
 //! its composite signing key, its HPKE recipient key and its SSH login key
 //! ([`identity`]), the key that signs SSH's certificates ([`ssh`]), the
 //! cipher a time packet of NTS is sealed with ([`nts`]), a key's public
@@ -76,6 +78,7 @@ pub mod key;
 pub mod mac;
 pub mod nts;
 pub mod object;
+pub mod one_seal;
 pub mod one_time;
 pub mod password;
 pub mod policy;
