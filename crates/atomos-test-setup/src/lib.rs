@@ -174,10 +174,31 @@ enum Way<'a> {
 ///
 /// The [`Failure`] that stopped it.
 pub fn run(device: Device, words: &[String], journal: &mut dyn Journal) -> Result<(), Failure> {
+    run_seated(
+        device,
+        words,
+        Path::new(atomos_tpm::nv::SEAT_SETTINGS),
+        journal,
+    )
+}
+
+/// As [`run`], the image holding a seat of the sites' agreement group where
+/// `seat` is there -- [`atomos_tpm::nv::SEAT_SETTINGS`] on a machine, a
+/// test's file in a test.
+///
+/// # Errors
+///
+/// As [`run`].
+pub fn run_seated(
+    device: Device,
+    words: &[String],
+    seat: &Path,
+    journal: &mut dyn Journal,
+) -> Result<(), Failure> {
     if let [first, count] = words
         && first == NV
     {
-        return provisioned(device, count, journal);
+        return provisioned(device, count, seat.exists(), journal);
     }
     if let [first, act, kept] = words
         && first == NV
@@ -382,8 +403,14 @@ pub const OWN: &str = atomos_test_world::SETUP_NV_OWN;
 /// `device` as Setup lays them ([`atomos_tpm::nv::lay`]), the minimum
 /// counted to `count`, where the TPM holds no index at any of atomos's
 /// handles -- or finished where a lay cut off before its end left them
-/// ([`cut_off`]); said.
-fn provisioned(device: Device, count: &str, journal: &mut dyn Journal) -> Result<(), Failure> {
+/// ([`cut_off`]); said. The sites' agreement member's two beside them
+/// where the image holds a seat (`seated`).
+fn provisioned(
+    device: Device,
+    count: &str,
+    seated: bool,
+    journal: &mut dyn Journal,
+) -> Result<(), Failure> {
     let installed: u64 = count
         .parse()
         .map_err(|_| Failure::Count(count.to_owned()))?;
@@ -421,19 +448,29 @@ fn provisioned(device: Device, count: &str, journal: &mut dyn Journal) -> Result
         }
     };
     let done = atomos_tpm::nv::lay(device, installed, &atomos_monotonic::Monotonic)?;
+    // The sites' agreement member's two, on a machine whose image holds a
+    // seat alone (simpler-r55 E1).
+    if seated {
+        atomos_tpm::nv::seat(device)?;
+    }
     journal.say(
         Priority::Info,
         &TEST_SETUP_INDICES_DEFINED,
         format!(
             "atomos's NV indices are defined as Setup defines them{}: the minimum counted to \
-             {}, the record of the last version marked good at {}",
+             {}, the record of the last version marked good at {}{}",
             if finished {
                 ", a lay cut off before its end finished"
             } else {
                 ""
             },
             done.minimum,
-            done.proven
+            done.proven,
+            if seated {
+                ", and the sites' agreement member's two for the image's seat"
+            } else {
+                ""
+            }
         ),
     );
     Ok(())
