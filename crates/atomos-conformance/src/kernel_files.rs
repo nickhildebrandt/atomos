@@ -73,6 +73,7 @@ pub(crate) const OWNERS: &[(&str, &str, &[&str])] = &[
         &[
             "crates/atomos-config/src/expectations/exhaustion.rs",
             "crates/atomos-journal/src/message/update.rs",
+            "crates/atomos-modules/src/updates/units/mod.rs",
             "crates/atomos-syscall-process/src/control_group/mod.rs",
         ],
     ),
