@@ -332,9 +332,7 @@ impl Value {
             Self::String(text) => atomos_protobuf::delimited_len(1, text.len()),
             // AnyValue.int_value = 3, an int64: its two's complement as a
             // varint.
-            Self::Int(number) => {
-                atomos_protobuf::key_len(3) + atomos_protobuf::varint_len(number.cast_unsigned())
-            }
+            Self::Int(number) => atomos_protobuf::varint_field_len(3, number.cast_unsigned()),
             // AnyValue.bytes_value = 7.
             Self::Bytes(bytes) => atomos_protobuf::delimited_len(7, bytes.len()),
         }
@@ -482,7 +480,7 @@ impl Record {
     fn len(&self) -> usize {
         let severity = match self.severity_number.number() {
             0 => 0,
-            number => atomos_protobuf::key_len(2) + atomos_protobuf::varint_len(u64::from(number)),
+            number => atomos_protobuf::varint_field_len(2, u64::from(number)),
         };
         fixed64_len(1, self.time_unix_nano)
             + severity

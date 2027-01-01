@@ -2707,8 +2707,10 @@ can test.
 | `atomos-paint` | The one display list of the PDF engine and the drawing kit (decision 0254): paths, clips, images, glyph runs, shadings, patterns and transparency groups, each item with its provenance and its colours in their source space, drawn on the CPU by vello_cpu in blocks of a fixed grid, within the document's budget and its request's generation |
 | `atomos-scene` | The UI's drawing primitives as one closed, serialisable type |
 | `atomos-renderer` | Draws a scene into a buffer on GLES 3 |
+| `atomos-leb128` | The one variable-length integer of atomos's formats and of protobuf's wire: LEB128 and its zigzag form, read to a width its caller names in the shortest form alone or in any, and written once |
+| `atomos-font-index` | The font index format the image builder writes and apps map: every face the image carries with its facts and coverage, and the fallback order per script and language from the one table of the faces' order (decision 0393) |
 | `atomos-pdf-lab` | The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and fetched into a store by their SHA-256 -- the files a gate reads laid there by the stage before it, and read offline -- and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; and one generator of the hostile files of the engine's bounds; never shipped |
-| `atomos-pdf-font` | The PDF engine's fonts (decision 0254), adopted from hayro-font and hayro-cmap: every font dictionary onto skrifa -- Type 1, CFF, TrueType, OpenType, Type 0 and Type 3 --, its encodings, `CMap`s and `ToUnicode`, the standard 14 from the compiled-in Foxit faces, and a font a document does not embed drawn from a face of the machine's fonts chosen by script and style, fitted to the document's widths |
+| `atomos-pdf-font` | The PDF engine's fonts (decision 0254), adopted from hayro-font and hayro-cmap: every font dictionary onto skrifa -- Type 1, CFF, TrueType, OpenType, Type 0 and Type 3 --, its encodings, `CMap`s and `ToUnicode`, the standard 14 from the compiled-in Foxit faces, and a font a document does not embed drawn from a face of the machine's font index chosen by script, style and coverage, fitted to the document's widths |
 | `atomos-jpeg2000` | The one decoder of JPEG 2000 (decision 0254), adopted from hayro-jpeg2000: codestreams and JP2 files of ITU-T T.800 decoded to 8-bit samples, every plane reserved from a budget before it is allocated and every code-block fuelled, at a reduced resolution where less is drawn |
 | `atomos-jbig2` | The one decoder of JBIG2 (decision 0254), adopted from hayro-jbig2: ITU-T T.88's segments, regions and dictionaries decoded to a page kept one bit a pixel, every bitmap reserved from a budget before it is allocated and every region's work fuelled, so that no stream computes without end |
 | `atomos-ccitt` | The one decoder of CCITT fax pictures (decision 0254), adopted from hayro-ccitt: ITU-T T.4's Group 3 and T.6's Group 4 coding, under every parameter of ISO 32000-2's Table 11, rows kept one bit a pixel and reserved in strips, every row fuelled |
@@ -3018,7 +3020,7 @@ can test.
 | `atomos-tsv` | Tab-separated values, read once: a table's rows by the columns its reader declares, each row refused at its line where a column is missing, empty or one too many, and written by the same form; and the repository's lists, their declaration and their rows -- for the CI's driver and the product alike |
 | `atomos-directories` | A person's directories, read once for every program: the base directories of the XDG Base Directory Specification 0.8 as the process's environment variables name them, with the specification's defaults, and the user directories of xdg-user-dirs as user-dirs.dirs names them, each a typed value and every line the format does not hold refused by its number; a leaf on nothing |
 | `atomos-protobuf` | Protocol buffers' binary wire format, once for the workspace (decision 0384): fields written and a message read field by field within what remains of it, every error naming the message and the byte, with no code generator, no runtime and no input or output |
-| `atomos-font` | The typefaces atomos's documents are set in (decision 0314): Liberation Sans, regular and bold, and Liberation Mono, from the Liberation project's release 2.1.5, compiled in once for everything that embeds or measures them, and a font's metrics -- its em, its line and each character's advance -- read by the one reader of TrueType and OpenType (decision 0254) |
+| `atomos-font` | The typefaces atomos's documents are set in (decision 0314): Liberation Sans, regular and bold, and Liberation Mono, from the Liberation project's release 2.1.5, compiled in once for everything that embeds or measures them; a font's metrics -- its em, its line and each character's advance -- and each face's facts and coverage for the font index, read by the one reader of TrueType and OpenType (decision 0254); and a font file laid out from its tables by the one writer of the format |
 | `atomos-diagram` | atomos's one diagram engine (decision 0314): the drawing model -- nodes, clusters, edges and buses with the ids, meanings and links of their caller's model --, every text measured from the face the page embeds, the geometric check every drawing passes before it is written, the SVG writer with semantic classes and the house style sheet, and the layouts: the network plan's bus layout |
 | `atomos-oscal` | NIST's Open Security Controls Assessment Language (OSCAL) 1.x, the one reader of its documents: a catalogue's metadata and every control of it, its groups' and its enhancements' among them, with each control's identifier, class, title and properties (decision 0088, roadmap M14.30) |
 | `atomos-compliance` | The one compliance data set of decision 0088 and roadmap M4.8, M14.30 and M17.30: every requirement of a framework atomos follows -- ISO/IEC 27001:2022 Annex A, the BSI's Grundschutz++ pinned by its catalogue's digest -- mapped once to the decisions and claims that carry it, the gap and the row that closes it, or what the operator answers |
@@ -4554,7 +4556,9 @@ inherited from the workspace, each by the crate it is:
   0393): the runtime builds a scene, the renderer draws it, and a
   confined drawing service could read it one day, each linking the scene
   and the scale's leaf alone. PDF's imaging model stays `atomos-paint`'s;
-  a document reaches a window as textures.
+  a document reaches a window as textures. Its numbers are written and
+  read by `atomos-leb128`, the one variable-length integer of atomos's
+  formats, a leaf.
 - `atomos-renderer` depends on `atomos-scene`, whose scene it draws, and
   on `atomos-graphics`, which it draws through, and on nothing else of
   this project: it knows no widget, and it brings its programs to the
@@ -4562,6 +4566,25 @@ inherited from the workspace, each by the crate it is:
   compositor's (decision 0393; D-20261226-1651, D-20261226-1714: an
   application draws on the graphics unit alone). It holds no `unsafe`;
   every foreign call it needs is one of `atomos-graphics`' `raw` module.
+- `atomos-leb128` depends on nothing of this project: LEB128, the
+  variable-length integer every format of atomos's own and protobuf's wire
+  hold their numbers in, written once and read to a width and in a form
+  its caller names -- the shortest alone for our formats, so that every
+  number has one encoding; any within the width for protobuf's, whose
+  decoders take a padded one (coretech-r2, coretech-r5). A leaf of no
+  domain's, so that the scene, the font index, the icon pack and protobuf
+  each link it and nothing of one another. Its name is the encoding's, as
+  DWARF and WebAssembly name it; protobuf's "varint" is the same bytes.
+- `atomos-font-index` depends on nothing of this project but
+  `atomos-leb128`: the font index the image builder writes onto the image
+  and every program of ours that draws text maps in place of fontconfig,
+  its configuration and its cache (decision 0393 point 9;
+  D-20261224-1356), its writer and its reader in the one crate, and the
+  one table of the faces' order that its chains and the desktop's
+  fontconfig rule are both written from. It reads no font: `atomos-font`,
+  the one reader of TrueType and OpenType, reads each face as the index's
+  own face for the image builder, so that a program that asks the index
+  for a face links no reader of fonts through it.
 - `atomos-pdf-lab` depends on `atomos-oci`, whose one fetch scheduler
   fetches every corpus file, on `atomos-archive-read`, which reads a file
   out of the ZIP or tar archive that holds it, on `atomos-archive`, for a
@@ -4576,12 +4599,14 @@ inherited from the workspace, each by the crate it is:
   it (decision 0254 section 8).
 - `atomos-pdf-font` depends on nothing of this project but
   `atomos-budget`, which holds the font programs a document reads in its
-  one store, and `atomos-pdf-syntax`, whose objects and streams its fonts
-  are read from. It reads fonts from bytes it is handed and the faces of
-  the machine's font directory, read-only, and does no other input or
-  output (decision 0254), so that the interpreter, the text extraction
-  and the appearance writer read glyphs one way and inherit nothing
-  through it.
+  one store, `atomos-pdf-syntax`, whose objects and streams its fonts
+  are read from, `atomos-font-index`, whose index of the machine's faces
+  a substitute is chosen from, and `atomos-font`, the one writer of a
+  font file, which a repaired TrueType program is written by. It reads
+  fonts from bytes it is handed, the font index and the faces it names,
+  read-only, and does no other input or output (decision 0254), so that
+  the interpreter, the text extraction and the appearance writer read
+  glyphs one way and inherit nothing through it.
 - `atomos-ccitt` depends on nothing of this project but `atomos-budget`,
   which its rows and its work are drawn from. It decodes the bytes it is
   handed into a sink of rows and does no input or output.
@@ -5188,7 +5213,9 @@ inherited from the workspace, each by the crate it is:
   namespace of a bill and records a copy's documents, the configuration
   that holds them to the bytes copied, and the advisory step, reads each
   format the one way (decision 0281).
-- `atomos-protobuf` depends on nothing of this project. It reads and
+- `atomos-protobuf` depends on nothing of this project but
+  `atomos-leb128`, whose one LEB128 its varints are written and read in,
+  in the form protobuf's decoders take. It reads and
   writes protocol buffers' wire format and does nothing else -- no
   schema, no code generator, no input or output: what a message is, field
   by field, is its caller's, written against its `.proto` -- so that OTLP's
@@ -5198,12 +5225,16 @@ inherited from the workspace, each by the crate it is:
   0384).
 - `atomos-font` depends on nothing of this project but `atomos-error`,
   whose one way of saying an error with every cause under it its reader's
-  refusal is said by (§5d rule 39); of the libraries, on `skrifa`, the one
+  refusal is said by (§5d rule 39), and `atomos-font-index`, whose face
+  each face of a font file is read as for the image builder; of the
+  libraries, on `skrifa`, the one
   reader of TrueType and OpenType decision 0254 names for every font
   atomos reads. It is the documents' faces, compiled in, and what a
   text set in a font measures, pure -- no input or output -- so that the
   diagram engine and the page that embeds its figures measure and embed
-  the same bytes (decision 0314 section 5).
+  the same bytes (decision 0314 section 5); and what each face of a font
+  file says of itself -- its names, style, classes, axes and coverage --
+  which the image builder writes into the font index.
 - `atomos-diagram` depends on nothing of this project but `atomos-font`,
   whose faces it measures every text in, `atomos-matching`, whose one
   table of Unicode's default-ignorable code points it refuses a text that

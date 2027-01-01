@@ -722,6 +722,7 @@ fn a_desktop_draws_every_catalogue_and_every_script_with_its_faces() {
     acceptance::desktop_apps::every_app_opened(&machine, port, &key);
     let undrawn = acceptance::scripts::every_text_is_drawn_without_a_missing_glyph(port, &root);
     acceptance::scripts::each_language_takes_its_faces_in_its_order(port, &root);
+    acceptance::font_index::every_catalogue_is_drawn_by_the_font_index(port, &root);
     // The faces in the image's font caches, built at the build's end: no
     // part's start and no first start of hers builds one (D-20261224-1356).
     acceptance::caches::the_image_s_caches_name_its_tree(port, &root);

@@ -892,6 +892,20 @@ crate	zlib-rs	-	-	a zlib compiled into a program beside the one shared libz.so.1
 # 2026-12-27): hex, unmaintained since 2021, whose place
 # atomos-hexadecimal took; mdBook's renderer alone still brings it.
 crate	hex	mdbook-html	-	bytes written and read as hexadecimal are atomos-hexadecimal's, the one codec: hex is mdBook's renderer's alone (decision 0053)
+# No reader of fontconfig, of its cache or of the machine's font files
+# beside the font index (decision 0393 point 9; the owner's
+# D-20261227-0946-5, the tools for fonts atomos's own): every program of
+# atomos's chooses a face among those the image builder read into
+# `/usr/share/fonts/atomos-font-index`. fontconfig by its bindings
+# (`yeslogic-fontconfig-sys`, `servo-fontconfig-sys`) and its readers of
+# the configuration (`fontconfig-parser`), and the crates that walk the
+# machine's faces themselves (`fontique`, `fontdb`, `font-kit`).
+crate	font-kit	-	-	no reader of fontconfig, its cache or the machine's font files beside the font index: atomos's programs choose among the faces the image builder indexed (decision 0393 point 9; D-20261227-0946-5)
+crate	fontconfig-parser	-	-	no reader of fontconfig, its cache or the machine's font files beside the font index: atomos's programs choose among the faces the image builder indexed (decision 0393 point 9; D-20261227-0946-5)
+crate	fontdb	-	-	no reader of fontconfig, its cache or the machine's font files beside the font index: atomos's programs choose among the faces the image builder indexed (decision 0393 point 9; D-20261227-0946-5)
+crate	fontique	-	-	no reader of fontconfig, its cache or the machine's font files beside the font index: atomos's programs choose among the faces the image builder indexed (decision 0393 point 9; D-20261227-0946-5)
+crate	servo-fontconfig-sys	-	-	no reader of fontconfig, its cache or the machine's font files beside the font index: atomos's programs choose among the faces the image builder indexed (decision 0393 point 9; D-20261227-0946-5)
+crate	yeslogic-fontconfig-sys	-	-	no reader of fontconfig, its cache or the machine's font files beside the font index: atomos's programs choose among the faces the image builder indexed (decision 0393 point 9; D-20261227-0946-5)
 # The terminal libraries (§6b, "One terminal interface"): whatever asks a
 # person is atomos-tui, whatever shows status is atomos-output, so a library
 # that draws on a terminal is theirs alone -- no other crate links one,

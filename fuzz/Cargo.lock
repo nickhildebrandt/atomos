@@ -449,6 +449,7 @@ dependencies = [
  "atomos-intake",
  "atomos-journal-export",
  "atomos-json",
+ "atomos-leb128",
  "atomos-lexical-path",
  "atomos-output",
  "atomos-programs",
@@ -642,6 +643,7 @@ dependencies = [
  "atomos-error",
  "atomos-feeds",
  "atomos-fnmatch",
+ "atomos-font-index",
  "atomos-gettext",
  "atomos-grafana",
  "atomos-graph",
@@ -1082,6 +1084,8 @@ dependencies = [
  "atomos-elf",
  "atomos-epoch",
  "atomos-error",
+ "atomos-font",
+ "atomos-font-index",
  "atomos-gettext",
  "atomos-git-object",
  "atomos-graph",
@@ -1367,7 +1371,16 @@ name = "atomos-font"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-font-index",
  "skrifa",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-font-index"
+version = "0.1.0"
+dependencies = [
+ "atomos-leb128",
  "thiserror",
 ]
 
@@ -1520,6 +1533,7 @@ dependencies = [
  "atomos-firewall-interface",
  "atomos-fnmatch",
  "atomos-font",
+ "atomos-font-index",
  "atomos-forecasts",
  "atomos-forecasts-interface",
  "atomos-frametrace",
@@ -1567,6 +1581,7 @@ dependencies = [
  "atomos-kubernetes",
  "atomos-lease-names",
  "atomos-lease-names-definition",
+ "atomos-leb128",
  "atomos-ledger",
  "atomos-location",
  "atomos-login",
@@ -2322,6 +2337,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-leb128"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-ledger"
 version = "0.1.0"
 dependencies = [
@@ -2907,6 +2929,8 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-methods",
  "atomos-budget",
+ "atomos-font",
+ "atomos-font-index",
  "atomos-pdf-syntax",
  "bitflags",
  "kurbo",
@@ -3320,6 +3344,7 @@ dependencies = [
 name = "atomos-protobuf"
 version = "0.1.0"
 dependencies = [
+ "atomos-leb128",
  "thiserror",
 ]
 
@@ -3666,6 +3691,7 @@ name = "atomos-scene"
 version = "0.1.0"
 dependencies = [
  "atomos-display-scale",
+ "atomos-leb128",
  "thiserror",
 ]
 
