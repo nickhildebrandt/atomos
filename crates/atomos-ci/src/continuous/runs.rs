@@ -12,7 +12,16 @@
 //! - `<crate>.<part>of<parts>-<revision>-<time>`: a part of one crate's
 //!   mutants, as the continuous job runs them ([`super::mutate`]) -- the
 //!   crate's name holds `-` and never `.`, so the name is read from its
-//!   end.
+//!   end;
+//! - `scoped-<revision>-<time>`: the mutants of the files a block names,
+//!   `cargo mutants --file <path>...` at its tree on a build VM: the proof
+//!   a block that closes survivors gives with its tests, so that their rows
+//!   leave in the commit that kills them (roadmap M0.10, archreview-r48's
+//!   addendum to 02-survivors). Its revision is the commit of the tree it
+//!   measured, the block's tests committed in its measurement checkout; the
+//!   run is laid in that checkout's results alone, never in the hosts', and
+//!   counts only where the importing checkout's `HEAD` holds its revision
+//!   (decision 1 (a) of the survivors block's second review).
 //!
 //! A revision is a commit's name, abbreviated -- seven to forty hexadecimal
 //! digits -- and the time the run began, UTC, `YYYYMMDDTHHMM`.
@@ -40,6 +49,14 @@ pub enum Tried {
         /// Where it ended: the revision the run tested.
         to: String,
     },
+    /// The mutants of the files a block named, every mutant of each.
+    Scoped {
+        /// The commit of the tree it measured, the block's tests committed
+        /// in its measurement checkout: the revision its rows are written
+        /// with. A run whose revision the importing checkout's `HEAD` does
+        /// not hold counts for nothing.
+        revision: String,
+    },
     /// A part of one crate's mutants.
     Part {
         /// The crate.
@@ -65,7 +82,9 @@ impl Name {
     #[must_use]
     pub fn revision(&self) -> &str {
         match &self.tried {
-            Tried::Shard { revision, .. } | Tried::Part { revision, .. } => revision,
+            Tried::Shard { revision, .. }
+            | Tried::Part { revision, .. }
+            | Tried::Scoped { revision } => revision,
             Tried::Changed { to, .. } => to,
         }
     }
@@ -77,6 +96,7 @@ impl Name {
             Tried::Shard { index, .. } => format!("shard {index}"),
             Tried::Changed { from, to } => format!("the code changed from {from} to {to}"),
             Tried::Part { package, part, .. } => format!("{package} part {part}"),
+            Tried::Scoped { .. } => format!("the files scoped at {}", self.began),
         }
     }
 }
@@ -84,9 +104,9 @@ impl Name {
 /// What makes a name no run's, each condition a variant.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Misread {
-    /// Neither form's parts.
+    /// None of the forms' parts.
     #[error(
-        "{0:?} is none of <shard>-<revision>-<time>, diff-<from>-<to>-<time> and <crate>.<part>of<parts>-<revision>-<time>"
+        "{0:?} is none of <shard>-<revision>-<time>, diff-<from>-<to>-<time>, scoped-<revision>-<time> and <crate>.<part>of<parts>-<revision>-<time>"
     )]
     Form(String),
     /// A crate's part that is not `<crate>.<part>of<parts>`, the part
@@ -108,7 +128,7 @@ pub enum Misread {
 ///
 /// # Errors
 ///
-/// A name of neither form, or a part of it out of its form.
+/// A name of none of the forms, or a part of it out of its form.
 pub fn read(name: &str) -> Result<Name, Misread> {
     let misread = |make: fn(String) -> Misread| make(name.to_owned());
     // A crate's part: its name holds `-`, so read from the end.
@@ -152,6 +172,17 @@ pub fn read(name: &str) -> Result<Name, Misread> {
                 Tried::Changed {
                     from: (*from).to_owned(),
                     to: (*to).to_owned(),
+                },
+                *time,
+            )
+        }
+        ["scoped", revision, time] => {
+            if !is_revision(revision) {
+                return Err(misread(Misread::Revision));
+            }
+            (
+                Tried::Scoped {
+                    revision: (*revision).to_owned(),
                 },
                 *time,
             )
@@ -290,6 +321,35 @@ mod tests {
         assert!(matches!(
             refused("atomos-vault.0of1-0442d3ba-2026122"),
             Misread::Time(_)
+        ));
+    }
+
+    /// Verifies: REQ-CI-440. Technique: equivalence partitioning of a scoped
+    /// run's names -- one in form, a revision out of form, a time out of
+    /// form, the word misspelt. Oracle: the module's fourth form,
+    /// `scoped-<revision>-<time>`.
+    #[test]
+    fn a_block_s_scoped_run_is_named_by_its_revision_and_time() {
+        let scoped = read("scoped-d2e9486d-20261231T0406").expect("a scoped run's");
+        assert_eq!(
+            scoped.tried,
+            Tried::Scoped {
+                revision: "d2e9486d".to_owned()
+            }
+        );
+        assert_eq!(scoped.began.to_string(), "2026-12-31T04:06:00Z");
+        let refused = |name: &str| read(name).expect_err(name);
+        assert!(matches!(
+            refused("scoped-d2e9-20261231T0406"),
+            Misread::Revision(_)
+        ));
+        assert!(matches!(
+            refused("scoped-d2e9486d-20261231T04"),
+            Misread::Time(_)
+        ));
+        assert!(matches!(
+            refused("scope-d2e9486d-20261231T0406"),
+            Misread::Shard(_)
         ));
     }
 }

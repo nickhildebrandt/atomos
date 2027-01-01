@@ -778,6 +778,32 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-VAULT-201, REQ-VAULT-202. Technique: boundary value
+    /// of the day a key was made, on an entry that expires that very day
+    /// and so signs on no day of its own. Oracle: `renews_on`'s
+    /// specification -- the grace runs the thirty days after the expiry,
+    /// whatever came before it, so the day it was made, which is the day it
+    /// expired, renews; the day before does not.
+    #[test]
+    fn a_key_expiring_the_day_it_was_made_renews_in_its_grace_alone() {
+        let key = PrivateKey::generate().expect("a key");
+        let at_once = entry("nick", &key, "2026-12-12", "2026-12-12");
+        assert!(
+            at_once
+                .signs_on("2026-12-12".parse().expect("a day"))
+                .is_err()
+        );
+        assert!(
+            at_once
+                .renews_on("2026-12-12".parse().expect("a day"))
+                .is_ok()
+        );
+        assert!(matches!(
+            at_once.renews_on("2026-12-11".parse().expect("a day")),
+            Err(Error::Expired { .. })
+        ));
+    }
+
     #[test]
     fn a_renewal_is_the_key_before_s_over_the_same_administrator_s_next_entry() {
         let before = PrivateKey::generate().expect("a key");

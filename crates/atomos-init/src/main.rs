@@ -1394,19 +1394,21 @@ fn verified_root(
             root.root_hash()
         ),
     );
-    let device =
-        mapped(name).ok_or_else(|| Failure::new("finding the verified root's device", name))?;
+    let device = mapped(Path::new(machine_id::MACHINE), name)
+        .ok_or_else(|| Failure::new("finding the verified root's device", name))?;
     Ok((device, slot))
 }
 
-/// The device the device-mapper made under `name`, as `/dev` shows it.
-fn mapped(name: &str) -> Option<PathBuf> {
-    std::fs::read_dir("/sys/block")
+/// The device the device-mapper made under `name`, as `dev` shows it below
+/// `machine`, the root under which the kernel shows `sys` and `dev`:
+/// [`machine_id::MACHINE`] but in a test.
+fn mapped(machine: &Path, name: &str) -> Option<PathBuf> {
+    std::fs::read_dir(machine.join("sys/block"))
         .ok()?
         .flatten()
         .find_map(|block| {
             let named = std::fs::read_to_string(block.path().join("dm/name")).ok()?;
-            (named.trim() == name).then(|| Path::new("/dev").join(block.file_name()))
+            (named.trim() == name).then(|| machine.join("dev").join(block.file_name()))
         })
 }
 
@@ -1601,7 +1603,7 @@ fn hand_over() -> Result<(), Failure> {
 mod tests {
     use atomos_journal::{Priority, Said};
 
-    use super::{answered, identity, lay};
+    use super::{answered, found, identity, lay, mapped};
 
     /// What [`super::as_a_program`] answers, its message by name: the status,
     /// and what it says -- nothing where it says nothing.
@@ -2090,5 +2092,54 @@ mod tests {
             "laid without its set-group-ID bit"
         );
         assert_eq!(mode("usr/lib/atomos"), 0o755, "the root's own, kept");
+    }
+
+    /// Verifies: REQ-BOOT-54, REQ-BOOT-191. Technique: equivalence
+    /// partitioning over the kernel's block devices -- a disk that is no
+    /// device-mapper's, a mapped device of another name, the one named --
+    /// and a name none bears. Oracle: the kernel's sysfs ABI
+    /// (Documentation/ABI/testing/sysfs-block-dm): a mapped device's name is
+    /// `dm/name` below its directory in `/sys/block`, and its node in `/dev`
+    /// bears the directory's name.
+    #[test]
+    fn the_verified_root_s_device_is_the_one_the_device_mapper_names() {
+        let machine = atomos_testkit::shallow::directory("init-mapped").expect("a directory");
+        let root = machine.path();
+        for (block, name) in [
+            ("vda", None),
+            ("dm-0", Some("ATOMOS-VERITY-0f0f\n")),
+            ("dm-1", Some("ATOMOS-VERITY-abcd\n")),
+        ] {
+            let at = root.join("sys/block").join(block);
+            std::fs::create_dir_all(at.join("dm")).expect("made");
+            if let Some(name) = name {
+                std::fs::write(at.join("dm/name"), name).expect("written");
+            }
+        }
+        assert_eq!(
+            mapped(root, "ATOMOS-VERITY-abcd"),
+            Some(root.join("dev/dm-1"))
+        );
+        assert_eq!(
+            mapped(root, "ATOMOS-VERITY-0f0f"),
+            Some(root.join("dev/dm-0"))
+        );
+        assert_eq!(mapped(root, "ATOMOS-VERITY-beef"), None);
+        assert_eq!(mapped(&root.join("none"), "ATOMOS-VERITY-abcd"), None);
+    }
+
+    /// Verifies: REQ-BOOT-254. Technique: equivalence partitioning over
+    /// what may stand at the test's parts' place: nothing, a directory, a
+    /// link to nothing. Oracle: the requirement's "where the initramfs holds
+    /// them" -- anything there, a link not followed, is found.
+    #[test]
+    fn anything_at_a_place_is_found_and_a_link_to_nothing_too() {
+        let at = atomos_testkit::shallow::directory("init-found").expect("a directory");
+        let (there, link) = (at.path().join("test"), at.path().join("link"));
+        assert!(!found(&there));
+        std::fs::create_dir(&there).expect("made");
+        assert!(found(&there));
+        std::os::unix::fs::symlink(at.path().join("nothing"), &link).expect("linked");
+        assert!(found(&link));
     }
 }

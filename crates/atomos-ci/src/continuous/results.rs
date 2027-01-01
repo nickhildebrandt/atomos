@@ -87,6 +87,9 @@ pub enum Outcome {
         missed: Vec<Mutant>,
         /// Those that did not compile: no mutant, outside every score.
         unviable: Vec<Mutant>,
+        /// Those whose tests ran past their time: tested, and never counted
+        /// as caught (roadmap M0.133).
+        timeout: Vec<Mutant>,
     },
     /// Its baseline failed: it tested none.
     BaselineFailed {
@@ -380,6 +383,7 @@ fn outcome(directory: &Path) -> Result<Outcome, Error> {
     let mut tested = Vec::new();
     let mut missed = Vec::new();
     let mut unviable = Vec::new();
+    let mut timeout = Vec::new();
     for list in LISTS {
         let path = directory.join(list);
         let listed = match kind(&path)? {
@@ -396,6 +400,10 @@ fn outcome(directory: &Path) -> Result<Outcome, Error> {
                 tested.extend(read.iter().cloned());
                 unviable = read;
             }
+            Ok(read) if list == LISTS[2] => {
+                tested.extend(read.iter().cloned());
+                timeout = read;
+            }
             Ok(read) => tested.extend(read),
             Err(misread) => {
                 return Ok(Outcome::Unfinished(format!(
@@ -410,6 +418,7 @@ fn outcome(directory: &Path) -> Result<Outcome, Error> {
         tested,
         missed,
         unviable,
+        timeout,
     })
 }
 
@@ -639,6 +648,7 @@ mod tests {
                 tested: [missed.clone(), caught].concat(),
                 missed,
                 unviable: Vec::new(),
+                timeout: Vec::new(),
             }
         );
         assert_eq!(

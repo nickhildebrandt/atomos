@@ -55,6 +55,13 @@ const ROADMAP: &str = concat!(
 /// The owner's questions, whose settled answers are the lists' grants.
 const QUESTIONS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/QUESTIONS.md");
 
+/// The specification's index, whose table of levels decides the row that
+/// carries each surviving mutant.
+const LEVELS: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../docs/specification/README.md"
+);
+
 /// The directories the walk passes over, by their paths from the root:
 /// what `.gitignore` keeps out of the repository beneath the entries -- what
 /// a fuzzing run leaves.
@@ -170,6 +177,7 @@ fn the_repository_s_lists_break_none_of_their_rules() {
     for (place, path) in [
         ("docs/planning/roadmap.md", ROADMAP),
         ("docs/QUESTIONS.md", QUESTIONS),
+        ("docs/specification/README.md", LEVELS),
     ] {
         tree.insert(place, std::fs::read(path).expect("read"));
     }

@@ -15826,6 +15826,32 @@ apart no more, is the import's to write anew or drop.
 `.cargo/mutants.toml`'s exclusions are equivalent mutants, each with
 its reason: data, outside `ci/`.
 
+The surviving mutants have no figure (their counts move as the parts run
+at their own revisions, the coordinator, 2026-12-22) and are held instead
+by their carriers and by their rows (decision 0259 §6; roadmap M0.10;
+archreview-r41 R41-3 and the coordinator's ruling on it). Each crate and
+integrity level of `ci/mutants-survived.tsv`'s rows -- the level the
+specification's README records for the row's file by path (§7a rule 10)
+-- names the roadmap row whose work closes them once, in the data list
+`ci/mutants-carriers.tsv` (`crate`, `level`, `carrier`, why): C-LISTS-1
+fails a crate and level without its carrier, a carrier no open row of
+the roadmap (none, closed by its mark, or built, 90 % or more, while its
+survivors stand), a carrier of a crate and level with no survivor, a
+crate and level carried twice, and a survivor whose file no row of the
+table of levels holds, or a row said to have entered on a day still to
+come. The rows the tree before held only leave: C-LISTS-2 fails a step
+that puts back a row the tree before lacked, seen before its newest day,
+row by row, so that no row of the base goes for another in its place. A
+find enters through `cargo xtask __continuous import`, seen on the day it
+enters, with its carrier: a crate and level new to the table gets its
+row claimed and written in the same commit. A row leaves by a test that
+tells its mutant from the code, proven by a scoped run the import reads
+(`scoped-<revision>-<time>` among the results' runs, `cargo mutants
+--file <path>...` on a build VM at the commit of the block's tests in
+its measurement checkout, imported there and never laid in the hosts'
+results, docs/ci.md "The router's finds"), or by an exclusion in
+`.cargo/mutants.toml` with its proof of equivalence.
+
 A register of the product's own Rust that admits breaches -- what the
 code does not yet do of the cryptography standard,
 `atomos_cryptography::policy::Status::Planned`, what a configuration

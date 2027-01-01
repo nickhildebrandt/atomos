@@ -38,8 +38,36 @@ exclude_re = [
     # How many pieces of a packed image are checked at once: on one core, the
     # same answer, later.
     'atomos-engine/src/store\.rs:\d+:\d+: replace cores -> usize with 1$',
+    # A generated secret's rejection bound taken as the alphabet's size
+    # (`256 - 256 + 62`) in place of its largest multiple below 256 (248),
+    # the `%` of that bound alone -- its column, as the `%` that picks the
+    # character, which no test lets pass, is told apart only by it:
+    # each byte kept still names one character, each as likely as the next,
+    # and only more bytes are drawn to make the secret.
+    'atomos-vault/src/lib\.rs:\d+:26: replace % with \+ in random_secret$',
+    # Where adding years fails, a count of none taken for a negative one:
+    # adding no years to a day of the calendar never fails, so the day it
+    # would be held at is never asked for.
+    'atomos-vault/src/administrator/day\.rs:\d+:\d+: replace < with <= in Day::years_later$',
+    # The same of a count of days since 1970: adding none to 1970-01-01
+    # never fails either.
+    'atomos-vault/src/administrator/day\.rs:\d+:\d+: replace < with <= in civil$',
     # Flags to open(2) are bits of their own: or-ing and xor-ing them are one.
     'replace \| with \^ in text_of',
+    # A module's material not yet known is the material nothing was made of:
+    # `Generated::unknown` is `Self::default()`, the mutant's very body.
+    'atomos-modulekit/src/material\.rs:\d+:\d+: replace Generated::unknown -> Self with Default::default\(\)$',
+    # The loop that fills a piece read on past its end once it is full: the
+    # read into the empty rest of the buffer, `buffer[piece..piece]`, reads
+    # nothing and says so (`Ok(0)`, std::io::Read: a buffer of length 0), and
+    # the loop ends there as it would have before -- the same bytes, one
+    # read later. Its column, as the update's other `<` are told apart.
+    'atomos-update/src/esp\.rs:\d+:22: replace < with <= in streamed$',
+    # The same of pid 1's flags: mount(2)'s (MS_RDONLY 1, MS_NOSUID 2,
+    # MS_NODEV 4, MS_NOEXEC 8, MS_STRICTATIME 1 << 24), open(2)'s (O_RDWR 2,
+    # O_NOCTTY 0o400) and poll(2)'s answers (POLLERR 8, POLLHUP 0x10,
+    # POLLNVAL 0x20), each a bit no other of them has.
+    'atomos-init/src/sys\.rs:\d+:\d+: replace \| with \^ in (mount_pseudo|mount_inert|remount_readonly|console|hung_up)$',
     # Every file of an upper layer taken for one with two names: its contents
     # are then read in the pass that settles which name is the file -- the
     # same entry, read on one core instead of all.
