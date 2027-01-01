@@ -484,7 +484,7 @@ echo 'test closes ... ok'
 "#;
 
     /// The quarantine's header.
-    const HEADER: &str = "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[verifies:]\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
+    const HEADER: &str = "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[verifies:]\t[measures:]\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
 
     /// `git` asked in `root`, its own variables left out, which must
     /// agree: what it said, trimmed.

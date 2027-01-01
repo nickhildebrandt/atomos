@@ -75,6 +75,7 @@ fn exercise(data: &[u8]) {
         }],
         today,
         based: std::collections::BTreeSet::new(),
+        paths: None,
     };
     for finding in check_history(&changed, &history).findings {
         assert!(

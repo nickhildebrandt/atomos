@@ -15,7 +15,10 @@
 //!
 //! - `ROWS` holds each list to what it says it is: a list without its
 //!   declaration, a row not of its columns, a data row without its reason,
-//!   an exception that is neither a debt nor a grant, a debt past its day,
+//!   an exception that is neither a debt nor a grant, a debt past its day
+//!   (but the known reds', `ci/quarantine.tsv`'s: a row past its day holds
+//!   the landings that change its test program's own crate, judged at the
+//!   landing, never in a stage; decision 0424 points 3 and 5),
 //!   longer than its list's horizon or whose row is built (90 % or more: a
 //!   row built and landed waits there until stage 3) or closed unbuilt by
 //!   the roadmap's own mark -- dropped, or merged, superseded, replaced,
@@ -111,14 +114,36 @@ pub(crate) const MANIFESTS: &str = ":(glob)crates/**/Cargo.toml";
 /// (the owner's condition of 2026-12-22, a temporary exception goes soon).
 const HORIZON_DAYS: i64 = 92;
 
-/// How many days ahead a debt of the list at `path` may end: each class of
-/// list its own bound (archreview-r34 R34-8) -- the quarantine of flaky
-/// tests seven (decision 0259 §9), every other list [`HORIZON_DAYS`].
-fn horizon(path: &str) -> i64 {
+/// How the debts of a list are held to their days: how many days ahead a
+/// debt may end -- each class of list its own bound (archreview-r34 R34-8)
+/// -- and whether a debt past its last day fails here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Term {
+    /// How many days ahead a debt may end.
+    horizon: i64,
+    /// Whether a debt past its last day fails the rule: every list's but the
+    /// known reds', whose days are judged at the landing alone (decision 0424
+    /// points 3 and 5: a row past its last day holds the landings that change
+    /// its test program's own crate, judged by `cargo xtask __overdue`, never
+    /// in stages 1 and 2).
+    expires: bool,
+}
+
+/// How the debts of the list at `path` are held to their days: the
+/// quarantine's seven days ahead (decision 0259 §9), its past days the
+/// landing's to judge; every other list's [`HORIZON_DAYS`], a debt past its
+/// day failing here.
+fn term(path: &str) -> Term {
     if path == quarantine::LIST {
-        quarantine::HORIZON_DAYS
+        Term {
+            horizon: quarantine::HORIZON_DAYS,
+            expires: false,
+        }
     } else {
-        HORIZON_DAYS
+        Term {
+            horizon: HORIZON_DAYS,
+            expires: true,
+        }
     }
 }
 
@@ -478,11 +503,12 @@ pub(crate) const ROWS: ChangeRule = ChangeRule {
     paragraph: "\u{a7}10",
     holds: "every list of ci/ declares whether it is data or exceptions and its columns; every row \
             is of those columns; a data row says why; an exception is a debt -- its last day, at \
-            most 92 days ahead (the quarantine's seven) and not passed, and the roadmap row that \
-            ends it, open: neither built nor closed by the roadmap's mark -- or the owner's \
-            grant, a settled question; and every crate and integrity level of the surviving \
-            mutants carried by such an open row, named once in ci/mutants-carriers.tsv, and \
-            none entered on a day still to come",
+            most 92 days ahead (the quarantine's seven) and not passed (the quarantine's past days \
+            judged at the landing alone, decision 0424 point 5), and the roadmap row that ends it, \
+            open: neither built nor closed by the roadmap's mark -- or the owner's grant, a \
+            settled question; and every crate and integrity level of the surviving mutants \
+            carried by such an open row, named once in ci/mutants-carriers.tsv, and none \
+            entered on a day still to come",
     class: Class::Positive,
     places: &["ci/", ROADMAP, QUESTIONS, crate::specification::README],
     compared: None,
@@ -835,7 +861,7 @@ fn held_rows(last: &LastTree<'_>) -> Vec<Finding> {
             }
             findings.extend(
                 records
-                    .wrong(row, excepted, horizon(path))
+                    .wrong(row, excepted, term(path))
                     .into_iter()
                     .map(|why| finding(ROWS_ID, path, row.line, why)),
             );
@@ -860,9 +886,9 @@ struct Records {
 
 impl Records {
     /// What is wrong with `row`'s debt and grant, a row of an exception list
-    /// where `excepted`, of a list whose debts end at most `horizon` days
-    /// ahead.
-    fn wrong(&self, row: &Row, excepted: bool, horizon: i64) -> Vec<String> {
+    /// where `excepted`, of a list whose debts are held to their days as
+    /// `term` says.
+    fn wrong(&self, row: &Row, excepted: bool, term: Term) -> Vec<String> {
         let mut wrong = Vec::new();
         let subject = said(row);
         match (&row.until, &row.ended_by, &row.granted) {
@@ -881,7 +907,7 @@ impl Records {
             _ => {}
         }
         if let Some(until) = &row.until {
-            wrong.extend(self.day_wrong(&subject, until, horizon));
+            wrong.extend(self.day_wrong(&subject, until, term));
         }
         if let Some(ended_by) = &row.ended_by {
             wrong.extend(self.row_wrong(&subject, ended_by));
@@ -892,15 +918,17 @@ impl Records {
         wrong
     }
 
-    /// What is wrong with the last day `until` of `subject`, which ends at
-    /// most `days` ahead.
-    fn day_wrong(&self, subject: &str, until: &str, days: i64) -> Option<String> {
+    /// What is wrong with the last day `until` of `subject`, held to its
+    /// day as `term` says: a day of the calendar, at most its horizon
+    /// ahead, and not passed where its list's debts expire here.
+    fn day_wrong(&self, subject: &str, until: &str, term: Term) -> Option<String> {
+        let days = term.horizon;
         let horizon = self.today.plus(days);
         match Day::written(until) {
             None => Some(format!(
                 "until: {until} is no day of the calendar, written YYYY-MM-DD"
             )),
-            Some(day) if day < self.today => Some(format!(
+            Some(day) if term.expires && day < self.today => Some(format!(
                 "{subject} expired on {until}: end the breach and take the row off -- a later day \
                  is the owner's to grant (granted: Q-<n>)"
             )),
@@ -2032,6 +2060,7 @@ mod tests {
                 steps: vec![step("the change", &now)],
                 today: Day::from_unix_days(20_809),
                 based: BTreeSet::new(),
+                paths: None,
             };
             for finding in crate::check_history(crate::CHANGE_RULES, &history).findings {
                 prop_assert!(
@@ -2078,6 +2107,7 @@ mod tests {
                 steps,
                 today: Day::written("2026-12-22").expect("a day"),
                 based: BTreeSet::new(),
+                paths: None,
             };
             crate::check_history(&[BASE], &history)
                 .findings
@@ -2157,6 +2187,7 @@ mod tests {
                 steps,
                 today: Day::written("2026-12-29").expect("a day"),
                 based: BTreeSet::new(),
+                paths: None,
             };
             crate::check_history(&[BASE], &history)
                 .findings
@@ -2256,6 +2287,7 @@ mod tests {
             ],
             today: Day::written("2026-12-22").expect("a day"),
             based: BTreeSet::new(),
+            paths: None,
         };
         let found: Vec<String> = crate::check_history(&[BASE], &history)
             .findings
@@ -2297,6 +2329,7 @@ mod tests {
                 .collect(),
             today: Day::written("2026-12-22").expect("a day"),
             based: BTreeSet::new(),
+            paths: None,
         };
         crate::check_history(&[BASE], &history)
             .findings
@@ -2737,6 +2770,7 @@ mod tests {
                         tree: &last,
                         base: &before,
                         based: &BTreeSet::new(),
+                        paths: None,
                         today,
                     })
                 });
