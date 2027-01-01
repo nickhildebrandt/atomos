@@ -343,7 +343,9 @@ fn draft_at(drafts: &Path, id: &str) -> DraftAt {
 /// The store in `drafts` held by the test alone, so that every read and
 /// write of the program waits until the lock is dropped.
 fn store_held(drafts: &Path) -> atomos_syscall_process::locked::Locked {
-    std::fs::create_dir_all(drafts).unwrap_or_else(|error| panic!("{}", said(&error)));
+    std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
+        .create(drafts)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
     let file = atomos_syscall_process::locked::opened(&drafts.join(".lock"), true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     atomos_syscall_process::locked::Locked::exclusive(file)
@@ -390,9 +392,14 @@ fn window() -> Window {
     window
 }
 
-/// A scratch directory of the test's own.
+/// A scratch directory of the test's own, the person's alone whatever
+/// the umask: a test that keeps drafts in it keeps them where the store
+/// takes them, as nobody else may write there.
 fn scratch() -> tempfile::TempDir {
-    tempfile::tempdir().unwrap_or_else(|error| panic!("{}", said(&error)))
+    tempfile::Builder::new()
+        .permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700))
+        .tempdir()
+        .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
 /// Every descendant of `root` of the type `T`, depth first.

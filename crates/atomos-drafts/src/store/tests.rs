@@ -6,7 +6,7 @@
 
 use std::fs;
 use std::io;
-use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _, PermissionsExt as _};
 use std::path::Path;
 
 use atomos_syscall_process::locked::{self, Locked};
@@ -17,6 +17,17 @@ use super::{
 };
 use crate::index::MOST_PARTS;
 use crate::names::{DraftName, Label, Part};
+
+/// The directory at `path` made, with every one above it, the person's
+/// alone whatever the umask: a directory of the store that its group or
+/// others may write in is refused, as a test that makes one means it to be
+/// only where it says so.
+fn made_alone(path: impl AsRef<Path>) -> Result<(), io::Error> {
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(path)
+}
 
 /// The name `word`.
 fn draft(word: &str) -> DraftName {
@@ -323,13 +334,13 @@ fn the_sweep_removes_what_it_says_and_keeps_every_draft() {
     // Of no write: left alone.
     fs::write(at("document/notes.txt"), b"the person's").expect("written");
     // A draft never begun, an ending stopped, a refused index, a stranger.
-    fs::create_dir_all(at("unbegun")).expect("made");
+    made_alone(at("unbegun")).expect("made");
     fs::write(at("unbegun/1"), b"half").expect("written");
-    fs::create_dir_all(at("ended.gone")).expect("made");
-    fs::create_dir_all(at("refused")).expect("made");
+    made_alone(at("ended.gone")).expect("made");
+    made_alone(at("refused")).expect("made");
     fs::write(at("refused/index"), b"no index").expect("written");
     fs::write(at("refused/1"), b"a part").expect("written");
-    fs::create_dir_all(at("Not a draft")).expect("made");
+    made_alone(at("Not a draft")).expect("made");
     fs::write(at("loose-file"), b"").expect("written");
     let swept = store.swept().expect("swept");
     assert_eq!(counted(&swept), (vec![draft("unbegun")], 2, 1, 0));
@@ -365,7 +376,7 @@ fn what_the_store_cannot_read_or_write_is_said_as_itself() {
     ));
     let at = |path: &str| store.directory().join(path);
     // An index that is a directory: neither read nor swept.
-    fs::create_dir_all(at("folder/index")).expect("made");
+    made_alone(at("folder/index")).expect("made");
     assert!(matches!(
         store.read(&draft("folder"), 1),
         Err(Error::Read { .. })
@@ -381,7 +392,7 @@ fn what_the_store_cannot_read_or_write_is_said_as_itself() {
     );
     fs::remove_dir_all(at("folder")).expect("removed");
     // A refused index is said by the reader.
-    fs::create_dir_all(at("refused")).expect("made");
+    made_alone(at("refused")).expect("made");
     fs::write(at("refused/index"), b"no index").expect("written");
     assert!(matches!(
         store.read(&draft("refused"), 1),
@@ -411,7 +422,7 @@ fn what_the_store_cannot_read_or_write_is_said_as_itself() {
     ));
     // A leftover that cannot be removed: the version is written, and it
     // is counted as left.
-    fs::create_dir_all(at("document/7/inner")).expect("made");
+    made_alone(at("document/7/inner")).expect("made");
     let written = store
         .write(
             &name,
@@ -569,7 +580,7 @@ fn a_sweep_that_cannot_list_or_remove_says_so() {
     fs::set_permissions(store.directory(), fs::Permissions::from_mode(0o700)).expect("set");
     assert!(matches!(swept, Err(Error::Listing { .. })), "{swept:?}");
     assert!(matches!(listed, Err(Error::Listing { .. })), "{listed:?}");
-    fs::create_dir(store.directory().join("unbegun")).expect("made");
+    made_alone(store.directory().join("unbegun")).expect("made");
     fs::set_permissions(store.directory(), fs::Permissions::from_mode(0o500)).expect("set");
     let swept = store.swept();
     fs::set_permissions(store.directory(), fs::Permissions::from_mode(0o700)).expect("set");
@@ -596,7 +607,7 @@ fn a_draft_the_sweep_cannot_read_is_passed_over_and_the_rest_swept() {
     let (_directory, store) = store();
     let at = |path: &str| store.directory().join(path);
     // Listed in the order of their names: "a-fifo" and "b-folder" first.
-    fs::create_dir_all(at("a-fifo")).expect("made");
+    made_alone(at("a-fifo")).expect("made");
     atomos_syscall::fs::mknodat(
         atomos_syscall::fs::CWD,
         at("a-fifo/index").as_path(),
@@ -606,11 +617,11 @@ fn a_draft_the_sweep_cannot_read_is_passed_over_and_the_rest_swept() {
     )
     .expect("made");
     fs::write(at("a-fifo/9"), b"kept").expect("written");
-    fs::create_dir_all(at("b-folder/index")).expect("made");
+    made_alone(at("b-folder/index")).expect("made");
     let name = draft("c-document");
     first_version(&store, &name);
     fs::write(at("c-document/9"), b"a stopped write's").expect("written");
-    fs::create_dir_all(at("d-unbegun")).expect("made");
+    made_alone(at("d-unbegun")).expect("made");
     let swept = store.swept().expect("swept");
     assert_eq!(counted(&swept), (vec![draft("d-unbegun")], 1, 0, 2));
     assert!(
@@ -807,7 +818,7 @@ fn a_lock_the_sweep_cannot_list_or_take_away_is_said() {
         matches!(&refused, Err(Error::Place { path, .. }) if *path == locks_at),
         "{refused:?}"
     );
-    fs::create_dir_all(store.directory().join("unbegun")).expect("made");
+    made_alone(store.directory().join("unbegun")).expect("made");
     let swept = store.swept().expect("swept");
     assert_eq!(swept.unbegun, [draft("unbegun")]);
     assert!(
@@ -850,9 +861,9 @@ fn an_ending_set_aside_that_cannot_go_is_said_and_the_rest_swept() {
         return;
     }
     let aside = store.directory().join("notes.gone");
-    fs::create_dir(&aside).expect("made");
+    made_alone(&aside).expect("made");
     fs::write(aside.join("4"), b"ended").expect("written");
-    fs::create_dir(store.directory().join("unbegun")).expect("made");
+    made_alone(store.directory().join("unbegun")).expect("made");
     fs::set_permissions(&aside, fs::Permissions::from_mode(0o500)).expect("set");
     let swept = store.swept();
     fs::set_permissions(&aside, fs::Permissions::from_mode(0o700)).expect("set");
@@ -900,4 +911,110 @@ fn a_store_of_no_place_keeps_nothing_and_says_why() {
     );
     let (_directory, store) = store();
     store.placed().expect("placed");
+}
+
+/// Verifies: R22.13; the coordinator's ruling of 2027-01-01 on the
+/// drafts' directory (a directory others may write in refuses drafts, one
+/// they may only read is taken). Technique: equivalence partitioning --
+/// the store's directory and a draft's, each the person's alone, readable
+/// by others, writable by the group, writable by others, and a link to a
+/// directory of the person's alone. Oracle: specification -- a directory
+/// another may write in, or a link, is neither read nor written, the
+/// refusal naming it; one others may only read is, and its files stay the
+/// person's alone. Escape: ESC-111.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "made here: the test's own scratch directories, given the modes the case needs"
+)]
+fn a_directory_another_may_write_in_keeps_no_draft() {
+    let (directory, store) = store();
+    let name = draft("document");
+    let first = first_version(&store, &name);
+    let moded = |path: &Path, mode: u32| {
+        fs::set_permissions(path, fs::Permissions::from_mode(mode)).expect("set");
+    };
+    // Others may read the store's directory and the draft's: both taken.
+    moded(store.directory(), 0o755);
+    moded(&store.directory().join("document"), 0o755);
+    let kept = *first.parts.get(1).expect("the first page");
+    store
+        .write(
+            &name,
+            &Version::new()
+                .with(label("record"), Content::New(b"record two"))
+                .with(label("page"), Content::Kept(kept))
+                .with(label("page"), Content::New(b"page c")),
+        )
+        .expect("written where others may only read");
+    assert_eq!(met(&store, &name), Some(second_read()));
+    for file in listed_files(&store.directory().join("document")) {
+        let mode = fs::symlink_metadata(&file).expect("there").mode();
+        assert_eq!(mode & 0o777, 0o600, "{}", file.display());
+    }
+    // The store's directory written in by its group, then by others.
+    for mode in [0o770, 0o707, 0o1777] {
+        moded(store.directory(), mode);
+        let refused = store.write(&name, &first_readable());
+        assert!(
+            matches!(&refused, Err(Error::Place { path, .. }) if path == store.directory()),
+            "{mode:o}: {refused:?}"
+        );
+        let said = atomos_error::said(&refused.expect_err("refused"));
+        assert!(said.contains("may be written in by others"), "{said}");
+        let read = store.read(&name, 1 << 20);
+        assert!(
+            matches!(read, Err(Error::Place { .. })),
+            "{mode:o}: {read:?}"
+        );
+        assert!(
+            matches!(store.listed(), Err(Error::Place { .. })),
+            "{mode:o}"
+        );
+        moded(store.directory(), 0o700);
+        assert_eq!(met(&store, &name), Some(second_read()), "{mode:o}");
+    }
+    // A draft's own directory written in by others: that draft's write
+    // refused, the version before it kept.
+    let draft_directory = store.directory().join("document");
+    moded(&draft_directory, 0o722);
+    let refused = store.write(&name, &first_readable());
+    assert!(matches!(refused, Err(Error::Write { .. })), "{refused:?}");
+    moded(&draft_directory, 0o700);
+    assert_eq!(met(&store, &name), Some(second_read()));
+    // A link in the store's place, to a directory of the person's alone.
+    let linked = Store::in_directory(directory.path().join("linked"));
+    made_alone(directory.path().join("elsewhere")).expect("made");
+    std::os::unix::fs::symlink(directory.path().join("elsewhere"), linked.directory())
+        .expect("linked");
+    let refused = linked.write(&name, &first_readable());
+    assert!(matches!(refused, Err(Error::Place { .. })), "{refused:?}");
+    let said = atomos_error::said(&refused.expect_err("refused"));
+    assert!(said.contains("is no directory"), "{said}");
+    assert_eq!(
+        listed_files(&directory.path().join("elsewhere")),
+        Vec::<std::path::PathBuf>::new()
+    );
+}
+
+/// The first version's parts, as a version to write again.
+fn first_readable() -> Version<'static> {
+    Version::new()
+        .with(label("record"), Content::New(b"record one"))
+        .with(label("page"), Content::New(b"page a"))
+        .with(label("page"), Content::New(b"page b"))
+}
+
+/// The paths of the files in the directory at `path`, none where it is
+/// not there.
+fn listed_files(path: &Path) -> Vec<std::path::PathBuf> {
+    fs::read_dir(path).map_or_else(
+        |_| Vec::new(),
+        |entries| {
+            entries
+                .map(|entry| entry.expect("listed").path())
+                .filter(|path| path.is_file())
+                .collect()
+        },
+    )
 }
