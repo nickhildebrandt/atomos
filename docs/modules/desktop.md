@@ -873,9 +873,8 @@ the compositor never started.
 **No shader cache on disk.** Mesa keeps the shaders a card's driver
 compiled in a cache under the home, which the unit hides (`ProtectHome`);
 left to it, Mesa says at every start that it failed and goes without. The
-unit says it instead (`MESA_SHADER_CACHE_DISABLE=true`), and hands it on
-to the desktop shell's components, which draw in the same confinement. A cache
-kept elsewhere would be no measurable gain and a risk. On the test
+unit says it instead (`MESA_SHADER_CACHE_DISABLE=true`). A cache kept
+elsewhere would be no measurable gain and a risk. On the test
 laptop's GPU a warm cache did not bring the first frame sooner beyond
 chance (248.5 against 267.4 ms from the unit's start, the medians of 14
 starts each in random order, p 0.18 -- a lead of about 20 ms, which 14
@@ -892,6 +891,48 @@ drawing unit's to say, above, and the kiosk's compositor's own, as a
 kiosk has none. On a machine with a GPU the hardware
 harness's `renderer` claim reads the compositor's lines of the boot and
 fails on any line of Mesa's about a shader cache (decision 0263).
+
+**The overview keeps the shaders it compiled, in a place of its own.**
+The shell's parts are units of their own, not the compositor's, and its
+variable does not reach them. Their GTK draws with GL where the machine
+has a GPU, and the overview draws its first picture unseen at each of
+its starts (roadmap M22.738). On the desktop's QEMU machine drawn with
+virgl, a start that compiles its shaders spends 1.47 times the processor
+time of one that finds them kept (measurement 0588). So the overview's
+unit gives Mesa a runtime directory of the person's own,
+`atomos-overview-shaders-<person>` (`MESA_SHADER_CACHE_DIR`, bounded by
+`MESA_SHADER_CACHE_MAX_SIZE=16M`, far below what `/run` holds), and keeps
+it past each run (`RuntimeDirectoryPreserve=yes`), so that a restart finds
+it. The directory carries the person: it outlasts a session, and systemd
+makes it for the person the unit runs as and gives it to no other, so
+what one person's overview compiled is never another person's, in the
+same boot as well -- compiled shaders run on the person's graphics
+unasked. It is withheld from every other process of the
+person's (`Alone::withheld`): systemd's private place below root's `0700`
+`/run/private`, made by `DynamicUser=yes` said beside `User=` of the
+person, which systemd then runs it as, and bound into the overview's own
+mount namespace alone -- no new state directory, as the coordinator ruled
+on 2027-01-01. A shader a program of hers planted there would be run by
+the overview's driver: the desktop's QEMU test has her login and a unit
+of her own manager list it and write into it by the link and by the
+private path, each refused, while the same tries list and write a place
+of her own; and it restarts the overview and finds root's mark in the
+place again. What stays open is the overview's own root,
+`/proc/<pid>/root`, which the kernel opens to a process of hers that sees
+the overview in `/proc`: the way into every place the overview writes,
+this one among them. An undumpable shell would close it, but the
+compositor reads a part's unit from its `/proc/<pid>/cgroup` under
+`ProtectProc=invisible`, which hides an undumpable process, and granted
+no part its role (measurement 0588); so the shell stays as it is laid.
+`/run` is memory, so the place is empty at each boot, and only the
+starts after a boot's first gain. The hardware harness, as root, empties,
+reads and marks it only through the directory it opened, never through a
+link: what is in it is the overview's to write. The hardware harness's
+`overview-shaders` claim judges on a GPU that a second start adds no
+entry to Mesa's index of what the first kept. The image carries no
+shaders compiled ahead: they are the GPU's driver's own, and no cache
+builder of §15.18 makes them. The panel, which compiles about as much,
+keeps none (measurement 0588).
 
 **Where there is a GPU, an app's pixels reach the screen without a copy.**
 The compositor serves `zwp_linux_dmabuf_v1` (version 5) and names in it the

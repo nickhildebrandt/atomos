@@ -1322,6 +1322,15 @@ fn who(part: &mut Part, service: &Service) {
         }
         User::Fixed(name) => {
             part.directive("User", name).directive("Group", name);
+            // What it keeps withheld from the rest of the account: systemd's
+            // private state directory, and runtime directory kept past its
+            // run, made for a user of the moment, and for the account named
+            // where the image defines it, which systemd then runs it as and
+            // allocates no uid for (systemd.exec(5)); the image's audit
+            // reads it so too.
+            if service.program.directories.alone.withheld {
+                part.directive("DynamicUser", "yes");
+            }
             if let Pids::Callers(why) = service.program.pids {
                 part.directive(MACHINE_PIDS, why);
             }
@@ -1389,7 +1398,8 @@ fn what_it_sees(part: &mut Part, service: &Service) {
 /// The unit's own runtime directory, `/run/<name>`, where it has one: what
 /// a program of a person's session sees the person's own below
 /// ([`atomos_program_manifest::PersonsOwn`]), whose unit `sayable` holds
-/// to exactly one.
+/// to exactly one, or to its first where it withholds what it keeps in
+/// the others ([`atomos_program_manifest::Alone::withheld`]).
 fn own_runtime(service: &Service) -> Option<String> {
     service
         .program

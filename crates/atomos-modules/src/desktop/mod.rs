@@ -218,9 +218,10 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Capability, Device, Kind, Network, PersonBus, PersonsOwn, ProgramManifest, RUNTIME_DIRECTORY,
-    Recovery, Restart, SCHEMA_DIRECTORY, SESSION_BUS, SESSION_CLASS, SESSION_DESKTOP, SESSION_TYPE,
-    Screen, Session, SessionEnvironment, Slice, User, WAYLAND_DISPLAY,
+    Capability, Device, Kind, Network, PersonBus, PersonsOwn, Preserved, ProgramManifest,
+    RUNTIME_DIRECTORY, Recovery, Restart, SCHEMA_DIRECTORY, SESSION_BUS, SESSION_CLASS,
+    SESSION_DESKTOP, SESSION_TYPE, SHADER_CACHE, SHADER_CACHE_BOUND, Screen, Session,
+    SessionEnvironment, Slice, User, WAYLAND_DISPLAY,
 };
 
 use crate::account::{self, Account};
@@ -1715,6 +1716,9 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
     // its starts -- one alone after it ended by itself among them -- which
     // the drawing unit wrote before the compositor started.
     program.environment_file = Some(DRAWING_FILE.to_owned());
+    if part == OVERVIEW {
+        shaders_kept(&mut program, person);
+    }
     if let Some(uid) = uid {
         program.slice = Slice::Session(uid);
         program.oom_score_adjust = Some(SESSION_OOM_SCORE_ADJUST);
@@ -1744,6 +1748,48 @@ fn shell_unit(person: &str, part: &str, uid: Option<u32>) -> Service {
         service.after.push(runtime);
     }
     service
+}
+
+/// The part of the shell's whose first picture is drawn unseen at each of
+/// its starts, before the first press of Super (roadmap M22.738): the one
+/// that keeps the shaders it compiled for it ([`shaders_kept`]).
+const OVERVIEW: &str = "overview";
+
+/// `program`, the overview's, given a place to keep the shaders Mesa
+/// compiled for its first picture in, so that a later start of it takes
+/// them rather than compile them again: a start without them spends 1.47
+/// times the processor time on the desktop's QEMU machine drawn with virgl
+/// (measurement 0588; its first picture, drawn unseen at the start, is
+/// what the first press of Super shows, roadmap M22.738). The place is a
+/// runtime directory of `person`'s own, named by the person
+/// ([`atomos_programs::overview_shaders`]), which its unit keeps past each
+/// run ([`Preserved::Yes`]) so that a restart finds it, and withholds from
+/// every other process of the person's; systemd makes it for the person the
+/// unit runs as and gives it to no other, so that what one person's
+/// overview compiled is never another person's, in the same boot as well
+/// (the coordinator's ruling of 2027-01-01): a shader a program of hers
+/// planted there would be one the overview's driver ran -- the reason the
+/// compositor keeps none (measurement 0237) -- so the place is systemd's
+/// private one below `/run/private`, which no process of the account passes
+/// into by a path. Through the overview's own root, `/proc/<pid>/root`, a
+/// process of hers that sees it in `/proc` reaches every place the overview
+/// writes, this one among them; the shell's program is not made undumpable
+/// to close it, as the compositor, under `ProtectProc=invisible`, would then
+/// see no part to grant its role (measurement 0588). Mesa is told the place
+/// and the most it keeps there ([`SHADER_CACHE_BOUND`]); it is in memory,
+/// as `/run` is, and made again at each boot.
+fn shaders_kept(program: &mut ProgramManifest, person: &str) {
+    program
+        .directories
+        .runtime
+        .push(atomos_programs::overview_shaders(person));
+    program.directories.runtime_preserved = Preserved::Yes;
+    program.directories.alone.withheld = true;
+    program
+        .environment
+        .insert(SHADER_CACHE, atomos_programs::overview_shaders_kept(person));
+    let (bound, most) = SHADER_CACHE_BOUND;
+    program.environment.insert(bound, most.to_owned());
 }
 
 /// What the compositor reads beside its own processes: `/proc/stat`, the

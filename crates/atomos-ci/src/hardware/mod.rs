@@ -210,7 +210,8 @@ pub fn acts_in_the_session(asked: &[&str]) -> bool {
             | "app-memory"
             | "app-starts"
             | "app-starts-uncached"
-            | "app-searches"]
+            | "app-searches"
+            | "overview-shaders"]
             | ["capture", "frames"]
     )
 }

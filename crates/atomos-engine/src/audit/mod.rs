@@ -102,18 +102,18 @@
 //! its programs give them (decision 0055), and this is the check that each is
 //! one the image knows.
 //!
-//! **A user of the moment that leaves something behind** (§12b). systemd
-//! hands the uid of a unit that runs as one (`DynamicUser=yes`) to the next
-//! such unit that starts once it stopped, so whatever it left -- a file
-//! beside the directories systemd makes for it, a dataset it made, whose
-//! root ZFS gives to whoever makes it -- is that unit's. A service unit, of
-//! any writer's -- the unit module's, the engine's own, a package's, with
-//! every drop-in over it -- that runs as one and may write a path beside its
-//! own state, cache, log and runtime directories (`ReadWritePaths=`,
-//! `BindPaths=`), or open `/dev/zfs` (`DeviceAllow=`), is refused unless it
-//! says why it makes nothing that outlasts it (`X-AtomosLeavesNothing=`).
-//! The unit module refuses it as it writes one; this is where the units
-//! nobody wrote through it are asked too.
+//! **A user of the moment that leaves something behind** (§12b). systemd hands
+//! the uid of a unit that runs as one (`DynamicUser=yes`, unless the image
+//! defines the account it names) to the next such unit that starts once it
+//! stopped, so whatever it left -- a file beside the directories systemd makes
+//! for it, a dataset it made, whose root ZFS gives to whoever makes it -- is
+//! that unit's. A service unit of any writer's (the unit module's, the engine's
+//! own, a package's, with every drop-in over it) that runs as one and may write
+//! a path beside its own state, cache, log and runtime directories
+//! (`ReadWritePaths=`, `BindPaths=`), or open `/dev/zfs` (`DeviceAllow=`), is
+//! refused unless it says why it makes nothing that outlasts it
+//! (`X-AtomosLeavesNothing=`). The unit module refuses it as it writes one;
+//! here the units nobody wrote through it are asked too.
 //!
 //! **Root asking the keyring.** The keyring gives a unit's credential to a
 //! process of root's in that unit, and takes it for systemd setting the
@@ -2500,7 +2500,7 @@ pub struct ServiceRead {
     /// Whether it runs as root: no user named, or root by name or number,
     /// and no user of the moment.
     pub as_root: bool,
-    /// Whether it runs as a user of the moment (`DynamicUser=`).
+    /// Whether it runs as a user of the moment (`DynamicUser=yes`, no account).
     pub of_the_moment: bool,
     /// The program of each of its `ExecStart=` commands, in order.
     pub programs: Vec<String>,

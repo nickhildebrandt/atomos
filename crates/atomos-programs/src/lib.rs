@@ -778,6 +778,40 @@ pub const SHELL_HOME_PLACES: [HomePlace; 1] = [HomePlace {
     writes: false,
 }];
 
+/// The runtime directory, under `/run`, in which the overview -- the part of
+/// [`SHELL_PARTS`] whose first picture is drawn unseen at its start -- of
+/// `person`'s session keeps the shaders Mesa compiled for that picture, so
+/// that a later start takes them rather than compile them again: a start
+/// without them spends 1.47 times the processor time (measurement 0588).
+/// Its unit keeps it past each run and withholds it from every other process
+/// of the person's -- no cache of the home, which every one of them may
+/// fill, as [`SHELL_HOME_PLACES`] says --, bounded in size; in memory, as
+/// `/run` is, and so made again at each boot. A directory of each person's
+/// own, named by the person, which systemd makes and gives to the person the
+/// unit runs as and to no other: what one person's overview compiled is
+/// never another person's, in the same boot as well. The hardware harness's
+/// claim `overview-shaders` reads it ([`overview_shaders_private`]).
+#[must_use]
+pub fn overview_shaders(person: &str) -> String {
+    format!("atomos-overview-shaders-{person}")
+}
+
+/// Where [`overview_shaders`] lies as the overview's unit sees it, and
+/// Mesa is told: `/run/<name>`, the link systemd lays to its private place.
+#[must_use]
+pub fn overview_shaders_kept(person: &str) -> String {
+    format!("/run/{}", overview_shaders(person))
+}
+
+/// Where [`overview_shaders`] lies itself: below `/run/private`, root's
+/// alone and `0700`, which systemd keeps a preserved runtime directory of a
+/// user of the moment in -- the place root reads, the person's processes
+/// never passing into it.
+#[must_use]
+pub fn overview_shaders_private(person: &str) -> String {
+    format!("/run/private/{}", overview_shaders(person))
+}
+
 /// The places of the person's home [`COMPOSITOR`] sees: the directory it
 /// keeps the places of the person's windows in, written (decision 0361) --
 /// below the state's base, what a program keeps of its own between its

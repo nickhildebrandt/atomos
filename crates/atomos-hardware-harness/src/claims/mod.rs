@@ -30,6 +30,7 @@ pub mod lid;
 pub mod memory;
 pub mod motion;
 pub mod opening;
+pub mod overview_shaders;
 pub mod pointer_motions;
 pub mod power;
 pub mod renderer;
@@ -152,6 +153,7 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::Dmabuf => dmabuf::run(machine, settings),
         Claim::Typing => typing::run(machine, settings),
         Claim::Scrolling => scrolling::run(machine, settings),
+        Claim::OverviewShaders => overview_shaders::run(machine, settings),
     }
 }
 
@@ -218,6 +220,7 @@ mod tests {
             (Claim::Dmabuf, include_str!("dmabuf.rs")),
             (Claim::Typing, include_str!("power.rs")),
             (Claim::Scrolling, include_str!("power.rs")),
+            (Claim::OverviewShaders, include_str!("overview_shaders.rs")),
         ];
         assert_eq!(sources.map(|(claim, _)| claim), Claim::ALL);
         for (claim, source) in sources {

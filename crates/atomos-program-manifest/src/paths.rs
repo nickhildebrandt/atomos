@@ -13,6 +13,28 @@ pub struct Alone {
     /// What it keeps (`StateDirectoryMode=0700`): a project's service,
     /// whose kept files' names are no other service's business.
     pub state: bool,
+    /// What it keeps, withheld from every other process of its account as
+    /// well: systemd's private places, which it makes for a user of the
+    /// moment (`DynamicUser=yes`, said beside the account named, which
+    /// systemd then runs it as; systemd.exec(5)) -- its state below
+    /// `/var/lib/private`, and its runtime directory where it keeps it past
+    /// its run ([`Directories::runtime_preserved`]) below `/run/private`,
+    /// each root's alone and `0700`, which `/var/lib/<name>` and
+    /// `/run/<name>` link to, bound into the service's own mount namespace
+    /// alone. No process of its account passes into them by either path:
+    /// not another service of the account, not a program of a person's that
+    /// runs as the service does. What it does not close is the service's
+    /// own root, `/proc/<pid>/root`, which the kernel opens to a process of
+    /// the same account that sees the service's in `/proc` -- the way into
+    /// every place the service writes, these among them; an undumpable
+    /// program would close it, and hides itself from every reader that
+    /// judges it by its `/proc/<pid>` under `ProtectProc=invisible`
+    /// (measurement 0588). For a program of a person's session that keeps
+    /// what no other program of the person's may plant for it to read by a
+    /// path: the overview's compiled shaders, in its runtime directory. Only
+    /// for a named account, beside [`Self::state`] or beside [`Self::runtime`]
+    /// kept past its run.
+    pub withheld: bool,
 }
 
 /// Directories systemd creates and gives to the service.
@@ -71,7 +93,9 @@ pub enum Preserved {
     Restart,
     /// Until the machine stops (`RuntimeDirectoryPreserve=yes`): for a
     /// oneshot whose last word another program reads after it ended -- the
-    /// firewall's sets' metrics. Never for a user of the moment, whose
+    /// firewall's sets' metrics --, and for what a service keeps for its
+    /// later starts in a boot: the overview's compiled shaders, withheld
+    /// ([`Alone::withheld`]). Never for a user of the moment, whose
     /// files would be left to whoever is given its uid next (§12b).
     Yes,
 }

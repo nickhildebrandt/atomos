@@ -12,7 +12,8 @@ use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modules::systemd::{self, Service};
 use atomos_program_manifest::{
     COMPOSITOR_OWN, Device, Kind, MESA_ENVIRONMENT, Network, PersonBus, PersonsOwn, Pids,
-    ProgramManifest, Recovery, Restart, Root, SESSION_TYPE, Screen, Session, Slice, User,
+    Preserved, ProgramManifest, Recovery, Restart, Root, SESSION_TYPE, Screen, Session, Slice,
+    User,
 };
 use atomos_programs::{HomeBase, HomePlace};
 
@@ -1015,7 +1016,8 @@ fn a_program_that_does_not_see_the_person_s_runtime_is_bound_its_places_alone() 
 }
 
 /// Requirement: a program of a person's session is said one way only: as
-/// the person, below one runtime directory of its own, told what it sees
+/// the person, below one runtime directory of its own -- its first, where
+/// it withholds what it keeps in those beside it -- told what it sees
 /// by the writer alone, the bus's address below its runtime directory
 /// whole. Technique: equivalence partitioning of the ways it could be
 /// written otherwise. Oracle: the refusal names the service and what it is
@@ -1083,6 +1085,34 @@ fn a_program_of_a_person_s_session_is_refused_where_it_could_be_said_two_ways() 
             atomos_error::said(&error)
         );
     }
+}
+
+/// Requirement: a program of a person's session that withholds what it
+/// keeps may keep it in a runtime directory beside its first, and sees the
+/// person's own below the first alone (the overview's shaders, roadmap
+/// M22.802). Technique: the unit read back. Oracle: systemd.exec(5),
+/// `RuntimeDirectory=` and `BindPaths=`.
+#[test]
+fn a_program_of_a_person_s_session_sees_their_own_below_its_first_runtime_directory() {
+    let mut program = of_the_person_s_session();
+    program.directories.runtime.push("kept-ada".to_owned());
+    program.directories.runtime_preserved = Preserved::Yes;
+    program.directories.alone.runtime = true;
+    program.directories.alone.withheld = true;
+    let unit = unit_of(&Service::declared(program));
+    for line in [
+        "RuntimeDirectory=thing kept-ada",
+        "RuntimeDirectoryPreserve=yes",
+        "DynamicUser=yes",
+        "BindPaths=/run/user/1000:/run/thing/runtime",
+        "Environment=XDG_RUNTIME_DIR=/run/thing/runtime",
+    ] {
+        assert!(
+            unit.lines().any(|written| written == line),
+            "{line}: {unit}"
+        );
+    }
+    assert!(!unit.contains("/run/kept-ada/"), "{unit}");
 }
 
 #[test]

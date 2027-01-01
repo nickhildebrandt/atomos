@@ -147,8 +147,10 @@ pub static MACHINE_VERIFY: Command = Command {
                   seals: ask it once after each start. restore-rate writes a scratch file of \
                   /srv/work for --seconds, at most --samples MiB, and reads it back past the \
                   cache. undriven-graphics holds an NVIDIA card no driver takes asleep and \
-                  cut from its power. dmabuf reads the Calculator as the person opened it, \
-                  drawing on the GPU into buffers it shares as DMA-BUFs: it starts nothing. \
+                  cut from its power. overview-shaders starts the overview anew twice: the \
+                  second start compiles none of the shaders the first kept. dmabuf reads \
+                  the Calculator as the person opened it, drawing on the GPU into buffers \
+                  it shares as DMA-BUFs: it starts nothing. \
                   boot-authority, unlock-policy and tpm-parameters are \
                   the firmware's and the TPM's. typing and scrolling measure the desktop's \
                   energy while prose is typed into the text editor, or a folder of Files is \
@@ -257,7 +259,7 @@ pub static MACHINE: Command = Command {
 };
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 45] = [
+pub const CLAIMS: [&str; 46] = [
     "suspend",
     "power",
     "thermal",
@@ -303,6 +305,7 @@ pub const CLAIMS: [&str; 45] = [
     "dmabuf",
     "typing",
     "scrolling",
+    "overview-shaders",
 ];
 
 /// The apps the at-once claims open (the driver's `AT_ONCE`), by the words

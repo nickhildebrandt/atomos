@@ -47,5 +47,6 @@ undriven-graphics
 dmabuf
 typing
 scrolling
+overview-shaders
 rollback-trial
 script	--seconds	60

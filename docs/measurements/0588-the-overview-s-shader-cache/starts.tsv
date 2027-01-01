@@ -1,0 +1,58 @@
+round	place	variant	used_us	begun_us	new_files	files	said_held_ready	shader_cache_lines
+0	0	cold	474937	67098	101	101	0	-
+1	0	cold	542071	80148	101	101	0	-
+1	1	warm	551358	48193	1	101	0	-
+1	2	disabled	478280	47572	0	101	0	-
+1	3	shipped	511619	73187	0	101	0	2 Failed to create /home/ada for shader cache (Permission denied)---disabling.
+2	0	cold	401960	48032	101	101	0	-
+2	1	shipped	442993	71338	0	101	0	2 Failed to create /home/ada for shader cache (Permission denied)---disabling.
+2	2	disabled	402427	58978	0	101	0	-
+2	3	warm	383278	91099	1	101	0	-
+3	0	disabled	310345	46535	0	101	0	-
+3	1	shipped	332236	61783	0	101	0	2 Failed to create /home/ada for shader cache (Permission denied)---disabling.
+3	2	cold	312237	48236	101	101	0	-
+3	3	warm	213823	50533	1	101	0	-
+4	0	disabled	498201	89917	0	101	0	-
+4	1	warm	335913	72382	1	101	0	-
+4	2	cold	496435	86556	101	101	0	-
+4	3	shipped	424282	52998	0	101	0	2 Failed to create /home/ada for shader cache (Permission denied)---disabling.
+5	0	cold	396091	63617	101	101	0	-
+5	1	warm	244920	63374	1	101	0	-
+5	2	disabled	445116	64955	0	101	0	-
+5	3	shipped	332585	52417	0	101	0	2 Failed to create /home/ada for shader cache (Permission denied)---disabling.
+6	0	cold	326259	41142	101	101	0	-
+6	1	shipped	315825	49831	0	101	0	2 Failed to create /home/ada for shader cache (Permission denied)---disabling.
+6	2	disabled	372255	51671	0	101	0	-
+6	3	warm	183663	36852	1	101	0	-
+7	0	disabled	268702	44186	0	101	0	-
+7	1	shipped	389854	51294	0	101	0	2 Failed to create /home/ada for shader cache (Permission denied)---disabling.
+7	2	cold	471571	88134	101	101	0	-
+7	3	warm	205816	53373	1	101	0	-
+8	0	disabled	316389	58147	0	101	0	-
+8	1	warm	223295	49927	1	101	0	-
+8	2	cold	544147	78659	101	101	0	-
+8	3	shipped	393547	81868	0	101	0	2 Failed to create /home/ada for shader cache (Permission denied)---disabling.
+9	0	cold	468604	60292	101	101	0	-
+9	1	warm	283416	62632	1	101	0	-
+9	2	disabled	314897	61167	0	101	0	-
+9	3	shipped	553617	82650	0	101	0	2 Failed to create /home/ada for shader cache (Permission denied)---disabling.
+10	0	cold	321615	57398	101	101	0	-
+10	1	shipped	516602	65590	0	101	0	2 Failed to create /home/ada for shader cache (Permission denied)---disabling.
+10	2	disabled	429303	57323	0	101	0	-
+10	3	warm	324528	63328	1	101	0	-
+11	0	disabled	475145	78808	0	101	0	-
+11	1	shipped	422656	61605	0	101	0	2 Failed to create /home/ada for shader cache (Permission denied)---disabling.
+11	2	cold	588172	95072	101	101	0	-
+11	3	warm	257365	79599	1	101	0	-
+12	0	disabled	350869	47248	0	101	0	-
+12	1	warm	293462	69568	1	101	0	-
+12	2	cold	342510	60145	101	101	0	-
+12	3	shipped	335901	57722	0	101	0	2 Failed to create /home/ada for shader cache (Permission denied)---disabling.
+13	0	cold	514190	74244	101	101	0	-
+13	1	warm	429302	74543	1	101	0	-
+13	2	disabled	507803	94144	0	101	0	-
+13	3	shipped	493027	72586	0	101	0	2 Failed to create /home/ada for shader cache (Permission denied)---disabling.
+14	0	cold	624643	166515	101	101	0	-
+14	1	shipped	531330	75048	0	101	0	2 Failed to create /home/ada for shader cache (Permission denied)---disabling.
+14	2	disabled	532571	100224	0	101	0	-
+14	3	warm	356893	83466	1	101	0	-

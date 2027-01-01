@@ -234,6 +234,28 @@ fn a_user_of_the_moment_s_state_is_under_var_lib_private_and_an_account_s_under_
             file("/var/lib/thing/**", Access::Own),
         ]
     );
+    // An account's state withheld from its other programs is systemd's
+    // private place, as a user of the moment's is.
+    program.directories.alone.state = true;
+    program.directories.alone.withheld = true;
+    assert_eq!(
+        grant(&profile_of(&program), "StateDirectory=thing"),
+        [
+            file("/var/lib/private/thing/", Access::Own),
+            file("/var/lib/private/thing/**", Access::Own),
+        ]
+    );
+    // And its runtime directory, where it outlives a run, by the same
+    // directive.
+    program.directories.runtime_preserved = Preserved::Restart;
+    assert_eq!(
+        grant(&profile_of(&program), "RuntimeDirectory=thing"),
+        [
+            file("/run/private/thing/", Access::Own),
+            file("/run/private/thing/**", Access::Own),
+        ]
+    );
+    program.directories.alone.withheld = false;
     // An account's runtime directory is never another uid's: where it is,
     // kept or not.
     program.directories.runtime_preserved = Preserved::Restart;

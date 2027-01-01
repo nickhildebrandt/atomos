@@ -805,7 +805,7 @@ fn make_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
             runtime: Some(place.as_str()),
             alone: atomos_program_manifest::Alone {
                 runtime: true,
-                state: false,
+                ..atomos_program_manifest::Alone::default()
             },
             state: None,
             configuration_mode: None,
