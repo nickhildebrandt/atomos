@@ -25,11 +25,12 @@ use std::time::{Duration, Instant};
 use adw::prelude::*;
 use atomos_desktop_kit::location::{Mode, PathBar};
 use atomos_desktop_kit::motion::{DURATION, Transition};
+use atomos_desktop_kit::program;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem};
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::wait::{ran_for, until_undrained};
-use atomos_desktop_testkit::{layout, motion};
-use atomos_files::application::Machine;
+use atomos_desktop_testkit::wait::{ran_for, until_undrained, waited};
+use atomos_desktop_testkit::{layout, motion, translations};
+use atomos_files::application::{self, Machine};
 use atomos_files::browser::{self, State};
 use atomos_files::format;
 use atomos_files::icon::Icon;
@@ -49,8 +50,8 @@ use glib::translate::IntoGlib;
 
 use super::{
     AtHome, act, aged, broken_trash, browser_of, compared, drained, enabled, loaded, mended_trash,
-    names, part, pictured_at, pictured_over, said, scratch, select, unoccupied, until, went,
-    window_at, window_in,
+    names, part, pictured_at, pictured_over, said, scratch, select, toasts_said, unoccupied, until,
+    went, window_at, window_in,
 };
 
 /// The tests of this module, each named `browsing_...`.
@@ -60,6 +61,10 @@ pub(crate) fn browsing_tests() -> Vec<Test> {
         Test::new(
             "browsing_follows_the_path_bar_s_crumbs_and_typing",
             path_bar,
+        ),
+        Test::new(
+            "browsing_says_a_refused_location_in_german",
+            refused_in_german,
         ),
         Test::new(
             "browsing_opens_the_location_entry_on_slash_and_tilde",
@@ -171,15 +176,21 @@ fn navigate(window: &Window, location: &str) -> bool {
     went
 }
 
+/// The path bar's location entry.
+#[track_caller]
+fn location_entry(window: &Window) -> gtk::Entry {
+    super::descendants(bar(window).upcast_ref())
+        .into_iter()
+        .find_map(|widget| widget.downcast::<gtk::Entry>().ok())
+        .unwrap_or_else(|| panic!("no location entry"))
+}
+
 /// Types `text` in the path bar's location entry and presses Enter, as a
 /// person does; whether the bar went back to its crumbs.
 fn typed(window: &Window, text: &str) -> bool {
     let path_bar = bar(window);
     path_bar.edit_location();
-    let entry = super::descendants(path_bar.upcast_ref())
-        .into_iter()
-        .find_map(|widget| widget.downcast::<gtk::Entry>().ok())
-        .unwrap_or_else(|| panic!("no location entry"));
+    let entry = location_entry(window);
     entry.set_text(text);
     entry.emit_activate();
     drained();
@@ -285,7 +296,7 @@ fn walked_history() {
 
 /// The path bar's crumbs go below the root the place shows; a typed
 /// location is read as the location entry reads it, and text that names
-/// no place stays in the entry.
+/// no place Files opens stays in the entry, a toast saying why.
 fn path_bar() {
     let project = AtHome::project();
     let root = project.path().to_path_buf();
@@ -325,15 +336,95 @@ fn path_bar() {
     path_bar.leave();
     assert!(typed(&window, "~/project"));
     assert_eq!(place(&window), Location::Folder(root.clone()));
-    // Text that names no place stays in the entry.
-    assert!(!typed(&window, "smb://server/share"));
-    assert_eq!(path_bar.mode(), Mode::Location);
-    assert_eq!(place(&window), Location::Folder(root.clone()));
+    // White space alone names nothing, and nothing is said: the window's
+    // overlay is given no toast, shown or not.
+    let toasts: gtk::Widget = part(&window, "toasts");
+    assert!(!typed(&window, "  "));
+    assert!(
+        !super::descendants(&toasts)
+            .iter()
+            .any(|widget| widget.type_().name() == "AdwToastWidget"),
+        "{:?}",
+        toasts_said(&toasts)
+    );
     path_bar.leave();
+    // Text that names no place Files opens stays in the entry, marked, and
+    // a toast says why in upstream's words; the view stays where it was.
+    let refused = |text: &str, why: &str| {
+        assert!(!typed(&window, text), "{text}");
+        until(&format!("a toast saying {why:?}"), || {
+            toasts_said(&toasts) == [why]
+        });
+        assert_eq!(path_bar.mode(), Mode::Location, "{text}");
+        let entry = location_entry(&window);
+        assert_eq!(entry.text(), text);
+        assert!(entry.has_css_class("error"), "{text}");
+        assert_eq!(place(&window), Location::Folder(root.clone()), "{text}");
+        assert_eq!(browser.state(), State::Items, "{text}");
+        path_bar.leave();
+    };
+    refused(
+        "smb://server/share",
+        "\u{201c}smb\u{201d} locations are not supported.",
+    );
+    refused(
+        "file://server/share",
+        "Unable to handle this kind of location.",
+    );
+    // A Windows share's name is no URI: a folder of that name below the
+    // current one -- a backslash is no separator here -- which is not
+    // there, and the view's page says so.
+    let share = "\\\\server\\share";
+    assert!(typed(&window, share));
+    let missing = root.join(Path::new(share));
+    assert_eq!(place(&window), Location::Folder(missing.clone()));
+    assert_eq!(browser.state(), State::Failed);
+    assert_eq!(page(&window), "empty");
+    let empty: adw::StatusPage = part(&window, "empty_page");
+    assert_eq!(
+        empty.title().as_str(),
+        format!("Unable to access \u{201c}{share}\u{201d}")
+    );
+    assert_eq!(
+        empty.description().map(String::from),
+        Some(format!(
+            "Unable to find \u{201c}{}\u{201d}. Please check the spelling and try again.",
+            missing.display()
+        ))
+    );
+    went(&window, Location::Folder(root.clone()));
     act(&window, "win.search", None);
     assert_eq!(path_bar.mode(), Mode::Search);
     path_bar.leave();
     window.destroy();
+}
+
+/// A location Files does not open, typed in a German window: the toast
+/// says why in the German catalogue's words, the scheme in its guillemets.
+fn refused_in_german() {
+    let compiled = translations::compiled(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
+        messages::DOMAIN,
+        Path::new(env!("CARGO_TARGET_TMPDIR")),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    application::PROGRAM.translate_from(compiled.path());
+    let project = AtHome::project();
+    let window = window_in(project.path());
+    let toasts: gtk::Widget = part(&window, "toasts");
+    let crumbs = typed(&window, "smb://192.168.10.5/");
+    // Waited for without a panic: the window is closed and English bound
+    // again before the asserts, as drawn.rs does.
+    let toasted = waited(Timeout::Answer, || !toasts_said(&toasts).is_empty());
+    let shown = toasts_said(&toasts);
+    window.destroy();
+    application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
+    assert!(!crumbs, "the entry gave way to the crumbs");
+    assert!(toasted.is_ok(), "no toast: {toasted:?}");
+    assert_eq!(
+        shown,
+        ["Orte vom Typ \u{bb}smb\u{ab} werden nicht unterst\u{fc}tzt."]
+    );
 }
 
 /// A place's items, once there, have the keyboard -- the view's keys work
@@ -427,10 +518,7 @@ fn typed_keys() {
     assert_eq!(path_bar.mode(), Mode::Location);
     assert_eq!(path_bar.typed_location(), "/");
     // The cursor after it, nothing selected: what is typed next follows.
-    let entry = super::descendants(path_bar.upcast_ref())
-        .into_iter()
-        .find_map(|widget| widget.downcast::<gtk::Entry>().ok())
-        .unwrap_or_else(|| panic!("no location entry"));
+    let entry = location_entry(&window);
     assert_eq!(entry.text(), "/");
     assert_eq!(entry.selection_bounds(), None);
     assert_eq!(entry.position(), 1);
@@ -2079,10 +2167,7 @@ fn location_drawn() {
     act(&window, "win.edit-location", None);
     let path_bar = bar(&window);
     assert_eq!(path_bar.mode(), Mode::Location);
-    let entry = super::descendants(path_bar.upcast_ref())
-        .into_iter()
-        .find_map(|widget| widget.downcast::<gtk::Entry>().ok())
-        .unwrap_or_else(|| panic!("no location entry"));
+    let entry = location_entry(&window);
     entry.set_text("~/project/docs");
     entry.set_position(-1);
     drained();
