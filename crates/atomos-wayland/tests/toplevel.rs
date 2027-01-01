@@ -16,7 +16,9 @@ use atomos_wayland::xdg::{ToplevelConfigure, WindowRequest, XdgShellHandler};
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{self, XdgToplevel};
 use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase;
-use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::{ResizeEdge, State};
+use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel::{
+    ResizeEdge, State, WmCapabilities,
+};
 use atomos_wayland_server::DisconnectReason;
 use atomos_wayland_server::Resource as _;
 use wayland_client::Proxy;
@@ -120,6 +122,54 @@ fn a_configure_says_its_size_and_states_and_is_acknowledged() {
     assert!(!toplevel.awaits_acknowledgement());
     world.show(&window.surface);
     assert!(toplevel.is_mapped());
+    world.assert_served();
+}
+
+/// Verifies: M22.7. Technique: state transition. Oracle: xdg-shell's
+/// `wm_capabilities` ("When the capabilities change, compositors must send
+/// this event again and then send an `xdg_surface.configure` event"): what
+/// is withheld from one window before its first configure is not told it,
+/// and told no other window; given back, it is told again with the next
+/// configure; withheld as it was, nothing is told again.
+#[test]
+fn capabilities_withheld_from_one_window_are_told_it_as_they_change() {
+    let mut world = World::new();
+    let window = world.window();
+    let other = world.window();
+    let toplevel = world.server.toplevels[0].clone();
+    let withheld = [
+        WmCapabilities::Maximize,
+        WmCapabilities::Fullscreen,
+        WmCapabilities::Minimize,
+    ];
+    assert!(toplevel.withhold_capabilities(&withheld));
+    let _serial = toplevel.send_configure().expect("a configure sent");
+    let _serial = world.server.toplevels[1]
+        .send_configure()
+        .expect("a configure sent");
+    let heard = world.heard();
+    assert_eq!(
+        window_heard(&heard, &window.toplevel),
+        ["capabilities [1]", "configure 0x0 []"]
+    );
+    assert_eq!(
+        window_heard(&heard, &other.toplevel),
+        ["capabilities [1, 2, 3, 4]", "configure 0x0 []"]
+    );
+    // Withheld as it was: nothing told again.
+    assert!(!toplevel.withhold_capabilities(&withheld));
+    let _serial = toplevel.send_configure();
+    assert_eq!(
+        window_heard(&world.heard(), &window.toplevel),
+        ["configure 0x0 []"]
+    );
+    // Given back: told again, before its next configure.
+    assert!(toplevel.withhold_capabilities(&[]));
+    let _serial = toplevel.send_configure();
+    assert_eq!(
+        window_heard(&world.heard(), &window.toplevel),
+        ["capabilities [1, 2, 3, 4]", "configure 0x0 []"]
+    );
     world.assert_served();
 }
 

@@ -33,7 +33,8 @@
 //! motion told unaccelerated, `tablet`, a drawing tablet's styli and pads,
 //! `xdg_toplevel_tag` and `xdg_session_management` -- which window of its
 //! application a window is, and its client's session of windows, by which
-//! each is given back its layout --, the three that pace a client's
+//! each is given back its layout --, `xdg_dialog`, a window marked as a
+//! modal dialog of the window it belongs to, the three that pace a client's
 //! frames: `fifo`, `commit_timing` and `tearing_control`, and
 //! `single_pixel_buffer` and `alpha_modifier`:
 //! `interfaces` holds each interface's table, which `wayland-backend` reads

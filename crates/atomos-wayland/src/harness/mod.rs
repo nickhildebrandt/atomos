@@ -45,6 +45,7 @@ use crate::clipboard_history::ClipboardHistoryState;
 use crate::compositor::{CompositorHandler, CompositorState};
 use crate::data_control::DataControlState;
 use crate::data_device::{DataDeviceHandler, DataDeviceState};
+use crate::dialog::DialogState;
 use crate::geometry::{Point, Size, Transform};
 use crate::motion::{MotionHandler, MotionState, Running};
 use crate::output::{Identity, Mode, Output, State};
@@ -215,6 +216,12 @@ pub struct Harness {
     pub protections_granted: u64,
     /// How many marks of a surface as protected were refused.
     pub protections_refused: u64,
+    /// `xdg_wm_dialog_v1`.
+    pub dialog: DialogState,
+    /// The windows modal, as the compositor was told of each change
+    /// (`modal_changed`): the fuzz target holds it to what each window
+    /// says.
+    pub modal: Vec<WlSurface>,
 }
 
 /// The keymap of the harness's seat: a text no client compiles.
@@ -309,6 +316,8 @@ impl Harness {
             protection: ProtectedSurfaceState::new::<Self>(handle),
             protections_granted: 0,
             protections_refused: 0,
+            dialog: DialogState::new::<Self>(handle),
+            modal: Vec::new(),
         })
     }
 
@@ -616,6 +625,19 @@ impl XdgShellHandler for Harness {
     fn acts_on(&self, _request: &WindowRequest) -> bool {
         true
     }
+
+    fn toplevel_destroyed(&mut self, toplevel: ToplevelSurface) {
+        // A window made again on the surface starts without the hint.
+        self.modal.retain(|modal| modal != toplevel.wl_surface());
+    }
+
+    fn modal_changed(&mut self, toplevel: ToplevelSurface) {
+        let surface = toplevel.wl_surface();
+        self.modal.retain(|modal| modal != surface);
+        if toplevel.is_modal() {
+            self.modal.push(surface.clone());
+        }
+    }
 }
 
 impl SeatHandler for Harness {
@@ -744,6 +766,7 @@ impl ActivationHandler for Harness {
 crate::delegate_session_lock!(Harness);
 crate::delegate_security_context!(Harness);
 crate::delegate_toplevel_tag!(Harness);
+crate::delegate_dialog!(Harness);
 crate::delegate_session_management!(Harness);
 
 /// A session kept from its `created` until it is removed: a client that

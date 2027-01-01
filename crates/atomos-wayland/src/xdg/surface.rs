@@ -240,6 +240,7 @@ where
         title: None,
         app_id: None,
         tag: None,
+        dialog: None,
         named: None,
         parent: None,
         pending: crate::xdg::ToplevelConfigure::default(),
@@ -247,6 +248,8 @@ where
         acknowledged: None,
         acknowledged_serial: None,
         capabilities,
+        withheld: Vec::new(),
+        capabilities_changed: false,
         retained: None,
     }));
     let toplevel = ToplevelSurface {

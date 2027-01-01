@@ -152,6 +152,15 @@ pub struct Window {
     /// given while the compositor runs; 0 for a window of an app, of the
     /// shell, or of no maker, and before it shows.
     pub program: u32,
+    /// The surface of the window it is attached to, a modal dialog of it
+    /// (the desktop's `dialog` module); none for a window of its own.
+    pub attached_to: Option<ObjectId>,
+    /// Whether a modal dialog is attached to it, which it is darkened for
+    /// (the desktop's `dialog` module).
+    pub blocked: bool,
+    /// Whether `wm_capabilities` withholds from it what an attached dialog
+    /// may not ask, as it was last told (the desktop's `dialog` module).
+    pub withheld: bool,
 }
 
 /// What made a window of no app, as its windows are grouped as one program
@@ -211,6 +220,9 @@ impl Window {
             app,
             maker,
             program: 0,
+            attached_to: None,
+            blocked: false,
+            withheld: false,
         }
     }
 
@@ -595,18 +607,7 @@ impl Desktop {
             None => self.home(),
         };
         let work = self.work_area_in(output);
-        let others: Vec<Rectangle<Logical>> = self
-            .windows
-            .iter()
-            .enumerate()
-            .filter(|(other, window)| *other != index && window.is_shown_on(workspace))
-            .filter_map(|(_, window)| {
-                Some(Rectangle::new(
-                    window.location?,
-                    self.geometry(window.toplevel.wl_surface()).size,
-                ))
-            })
-            .collect();
+        let others = self.others_shown(index, workspace);
         let at = place::place(size, work, parent, &others);
         self.windows[index].location = Some(at);
         if let Some(rect) = self.laid_out_rect(index) {
@@ -706,9 +707,13 @@ impl Desktop {
         self.lay_out_overview();
     }
 
-    /// Whether the window at `index` may be maximised: no largest size of
+    /// Whether the window at `index` may be maximised: no modal dialog
+    /// attached to its parent ([`super::dialog`]), and no largest size of
     /// its own smaller than the work area (`meta_window_can_maximize`).
     pub(super) fn can_maximise(&self, index: usize) -> bool {
+        if self.windows[index].attached_to.is_some() {
+            return false;
+        }
         let largest = with_state(self.windows[index].toplevel.wl_surface(), |state| {
             state.max_size
         })
@@ -772,12 +777,16 @@ impl Desktop {
     }
 
     /// The window of `window` made full screen, or not, as its client
-    /// asks. Whether it was laid out anew.
+    /// asks; a modal dialog attached to its parent is not (the desktop's
+    /// `dialog` module). Whether it was laid out anew.
     pub fn set_fullscreen(&mut self, window: &ObjectId, fullscreen: bool) -> bool {
         let Some(index) = self.index_of(window) else {
             return false;
         };
-        if self.windows[index].part.is_some() || self.windows[index].fullscreen == fullscreen {
+        if self.windows[index].part.is_some()
+            || self.windows[index].attached_to.is_some()
+            || self.windows[index].fullscreen == fullscreen
+        {
             return false;
         }
         self.keep_floating(index);
@@ -787,13 +796,17 @@ impl Desktop {
         true
     }
 
-    /// The window of `window` minimised: hidden until it is activated, the
-    /// focus going to the window used before it.
+    /// The window of `window` minimised, the modal dialogs attached to it
+    /// with it: hidden until it is activated, the focus going to the window
+    /// used before it where it or one of its dialogs had it. A dialog
+    /// attached to its parent is not minimised on its own (the desktop's
+    /// `dialog` module).
     pub fn minimise(&mut self, window: &ObjectId) {
         let Some(index) = self.index_of(window) else {
             return;
         };
         if self.windows[index].part.is_some()
+            || self.windows[index].attached_to.is_some()
             || self.windows[index].minimised
             || self.windows[index].location.is_none()
         {
@@ -803,8 +816,13 @@ impl Desktop {
         self.end_grabs_of(window);
         self.changed = Changed::Places;
         self.pointer.stale = true;
-        if self.active.as_ref() == Some(window) {
-            self.focus_next_on_workspace(window);
+        self.follow_parents();
+        if let Some(active) = self.active.clone()
+            && self
+                .index_of(&active)
+                .is_some_and(|at| self.windows[at].minimised)
+        {
+            self.focus_next_on_workspace(&active);
         }
     }
 
@@ -886,6 +904,7 @@ impl Desktop {
         }
         self.changed = Changed::Places;
         self.pointer.stale = true;
+        self.follow_parents();
     }
 
     /// The windows laid out again where the work area changed since they
@@ -1000,9 +1019,12 @@ impl Desktop {
     /// and is moved to none: followed, the workspace asked for is shown
     /// with it (`super::slide`).
     pub(super) fn move_to_workspace(&mut self, window: &ObjectId, index: usize, follow: bool) {
-        let Some(at) = self.index_of(window) else {
+        // A modal dialog goes where its parent goes, and takes it along
+        // ([`super::dialog`]).
+        let Some(at) = self.index_of(window).map(|at| self.attached_root(at)) else {
             return;
         };
+        let window = &self.windows[at].toplevel.wl_surface().id();
         let index = index.min(self.management.workspaces.last());
         let placed = &self.windows[at];
         if placed.part.is_none() && placed.location.is_some() && !self.is_on_primary(placed) {
@@ -1021,11 +1043,19 @@ impl Desktop {
         self.end_grabs_of(window);
         self.changed = Changed::Places;
         self.pointer.stale = true;
+        self.follow_parents();
+        let shown = self.management.workspaces.active();
         if follow {
             self.focus(window, super::Ground::Input);
-        } else if self.active.as_ref() == Some(window) {
-            self.focus_next_on_workspace(window);
+        } else if let Some(active) = self.active.clone()
+            && self
+                .index_of(&active)
+                .is_some_and(|active| self.windows[active].workspace != shown)
+        {
+            self.focus_next_on_workspace(&active);
         }
+        // The focus may have raised it, and the stack moved beneath it.
+        let at = self.index_of(window).unwrap_or(at);
         self.tell_window(at);
         self.settle_workspaces();
         self.lay_out_overview();
