@@ -1923,7 +1923,8 @@ fn of_the_claim<'a>(said: &'a str, word: Option<&str>, id: &str) -> Option<&'a s
 /// Whether `line`, the daemon's line of the claim `id` broken, says it as
 /// the daemon says it (docs/boot/testd.md, "Asked on its line"): broken
 /// with the outcome its breaker plans, one of [`Outcome`]'s words, or not
-/// broken and why, after a tab.
+/// broken and why, after a tab -- read as `atomos test` reads it, by the
+/// one reader of the line ([`atomos_test_world::answer::broken`]).
 ///
 /// # Errors
 ///
@@ -1932,18 +1933,10 @@ fn of_the_claim<'a>(said: &'a str, word: Option<&str>, id: &str) -> Option<&'a s
 ///
 /// [`Outcome`]: atomos_test_world::answer::Outcome
 fn broken_as_said(line: &str, id: &str) -> Result<(), Unplanned> {
-    use atomos_test_world::answer::Outcome;
-    let after = line
-        .trim_end_matches(['\r', '\n'])
-        .strip_prefix("TESTD broke ")
-        .and_then(|rest| rest.strip_prefix(id))
-        .unwrap_or_default();
-    if after.starts_with('\t') {
-        return Ok(());
-    }
-    match after.strip_prefix(' ').map(Outcome::read) {
-        Some(Some(_)) => Ok(()),
-        _ => Err(Unplanned {
+    use atomos_test_world::answer::Broken;
+    match atomos_test_world::answer::broken(line, id) {
+        Some(Broken::To(_) | Broken::Not(_)) => Ok(()),
+        Some(Broken::Unsaid(_)) | None => Err(Unplanned {
             line: line.trim_end().to_owned(),
             id: id.to_owned(),
         }),
