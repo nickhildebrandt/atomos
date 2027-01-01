@@ -28,7 +28,14 @@
 //! its socket (2026-12-28) -- one with a length, one chunked with a
 //! trailer, one ended by the connection's close, a `HEAD`'s, two on one
 //! connection, a `404`'s -- over TCP and over TLS, and two behind a
-//! tunnel's `200` as RFC 9110 section 9.3.6 writes it.
+//! tunnel's `200` as RFC 9110 section 9.3.6 writes it. One more,
+//! `lighttpd-first-record-over-tls`, is the first TLS record of
+//! gmplib.org's answer of GMP 6.3.0 (lighttpd/1.4.85, recorded by curl on
+//! a build VM, 2026-12-31; fetchsplice): its 226-byte head as it came, a
+//! `Content-Length` far past the bound, and the 16,158 bytes of body that
+//! fill the record to 16,384 -- a count of four bytes a position in place
+//! of GMP's own, which are LGPL-3.0-or-later or GPL-2.0-or-later and enter
+//! the tree only as decision 0103 grants -- and then the end.
 //!
 //! Checksums: none.
 
