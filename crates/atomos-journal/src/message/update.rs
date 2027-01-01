@@ -1260,7 +1260,9 @@ messages! {
         explanation: "The velocity brake's ledger on the ESP was kept for the days the \
                       configuration's retention says: every entry older by an authenticated \
                       time was taken away. The entry says the days and how many entries it held \
-                      before and holds now.",
+                      before and holds now. It is said only for a round that changed the \
+                      ledger -- appended to it or took entries away --, so that a machine at \
+                      rest writes no line for it every hour.",
         remedy: "Nothing.",
         finding: None,
     };
