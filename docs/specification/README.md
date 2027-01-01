@@ -1116,6 +1116,7 @@ not the decision tables or the mutants.
 | crates/atomos-conformance/src/technology_register.rs | critical | CONTRIBUTING §13 | the one reader of the register of technology choices, for its rules and the upstream watch's date items; a misread register passes a look that lapsed |
 | crates/atomos-conformance/src/terminal_tables.rs | major | REQ-TERMINAL-5 | makes the terminal emulator's commands, modes and colour names from VTE's lists and X.Org's rgb.txt and holds the tree's tables to them; a false pass lets a table edited by hand misread a sequence or a mode |
 | crates/atomos-conformance/src/test_code.rs | critical | CONTRIBUTING §7; REQ-CI-42 | which files are test code, the one predicate; a misjudged file escapes the product's rules |
+| crates/atomos-conformance/src/test_sockets.rs | critical | CONTRIBUTING §5d | the rule that a test's Unix socket reached by a path lies below the test kit's directory; a false pass lets a host's path length decide whether a test binds its socket |
 | crates/atomos-conformance/src/testing/ | critical | CONTRIBUTING §5d; REQ-CI-42 | the rules of how a test is written; a false pass lets the gate pass a test the rules refuse |
 | crates/atomos-conformance/src/transient.rs | critical | CONTRIBUTING §3; REQ-CI-61 | the rule that one file starts a transient unit and one names its method; a false pass lets a unit start outside the one client |
 | crates/atomos-conformance/src/unsafety.rs | critical | CONTRIBUTING §3; REQ-CI-523; REQ-CI-524 | the rule that unsafe stands only in the exceptions' raw modules; a false pass lets unsafe code anywhere |
@@ -3382,7 +3383,7 @@ not the decision tables or the mutants.
 | crates/atomos-testkit/src/screen.rs | minor | CONTRIBUTING §7 | a machine's screen and keys |
 | crates/atomos-testkit/src/secure_boot.rs | minor | M8.51 | the db keys a test signs UKIs with, a project's, its next and another project's |
 | crates/atomos-testkit/src/served.rs | minor | Q-113 | a directory served to a machine |
-| crates/atomos-testkit/src/shallow.rs | minor | CONTRIBUTING §5d | a short directory of a test's own |
+| crates/atomos-testkit/src/shallow.rs | minor | CONTRIBUTING §5d | a test's directory, reached by every party through a short link of the kit's own |
 | crates/atomos-testkit/src/silent.rs | minor | M3.383; CONTRIBUTING §7 | a neighbour's connections that say nothing, one an address of many at a time, and whether a server answered an administrator meanwhile |
 | crates/atomos-testkit/src/simulation.rs | critical | M0.139; M0.637; REQ-SIMULATION-1; REQ-SIMULATION-2; REQ-SIMULATION-3; REQ-SIMULATION-4; REQ-SIMULATION-5; REQ-SIMULATION-6; REQ-SIMULATION-7; REQ-SIMULATION-9 | the deterministic simulation the model checks run on; a schedule drawn or a failure reported wrongly lets a model check pass that should fail |
 | crates/atomos-testkit/src/sockets.rs | minor | CONTRIBUTING §7 | the sockets bound in the namespace |

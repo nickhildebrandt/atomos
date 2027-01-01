@@ -153,6 +153,7 @@ pub mod technologies;
 pub mod technology_register;
 pub mod terminal_tables;
 mod test_code;
+mod test_sockets;
 mod testing;
 mod transient;
 mod unsafety;
@@ -671,6 +672,7 @@ pub const RULES: &[Rule] = &[
     orderings::RULE,
     said_tests::RULE,
     written_ports::RULE,
+    test_sockets::RULE,
     markers::RULE,
     character_database::RULE,
     terminal_tables::RULE,
@@ -1245,6 +1247,7 @@ mod tests {
         "C-ORDERING-1",
         "C-TESTCODE-7",
         "C-PORTS-1",
+        "C-SOCKETS-1",
         "C-COMMIT-1",
         "C-UNICODE-1",
         "C-TERMINAL-1",
