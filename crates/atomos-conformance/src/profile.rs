@@ -10,13 +10,19 @@
 //! the copies of those tables in each of the test programs take a quarter
 //! of the room (measurements 0035 and 0495).
 //!
-//! The debug information is said in one place: no other table of the
-//! profiles a test program is built by -- `[profile.test]`, a package's
-//! table under either, `[profile.dev]` itself beside its `debug` -- says
-//! `debug`, `strip` or `split-debuginfo`, each of which would take a
-//! crate's lines out of a backtrace or the program's sections out of the
-//! compression, unseen by the one setting. Each file read by its one
-//! reader: a manifest as TOML, Cargo's configuration by `atomos-cargo`'s
+//! The debug information is said in one place and held in one other: no
+//! other table of the profiles a test program is built by --
+//! `[profile.test]`, a package's table under either, `[profile.dev]`
+//! itself beside its `debug` -- says `debug`, `strip` or
+//! `split-debuginfo`, each of which would take a crate's lines out of a
+//! backtrace or the program's sections out of the compression, unseen by
+//! the one setting; and what runs while the workspace is built -- the build
+//! scripts, the procedural macros and what they link,
+//! `[profile.dev.build-override]` -- says the debug profile's `debug`
+//! again, and nothing else of it, so that a crate a test program links and
+//! a procedural macro links too is built once, not once with its lines and
+//! once without (measurement 0598). Each file read by its one reader: a
+//! manifest as TOML, Cargo's configuration by `atomos-cargo`'s
 //! `configuration`, which holds it to the keys the repository uses. The
 //! release profiles are not this rule's: a shipped program carries no
 //! debug sections at all.
@@ -39,6 +45,10 @@ const FUZZ: &str = "fuzz/Cargo.toml";
 /// The debug profile's table, as its header is written.
 const DEV: &str = "profile.dev";
 
+/// The table of what runs while the workspace is built, under the debug
+/// profile, as its header is written.
+const BUILD_OVERRIDE: &str = "profile.dev.build-override";
+
 /// The level of debug information every crate is built with.
 const LINES: &str = "line-tables-only";
 
@@ -53,6 +63,11 @@ const DEBUG_KEYS: [&str; 3] = ["debug", "strip", "split-debuginfo"];
 /// The table of the target's settings in Cargo's configuration, as its
 /// header is written.
 const TARGET: &str = "target.x86_64-unknown-linux-gnu";
+
+/// A workspace's manifest as the repository's cases give it, where the case
+/// is about another table: the debug profile's lines, held by what runs
+/// while it is built.
+const HELD: &str = "[profile.dev]\ndebug = \"line-tables-only\"\n\n[profile.dev.build-override]\ndebug = \"line-tables-only\"\n";
 
 /// Cargo's configuration as the repository's cases give it: the processor,
 /// and the debug sections compressed.
@@ -108,6 +123,25 @@ fn manifest(tree: &Tree, path: &str, found: &mut Vec<Finding>) {
             ),
         ));
     }
+    let building = table("dev").and_then(|dev| dev.get("build-override"));
+    let held = building.and_then(|table| table.get("debug"));
+    if held.and_then(toml::Value::as_str) != Some(LINES) {
+        let said = held.map_or_else(|| "no debug".to_owned(), |held| format!("debug = {held}"));
+        let line = match line_of(&text, BUILD_OVERRIDE) {
+            0 => line_of(&text, DEV),
+            line => line,
+        };
+        found.push(finding(
+            path,
+            line,
+            ID,
+            format!(
+                "[{BUILD_OVERRIDE}] says {said}, where what runs while the workspace is built \
+                 keeps the lines [{DEV}] keeps, debug = \"{LINES}\", so that a crate a test \
+                 program and a procedural macro both link is built once (measurement 0598)"
+            ),
+        ));
+    }
     let mut elsewhere: Vec<(String, &str, &toml::Value)> = Vec::new();
     for profile in PROFILES {
         let Some(settings) = table(profile) else {
@@ -118,6 +152,13 @@ fn manifest(tree: &Tree, path: &str, found: &mut Vec<Finding>) {
                 && !(profile == "dev" && key == "debug")
             {
                 elsewhere.push((format!("profile.{profile}"), key, value));
+            }
+            if let Some(value) = settings
+                .get("build-override")
+                .and_then(|building| building.get(key))
+                && !(profile == "dev" && key == "debug")
+            {
+                elsewhere.push((format!("profile.{profile}.build-override"), key, value));
             }
         }
         let packages = settings.get("package").and_then(toml::Value::as_table);
@@ -194,8 +235,8 @@ pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}2",
     holds: "every test program, the fuzz targets' among them, keeps the line tables of every \
-            crate it links, said once in the debug profile, its debug sections compressed with \
-            zlib by the linker",
+            crate it links, said once in the debug profile and held once by what runs while it is \
+            built, its debug sections compressed with zlib by the linker",
     // Positive (decision 0279): the two settings hold their two values,
     // each read by its one reader, and are the one place the debug
     // information is said.
@@ -222,7 +263,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     ROOT,
-                    "[workspace]\nmembers = [\"crates/*\"]\n\n[profile.dev]\ndebug = true\n",
+                    "[workspace]\nmembers = [\"crates/*\"]\n\n[profile.dev]\ndebug = true\n\n\
+                     [profile.dev.build-override]\ndebug = \"line-tables-only\"\n",
                 ),
                 (CONFIGURATION, COMPRESSED),
             ],
@@ -236,7 +278,7 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "a configuration its reader refuses",
             files: &[
-                (ROOT, "[profile.dev]\ndebug = \"line-tables-only\"\n"),
+                (ROOT, HELD),
                 (
                     CONFIGURATION,
                     "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \
@@ -250,7 +292,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     ROOT,
-                    "[profile.dev]\ndebug = \"line-tables-only\"\n\n[profile.test]\ndebug = false\n",
+                    "[profile.dev]\ndebug = \"line-tables-only\"\n\n[profile.test]\ndebug = false\n\n\
+                     [profile.dev.build-override]\ndebug = \"line-tables-only\"\n",
                 ),
                 (CONFIGURATION, COMPRESSED),
             ],
@@ -262,7 +305,8 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     ROOT,
                     "[profile.dev]\ndebug = \"line-tables-only\"\n\n\
-                     [profile.dev.package.\"*\"]\ndebug = false\n",
+                     [profile.dev.package.\"*\"]\ndebug = false\n\n\
+                     [profile.dev.build-override]\ndebug = \"line-tables-only\"\n",
                 ),
                 (CONFIGURATION, COMPRESSED),
             ],
@@ -273,7 +317,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     ROOT,
-                    "[profile.dev]\ndebug = \"line-tables-only\"\nstrip = \"debuginfo\"\n",
+                    "[profile.dev]\ndebug = \"line-tables-only\"\nstrip = \"debuginfo\"\n\n\
+                     [profile.dev.build-override]\ndebug = \"line-tables-only\"\n",
                 ),
                 (CONFIGURATION, COMPRESSED),
             ],
@@ -284,7 +329,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[
                 (
                     ROOT,
-                    "[profile.dev]\ndebug = \"line-tables-only\"\nsplit-debuginfo = \"unpacked\"\n",
+                    "[profile.dev]\ndebug = \"line-tables-only\"\nsplit-debuginfo = \"unpacked\"\n\n\
+                     [profile.dev.build-override]\ndebug = \"line-tables-only\"\n",
                 ),
                 (CONFIGURATION, COMPRESSED),
             ],
@@ -296,7 +342,8 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     ROOT,
                     "[profile.dev]\ndebug = \"line-tables-only\"\n\n\
-                     [profile.test.package.atomos-a]\nstrip = true\n",
+                     [profile.test.package.atomos-a]\nstrip = true\n\n\
+                     [profile.dev.build-override]\ndebug = \"line-tables-only\"\n",
                 ),
                 (CONFIGURATION, COMPRESSED),
             ],
@@ -305,8 +352,46 @@ pub(crate) const RULE: Rule = Rule {
         Case {
             name: "the fuzz targets at full debug information",
             files: &[
+                (ROOT, HELD),
+                (
+                    FUZZ,
+                    "[workspace]\n\n[profile.dev]\nopt-level = 1\n\n\
+                     [profile.dev.build-override]\ndebug = \"line-tables-only\"\n",
+                ),
+                (CONFIGURATION, COMPRESSED),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "what runs while the workspace is built without its lines",
+            files: &[
                 (ROOT, "[profile.dev]\ndebug = \"line-tables-only\"\n"),
-                (FUZZ, "[workspace]\n\n[profile.dev]\nopt-level = 1\n"),
+                (CONFIGURATION, COMPRESSED),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "what runs while the fuzz targets are built at full debug information",
+            files: &[
+                (ROOT, HELD),
+                (
+                    FUZZ,
+                    "[workspace]\n\n[profile.dev]\ndebug = \"line-tables-only\"\n\n\
+                     [profile.dev.build-override]\ndebug = true\n",
+                ),
+                (CONFIGURATION, COMPRESSED),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "what runs while the workspace is built stripped, and its own level for the tests",
+            files: &[
+                (
+                    ROOT,
+                    "[profile.dev]\ndebug = \"line-tables-only\"\n\n\
+                     [profile.dev.build-override]\ndebug = \"line-tables-only\"\nstrip = true\n\n\
+                     [profile.test.build-override]\ndebug = false\n",
+                ),
                 (CONFIGURATION, COMPRESSED),
             ],
             links: &[],
@@ -319,12 +404,14 @@ pub(crate) const RULE: Rule = Rule {
             (
                 ROOT,
                 "[workspace]\nmembers = [\"crates/*\"]\n\n# The lines.\n[profile.dev]\n\
+                 debug = \"line-tables-only\"\n\n# Held.\n[profile.dev.build-override]\n\
                  debug = \"line-tables-only\"\n\n[profile.dev.package.brotli]\nopt-level = 3\n\n\
                  [profile.release]\nstrip = \"symbols\"\n",
             ),
             (
                 FUZZ,
                 "[workspace]\n\n[profile.dev]\nopt-level = 1\ndebug = \"line-tables-only\"\n\n\
+                 [profile.dev.build-override]\ndebug = \"line-tables-only\"\n\n\
                  [profile.dev.package.atomos-jinja]\nopt-level = 3\n",
             ),
             (
@@ -374,6 +461,7 @@ mod tests {
             said(0),
             [
                 format!("Cargo.toml:0:0: [profile.dev] says no debug, {lines}"),
+                format!("Cargo.toml:0:0: [profile.dev.build-override] says no debug, {BUILDING}"),
                 ".cargo/config.toml:1:0: [target.x86_64-unknown-linux-gnu] rustflags give the \
                  linker no -C link-arg=-Wl,--compress-debug-sections=zlib, so every test program \
                  carries its line tables uncompressed, four times their room, and the test build \
@@ -417,6 +505,46 @@ mod tests {
             [
                 ".cargo/config.toml:0:0: whether the linker compresses the debug sections is not \
                  read: .cargo/config.toml is no UTF-8 (C-PROFILE-1, §2)"
+            ]
+        );
+    }
+
+    /// What the rule says after the table of what runs while the workspace
+    /// is built and the level it says.
+    const BUILDING: &str = "where what runs while the workspace is built keeps the lines \
+                            [profile.dev] keeps, debug = \"line-tables-only\", so that a crate a \
+                            test program and a procedural macro both link is built once \
+                            (measurement 0598) (C-PROFILE-1, §2)";
+
+    /// Verifies: REQ-CI-6136. Technique: partition over the table of what
+    /// runs while a workspace is built -- not there beside the debug
+    /// profile, at another level in the fuzz targets' manifest, stripped,
+    /// and the test profile's own. Oracle: specification (CONTRIBUTING §2;
+    /// measurement 0598) -- the table says the debug profile's level, and
+    /// nothing else of the debug information: each said at its table, one
+    /// not there at the debug profile's.
+    #[test]
+    fn what_runs_while_a_workspace_is_built_keeps_the_debug_profile_s_lines() {
+        let once = "where what of the debug information every test program keeps is said once, \
+                    by [profile.dev]'s debug, so that every crate it links keeps its line tables, \
+                    compressed (measurement 0495) (C-PROFILE-1, §2)";
+        assert_eq!(
+            said(10),
+            [format!(
+                "Cargo.toml:1:0: [profile.dev.build-override] says no debug, {BUILDING}"
+            )]
+        );
+        assert_eq!(
+            said(11),
+            [format!(
+                "fuzz/Cargo.toml:6:0: [profile.dev.build-override] says debug = true, {BUILDING}"
+            )]
+        );
+        assert_eq!(
+            said(12),
+            [
+                format!("Cargo.toml:4:0: [profile.dev.build-override] says strip = true, {once}"),
+                format!("Cargo.toml:8:0: [profile.test.build-override] says debug = false, {once}"),
             ]
         );
     }
