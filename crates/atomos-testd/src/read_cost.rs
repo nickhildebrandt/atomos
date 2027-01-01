@@ -208,8 +208,11 @@ impl Machine {
     /// machine as it came up, the sessions a window is started in among it,
     /// and not one still starting -- a desktop reaches its default target
     /// before its person's compositor serves. Not `systemctl
-    /// is-system-running --wait`, whose start-up holds this daemon's own
-    /// unit, which waits for it in turn.
+    /// is-system-running --wait`, which answers once the start-up's jobs
+    /// are done (since roadmap M0.466 this daemon's own unit holds none)
+    /// but waits for no session, and answers `degraded` as well: the
+    /// sessions are waited for here under the same deadline whatever it
+    /// says, so it would add a wait and take none away.
     fn settled(&self, sessions: &[(&str, (u32, u32))]) -> Result<String, String> {
         let default = crate::answer::ran_once(&[&self.systemctl, "get-default"], PATIENCE)?;
         if !default.worked {
