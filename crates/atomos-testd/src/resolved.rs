@@ -188,16 +188,47 @@ fn spoken<S: Socket + Read + Write>(
             format!("{at} over TLS: {}", said(error)),
         )
     };
+    let unanswered = |how: &str| {
+        Failing::new(
+            Outcome::Refused,
+            format!("{at} over TLS {how} the connection without an answer to `{name}`"),
+        )
+    };
     atomos_dns::tcp::write(&mut tls, &query).map_err(|error| stepping(&error))?;
-    let reply = atomos_dns::tcp::read(&mut tls)
-        .map_err(|error| stepping(&error))?
-        .ok_or_else(|| {
-            Failing::new(
-                Outcome::Refused,
-                format!("{at} over TLS closed the connection without an answer to `{name}`"),
-            )
-        })?;
+    // A server that ends the connection after the question before one byte
+    // of an answer, closed or cut short without its `close_notify`, refused
+    // to answer it: a front whose resolver behind it is stopped cuts it so.
+    // An answer cut within stays a failure of its own.
+    let mut counted = Counted {
+        stream: &mut tls,
+        read: 0,
+    };
+    let reply = atomos_dns::tcp::read(&mut counted);
+    let answered = counted.read;
+    let reply = reply
+        .map_err(|error| {
+            if error.kind() == ErrorKind::UnexpectedEof && answered == 0 {
+                unanswered("cut")
+            } else {
+                stepping(&error)
+            }
+        })?
+        .ok_or_else(|| unanswered("closed"))?;
     Ok(judged(name, among, &reply))
+}
+
+/// `stream` read, counting the bytes it gave: whether an answer began.
+struct Counted<'a, R> {
+    stream: &'a mut R,
+    read: usize,
+}
+
+impl<R: Read> Read for Counted<'_, R> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let read = self.stream.read(buffer)?;
+        self.read = self.read.saturating_add(read);
+        Ok(read)
+    }
 }
 
 /// A question for `name`'s IPv4 addresses, recursion desired, as a stub
@@ -366,6 +397,39 @@ mod tests {
         ours
     }
 
+    /// How a test's server ends a connection after the question.
+    #[derive(Debug, Clone, Copy)]
+    enum Ended {
+        /// With its `close_notify`, no answer sent.
+        Closed,
+        /// Cut short without it, no answer sent.
+        Cut,
+        /// Cut short within an answer: its length sent, nothing after.
+        CutWithin,
+    }
+
+    /// The asker's end of a stream whose other end `server` serves over
+    /// TLS, taking one question and ending the connection as `ended`.
+    fn unanswering(server: &Arc<Server>, ended: Ended) -> UnixStream {
+        let (ours, theirs) = UnixStream::pair().expect("a pair");
+        let server = Arc::clone(server);
+        std::thread::spawn(move || {
+            let Ok(mut tls) = server.accept(theirs) else {
+                return;
+            };
+            let _ = atomos_dns::tcp::read(&mut tls);
+            match ended {
+                Ended::Closed => tls.close(),
+                Ended::Cut => {}
+                Ended::CutWithin => {
+                    let _ = std::io::Write::write_all(&mut tls, &[0, 40]);
+                    let _ = std::io::Write::flush(&mut tls);
+                }
+            }
+        });
+        ours
+    }
+
     /// Technique: partition of resolv.conf(5)'s lines. Oracle: resolv.conf(5)
     /// -- the first `nameserver` line is the resolver asked first.
     #[test]
@@ -470,5 +534,32 @@ mod tests {
             "192.168.10.1",
         );
         assert!(matches!(&refused, Answer::Refused(_)), "{refused:?}");
+    }
+
+    /// Technique: partition of the ends after the question -- closed with
+    /// the server's `close_notify`, cut short without it before an answer,
+    /// cut within one. Oracle: the outcomes of M3.226 (a server that will
+    /// not answer refuses) and decision 0261 (a cut is an `UnexpectedEof`,
+    /// no closure): a front whose resolver is stopped cuts the connection,
+    /// and its breaker plans a refusal; an answer begun and cut is none.
+    #[test]
+    fn a_question_over_tls_ended_before_an_answer_is_refused_and_within_one_fails() {
+        let (server, client) = resolver_over_tls();
+        for (ended, outcome) in [
+            (Ended::Closed, super::Outcome::Refused),
+            (Ended::Cut, super::Outcome::Refused),
+            (Ended::CutWithin, super::Outcome::Otherwise),
+        ] {
+            let failing = super::spoken(
+                &client,
+                unanswering(&server, ended),
+                "a test's resolver",
+                PROVEN,
+                PROVEN,
+                "192.168.10.1",
+            )
+            .expect_err("no answer");
+            assert_eq!(failing.outcome, outcome, "{ended:?}: {failing:?}");
+        }
     }
 }
