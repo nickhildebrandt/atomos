@@ -3520,7 +3520,9 @@ An entry without `admitted`, as `bert`'s above, is a person who asked with
 `atomos admin init` and is not an administrator yet: their key signs nothing
 and it holds no right until an administrator who holds `full` runs `atomos
 admin add bert --right ...`, which writes and signs them -- the vault
-encrypted to the key only where one of them is `full`. Each of these is
+encrypted to the key only where one of them is `full` -- in a project with a
+plane: one without has one administrator (D-20261229-2152-16), and a second
+admitted is refused at that admission. Each of these is
 refused at its field: a mail address written twice or not of the plain form,
 a right the catalogue lacks, written twice, beside `full` or `full`
 narrowed, a scope naming nothing or a machine or site the project lacks,

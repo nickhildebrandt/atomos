@@ -19,7 +19,7 @@ Every administrator in force of a team of three or more holds `full`: each is an
 note[every-administrator-an-owner]: all 3 administrators of the project hold `full` -- ada, bert, carl: a single right is the better choice ...
 ```
 
-Where there are more than four owners, [`too-many-owners`](too-many-owners.md) is said instead, as it asks the same.
+Where there are more than four owners, [`too-many-owners`](too-many-owners.md) is said instead, as it asks the same. A team is a plane's: a project without a Management Plane has one administrator (the owner, D-20261225-0852 and D-20261229-2152-16).
 
 It is never acknowledged: a hint.
 

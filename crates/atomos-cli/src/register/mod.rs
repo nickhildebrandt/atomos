@@ -28,12 +28,19 @@
 //!   [`PENDING`] until the file says it. The next command that writes the
 //!   register finishes an act a run cut short left there: logged where the
 //!   file says it, discarded and said where it does not ([`finished`]);
-//! - **`atomos admin add`**, by an owner or by the recovery key, logs the
-//!   grant of the person's key with its rights where the project keeps a
-//!   register ([`Change::Grant`]): a further administrator is in force once
-//!   one who may has signed (D-20261228-0305-4), and without a plane several
-//!   are as possible as with one (D-20261227-1526-31). Who may sign the
-//!   grant is the register's rule's ([`atomos_register::standing`]). Each
+//! - **`atomos admin add`** logs the grant of the person's key with its
+//!   rights where the project keeps a register ([`Change::Grant`]): a
+//!   further administrator is in force once one who may has signed
+//!   (D-20261228-0305-4). Without a plane a project has one administrator
+//!   (D-20261225-0852, D-20261229-2152-16), so an owner's grant of a second
+//!   person is refused before the register is asked
+//!   ([`atomos_config::project::administration::beyond_the_one`]); the
+//!   recovery key's grant of a successor, where the administrator is gone
+//!   (D-20261229-2152-17), is judged by the register's rule
+//!   ([`atomos_register::standing`]) and logged, and `atomos validate`
+//!   refuses the project until it names one administrator, or sets up a
+//!   plane; the rule refuses the successor's removal of the one gone,
+//!   which the key it removes or four eyes holding `full` sign. Each
 //!   entry of the project's file is one person with one key, so that an
 //!   administrator's own new key is a renewal, of the same person. Owners
 //!   the file admitted before the register was founded are nobody to it:

@@ -127,6 +127,45 @@ pub(crate) fn admitting_two() -> String {
     lines
 }
 
+/// The lines that admit `name`, the project's owner, whose key was renewed
+/// once, as `atomos key rotate administrator` writes it: the admission over
+/// the first key's entry, by that key, and the key after, signed by the one
+/// before -- one person with two keys in her history (Q-389).
+pub(crate) fn renewed_owner(name: &str) -> String {
+    let before = PrivateKey::generate().expect("a key of the test's own");
+    let after = PrivateKey::generate().expect("another");
+    let record = |key: &PrivateKey, (created, expires): (&str, &str)| Administrator {
+        name: name.to_owned(),
+        key: key.public().expect("its public half"),
+        created: created.parse().expect("a day"),
+        expires: expires.parse().expect("a day"),
+    };
+    let (first, renewed) = (("2026-12-12", "2027-12-12"), ("2026-12-20", "2027-12-20"));
+    let mail = format!("{name}@example.org");
+    let admission = record(&before, first)
+        .admitted_by(&before, &Appointment::owner(&mail))
+        .expect("signed")
+        .to_string();
+    let renewal = record(&after, renewed)
+        .renewed_with(&before)
+        .expect("signed")
+        .to_string();
+    format!(
+        "administrators:\n  - name: {name}\n    mail: {mail}\n    key: {}\n    created: {}\n    \
+         expires: {}\n    rights:\n      - right: full\n    admitted:\n      by: {name}\n      \
+         signature: |\n{}    renewed:\n      - key: {}\n        created: {}\n        expires: \
+         {}\n        signature: |\n{}",
+        after.public().expect("its public half"),
+        renewed.0,
+        renewed.1,
+        indented(&admission, 8),
+        before.public().expect("its public half"),
+        first.0,
+        first.1,
+        indented(&renewal, 10)
+    )
+}
+
 /// The project's file `project`, with the administrator [`admitting`]
 /// admits: a test's bench of one owner, which its scale makes appropriate
 /// (decision 0097 as amended 2026-12-23).

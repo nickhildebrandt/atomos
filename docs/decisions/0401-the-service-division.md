@@ -10,7 +10,9 @@ decision D-20261230-1133-7 of 2026-12-30, the study storewriters' form
 (a), marked there as the coordinator's; written by the block
 servicedivision) · **Amended by:** D-20261229-2348-3 (the coordinator,
 2026-12-29 23:48, on the owner's words of 21:52: a router alone is a
-project without a plane), 2026-12-31 ·
+project without a plane), 2026-12-31; D-20261229-2152-16 (the owner,
+2026-12-29 21:52: a project without a plane has one administrator),
+2027-01-01 ·
 **Paragraphs:** §6a, §11b, §11c, §11d, §12
 
 ## Context
@@ -183,7 +185,7 @@ below with the roadmap row that carries it.
 | --- | --- | --- |
 | The plane at every site of a project that has one, a router there on its own site's (a router alone has none, D-20261229-2348-3); at a site of a router pair alone, on one named member of the pair (§1, §2, §4) | One `plane` for the project, naming one single machine; a second refused, and a router pair refused as the plane's machine (`atomos-config`'s `project/plane.rs`); nothing ties a router to a plane at its site | roadmap M9.97 (new); M9.56 amended |
 | A service offered to others needs the plane, native programs included (§3) | Holds: an offered service makes the project managed (`project/plane.rs`, its triggers) | M9.56, built in part |
-| Several administrators only with the plane and Identity; one without (§3) | Any number of administrators stands without a plane: who is one follows the project's groups, from Identity where the plane runs it and from the project's file without it (`project/plane.rs`, since adminidentity, D-20261227-1526-31; amended 2026-12-31) | 03-planelessone (queued), which restores D-20261225-0852 and D-20261229-2152-16 |
+| Several administrators only with the plane and Identity; one without (§3) | Holds: a project without a plane has one administrator (`project/administration.rs`, `beyond_the_one`); `atomos validate` refuses a second person at their admission, saying the way -- name one administrator, or set up a plane -- and `atomos admin add` refuses to admit one before anything is written; several only with the plane, whose Identity admits them (D-20261225-0852, D-20261229-2152-16; amended 2027-01-01) | planelessone, built, which restores D-20261225-0852 and D-20261229-2152-16 |
 | The plane's parts: Identity, certificates, build, fleet, project store and ledger, monitoring and alarms, mail (§1) | None runs; the manual names the Management Server, telemetry and Grafana, Identity, the CA with RADIUS and notification; `telemetry` names a receiver outside the project | M9.23 and the rows after it; mail: M5.109 to M5.113 and M9.29; monitoring: M7.6, M9.30; the store and ledger: M9.38, M9.33; fleet: M17's rows |
 | A router's parts switched off or replaced with a warning (§4) | DHCP is left out by not writing `networks.dhcp`, with no warning; atomos's own resolver cannot be replaced by a server the site has | roadmap M3.303 (new) |
 | What a choice brings along shown with its reason (§10) | `validate`'s *Decisions* say the plane's place, the cluster's membership and the services, nothing of k3s, PostgreSQL or the web entry | roadmap M3.304 (new) |
