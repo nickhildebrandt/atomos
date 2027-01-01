@@ -25,7 +25,7 @@ use atomos_operations::executor;
 use atomos_operations::journal::{self, Boot, Cause, Checkpoint, Outcome, Owner, Record};
 use atomos_operations::journal_store::Journals;
 use atomos_operations::recovery::{self, State};
-use atomos_operations::running::{self, Handed, Helpers, Ran, Request, Runner};
+use atomos_operations::running::{self, Handed, Helpers, Operation, Ran, Request, Runner};
 use atomos_operations::storage::{Anchored, Copied, Kind, Rename, Storage};
 use atomos_operations::work::{Conflict, Kind as WorkKind, Work};
 use atomos_syscall::fs::OFlags;
@@ -170,6 +170,17 @@ impl Journal {
     /// The work run by `runner`, or as its helper runs it where none, its
     /// folders handed as the app opens them: how it ran.
     fn ran(&self, control: &Control, resumed: Option<bool>, runner: Option<&dyn Runner>) -> Ran {
+        self.ran_as(Operation::Copy, control, resumed, runner)
+    }
+
+    /// The same, of `operation`, the app having proven all a copy does.
+    fn ran_as(
+        &self,
+        operation: Operation,
+        control: &Control,
+        resumed: Option<bool>,
+        runner: Option<&dyn Runner>,
+    ) -> Ran {
         let WorkKind::Copy(copy) = &self.work.kind;
         let journal = self.journals.opened("0000000000000001").expect("opened");
         let destination = handed(&copy.destination);
@@ -179,8 +190,10 @@ impl Journal {
             journal: journal.as_fd(),
             destination: destination.as_fd(),
             folders: &folders,
+            proven: running::DESTINATION,
         };
         let request = Request {
+            operation,
             resumed,
             settings: Settings {
                 streams: executor::streams(0),
@@ -596,6 +609,15 @@ fn a_job_with_no_journal_or_no_helper_is_broken_and_a_helper_is_handed_the_cance
             .bits()
             .to_string()
     );
+    // Asked to remove what an ended work staged while its work goes on, a
+    // job refuses.
+    let Ran::Broken(why) = journal.ran_as(Operation::Clean, &Control::default(), None, None) else {
+        panic!("not broken");
+    };
+    assert_eq!(
+        why,
+        "it was asked to remove what an ended work staged, and its journal says the work goes on"
+    );
     let control = Control::default();
     control.cancel();
     assert_eq!(
@@ -603,6 +625,12 @@ fn a_job_with_no_journal_or_no_helper_is_broken_and_a_helper_is_handed_the_cance
         Ran::Ended(End::Ended(Outcome::Cancelled))
     );
     assert_eq!(fs::read_dir(&destination).expect("listed").count(), 0);
+    // After its end, a helper started to remove what it staged runs, and
+    // ends so.
+    assert_eq!(
+        journal.ran_as(Operation::Clean, &Control::default(), None, Some(&helpers)),
+        Ran::Ended(End::Ended(Outcome::Cancelled))
+    );
     let missing = Helpers {
         program: place.path().join("missing"),
     };
@@ -621,7 +649,7 @@ fn a_job_with_no_journal_or_no_helper_is_broken_and_a_helper_is_handed_the_cance
         write(&path, format!("#!/bin/sh\n{text}\n").as_bytes(), 0o755);
         Helpers { program: path }
     };
-    let ends = script("ends", "/usr/bin/head -c 29 <&1 >/dev/null; exit 3");
+    let ends = script("ends", "/usr/bin/head -c 30 <&1 >/dev/null; exit 3");
     let Ran::Broken(why) = journal.ran(&Control::default(), None, Some(&ends)) else {
         panic!("not broken");
     };
@@ -631,7 +659,7 @@ fn a_job_with_no_journal_or_no_helper_is_broken_and_a_helper_is_handed_the_cance
     );
     // One that panics: nothing on its channel, its end said as any
     // other's -- the crash is the crash handler's to take.
-    let panics = script("panics", "/usr/bin/head -c 29 <&1 >/dev/null; exit 101");
+    let panics = script("panics", "/usr/bin/head -c 30 <&1 >/dev/null; exit 101");
     let Ran::Broken(why) = journal.ran(&Control::default(), None, Some(&panics)) else {
         panic!("not broken");
     };

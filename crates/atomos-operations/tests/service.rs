@@ -44,6 +44,7 @@ use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_operations::copying::{self, Task};
 use atomos_operations::interface::{self, CHANGED, INTERFACE, NAME, PATH, REMOVED};
 use atomos_operations::journal::{Boot, Identity, Outcome, Owner, Record};
+use atomos_operations::proof::{self, PROOFS};
 use atomos_operations::running::{self, Handed, Ran, Request, Runner};
 use atomos_operations::service::{
     self, Caller, DISCARD, NOTIFICATIONS, NOTIFICATIONS_PATH, Places, RESUME, SHOW, Service,
@@ -52,6 +53,7 @@ use atomos_operations::service::{
 use atomos_operations::serving;
 use atomos_operations::storage::{Anchored, Copied, Entry, Rename, Storage};
 use atomos_operations::work::{Conflict, Work};
+use atomos_syscall::landlock::AccessFs;
 use atomos_syscall::net::RecvFlags;
 use atomos_systemd_client::unit::UnitPath;
 use atomos_testkit::bus::{Bus, Service as StandIn};
@@ -59,7 +61,7 @@ use atomos_testkit::changed::Changed;
 use atomos_testkit::timeout::Timeout;
 use tempfile::TempDir;
 
-use common::places::{directory, opened, proven};
+use common::places::{directory, opened, proven, proven_by};
 
 const APP: &str = "de.ts13.atomos.Files";
 const PHOTOS: &str = "de.ts13.atomos.Photos";
@@ -336,7 +338,7 @@ impl Place {
     }
 
     /// The folders of the copy, as the app hands them over: the
-    /// destination and the proof that it may write there, then the folder
+    /// destination and the proofs of what it may do there, then the folder
     /// the album is in.
     fn handed(&self) -> Vec<OwnedFd> {
         let mut handed = proven(&self.to());
@@ -344,14 +346,20 @@ impl Place {
         handed
     }
 
-    /// The folders of the copy, as the service manager keeps them: the
-    /// destination, then the folder the album is in.
+    /// The folders of the copy and its proofs, as the service manager
+    /// keeps them: the destination, then the folder the album is in, then
+    /// the proofs.
     fn folders(&self) -> Vec<OwnedFd> {
-        vec![opened(&self.to()), opened(&self.path().join("src"))]
+        let mut proven = proven(&self.to());
+        let proofs = proven.split_off(1);
+        proven.push(opened(&self.path().join("src")));
+        proven.extend(proofs);
+        proven
     }
 
-    /// The folders of work `id`, as the service manager hands them back:
-    /// each under its name, newest first, as systemd's store does.
+    /// The folders and proofs of work `id`, as the service manager hands
+    /// them back: each under its name, newest first, as systemd's store
+    /// does.
     fn kept(&self, id: &str) -> Vec<(String, OwnedFd)> {
         let mut kept: Vec<(String, OwnedFd)> = self
             .folders()
@@ -503,8 +511,9 @@ fn replied(answer: &service::Answer) -> Result<Vec<Value>, String> {
 }
 
 /// `member` called with `body` and `descriptors` by `caller`: the answer.
-/// The call declares three descriptors at the least, so that a body that
-/// names some reads where fewer are handed.
+/// The call declares as many descriptors at the least as a copy of one
+/// folder hands -- the destination, its proofs and the folder --, so that
+/// a body that names them reads where fewer are handed.
 fn answer_to(
     service: &mut Service<Gated>,
     caller: Caller,
@@ -512,7 +521,13 @@ fn answer_to(
     body: Vec<Value>,
     descriptors: Vec<OwnedFd>,
 ) -> service::Answer {
-    let call = call_from(":1.7", INTERFACE, member, body, descriptors.len().max(3));
+    let call = call_from(
+        ":1.7",
+        INTERFACE,
+        member,
+        body,
+        descriptors.len().max(2 + PROOFS),
+    );
     service.answer(&call, descriptors, Ok(caller))
 }
 
@@ -544,7 +559,7 @@ fn copy_as(service: &mut Service<Gated>, caller: Caller, place: &Place) -> Strin
         service,
         caller,
         "Copy",
-        interface::written(&place.copy()),
+        interface::written(&place.copy(), PROOFS),
         place.handed(),
     )
     .expect("started");
@@ -562,7 +577,7 @@ fn resume(service: &mut Service<Gated>, place: &Place, id: &str) -> Result<Vec<V
         service,
         app(),
         "Resume",
-        interface::resumed(id, 1),
+        interface::resumed(id, PROOFS, 1),
         place.handed(),
     )
 }
@@ -573,7 +588,7 @@ fn discard(service: &mut Service<Gated>, place: &Place, id: &str) -> Result<Vec<
         service,
         app(),
         "Discard",
-        interface::discarded(id),
+        interface::discarded(id, PROOFS),
         proven(&place.to()),
     )
 }
@@ -795,7 +810,7 @@ fn a_call_without_the_folders_it_names_is_refused_before_anything_is_done() {
     let place = Place::new(HOST);
     let runner = Arc::new(Gated::default());
     let mut service = service(&place, &runner, BOOT);
-    let work = interface::written(&place.copy());
+    let work = interface::written(&place.copy(), PROOFS);
     // None, one short, and one handle named twice.
     assert_eq!(
         ask_as(&mut service, app(), "Copy", work.clone(), Vec::new()),
@@ -834,7 +849,7 @@ fn a_call_without_the_folders_it_names_is_refused_before_anything_is_done() {
             &mut service,
             app(),
             "Resume",
-            interface::resumed(&id, 2),
+            interface::resumed(&id, PROOFS, 2),
             three
         ),
         Err(INVALID.to_owned())
@@ -844,7 +859,7 @@ fn a_call_without_the_folders_it_names_is_refused_before_anything_is_done() {
             &mut service,
             app(),
             "Resume",
-            interface::resumed(&id, 1),
+            interface::resumed(&id, PROOFS, 1),
             Vec::new()
         ),
         Err(INVALID.to_owned())
@@ -874,7 +889,7 @@ fn a_call_without_the_folders_it_names_is_refused_before_anything_is_done() {
             &mut service,
             app(),
             "Discard",
-            interface::discarded(&id),
+            interface::discarded(&id, PROOFS),
             Vec::new()
         ),
         Err(INVALID.to_owned())
@@ -897,7 +912,7 @@ fn a_caller_holds_as_much_work_as_may_be_and_no_more() {
         &mut service,
         app(),
         "Copy",
-        interface::written(&place.copy()),
+        interface::written(&place.copy(), PROOFS),
         place.handed(),
     );
     assert_eq!(
@@ -928,38 +943,47 @@ struct Opened {
     secret: OwnedFd,
     /// The secret folder opened for reading: refused by the kernel.
     secret_read: io::ErrorKind,
-    /// The folder the app may only read, opened for reading.
+    /// The folder the app may read, and make and remove files in but not
+    /// write them, opened for reading.
     shown: OwnedFd,
-    /// An unnamed file made in that folder: refused by the kernel.
+    /// A file proof made in that folder, as an app makes it: refused by
+    /// the kernel.
     shown_proof: io::ErrorKind,
-    /// An unnamed file made in that folder in the access mode `3`: made,
-    /// as Landlock judges a file opened so to ask neither reading nor
-    /// writing.
+    /// A file proof made in that folder in the access mode `3`, renamed and
+    /// removed: made, as Landlock judges a file opened so to ask neither
+    /// reading nor writing.
     shown_neither: OwnedFd,
-    /// An unnamed file made in the folder the app may write to.
+    /// A file proof made in the folder the app may write to.
     elsewhere_proof: OwnedFd,
 }
 
-/// What an app whose own confinement grants it everything beneath
-/// `place`'s source and destination, reading alone beneath `shown`, and
-/// nothing beneath `secret` opens and makes there, in a thread of the
-/// test's confined as an app's process is (Landlock, decision 0139).
+/// What an app whose own confinement grants it everything a copy does
+/// beneath `place`'s source and destination, beneath `shown` reading, and
+/// making and removing files, alone, and nothing beneath `secret` opens
+/// and makes there, in a thread of the test's confined as an app's
+/// process is (Landlock, decision 0139).
 fn app_confined(place: &Place, shown: &Path, secret: &Path) -> Opened {
+    use atomos_syscall::fs::{AtFlags, Mode, OFlags};
     use atomos_syscall::landlock::{
-        AccessFs, AccessNet, Handled, Scope, landlock_add_path_beneath, landlock_create_ruleset,
+        AccessNet, Handled, Scope, landlock_add_path_beneath, landlock_create_ruleset,
         landlock_restrict_self,
     };
-    let all = AccessFs::READ_FILE | AccessFs::READ_DIR | AccessFs::WRITE_FILE | AccessFs::MAKE_REG;
+    use atomos_syscall_process::replacement::{self, Existing, Name};
+    let all = running::DESTINATION;
     let ruleset = landlock_create_ruleset(Handled {
         fs: all,
         net: AccessNet::empty(),
         scoped: Scope::empty(),
     })
     .expect("a ruleset");
+    let reading = AccessFs::READ_FILE | AccessFs::READ_DIR;
     for (folder, access) in [
         (place.path().join("src"), all),
         (place.to(), all),
-        (shown.to_owned(), AccessFs::READ_FILE | AccessFs::READ_DIR),
+        (
+            shown.to_owned(),
+            reading | AccessFs::MAKE_REG | AccessFs::REMOVE_FILE,
+        ),
     ] {
         landlock_add_path_beneath(&ruleset, access, opened(&folder)).expect("granted");
     }
@@ -967,29 +991,34 @@ fn app_confined(place: &Place, shown: &Path, secret: &Path) -> Opened {
     std::thread::spawn(move || {
         atomos_syscall::thread::set_no_new_privs(true).expect("no_new_privs");
         landlock_restrict_self(&ruleset).expect("confined");
-        let path_alone = atomos_syscall::fs::OFlags::PATH | atomos_syscall::fs::OFlags::DIRECTORY;
+        let path_alone = OFlags::PATH | OFlags::DIRECTORY;
         let shown_read = opened(&shown);
-        let shown_proof = atomos_syscall::fs::openat(
-            &shown_read,
-            ".",
-            atomos_syscall::fs::OFlags::TMPFILE | atomos_syscall::fs::OFlags::WRONLY,
-            atomos_syscall::fs::Mode::from_bits_truncate(0o600),
-        );
+        let shown_proof = proof::made(shown_read.as_fd());
         let shown_neither = atomos_syscall::fs::openat(
             &shown_read,
-            ".",
-            atomos_syscall::fs::OFlags::TMPFILE
-                | atomos_syscall::fs::OFlags::WRONLY
-                | atomos_syscall::fs::OFlags::RDWR,
-            atomos_syscall::fs::Mode::from_bits_truncate(0o600),
+            "neither",
+            OFlags::WRONLY | OFlags::RDWR | OFlags::CREATE | OFlags::EXCL,
+            Mode::from_bits_truncate(0o600),
         )
         .expect("made in the access mode 3, which Landlock judges as asking for neither");
+        let inode = atomos_syscall::fs::fstat(&shown_neither)
+            .expect("its status")
+            .st_ino;
+        let name = format!("{}{inode}", proof::NAME);
+        replacement::moved(
+            Name::in_directory(shown_read.as_fd(), "neither"),
+            Name::in_directory(shown_read.as_fd(), name.as_str()),
+            Existing::Refused,
+        )
+        .expect("renamed");
+        atomos_syscall::fs::unlinkat(&shown_read, name.as_str(), AtFlags::empty())
+            .expect("removed");
         Opened {
             secret: atomos_syscall::fs::openat(
                 atomos_syscall::fs::CWD,
                 secret.as_path(),
                 path_alone,
-                atomos_syscall::fs::Mode::empty(),
+                Mode::empty(),
             )
             .expect("a path alone, which no confinement refuses"),
             secret_read: fs::File::open(&secret).expect_err("refused").kind(),
@@ -1003,160 +1032,16 @@ fn app_confined(place: &Place, shown: &Path, secret: &Path) -> Opened {
     .expect("the app's thread")
 }
 
-/// What came of opening an item: opened, or refused by the kernel.
-fn opening(opened: Result<OwnedFd, atomos_syscall_process::Errno>) -> &'static str {
-    match opened.map_err(io::Error::from) {
-        Ok(_) => "opened",
-        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => "refused",
-        Err(_) => "failed otherwise",
-    }
-}
-
-/// Landlock's layers, each its rules: a folder and what may be done
-/// beneath it.
-type Layers = Vec<Vec<(PathBuf, atomos_syscall::landlock::AccessFs)>>;
-
-/// An app confined by `layers` in a thread of its own, reading alone
-/// handled: what the kernel shows of it, what it opens -- `folder`, and
-/// its `file` and `inner/deeper` through it -- and the folder's
-/// descriptor it hands over.
-fn app_layered(folder: &Path, layers: Layers) -> (OwnedFd, Vec<String>) {
-    use std::io::Read as _;
-
-    use atomos_syscall::fs::{Mode, OFlags};
-    use atomos_syscall::landlock::{
-        AccessFs, AccessNet, Handled, Scope, landlock_add_path_beneath, landlock_create_ruleset,
-        landlock_restrict_self,
-    };
-    let folder = folder.to_owned();
-    std::thread::spawn(move || {
-        // Its status opened before it is confined, read after: what the
-        // kernel shows of the thread as it is then.
-        let mut status = fs::File::open("/proc/thread-self/status").expect("its status");
-        atomos_syscall::thread::set_no_new_privs(true).expect("no_new_privs");
-        for layer in &layers {
-            let ruleset = landlock_create_ruleset(Handled {
-                fs: AccessFs::READ_FILE | AccessFs::READ_DIR,
-                net: AccessNet::empty(),
-                scoped: Scope::empty(),
-            })
-            .expect("a ruleset");
-            for (path, access) in layer {
-                landlock_add_path_beneath(&ruleset, *access, opened(path)).expect("granted");
-            }
-            landlock_restrict_self(&ruleset).expect("confined");
-        }
-        let mut lines = String::new();
-        status.read_to_string(&mut lines).expect("its status");
-        let shows = if lines.to_lowercase().contains("landlock") {
-            "yes"
-        } else {
-            "no"
-        };
-        let mut said = vec![format!(
-            "the kernel shows its domain in its status: {shows}"
-        )];
-        let handed = fs::File::open(&folder).map(OwnedFd::from);
-        said.push(format!(
-            "the app opens the folder: {}",
-            if handed.is_ok() { "opened" } else { "refused" }
-        ));
-        let handed = handed.expect("the folder");
-        for name in ["file", "inner/deeper"] {
-            let opened = atomos_syscall::fs::openat(&handed, name, OFlags::RDONLY, Mode::empty());
-            said.push(format!(
-                "the app opens {name} beneath it: {}",
-                opening(opened)
-            ));
-        }
-        (handed, said)
-    })
-    .join()
-    .expect("the app's thread")
-}
-
-/// Verifies: REQ-OPS-13. Technique: scenario (an app confined by Landlock
-/// in a thread of the test's -- by one layer that lets it list a folder
-/// alone, and by two layers, the second of which lets it read beneath one
-/// folder inside alone -- hands the folder it opened to a process of the
-/// same user outside its domain, as an app hands the service a source).
-/// Oracle: specification (landlock(7): a rule's rights hold beneath its
-/// folder, each layer's are intersected with those before, and an open is
-/// judged by the domain of the thread that opens, not by the descriptor
-/// it opens beneath), as a trace of each open, the app's and the
-/// service's -- the question of the coordinator's ruling of 2026-12-29:
-/// whether a folder's descriptor tells the service that the app may read
-/// everything beneath it. It does not: the app opens the folder and is
-/// refused files beneath it, which the service opens through the app's
-/// descriptor; and the kernel shows no thread's domain to another.
-#[test]
-fn a_folder_s_descriptor_from_a_confined_app_does_not_prove_it_may_read_beneath() {
-    use atomos_syscall::fs::{Mode, OFlags};
-    use atomos_syscall::landlock::AccessFs;
-    let place = directory();
-    let folder = place.path().join("folder");
-    fs::create_dir_all(folder.join("inner")).expect("made");
-    fs::write(folder.join("file"), b"file").expect("written");
-    fs::write(folder.join("inner/deeper"), b"deeper").expect("written");
-    let read = AccessFs::READ_FILE | AccessFs::READ_DIR;
-    let cases: [(&str, Layers); 2] = [
-        (
-            "one layer, the folder listed alone",
-            vec![vec![(folder.clone(), AccessFs::READ_DIR)]],
-        ),
-        (
-            "two layers, the second reading inner alone",
-            vec![
-                vec![(folder.clone(), read)],
-                vec![
-                    (folder.clone(), AccessFs::READ_DIR),
-                    (folder.join("inner"), read),
-                ],
-            ],
-        ),
-    ];
-    let mut trace = Vec::new();
-    for (case, layers) in cases {
-        let (handed, said) = app_layered(&folder, layers);
-        trace.push(format!("{case}:"));
-        trace.extend(said);
-        for name in ["file", "inner/deeper"] {
-            let opened = atomos_syscall::fs::openat(&handed, name, OFlags::RDONLY, Mode::empty());
-            trace.push(format!(
-                "the service opens {name} through the app's descriptor: {}",
-                opening(opened)
-            ));
-        }
-    }
-    assert_eq!(
-        trace,
-        [
-            "one layer, the folder listed alone:",
-            "the kernel shows its domain in its status: no",
-            "the app opens the folder: opened",
-            "the app opens file beneath it: refused",
-            "the app opens inner/deeper beneath it: refused",
-            "the service opens file through the app's descriptor: opened",
-            "the service opens inner/deeper through the app's descriptor: opened",
-            "two layers, the second reading inner alone:",
-            "the kernel shows its domain in its status: no",
-            "the app opens the folder: opened",
-            "the app opens file beneath it: refused",
-            "the app opens inner/deeper beneath it: opened",
-            "the service opens file through the app's descriptor: opened",
-            "the service opens inner/deeper through the app's descriptor: opened",
-        ]
-    );
-}
-
 /// Verifies: REQ-OPS-13, REQ-OPS-5. Technique: scenario, partition (an
 /// app whose own Landlock domain denies a folder hands it as a source and
 /// as the destination: as a path alone, with a proof made in another
-/// folder, with a proof that is no unnamed file or not open for writing,
-/// and with one made there in the access mode `3`, which its domain lets
-/// it make). Oracle: specification (decision 0335: what is handed is what
-/// the app itself may do there; refused before anything is done; amended
-/// 2026-12-29: a proof's access mode is read whole).
+/// folder, with a proof that is still named or not open to read and
+/// write, and with one made there in the access mode `3`, which its domain
+/// lets it make). Oracle: specification (decision 0335: what is handed is
+/// what the app itself may do there; refused before anything is done;
+/// amended 2026-12-24: each right proven by an item the app made, renamed
+/// and removed there; amended 2026-12-29: a proof's access mode is read
+/// whole).
 #[test]
 fn a_folder_the_app_may_not_read_or_write_is_refused_however_it_is_handed() {
     let place = Place::new(HOST);
@@ -1168,7 +1053,7 @@ fn a_folder_the_app_may_not_read_or_write_is_refused_however_it_is_handed() {
     }
     let app_opened = app_confined(&place, &shown, &secret);
     // The kernel refuses the app what its domain denies: the secret folder
-    // opened for reading, an unnamed file made where it may only read.
+    // opened for reading, a file proof made where it may not write.
     assert_eq!(app_opened.secret_read, io::ErrorKind::PermissionDenied);
     assert_eq!(app_opened.shown_proof, io::ErrorKind::PermissionDenied);
     let runner = Arc::new(Gated::default());
@@ -1188,70 +1073,179 @@ fn a_folder_the_app_may_not_read_or_write_is_refused_however_it_is_handed() {
     let from_secret = common::works::copy(&[secret.join("file")], place.to(), Conflict::Refuse);
     let mut handed = proven(&place.to());
     handed.push(app_opened.secret);
-    let said = refused(&mut service, interface::written(&from_secret), handed);
+    let said = refused(
+        &mut service,
+        interface::written(&from_secret, PROOFS),
+        handed,
+    );
     assert!(said.contains("handed as a path alone (O_PATH)"), "{said}");
-    // The folder it may only read as the destination, proven by a file
-    // made in another folder.
+    // The folder it may not write as the destination, proven by a file
+    // made in another folder, and by one made there in the access mode
+    // `3`: the app's domain let it make it, and it proves no writing, its
+    // access mode read whole.
     let into_shown = common::works::copy(
         &[place.path().join("src/album")],
         shown.clone(),
         Conflict::Refuse,
     );
-    let handed = vec![
-        app_opened.shown,
-        app_opened.elsewhere_proof,
-        opened(&place.path().join("src")),
-    ];
-    let said = refused(&mut service, interface::written(&into_shown), handed);
-    assert!(
-        said.contains("its proof was made in another folder"),
-        "{said}"
-    );
-    // The folder it may only read as the destination, proven by a file
-    // made there in the access mode `3`: the app's domain let it make it,
-    // and it proves no writing, its access mode read whole.
-    let handed = vec![
-        opened(&shown),
-        app_opened.shown_neither,
-        opened(&place.path().join("src")),
-    ];
-    let said = refused(&mut service, interface::written(&into_shown), handed);
-    assert!(said.contains("its proof is not open for writing"), "{said}");
-    // Proofs that are none: a named file open for writing, and one open
-    // for reading alone.
+    for (proof, why) in [
+        (
+            app_opened.elsewhere_proof,
+            "a proof of a file was not removed as .atomos-proof-<its inode> in the destination",
+        ),
+        (
+            app_opened.shown_neither,
+            "the file proof is not open for reading and writing",
+        ),
+    ] {
+        let handed = vec![
+            app_opened.shown.try_clone().expect("a copy"),
+            proof,
+            opened(&place.path().join("src")),
+        ];
+        let said = refused(&mut service, interface::written(&into_shown, 1), handed);
+        assert!(said.contains(why), "{said}");
+    }
+    // Proofs that are none: a named file open to read and write, and one
+    // open for reading alone.
     let named = fs::OpenOptions::new()
+        .read(true)
         .write(true)
         .create_new(true)
         .open(place.to().join("named"))
         .expect("made");
     let read_only = fs::File::open(place.to().join("named")).expect("opened");
-    for (proof, why) in [
-        (OwnedFd::from(named), "its proof is no unnamed file"),
-        (
-            OwnedFd::from(read_only),
-            "its proof is not open for writing",
-        ),
-    ] {
+    for proof in [OwnedFd::from(named), OwnedFd::from(read_only)] {
         let handed = vec![
             opened(&place.to()),
             proof,
             opened(&place.path().join("src")),
         ];
-        let said = refused(&mut service, interface::written(&place.copy()), handed);
-        assert!(said.contains(why), "{said}");
+        let said = refused(&mut service, interface::written(&place.copy(), 1), handed);
+        assert!(said.contains("a proof of a file is still named"), "{said}");
     }
     // A file handed as a folder.
-    let handed = vec![
-        opened(&place.to().join("named")),
-        common::places::proof(&opened(&place.to())),
-        opened(&place.path().join("src")),
-    ];
-    let said = refused(&mut service, interface::written(&place.copy()), handed);
+    let mut handed = vec![opened(&place.to().join("named"))];
+    handed.extend(proof::made(opened(&place.to()).as_fd()).expect("the proofs"));
+    handed.push(opened(&place.path().join("src")));
+    let said = refused(
+        &mut service,
+        interface::written(&place.copy(), PROOFS),
+        handed,
+    );
     assert!(said.contains("a file handed as a folder"), "{said}");
     // Nothing begun, and nothing written in the folders.
     assert_eq!(place.journal_names(), Vec::<String>::new());
     assert_eq!(place.copied(), vec!["named".to_owned()]);
     assert_eq!(names(&shown), vec!["file".to_owned()]);
+}
+
+/// Verifies: REQ-OPS-13. Technique: attack (an app whose own confinement
+/// lets it make and write files beneath the destination but not remove
+/// them, and one that may not cut them, ask a copy there), with its
+/// control (the same app granted all a copy does). Oracle: specification
+/// (decision 0335 §3, amended 2026-12-24: the service does no more than
+/// the app proved it may; what the helper is then granted is held by
+/// `running`'s and `confined`'s tests).
+#[test]
+fn an_app_that_may_not_remove_or_cut_files_in_the_destination_has_no_copy_there() {
+    let place = Place::new(HOST);
+    let runner = Arc::new(Gated::default());
+    let mut service = service(&place, &runner, BOOT);
+    let copying = running::DESTINATION;
+    // May make files and not remove them: it makes no file proof at all.
+    let unremoving = copying.difference(AccessFs::REMOVE_FILE | AccessFs::REMOVE_DIR);
+    assert_eq!(
+        proven_by(&place.to(), unremoving).map(drop),
+        Err(atomos_syscall_process::Errno::ACCESS)
+    );
+    // May not cut them: its file proof is made, and refused.
+    let mut handed =
+        proven_by(&place.to(), copying.difference(AccessFs::TRUNCATE)).expect("the app's proofs");
+    handed.push(opened(&place.path().join("src")));
+    let refused = answer_to(
+        &mut service,
+        app(),
+        "Copy",
+        interface::written(&place.copy(), PROOFS),
+        handed,
+    );
+    assert_eq!(
+        replied(&refused),
+        Err("org.freedesktop.DBus.Error.AccessDenied".to_owned())
+    );
+    let text = refused.messages[0].error_text().unwrap_or_default();
+    assert!(text.contains("the file proof may not be cut"), "{text}");
+    assert!(listed(&mut service).is_empty(), "no work taken");
+    // The control: granted all a copy does, the app proves it, and its
+    // copy runs to its end.
+    let mut handed = proven_by(&place.to(), copying).expect("the app's proofs");
+    handed.push(opened(&place.path().join("src")));
+    let copied = answer_to(
+        &mut service,
+        app(),
+        "Copy",
+        interface::written(&place.copy(), PROOFS),
+        handed,
+    );
+    let id = replied(&copied).expect("started")[0]
+        .string()
+        .expect("an id")
+        .to_owned();
+    until(&mut service, &id, "finished");
+}
+
+/// Verifies: REQ-OPS-3, REQ-OPS-13. Technique: attack (a second work
+/// handed the proofs a first holds), with its control (proofs of its
+/// own). Oracle: specification (decision 0335 §6, amended 2026-12-24:
+/// the service manager keeps a description once alone, so a proof proves
+/// for one work).
+#[test]
+fn a_proof_another_work_holds_proves_nothing_for_a_second() {
+    let place = Place::new(HOST);
+    let runner = Arc::new(Gated::default());
+    runner.close("start");
+    let mut service = service(&place, &runner, BOOT);
+    let handed = place.handed();
+    let again: Vec<OwnedFd> = handed
+        .iter()
+        .map(|handed| handed.try_clone().expect("a copy"))
+        .collect();
+    let first = answer_to(
+        &mut service,
+        app(),
+        "Copy",
+        interface::written(&place.copy(), PROOFS),
+        handed,
+    );
+    let id = replied(&first).expect("started")[0]
+        .string()
+        .expect("an id")
+        .to_owned();
+    let refused = answer_to(
+        &mut service,
+        app(),
+        "Copy",
+        interface::written(&place.copy(), PROOFS),
+        again,
+    );
+    assert_eq!(
+        replied(&refused),
+        Err("org.freedesktop.DBus.Error.AccessDenied".to_owned())
+    );
+    assert_eq!(
+        refused.messages[0].error_text(),
+        Some(
+            "Copy is refused: a proof handed is another work's: each work is proven by proofs \
+             of its own"
+        )
+    );
+    assert_eq!(listed(&mut service).len(), 1, "no second work taken");
+    // The control: proofs of its own prove for a second work.
+    let _second = copy(&mut service, &place);
+    assert_eq!(listed(&mut service).len(), 2);
+    runner.open("start");
+    until(&mut service, &id, "finished");
 }
 
 /// Verifies: REQ-OPS-13. Technique: partition (the app, another app, the
@@ -1306,7 +1300,7 @@ fn an_app_sees_and_acts_on_its_own_work_alone_and_the_person_on_all() {
             &mut service,
             photos(),
             "Resume",
-            interface::resumed(&apps, 1),
+            interface::resumed(&apps, PROOFS, 1),
             place.handed()
         ),
         Err(UNKNOWN.to_owned())
@@ -1316,7 +1310,7 @@ fn an_app_sees_and_acts_on_its_own_work_alone_and_the_person_on_all() {
             &mut service,
             photos(),
             "Discard",
-            interface::discarded(apps.as_str()),
+            interface::discarded(apps.as_str(), PROOFS),
             proven(&place.to())
         ),
         Err(UNKNOWN.to_owned())
@@ -1368,7 +1362,7 @@ fn the_session_s_end_stops_running_work_and_interrupts_waiting_work_which_the_pe
             &mut service,
             app(),
             "Copy",
-            interface::written(&place.copy()),
+            interface::written(&place.copy(), PROOFS),
             place.handed()
         ),
         Err("de.ts13.atomos.Operations1.Error.Stopping".to_owned())
@@ -1697,7 +1691,7 @@ fn journals_whose_folder_is_a_file_are_said_and_refuse_new_work() {
         &mut service,
         app(),
         "Copy",
-        interface::written(&place.copy()),
+        interface::written(&place.copy(), PROOFS),
         place.handed(),
     );
     assert_eq!(
@@ -1752,7 +1746,7 @@ fn journals_that_cannot_be_written_are_said_and_refuse_what_needs_them() {
         &mut service,
         app(),
         "Copy",
-        interface::written(&place.copy()),
+        interface::written(&place.copy(), PROOFS),
         place.handed(),
     );
     assert!(
@@ -1777,7 +1771,7 @@ fn journals_that_cannot_be_written_are_said_and_refuse_what_needs_them() {
         &mut service,
         app(),
         "Discard",
-        interface::discarded(torn.as_str()),
+        interface::discarded(torn.as_str(), PROOFS),
         proven(&place.to()),
     );
     assert!(
@@ -1970,7 +1964,7 @@ fn watchers_are_told_the_work_they_see_and_as_many_as_may_watch() {
         &mut service,
         app(),
         "Copy",
-        interface::written(&place.copy()),
+        interface::written(&place.copy(), PROOFS),
         place.handed(),
     );
     let id = replied(&copied).expect("started")[0]
@@ -2059,6 +2053,20 @@ fn told_the_manager(socket: &UnixDatagram) -> (String, usize) {
     )
 }
 
+/// The places a copy of a [`Place`] keeps: the destination, the folder
+/// the album is in, and the proofs.
+const KEPT: usize = 2 + PROOFS;
+
+/// A service manager's socket in a shallow folder -- a path beneath the
+/// coverage build's target is longer than an address holds (§5d rule
+/// 31) --: the folder, the socket's path and the socket.
+fn manager_socket() -> (TempDir, PathBuf, UnixDatagram) {
+    let shallow = atomos_testkit::shallow::directory("notify").expect("a shallow directory");
+    let path = shallow.path().join("notify");
+    let manager = UnixDatagram::bind(&path).expect("bound");
+    (shallow, path, manager)
+}
+
 /// Verifies: REQ-OPS-3. Technique: scenario (the service manager's store
 /// of descriptors, at a path and at an abstract name). Oracle:
 /// specification (`sd_pid_notify_with_fds(3)`'s words).
@@ -2066,11 +2074,7 @@ fn told_the_manager(socket: &UnixDatagram) -> (String, usize) {
 fn each_work_s_folders_are_kept_by_the_service_manager_until_the_work_is_gone() {
     let place = Place::new(HOST);
     let runner = Arc::new(Gated::default());
-    // The manager's socket in a shallow folder: a path beneath the
-    // coverage build's target is longer than an address holds (§5d rule 31).
-    let shallow = atomos_testkit::shallow::directory("notify").expect("a shallow directory");
-    let path = shallow.path().join("notify");
-    let manager = UnixDatagram::bind(&path).expect("bound");
+    let (_shallow, path, manager) = manager_socket();
     let store = Store::at(Some(path.display().to_string()));
     let mut service = service_with(&place, &runner, store, BOOT);
     // Folders kept for work that is gone, and under names that are no
@@ -2078,15 +2082,18 @@ fn each_work_s_folders_are_kept_by_the_service_manager_until_the_work_is_gone() 
     let mut kept = vec![("stranger".to_owned(), opened(&place.to()))];
     kept.extend(place.kept("00000000000000aa"));
     assert!(service.recover(kept).is_empty());
-    for name in ["stranger", "00000000000000aa.0", "00000000000000aa.1"] {
+    let strangers = std::iter::once("stranger".to_owned())
+        .chain((0..KEPT).map(|place| format!("00000000000000aa.{place}")));
+    for name in strangers {
         assert_eq!(
             told_the_manager(&manager),
             (format!("FDSTOREREMOVE=1\nFDNAME={name}"), 0)
         );
     }
-    // Each folder kept under its own name, the destination's first.
+    // Each folder and proof kept under its own name, the destination's
+    // first.
     let id = copy(&mut service, &place);
-    for place in 0..2 {
+    for place in 0..KEPT {
         assert_eq!(
             told_the_manager(&manager),
             (format!("FDSTORE=1\nFDNAME={id}.{place}"), 1)
@@ -2094,7 +2101,7 @@ fn each_work_s_folders_are_kept_by_the_service_manager_until_the_work_is_gone() 
     }
     until(&mut service, &id, "finished");
     ask(&mut service, "Dismiss", vec![id.as_str().into()]).expect("dismissed");
-    for place in 0..2 {
+    for place in 0..KEPT {
         assert_eq!(
             told_the_manager(&manager),
             (format!("FDSTOREREMOVE=1\nFDNAME={id}.{place}"), 0)
@@ -2108,13 +2115,13 @@ fn each_work_s_folders_are_kept_by_the_service_manager_until_the_work_is_gone() 
     let mut service = service_with(&place, &runner, store, BOOT);
     assert_eq!(service.recover(Vec::new()).len(), 1);
     resume(&mut service, &place, &waiting).expect("resumed");
-    for place in 0..2 {
+    for place in 0..KEPT {
         assert_eq!(
             told_the_manager(&manager),
             (format!("FDSTOREREMOVE=1\nFDNAME={waiting}.{place}"), 0)
         );
     }
-    for place in 0..2 {
+    for place in 0..KEPT {
         assert_eq!(
             told_the_manager(&manager),
             (format!("FDSTORE=1\nFDNAME={waiting}.{place}"), 1)
@@ -2132,7 +2139,7 @@ fn each_work_s_folders_are_kept_by_the_service_manager_until_the_work_is_gone() 
     let store = Store::at(Some(format!("@{name}")));
     let mut service = service_with(&place, &runner, store, BOOT);
     let id = copy(&mut service, &place);
-    for place in 0..2 {
+    for place in 0..KEPT {
         assert_eq!(
             told_the_manager(&abstract_manager),
             (format!("FDSTORE=1\nFDNAME={id}.{place}"), 1)
@@ -2142,24 +2149,49 @@ fn each_work_s_folders_are_kept_by_the_service_manager_until_the_work_is_gone() 
     // No socket, or an empty one: nothing kept, and nothing said.
     assert_eq!(Store::at(Some(String::new())), Store::default());
     let _ = said(&mut service);
-    drop(service);
-    // Work the crash cut off whose folders were kept in part: what was
-    // kept let go, and the work waits for the person.
+}
+
+/// Verifies: REQ-OPS-3, REQ-OPS-13. Technique: error guessing (work the
+/// crash cut off whose folders were kept in part, or whose proofs prove
+/// nothing as they are judged again). Oracle: specification (what was
+/// kept let go, and the work waits for the person).
+#[test]
+fn work_kept_in_part_or_proving_nothing_again_is_let_go_and_waits_for_the_person() {
+    let place = Place::new(HOST);
+    let runner = Arc::new(Gated::default());
+    let (_shallow, path, manager) = manager_socket();
     let cut = place.journal(8, &[begun(&place, BOOT, 8, files())]);
+    let foreign = place.journal(9, &[begun(&place, BOOT, 9, files())]);
     let store = Store::at(Some(path.display().to_string()));
     let mut service = service_with(&place, &runner, store, BOOT);
     let mut kept = place.kept(&cut);
-    kept.remove(0);
-    assert_eq!(service.recover(kept).len(), 1);
-    assert_eq!(
-        told_the_manager(&manager),
-        (format!("FDSTOREREMOVE=1\nFDNAME={cut}.0"), 0)
+    // The destination, kept first and handed back last.
+    drop(kept.pop());
+    // Proofs made in the source's folder, kept with the destination.
+    let elsewhere = proof::made(opened(&place.path().join("src")).as_fd()).expect("the proofs");
+    kept.extend(
+        [opened(&place.to()), opened(&place.path().join("src"))]
+            .into_iter()
+            .chain(elsewhere)
+            .enumerate()
+            .map(|(at, kept)| (stored(&foreign, at), kept)),
     );
+    assert_eq!(service.recover(kept).len(), 2);
+    for (id, places) in [(&cut, 1..KEPT), (&foreign, 0..KEPT)] {
+        for place in places {
+            assert_eq!(
+                told_the_manager(&manager),
+                (format!("FDSTOREREMOVE=1\nFDNAME={id}.{place}"), 0)
+            );
+        }
+    }
     let lines = said(&mut service);
-    assert!(
-        lines.contains(&format!("{cut}: waits for the person: released")),
-        "{lines:?}"
-    );
+    for id in [cut, foreign] {
+        assert!(
+            lines.contains(&format!("{id}: waits for the person: released")),
+            "{lines:?}"
+        );
+    }
 }
 
 /// Verifies: REQ-OPS-3. Technique: error guessing (a service manager that
@@ -2549,27 +2581,6 @@ fn a_refused_caller_is_said_once_a_connection() {
     );
 }
 
-/// Verifies: REQ-OPS-13. Technique: inspection (atomos's table of its
-/// programs). Oracle: specification (the coordinator's ruling of
-/// 2026-12-30: no app confined by a view of the files is served before
-/// that view is laid on the work's helper).
-#[test]
-fn no_app_asks_the_service_before_an_app_s_view_can_be_laid_on_its_helper() {
-    let asking: Vec<&str> = atomos_programs::PROGRAMS
-        .iter()
-        .filter_map(|program| program.identifier)
-        .map(ReverseDomainName::word)
-        .filter(|app| service::asks_the_service(app))
-        .collect();
-    assert_eq!(
-        asking,
-        Vec::<&str>::new(),
-        "an app's program needs the service: hold here that its profile confines it by no view \
-         of the files (atomos-app-profile's confinement section empty), which roadmap M22.3, \
-         its part 3, lays on the work's helper before an app it confines is served"
-    );
-}
-
 /// Verifies: REQ-OPS-13. Technique: error guessing (a caller gone before
 /// it is judged). Oracle: specification (nothing done).
 #[test]
@@ -2585,7 +2596,7 @@ fn a_call_whose_caller_is_gone_before_it_is_judged_does_nothing() {
     let copy = Message::method_call(PATH, "Copy")
         .and_then(|call| call.with_interface(INTERFACE))
         .and_then(|call| call.with_destination(&unique))
-        .and_then(|call| call.with_body(interface::written(&place.copy())))
+        .and_then(|call| call.with_body(interface::written(&place.copy(), PROOFS)))
         .map(|call| call.with_fds(place.handed()))
         .map(|call| call.with_flags(Flags::NO_REPLY_EXPECTED))
         .expect("a call");
@@ -2649,7 +2660,7 @@ fn work_goes_on_and_is_told_to_those_watching_when_the_app_that_asked_for_it_is_
     let id = call(
         &mut app,
         "Copy",
-        interface::written(&place.copy()),
+        interface::written(&place.copy(), PROOFS),
         place.handed(),
     )
     .expect("started")[0]
@@ -2812,7 +2823,7 @@ fn what_a_discard_could_not_remove_stays_shown_until_one_in_its_own_folder_does(
         &mut service,
         app(),
         "Discard",
-        interface::discarded(&id),
+        interface::discarded(&id, PROOFS),
         proven(&elsewhere),
     )
     .expect("asked");

@@ -16,8 +16,11 @@
 //! stopped in order. `--version` says its version.
 //!
 //! `atomos-operations copy <count> <service> <granted>` is a copy's
-//! helper, which the service starts of its own program for each run
-//! (`running::Helpers`), `<service>` its own process's ID: handed the
+//! helper, and `atomos-operations clean <count> <service> <granted>` the
+//! helper that removes what an ended work staged and nothing else
+//! (`running::Operation`), which the service starts of its own program
+//! for each run (`running::Helpers`), `<service>` its own process's ID:
+//! handed the
 //! copy's journal as descriptor 0, its channel to the service as 1, the
 //! service's standard error as 2 and `<count>` folders from 3 on -- the
 //! destination, then each folder the sources are in -- as the service
@@ -28,12 +31,14 @@
 //! has ended already; it takes its descriptors and confines itself before
 //! it reads a byte of them, Landlock granting it beneath the destination
 //! what the service granted its run there (`<granted>`,
-//! `running::granted`: cutting a file only where the run goes on from the
-//! middle of one), beneath each source folder the rule an app's
-//! confinement grants a folder for reading by, and nothing else; then it
-//! reads the request, runs the copy, tells how far it is and how it ended,
-//! and waits on its channel until the service ends it -- or the channel
-//! closes, which ends it at once, whatever it was doing.
+//! `running::granted`: what its operation does there of what the app
+//! proved, `proof`, cutting a file only where the run goes on from the
+//! middle of one), beneath each source folder, for a copy alone, the rule
+//! an app's confinement grants a folder for reading by, and nothing else;
+//! then it reads the request -- one of that operation, or it ends --, runs
+//! it, tells how far it is and how it ended, and waits on its channel
+//! until the service ends it -- or the channel closes, which ends it at
+//! once, whatever it was doing.
 
 #![forbid(unsafe_code)]
 
@@ -48,7 +53,7 @@ use atomos_journal::message::operations::{OPERATIONS_ENDED, OPERATIONS_STOPPED};
 use atomos_journal::{Journal, Priority};
 use atomos_operations::copying::BARRIER;
 use atomos_operations::journal::{Boot, Unnamed};
-use atomos_operations::running::{self, COPY, Helpers};
+use atomos_operations::running::{self, Helpers, Operation};
 use atomos_operations::service::{Places, Service, Setting, Store, asks_the_service};
 use atomos_operations::serving::{self, CALL};
 use atomos_syscall::landlock::AccessFs;
@@ -85,9 +90,9 @@ fn main() -> ExitCode {
         return ExitCode::from(status);
     }
     if let [mode, count, service, granted] = arguments.as_slice()
-        && mode == COPY
+        && let Some(operation) = Operation::of(mode)
     {
-        copy(count, service, granted);
+        helper(operation, count, service, granted);
     }
     let journal: &mut dyn Journal = &mut atomos_journal::Process;
     match run(&arguments, journal) {
@@ -110,13 +115,13 @@ fn main() -> ExitCode {
     }
 }
 
-/// A copy's helper, handed `count` folders by the service of process ID
-/// `service`, which `granted` it what its run takes beneath the
-/// destination: confined first thing, granted what a copy does there of
-/// that and no more, and then its work. It never returns: the service
-/// ends it, or its end; where it was handed nothing it can take, or the
-/// service has ended, it ends at once.
-fn copy(count: &str, service: &str, granted: &str) -> ! {
+/// A helper of `operation`, handed `count` folders by the service of
+/// process ID `service`, which `granted` it what its run takes beneath
+/// the destination: confined first thing, granted what the operation does
+/// there of that and no more, and then its work. It never returns: the
+/// service ends it, or its end; where it was handed nothing it can take,
+/// or the service has ended, it ends at once.
+fn helper(operation: Operation, count: &str, service: &str, granted: &str) -> ! {
     // Killed by the kernel as the service ends, however it ends: a helper
     // that outlived it would write on beside the run that goes on with its
     // work. A service that ended before it was asked is no longer its
@@ -143,8 +148,8 @@ fn copy(count: &str, service: &str, granted: &str) -> ! {
         // Handed nothing it can take: nothing is left to do.
         std::process::exit(0)
     };
-    running::confine(&given, granted);
-    running::serve(&mut given)
+    running::confine(&given, operation, granted);
+    running::serve(&mut given, operation, granted)
 }
 
 /// The service run, until it is stopped: which signal stopped it.

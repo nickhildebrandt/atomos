@@ -39,10 +39,13 @@ use atomos_confinement::trace;
 use atomos_operations::copying::{End, Settings};
 use atomos_operations::journal::{Boot, Outcome, Owner, Record};
 use atomos_operations::journal_store::Journals;
-use atomos_operations::running::{self, DESTINATION, LIMITS, Order, Ran, Report, Reports, Request};
+use atomos_operations::proof;
+use atomos_operations::running::{
+    self, DESTINATION, LIMITS, Operation, Order, Ran, Report, Reports, Request,
+};
 use atomos_operations::work::{Conflict, Work};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::fs::{Mode, OFlags};
+use atomos_syscall::fs::{AtFlags, Mode, OFlags};
 use atomos_syscall::io::{COUNTED, INHERITED_START};
 use atomos_syscall::landlock::AccessFs;
 use atomos_syscall::net::{RecvFlags, recvmsg};
@@ -69,6 +72,9 @@ const SECRET: &str = "a-person-s-secret-file.txt";
 
 /// The probe's file beneath the source folder it is handed.
 const BENEATH: &str = "probe-file";
+
+/// The file staged in the destination the probe is handed.
+const STAGED: &str = "staged";
 
 const BOOT: Boot = Boot([5; 16]);
 
@@ -102,6 +108,10 @@ fn main() -> ExitCode {
             "a_panic_ends_the_helper_and_sends_nothing_on_its_channel",
             a_panic_ends_the_helper_and_sends_nothing_on_its_channel,
         ),
+        Trial::test(
+            "folders_in_folders_and_a_file_over_its_name_are_copied_by_the_helper_without_refer",
+            folders_in_folders_and_a_file_over_its_name_are_copied_by_the_helper_without_refer,
+        ),
     ];
     atomos_test_harness::main(Threads::Asked, |_| tests)
 }
@@ -111,15 +121,20 @@ fn main() -> ExitCode {
 // ---------------------------------------------------------------------------
 
 /// The probe's work: `arguments` are the layers -- `helper` (the helper's
-/// own), `traced` (its limits and grants, and a list of every call), or
-/// some of `limits`, `privileges`, `access` (its grants), `uncut` (its
-/// grants for a run that goes on from no file's middle) and `calls` (its
-/// list) --, what to do -- `work` (the helper's), `ready` (say so), `open`
-/// (a file outside its folders), `beneath` (read a file in the source
-/// folder it was handed), `write` (make a file there), `make` (make a file
-/// in the destination), `cut` (make one there and cut it), `socket` (make
-/// one) or `map` (take 2 GiB of addresses) -- and how many folders it
-/// was handed. Never returns: it waits on its channel until it is ended.
+/// own, where the app proved all a copy does), `helper-files` (the same,
+/// where it proved its file proof's rights alone), `traced` (its limits
+/// and grants, and a list of every call), or some of `limits`,
+/// `privileges`, `access` (its grants), `uncut` (its grants for a run
+/// that goes on from no file's middle), `files` (its grants where the app
+/// proved its file proof's rights alone), `cleaning` (the grants of a
+/// helper that removes what an ended work staged) and `calls` (its list)
+/// --, what to do -- `work` (the helper's), `ready` (say so), `open` (a
+/// file outside its folders), `beneath` (read a file in the source folder
+/// it was handed), `write` (make a file there), `make` (make a file in the
+/// destination), `cut` (make one there and cut it), `folder` (make a
+/// folder there), `remove` (remove the file staged there), `socket` (make
+/// one) or `map` (take 2 GiB of addresses) -- and how many folders it was
+/// handed. Never returns: it waits on its channel until it is ended.
 fn probe(arguments: &[String]) -> ! {
     let argument = |at: usize| arguments.get(at).map_or("", String::as_str);
     let count = argument(2).parse().unwrap_or(0);
@@ -129,7 +144,7 @@ fn probe(arguments: &[String]) -> ! {
     let said = match lay(argument(0), &given) {
         Err(error) => Some(format!("layer {}", atomos_error::said(&error))),
         Ok(()) => match argument(1) {
-            "work" => running::serve(&mut given),
+            "work" => running::serve(&mut given, Operation::Copy, DESTINATION),
             "ready" => Some("ok".to_owned()),
             "open" => Some(outcome(File::open("/etc/hostname").map(drop))),
             "beneath" => Some(outcome(
@@ -172,6 +187,18 @@ fn probe(arguments: &[String]) -> ! {
                 .map_err(std::io::Error::from)
                 .and_then(|made| File::from(made).set_len(3)),
             )),
+            "folder" => Some(outcome(
+                atomos_syscall::fs::mkdirat(
+                    &given.further[0],
+                    "folder",
+                    Mode::from_bits_truncate(0o700),
+                )
+                .map_err(std::io::Error::from),
+            )),
+            "remove" => Some(outcome(
+                atomos_syscall::fs::unlinkat(&given.further[0], STAGED, AtFlags::empty())
+                    .map_err(std::io::Error::from),
+            )),
             "socket" => Some(outcome(
                 std::os::unix::net::UnixDatagram::unbound().map(drop),
             )),
@@ -206,14 +233,18 @@ fn outcome(done: Result<(), std::io::Error>) -> String {
 fn lay(layers: &str, given: &atomos_confinement::helper::Given) -> Result<(), layers::Error> {
     match layers {
         "helper" => {
-            running::confine(given, DESTINATION);
+            running::confine(given, Operation::Copy, DESTINATION);
+            Ok(())
+        }
+        "helper-files" => {
+            running::confine(given, Operation::Copy, proof::LISTING | proof::FILE);
             Ok(())
         }
         "traced" => {
             layers::confine(&Confinement {
                 limits: LIMITS,
                 system_calls: &AllowList::traced_run(),
-                beneath: &running::grants(&given.further, DESTINATION),
+                beneath: &running::grants(&given.further, Operation::Copy, DESTINATION),
             });
             Ok(())
         }
@@ -226,7 +257,11 @@ fn lay(layers: &str, given: &atomos_confinement::helper::Given) -> Result<(), la
                 forbid_privileges()?;
             }
             if named.contains(&"access") {
-                restrict_access(&running::grants(&given.further, DESTINATION))?;
+                restrict_access(&running::grants(
+                    &given.further,
+                    Operation::Copy,
+                    DESTINATION,
+                ))?;
             }
             if named.contains(&"uncut") {
                 // What a run is granted whose journal says no file is gone
@@ -234,7 +269,22 @@ fn lay(layers: &str, given: &atomos_confinement::helper::Given) -> Result<(), la
                 // tests hold it).
                 restrict_access(&running::grants(
                     &given.further,
+                    Operation::Copy,
                     DESTINATION.difference(AccessFs::TRUNCATE),
+                ))?;
+            }
+            if named.contains(&"files") {
+                restrict_access(&running::grants(
+                    &given.further,
+                    Operation::Copy,
+                    proof::LISTING | proof::FILE,
+                ))?;
+            }
+            if named.contains(&"cleaning") {
+                restrict_access(&running::grants(
+                    &given.further,
+                    Operation::Clean,
+                    AccessFs::all(),
                 ))?;
             }
             if named.contains(&"calls") {
@@ -314,6 +364,7 @@ fn breakers_place() -> (TempDir, Handed) {
     fs::create_dir_all(place.path().join("to")).expect("made");
     fs::create_dir_all(place.path().join("src")).expect("made");
     fs::write(place.path().join("src").join(BENEATH), b"beneath").expect("written");
+    fs::write(place.path().join("to").join(STAGED), b"staged").expect("written");
     // Opened as the service opens a journal for its helper.
     let journal = File::from(
         atomos_syscall::fs::open(
@@ -418,6 +469,7 @@ fn traced_work(
         .map_err(|error| atomos_error::said(&error))?;
     drop(theirs);
     let request = Request {
+        operation: Operation::Copy,
         resumed: reference.resumed,
         settings: Settings {
             streams: std::num::NonZeroUsize::new(reference.streams).expect("streams"),
@@ -547,6 +599,7 @@ fn reference(place: &Path, shared: &Path) -> Vec<Reference> {
             None,
             4,
             Some(Order::Run(Request {
+                operation: Operation::Copy,
                 resumed: None,
                 settings: Settings {
                     streams: std::num::NonZeroUsize::MIN,
@@ -656,8 +709,11 @@ fn a_panic_ends_the_helper_and_sends_nothing_on_its_channel() -> Result<(), Fail
 }
 
 /// Verifies: REQ-OPS-5. Technique: breaker with its control. Oracle:
-/// specification (Landlock grants beneath the folders handed alone, and
-/// cutting a file to a run that goes on from the middle of one alone).
+/// specification (Landlock grants beneath the folders handed alone,
+/// cutting a file to a run that goes on from the middle of one alone, and
+/// each helper what its operation does of what the app proved: no folder
+/// made for an app that proved files alone, and a helper that removes
+/// what an ended work staged making nothing and reading no source).
 fn landlock_grants_the_helper_its_folders_alone_and_without_it_more_opens() -> Result<(), Failed> {
     for (layers, action, expected) in [
         ("privileges,access", "open", "refused 13"),
@@ -668,6 +724,15 @@ fn landlock_grants_the_helper_its_folders_alone_and_without_it_more_opens() -> R
         ("privileges,access", "cut", "ok"),
         ("privileges,uncut", "cut", "refused 13"),
         ("privileges,uncut", "make", "ok"),
+        ("privileges,access", "folder", "ok"),
+        ("privileges,files", "folder", "refused 13"),
+        ("privileges,files", "make", "ok"),
+        ("helper-files", "folder", "refused 13"),
+        ("helper", "folder", "ok"),
+        ("privileges,cleaning", "remove", "ok"),
+        ("privileges,cleaning", "make", "refused 13"),
+        ("privileges,cleaning", "folder", "refused 13"),
+        ("privileges,cleaning", "beneath", "refused 13"),
         ("limits,privileges", "open", "ok"),
         ("limits,privileges", "write", "ok"),
     ] {
@@ -747,6 +812,7 @@ fn a_helper_handed_no_request_or_no_folders_ends_its_work_at_once() -> Result<()
         .map_err(|error| atomos_error::said(&error))?;
     drop(theirs);
     let request = Request {
+        operation: Operation::Copy,
         resumed: None,
         settings: Settings {
             streams: std::num::NonZeroUsize::MIN,
@@ -761,6 +827,94 @@ fn a_helper_handed_no_request_or_no_folders_ends_its_work_at_once() -> Result<()
     let _ = helper.end();
     if ran != Some(Ran::Broken("it was handed no destination".to_owned())) {
         return Err(format!("handed no folders: {ran:?}").into());
+    }
+    Ok(())
+}
+
+/// Verifies: REQ-OPS-5, REQ-OPS-9. Technique: scenario (the helper's own
+/// confinement, granted what a copy does beneath the destination, which
+/// holds no `REFER`). Oracle: observation (the kernel's word on the copy)
+/// -- a tree of folders in folders is copied whole, and a file copied over
+/// a file of its name replaces it, each staged and published within the
+/// destination, so that a copy needs no right to move between folders
+/// (decision 0335 §4, amended 2026-12-24).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test starts its probe, this binary as the helper, by the launcher itself with descriptors of its choosing, to break what the one start of a helper never does (decision 0350)"
+)]
+fn folders_in_folders_and_a_file_over_its_name_are_copied_by_the_helper_without_refer()
+-> Result<(), Failed> {
+    if DESTINATION.contains(AccessFs::REFER) {
+        return Err(format!("a copy's destination is granted REFER: {DESTINATION:?}").into());
+    }
+    let place = directory();
+    let album = place.path().join("src/album");
+    fs::create_dir_all(album.join("inner/deeper/deepest")).expect("folders");
+    fs::write(album.join("top"), b"top").expect("written");
+    fs::write(album.join("inner/deeper/deepest/file"), b"deep").expect("written");
+    let cover = place.path().join("src/cover.png");
+    fs::write(&cover, b"new cover").expect("written");
+    let destination = place.path().join("to");
+    fs::create_dir_all(&destination).expect("made");
+    fs::write(destination.join("cover.png"), b"old").expect("written");
+    let work = common::works::copy(&[album, cover], destination.clone(), Conflict::Replace);
+    let journals = Journals::new(place.path().join("journals"));
+    let id = "0000000000000001";
+    let begun = Record::Begun {
+        boot: BOOT,
+        token: 1,
+        owner: Owner::Person,
+        work: work.clone(),
+    };
+    journals
+        .begin(id, &begun.framed().expect("a record"))
+        .expect("begun");
+    let atomos_operations::work::Kind::Copy(copy) = &work.kind;
+    let mut folders = vec![opened(&copy.destination)];
+    folders.extend(copy.folders().into_iter().map(opened));
+    let handed = Handed {
+        journal: journals.opened(id).expect("its journal"),
+        folders,
+    };
+    let (channel, theirs) = framed::pair().expect("a channel");
+    let mut helper = handed
+        .start(&["helper", "work"], &theirs, Helper::start)
+        .map_err(|error| atomos_error::said(&error))?;
+    drop(theirs);
+    let request = Request {
+        operation: Operation::Copy,
+        resumed: None,
+        settings: Settings {
+            streams: std::num::NonZeroUsize::MIN,
+            barrier: None,
+        },
+        boot: BOOT,
+    };
+    channel
+        .send(&Order::Run(request).bytes(), &[])
+        .expect("the request");
+    let ran = ran_on(&channel, &mut helper);
+    let _ = helper.end();
+    if ran != Some(Ran::Ended(End::Ended(Outcome::Finished))) {
+        return Err(format!("the copy under the helper's grants: {ran:?}").into());
+    }
+    let read = |path: &str| fs::read(destination.join(path)).ok();
+    for (path, expected) in [
+        ("album/top", &b"top"[..]),
+        ("album/inner/deeper/deepest/file", b"deep"),
+        ("cover.png", b"new cover"),
+    ] {
+        if read(path).as_deref() != Some(expected) {
+            return Err(format!("{path}: {:?}", read(path)).into());
+        }
+    }
+    let mut names: Vec<OsString> = fs::read_dir(&destination)
+        .expect("listed")
+        .map(|item| item.expect("an item").file_name())
+        .collect();
+    names.sort();
+    if names != [OsString::from("album"), OsString::from("cover.png")] {
+        return Err(format!("left in the destination: {names:?}").into());
     }
     Ok(())
 }
