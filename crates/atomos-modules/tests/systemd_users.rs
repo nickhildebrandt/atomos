@@ -607,7 +607,7 @@ fn a_unit_that_mounts_or_backs_off_where_it_may_not_is_refused() {
 /// skipped by its `ExecCondition=` triggers both).
 #[test]
 fn a_unit_that_starts_the_machine_again_with_a_command_or_on_nothing_is_refused() {
-    for (service, named) in [
+    for (service, named) in vec![
         // Starting the machine again after a command, one that decides
         // among them, where it is no oneshot, or on no condition of
         // systemd's.
