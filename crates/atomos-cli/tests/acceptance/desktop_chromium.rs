@@ -15,13 +15,13 @@ use super::desktop::{as_ada, as_ada_until};
 /// The app ID Chromium names the scope it moves itself into by
 /// (`app-org.chromium.Chromium-<pid>.scope`, Chromium's
 /// `components/dbus/xdg/systemd.cc`).
-const CHROMIUM_APP: &str = "org.chromium.Chromium";
+pub(crate) const CHROMIUM_APP: &str = "org.chromium.Chromium";
 
 /// Every process of Chromium's where it runs, as `ada`'s manager places
 /// them: a line per process -- the unit, the process and its group file's
 /// unified line -- of Chromium's unit and of every scope of Chromium's own,
 /// the groups a delegated scope makes below it included.
-const CHROMIUM_PLACES: &str = "for name in $(systemctl --user list-units --all --plain \
+pub(crate) const CHROMIUM_PLACES: &str = "for name in $(systemctl --user list-units --all --plain \
      --no-legend 'app-org.chromium.Chromium*' | cut -d' ' -f1); do \
      group=$(systemctl --user show -P ControlGroup \"$name\"); \
      for pid in $(cat \"/sys/fs/cgroup$group/cgroup.procs\" \"/sys/fs/cgroup$group\"/*/cgroup.procs \
@@ -41,6 +41,17 @@ fn chromium_s_processes(readout: &str) -> Vec<(&str, &str)> {
             Some((unit, group))
         })
         .collect()
+}
+
+/// Whether [`CHROMIUM_PLACES`]' readout `said` shows Chromium settled:
+/// moved into a scope of its own, its zygote and a renderer beside it.
+pub(crate) fn chromium_settled(said: &str) -> bool {
+    let processes = chromium_s_processes(said);
+    processes.len() >= 3
+        && processes.iter().any(|(unit, _)| {
+            unit.rsplit_once('.')
+                .is_some_and(|(_, kind)| kind == "scope")
+        })
 }
 
 /// Verifies: R22.35. Technique: scenario. Oracle: observation -- the
@@ -74,14 +85,7 @@ pub(crate) fn chromium_keeps_its_app_identity(port: u16, key: &Path) {
         key,
         &format!("id -u && {CHROMIUM_PLACES}"),
         "Chromium in a scope of its own, with its zygote and a renderer",
-        |said| {
-            let processes = chromium_s_processes(said);
-            processes.len() >= 3
-                && processes.iter().any(|(unit, _)| {
-                    unit.rsplit_once('.')
-                        .is_some_and(|(_, kind)| kind == "scope")
-                })
-        },
+        chromium_settled,
     );
     println!("Chromium's processes, where they run:\n{placed}");
     let (uid, readout) = placed

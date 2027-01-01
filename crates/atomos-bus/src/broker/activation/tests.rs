@@ -853,14 +853,19 @@ mod driven {
     }
 
     /// Requirement: nothing starts the accessibility bus -- no image
-    /// carries `org.a11y.Bus`'s service file --, and a GTK program's ask
-    /// for its address is refused at once and quietly: answered
-    /// `ServiceUnknown` in the round it came, never waited for, no start
-    /// asked, nothing said in the journal (the owner, 2026-12-26, relayed
-    /// by the coordinator: atomos's own interface library comes without
-    /// accessibility services). Technique: scenario, GTK's ask as it makes
-    /// it (`GetAddress`, and a start of the name). Oracle: `dbus-daemon`
-    /// 1.16's `ServiceUnknown` for a name no service file names.
+    /// carries `org.a11y.Bus`'s service file --, and an ask for its
+    /// address, while nobody owns the name, is refused at once and quietly:
+    /// answered `ServiceUnknown` in the round it came, never waited for, no
+    /// start asked, nothing said in the journal (the owner, 2026-12-26,
+    /// relayed by the coordinator: atomos's own interface library comes
+    /// without accessibility services). No program of a session asks it:
+    /// GTK and Chromium ask whoever owns the name and trust the answer, so
+    /// every unit of a session is started with `GTK_A11Y=none` and
+    /// `ACCESSIBILITY_ENABLED=0` (accessbusclosed, attack-r62-1,
+    /// 2027-01-01); the name kept from every connection is 06-buslauncher's.
+    /// Technique: scenario, GTK's ask as it makes it (`GetAddress`, and a
+    /// start of the name). Oracle: `dbus-daemon` 1.16's `ServiceUnknown`
+    /// for a name no service file names.
     #[test]
     fn an_ask_for_the_accessibility_bus_is_refused_at_once_and_quietly() {
         let mut bus = activating();

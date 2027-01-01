@@ -769,7 +769,9 @@ mod tests {
     const TOLD: &str = "Environment=\"WAYLAND_DISPLAY=/run/the desk/wayland-1\"\n\
                         Environment=XDG_SESSION_TYPE=wayland\n\
                         Environment=GSETTINGS_SCHEMA_DIR=/usr/share/100%%\n\
-                        Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE\n";
+                        Environment=GST_PLUGIN_FEATURE_RANK=vp8dec:NONE\n\
+                        Environment=GTK_A11Y=none\n\
+                        Environment=ACCESSIBILITY_ENABLED=0\n";
 
     /// The unprivileged baseline's lines as a unit of a program that opens
     /// nothing beneath a directory says them.

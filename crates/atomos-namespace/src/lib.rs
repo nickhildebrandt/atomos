@@ -333,7 +333,18 @@ pub enum Standard {
     /// `org.mpris`, which the Bluetooth stack's media control calls a
     /// player by (`org.mpris.MediaPlayer2.Player`).
     Mpris,
+    /// AT-SPI's, the accessibility interfaces of at-spi2-core: `org.a11y`,
+    /// of which atomos names the accessibility bus's launcher alone,
+    /// `org.a11y.Bus` ([`Standard::names`]), which a GTK program with
+    /// AT-SPI asks its session bus for and nothing of atomos serves
+    /// (D-20261226-1638): a test's stand-in owns it, to show that no
+    /// program of a session asks it (attack-r62-1).
+    AtSpi,
 }
+
+/// The names of AT-SPI's atomos names ([`Standard::AtSpi`]): the
+/// accessibility bus's launcher alone.
+const AT_SPI: [&str; 1] = ["org.a11y.Bus"];
 
 /// The names of GNOME's atomos serves, asks for or reads, each because
 /// foreign software calls or names it by that name ([`Standard::Gnome`]).
@@ -351,7 +362,7 @@ const GNOME: [&str; 9] = [
 
 impl Standard {
     /// Every standard, in the order of their declarations.
-    pub const EVERY: [Self; 11] = [
+    pub const EVERY: [Self; 12] = [
         Self::Varlink,
         Self::FreeDesktop,
         Self::Gtk,
@@ -363,6 +374,7 @@ impl Standard {
         Self::SdBus,
         Self::Qemu,
         Self::Mpris,
+        Self::AtSpi,
     ];
 
     /// The namespace the standard's names are within.
@@ -380,17 +392,20 @@ impl Standard {
             Self::SdBus => "System.Error",
             Self::Qemu => "org.qemu",
             Self::Mpris => "org.mpris",
+            Self::AtSpi => "org.a11y",
         }
     }
 
     /// The names of the standard's atomos may serve, own or ask for, where
     /// they are listed rather than any within its namespace: GNOME's, whose
     /// namespace is no standard's of atomos's choosing but the name foreign
-    /// software calls.
+    /// software calls, and AT-SPI's, of which atomos names only the
+    /// accessibility bus's launcher, which a test's stand-in owns.
     #[must_use]
     pub const fn names(self) -> Option<&'static [&'static str]> {
         match self {
             Self::Gnome => Some(&GNOME),
+            Self::AtSpi => Some(&AT_SPI),
             Self::Varlink
             | Self::FreeDesktop
             | Self::Gtk
@@ -721,6 +736,7 @@ mod tests {
                 "org.mpris",
                 "org.mpris.MediaPlayer2.Player",
             ),
+            (Standard::AtSpi, "org.a11y", "org.a11y.Bus"),
         ] {
             assert_eq!(standard.namespace(), namespace);
             assert_eq!(ReverseDomainName::standard(standard, name).word(), name);
@@ -754,15 +770,22 @@ mod tests {
         assert_eq!(said, Some(Refusal::Outside.said()));
         // A standard whose names are listed takes each of them, and refuses
         // another within its namespace and the namespace itself.
-        for listed in Standard::Gnome.names().expect("listed") {
-            assert_eq!(
-                ReverseDomainName::standard(Standard::Gnome, listed).word(),
-                *listed
-            );
+        for standard in [Standard::Gnome, Standard::AtSpi] {
+            for listed in standard.names().expect("listed") {
+                assert_eq!(
+                    ReverseDomainName::standard(standard, listed).word(),
+                    *listed
+                );
+            }
         }
-        for unlisted in ["org.gnome.Shell", "org.gnome"] {
+        for (standard, unlisted) in [
+            (Standard::Gnome, "org.gnome.Shell"),
+            (Standard::Gnome, "org.gnome"),
+            (Standard::AtSpi, "org.a11y.atspi.Registry"),
+            (Standard::AtSpi, "org.a11y"),
+        ] {
             let refused =
-                std::panic::catch_unwind(|| ReverseDomainName::standard(Standard::Gnome, unlisted))
+                std::panic::catch_unwind(|| ReverseDomainName::standard(standard, unlisted))
                     .expect_err("refused");
             let said = refused
                 .downcast_ref::<String>()
