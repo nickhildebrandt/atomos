@@ -3,12 +3,14 @@
 //! The firewall: every pair of networks, the routes narrowed to ports and
 //! held to rates, and every client's ceilings.
 
+use std::fmt::Write as _;
+
 use atomos_config::expectations::{Breaker, Check, Level};
 use atomos_config::schema::firewall::{Port, Protocol};
 use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
-use super::common::claims::claims_on;
+use super::common::claims::{claim, claims_on};
 
 #[test]
 fn every_ordered_pair_of_networks_is_claimed_one_way_or_the_other() {
@@ -640,5 +642,234 @@ fn a_router_claims_its_resolver_asks_nobody_in_the_clear_but_whom_it_names() {
         !inside
             .iter()
             .any(|claim| claim.id == "firewall:resolver_walled")
+    );
+}
+
+/// An office whose `lan` the internet is behind and does not reach into
+/// (Q-330), of the single machines `machines`, and `blocks` -- a site's
+/// cluster, say -- after its site's zone.
+fn office_behind_a_router(blocks: &str, machines: &[&str]) -> String {
+    let mut entries = String::new();
+    for name in machines {
+        let _ = write!(entries, "  - name: {name}\n    instances: one\n");
+    }
+    format!(
+        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n{blocks}networks:\n  \
+         - name: lan\n    range: 192.168.10.0/24\n    internet: outbound\nmachines:\n{entries}"
+    )
+}
+
+/// Where a machine is on `lan`: at `address`, the router at `.1` its way
+/// out, whose resolver it asks first.
+fn lan_at(address: &str) -> String {
+    format!(
+        "networks:\n  - network: lan\n    address: {address}\n    gateway: 192.168.10.1\ndns:\n  \
+         upstream: [192.168.10.1, 9.9.9.9]\n  tls_name: none\n"
+    )
+}
+
+/// A machine's file: on `lan` at `address`, its vault opened by a
+/// passphrase, and a pool `data` with `more` after its datasets.
+fn pooled_on_lan(address: &str, more: &str) -> String {
+    format!(
+        "{}vault:\n  unlock: passphrase\npools:\n  - name: data\n    disks: 1\n    encrypted: \
+         true\n    datasets:\n      - name: srv\n        path: /srv\n{more}",
+        lan_at(address)
+    )
+}
+
+/// Every machine of `project`, each read from its file among `files` and
+/// assembled, by its name.
+fn claims_by_machine(
+    project: &str,
+    files: &[(&str, &str)],
+) -> std::collections::BTreeMap<String, Vec<atomos_config::expectations::Expectation>> {
+    atomos_config::recommended::by_name(project, files)
+        .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)))
+        .iter()
+        .map(|config| {
+            (
+                config.name.value.to_string(),
+                atomos_config::expectations::derive(config),
+            )
+        })
+        .collect()
+}
+
+/// Each `firewall:within` and `firewall:within_link` claim of `claims` on
+/// `protocol`/`port` of `lan`, by its id, with the needle the ruleset is
+/// to hold, in the order of their ids.
+fn accepts_claimed(
+    claims: &[atomos_config::expectations::Expectation],
+    port: &str,
+) -> Vec<(String, String)> {
+    let mut out: Vec<(String, String)> = claims
+        .iter()
+        .filter(|claim| {
+            ["firewall:within/lan/", "firewall:within_link/lan/"]
+                .iter()
+                .any(|kind| {
+                    claim
+                        .id
+                        .strip_prefix(kind)
+                        .is_some_and(|rest| rest == port || rest.starts_with(&format!("{port}/")))
+                })
+        })
+        .map(|claim| {
+            let Check::CommandOutputContains { argv, needle } = &claim.check else {
+                panic!("{} reads the ruleset: {:?}", claim.id, claim.check);
+            };
+            assert_eq!(argv, &["nft", "-t", "list", "ruleset"], "{}", claim.id);
+            assert_eq!(claim.level, Level::Two, "{}", claim.id);
+            assert!(
+                matches!(&claim.breaker, Breaker::Commands { breaks, .. }
+                    if breaks.ends_with("nft delete table inet atomos")),
+                "{}: {:?}",
+                claim.id,
+                claim.breaker
+            );
+            (claim.id.clone(), needle.clone())
+        })
+        .collect();
+    out.sort();
+    out
+}
+
+/// The ids of `claims`, each once: two claims under one id could not be
+/// told apart, reported or skipped.
+fn each_once(claims: &[atomos_config::expectations::Expectation]) {
+    let ids: std::collections::BTreeSet<&str> =
+        claims.iter().map(|claim| claim.id.as_str()).collect();
+    assert_eq!(ids.len(), claims.len(), "an id claimed twice");
+}
+
+/// Verifies: REQ-FIREWALL-39, REQ-BACKUP-122. Technique: partition. Oracle: specification.
+///
+/// The backup's endpoint on a network the internet is behind (realuse-r26-1):
+/// the firewall accepts it from the one peer it is opened for, which lies
+/// within the subnet (Q-454, Q-330) -- so each claim of its accept names
+/// that peer, in its needle and its id: a pulled machine's its hub's
+/// address, the hub's each machine it pulls, a claim each; and the port is
+/// claimed unnarrowed from any source once. One machine pulled, then two.
+#[test]
+fn a_backup_s_endpoint_is_claimed_accepted_from_its_one_peer_on_a_network_the_internet_is_behind() {
+    let keeper = pooled_on_lan("192.168.10.6", "    holds: [backups]\n");
+    let files = pooled_on_lan("192.168.10.5", "");
+    let books = pooled_on_lan("192.168.10.7", "");
+    let endpoint = |peer: &str| {
+        (
+            format!("firewall:within/lan/tcp/2022/{peer}"),
+            format!("iifname \"lan\" ip saddr {peer} tcp dport 2022 "),
+        )
+    };
+    let one = claims_by_machine(
+        &office_behind_a_router("", &["keeper", "files"]),
+        &[("keeper", &keeper), ("files", &files)],
+    );
+    assert_eq!(
+        accepts_claimed(&one["files"], "tcp/2022"),
+        [endpoint("192.168.10.6")]
+    );
+    assert_eq!(
+        accepts_claimed(&one["keeper"], "tcp/2022"),
+        [endpoint("192.168.10.5")]
+    );
+    // Each said where the project makes its peer: the site that gives the
+    // machine its hub, the hub's pool that holds what it pulls.
+    for (name, peer, field) in [
+        ("files", "192.168.10.6", "machines.site"),
+        ("keeper", "192.168.10.5", "pools.holds"),
+    ] {
+        let said = claim(&one[name], &endpoint(peer).0);
+        assert_eq!(said.origin.field(), field, "{name}");
+    }
+    let two = claims_by_machine(
+        &office_behind_a_router("", &["keeper", "files", "books"]),
+        &[("keeper", &keeper), ("files", &files), ("books", &books)],
+    );
+    assert_eq!(
+        accepts_claimed(&two["keeper"], "tcp/2022"),
+        [endpoint("192.168.10.5"), endpoint("192.168.10.7")]
+    );
+    for pulled in ["files", "books"] {
+        assert_eq!(
+            accepts_claimed(&two[pulled], "tcp/2022"),
+            [endpoint("192.168.10.6")]
+        );
+    }
+    for (name, claims) in one.iter().chain(&two) {
+        each_once(claims);
+        let beyond: Vec<&str> = claims
+            .iter()
+            .map(|claim| claim.id.as_str())
+            .filter(|id| id.starts_with("firewall:not_beyond/lan/tcp/2022"))
+            .collect();
+        assert_eq!(beyond, ["firewall:not_beyond/lan/tcp/2022"], "{name}");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-39. Technique: partition. Oracle: specification.
+///
+/// A member of a site's cluster of three on a network the internet is
+/// behind: each of its ports is opened to each other member alone
+/// (decision 0148) -- a claim of each port's accept for each of the two,
+/// named by its address -- and an opening any client of the network may
+/// ask, SSH, is still claimed from the subnet and the link's neighbours.
+#[test]
+fn a_cluster_member_s_ports_are_claimed_accepted_from_each_other_member_alone() {
+    let cluster = "    cluster:\n      machines: [node1, node2, node3]\n";
+    let member = |address: &str| {
+        format!(
+            "target: vm\n{}pools:\n  - name: data\n    capacity: 8GiB\n    disks: 1\n    \
+             encrypted: true\nvault:\n  unlock: hypervisor\nusers:\n  - name: person\n    \
+             service: false\nssh:\n  reachable_from: [lan]\n  users:\n    - user: person\n      \
+             keys:\n        - ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIexample person@host\n\
+             acknowledge:\n  - warning: pool-without-integrity\n    subject: data\n    because: \
+             the hypervisor keeps the disk on redundant storage\n",
+            lan_at(address)
+        )
+    };
+    let (one, two, three) = (
+        member("192.168.10.11"),
+        member("192.168.10.12"),
+        member("192.168.10.13"),
+    );
+    let machines = claims_by_machine(
+        &office_behind_a_router(cluster, &["node1", "node2", "node3"]),
+        &[("node1", &one), ("node2", &two), ("node3", &three)],
+    );
+    let node1 = &machines["node1"];
+    each_once(node1);
+    for port in ["tcp/6443", "tcp/2379", "tcp/2380", "tcp/10250", "udp/51820"] {
+        let (protocol, number) = port.split_once('/').expect("a port");
+        let from = |peer: &str| {
+            (
+                format!("firewall:within/lan/{port}/{peer}"),
+                format!("iifname \"lan\" ip saddr {peer} {protocol} dport {number} "),
+            )
+        };
+        assert_eq!(
+            accepts_claimed(node1, port),
+            [from("192.168.10.12"), from("192.168.10.13")]
+        );
+    }
+    let said = claim(node1, "firewall:within/lan/tcp/6443/192.168.10.12");
+    assert_eq!(said.origin.field(), "sites.cluster");
+    assert_eq!(
+        claim(node1, "firewall:within/lan/tcp/22").origin.field(),
+        "networks.address"
+    );
+    assert_eq!(
+        accepts_claimed(node1, "tcp/22"),
+        [
+            (
+                "firewall:within/lan/tcp/22".to_owned(),
+                "iifname \"lan\" ip saddr 192.168.10.0/24 tcp dport 22 ".to_owned()
+            ),
+            (
+                "firewall:within_link/lan/tcp/22".to_owned(),
+                "iifname \"lan\" ip6 saddr fe80::/10 tcp dport 22 ".to_owned()
+            ),
+        ]
     );
 }

@@ -660,6 +660,24 @@ fn each_member_claims_its_failover_and_the_serving_member_alone_its_dhcp() {
             .any(|opening| *opening.of() == atomos_config::openings::Of::Failover(partner.clone())),
         "{failover:?}"
     );
+    // Each on a network the pair runs, which the internet is never behind
+    // (Q-330): narrowed to the partner on the interface, and to no subnet,
+    // which a claim of an accept within it (`firewall:within`) would ask.
+    for opening in &failover {
+        assert!(
+            machines[0]
+                .networks
+                .iter()
+                .any(|there| there.name.value == opening.network()
+                    && there.role.value == atomos_config::schema::networks::Role::Provider),
+            "{opening:?}"
+        );
+        assert_eq!(
+            atomos_config::openings::within(&machines[0], opening.network()),
+            None,
+            "{opening:?}"
+        );
+    }
 }
 
 #[test]

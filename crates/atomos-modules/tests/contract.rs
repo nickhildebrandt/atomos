@@ -461,7 +461,10 @@ const ROWS: &[Row] = &[
             "nftables_accepts_every_ruleset_this_module_writes",
             "every_claim_about_the_ruleset_is_answered_by_nftables_itself",
         ]),
-        scenario: Tests(&["a_prober_asks_a_gateway_what_only_its_networks_can_answer"]),
+        scenario: Tests(&[
+            "a_prober_asks_a_gateway_what_only_its_networks_can_answer",
+            "a_hub_and_its_machine_behind_a_router_each_hold_the_endpoint_s_accept_from_the_other_alone",
+        ]),
         faults: Tests(&[
             "a_router_serves_its_network_to_a_machine_on_it",
             "a_gateway_whose_ruleset_does_not_load_brings_no_card_up_and_answers_nothing",
