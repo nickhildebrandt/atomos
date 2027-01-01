@@ -1238,14 +1238,16 @@ fn packed(
     let dated = atomos_config::debian::image_date(assembled.upstream.epoch());
     let tree = bootstrap::tree(&assembled.rootfs, dated)?;
     // Every block found in the cache rather than compressed again when the
-    // tree is the one packed last time — most of a warm build (Q-028).
+    // tree is the one packed last time — most of a warm build (Q-028) --
+    // or, in a run of tests that shares, one another test of the run packed
+    // (D-20261230-1927-17).
     let zstd = Zstd::default();
     let compressor = cache.remembering(&zstd, zstd.to_string());
     let mut packing = std::io::Cursor::new(Vec::new());
     squashfs::write(&tree, &mut packing, &compressor)?;
     let image = packing.into_inner();
     let root = image.len() as u64;
-    if let Err(error) = compressor.finish() {
+    for error in compressor.finish() {
         assembled.report.unstored.push(crate::store::Unstored {
             summary: "the packed image".to_owned(),
             why: error.to_string(),
