@@ -10965,7 +10965,7 @@ Nothing.
 
 ### What it says
 
-Nobody holds the compositor's name on the session's bus, or its holder is not the leader of the person's desktop session, or it did not answer: the settings daemon does not know whether the session is locked. Bluetooth is held as locked until it knows -- nothing pairs --, and the idle lock and the lid lock run as for an unlocked session. The entry says why.
+Nobody holds the compositor's name on the session's bus, or its holder is not the leader of the person's desktop session, or it did not answer, or messages on the session's bus were let go while a call waited -- its word of the lock may have been among them, and the compositor is asked again: the settings daemon does not know whether the session is locked. Bluetooth is held as locked until it knows -- nothing pairs --, and the idle lock and the lid lock run as for an unlocked session. The entry says why.
 
 ### What to do
 
