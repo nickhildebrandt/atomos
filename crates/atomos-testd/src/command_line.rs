@@ -193,10 +193,17 @@ pub static SERVE_DHCP: Command = Command {
     ..Command::named("serve-dhcp", "Serve DHCP on a card")
 };
 
-/// `listen ADDRESS [PORT]...`.
+/// `listen --in-clear`.
+pub static IN_CLEAR: Flag = Flag::long(
+    "in-clear",
+    "answer each TCP connection in plaintext before it is closed",
+);
+
+/// `listen [--in-clear] ADDRESS [PORT]...`.
 pub static LISTEN: Command = Command {
     description: "Listens at ADDRESS on each PORT until stopped: a TCP connection taken and \
                   closed, a UDP datagram sent back.",
+    flags: &[&IN_CLEAR],
     operands: &[
         Operand::new(address("ADDRESS"), Arity::One, "the address listened at"),
         Operand::new(
@@ -1509,6 +1516,10 @@ mod tests {
         ),
         (&["listen", "10.0.0.1", "tcp/22", "udp/53"], &["listen"]),
         (&["listen", "10.0.0.1"], &["listen"]),
+        (
+            &["listen", "--in-clear", "10.0.0.1", "tcp/443"],
+            &["listen"],
+        ),
         (&["listen", "10.0.0.1", "tcp/22", "lldp/lan"], &["listen"]),
         (&["serve-dns", "9.9.9.9", "/run/zone"], &["serve-dns"]),
         (

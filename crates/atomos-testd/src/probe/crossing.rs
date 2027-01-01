@@ -41,12 +41,13 @@ pub(super) fn echoed(namespace: &str, address: Ipv4Addr) -> bool {
 /// each datagram back: what a probe asks is whether it gets an answer, and
 /// a UDP port that never answers is not open to a scanner. Each LLDP agent
 /// among them, `lldp/<network>`, is started on the side's card
-/// ([`super::announcing`]).
+/// ([`super::announcing`]). Where `clear`, each connection is answered in
+/// plaintext before it is closed ([`in_the_clear`]).
 ///
 /// # Errors
 ///
 /// A port, or an agent's socket, that could not be had.
-pub(crate) fn listen(address: Ipv4Addr, ports: &[Listened]) -> Result<(), String> {
+pub(crate) fn listen(address: Ipv4Addr, ports: &[Listened], clear: bool) -> Result<(), String> {
     let agents: Vec<String> = ports
         .iter()
         .filter_map(|listened| match listened {
@@ -76,7 +77,12 @@ pub(crate) fn listen(address: Ipv4Addr, ports: &[Listened]) -> Result<(), String
                               process out of descriptors is let time pass before it accepts \
                               again, and nothing says when a descriptor is closed"
                 )]
-                taken(listener.incoming(), &socket, std::thread::sleep);
+                taken(
+                    listener.incoming(),
+                    &socket,
+                    if clear { in_the_clear } else { drop },
+                    std::thread::sleep,
+                );
             }));
         } else {
             let socket = std::net::UdpSocket::bind((address, *number)).map_err(held)?;
@@ -94,16 +100,42 @@ pub(crate) fn listen(address: Ipv4Addr, ports: &[Listened]) -> Result<(), String
     Ok(())
 }
 
-/// Each of `connections` taken and closed, for as long as they come: one
+/// What a server that speaks no TLS says to whoever connects.
+const CLEAR: &[u8] = b"HTTP/1.0 400 Bad Request\r\n\r\n";
+
+/// How much of what its client says such a server reads, and how long it
+/// waits for more.
+const HEARD: u64 = 1 << 20;
+const HEARD_WITHIN: Duration = Duration::from_secs(2);
+
+/// `stream` answered in plaintext, whatever its client says, and closed
+/// once the client did: closed with its client's hello unread, the kernel
+/// resets the connection, and the client may meet the reset before the
+/// answer.
+fn in_the_clear(mut stream: std::net::TcpStream) {
+    use std::io::Write as _;
+
+    let answered = stream
+        .write_all(CLEAR)
+        .and_then(|()| stream.shutdown(std::net::Shutdown::Write));
+    if answered.is_ok() {
+        let heard = atomos_cryptography::tls::Uninterrupted::new(stream, HEARD_WITHIN);
+        let _ = std::io::copy(&mut std::io::Read::take(heard, HEARD), &mut std::io::sink());
+    }
+}
+
+/// Each of `connections` taken and answered by `answer` -- closed, where
+/// that is [`drop`] --, for as long as they come: one
 /// that could not be accepted waited out by `pause` and said, as
 /// [`atomos_serving::accepting`] has it -- never asked again at once, which
 /// spins at a whole core while the process is out of descriptors.
 fn taken<S>(
     connections: impl IntoIterator<Item = Result<S, std::io::Error>>,
     socket: &str,
+    answer: impl FnMut(S),
     pause: impl FnMut(Duration),
 ) {
-    atomos_serving::accepting::serve(connections, socket, drop, pause, |priority, _, line| {
+    atomos_serving::accepting::serve(connections, socket, answer, pause, |priority, _, line| {
         crate::program::say(priority, line);
     });
 }
@@ -650,6 +682,29 @@ mod tests {
 
     #[test]
     fn a_listener_takes_a_connection_and_sends_a_datagram_back() {
+        assert_eq!(answering(false).1, b"atomos");
+    }
+
+    /// Verifies: M3.226. Technique: scenario. Oracle: specification (the
+    /// client reads the whole answer and its end, and no reset, whatever it
+    /// sent first).
+    #[test]
+    fn a_connection_answered_in_the_clear_is_read_to_its_end_past_what_was_sent() {
+        use std::io::{Read as _, Write as _};
+        let (port, _) = answering(true);
+        let mut client =
+            std::net::TcpStream::connect((Ipv4Addr::LOCALHOST, port)).expect("connected");
+        client.write_all(&[0x16; 4096]).expect("its hello");
+        let mut client =
+            atomos_cryptography::tls::Uninterrupted::new(client, Timeout::Answer.duration());
+        let mut heard = Vec::new();
+        client.read_to_end(&mut heard).expect("no reset");
+        assert_eq!(heard, super::CLEAR);
+    }
+
+    /// The TCP port a listener took, answering `clear` or not, and what its
+    /// UDP port sent back.
+    fn answering(clear: bool) -> (u16, Vec<u8>) {
         use std::time::Instant;
         // Ports drawn for the listener to take (`listening::candidate`) --
         // and held by a program of the machine, now and then, or by another
@@ -658,7 +713,7 @@ mod tests {
         // that could is proven by its echo before its connection is asked
         // (`asked`).
         let started = Instant::now();
-        let answer = loop {
+        loop {
             assert!(
                 started.elapsed() < Timeout::Start.duration(),
                 "no listener answered"
@@ -674,13 +729,12 @@ mod tests {
             ];
             let (told, heard) = std::sync::mpsc::channel();
             std::thread::spawn(move || {
-                let _ = told.send(listen(Ipv4Addr::LOCALHOST, &ports));
+                let _ = told.send(listen(Ipv4Addr::LOCALHOST, &ports, clear));
             });
             if let Some(answer) = asked((tcp, udp), &heard) {
-                break answer;
+                break (tcp, answer);
             }
-        };
-        assert_eq!(answer, b"atomos");
+        }
     }
 
     /// The port or agent `written` names, as the tree reads `listen`'s.
@@ -730,8 +784,12 @@ mod tests {
         // run, not only when another test took the candidate in between.
         let holder = std::net::TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
         let number = holder.local_addr().expect("its address").port();
-        let why = listen(Ipv4Addr::LOCALHOST, &[listened(&format!("tcp/{number}"))])
-            .expect_err("the port is held");
+        let why = listen(
+            Ipv4Addr::LOCALHOST,
+            &[listened(&format!("tcp/{number}"))],
+            false,
+        )
+        .expect_err("the port is held");
         assert!(
             why.starts_with(&format!("127.0.0.1:tcp/{number}: ")),
             "{why}"
@@ -757,6 +815,7 @@ mod tests {
                 out_of_descriptors(),
             ],
             "127.0.0.1:tcp/80",
+            drop,
             |pause| paused.push(pause.as_millis()),
         );
         assert_eq!(paused, [10, 20, 40, 10]);

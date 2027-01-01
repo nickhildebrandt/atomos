@@ -556,8 +556,12 @@ pub(crate) fn broken_line(
 /// What the daemon said it did to a claim it was told to break (M3.226).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Broke {
-    /// Broken, its fault making this outcome of the claim.
-    To(atomos_test_world::answer::Outcome),
+    /// Broken, its fault making this outcome of the claim, and whether the
+    /// next `break` of it plants another.
+    To {
+        outcome: atomos_test_world::answer::Outcome,
+        another: bool,
+    },
     /// Broken, and no outcome its fault makes said -- a breaker said wrong,
     /// the claim broken all the same: why.
     Unsaid(String),
@@ -567,7 +571,8 @@ pub(crate) enum Broke {
 
 /// What the daemon's line says it did to the claim `id` told to break it,
 /// where it is its answer to that: `TESTD broke <id> <outcome>` -- broken,
-/// the outcome its fault makes of the claim -- or why it was not, after a
+/// the outcome its fault makes of the claim, ` another` after it where the
+/// claim has another fault -- or why it was not, after a
 /// tab. A line that says it broke the claim without an outcome, or with a
 /// word that names none, is a breaker said wrong: nothing tells what its
 /// fault makes of the claim. Read as the test kit's machines read it
@@ -575,7 +580,7 @@ pub(crate) enum Broke {
 pub(crate) fn broke(line: &str, id: &str) -> Option<Broke> {
     use atomos_test_world::answer::Broken;
     Some(match atomos_test_world::answer::broken(line, id)? {
-        Broken::To(outcome) => Broke::To(outcome),
+        Broken::To { outcome, another } => Broke::To { outcome, another },
         Broken::Unsaid(word) => Broke::Unsaid(format!(
             "the daemon said it broke it, and no outcome its fault makes: {word:?}"
         )),
@@ -1241,13 +1246,15 @@ mod tests {
         // all, a breaker said wrong; and nothing about another claim, or
         // another word. Oracle: docs/boot/testd.md's `TESTD broke` line.
         for outcome in Outcome::ALL {
-            assert_eq!(
-                broke(
-                    &format!("[ 3.0] TESTD broke a:b {}\r", outcome.word()),
-                    "a:b"
-                ),
-                Some(Broke::To(outcome))
-            );
+            for (after, another) in [("", false), (" another", true)] {
+                assert_eq!(
+                    broke(
+                        &format!("[ 3.0] TESTD broke a:b {}{after}\r", outcome.word()),
+                        "a:b"
+                    ),
+                    Some(Broke::To { outcome, another })
+                );
+            }
         }
         assert_eq!(
             broke("TESTD broke a:b\tit could not be broken: no", "a:b"),
