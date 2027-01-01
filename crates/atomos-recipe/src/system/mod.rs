@@ -2251,9 +2251,10 @@ struct RawCargo {
     library: Option<Library>,
 }
 
-/// A crate of crates.io a cargo build compiles.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// A crate of crates.io a cargo build compiles, held to its repository's
+/// tree at its release tag ([`crate::tag_tree::crate_tree`]).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(try_from = "RawCrate")]
 pub struct Crate {
     /// Its name.
     pub name: Word,
@@ -2262,6 +2263,43 @@ pub struct Crate {
     /// The checksum the release's `Cargo.lock` records for it: the SHA-256
     /// of its `.crate`.
     pub sha256: Sha256,
+    /// The release tag of its version, or why no annotated tag names its
+    /// commit.
+    pub tag: crate::tag_tree::CrateTag,
+    /// Its repository's tree at the commit it was packaged from, pinned,
+    /// and every file the crate adds to it or changes, accounted for.
+    pub tag_tree: Box<crate::tag_tree::Pinned>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawCrate {
+    name: Word,
+    version: Word,
+    sha256: Sha256,
+    #[serde(default)]
+    tag: Option<Word>,
+    #[serde(default)]
+    untagged: Option<String>,
+    #[serde(default)]
+    tag_tree: Option<crate::tag_tree::TagTree>,
+}
+
+impl TryFrom<RawCrate> for Crate {
+    type Error = crate::tag_tree::CrateUnstated;
+
+    fn try_from(raw: RawCrate) -> Result<Self, Self::Error> {
+        let named = format!("{} {}", raw.name, raw.version);
+        let (tag, tag_tree) =
+            crate::tag_tree::crate_tree(&named, (raw.tag, raw.untagged), raw.tag_tree)?;
+        Ok(Self {
+            name: raw.name,
+            version: raw.version,
+            sha256: raw.sha256,
+            tag,
+            tag_tree,
+        })
+    }
 }
 
 impl Crate {
