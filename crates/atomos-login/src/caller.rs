@@ -57,8 +57,9 @@
 //! - *A trace of the login screen* by another process of its account is
 //!   refused by the kernel: `kernel.yama.ptrace_scope` is 1 on a machine
 //!   with a desktop session (Q-577), under which a process traces only
-//!   what it started, and PID 1 starts the login screen, which starts no
-//!   program of its own.
+//!   what it started, or what runs in a user namespace it holds
+//!   `CAP_SYS_PTRACE` in, and PID 1 starts the login screen in the
+//!   machine's user namespace, and it starts no program of its own.
 //! - *A second greeter session on the seat* is never opened: the login
 //!   screen's unit opens no session (no `PAMName=`); the greeter's session
 //!   is its compositor's, the one unit with `PAMName=atomos-greeter`.
