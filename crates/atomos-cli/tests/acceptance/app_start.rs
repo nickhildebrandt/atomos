@@ -110,7 +110,7 @@ const BUILT_LIBRARY: &str = "libregex_syntax.rlib";
 const BENCH: &str = "/run/atomos-measured";
 
 /// 2^32, libwayland's stamps' modulus in microseconds.
-const WRAP: i64 = 1 << 32;
+pub(crate) const WRAP: i64 = 1 << 32;
 
 /// Keys of an app's environment that are its unit's own, which the
 /// system's manager sets for each unit it starts: not carried over from
@@ -378,7 +378,7 @@ pub(crate) fn line_parsed(line: &str) -> Option<Line<'_>> {
 }
 
 /// The object ids named in `arguments` (`iface#id` or `iface@id`), in order.
-fn ids(arguments: &str) -> Vec<&str> {
+pub(crate) fn ids(arguments: &str) -> Vec<&str> {
     arguments
         .split([',', ' '])
         .filter_map(|word| {
