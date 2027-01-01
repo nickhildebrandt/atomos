@@ -261,7 +261,7 @@ pub fn content(file: &[u8]) -> Result<Content, Error> {
 /// [`Error`]: a file that does not decompress or read as a tar, or holds
 /// what no tree holds.
 pub fn files(file: &[u8]) -> Result<Files, Error> {
-    read(file, &MEMBER_RECORDS)
+    read(file, &MEMBER_RECORDS, &[]).map(|(files, _)| files)
 }
 
 /// The files of `file`, a release's file pinned by its bytes and its
@@ -277,13 +277,30 @@ pub fn files(file: &[u8]) -> Result<Files, Error> {
 ///
 /// [`Error`], as [`files`] says it.
 pub fn released(file: &[u8]) -> Result<Files, Error> {
-    let records: Vec<&str> = MEMBER_RECORDS.into_iter().chain(TIME_RECORDS).collect();
-    read(file, &records)
+    released_keeping(file, &[]).map(|(files, _)| files)
 }
 
+/// [`released`], and the bytes of each file at a path of `kept` the release
+/// holds, by its path: what a comparison reads beside the files' names --
+/// a crate's `.cargo_vcs_info.json`, which says the commit it is held to.
+/// The rest of the release is read as [`released`] reads it and kept no
+/// longer.
+///
+/// # Errors
+///
+/// [`Error`], as [`files`] says it.
+pub fn released_keeping(file: &[u8], kept: &[&str]) -> Result<(Files, Kept), Error> {
+    let records: Vec<&str> = MEMBER_RECORDS.into_iter().chain(TIME_RECORDS).collect();
+    read(file, &records, kept)
+}
+
+/// The bytes of the files a reading kept, by their paths below the top
+/// directory ([`released_keeping`]).
+pub type Kept = BTreeMap<String, Vec<u8>>;
+
 /// The files of `file`, a member's pax header holding the records
-/// `records` and no other.
-fn read(file: &[u8], records: &[&str]) -> Result<Files, Error> {
+/// `records` and no other, and the bytes of each at a path of `kept`.
+fn read(file: &[u8], records: &[&str], kept: &[&str]) -> Result<(Files, Kept), Error> {
     let bounds = Bounds {
         expanded_bytes: LARGEST_TAR,
         memory_bytes: PRESET_MEMORY,
@@ -297,6 +314,7 @@ fn read(file: &[u8], records: &[&str]) -> Result<Files, Error> {
     let mut reader = Reader::new(decompressed);
     let mut top: Option<Name> = None;
     let mut members: BTreeMap<Vec<u8>, File> = BTreeMap::new();
+    let mut keeping = Kept::new();
     // Each member's path below the top, as one tree takes it.
     let mut paths = Paths::default();
     let mut whole: u64 = 0;
@@ -353,12 +371,15 @@ fn read(file: &[u8], records: &[&str]) -> Result<Files, Error> {
         if !paths.file(name) {
             return Err(Error::Twice(shown));
         }
+        if let Some(wanted) = kept.iter().find(|wanted| wanted.as_bytes() == path) {
+            keeping.insert((*wanted).to_owned(), bytes);
+        }
         members.insert(path, taken);
     }
     if let Some(path) = paths.clash() {
         return Err(Error::Twice(path.to_string()));
     }
-    Ok(Files(members))
+    Ok((Files(members), keeping))
 }
 
 /// `file` decompressed as bzip2, where it is -- its magic `BZh` and a block

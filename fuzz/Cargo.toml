@@ -306,7 +306,8 @@ atomos-forecasts-interface = { path = "../crates/atomos-forecasts-interface" }
 # read by the one reader of Cargo's configuration
 # (`read_cargo_configuration`), and a lock, read by its one strict reader as
 # the cache epochs and a project's pinned crates read it (`read_cargo_lock`,
-# decision 0159).
+# decision 0159), and a crate's file of the commit it was packaged from,
+# which the build facility holds the crate to (`read_cargo_vcs_info`).
 atomos-cargo = { path = "../crates/atomos-cargo" }
 # A Cargo manifest, as the cache epochs read what they link
 # (`read_cargo_manifest`, decision 0159), and a crate's origin as its
@@ -4250,3 +4251,7 @@ path = "targets/machine_record.rs"
 [[bin]]
 name = "find_in_chunks"
 path = "targets/find_in_chunks.rs"
+
+[[bin]]
+name = "read_cargo_vcs_info"
+path = "targets/read_cargo_vcs_info.rs"

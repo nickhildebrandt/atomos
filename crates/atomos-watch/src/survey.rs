@@ -42,7 +42,6 @@ use atomos_conformance::origin::items::declared;
 use atomos_intake::rule::{Cadence, Finding, Intake, Line, Rater, Release, due};
 use atomos_intake::version::{self, Depth, Version};
 use jiff::civil::Date;
-use serde::Deserialize;
 
 use super::feeds::{Entry, is_commit};
 use super::items::{Found, Key, Urgency};
@@ -933,20 +932,12 @@ fn repository_of(files: &Files) -> Option<String> {
 }
 
 /// The commit a `.crate` was packaged from, and the crate's place in its
-/// repository, as `.cargo_vcs_info.json` says them.
+/// repository, as `.cargo_vcs_info.json` says them (its one reader,
+/// [`atomos_cargo::packaged`]).
 fn packaged_from(files: &Files) -> Option<(String, String)> {
-    #[derive(Deserialize)]
-    struct Info {
-        git: Git,
-        #[serde(default)]
-        path_in_vcs: String,
-    }
-    #[derive(Deserialize)]
-    struct Git {
-        sha1: String,
-    }
-    let info: Info = atomos_json::from_slice(&files.get(".cargo_vcs_info.json")?.bytes).ok()?;
-    is_commit(&info.git.sha1).then_some((info.git.sha1, info.path_in_vcs))
+    let vcs_info = &files.get(atomos_cargo::packaged::VCS_INFO)?.bytes;
+    let packaged = atomos_cargo::packaged::read(vcs_info).ok()?;
+    Some((packaged.commit, packaged.path_in_vcs))
 }
 
 /// The paths a Git upstream is read at: its units, the files it keeps, and
