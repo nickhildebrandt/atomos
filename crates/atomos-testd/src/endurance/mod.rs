@@ -17,7 +17,8 @@
 //!   cache it may drop and its reclaimable slab, `memory.stat`, as the one
 //!   reader of a group's files reads them) against the lowest `memory.max`
 //!   of it and the slices above it, its tasks
-//!   (`pids.current`) against the lowest `pids.max` so -- where none is set,
+//!   (`pids.current`) against the lowest `pids.max` so, read by that reader
+//!   too -- where none is set,
 //!   against what the machine has left besides; and the descriptors of its
 //!   process nearest its own open-file limit, against that limit;
 //! - **the journal**, in `/var/log/journal` and `/run/log/journal`: the
@@ -471,9 +472,10 @@ pub(crate) struct Group {
     /// The lowest `memory.max` of it and the groups above it, none where
     /// every one is `max`.
     pub(crate) memory_max: Option<u64>,
-    /// `pids.current`.
+    /// `pids.current` ([`control_group::Group::pids_current`]), none where
+    /// its files do not say it.
     pub(crate) tasks: Option<u64>,
-    /// The lowest `pids.max` so.
+    /// The lowest `pids.max` so ([`control_group::Group::pids_bound`]).
     pub(crate) tasks_max: Option<u64>,
 }
 
@@ -485,15 +487,14 @@ impl Group {
         name: String,
         (memory_above, tasks_above): (Option<u64>, Option<u64>),
     ) -> Self {
-        let file = |what: &str| read(&path.join(what));
         let group = control_group::Group::at(path);
         Self {
             name,
             path: path.to_owned(),
             memory: group.memory_held().ok(),
             memory_max: lower(group.memory_bound().ok().flatten(), memory_above),
-            tasks: number(&file("pids.current")),
-            tasks_max: lower(number(&file("pids.max")), tasks_above),
+            tasks: group.pids_current().ok(),
+            tasks_max: lower(group.pids_bound().ok().flatten(), tasks_above),
         }
     }
 

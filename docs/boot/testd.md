@@ -1107,7 +1107,9 @@ its own (`atomos_test_world::early`, roadmap M4.231):
 TESTD early-tasks journal=9441 default=9441 began=6810998 sysctl=8202275 loaded=0
 ```
 
--- the journal's group's `pids.max`, systemd's `DefaultTasksMax`, when the
+-- the journal's group's `pids.max`, read by the one reader of a group's
+files and said as systemd says a bound (`infinity` where the kernel's is
+`max`), systemd's `DefaultTasksMax`, when the
 journal's run began, when `systemd-sysctl` started, and when systemd last
 loaded its units again (`UnitsLoadTimestampMonotonic`, 0 on a boot that has
 not), each time in microseconds of the monotonic clock; or
