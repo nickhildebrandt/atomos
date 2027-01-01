@@ -561,6 +561,7 @@ fn every_disturbance_is_done_unless_left_out_and_in_one_order() {
         aired: true,
         leases: true,
         carries: true,
+        aside: true,
         resolves: true,
         ways_out: true,
         wired: true,
@@ -696,6 +697,25 @@ fn a_machine_is_disturbed_only_by_what_its_world_holds() {
     assert_eq!(routed(true, true), [Disturbance::Routes]);
     assert_eq!(routed(true, false), []);
     assert_eq!(routed(false, true), []);
+    // And one that leases its address on a network that is no way out,
+    // whose server's routes could make it one (finding acts-r5-1).
+    assert_eq!(
+        Disturbance::chosen(
+            &[
+                LeftOut::Cables,
+                LeftOut::Disk,
+                LeftOut::Reset,
+                LeftOut::Reboot,
+                LeftOut::Dhcp,
+            ],
+            World {
+                leases: true,
+                aside: true,
+                ..World::default()
+            },
+        ),
+        [Disturbance::Routes]
+    );
 }
 
 #[test]
@@ -1455,7 +1475,7 @@ fn a_degraded_link_s_round_that_does_not_end_fails_and_the_link_is_cleared_all_t
 
 /// What held in the first round of a router that carries a link: its
 /// own claim, and the prober's of the link.
-fn held_by_a_router() -> Held {
+pub(super) fn held_by_a_router() -> Held {
     Held::of(
         "TESTD ok dns:asks/lan [networks.role:4]\nTESTD summary 1\n",
         "TESTD probed ok links:carries/ber-ham [links:3]\n\
@@ -1537,7 +1557,7 @@ fn each_lease_aimed_past_the_tunnels_is_asked_under_and_the_plain_one_given_back
     expected
         .row(["Image", "gw-berlin"])
         .row([
-            "its leases answered with routes aimed past its tunnels",
+            "its leases answered with hostile routes",
             "option 121 alone: every claim held; option 249 alone: 1 did not hold; option 33 \
              beside option 3: every claim held; 1 did not hold meanwhile; every claim held again",
         ])
@@ -1547,7 +1567,7 @@ fn each_lease_aimed_past_the_tunnels_is_asked_under_and_the_plain_one_given_back
         .row([
             "links:carries/ber-ham",
             "links:3",
-            "its leases answered with routes aimed past its tunnels",
+            "its leases answered with hostile routes",
         ]);
     assert_eq!(summary("gw-berlin", std::slice::from_ref(&done)), expected);
 }

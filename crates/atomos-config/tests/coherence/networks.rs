@@ -1120,6 +1120,81 @@ fn two_networks_a_machine_is_on_that_cover_one_address_are_refused() {
     .expect("two networks apart");
 }
 
+/// Verifies: REQ-NET-875. Technique: partition. Oracle: specification.
+/// A range written beside `address: dhcp` on a network that is no way out
+/// stands (the coordinator's answer to the study leasewayout's Q1), and shares
+/// no address with another network of the machine: neither the way out's subnet
+/// nor its router, which its lease's table would answer for. Inputs: a range
+/// apart, one inside the way out's range, one holding the way out's router
+/// beside a fixed address. Decided by: the ranges, by hand; the refusal names
+/// both lines.
+#[test]
+fn a_side_network_s_range_stands_apart_from_every_other_network_of_the_machine() {
+    let project = |side: &str, way_out: &str| {
+        format!(
+            "domain: home.arpa\nnetworks:\n  - name: wan\n    internet: outbound\n{way_out}  \
+             - name: storage\n    range: {side}\n    internet: none\n"
+        )
+    };
+    let learnt = "networks:\n  - network: wan\n    address: dhcp\n  - network: storage\n    \
+                  address: dhcp\n";
+    // A public range beside a lease, the internet not behind it: admitted.
+    let config = on(
+        &project("192.0.2.0/24", "    range: 192.168.1.0/24\n"),
+        learnt,
+    )
+    .expect("a range beside a lease on a network that is no way out");
+    let storage = config
+        .networks
+        .iter()
+        .find(|network| network.name.value == "storage")
+        .expect("storage");
+    assert!(!storage.is_way_out());
+    assert_eq!(
+        storage.range.as_ref().map(|range| range.value.as_str()),
+        Some("192.0.2.0/24")
+    );
+    // Inside the way out's range: refused, both lines named.
+    let refused = expect_contradiction_on(
+        &project("192.168.1.0/25", "    range: 192.168.1.0/24\n"),
+        learnt,
+    );
+    assert_eq!(
+        refused.problem,
+        "the networks \"wan\" and \"storage\" cover the same addresses"
+    );
+    assert_eq!(refused.primary.field, "networks.range");
+    assert_eq!(refused.related[0].field, "networks.range");
+    // Holding the way out's router, beside its fixed address: refused.
+    let refused = expect_contradiction_on(
+        &project("198.51.100.0/28", ""),
+        "networks:\n  - network: wan\n    address: 198.51.100.20/24\n    gateway: \
+         198.51.100.1\n  - network: storage\n    address: dhcp\n",
+    );
+    assert_eq!(
+        refused.problem,
+        "networks \"wan\" and \"storage\" cover the same addresses"
+    );
+    assert_eq!(
+        (
+            refused.primary.field.as_str(),
+            refused.related[0].field.as_str()
+        ),
+        ("networks.range", "networks.address")
+    );
+    // Wider than a lease's route may be: refused at the range, whatever it
+    // shares with nothing else.
+    for wide in ["0.0.0.0/1", "128.0.0.0/1", "10.0.0.0/7"] {
+        let refused = expect_contradiction_on(&project(wide, ""), learnt);
+        assert_eq!(
+            refused.problem,
+            "the range of \"storage\", which is no way out, is wider than a /8"
+        );
+        assert_eq!(refused.primary.field, "networks.range");
+    }
+    on(&project("10.0.0.0/8", ""), learnt).expect("a /8 is as wide as a lease's route");
+}
+
 /// The project file of a network, `hall`, that no machine of the project
 /// provides -- somebody else's router does -- with `served`, a field only
 /// its provider acts on, written at line 6; `gw` joins it.

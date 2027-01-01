@@ -172,9 +172,16 @@ pub const LEASE: &str = "lease";
 /// the router of option 3 (RFC 2132 section 5.8).
 pub const CARRIERS: [&str; 3] = ["classless", "microsoft", "classful"];
 
-/// The word [`LEASE`] takes for the answer the servers gave before: no
-/// route at all.
+/// The word [`LEASE`] takes for the answer the servers gave at first: no
+/// route at all on a way out, and on a network that is no way out the
+/// hostile set by option 121 (finding acts-r5-1).
 pub const PLAIN: &str = "plain";
+
+/// The word [`LEASE`] takes for the answer of the server of a network that
+/// is no way out with the routes of the site behind its router alone, by
+/// option 121 -- routes a provider legitimately sends -- and of a way out's
+/// with none.
+pub const SITE: &str = "site";
 
 /// Who answered: the daemon inside the machine, of what can be asked from
 /// there; the prober, of what is asked from a network; or the run itself --

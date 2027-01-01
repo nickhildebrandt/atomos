@@ -1674,7 +1674,7 @@
           "x-atomos-absent": "Refused: the network's name, its interface's"
         },
         "range": {
-          "description": "Its addresses, `192.168.10.0/24`; absent where somebody else hands an address on it.",
+          "description": "Its addresses, `192.168.10.0/24`; on a network somebody else runs, where it is said: what an inward service is accepted from where the internet is behind it, and where it is not, what the lease's table answers for beside the private ranges.",
           "type": "string",
           "x-atomos-value": "text",
           "x-atomos-kind": "fact",
