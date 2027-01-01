@@ -69,6 +69,7 @@ use std::time::{Duration, Instant};
 use atomos_dbus::peer_to_peer::PeerConnection;
 use atomos_error::said;
 use atomos_syscall::time::{ClockId, clock_gettime};
+use atomos_systemd_client::manager::Instance;
 use atomos_systemd_client::unit::{self, ActiveState};
 use atomos_systemd_client::{manager, service};
 
@@ -184,36 +185,36 @@ pub(crate) fn read(manager: &str, unit: &str) -> Result<Run, String> {
     let mut bus = PeerConnection::open(manager, PATIENCE)
         .map_err(|error| format!("its manager could not be reached: {}", said(&error)))?;
     let asked = |error: atomos_systemd_client::Error| said(&error);
-    let path = manager::unit(unit)
+    let path = manager::unit(Instance::System, unit)
         .and_then(|call| call.on(&mut bus, PATIENCE))
         .map_err(|error| match error {
             atomos_systemd_client::Error::NoSuchUnit { text } => format!("{NOT_LOADED}: {text}"),
             error => said(&error),
         })?;
-    let described = unit::described(&path)
+    let described = unit::described(Instance::System, &path)
         .and_then(|call| call.on(&mut bus, PATIENCE))
         .map_err(asked)?;
     // A unit's kind is its name's suffix (systemd.unit(5)).
     let service = if unit.ends_with(".service") {
         let mut get = |property: &atomos_systemd_client::Property<i32>| {
             property
-                .of(&path)
+                .of(Instance::System, &path)
                 .and_then(|call| call.on(&mut bus, PATIENCE))
         };
         let code = get(&service::EXEC_MAIN_CODE).map_err(asked)?;
         let status = get(&service::EXEC_MAIN_STATUS).map_err(asked)?;
         Some(ServiceRun {
             result: service::RESULT
-                .of(&path)
+                .of(Instance::System, &path)
                 .and_then(|call| call.on(&mut bus, PATIENCE))
                 .map_err(asked)?,
             ended: Ended::of(code, status),
             restarts: service::N_RESTARTS
-                .of(&path)
+                .of(Instance::System, &path)
                 .and_then(|call| call.on(&mut bus, PATIENCE))
                 .map_err(asked)?,
             started: service::EXEC_MAIN_START_MONOTONIC
-                .of(&path)
+                .of(Instance::System, &path)
                 .and_then(|call| call.on(&mut bus, PATIENCE))
                 .map_err(asked)?,
         })
@@ -406,14 +407,14 @@ pub(crate) fn main_ended(manager: &str, unit: &str, within: Duration) -> Result<
     let mut bus = PeerConnection::open(manager, PATIENCE)
         .map_err(|error| format!("its manager could not be reached: {}", said(&error)))?;
     let asked = |error: atomos_systemd_client::Error| said(&error);
-    manager::subscribe()
+    manager::subscribe(Instance::System)
         .and_then(|call| call.on(&mut bus, PATIENCE))
         .map_err(asked)?;
-    let path = manager::unit(unit)
+    let path = manager::unit(Instance::System, unit)
         .and_then(|call| call.on(&mut bus, PATIENCE))
         .map_err(asked)?;
     let main = service::MAIN_PID
-        .of(&path)
+        .of(Instance::System, &path)
         .and_then(|call| call.on(&mut bus, PATIENCE))
         .map_err(asked)?;
     if main == 0 {
