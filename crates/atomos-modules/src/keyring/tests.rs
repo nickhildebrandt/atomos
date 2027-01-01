@@ -436,7 +436,7 @@ fn the_vault_s_gate_falls_back_where_versions_are_signed_and_the_early_key_halts
         let gate = unit(&image, OPENED_UNIT);
         assert_eq!(
             set(&gate, "OnFailure"),
-            ["OnFailure=atomos-update-fallback.service"],
+            ["OnFailure=atomos-update-check-failed.target"],
             "{gate}"
         );
         assert!(set(&gate, "FailureAction").is_empty(), "{gate}");

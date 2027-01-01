@@ -413,7 +413,7 @@ pub fn marked_by(target: &str) -> [Place; 3] {
 pub fn marked_for_by(target: &str, wanted_by: &str) -> [Place; 3] {
     let stem = target.strip_suffix(".target").unwrap_or(target);
     [
-        Place::path(format!("{DIRECTORY}/{target}")),
+        super::reached_at(target),
         Place::path(format!("{DIRECTORY}/{stem}.path")),
         Place::path(format!("{DIRECTORY}/{wanted_by}.wants/{stem}.path")),
     ]
@@ -486,9 +486,6 @@ pub fn marked_for(
         return Err(unsaid(marked.file));
     }
     let refused = format!("the marked target {}", marked.target);
-    let mut reached = Part::new("Unit");
-    reached.directive("Description", marked.description);
-    let target = text_or_refusal(&unit_of([reached]), &refused)?;
     let mut about = Part::new("Unit");
     about.directive(
         "Description",
@@ -501,12 +498,12 @@ pub fn marked_for(
     let mut install = Part::new("Install");
     install.directive("WantedBy", wanted_by);
     let path_unit = text_or_refusal(&unit_of([about, watched, install]), &refused)?;
-    super::write_unit(
+    super::reached(
         rootfs,
-        &SystemFile {
-            path: format!("{DIRECTORY}/{}", marked.target),
-            contents: target,
-            because: format!("what is reached once {} is there", marked.file),
+        &super::Reached {
+            name: marked.target,
+            description: marked.description,
+            because: &format!("what is reached once {} is there", marked.file),
         },
     )?;
     let name = format!("{stem}.path");

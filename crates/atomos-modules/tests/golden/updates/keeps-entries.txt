@@ -1034,6 +1034,12 @@ Unit=atomos-update-brake-keep.service
 
 [Install]
 WantedBy=timers.target
+== /etc/systemd/system/atomos-update-check-failed.target  file, 0644, 0:0
+# Written by atomos: the target every check of the boot's assessment that falls back reaches as it fails, which wants the fallback alone (decision 0078).
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=A check of the boot's assessment failed for good
+== /etc/systemd/system/atomos-update-check-failed.target.wants/atomos-update-fallback.service  link to ../atomos-update-fallback.service, 0777, 0:0
 == /etc/systemd/system/atomos-update-fallback.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-fallback service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1091,6 +1097,10 @@ MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
 X-AtomosExposure=1.1
+
+[Install]
+WantedBy=atomos-update-check-failed.target
+X-AtomosStartedBecause=a version on trial whose check of the boot's assessment failed for good falls back at once
 == /etc/systemd/system/atomos-update-fallback.timer  file, 0644, 0:0
 # Written by atomos: by when atomos-update-fallback runs.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -1180,7 +1190,7 @@ X-AtomosStartedBecause=the version that runs is held to the minimum the TPM keep
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
-OnFailure=atomos-update-fallback.service
+OnFailure=atomos-update-check-failed.target
 Wants=tpm2.target dev-tpmrm0.device
 After=tpm2.target dev-tpmrm0.device
 == /etc/systemd/system/atomos-update-hardware.service  file, 0644, 0:0
@@ -1812,7 +1822,7 @@ Upholds=atomos-update-receive@lan.socket
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
-OnFailure=atomos-update-fallback.service
+OnFailure=atomos-update-check-failed.target
 == /etc/systemd/system/timers.target.wants/atomos-update-brake-keep.timer  link to ../atomos-update-brake-keep.timer, 0777, 0:0
 == /etc/udev/rules.d/70-atomos-slots.rules  file, 0644, 0:0
 # Written by atomos: updates: the slots linked by where they lie (decision 0067).
@@ -1919,6 +1929,7 @@ enable atomos-time.service
 
 # The units the updates module runs:
 enable atomos-update-brake-keep.timer
+enable atomos-update-fallback.service
 enable atomos-update-fallback.timer
 enable atomos-update-floor.service
 enable atomos-update-hardware.service
