@@ -45,6 +45,7 @@ use std::time::Duration;
 
 use atomos_syscall_process::supervision::{self, Stop};
 
+use crate::building::Building;
 use crate::process::Program;
 use crate::run::Outcome;
 
@@ -157,6 +158,27 @@ impl Job {
         matches!(self, Self::Transcripts | Self::ManualExamples)
     }
 
+    /// What it does in a run that builds alone: rustdoc's builds, of the
+    /// workspace or of what a change edits, run as they are; the revision's
+    /// cases build nothing, and neither do the checks that read what the
+    /// manual's job built -- the browser, the style and the website, whose
+    /// builds that job makes before it, which built alone makes no manual
+    /// for them to read; every other job ends after its builds.
+    #[must_use]
+    pub const fn building(self) -> Building {
+        match self {
+            Self::Rustdoc | Self::Changed => Building::Whole,
+            Self::Revision | Self::ManualBrowser | Self::ManualStyle | Self::Website => {
+                Building::Nothing
+            }
+            Self::Examples
+            | Self::Transcripts
+            | Self::Identity
+            | Self::Manual
+            | Self::ManualExamples => Building::Stopped,
+        }
+    }
+
     /// Whether it builds in cargo's target directory: all but the
     /// revision's cases and the checks that read what the manual's build
     /// wrote, which build nothing.
@@ -200,9 +222,14 @@ pub const CASES_WITHIN: Duration = Duration::from_mins(5);
 const REVISION: [&str; 2] = crate::inputs::REVISION;
 
 /// The run's variables a job reads beside the revision: what the run
-/// leaves out ([`crate::obsolete::VARIABLE`]), and the change's base, which
-/// the run hands a job that compares ([`crate::base::VARIABLE`]).
-const READ: [&str; 2] = [crate::obsolete::VARIABLE, crate::base::VARIABLE];
+/// leaves out ([`crate::obsolete::VARIABLE`]), the change's base, which
+/// the run hands a job that compares ([`crate::base::VARIABLE`]), and
+/// whether the run builds alone ([`crate::inputs::BUILD_ONLY`]).
+const READ: [&str; 3] = [
+    crate::obsolete::VARIABLE,
+    crate::base::VARIABLE,
+    crate::inputs::BUILD_ONLY,
+];
 
 /// What a job of the stage is run with.
 #[derive(Debug, Clone)]
@@ -218,8 +245,9 @@ pub struct Setting {
     pub stop: Arc<Stop>,
     /// The variables of the run the job reads, by name, each where it is
     /// set: the revision ([`crate::inputs::REVISION`]), what the run leaves
-    /// out ([`crate::obsolete::VARIABLE`]) and the change's base
-    /// ([`crate::base::VARIABLE`]).
+    /// out ([`crate::obsolete::VARIABLE`]), the change's base
+    /// ([`crate::base::VARIABLE`]) and whether it builds alone
+    /// ([`crate::inputs::BUILD_ONLY`]).
     pub variables: Vec<(String, String)>,
 }
 
@@ -244,6 +272,13 @@ impl Setting {
                 .filter_map(|name| variable(name).map(|value| (name.to_owned(), value)))
                 .collect(),
         }
+    }
+
+    /// Whether the job makes its builds and runs nothing it built, as the
+    /// run hands it ([`crate::inputs::BUILD_ONLY`], `1`).
+    #[must_use]
+    pub fn built_only(&self) -> bool {
+        self.variable(crate::inputs::BUILD_ONLY) == Some("1")
     }
 
     /// The run's variable `name`, where it is set and not empty.
@@ -290,6 +325,10 @@ impl Setting {
 #[must_use]
 pub fn run(job: Job, setting: &Setting, log: File) -> Outcome {
     let mut said = Said::new(log);
+    if setting.built_only() {
+        built_alone(job, setting, &mut said);
+        return said.ended(&setting.root, setting.strict);
+    }
     match job {
         Job::Rustdoc => rustdoc(setting, &mut said),
         Job::Changed => changed::run(setting, &mut said),
@@ -304,6 +343,55 @@ pub fn run(job: Job, setting: &Setting, log: File) -> Outcome {
         Job::Website => manual::website(setting, &mut said),
     }
     said.ended(&setting.root, setting.strict)
+}
+
+/// `job`'s builds alone, as a run that builds alone asks them
+/// ([`Job::building`]), what they found said to `said`: rustdoc's, of the
+/// workspace or of what a change edits, as they are; the CLI the examples
+/// are read by; the test programs of the transcripts and of the manual's
+/// examples, not run; every program a release ships that says its
+/// version, not asked; the manual's diagrams and the program that builds
+/// the manual, nothing built by it; and nothing for the revision's cases
+/// or for what reads the manual's build.
+fn built_alone(job: Job, setting: &Setting, said: &mut Said) {
+    match job {
+        Job::Rustdoc => rustdoc(setting, said),
+        Job::Changed => changed::run(setting, said),
+        Job::Examples => {
+            if examples::built(setting, said) {
+                said.note("documented examples: the CLI built, no example read");
+            }
+        }
+        Job::Transcripts => built_tests(setting, said, &TRANSCRIPTS),
+        Job::ManualExamples => built_tests(setting, said, &MANUAL_EXAMPLES),
+        Job::Revision => said.note("the revision's cases build nothing"),
+        Job::ManualBrowser | Job::ManualStyle | Job::Website => {
+            said.note("what reads the manual's build builds nothing of its own");
+        }
+        Job::Identity => identity::built_alone(setting, said),
+        Job::Manual => manual::built_alone(setting, said),
+    }
+}
+
+/// `step`'s test program built by cargo and not run: failed where cargo
+/// failed.
+fn built_tests(setting: &Setting, said: &mut Said, step: &Step) {
+    let cargo = setting.cargo([
+        "test",
+        "-p",
+        "atomos-cli",
+        "--test",
+        step.target,
+        "--no-run",
+    ]);
+    if let Some(done) = said.ran(step.what, &cargo, BUILT_WITHIN) {
+        said.shown(&done);
+        if done.exit.success() {
+            said.note(&format!("{}: built, not run", step.what));
+        } else {
+            said.fail(&format!("{}: did not build", step.what));
+        }
+    }
 }
 
 /// What a job says, as it says it -- each line written to its log at once,
@@ -801,8 +889,8 @@ mod tests {
                     .chain([&Job::Changed])
                     .all(|job| !job.does().is_empty())
             );
-            // The revision, what the run leaves out and the change's base
-            // are read; nothing else of the run's.
+            // The revision, what the run leaves out, the change's base and
+            // whether it builds alone are read; nothing else of the run's.
             let setting = Setting::of_run(
                 std::path::Path::new("/"),
                 false,
@@ -820,7 +908,8 @@ mod tests {
                     "ATOMOS_COMMIT",
                     "ATOMOS_COMMIT_DATE",
                     "ATOMOS_CI_LEFT_OUT",
-                    "ATOMOS_AFFECTED_BASE"
+                    "ATOMOS_AFFECTED_BASE",
+                    "ATOMOS_CI_BUILD_ONLY"
                 ]
             );
             assert_eq!(setting.variable("ATOMOS_COMMIT"), Some("ATOMOS_COMMIT!"));
@@ -1296,5 +1385,362 @@ mod tests {
                 "{text}"
             );
         }
+    }
+
+    mod built_alone {
+        use std::path::Path;
+
+        use super::super::{Job, Setting};
+        use super::{ran, setting};
+        use crate::building::Building;
+        use crate::run::Outcome;
+
+        /// A cargo at `root/cargo` that notes each command line it is asked
+        /// in `root/asked`, answers `cargo metadata` with `root/target` as
+        /// the target directory, and ends with `status`.
+        fn cargo(root: &Path, status: i32) -> std::path::PathBuf {
+            let cargo = root.join("cargo");
+            atomos_testkit::executable::write(
+                &cargo,
+                format!(
+                    "#!/bin/sh\necho \"$*\" >>'{asked}'\ncase \"$1\" in metadata) echo \
+                     '{{\"target_directory\":\"{target}\"}}'; exit 0 ;; esac\nexit {status}\n",
+                    asked = root.join("asked").display(),
+                    target = root.join("target").display(),
+                ),
+                0o755,
+            );
+            cargo
+        }
+
+        /// What the cargo of [`cargo`] was asked, a command line a line,
+        /// forgotten after.
+        fn asked(root: &Path) -> String {
+            let asked = std::fs::read_to_string(root.join("asked")).unwrap_or_default();
+            let _ = std::fs::remove_file(root.join("asked"));
+            asked
+        }
+
+        /// The setting of a job in `root` of a run that builds alone.
+        fn building(root: &Path, status: i32) -> Setting {
+            setting(
+                root,
+                &cargo(root, status),
+                &[(crate::inputs::BUILD_ONLY, "1")],
+            )
+        }
+
+        /// Verifies: REQ-CI-6161, REQ-CI-6274. Technique: exhaustive over
+        /// the stage's jobs built alone. Oracle: specification (docs/ci.md,
+        /// "A run that builds alone"): rustdoc runs as it is; each job that
+        /// runs what it built asks cargo for its builds alone -- the test
+        /// programs with `--no-run`, the CLI built and no example read --
+        /// and passes, saying so; the revision's cases ask nothing; and a
+        /// run handed no `1` runs the job whole.
+        #[test]
+        fn each_job_makes_its_builds_alone_and_runs_nothing_it_built() {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let root = directory.path();
+            let setting = building(root, 0);
+            assert!(setting.built_only());
+            let cases = [
+                (
+                    Job::Transcripts,
+                    "test -p atomos-cli --test documented --no-run\n",
+                    "the documentation's transcripts: built, not run",
+                ),
+                (
+                    Job::ManualExamples,
+                    "test -p atomos-cli --test manual --no-run\n",
+                    "the manual's examples: built, not run",
+                ),
+                (
+                    Job::Examples,
+                    "build --quiet -p atomos-cli\n",
+                    "documented examples: the CLI built, no example read",
+                ),
+                (
+                    Job::Rustdoc,
+                    "doc --workspace --no-deps --config \
+                     target.x86_64-unknown-linux-gnu.rustdocflags=[\"-Dwarnings\"]\n",
+                    "cargo doc passed",
+                ),
+                (Job::Revision, "", "the revision's cases build nothing"),
+            ];
+            for (job, commands, note) in cases {
+                let (outcome, log) = ran(job, &setting);
+                assert_eq!(outcome, Outcome::Passed, "{job:?}: {log}");
+                assert_eq!(asked(root), commands, "{job:?}");
+                assert!(
+                    log.ends_with(&format!("        {note}\n")),
+                    "{job:?}: {log}"
+                );
+            }
+            // Every job but rustdoc's and the revision's stops after its
+            // builds in such a run.
+            let stopped: Vec<Job> = Job::ALL
+                .into_iter()
+                .filter(|job| job.building() == Building::Stopped)
+                .collect();
+            assert_eq!(
+                stopped,
+                [
+                    Job::Examples,
+                    Job::Transcripts,
+                    Job::Identity,
+                    Job::Manual,
+                    Job::ManualExamples
+                ]
+            );
+            assert_eq!(Job::Rustdoc.building(), Building::Whole);
+            assert_eq!(Job::Revision.building(), Building::Nothing);
+            // Handed anything but `1`, the job runs whole: its tests run.
+            let whole = Setting {
+                variables: vec![(crate::inputs::BUILD_ONLY.to_owned(), "0".to_owned())],
+                ..setting
+            };
+            assert!(!whole.built_only());
+            let _ = ran(Job::Transcripts, &whole);
+            assert_eq!(asked(root), "test -p atomos-cli --test documented --\n");
+        }
+
+        /// Verifies: REQ-CI-6274. Technique: breaker -- a build that fails.
+        /// Oracle: specification: a job built alone fails where its build
+        /// does, naming what did not build, as a seed is never laid from a
+        /// build that failed.
+        #[test]
+        fn a_build_that_fails_fails_the_job_built_alone() {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let root = directory.path();
+            let setting = building(root, 101);
+            assert_eq!(
+                ran(Job::Transcripts, &setting).0,
+                Outcome::Failed("the documentation's transcripts: did not build".to_owned())
+            );
+            assert_eq!(
+                ran(Job::Examples, &setting).0,
+                Outcome::Failed("documented examples: the CLI did not build".to_owned())
+            );
+            // A cargo that cannot be started fails the job, naming its step.
+            std::fs::remove_file(root.join("cargo")).expect("removed");
+            let (outcome, log) = ran(Job::Transcripts, &setting);
+            assert!(
+                matches!(&outcome, Outcome::Failed(why)
+                    if why.starts_with("the documentation's transcripts: ")
+                        && !why.ends_with("did not build")),
+                "{outcome:?}: {log}"
+            );
+            assert!(!log.contains("built, not run"), "{log}");
+        }
+
+        /// Verifies: REQ-CI-6274. Technique: partition -- the manual's
+        /// book, the target directory, its diagrams and its program's build
+        /// each there or not. Oracle: specification: built alone, the
+        /// manual's job draws the diagrams into the target directory cargo
+        /// states and builds the manual's program as `cargo xtask manual`
+        /// builds it, and builds no manual; no book, no target directory
+        /// named, diagrams that do not draw, or a program that does not
+        /// build fail it, and nothing after a failure is asked.
+        #[test]
+        fn the_manual_built_alone_draws_its_diagrams_and_builds_its_program() {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let root = directory.path();
+            let setting = building(root, 0);
+            let (outcome, log) = ran(Job::Manual, &setting);
+            assert_eq!(
+                outcome,
+                Outcome::Failed(
+                    "manual/book.toml is not there, and the manual's check reads it: a check \
+                     with nothing to read holds nothing (\u{a7}10)"
+                        .to_owned()
+                ),
+                "{log}"
+            );
+            assert_eq!(asked(root), "");
+            std::fs::create_dir_all(root.join("manual")).expect("made");
+            std::fs::write(root.join("manual/book.toml"), "").expect("written");
+            std::fs::create_dir_all(root.join("ci")).expect("made");
+            let diagrams = root.join("ci/manual-diagrams.sh");
+            atomos_testkit::executable::write(
+                &diagrams,
+                "#!/bin/sh\ntouch \"$1/drawn\"\nexit 0\n",
+                0o755,
+            );
+            std::fs::create_dir_all(root.join("target")).expect("made");
+            let (outcome, log) = ran(Job::Manual, &setting);
+            assert_eq!(outcome, Outcome::Passed, "{log}");
+            assert!(root.join("target/drawn").is_file(), "{log}");
+            assert_eq!(
+                asked(root),
+                "metadata --format-version 1 --no-deps --offline\n\
+                 build --quiet --package atomos-manual-build --bin atomos-manual-build\n"
+            );
+            assert!(
+                log.ends_with(
+                    "        the manual's diagrams drawn and its program built, the manual not \
+                     built\n"
+                ),
+                "{log}"
+            );
+            // The manual's program that does not build fails the job.
+            let failing = building(root, 101);
+            assert_eq!(
+                ran(Job::Manual, &failing).0,
+                Outcome::Failed("the manual's program did not build".to_owned())
+            );
+            let _ = asked(root);
+            // Diagrams that do not draw end the job before the program's build.
+            atomos_testkit::executable::write(&diagrams, "#!/bin/sh\nexit 1\n", 0o755);
+            assert!(matches!(ran(Job::Manual, &setting).0, Outcome::Failed(_)));
+            assert_eq!(
+                asked(root),
+                "metadata --format-version 1 --no-deps --offline\n"
+            );
+            // A cargo gone after it named the target directory: the
+            // program's build cannot start, and the job fails, said.
+            atomos_testkit::executable::write(
+                &diagrams,
+                "#!/bin/sh\ntouch \"$1/drawn\"\nexit 0\n",
+                0o755,
+            );
+            std::fs::write(
+                root.join("cargo"),
+                format!(
+                    "#!/bin/sh\nrm -f \"$0\"\necho '{{\"target_directory\":\"{}\"}}'\n",
+                    root.join("target").display()
+                ),
+            )
+            .expect("written");
+            let (outcome, log) = ran(Job::Manual, &setting);
+            assert!(
+                matches!(&outcome, Outcome::Failed(why) if why.starts_with("the manual's program: ")),
+                "{outcome:?}: {log}"
+            );
+            assert!(!log.contains("its program built"), "{log}");
+            // A cargo that names no target directory ends it before the
+            // diagrams are drawn; written anew, as the one before removed
+            // itself.
+            atomos_testkit::executable::write(root.join("cargo"), "#!/bin/sh\nexit 1\n", 0o755);
+            let (outcome, log) = ran(Job::Manual, &setting);
+            assert_eq!(
+                outcome,
+                Outcome::Failed(
+                    "the manual (\u{a7}8a): cargo metadata names no target directory".to_owned()
+                ),
+                "{log}"
+            );
+        }
+
+        /// Verifies: REQ-CI-6274. Technique: partition -- the release set
+        /// read or not, the build passing or failing. Oracle: specification:
+        /// built alone, the version identity's job builds every program a
+        /// release ships that says its version, as the job builds them, and
+        /// asks none its version; a set that cannot be read, or a build
+        /// that fails, fails it.
+        #[test]
+        fn the_version_identity_built_alone_builds_the_release_s_programs_and_asks_none() {
+            let directory = tempfile::tempdir().expect("a directory of the test's own");
+            let scratch = directory.path();
+            let repository = crate::repository::root(Path::new(env!("CARGO_MANIFEST_DIR")))
+                .expect("the repository");
+            let setting = Setting {
+                root: repository.clone(),
+                ..building(scratch, 0)
+            };
+            let (outcome, log) = ran(Job::Identity, &setting);
+            assert_eq!(outcome, Outcome::Passed, "{log}");
+            let commands = asked(scratch);
+            let mut lines = commands.lines();
+            assert!(
+                lines
+                    .next()
+                    .is_some_and(|line| line.starts_with("build --quiet --message-format=json -p ")),
+                "{commands}"
+            );
+            // Then each program alone, as the job's `cargo run` builds it.
+            let alone: Vec<&str> = lines.collect();
+            assert!(!alone.is_empty(), "{commands}");
+            assert!(
+                alone
+                    .iter()
+                    .all(|line| line.starts_with("build --quiet --package ")
+                        && line.contains(" --bin ")),
+                "{commands}"
+            );
+            assert!(!commands.contains("--version"), "{commands}");
+            assert!(
+                log.contains(&format!(
+                    "version identity: {} program(s) built, none asked its version",
+                    alone.len()
+                )),
+                "{log}"
+            );
+            // A program that does not build alone fails the job, named.
+            std::fs::write(
+                scratch.join("cargo"),
+                "#!/bin/sh\ncase \"$*\" in *--message-format=json*) exit 0 ;; esac\nexit 101\n",
+            )
+            .expect("written");
+            let (outcome, log) = ran(Job::Identity, &setting);
+            assert!(matches!(outcome, Outcome::Failed(_)), "{log}");
+            assert!(log.contains("did not build as its run builds it"), "{log}");
+            assert!(!log.contains("none asked its version"), "{log}");
+            // A cargo gone after the programs' build together: each build
+            // alone that cannot start fails the job, said, and none passes.
+            std::fs::write(scratch.join("cargo"), "#!/bin/sh\nrm -f \"$0\"\nexit 0\n")
+                .expect("written");
+            let (outcome, log) = ran(Job::Identity, &setting);
+            assert!(matches!(outcome, Outcome::Failed(_)), "{log}");
+            assert!(log.contains(": its run's build: "), "{log}");
+            assert!(!log.contains("none asked its version"), "{log}");
+            let failing = Setting {
+                root: repository,
+                ..building(scratch, 101)
+            };
+            assert!(matches!(
+                ran(Job::Identity, &failing).0,
+                Outcome::Failed(ref why) if why.starts_with("version identity: the programs")
+            ));
+            let _ = asked(scratch);
+            let unset = building(scratch, 0);
+            assert!(matches!(
+                ran(Job::Identity, &unset).0,
+                Outcome::Failed(ref why) if why.contains("could not be read from the release set")
+            ));
+            assert_eq!(asked(scratch), "");
+        }
+    }
+
+    /// Verifies: REQ-CI-6161. Technique: scenario -- a job of the docbuild
+    /// stage started as the run starts it, in a directory of no manual.
+    /// Oracle: the stage's jobs are the driver's own (decision 0200, slice
+    /// CI-6): the manual's job runs, and fails naming the book it lacks,
+    /// rather than being refused as no job of the driver's own.
+    #[test]
+    fn a_job_of_the_docbuild_stage_is_the_driver_s_own() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let within = crate::task::Within::of(|name| match name {
+            "ATOMOS_CI_TIER" => Some("feature".into()),
+            "ATOMOS_CI_STRICT" => Some("0".into()),
+            "ATOMOS_CI_RUN" => Some("/run/1-2".into()),
+            "ATOMOS_CI_HISTORY" => Some("/history".into()),
+            "ATOMOS_CI_DRIVER" => Some("/driver".into()),
+            _ => None,
+        })
+        .expect("within a run");
+        let log = std::fs::File::create(directory.path().join("log")).expect("made");
+        let (outcome, counted) = crate::task::ran(
+            &crate::plan::Work::Docbuild(crate::docbuild::Job::Manual),
+            directory.path(),
+            log,
+            &within,
+        );
+        assert!(
+            outcome
+                .failure()
+                .is_some_and(|why| why.starts_with("manual/book.toml is not there")),
+            "{outcome:?}"
+        );
+        assert_eq!(counted, None);
     }
 }

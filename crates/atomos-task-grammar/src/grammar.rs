@@ -340,6 +340,13 @@ pub static FIRST: Flag = Flag::long(
      end at the first red",
 );
 
+/// `--build-only`: the stages named built as they build, and nothing
+/// built run, in no tier (`atomos_ci::plan::Building`): a seed's builds.
+pub static BUILD_ONLY: Flag = Flag::long(
+    "build-only",
+    "make the builds the stages named make, and run nothing built: in no tier",
+);
+
 /// `--only`: the one test run, by its name: a test of a run's record run
 /// again (`test --record`), or the test whose golden files are written
 /// (`build golden`).
@@ -460,7 +467,8 @@ pub static TEST: Command = Command {
                   under that row of the flakes stage's conditions. With --first, \
                   the change's first answer, in minutes: the crates it affects checked and \
                   their tests run nearest first, ended at the first red. With --after-landing, \
-                  the tier after landing, which develop's runner runs after each move. The \
+                  the tier after landing, which develop's runner runs after each move. With \
+                  --build-only, the stages named make their builds and run nothing built. The \
                   commit hook runs the commit stage alone with the message it hands over.",
     flags: &[
         &DRY_RUN,
@@ -478,6 +486,7 @@ pub static TEST: Command = Command {
         &SEED,
         &FIRST,
         &AFTER_LANDING,
+        &BUILD_ONLY,
     ],
     operands: &[STAGES],
     relations: &[
@@ -511,6 +520,15 @@ pub static TEST: Command = Command {
         Relation::Conflicts(&AFTER_LANDING, &MESSAGE),
         Relation::Conflicts(&AFTER_LANDING, &COMMITS),
         Relation::Conflicts(&AFTER_LANDING, &PART),
+        // A run that builds alone builds stages named, in no tier: no
+        // test again, no first answer, no tier after landing, no part, no
+        // commit stage's input.
+        Relation::Conflicts(&BUILD_ONLY, &RECORD),
+        Relation::Conflicts(&BUILD_ONLY, &FIRST),
+        Relation::Conflicts(&BUILD_ONLY, &AFTER_LANDING),
+        Relation::Conflicts(&BUILD_ONLY, &PART),
+        Relation::Conflicts(&BUILD_ONLY, &MESSAGE),
+        Relation::Conflicts(&BUILD_ONLY, &COMMITS),
     ],
     examples: &[
         atomos_arguments::Example {
@@ -532,6 +550,10 @@ pub static TEST: Command = Command {
         atomos_arguments::Example {
             line: "cargo xtask test clippy docbuild",
             says: "those stages alone",
+        },
+        atomos_arguments::Example {
+            line: "cargo xtask test --build-only clippy docbuild",
+            says: "what those stages build, built, and nothing run",
         },
         atomos_arguments::Example {
             line: "cargo xtask test --message .git/COMMIT_EDITMSG commit",

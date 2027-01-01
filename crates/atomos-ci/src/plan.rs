@@ -28,6 +28,7 @@ use atomos_conformance::Set;
 use atomos_gettext::Message;
 use atomos_quantity_notation::{Memory, Notation, Rounding};
 
+use crate::building::{BUILT_ONLY, Building};
 use crate::commits::Messages;
 use crate::deps;
 use crate::docbuild;
@@ -127,6 +128,9 @@ pub struct Asked {
     /// `--part <index>/<count>`: the effect stage, named alone, run as one
     /// part of it ([`crate::partition`]).
     pub part: Option<Part>,
+    /// `--build-only`: each job of the stages named makes its builds and
+    /// runs nothing it built ([`Building`]).
+    pub built_only: bool,
 }
 
 /// What the coverage job of [`gaps_written`]'s plan is handed by the driver
@@ -525,7 +529,11 @@ impl Job {
         for (name, value) in self.handed {
             let _ = write!(does, "{name}={value} ");
         }
-        does + &self.work_done()
+        does += &self.work_done();
+        if self.handed == BUILT_ONLY {
+            does += "; here built alone: nothing it built run";
+        }
+        does
     }
 
     /// What the fuzz stage's job does, as a person reads it: the
@@ -673,6 +681,10 @@ pub struct Plan {
     pub keep_going: bool,
     /// The part of the effect stage it runs, where it runs one.
     pub part: Option<Part>,
+    /// Where it builds alone (`--build-only`): the jobs of its stages it
+    /// leaves out as building nothing, by their names; none for a run that
+    /// runs what it builds.
+    pub built_only: Option<Vec<String>>,
 }
 
 /// What a stage of the shell script needs of the machine in `tier`.
@@ -1124,8 +1136,10 @@ fn deps_own() -> [(&'static str, Work); 8] {
 
 /// The jobs of `stage` in `tier` on `machine`, each in the run for `why`:
 /// the stage of the shell script, handed `arguments`, until the stage is
-/// ported, and the driver's own jobs beside it or in its place.
-fn jobs_of(
+/// ported, and the driver's own jobs beside it or in its place. A run that
+/// builds alone reads every stage's jobs through it too
+/// ([`crate::building::unseparated`]).
+pub(crate) fn jobs_of(
     stage: Stage,
     tier: Tier,
     machine: &Machine,
@@ -1416,9 +1430,22 @@ pub fn plan(asked: &Asked, machine: &Machine, inputs: Inputs) -> Plan {
         }
         jobs.extend(planned);
     }
+    // A run that builds alone keeps each job that builds, told to end after
+    // its builds, its times kept under no tier: they are no run's of theirs.
+    let built_only = asked.built_only.then(|| {
+        let (building, left): (Vec<Job>, Vec<Job>) = std::mem::take(&mut jobs)
+            .into_iter()
+            .partition(|job| matches!(job.building(), Building::Whole | Building::Stopped));
+        jobs = building.into_iter().map(Job::built_only).collect();
+        left.iter().map(Job::id).collect()
+    });
     Plan {
         tier,
-        kept: kept_under(asked.tier, &asked.stages),
+        kept: if asked.built_only {
+            None
+        } else {
+            kept_under(asked.tier, &asked.stages)
+        },
         strict: asked.strict,
         whole,
         machine: machine.clone(),
@@ -1427,6 +1454,7 @@ pub fn plan(asked: &Asked, machine: &Machine, inputs: Inputs) -> Plan {
         inputs,
         keep_going: asked.keep_going,
         part: asked.part,
+        built_only,
     }
 }
 
@@ -1496,6 +1524,14 @@ impl Plan {
             if self.strict { ", strict" } else { "" },
             kept_word(self.kept),
         );
+        if self.built_only.is_some() {
+            let _ = writeln!(
+                said,
+                "building alone: each job makes its builds and runs nothing it built, told so by \
+                 {}=1 or by its arguments",
+                crate::inputs::BUILD_ONLY
+            );
+        }
         if let Some(part) = self.part {
             let _ = writeln!(
                 said,
@@ -1545,6 +1581,12 @@ impl Plan {
                 job.why,
             );
             let _ = writeln!(said, "      {:wide$}  {}", "", job.does());
+        }
+        if let Some(left) = self.built_only.as_ref().filter(|left| !left.is_empty()) {
+            let _ = writeln!(said, "\nleft out, building nothing:");
+            for id in left {
+                let _ = writeln!(said, "  {id}");
+            }
         }
         if !self.left_out.is_empty() {
             let _ = writeln!(said, "\nleft out, not in the {} tier:", self.tier.word());
@@ -2091,6 +2133,7 @@ mod tests {
             stages: vec![Stage::Commit, Stage::Deps],
             messages: Messages::File("message".into()),
             part: None,
+            built_only: false,
         };
         let planned = plan(&asked, &machine(8, 16), Inputs::default());
         assert_eq!(

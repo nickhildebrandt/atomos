@@ -148,6 +148,7 @@ pub mod bench;
 pub mod binding;
 pub mod bless;
 pub mod budgets;
+pub mod building;
 pub mod candidate;
 pub mod commits;
 pub mod conservation;
