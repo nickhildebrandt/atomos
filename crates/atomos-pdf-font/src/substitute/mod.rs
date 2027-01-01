@@ -14,34 +14,31 @@
 //! the Han script in Noto Sans and Serif CJK, each face of Noto's the
 //! fonts library's of `atomos-modules`, from its project's release;
 //! [`DRAWN`] names the face of each script and letterform. [`SystemFonts`]
-//! reads their
-//! facts, [`SystemFonts::find`] chooses one for a [`Request`], and
-//! [`Synthesis`] says what the display list adds where the face lacks the
+//! reads their facts from the font index, [`SystemFonts::find`] chooses one
+//! for a [`Request`], and [`Synthesis`] says what the display list adds
+//! where the face lacks the
 //! weight or the slant asked for. The font layer fits each glyph to the
 //! document's widths (ISO 32000-2 section 9.6.2.1's `/Widths`).
 //!
-//! # A reader of the machine's fonts of atomos's own
+//! # The machine's faces from the font index
 //!
-//! The faces are found by a reader written here, on `skrifa`, which the
-//! font layer reads every font program with already, rather than by
-//! `fontique` or fontconfig. Decision 0254 confines the document's helper
-//! to `/usr/share/fonts`, read-only, and to nothing else: fontconfig's
-//! configuration (`/etc/fonts`) and its cache (`/var/cache/fontconfig`)
-//! are out of its reach, so fontconfig would scan every file anew at each
-//! start, and it is a C library, linked only under the owner's rule for
-//! every C library (0254's addendum). The reader needs no more than
-//! fontconfig would give here: the faces under one directory, their
-//! names, style and coverage, read once -- and the coverage is checked
-//! against the characters a document shows, which fontconfig's language
-//! sets only approximate. The choice is deterministic: the same
-//! directory and the same request give the same face on every machine
-//! that has it.
+//! The faces are those of the font index the image builder writes into
+//! the image (`atomos-font-index`, at [`atomos_font_index::PATH`], decision
+//! 0393 point 9), not a walk of the directory's files: one reading of the
+//! machine's faces for every program that chooses one (the owner's
+//! D-20261227-0946-5, the tools for fonts atomos's own). The index lies
+//! within `/usr/share/fonts`, the one directory decision 0254 lets the
+//! document's helper read, so its confinement is unchanged; fontconfig's
+//! configuration and cache stay out of its reach. The index holds every
+//! face's names, style and coverage, and is checked whole when it is read:
+//! its coverage is checked against the characters a document shows, which
+//! fontconfig's language sets only approximate. The choice is
+//! deterministic: the same index and the same request give the same face
+//! on every machine that has it.
 //!
-//! The index reads a face's style and coverage tables alone, not its
-//! outlines, and only when a choice is first asked for: a document whose
-//! fonts are embedded never reads the machine's. It keeps each face's
-//! coverage -- the characters its map maps, as ranges -- so that the
-//! choice among the candidates reads no file. A face's whole file is read
+//! The index is read only when a choice is first asked for, whole, into
+//! the process's memory, until it is mapped instead (roadmap M22.477): a
+//! document whose fonts are embedded never reads it. A face's whole file is read
 //! only when a document draws a font from it: its bytes are reserved from
 //! that document's budget and kept in its store, evicted as any entry is;
 //! where the budget refuses them, the font is drawn from the standard 14
@@ -49,7 +46,6 @@
 
 mod drawn;
 mod script;
-mod sfnt;
 mod synthesis;
 mod system;
 
@@ -58,7 +54,7 @@ use std::path::PathBuf;
 pub use drawn::{DRAWN, Drawn, Letterforms};
 pub use script::Script;
 pub use synthesis::{EMBOLDENING_PER_300, OBLIQUE_SHEAR, Synthesis};
-pub use system::SystemFonts;
+pub use system::{MOST_INDEX_BYTES, SystemFonts, Unread};
 
 /// What a document asks of a substitute: the script of the text it shows
 /// and the style its font dictionary and descriptor give.

@@ -51,6 +51,7 @@ pub(crate) mod esp;
 pub(crate) mod esp_cuts;
 pub(crate) mod extraction;
 pub(crate) mod faces;
+pub(crate) mod font_index;
 pub(crate) mod founding_lost;
 pub(crate) mod frames;
 pub(crate) mod full_home;

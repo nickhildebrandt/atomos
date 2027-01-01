@@ -24,9 +24,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use atomos_modules::fonts::{
-    ARABIC, DIRECTORY, DOCUMENT_FACES, EMOJI, FACES, Face, HAN, INTERFACE, MONOSPACE, ORDER,
-};
+use atomos_font_index::order::{ARABIC, HAN, INTERFACE, MONOSPACE};
+use atomos_modules::fonts::{DIRECTORY, DOCUMENT_FACES, EMOJI, FACES, Face, ORDER};
 use atomos_statistics::{BudgetSequence, Level, QuantileSequence, Sample, Standing};
 use atomos_testkit::qemu::PoweredOn;
 use atomos_testkit::screen::{Picture, Region};
@@ -47,7 +46,7 @@ pub(crate) fn a_desktop_machine_speaking(at: &Path, locale: &str) -> PoweredOn<D
 }
 
 /// The prefix of every line this module prints of what it read.
-const READ: &str = "READ faces";
+pub(crate) const READ: &str = "READ faces";
 
 /// A face as fontconfig lists it: its file and index, its family, and the
 /// characters it has, as ranges.
