@@ -12,8 +12,8 @@
 //! the same times, so that a GitLab or GitHub schedule takes the same line
 //! tomorrow that a timer takes today.
 //!
-//! The command line, `cargo xtask schedule list | show | run | install`
-//! ([`atomos_task_grammar::schedule::SCHEDULE`]) and `cargo xtask validate
+//! The command line, `cargo xtask schedule list | show | run | install |
+//! began | ended` ([`atomos_task_grammar::schedule::SCHEDULE`]) and `cargo xtask validate
 //! schedule` ([`atomos_task_grammar::schedule::VALIDATE_SCHEDULE`]), exits 0
 //! where what was asked was done and holds, 1 where it failed or does not hold,
 //! and 3 on a command line it does not take. `cargo xtask component confirm`
@@ -31,7 +31,8 @@ use atomos_output::Output;
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, exchanged, moved, replace};
 use atomos_syscall_process::temporary::TemporaryDirectory;
 use atomos_task_grammar::schedule::{
-    CHECKOUT, DIRECTORY, HOME, INSTALL, JOB_NAMES, LIST, RUN, SHOW, UNITS_BUILT,
+    BEGAN, CHECKOUT, DIRECTORY, DROP_INS, ENDED, HOME, INSTALL, JOB_NAMES, LIST, RUN, SHOW,
+    UNITS_BUILT,
 };
 use atomos_unit_file::written::Unsayable;
 use jiff::Timestamp;
@@ -118,6 +119,20 @@ impl Schedule {
             Self::Daily { hour, minute } => Some(format!("{minute} {hour} * * *")),
         }
     }
+
+    /// The time between two good runs, which the watch judges a job's
+    /// liveness by (decision 0412 point 3): half a day for a continuous
+    /// job, an item after a day without a good run (01-cirust7 item 6);
+    /// none for a job of an event, whose event's run is judged.
+    #[must_use]
+    pub fn period(self) -> Option<jiff::SignedDuration> {
+        match self {
+            Self::Continuous => Some(jiff::SignedDuration::from_hours(12)),
+            Self::Every { hours } => Some(jiff::SignedDuration::from_hours(i64::from(hours))),
+            Self::Daily { .. } => Some(jiff::SignedDuration::from_hours(i64::from(DAY_HOURS))),
+            Self::Upon(_) => None,
+        }
+    }
 }
 
 /// Where a job runs.
@@ -149,6 +164,22 @@ pub enum Place {
 }
 
 impl Place {
+    /// The one machine the place names, where it names one by its name:
+    /// the name [`Place::said`] writes between its backticks, written
+    /// there alone, so that what the place says is what the watch holds
+    /// its jobs to.
+    #[must_use]
+    pub fn machine(self) -> Option<&'static str> {
+        match self {
+            Self::ReleaseVm | Self::GuardVm => self.said().split('`').nth(1),
+            Self::GateMachines
+            | Self::RouterVm
+            | Self::IdleBuildMachines
+            | Self::TestLaptop
+            | Self::LandingPool => None,
+        }
+    }
+
     /// The place as a person reads it.
     #[must_use]
     pub fn said(self) -> &'static str {
@@ -206,6 +237,11 @@ pub enum Work {
     /// ([`crate::steps`]): what differs said, and failed where anything does
     /// or nothing was compared.
     Compared,
+    /// The machine's scheduled jobs read as systemd keeps them, with each
+    /// one's ends and the schedule's code the reading program was built
+    /// from, and kept as the machine's reading
+    /// ([`crate::liveness::reading`]), which the upstream watch judges.
+    Read,
 }
 
 /// A scheduled job of the CI.
@@ -240,9 +276,12 @@ impl Job {
             // A stage's too: the run that installs what the stage builds
             // with and runs it under the pinned release, never the stage
             // alone, which would build with whatever rustup chooses.
-            Work::Refresh(_) | Work::Watch | Work::Judged | Work::Stage(_) | Work::Compared => {
-                format!("cargo xtask schedule run {}", self.name)
-            }
+            Work::Refresh(_)
+            | Work::Watch
+            | Work::Judged
+            | Work::Stage(_)
+            | Work::Compared
+            | Work::Read => format!("cargo xtask schedule run {}", self.name),
             Work::Lane(command) | Work::Step(command) => command.to_owned(),
         }
     }
@@ -326,7 +365,7 @@ pub const AFTER_LANDING_BISECT: Job = Job {
 pub const SANITIZERS: Job = Job {
     name: "sanitizers",
     title: "Sanitizers",
-    does: "the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `ATOMOS_SANITIZER_RESULTS`",
+    does: "the tests of every crate with `unsafe` or a binding of a C library and every fuzz target over its corpus under AddressSanitizer, the tests of the crates with `unsafe` under ThreadSanitizer, through the pinned toolchain's targets; their reports in `~/continuous/results`",
     work: Work::Stage(Stage::Sanitizers),
     schedule: Schedule::Every { hours: 24 },
     needs: "the toolchain's targets `x86_64-unknown-linux-gnuasan` and `x86_64-unknown-linux-gnutsan` (`rustup target add`)",
@@ -403,12 +442,27 @@ pub const WATCH_HOURS: u8 = 24;
 pub const UPSTREAM_WATCH: Job = Job {
     name: "upstream-watch",
     title: "Upstream watch",
-    does: "reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule; each dated fact of the checkout -- a row of the register of technology choices looked at more than 60 days ago, a module's page cut to atomos checked more than half a year ago -- an item opened at its lead, 14 days before it lapses; each part's lag, and an upstream quiet for a year with an open advisory an item; each said once as it opens, is raised, falls unread past its read-by day (urgent, 2 days, `cargo xtask component confirm --directory <directory> --upstream <name> --release <version>` marking it read), falls overdue, closes or is withdrawn (its units written by `cargo xtask build units --into <directory> upstream-watch`, its state in `~/.local/state/atomos-watch`), the open items, the lag per part and per kind published beside it in `published/`, stamped with when they go stale, two periods later; a source it could not read is said with the day it was last read, stale past two days, and fails the run",
+    does: "reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule; each dated fact of the checkout -- a row of the register of technology choices looked at more than 60 days ago, a module's page cut to atomos checked more than half a year ago -- an item opened at its lead, 14 days before it lapses; each part's lag, and an upstream quiet for a year with an open advisory an item; each said once as it opens, is raised, falls unread past its read-by day (urgent, 2 days, `cargo xtask component confirm --directory <directory> --upstream <name> --release <version>` marking it read), falls overdue, closes or is withdrawn (its units written by `cargo xtask build units --into <directory> upstream-watch`, its state in `~/.local/state/atomos-watch`), the open items, the lag per part and per kind published beside it in `published/`, stamped with when they go stale, two periods later; every scheduled job's liveness judged on the machine its place names, by its own machine's reading and every other's pulled to `readings/<machine>.tsv` there -- a job not installed there, run where its place is not, whose timer is not enabled, whose service failed or restarts, whose last run did not end well, or whose last good run is older than twice its period, and a machine whose program is built from other schedule code than the checkout's, each a liveness item said as every item is (decisions 0147 and 0412 point 3); a source or a machine's reading it could not read is said with the day it was last read, stale past two days, and fails the run",
     work: Work::Watch,
     schedule: Schedule::Every { hours: WATCH_HOURS },
-    needs: "the network to crates.io and the upstreams' Git hosts; `curl` and Git; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run",
+    needs: "the network to crates.io and the upstreams' Git hosts; `curl` and Git; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run; every other machine's reading of its jobs pulled beside its state -- the coordinator's to install, for the watch's machine holds no credential of another (decision 0412 point 3)",
     place: Place::RouterVm,
     units: Some(job_units::WATCH),
+};
+
+/// Each machine's scheduled jobs read where they run, for the upstream
+/// watch to judge their liveness (decision 0147 as decision 0412 point 3
+/// amends it; the brief jobsalive, item 1): the reading is the machine's
+/// own, for the watch's machine holds no credential of another.
+pub const JOBS_READ: Job = Job {
+    name: "jobs-read",
+    title: "Jobs read",
+    does: "reads every scheduled job's service and timer on the machine as systemd's user manager keeps them -- installed, enabled, active, its last result and how often it restarted it --, the end each job's last run and its last good run recorded (`cargo xtask __schedule ended <job>`, each job's `ExecStopPost=`, `~/.local/state/atomos-jobs/ended/<job>.tsv`) and the schedule's code the program the timers run was built from, and keeps them as the machine's reading, `~/.local/state/atomos-jobs/reading.tsv`, which the upstream watch judges; fails where systemd or a record cannot be read",
+    work: Work::Read,
+    schedule: Schedule::Every { hours: 6 },
+    needs: "the person's systemd user manager and journal; the reading pulled to the watch's machine, `~/.local/state/atomos-watch/readings/<machine>.tsv`, the coordinator's to install",
+    place: Place::GateMachines,
+    units: Some(job_units::READING),
 };
 
 /// A release built where stage 3 tested it (decision 0115).
@@ -441,7 +495,7 @@ pub const RELEASE_SIGNATURE: Job = Job {
 /// Every scheduled job, in the order the table says them: the one list the
 /// table, the units and the command line's choice of a job are written
 /// from.
-pub const JOBS: [&Job; 12] = [
+pub const JOBS: [&Job; 13] = [
     &FUZZING,
     &MUTATION,
     &AFTER_LANDING,
@@ -452,6 +506,7 @@ pub const JOBS: [&Job; 12] = [
     &ADVISORY_SNAPSHOT,
     &TOOLCHAIN_SNAPSHOT,
     &UPSTREAM_WATCH,
+    &JOBS_READ,
     &RELEASE_BUILD,
     &RELEASE_SIGNATURE,
 ];
@@ -533,8 +588,12 @@ pub fn table() -> String {
 /// by `atomos-elf`) are not the schedule's own: a change to them renews no
 /// machine's program. Nor is the one writer of systemd's unit files
 /// (`atomos-unit-file`), which renders the units this code declares,
-/// directive by directive, in their one form.
-pub const CODE: [(&str, &[u8]); 17] = [
+/// directive by directive, in their one form. The jobs' liveness is of it
+/// too: which jobs the watch judges, and so which drop-ins the install
+/// writes, and the reading and records of ends a machine's program keeps,
+/// which the watch reads in another line's form
+/// ([`crate::liveness`]).
+pub const CODE: [(&str, &[u8]); 20] = [
     (
         "crates/atomos-ci/src/schedule/mod.rs",
         include_bytes!("mod.rs"),
@@ -588,6 +647,18 @@ pub const CODE: [(&str, &[u8]); 17] = [
         "crates/atomos-intake/src/version.rs",
         atomos_intake::version::SOURCE,
     ),
+    (
+        "crates/atomos-ci/src/liveness/mod.rs",
+        include_bytes!("../liveness/mod.rs"),
+    ),
+    (
+        "crates/atomos-ci/src/liveness/reading.rs",
+        include_bytes!("../liveness/reading.rs"),
+    ),
+    (
+        "crates/atomos-ci/src/liveness/ends.rs",
+        include_bytes!("../liveness/ends.rs"),
+    ),
 ];
 
 /// The files of [`CODE`] that the checkout at `checkout` holds otherwise
@@ -631,6 +702,16 @@ pub enum Asked {
     Compared(String),
     /// This machine's jobs installed for the person, under systemd.
     Install,
+    /// The drop-ins alone installed that record each run of the jobs of
+    /// no gate machine, beside services another wrote, the program copied:
+    /// the router's VM, which holds no gate machine's job.
+    DropIns,
+    /// A run of a job's service begins: its start recorded, as systemd
+    /// starts the service's `ExecCondition=`.
+    Began(&'static Job),
+    /// A run of a job's service ended: its end recorded, as systemd says
+    /// it to the service's `ExecStopPost=`.
+    Ended(&'static Job),
     /// What the install writes, laid beneath a directory as beneath a
     /// home -- the program, its verifier and their record in
     /// `.local/libexec/atomos`, the units in `.config/systemd/user` -- for
@@ -879,6 +960,12 @@ pub enum Failed {
         #[source]
         source: std::io::Error,
     },
+    /// The machine's jobs could not be read.
+    #[error("the jobs of this machine could not be read")]
+    Untaken(#[source] crate::liveness::reading::Untaken),
+    /// A run's start or end could not be recorded.
+    #[error("the run's start or end could not be recorded")]
+    Unended(#[source] crate::liveness::ends::Unrecorded),
     /// systemctl could not be run.
     #[error("systemctl {arguments} could not be run")]
     Unstarted {
@@ -924,8 +1011,15 @@ pub fn asked(invocation: &Invocation) -> Result<Result<Asked, Misused>, Misread>
                 Ok(Asked::Lay { into, home })
             }
             (Some(_), _) | (_, Some(_)) => Err(Misused::Relative),
+            (None, None) if invocation.flag(&DROP_INS) => Ok(Asked::DropIns),
             (None, None) => Ok(Asked::Install),
         });
+    }
+    if std::ptr::eq(command, &raw const BEGAN) {
+        return Ok(Ok(Asked::Began(operand(invocation, 0)?)));
+    }
+    if std::ptr::eq(command, &raw const ENDED) {
+        return Ok(Ok(Asked::Ended(operand(invocation, 0)?)));
     }
     if std::ptr::eq(command, &raw const UNITS_BUILT) {
         let job: &'static Job = operand(invocation, 0)?;
@@ -954,9 +1048,16 @@ pub fn asked(invocation: &Invocation) -> Result<Result<Asked, Misused>, Misread>
         (None, Some(checkout), None) => Ok(Asked::CodeOf(checkout)),
         (_, Some(_), Some(_)) | (None, None, Some(_)) => Err(Misused::Release),
         (Some(job), checkout, release) => match (job.work, checkout, release) {
-            (Work::Stage(_) | Work::Lane(_) | Work::Watch | Work::Judged | Work::Step(_), _, _) => {
-                Err(Misused::NoSnapshot(job.name))
-            }
+            (
+                Work::Stage(_)
+                | Work::Lane(_)
+                | Work::Watch
+                | Work::Judged
+                | Work::Step(_)
+                | Work::Read,
+                _,
+                _,
+            ) => Err(Misused::NoSnapshot(job.name)),
             (Work::Compared, None, None) => Ok(Asked::CheckGuard),
             (Work::Refresh(kind), None, None) => Ok(Asked::Check(kind)),
             (Work::Refresh(Kind::Advisories), Some(checkout), None) => {
@@ -998,6 +1099,7 @@ pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, 
     let places = Places::from_environment();
     let rehearsal = match (&asked, invocation.flag(&DRY_RUN)) {
         (Asked::Install, true) => Some(rehearsed_install(&places)),
+        (Asked::DropIns, true) => Some(rehearsed_drop_ins(&places)),
         (Asked::Lay { into, home }, true) => Some(rehearsed_laid(
             &into.join(LIBEXEC),
             &into.join(UNITS),
@@ -1055,6 +1157,9 @@ pub(crate) fn run(invocation: &Invocation, output: &Output) -> Result<ExitCode, 
         Asked::CodeOf(checkout) => built_from(&checkout, output),
         Asked::Compared(release) => compared(&release, &places, output),
         Asked::Install => install(&places, output),
+        Asked::DropIns => install_drop_ins(&places, output),
+        Asked::Began(job) => began(job, &places),
+        Asked::Ended(job) => ended(job, &places, output),
         Asked::Lay { into, home } => lay(&into, &home, output),
         Asked::Units(job, directory) => job_units::laid(job, &directory, output),
     };
@@ -1106,6 +1211,7 @@ fn run_job(job: &Job, given: &Given, places: &Places, output: &Output) -> Result
             place: job.place.said(),
         }),
         Work::Watch => watched(Program::cargo(), Path::new("."), places.home.as_deref()),
+        Work::Read => read_jobs(places, output),
         Work::Judged => budgets_judged(
             crate::budgets::record::daily(Path::new("."), std::time::SystemTime::now()),
             output,
@@ -1737,7 +1843,7 @@ fn rehearsed_run(job: &Job, given: &Given, places: &Places) -> Result<Vec<String
                 place: job.place.said(),
             });
         }
-        (Work::Watch | Work::Judged | Work::Compared, _) => {
+        (Work::Watch | Work::Judged | Work::Compared | Work::Read, _) => {
             format!("would run {}: {}", job.name, job.title)
         }
     }])
@@ -1757,25 +1863,159 @@ fn install(places: &Places, output: &Output) -> Result<(), Failed> {
         ]
         .concat(),
     ] {
-        let ran = Program::new("systemctl")
-            .args(&arguments)
-            .output(Duration::from_secs(60))
-            .map_err(|source| Failed::Unstarted {
-                arguments: arguments.join(" "),
-                source,
-            })?;
-        if !ran.exit.success() {
-            return Err(Failed::Refused {
-                arguments: arguments.join(" "),
-                said: String::from_utf8_lossy(&ran.errors).trim().to_owned(),
-            });
-        }
+        systemctl(&arguments)?;
     }
     output.note(&format!(
         "the scheduled jobs {} installed in {}, run by {}",
         timers.join(", "),
         units.display(),
         libexec.join(INSTALLED).display()
+    ));
+    Ok(())
+}
+
+/// The drop-ins alone installed that record each run of the jobs of no
+/// gate machine ([`job_units::drop_ins`]), beside services another wrote,
+/// in the person's units of `places`, run by the task program copied to
+/// `~/.local/libexec/atomos` with the record of its code; systemd told to
+/// read them, and no timer started: what the router's VM installs, which
+/// holds no gate machine's job.
+fn install_drop_ins(places: &Places, output: &Output) -> Result<(), Failed> {
+    let (libexec, units) = install_places(places)?;
+    let written = |path: &Path| {
+        let path = path.to_owned();
+        move |source| Failed::Written { path, source }
+    };
+    let files = job_units::drop_ins(&libexec, &units, false)?;
+    std::fs::create_dir_all(&libexec).map_err(written(&libexec))?;
+    let program = std::env::current_exe().map_err(Failed::Program)?;
+    let copy = libexec.join(INSTALLED);
+    // Replaced whole, so that a running unit starts the old or the new.
+    replace(
+        &copy,
+        Attributes::mode(0o755),
+        Existing::Replaced,
+        |mut file| std::io::copy(&mut std::fs::File::open(&program)?, &mut file).map(drop),
+    )
+    .map_err(written(&copy))?;
+    record(&libexec)?;
+    for (path, text) in &files {
+        let directory = atomos_syscall_process::replacement::directory_of(path);
+        std::fs::create_dir_all(directory).map_err(written(directory))?;
+        job_units::written_whole(path, text)?;
+    }
+    systemctl(&["--user".to_owned(), "daemon-reload".to_owned()])?;
+    output.note(&format!(
+        "the drop-ins that record each judged job's runs installed in {}, run by {}; no timer",
+        units.display(),
+        copy.display()
+    ));
+    Ok(())
+}
+
+/// What [`install_drop_ins`] would do of `places`, said a line each and
+/// not done (`schedule install --drop-ins --dry-run`, CLI-060).
+///
+/// # Errors
+///
+/// What it would fail of before it began: no home or configuration home,
+/// this program not found, a drop-in systemd could not read as written.
+fn rehearsed_drop_ins(places: &Places) -> Result<Vec<String>, Failed> {
+    let (libexec, units) = install_places(places)?;
+    let program = std::env::current_exe().map_err(Failed::Program)?;
+    let mut said = vec![
+        format!(
+            "would copy {} to {}",
+            program.display(),
+            libexec.join(INSTALLED).display()
+        ),
+        format!(
+            "would record the schedule's code the program was built from in {}",
+            libexec.display()
+        ),
+    ];
+    said.extend(
+        job_units::drop_ins(&libexec, &units, false)?
+            .into_iter()
+            .map(|(path, _)| format!("would write {}", path.display())),
+    );
+    said.push("would run systemctl --user daemon-reload".to_owned());
+    Ok(said)
+}
+
+/// `systemctl` asked with `arguments`, within a minute.
+///
+/// # Errors
+///
+/// [`Failed::Unstarted`] or [`Failed::Refused`]: it could not be started,
+/// or refused, said.
+fn systemctl(arguments: &[String]) -> Result<(), Failed> {
+    let ran = Program::new("systemctl")
+        .args(arguments)
+        .output(Duration::from_secs(60))
+        .map_err(|source| Failed::Unstarted {
+            arguments: arguments.join(" "),
+            source,
+        })?;
+    if ran.exit.success() {
+        Ok(())
+    } else {
+        Err(Failed::Refused {
+            arguments: arguments.join(" "),
+            said: String::from_utf8_lossy(&ran.errors).trim().to_owned(),
+        })
+    }
+}
+
+/// A run of `job`'s service begun: its start recorded beneath the home of
+/// `places` ([`crate::liveness::ends::began`]), the run's invocation and
+/// the journal's cursor before anything of it, as systemd starts the
+/// service's `ExecCondition=`. Nothing said: what the start says, the
+/// journal keeps as the run's own line, after the cursor it took.
+fn began(job: &Job, places: &Places) -> Result<(), Failed> {
+    use crate::liveness::{ends, reading::Systemd};
+    let home = places.home.as_deref().ok_or(Failed::Homeless)?;
+    let variable = |name| std::env::var(name).ok();
+    ends::began(home, job.name, &variable, &Systemd::this())
+        .map(|_| ())
+        .map_err(Failed::Unended)
+}
+
+/// A run of `job`'s service ended: its end recorded beneath the home of
+/// `places` ([`crate::liveness::ends::ended`]), as systemd says it to the
+/// service's `ExecStopPost=`, and said.
+fn ended(job: &Job, places: &Places, output: &Output) -> Result<(), Failed> {
+    use crate::liveness::{ends, reading::Systemd};
+    let home = places.home.as_deref().ok_or(Failed::Homeless)?;
+    let variable = |name| std::env::var(name).ok();
+    let end = ends::ended(
+        home,
+        job.name,
+        &variable,
+        &Systemd::this(),
+        Timestamp::now(),
+    )
+    .map_err(Failed::Unended)?;
+    output.note(&format!("{}: its run {}", job.name, end.how()));
+    Ok(())
+}
+
+/// This machine's jobs read as systemd keeps them, with their ends, and
+/// kept beneath the home of `places` as the machine's reading
+/// ([`crate::liveness::reading::keep`]): what it read said, a line a job
+/// installed, and where it is kept.
+fn read_jobs(places: &Places, output: &Output) -> Result<(), Failed> {
+    use crate::liveness::reading;
+    let home = places.home.as_deref().ok_or(Failed::Homeless)?;
+    let (taken, path) = reading::keep(home, &reading::Systemd::this(), Timestamp::now())
+        .map_err(Failed::Untaken)?;
+    for line in reading::lines(&taken) {
+        output.note(&line);
+    }
+    output.note(&format!(
+        "the jobs of {} read into {}",
+        taken.machine,
+        path.display()
     ));
     Ok(())
 }
@@ -1798,7 +2038,8 @@ fn lay(into: &Path, home: &Path, output: &Output) -> Result<(), Failed> {
 /// What the install writes, and nothing started: the running task program
 /// and the toolchain snapshot's verifier copied to `libexec`, the schedule's
 /// code the program was built from recorded beside them ([`record`]), each
-/// job's units written to `units`, naming the program in `named` -- where
+/// job's units written to `units` -- and beside every judged job's service
+/// the drop-in that records its runs --, naming the program in `named` -- where
 /// it is run from, `libexec` itself unless the copy is laid for another
 /// home; what an install before it left that nothing runs any more,
 /// removed. The timers of the units, by their names.
@@ -1832,6 +2073,9 @@ fn laid(libexec: &Path, units: &Path, named: &Path) -> Result<Vec<String>, Faile
     }
     record(libexec)?;
     for (path, text) in &files {
+        // A drop-in's directory beside its service.
+        let directory = atomos_syscall_process::replacement::directory_of(path);
+        std::fs::create_dir_all(directory).map_err(written(directory))?;
         job_units::written_whole(path, text)?;
     }
     for name in SUPERSEDED {

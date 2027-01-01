@@ -7,18 +7,10 @@
 use std::ffi::OsStr;
 
 use atomos_arguments::{
-    Argument, Arity, Command, Example, Exit, Flag, FromArgument, Kind, Operand, Relation,
-    Unreadable,
+    Argument, Arity, Command, Example, Exit, FromArgument, Kind, Operand, Unreadable,
 };
 
 use crate::grammar::{self, TASK_EXITS};
-
-/// `--revision`: the commit of the repository whose table is read.
-pub static REVISION: Flag = Flag::long(
-    "revision",
-    "the commit whose table of jobs is read, as Git names it",
-)
-.takes(Argument::new("COMMIT", Kind::Text).read_as::<String>());
 
 /// What a command exits with that names what a person must look at.
 pub static FINDING_EXITS: &[&Exit] = &[
@@ -27,29 +19,6 @@ pub static FINDING_EXITS: &[&Exit] = &[
     &grammar::USAGE,
     &grammar::FOUND,
 ];
-
-/// `campaign verify`: the router's jobs' last good runs, held to a day.
-pub static VERIFY: Command = Command {
-    description: "Reads ci/continuous-jobs.tsv as the commit of the repository holds it, and \
-                  says each of the router's jobs, fuzzing and mutation, with the age of its \
-                  last good run; a job whose last good run ended more than a day ago, or that \
-                  has none, is warned of by name (rule C-CONTINUOUS-1). It fails no gate: no \
-                  change of a block mends a job's age.",
-    flags: &[&grammar::REPOSITORY, &REVISION],
-    relations: &[
-        Relation::AtLeastOne(&[&grammar::REPOSITORY]),
-        Relation::AtLeastOne(&[&REVISION]),
-    ],
-    examples: &[Example {
-        line: "cargo xtask campaign verify --repository . --revision develop",
-        says: "each router job's last good run, as develop records it",
-    }],
-    exits: FINDING_EXITS,
-    ..Command::named(
-        "verify",
-        "Name each router job whose last good run is older than a day",
-    )
-};
 
 /// `campaign prune`: the survivors of code that is gone struck from
 /// their table.
@@ -76,7 +45,7 @@ pub static CAMPAIGN: Command = Command {
     description: "Fuzzing and mutation run on the router's VM around the clock, in none of \
                   the three stages (decision 0059); what they find comes back into the \
                   repository by their own job.",
-    commands: &[&PRUNE, &VERIFY],
+    commands: &[&PRUNE],
     ..Command::named("campaign", "The router's campaigns of fuzzing and mutation")
 };
 
