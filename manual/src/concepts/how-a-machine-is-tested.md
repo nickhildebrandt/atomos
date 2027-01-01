@@ -509,23 +509,31 @@ its own on the route, `Take tests:<name> in a world of its own`:
   journal ends, so that a `journal` step after it reads what was logged
   since alone.
 - An act is done -- `restart` by the machine's daemon, a disturbance as
-  `--leave-out`'s disturbance of that word is done, once -- and the machine
-  settled after it: every claim derived from its configuration that held
-  -- in the main world, or in the world's own first round where it asked
-  one -- is asked again, both machines' rounds, until each holds again,
-  five minutes at most, and each round is waited for five minutes. The
-  first round after the first act of a world held to the main world's
-  record is its machines' first round of the boot: it is waited for a
-  first round's fifteen minutes, as the main world's is, and the five
-  minutes begin where it ends. What an act disturbs,
-  nobody knows beforehand, so each such round asks every one of them. A
-  machine that does not settle, or does not answer a round in its time,
-  fails the act, naming each claim that did not hold again or the round it
-  did not end. A disturbance
-  with nothing to do on the machine -- `dhcp` on a network another machine
-  of the project runs, `time` on the real clock -- fails the step, saying
-  so, and nothing after it is asked; one the configuration alone has
-  nothing for is refused when it is read.
+  `--leave-out`'s disturbance of that word is done, once -- and the
+  machine settled after it: every claim derived from its configuration
+  that held -- in the main world, or in the world's own first round where
+  it asked one -- is asked again, both machines' rounds, until each holds
+  again, five minutes at most, and each round is waited for five minutes.
+  The first round of a boot is waited for as a boot's: a first round's
+  fifteen minutes, as the main world's is, and the five minutes begin
+  where it ends. That is the first round a world held to the main world's
+  record asks, its machines' first of the boot -- a disturbance's own
+  round where the world's first act is one, else the settling's after its
+  first act -- and the first round after an act that starts the machine
+  again -- `reboot`, `reset`, `alone` -- whose start asks none in such a
+  world either; in a world that asked its own round, the act waits for the
+  new boot's itself, as long. What a machine does a while after its start,
+  it does in that round: a unit started once the machine stops waiting for
+  its clock to be set, which in a world with no time server it gives up on
+  three minutes after its start. The run notes how each settling's first
+  round was waited for. What an act disturbs, nobody knows beforehand, so
+  each such round asks every one of them. A machine that does not settle,
+  or does not answer a round in its time, fails the act, naming each claim
+  that did not hold again or the round it did not end. A disturbance with
+  nothing to do on the machine -- `dhcp` on a network another machine of
+  the project runs, `time` on the real clock -- fails the step, saying so,
+  and nothing after it is asked; one the configuration alone has nothing
+  for is refused when it is read.
 - A command, and a request of a method that changes what it reaches, is
   asked once and must hold, and the machine is settled after it as after
   an act.
@@ -634,10 +642,11 @@ what it disturbs:
 
 After each disturbance both machines answer every claim again: the image's
 daemon in a round of its own, or in the first round of the boot after a
-reset or a reboot; the prober in its round; and the project's own tests
-once more. **Every claim that held before has to hold again, within five
-minutes.** The disturbances have a route of their own, a step each, and a
-summary of their own.
+reset, a reboot or a start alone; the prober in its round; and the
+project's own tests once more. **Every claim that held before has to hold
+again, within five minutes** -- within fifteen where the round is the
+first of a boot. The disturbances have a route of their own, a step each,
+and a summary of their own.
 
 A claim that does not hold again fails the command, named with the line it
 came from and what was done before it. A machine whose claims did not all
