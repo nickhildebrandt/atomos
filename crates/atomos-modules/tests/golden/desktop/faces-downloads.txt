@@ -1,0 +1,48 @@
+== a desktop session
+noto-sans-arabic	https://github.com/notofonts/arabic/releases/download/NotoSansArabic-v2.013/NotoSansArabic-v2.013.zip	18777381	1301aceaea84c501cf2e6dcfb3182e2328c8eae5725817fcb239672bda7154f1	-
+noto-sans-bengali	https://github.com/notofonts/bengali/releases/download/NotoSansBengali-v3.011/NotoSansBengali-v3.011.zip	14185062	2aca24bf71665e66c32e14862ee58857dd8b8b07b6321ec7c96f3121ad6683b1	-
+noto-sans-cjk	https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/01_NotoSansCJK-OTF-VF.zip	259440949	d5e33aebad9f8a0c0896a4a29199ef85ca966134db164426c74e83e6f13c43cd	-
+noto-sans-devanagari	https://github.com/notofonts/devanagari/releases/download/NotoSansDevanagari-v2.007/NotoSansDevanagari-v2.007.zip	18449254	820c7da45b1e63562cb41c0a8cac5d9a4202312043a3a040ed1325857ef469b1	-
+noto-sans-ethiopic	https://github.com/notofonts/ethiopic/releases/download/NotoSansEthiopic-v2.102/NotoSansEthiopic-v2.102.zip	29992463	4e3e53aa1586344ba842f310ab35c65281fa11e8cc2d259613ad06a9ae994d52	-
+noto-sans-georgian	https://github.com/notofonts/georgian/releases/download/NotoSansGeorgian-v2.002/NotoSansGeorgian-v2.002.zip	8622208	ad322342b3382528193d3e3133f85bc634a585a1446ac6e7689fccafa4a675bd	-
+noto-sans-gujarati	https://github.com/notofonts/gujarati/releases/download/NotoSansGujarati-v2.104/NotoSansGujarati-v2.104.zip	31700229	3a03d082276468516c980fdccf693e037d2a28e57f181758226af5fa2b06d550	-
+noto-sans-gurmukhi	https://github.com/notofonts/gurmukhi/releases/download/NotoSansGurmukhi-v2.004/NotoSansGurmukhi-v2.004.zip	12566618	a55ee5ee831ce3a4bb73bdc46bd0a02db6eb9445c370a0afbc529379ed8cea52	-
+noto-sans-kannada	https://github.com/notofonts/kannada/releases/download/NotoSansKannada-v2.006/NotoSansKannada-v2.006.zip	27782627	902b1b92018f7c96862d68d0a39ef03b978203cd4c3f55d6760f597657b51c44	-
+noto-sans-khmer	https://github.com/notofonts/khmer/releases/download/NotoSansKhmer-v2.003/NotoSansKhmer-v2.003.zip	8936208	a4cd557fce13e1e7d65fad75282852360913331d952f87f3701e7a1bf519c2ca	-
+noto-sans-malayalam	https://github.com/notofonts/malayalam/releases/download/NotoSansMalayalam-v2.104/NotoSansMalayalam-v2.104.zip	21451358	2ebd31e79f2893025d659def7784e0ec3557e7ff9ac105adcc82d35782913bf2	-
+noto-sans-myanmar	https://github.com/notofonts/myanmar/releases/download/NotoSansMyanmar-v2.107/NotoSansMyanmar-v2.107.zip	19571621	c4995ee97f1f267b46cf83734dbf18a3cfd431e387b6fe38e90279546f260c4b	-
+noto-sans-ol-chiki	https://github.com/notofonts/ol-chiki/releases/download/NotoSansOlChiki-v2.003/NotoSansOlChiki-v2.003.zip	632111	2fa03cf0917cd560f75a23b49e3bd9ecaed596b7a8b48894d064828a972520e1	-
+noto-sans-oriya	https://github.com/notofonts/oriya/releases/download/NotoSansOriya-v2.007/NotoSansOriya-v2.007.zip	5454788	025b637e2d391f422ae12f4eb365876ce3b195283025ababb74ecf6baae35442	-
+noto-sans-shavian	https://github.com/notofonts/shavian/releases/download/NotoSansShavian-v2.001/NotoSansShavian-v2.001.zip	104841	09a0559f05135635e74f2cf1679a59c9907a3f3c6622986ea4155839426a072c	-
+noto-sans-sinhala	https://github.com/notofonts/sinhala/releases/download/NotoSansSinhala-v3.000/NotoSansSinhala-v3.000.zip	4300849	25b2c787e0b34b82ccedce026e6519cc535394a6bd8520d5a1df45c233807d8a	-
+noto-sans-tamil	https://github.com/notofonts/tamil/releases/download/NotoSansTamil-v2.004/NotoSansTamil-v2.004.zip	15229102	f8284e0f200a7f29a439b4ec88280d864b2b31f8479111c5b658ba6da38b3005	-
+noto-sans-telugu	https://github.com/notofonts/telugu/releases/download/NotoSansTelugu-v2.004/NotoSansTelugu-v2.004.zip	34868239	cca2661eaecea556428c651c40b1ea078c4c7278a3c3dd84007e564fd1f669a1	-
+noto-sans-thai	https://github.com/notofonts/thai/releases/download/NotoSansThai-v2.001/NotoSansThai-v2.001.zip	5778767	fe4bcdd9afadb1b76b55bbd8b6f3109f4728bbe2d4862f4d69e998e8518c0885	-
+noto-serif-tibetan	https://github.com/notofonts/tibetan/releases/download/NotoSerifTibetan-v2.103/NotoSerifTibetan-v2.103.zip	21771020	4fba4a43cd61e68bc5b3a496f708ebce2c1937df02f2c8e81c4272b2b060a896	-
+noto-color-emoji	https://github.com/googlefonts/noto-emoji.git	5038236	b8e25ea68db82f9e4d0aee921f4420be2be39887bd5c893a2ad98710531f9d0c	tag v2026-09-24-unicode18_0 commit e20cbc2bbec1926686be9f9bee7d1d2cfa1fea0e path 2D/fonts/Noto-COLRv1.ttf object d1c82373d26e6949d81bbaefa4323f1e19f77262
+noto-serif-hebrew	https://github.com/notofonts/hebrew/releases/download/NotoSerifHebrew-v2.003/NotoSerifHebrew-v2.003.zip	4539740	e45c149d6c29b38b8981401f875ab4304e73a366312783c41c082eb5366d3921	-
+noto-serif-devanagari	https://github.com/notofonts/devanagari/releases/download/NotoSerifDevanagari-v2.006/NotoSerifDevanagari-v2.006.zip	22142117	b823456dfaf6ef8b438eeb906da42effe01927add1e3416ecc86c99c5f1cf098	-
+noto-serif-thai	https://github.com/notofonts/thai/releases/download/NotoSerifThai-v2.001/NotoSerifThai-v2.001.zip	5689612	8ced81fd64412ac8ecadca656158ef092d26eb5ef7ce6c82749dc219f6a88fc2	-
+noto-serif-cjk	https://github.com/notofonts/noto-cjk/releases/download/Serif2.003/02_NotoSerifCJK-OTF-VF.zip	224945129	7898cfb54156cc0d8a2f2c00d5645c573ff367d03d29085bb495966d99d2529e	-
+== a kiosk on its graphical display
+noto-sans-arabic	https://github.com/notofonts/arabic/releases/download/NotoSansArabic-v2.013/NotoSansArabic-v2.013.zip	18777381	1301aceaea84c501cf2e6dcfb3182e2328c8eae5725817fcb239672bda7154f1	-
+noto-sans-bengali	https://github.com/notofonts/bengali/releases/download/NotoSansBengali-v3.011/NotoSansBengali-v3.011.zip	14185062	2aca24bf71665e66c32e14862ee58857dd8b8b07b6321ec7c96f3121ad6683b1	-
+noto-sans-cjk	https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/01_NotoSansCJK-OTF-VF.zip	259440949	d5e33aebad9f8a0c0896a4a29199ef85ca966134db164426c74e83e6f13c43cd	-
+noto-sans-devanagari	https://github.com/notofonts/devanagari/releases/download/NotoSansDevanagari-v2.007/NotoSansDevanagari-v2.007.zip	18449254	820c7da45b1e63562cb41c0a8cac5d9a4202312043a3a040ed1325857ef469b1	-
+noto-sans-ethiopic	https://github.com/notofonts/ethiopic/releases/download/NotoSansEthiopic-v2.102/NotoSansEthiopic-v2.102.zip	29992463	4e3e53aa1586344ba842f310ab35c65281fa11e8cc2d259613ad06a9ae994d52	-
+noto-sans-georgian	https://github.com/notofonts/georgian/releases/download/NotoSansGeorgian-v2.002/NotoSansGeorgian-v2.002.zip	8622208	ad322342b3382528193d3e3133f85bc634a585a1446ac6e7689fccafa4a675bd	-
+noto-sans-gujarati	https://github.com/notofonts/gujarati/releases/download/NotoSansGujarati-v2.104/NotoSansGujarati-v2.104.zip	31700229	3a03d082276468516c980fdccf693e037d2a28e57f181758226af5fa2b06d550	-
+noto-sans-gurmukhi	https://github.com/notofonts/gurmukhi/releases/download/NotoSansGurmukhi-v2.004/NotoSansGurmukhi-v2.004.zip	12566618	a55ee5ee831ce3a4bb73bdc46bd0a02db6eb9445c370a0afbc529379ed8cea52	-
+noto-sans-kannada	https://github.com/notofonts/kannada/releases/download/NotoSansKannada-v2.006/NotoSansKannada-v2.006.zip	27782627	902b1b92018f7c96862d68d0a39ef03b978203cd4c3f55d6760f597657b51c44	-
+noto-sans-khmer	https://github.com/notofonts/khmer/releases/download/NotoSansKhmer-v2.003/NotoSansKhmer-v2.003.zip	8936208	a4cd557fce13e1e7d65fad75282852360913331d952f87f3701e7a1bf519c2ca	-
+noto-sans-malayalam	https://github.com/notofonts/malayalam/releases/download/NotoSansMalayalam-v2.104/NotoSansMalayalam-v2.104.zip	21451358	2ebd31e79f2893025d659def7784e0ec3557e7ff9ac105adcc82d35782913bf2	-
+noto-sans-myanmar	https://github.com/notofonts/myanmar/releases/download/NotoSansMyanmar-v2.107/NotoSansMyanmar-v2.107.zip	19571621	c4995ee97f1f267b46cf83734dbf18a3cfd431e387b6fe38e90279546f260c4b	-
+noto-sans-ol-chiki	https://github.com/notofonts/ol-chiki/releases/download/NotoSansOlChiki-v2.003/NotoSansOlChiki-v2.003.zip	632111	2fa03cf0917cd560f75a23b49e3bd9ecaed596b7a8b48894d064828a972520e1	-
+noto-sans-oriya	https://github.com/notofonts/oriya/releases/download/NotoSansOriya-v2.007/NotoSansOriya-v2.007.zip	5454788	025b637e2d391f422ae12f4eb365876ce3b195283025ababb74ecf6baae35442	-
+noto-sans-shavian	https://github.com/notofonts/shavian/releases/download/NotoSansShavian-v2.001/NotoSansShavian-v2.001.zip	104841	09a0559f05135635e74f2cf1679a59c9907a3f3c6622986ea4155839426a072c	-
+noto-sans-sinhala	https://github.com/notofonts/sinhala/releases/download/NotoSansSinhala-v3.000/NotoSansSinhala-v3.000.zip	4300849	25b2c787e0b34b82ccedce026e6519cc535394a6bd8520d5a1df45c233807d8a	-
+noto-sans-tamil	https://github.com/notofonts/tamil/releases/download/NotoSansTamil-v2.004/NotoSansTamil-v2.004.zip	15229102	f8284e0f200a7f29a439b4ec88280d864b2b31f8479111c5b658ba6da38b3005	-
+noto-sans-telugu	https://github.com/notofonts/telugu/releases/download/NotoSansTelugu-v2.004/NotoSansTelugu-v2.004.zip	34868239	cca2661eaecea556428c651c40b1ea078c4c7278a3c3dd84007e564fd1f669a1	-
+noto-sans-thai	https://github.com/notofonts/thai/releases/download/NotoSansThai-v2.001/NotoSansThai-v2.001.zip	5778767	fe4bcdd9afadb1b76b55bbd8b6f3109f4728bbe2d4862f4d69e998e8518c0885	-
+noto-serif-tibetan	https://github.com/notofonts/tibetan/releases/download/NotoSerifTibetan-v2.103/NotoSerifTibetan-v2.103.zip	21771020	4fba4a43cd61e68bc5b3a496f708ebce2c1937df02f2c8e81c4272b2b060a896	-
+noto-color-emoji	https://github.com/googlefonts/noto-emoji.git	5038236	b8e25ea68db82f9e4d0aee921f4420be2be39887bd5c893a2ad98710531f9d0c	tag v2026-09-24-unicode18_0 commit e20cbc2bbec1926686be9f9bee7d1d2cfa1fea0e path 2D/fonts/Noto-COLRv1.ttf object d1c82373d26e6949d81bbaefa4323f1e19f77262

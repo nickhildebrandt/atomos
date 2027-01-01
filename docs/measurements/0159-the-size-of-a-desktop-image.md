@@ -1,29 +1,50 @@
 # 0159 -- The size of a desktop image
 
-**Date:** 2026-12-27
+**Date:** 2026-12-31
 **Question:** How large is a typical atomos Desktop image as atomos
 delivers it, and how large is its system once unpacked?
-**Answer:** **1,007.1 MB delivered** (1,007,088,880 B, 960.4 MiB) for the
+**Answer:** **1,061.1 MB delivered** (1,061,118,672 B, 1,011.9 MiB) for the
 example laptop with the atomos Desktop: the read-only root as squashfs with
-zstd at level 15 (948.1 MB), the signed kernel image (43.8 MB), the verity
-hashes (15.0 MB) and the boot loader (0.13 MB). Unpacked, the root holds
-2.51 GB in 28,469 files. Measured again on 2026-12-27, the third time that
-day, when the fonts library became the image's one source of Noto (the
-coordinator's ruling of 2026-12-27): Debian's `fonts-noto-core`, `-mono`
-and `-cjk`, which the desktop installed for the PDF engine, left it, and
-the library's documents' faces -- the serif faces of Hebrew, Devanagari,
-Thai and Han the engine draws a document's text in -- came in. **The image
-shrank by 37.3 MB, 3.6 %**: the same machine built from the tree before,
-which installed Debian's three packages, is 1,044.4 MB. The measurements
-before, of the morning of 2026-12-27 and of 2026-12-21, are kept below.
+zstd at level 15 (1,002.9 MB), the signed kernel image (42.2 MB), the
+verity hashes (15.9 MB) and the boot loader (0.13 MB). Unpacked, the root
+holds 2.56 GB in 28,888 files. Measured on 2026-12-31 when the colour
+emoji became noto-emoji's vector face, `Noto-COLRv1.ttf` of Unicode 18.0,
+laid by atomos from one object of its repository (D-20261230-2239), in
+place of Debian's bitmap build in `fonts-noto-color-emoji`. **The emoji
+take 7.7 MB less of the root, and the image is 7.8 MB, 0.7 %, smaller**:
+the same machine built from the tree before is 1,068.9 MB. The emoji face
+packed alone is 2.6 MB in place of 10.3 MB. The kiosk example's image
+shrinks by the same 7.8 MB, 1.3 %. The measurements before, of the
+afternoon and the morning of 2026-12-27 and of 2026-12-21, are kept below.
 This record is the one place the website reads the number from.
 
 ---
 
 ## Input
 
-**The configuration.** `examples/laptop-desktop`, its `kq7zvx.atomos.yaml`
-as the repository holds it.
+**The configurations.** `examples/laptop-desktop`, its `kq7zvx.atomos.yaml`,
+and `examples/lobby`, its `kiosk01.atomos.yaml` -- a graphical kiosk --, as
+the repository holds them.
+
+**The trees.** After: the block emojivector's staged tree on `develop` at
+`2e09ef8e6bc` (2026-12-31, 19:03), whose desktop and kiosk lay the vector
+face and install no `fonts-noto-color-emoji`. Before: `2e09ef8e6bc` alone,
+which installs it. Each was built with its own release programs (`cargo
+xtask setup`, then `cargo xtask release programs`), on atomos-build16, a
+build VM of 64 cores with local NVMe, before in a clone beside the block
+with a target of its own.
+
+**The build.** In a copy of each example's project: a Secure Boot db key and
+its self-signed certificate made for the run in the project's
+`atomos.project.keys` (RSA-2048, `openssl req -x509`), a PCR policy key by
+`atomos key create pcr-policy --machine <machine> --keys <temporary>`, then
+`atomos build <machine>.atomos.yaml --keys <temporary> --cache <temporary>
+--output <temporary>/out-<example> --yes`; the keys thrown away after.
+The method is the one below: sizes by `stat -c %s`, the unpacked root by
+`unsquashfs -lln`, the emoji face packed alone by `mksquashfs -comp zstd
+-Xcompression-level 15`.
+
+### The measurement of the afternoon of 2026-12-27
 
 **The trees.** After: the block fontfaces's staged tree of its fix round 3
 on the train's pin `e7cd0057ba` (2026-12-27, 16:00), whose desktop lays the
@@ -46,9 +67,10 @@ disk, not its system disk, which a desktop's packages fill.
 
 ## Hardware
 
-Azure build machines of 64 cores with local NVMe: atomos-build3 the tree
-after, atomos-build18 the tree before. A size does not depend on the
-machine that builds it.
+Azure build machines of 64 cores with local NVMe: on 2026-12-31
+atomos-build16 both trees; on the afternoon of 2026-12-27 atomos-build3
+the tree after, atomos-build18 the tree before. A size does not depend on
+the machine that builds it.
 
 ## Method
 
@@ -61,6 +83,41 @@ the library's SHA-256, made into one squashfs by `mksquashfs -comp zstd
 -Xcompression-level 15` and read by its size.
 
 ## Raw numbers
+
+The desktop, `kq7zvx`, 2026-12-31:
+
+| Part | After, bytes | Size | Before, bytes | Difference |
+| --- | ---: | ---: | ---: | ---: |
+| Root, squashfs, zstd 15 | 1,002,885,120 | 1,002.9 MB | 1,010,589,696 | -7,704,576 |
+| Signed kernel image (UKI) | 42,207,080 | 42.2 MB | 42,207,080 | 0 |
+| Verity hashes | 15,900,672 | 15.9 MB | 16,023,552 | -122,880 |
+| Boot loader | 125,800 | 0.13 MB | 125,800 | 0 |
+| **Delivered, in all** | **1,061,118,672** | **1,061.1 MB** | 1,068,946,128 | -7,827,456, -0.7 % |
+| Root, unpacked, regular files | 2,564,922,562 in 28,888 | 2.56 GB | 2,571,153,068 in 28,893 | -6,230,506 in -5 |
+| Of them, files of faces and their configuration (a path holding `fonts`) | 116,379,690 in 839 | 116.4 MB | 122,609,155 in 843 | -6,229,465 in -4 |
+| The emoji face, unpacked | 5,038,236 | 5.0 MB | 11,260,748 | -6,222,512 |
+| The emoji face, packed alone, zstd 15 | 2,609,152 | 2.6 MB | 10,317,824 | -7,708,672 |
+
+The kiosk, `kiosk01`, 2026-12-31:
+
+| Part | After, bytes | Size | Before, bytes | Difference |
+| --- | ---: | ---: | ---: | ---: |
+| Root, squashfs, zstd 15 | 540,651,520 | 540.7 MB | 548,356,096 | -7,704,576 |
+| Signed kernel image (UKI) | 42,166,632 | 42.2 MB | 42,166,632 | 0 |
+| Verity hashes | 8,581,120 | 8.6 MB | 8,704,000 | -122,880 |
+| Boot loader | 125,800 | 0.13 MB | 125,800 | 0 |
+| **Delivered, in all** | **591,525,072** | **591.5 MB** | 599,352,528 | -7,827,456, -1.3 % |
+| Root, unpacked, regular files | 1,380,677,430 in 18,231 | 1.38 GB | 1,386,905,747 in 18,234 | -6,228,317 in -3 |
+
+Before, Debian's `NotoColorEmoji.ttf` (2.051, SHA-256 `dac5c276...`) lay in
+`/usr/share/fonts/truetype/noto`: PNG bitmaps, which squashfs cannot
+compress further. After, `Noto-COLRv1.ttf` (2.057, SHA-256 `b8e25ea6...`)
+lies in `/usr/share/fonts/noto`: outlines and paints, which zstd packs to
+about half. The root's difference is the face's packed difference to
+within 4 kB. The kernel image and the boot loader are the same size in
+both.
+
+The desktop, 2026-12-27, afternoon:
 
 | Part | After, bytes | Size | Before, bytes | Difference |
 | --- | ---: | ---: | ---: | ---: |

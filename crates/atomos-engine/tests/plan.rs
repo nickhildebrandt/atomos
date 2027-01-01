@@ -272,6 +272,7 @@ const A_FILE: atomos_modulekit::download::Wanted = atomos_modulekit::download::W
     template: "https://example.org/a-file",
     most: 1024,
     sha256: None,
+    git: None,
 };
 
 /// A module that plans one step reading `./motd` and downloading

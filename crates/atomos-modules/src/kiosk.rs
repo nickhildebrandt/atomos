@@ -571,17 +571,15 @@ fn written(shown: &Shown<'_>) -> Vec<Place> {
 
 /// What a kiosk installs: on a graphical display what the atomos Desktop's
 /// compositor runs on -- the compositor itself is laid by the build, from
-/// the desktop's bundle -- and the colour emoji its text shows, Debian's
-/// package of them, the one face the fonts library does not lay
-/// ([`crate::fonts::EMOJI`]); and for a page the browser, as every module
-/// installs it ([`crate::browser`]).
+/// the desktop's bundle; its faces, the colour emoji among them, the fonts
+/// library lays ([`crate::fonts`]) --; and for a page the browser, as every
+/// module installs it ([`crate::browser`]).
 fn installed(display: Display, page: bool) -> Vec<&'static str> {
     // What opens its session in logind, `libpam-systemd`, is every image's:
     // the memory module installs it for every login (Q-229).
     let mut packages = Vec::new();
     if display == Display::Graphical {
         packages.extend(crate::desktop::COMPOSITOR_PACKAGES);
-        packages.push(crate::fonts::EMOJI.package);
     }
     if page {
         packages.extend(crate::browser::PACKAGES);

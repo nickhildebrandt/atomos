@@ -821,7 +821,7 @@ SIL Open Font License, as a test's build stands it in
 == /usr/share/doc/noto/copyright  file, 0644, 0:0
 Format: https://www.debian.org/doc/packaging-manuals/copyright-format/1.0/
 Upstream-Name: Noto
-Comment: Each face as its project publishes it in its release's archive, laid by atomos.
+Comment: Each face as its project publishes it, in its release's archive or in its repository at the release's tag, laid by atomos.
 
 Files: /usr/share/fonts/noto/NotoSansArabic[wdth,wght].ttf
 Source: https://github.com/notofonts/arabic/releases/download/NotoSansArabic-v2.013/NotoSansArabic-v2.013.zip, as NotoSansArabic/unhinted/variable-ttf/NotoSansArabic[wdth,wght].ttf
@@ -943,8 +943,17 @@ Comment: release NotoSerifTibetan-v2.103
 Copyright: Copyright 2022 The Noto Project Authors (https://github.com/notofonts/tibetan)
 License: OFL-1.1
 
+Files: /usr/share/fonts/noto/Noto-COLRv1.ttf
+Source: https://github.com/googlefonts/noto-emoji.git, as 2D/fonts/Noto-COLRv1.ttf at the commit e20cbc2bbec1926686be9f9bee7d1d2cfa1fea0e
+Comment: release v2026-09-24-unicode18_0
+Copyright: Copyright 2022 Google Inc.
+License: OFL-1.1
+
 License: OFL-1.1
  SIL Open Font License, Version 1.1: its text is /usr/share/doc/noto/OFL-1.1, as noto-cjk publishes it in https://github.com/notofonts/noto-cjk/releases/download/Sans2.004/01_NotoSansCJK-OTF-VF.zip, as LICENSE.
+== /usr/share/fonts/noto/Noto-COLRv1.ttf  file, 0644, 0:0
+         name          2      	      N o t o   C o l o r   E m o j i
+(no newline at the end)
 == /usr/share/fonts/noto/NotoSansArabic[wdth,wght].ttf  file, 0644, 0:0
          name          2      	      N o t o   S a n s   A r a b i c
 (no newline at the end)
