@@ -494,8 +494,10 @@ fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
             service(&atomos_programs::UPDATE, 0o755)
         ]
     );
-    // A machine that asks upstream fetches the feeds, attaches the XDP
-    // program to its network and reloads its resolver by atomos's own.
+    // A machine that asks upstream fetches the feeds and reloads its
+    // resolver by atomos's own; at a written address on a network it does
+    // not provide it runs no XDP program (D-20261230-2010-6), so the
+    // program is not laid.
     let asking = atomos_config::recommended::machine(
         "name: desk\nnetworks:\n  - name: home\n    range: 192.168.1.0/24\n    internet: \
              outbound\nmachines:\n  - name: desk\n    instances: one\n",
@@ -508,7 +510,6 @@ fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
         shipped(&asking),
         [
             service(&atomos_programs::FEEDS, 0o755),
-            service(&atomos_programs::INGRESS, 0o755),
             service(&atomos_programs::UNBOUND_RELOAD, 0o755)
         ]
     );
@@ -1423,15 +1424,22 @@ fn a_build_counts_a_settings_file_s_bond_card_by_card_where_the_ingress_program_
                 "  - name: n{number}\n    vlan: {number}\n    internet: none"
             )
             .expect("a string takes what is written");
-            // At a fixed address each: a machine learns its address by DHCP
+            // The first, untagged, by DHCP: its client listens there, so
+            // the program runs on the bond (D-20261230-2010-6), and every
+            // VLAN tagged on that port is entered in its table. The others
+            // at a fixed address each: a machine learns its address by DHCP
             // on forty-four networks at most (`LEARNT_AT_MOST`), each
             // lease's rules of their own.
-            writeln!(
-                joined,
-                "  - network: n{number}\n    address: 10.{}.{}.2/24",
-                number / 256,
-                number % 256
-            )
+            if number == 1 {
+                writeln!(joined, "  - network: n{number}")
+            } else {
+                writeln!(
+                    joined,
+                    "  - network: n{number}\n    address: 10.{}.{}.2/24",
+                    number / 256,
+                    number % 256
+                )
+            }
             .expect("a string takes what is written");
             writeln!(
                 wired,
