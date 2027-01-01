@@ -354,10 +354,11 @@ fn a_card_following_each_stream_s_rate_measured() {
 fn a_sound_card_is_hosted_by_pipewire_s_own_daemon_with_no_session_manager() {
     // Roadmap M22.619 (decision 0332's "WirePlumber stays the session
     // manager" under test): WirePlumber stopped, ALSA's enumerator hosted
-    // by PipeWire's own daemon under the image's confinement and with
-    // netlink allowed, and what the daemon makes of it by itself held to
-    // what the runs found; the card is hosted by the daemon at a client's word -- its device by
-    // `spa-device-factory`, its nodes by the daemon in the adapter, ACP's
+    // by PipeWire's own daemon with netlink allowed (under the image's
+    // confinement its udev monitor is refused, which fails the machine),
+    // and what the daemon makes of it by itself held to what the runs
+    // found; the card is hosted by the daemon at a client's word -- its
+    // device by `spa-device-factory`, its nodes by the daemon in the adapter, ACP's
     // own profile and port chosen --; a profile and a route set; a stream's
     // ports configured and linked to the card's sink through
     // `link-factory`, moved to another sink when the card's goes and back;
