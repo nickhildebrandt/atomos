@@ -3,7 +3,8 @@
 //! A test's steps (decision 0277 §3, roadmap M3.152) end to end: each test
 //! of steps taken in a world of its own, its checks asked once, each act
 //! done and the machine settled after it -- every derived claim that held
-//! asked again until it holds again -- and a machine that does not settle
+//! asked again until it holds again, after a reboot from the machine's
+//! first round of the new boot -- and a machine that does not settle
 //! failing the act at the bound, naming the claim that did not hold again;
 //! the worlds beside each other, as many at once as the host holds.
 
@@ -122,6 +123,60 @@ fn a_machine_that_does_not_settle_after_a_step_fails_it_naming_the_claim_that_di
     }
     // One world, sized and timed as every run of tests of steps is.
     worlds_beside_each_other(&said, &["tests:the-spare-is-stopped-for-good"]);
+}
+
+#[test]
+fn the_round_after_a_step_s_reboot_is_waited_for_as_the_first_round_of_a_boot() {
+    // Decision 0277 §3 with the coordinator's ruling of 2026-12-26, for
+    // every boot (rebootsettles, realuse-r11 story 7) -- requirement: a
+    // test of steps that reboots its machine holds, the settling after the
+    // reboot beginning with the machine's first round of the new boot,
+    // waited for a first round's fifteen minutes as the main world's is,
+    // even where a command's settling before it took the world's first
+    // boot. Technique: an end-to-end test of `atomos test` whose test asks
+    // a command, reboots the machine and asks its service from the
+    // network. Oracles: each step's and the test's own line, the prober's
+    // answer of the service's port after the reboot, and the run's note of
+    // each settling's first round -- both the first of a boot, as a world
+    // held to the main world's record asks none as its machine starts
+    // (docs/boot/testd.md, `atomos.unasked`). The machine has no pool, so
+    // nothing it wrote outlives the reboot. Escape: ESC-65.
+    let at = workspace();
+    let configuration = changed_in_its_project(&at, STEPPED, |fixture| {
+        let (head, _) = fixture.split_once("tests:\n").expect("the fixture's tests");
+        format!(
+            "{head}tests:\n  - name: the-service-answers-after-a-reboot\n    steps:\n      - \
+             command: [/usr/bin/systemctl, is-active, --quiet, answers.service]\n      - \
+             disturb: reboot\n      - latency: tcp/8080\n        within: 1s\n        from: \
+             lan\nkeyboard: us\nlocale: C.UTF-8\n"
+        )
+    });
+    let (said, passed) = atomos_test_told(
+        &configuration,
+        &at,
+        &["--leave-out", "breaking", "--leave-out", "disturbing"],
+        &[],
+    );
+    assert!(passed, "the reboot's test did not hold:\n{said}");
+    let test = "tests:the-service-answers-after-a-reboot";
+    assert_eq!(held_when_first_told(&said, test), 1, "{test}:\n{said}");
+    for step in 1..=3 {
+        assert_eq!(
+            held_when_first_told(&said, &format!("{test}/{step}")),
+            1,
+            "{test}/{step}:\n{said}"
+        );
+    }
+    // The command's settling and the reboot's each began with the
+    // machine's first round of a boot.
+    let collapsed = said.split_whitespace().collect::<Vec<_>>().join(" ");
+    let first = "the settling after it began with the machines' first round of the boot, waited \
+                 for up to 15 min 00 s";
+    for step in [1, 2] {
+        let note = format!("note: {test}/{step}: {first}");
+        assert!(collapsed.contains(&note), "{note}:\n{said}");
+    }
+    worlds_beside_each_other(&said, &[test]);
 }
 
 /// The seconds of a span as `atomos test` says it at the start of `said`

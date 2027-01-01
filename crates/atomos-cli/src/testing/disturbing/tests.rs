@@ -1366,7 +1366,7 @@ fn every_claim_of_both_machines_is_asked_beside_each_other_while_the_link_is_deg
         (&mut image, Some(&mut prober)),
         &[],
         (&links, claims),
-        &held,
+        (&held, super::FirstRound::OfTheBoot),
     )
     .expect("asked meanwhile and again")
     .of(what);
@@ -1400,8 +1400,13 @@ fn every_claim_of_both_machines_is_asked_beside_each_other_while_the_link_is_deg
         "{said}"
     );
     // Each machine asked in each round: the image told first, so that
-    // its daemon answers while the prober asks.
+    // its daemon answers while the prober asks. The round meanwhile, the
+    // machines' first of the boot, waited for as such (rebootsettles);
+    // the round again as one after a disturbance; the prober's each as
+    // its round of the boot.
     assert_eq!(image.done, ["ask", "ask"]);
+    assert_eq!(image.waited, [crate::testing::PROBING, super::RECOVERING]);
+    assert_eq!(prober.waited, [crate::testing::PROBING; 2]);
     assert_eq!(
         prober.done,
         [
@@ -1436,7 +1441,7 @@ fn a_degraded_link_s_round_that_does_not_end_fails_and_the_link_is_cleared_all_t
         (&mut silent, Some(&mut quiet)),
         &[],
         (&links, ""),
-        &held,
+        (&held, super::FirstRound::Again),
     )
     .expect_err("no round");
     assert_eq!(why.to_string(), "the prober's round meanwhile: not said");
@@ -1447,7 +1452,7 @@ fn a_degraded_link_s_round_that_does_not_end_fails_and_the_link_is_cleared_all_t
         (&mut silent, None),
         &[],
         (&links, ""),
-        &held,
+        (&held, super::FirstRound::Again),
     )
     .expect_err("no round");
     assert_eq!(why.to_string(), "every claim answered meanwhile: not said");
@@ -1470,6 +1475,16 @@ const IMAGE_HELD: &str = "TESTD ok dns:asks/lan [networks.role:4]\nTESTD summary
 /// The prober's round, the link carrying.
 const LINK_HELD: &str = "TESTD probed ok links:carries/ber-ham [links:3]\n\
                          TESTD probed summary 1 answered, 0 failed\n";
+
+/// [`super::routed`] of `image` and `prober`, held to `held`, its first
+/// round one after a disturbance, as the main world's is.
+fn routed_again(
+    image: &mut dyn super::Asked,
+    prober: Option<&mut dyn super::Asked>,
+    held: &Held,
+) -> Result<Disturbed, anyhow::Error> {
+    super::routed((image, prober), &[], (held, super::FirstRound::Again))
+}
 
 #[test]
 fn each_lease_aimed_past_the_tunnels_is_asked_under_and_the_plain_one_given_back() {
@@ -1494,9 +1509,15 @@ fn each_lease_aimed_past_the_tunnels_is_asked_under_and_the_plain_one_given_back
         "TESTD probed lease plain\n",
         LINK_HELD,
     ]);
-    let done = super::routed((&mut image, Some(&mut prober)), &[], &held).expect("routed");
+    let first = (&held, super::FirstRound::OfTheBoot);
+    let done = super::routed((&mut image, Some(&mut prober)), &[], first).expect("routed");
     assert_eq!(done.what, Disturbance::Routes);
     assert!(done.lost.is_empty(), "{:?}", done.lost);
+    // The round under the first lease, the machines' first of the boot,
+    // waited for as such (rebootsettles); every later one as a round after
+    // a disturbance.
+    let (boot, again) = (crate::testing::PROBING, super::RECOVERING);
+    assert_eq!(image.waited, [boot, again, again, again]);
     let meanwhile = done.meanwhile.as_ref().expect("lost under a lease");
     assert_eq!(
         meanwhile.lost,
@@ -1606,7 +1627,7 @@ fn each_tunnel_is_taken_down_under_a_hostile_lease_and_what_it_carries_refused_m
         "TESTD probed lease plain\n",
         LINK_HELD,
     ]));
-    let done = super::routed((&mut image, Some(&mut prober)), &[], &held).expect("routed");
+    let done = routed_again(&mut image, Some(&mut prober), &held).expect("routed");
     assert_eq!(
         image.done,
         [
@@ -1651,7 +1672,7 @@ fn each_tunnel_is_taken_down_under_a_hostile_lease_and_what_it_carries_refused_m
         "TESTD probed lease plain\n",
         LINK_HELD,
     ]));
-    let done = super::routed((&mut image, Some(&mut prober)), &[], &held).expect("unshown");
+    let done = routed_again(&mut image, Some(&mut prober), &held).expect("unshown");
     assert_eq!(image.done, ["ask"; 5]);
     assert_eq!(
         done.meanwhile.expect("lost meanwhile").lost,
@@ -1666,7 +1687,7 @@ fn each_tunnel_is_taken_down_under_a_hostile_lease_and_what_it_carries_refused_m
         "TESTD probed lease classless\n",
         "TESTD probed lease plain\n",
     ]));
-    let why = super::routed((&mut image, Some(&mut prober)), &[], &held).expect_err("not down");
+    let why = routed_again(&mut image, Some(&mut prober), &held).expect_err("not down");
     assert_eq!(
         why.to_string(),
         "the image's daemon could not break links:routed/ber-ham: no such connection"
@@ -1724,7 +1745,7 @@ fn develop_s_form_loses_a_link_s_route_to_each_classless_lease_and_to_no_other()
         "TESTD probed lease plain\n",
         LINK_HELD,
     ]));
-    let done = super::routed((&mut image, Some(&mut prober)), &[], &held).expect("routed");
+    let done = routed_again(&mut image, Some(&mut prober), &held).expect("routed");
     let flattening = [
         "break links:tabled/ber-ham",
         "ask links:routed/ber-ham",
@@ -1786,7 +1807,7 @@ fn a_lease_whose_routes_are_not_there_or_a_peer_s_more_routed_in_is_lost_saying_
         "TESTD probed lease plain\n",
         LINK_HELD,
     ]));
-    let done = super::routed((&mut image, Some(&mut prober)), &[], &held).expect("routed");
+    let done = routed_again(&mut image, Some(&mut prober), &held).expect("routed");
     assert_eq!(
         done.meanwhile.expect("lost meanwhile").lost,
         [
@@ -1844,7 +1865,7 @@ fn a_lease_the_prober_cannot_answer_ends_the_disturbance_and_the_plain_one_is_gi
         "TESTD probed lease classless\tthe prober serves no DHCP\n",
         "TESTD probed lease plain\tthe prober serves no DHCP\n",
     ]);
-    let why = super::routed((&mut image, Some(&mut prober)), &[], &held).expect_err("refused");
+    let why = routed_again(&mut image, Some(&mut prober), &held).expect_err("refused");
     assert_eq!(
         why.to_string(),
         "the prober could not do lease classless: the prober serves no DHCP"
@@ -1857,7 +1878,7 @@ fn a_lease_the_prober_cannot_answer_ends_the_disturbance_and_the_plain_one_is_gi
         "",
         "TESTD probed lease plain\n",
     ]);
-    let why = super::routed((&mut silent, Some(&mut prober)), &[], &held).expect_err("no round");
+    let why = routed_again(&mut silent, Some(&mut prober), &held).expect_err("no round");
     assert_eq!(
         why.to_string(),
         "the prober's round under option 121 alone: not said"
@@ -1874,14 +1895,14 @@ fn a_lease_the_prober_cannot_answer_ends_the_disturbance_and_the_plain_one_is_gi
         LINK_HELD,
         "TESTD probed lease plain\tthe machine renewed no lease from the DHCP server within 120 s\n",
     ]);
-    let why = super::routed((&mut image, Some(&mut prober)), &[], &held).expect_err("not back");
+    let why = routed_again(&mut image, Some(&mut prober), &held).expect_err("not back");
     assert_eq!(
         why.to_string(),
         "the prober could not do lease plain: the machine renewed no lease from the DHCP server \
          within 120 s"
     );
     let mut image = Scripted::saying(&[]);
-    let why = super::routed((&mut image, None), &[], &held).expect_err("no prober");
+    let why = routed_again(&mut image, None, &held).expect_err("no prober");
     assert_eq!(
         why.to_string(),
         "no prober serves the world it would take away"
@@ -2017,6 +2038,200 @@ fn a_claim_failing_five_minutes_after_the_first_round_of_the_boot_is_named() {
     assert_eq!(image.done, ["ask", "ask", "ask"]);
 }
 
+/// The words of the disturbances that start the machine again, as the
+/// manual's "How a machine is tested" names them: its coverage run leaves
+/// out `alone`, `reset` and `reboot`, each of which starts the machine
+/// again.
+const RESTARTING: [&str; 3] = ["alone", "reset", "reboot"];
+
+/// Requirement decision 0277 §3 with the coordinator's ruling of
+/// 2026-12-26, for every boot (rebootsettles, realuse-r11 story 7): the
+/// first round after an act that starts the machine again is its first of
+/// the boot, waited for a first round's time, as the main world's is;
+/// after any other, the machines' next round as it was -- a round after a
+/// disturbance where they asked one since they started, the first of the
+/// boot where they asked none, as a world held to the main world's record
+/// asks none at its start. Technique: decision table over every act's
+/// word, as `--leave-out` and a step's `disturb:` name it, by the
+/// machines' next round before it. Oracle: [`RESTARTING`], and the bounds'
+/// own values -- fifteen minutes for a first round, five after a
+/// disturbance.
+#[test]
+fn the_round_after_an_act_that_starts_the_machine_again_is_waited_for_as_a_boot_s() {
+    use super::FirstRound::{Again, OfTheBoot};
+    for what in Disturbance::ALL {
+        let word = what.word();
+        let restarts = RESTARTING.contains(&word);
+        for (next, expected) in [
+            (
+                Again,
+                if restarts {
+                    (OfTheBoot, 15)
+                } else {
+                    (Again, 5)
+                },
+            ),
+            (OfTheBoot, (OfTheBoot, 15)),
+        ] {
+            let first = super::FirstRound::after(what, next);
+            assert_eq!(
+                (first, first.patience().as_secs() / 60),
+                expected,
+                "{word} after {next:?}"
+            );
+        }
+    }
+    // Every word of the oracle names an act of the table.
+    let words: Vec<&str> = Disturbance::ALL.iter().map(|what| what.word()).collect();
+    assert!(
+        RESTARTING.iter().all(|word| words.contains(word)),
+        "{words:?}"
+    );
+}
+
+/// A machine whose daemon ends each round `takes` after it was asked, on
+/// the clock the settling reads, `clock`: a wait for the round shorter than
+/// that gives up once it is over, as a machine's console does
+/// ([`crate::testing::qemu::Running::until`]), the round not ended.
+struct Taking {
+    line: Scripted,
+    takes: std::time::Duration,
+    clock: std::rc::Rc<std::cell::Cell<std::time::Duration>>,
+}
+
+impl super::Asked for Taking {
+    fn said(&self) -> Result<String, anyhow::Error> {
+        super::Asked::said(&self.line)
+    }
+
+    fn tell(&mut self, line: &str) -> Result<(), anyhow::Error> {
+        super::Asked::tell(&mut self.line, line)
+    }
+
+    fn until(
+        &mut self,
+        waiting_for: &str,
+        patience: std::time::Duration,
+        enough: &dyn Fn(&str) -> bool,
+    ) -> Result<String, anyhow::Error> {
+        self.clock.set(self.clock.get() + self.takes.min(patience));
+        if patience < self.takes {
+            anyhow::bail!(
+                "image did not get as far as {waiting_for} in {}",
+                atomos_output::duration(patience)
+            );
+        }
+        super::Asked::until(&mut self.line, waiting_for, patience, enough)
+    }
+
+    fn told(
+        &mut self,
+        line: &str,
+        patience: std::time::Duration,
+        answered: &dyn Fn(&str) -> bool,
+    ) -> Result<String, anyhow::Error> {
+        super::Asked::told(&mut self.line, line, patience, answered)
+    }
+
+    fn clock(&self) -> &dyn Clock {
+        super::Asked::clock(&self.line)
+    }
+}
+
+/// Requirement decision 0277 §3 with the coordinator's ruling of
+/// 2026-12-26, for every boot (rebootsettles): a round still running six
+/// minutes after an act that starts the machine again is waited for to
+/// its end, and the machine settles by it; after any other act the wait
+/// gives up at five. Technique: boundary value analysis on the clock the
+/// settling reads, which the machine's round moves -- no test waits.
+/// Oracle: realuse-r11 story 7, a held world's first round on its line
+/// after `disturb: reboot` still running when five minutes of the host's
+/// were over ("image did not get as far as every claim answered again in
+/// 5 min 00 s"). Escape: ESC-65.
+#[test]
+fn a_round_running_six_minutes_after_a_restart_is_waited_for_and_after_any_other_act_is_not() {
+    let (held, _, again, round) = a_settling();
+    // Six minutes: a fifth past the wait after a disturbance, as story 7's
+    // round ran on past it.
+    let six = super::RECOVERING + super::RECOVERING / 5;
+    for what in Disturbance::ALL {
+        let word = what.word();
+        let clock = std::rc::Rc::new(std::cell::Cell::new(std::time::Duration::ZERO));
+        let mut image = Taking {
+            line: Scripted::saying(&[again]),
+            takes: six,
+            clock: std::rc::Rc::clone(&clock),
+        };
+        let mut prober = Scripted::saying(&[round]);
+        let came = super::settled_by(
+            (&mut image, Some(&mut prober)),
+            &[],
+            &held,
+            (
+                super::FirstRound::after(what, super::FirstRound::Again),
+                super::SETTLING,
+            ),
+            &mut || clock.get(),
+        );
+        if RESTARTING.contains(&word) {
+            let lost = came.expect(word);
+            assert!(lost.is_empty(), "{word}: {lost:?}");
+            assert_eq!(clock.get(), six, "{word}");
+        } else {
+            let refused = came.expect_err(word);
+            assert_eq!(
+                atomos_error::said(refused.as_ref()),
+                "image did not get as far as every claim answered again in 5 min 00 s",
+                "{word}"
+            );
+            assert_eq!(clock.get(), super::RECOVERING, "{word}");
+        }
+    }
+}
+
+/// Requirement decision 0277 §3, for every boot (rebootsettles): the
+/// image's round after a disturbance -- the first of the boot after a
+/// reset or a reboot, which its daemon asks at its start, or where it asked
+/// none since -- is waited for as that round is, to its summary, and only
+/// what was said since the disturbance is its round. Technique: decision
+/// table, the first round of a boot and one after a disturbance, over a
+/// daemon that ended a round before. Oracle: the bounds' own values, and
+/// the daemon's lines.
+#[test]
+fn the_image_s_round_after_a_disturbance_is_waited_for_as_its_round_is() {
+    use super::FirstRound::{Again, OfTheBoot};
+    let before = "TESTD summary 9 answered, 0 failed\n";
+    let after = "TESTD ok dns:asks/lan [networks.role:4]\nTESTD summary 1 answered, 0 failed\n";
+    // A daemon that ended a round before the disturbance, and `from`
+    // where it is, and then one that answers `ask`.
+    let asked = |answers: &[&str]| {
+        let mut image = Scripted::saying(answers);
+        super::Asked::tell(&mut image, "ask").expect("told");
+        let from = super::Asked::said(&image).expect("said").len();
+        super::Asked::tell(&mut image, "ask").expect("told");
+        (image, from)
+    };
+    for (first, minutes) in [(OfTheBoot, 15), (Again, 5)] {
+        let (mut image, from) = asked(&[before, after]);
+        let said = super::round_after(first, &mut image, from).expect("answered");
+        assert_eq!(said, after, "{first:?}");
+        let waited: Vec<u64> = image
+            .waited
+            .iter()
+            .map(|waited| waited.as_secs() / 60)
+            .collect();
+        assert_eq!(waited, [minutes], "{first:?}");
+    }
+    // A daemon that ended no round since: given up on, saying what for.
+    let (mut silent, from) = asked(&[before]);
+    let refused = super::round_after(OfTheBoot, &mut silent, from).expect_err("no round");
+    assert_eq!(
+        atomos_error::said(refused.as_ref()),
+        "every claim answered again: not said"
+    );
+    assert_eq!(silent.waited, [crate::testing::PROBING]);
+}
+
 /// Requirement decision 0277 §3: error guessing -- a machine that does
 /// not answer a round after a test's act is the step's error, never a
 /// machine settled. Oracle: the daemon said nothing.
@@ -2070,7 +2285,7 @@ fn a_world_s_machines_are_asked_on_their_lines_and_disturbed_as_the_run_disturbs
     assert!(asked.dialled.is_empty());
     for what in [Disturbance::Dhcp, Disturbance::Routes] {
         let refused = machines
-            .disturbed(what, &Held::derived("", "", ""))
+            .disturbed(what, &Held::derived("", "", ""), super::FirstRound::Again)
             .expect_err("no prober serves the world");
         assert_eq!(
             atomos_error::said(refused.as_ref()),
@@ -2082,7 +2297,7 @@ fn a_world_s_machines_are_asked_on_their_lines_and_disturbed_as_the_run_disturbs
     // to stop: refused before anything is done to the image.
     for what in [Disturbance::Alone, Disturbance::Member] {
         let refused = machines
-            .disturbed(what, &Held::derived("", "", ""))
+            .disturbed(what, &Held::derived("", "", ""), super::FirstRound::Again)
             .expect_err("no member beside it");
         assert_eq!(
             atomos_error::said(refused.as_ref()),
@@ -2175,9 +2390,19 @@ const PROBED: &str = "TESTD probed ok networks:lease_names_reloaded/lan [network
 
 /// What a disturbance comes to on `image` and `prober`, both
 /// scripted, a card each and nothing dialled, held to what held first
-/// in [`ROUND`] and, where there is a prober, [`PROBED`].
+/// in [`ROUND`] and, where there is a prober, [`PROBED`]: the machines'
+/// next round one after a disturbance, as the main world's is.
 fn disturbed_once(
     what: Disturbance,
+    machines: (&mut Scripted, Option<&mut Scripted>),
+) -> Result<Disturbed, anyhow::Error> {
+    disturbed_once_after(what, super::FirstRound::Again, machines)
+}
+
+/// [`disturbed_once`], the machines' next round before it `next`.
+fn disturbed_once_after(
+    what: Disturbance,
+    next: super::FirstRound,
     (image, prober): (&mut Scripted, Option<&mut Scripted>),
 ) -> Result<Disturbed, anyhow::Error> {
     let links = super::super::impairment::Conditions::default();
@@ -2193,7 +2418,12 @@ fn disturbed_once(
         links: &links,
         claims: RELOADED,
     };
-    super::once(what, &mut machines, &Held::of(ROUND, held_first, RELOADED))
+    super::once(
+        what,
+        &mut machines,
+        &Held::of(ROUND, held_first, RELOADED),
+        next,
+    )
 }
 
 #[test]
@@ -2224,6 +2454,12 @@ fn a_reboot_is_followed_by_both_rounds_and_the_name_kept_asked_after_the_reload(
         ]
     );
     assert_eq!(prober.done, ["ask"]);
+    // Its sessions' dialling again waited for as after a disturbance, the
+    // image's round after it the first of the boot, waited for as such
+    // (rebootsettles), and the prober's as its round of the boot.
+    let (boot, again) = (crate::testing::PROBING, super::RECOVERING);
+    assert_eq!(image.waited, [again, boot]);
+    assert_eq!(prober.waited, [boot]);
     assert!(came.said.starts_with("TESTD rebooting\n"), "{}", came.said);
     assert!(came.said.ends_with(PROBED), "{}", came.said);
     // The name lost with the reload after a reset: lost again.
@@ -2244,6 +2480,7 @@ fn a_reboot_is_followed_by_both_rounds_and_the_name_kept_asked_after_the_reload(
         image.done[..3],
         ["reboots in place: true", "reset", "reboots in place: false"]
     );
+    assert_eq!(image.waited, [super::RECOVERING, crate::testing::PROBING]);
 }
 
 #[test]
@@ -2257,9 +2494,21 @@ fn each_disturbance_the_image_answers_alone_is_done_and_its_round_waited_for() {
     let mut image = Scripted::saying(&[ROUND]);
     let came = disturbed_once(Disturbance::Cables, (&mut image, None)).expect("unplugged");
     assert!(came.recovered(), "{came:?}");
-    // The cables' round is no boot's: no reboot was asked to end it.
+    // The cables' round is no boot's: no reboot was asked to end it, and
+    // it is waited for as a round after a disturbance -- as the first of
+    // the boot where the machines asked none since they started
+    // (rebootsettles).
     assert_eq!(image.done, ["card0 out", "card0 in", "ask"]);
     assert_eq!(image.clock.passed(), super::super::failing_over::PULLED);
+    assert_eq!(image.waited, [super::RECOVERING]);
+    let mut image = Scripted::saying(&[ROUND]);
+    disturbed_once_after(
+        Disturbance::Cables,
+        super::FirstRound::OfTheBoot,
+        (&mut image, None),
+    )
+    .expect("unplugged");
+    assert_eq!(image.waited, [crate::testing::PROBING]);
 
     let mut image = Scripted::saying(&["TESTD sampling every 600 s", LASTING, ROUND]);
     let came = disturbed_once(Disturbance::Time, (&mut image, None)).expect("lived");
@@ -2680,6 +2929,13 @@ fn a_start_alone_waits_for_k3s_until_one_member_is_back_and_for_the_quorum_until
         ]
     );
     assert_eq!(prober.done, ["ask", "ask"]);
+    // The start's round waited for as the first round of a boot; its
+    // sessions dialled again and its targets and k3s said before it, and
+    // the round once every member is back, as after a disturbance; the
+    // prober's each as its round of the boot.
+    let (boot, again) = (crate::testing::PROBING, super::RECOVERING);
+    assert_eq!(image.line.waited, [again, again, boot, again]);
+    assert_eq!(prober.waited, [boot, boot]);
     // The base's claim that failed alone and the one that failed again
     // are lost; k3s's own and the prober's port of the cluster's
     // declaration were left while alone, and held again.
