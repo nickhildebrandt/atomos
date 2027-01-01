@@ -1132,6 +1132,12 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ),
     (
         "C-CRYPTO-3",
+        "a gate of tests on what is outside the machine its crate leaves unmarked",
+        "atomos-pki's feature `network` is a gate of tests on what is outside the machine, \
+         and its `testing-only` does not list it",
+    ),
+    (
+        "C-CRYPTO-3",
         "a shipped program's build that turns the compositor's lock role on",
         "the build root atomos-compositor turns on atomos-compositor's feature `harness`, \
          sanctioned to a dev-dependency alone by `testing-only` in \
