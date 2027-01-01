@@ -37,12 +37,58 @@
 //! reflector's own rule, shown able to fail by its own tests.
 
 use super::{
-    Announced, BROKEN_DROP_IN, Breaker, Check, Discovery, DropIn, Expectation, Level, Origin,
-    Outcome, Section, Why, quoted,
+    BROKEN_DROP_IN, Breaker, Check, DropIn, Expectation, Level, Origin, Outcome, Section, Why,
+    quoted,
 };
 use crate::reflection::{MDNS_UNIT, Pair, Reach, SSDP_UNIT, TABLE, pairs};
 use crate::schema::Config;
 use crate::schema::firewall::{Port, Protocol};
+
+/// A discovery protocol the reflector passes between networks
+/// ([`Check::Reflected`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Discovery {
+    /// Multicast DNS with DNS-SD (RFC 6762, RFC 6763).
+    Mdns,
+    /// SSDP (`UPnP` Device Architecture 2.0, section 1).
+    Ssdp,
+}
+
+impl Discovery {
+    /// How the wire writes it: `mdns` or `ssdp`, as the reflector's
+    /// instances are named.
+    #[must_use]
+    pub fn written(self) -> &'static str {
+        match self {
+            Self::Mdns => "mdns",
+            Self::Ssdp => "ssdp",
+        }
+    }
+}
+
+/// A service a device announces in a [`Check::Reflected`]: at `port`, and
+/// at `host` -- a machine of the project's -- or, where `None`, at the
+/// announcing device's own address.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Announced {
+    /// The port it is announced at; by SSDP a TCP port, its `LOCATION`'s.
+    pub port: Port,
+    /// The address it is announced at, where it is not the announcer's
+    /// own.
+    pub host: Option<String>,
+}
+
+impl Announced {
+    /// How the wire writes it: the port, `tcp/631`, and where it names a
+    /// host, `@` and the address after it: `tcp/22@10.0.1.20`.
+    #[must_use]
+    pub fn written(&self) -> String {
+        match &self.host {
+            Some(host) => format!("{}@{host}", self.port.written()),
+            None => self.port.written(),
+        }
+    }
+}
 
 /// The port a service is announced at where a pair reaches every port:
 /// IPP's, as a printer announces itself.
