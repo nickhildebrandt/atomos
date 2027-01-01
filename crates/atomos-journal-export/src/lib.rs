@@ -937,9 +937,11 @@ pub(crate) mod tests {
     const FORWARDED_THIRD: &[u8] =
         b"MESSAGE=later\n_PID=7\n_BOOT_ID=b\n__REALTIME_TIMESTAMP=200\n__MONOTONIC_TIMESTAMP=20\n\n";
 
-    /// Verifies: row 8d6b2bf092 (the journal handed over from the boot's
-    /// first entry). Technique: round trip. Oracle: [`forwarded`], the
-    /// one reader of journald's form, reads back what was written.
+    /// The journal handed over from the boot's first entry reads back whole.
+    ///
+    /// Verifies: REQ-SEC-255. Technique: scenario (every entry of a kept boot's
+    /// journal). Oracle: relation (a round trip: [`forwarded`], the one reader
+    /// of journald's form, reads back what was written).
     #[test]
     fn an_entry_written_as_journald_forwards_one_reads_back_whole_its_address_last() {
         for entry in entries(KEPT) {
@@ -952,12 +954,12 @@ pub(crate) mod tests {
         }
     }
 
-    /// Verifies: row 8d6b2bf092. Technique: partition -- the first
-    /// forwarded entry found, one of the same time beside it, and none
-    /// found; the last handed over by an earlier connection, before it,
-    /// the first itself, and not kept. Oracle: journald forwards an entry
-    /// before it writes it, one at a time, so what stands before it in its
-    /// file was forwarded nowhere, each once.
+    /// Verifies: REQ-SEC-255. Technique: partition (the first forwarded entry
+    /// found, one of the same time beside it, and none found; the last handed
+    /// over by an earlier connection, before it, the first itself, and not
+    /// kept). Oracle: specification (journald forwards an entry before it
+    /// writes it, one at a time, so what stands before it in its file was
+    /// forwarded nowhere, each once).
     #[test]
     fn the_head_is_what_stands_between_the_last_handed_and_the_first_forwarded_entry() {
         let first = &forwarded(FORWARDED_THIRD)[0];
