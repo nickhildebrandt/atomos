@@ -370,15 +370,15 @@ machines:
 
 # The single machine (`instances: one`) the project's atomos Management
 # Plane runs on, whole: written in a managed project -- a machine of it
-# serves a VPN access, offers a service, ends a site link or holds its
-# site's backups -- and in no other (Q-511, Q-621); a network served is no
-# reason (D-20261229-2348-3), so a router alone, or with the machines it
-# serves, writes none. Written, it makes the project a managed one, and
+# offers a service, ends a site link or holds its site's backups, or a site
+# of it runs a cluster -- and in no other (Q-511, Q-621); a network served
+# is no reason (D-20261229-2348-3), nor a WireGuard access whose peers the
+# project writes (D-20261231-0202), so a router alone, or with the machines
+# it serves, writes none. Written, it makes the project a managed one, and
 # `atomos validate` names the machine the placement model chooses where it
-# is missing. One field, one machine:
-# nothing of the plane is switched off, placed apart or listed. Here the
-# application server, off the perimeter the gateway guards, where the
-# placement model puts it too.
+# is missing. One field, one machine: nothing of the plane is switched off,
+# placed apart or listed. Here the application server, off the perimeter
+# the gateway guards, where the placement model puts it too.
 plane: apps
 
 # WireGuard between two sites' machines, each the provider of its site's

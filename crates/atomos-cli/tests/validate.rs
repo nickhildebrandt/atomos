@@ -63,6 +63,10 @@ mod unreferenced;
 // An acknowledgement copied into another project, a seam of its own.
 #[path = "validate/acknowledged.rs"]
 mod acknowledged;
+// A router pair refused until something holds its addresses (decision
+// 0128), a seam of its own.
+#[path = "validate/pair.rs"]
+mod pair;
 
 /// `atomos` as the shared administrator, within [`Timeout::Start`]: what
 /// opens the administrator's key derives it first, an Argon2id derivation.
@@ -2559,62 +2563,6 @@ fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_i
     assert!(!one.contains("acknowledged-but-not-raised"), "{one}");
 }
 
-fn a_router_pair_is_refused_until_something_holds_its_addresses() {
-    // Decision 0128: a pair's members are read and assembled, and refused
-    // where they would be built -- the VRRP engine that holds the pair's
-    // virtual addresses is not built yet (roadmap M21.11), nor the
-    // failover gated on it (M5.5) -- by the pair's name, by a member's, and
-    // among every machine of the project.
-    let temporary = directory("pair");
-    let at = temporary.path();
-    std::fs::write(
-        at.join("atomos.project.yaml"),
-        "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
-         Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: lan\n    \
-         range: 192.168.10.0/24\n    vlan: 10\n    subdomain: lan\n    dhcp: \
-         192.168.10.100-192.168.10.200\nmachines:\n  - name: gw\n    instances: pair\n  - name: \
-         desk\n    instances: one\nplane: desk\n",
-    )
-    .expect("a project");
-    for (name, text) in [
-        (
-            "gw",
-            "networks:\n  - network: lan\n    role: provider\n  - network: uplink\n    role: \
-             consumer\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: \
-             passphrase\n",
-        ),
-        (
-            "desk",
-            "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n",
-        ),
-    ] {
-        let file = at.join(format!("{name}.atomos.yaml"));
-        std::fs::write(&file, text).expect("a machine");
-        atomos_config::recommended::write(&file).expect("its choices written");
-    }
-    for arguments in [&["gw"][..], &["gw-b"], &[]] {
-        let out = atomos()
-            .args(["validate"])
-            .args(arguments)
-            .current_dir(at)
-            .output()
-            .expect("run");
-        let said = format!(
-            "{}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
-        assert!(!out.status.success(), "{arguments:?}: {said}");
-        assert!(
-            said.contains("machines.instances")
-                && said.contains("roadmap M21.11")
-                && said.contains("roadmap M5.5")
-                && said.contains("atomos.project.yaml"),
-            "{arguments:?}: {said}"
-        );
-    }
-}
-
 /// The count gate on the synthetic heavy user project's plan (decision
 /// 0279 section 4, STD-PERF-03; ci/budgets.tsv, its row
 /// synthetic-steps-exponent): the project written at scales 1 and 2, each
@@ -2885,7 +2833,7 @@ const TESTS: &[Test] = &[
     },
     Test {
         name: "a_router_pair_is_refused_until_something_holds_its_addresses",
-        body: a_router_pair_is_refused_until_something_holds_its_addresses,
+        body: pair::a_router_pair_is_refused_until_something_holds_its_addresses,
     },
     Test {
         name: "a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it",
@@ -2910,6 +2858,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_home_s_router_and_laptops_need_no_plane_until_a_service_asks_one",
         body: plane::a_home_s_router_and_laptops_need_no_plane_until_a_service_asks_one,
+    },
+    Test {
+        name: "a_home_s_router_ending_a_wireguard_access_is_asked_no_plane_and_reached_through_it",
+        body: plane::a_home_s_router_ending_a_wireguard_access_is_asked_no_plane_and_reached_through_it,
     },
     Test {
         name: "a_home_s_plane_is_recommended_on_its_router_before_the_laptops",
