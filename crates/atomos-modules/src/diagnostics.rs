@@ -25,12 +25,14 @@
 //!   (`log_setup()`, v257). Every process a service starts inherits it, so
 //!   a helper a service runs says its detail too. A component's services
 //!   are the system manager's units of the modules that configure it
-//!   ([`MODULES`]): every unit named for a program of atomos's the module
-//!   runs -- the program's own, each of its instances, and each whose name
-//!   begins with the program's and a dash, by systemd's drop-ins for a
-//!   template and for a prefix of a unit's name -- and each service of a
-//!   package it runs. The units of a person's session manager are not among
-//!   them: their builders read the same block where they write them.
+//!   ([`MODULES`]): every service the module's steps name as written, by its
+//!   own name -- the desktop's session, its shell's parts --; every unit
+//!   named for a program of atomos's the module runs -- the program's own,
+//!   each of its instances, and each whose name begins with the program's
+//!   and a dash, by systemd's drop-ins for a template and for a prefix of a
+//!   unit's name --; and each service of a package it runs. The units of a
+//!   person's session manager are not among them: their builders read the
+//!   same block where they write them.
 //! - **`system`: the service manager at debug** (`LogLevel=debug` in a
 //!   drop-in of `system.conf`), besides the services of every module no
 //!   other component names. What the manager says at debug goes to the
@@ -382,9 +384,9 @@ fn dropped_in(unit: &str) -> String {
 
 /// The services of the system manager whose detail `diagnostics` raises:
 /// of every module of a raised component that plans a step for `config` --
-/// `planner`, which plans this one, always -- the units named for each
-/// program of atomos's it runs ([`named_for`]), and each service of a
-/// package it runs.
+/// `planner`, which plans this one, always -- each service its steps say
+/// they write ([`written_services`]), the units named for each program of
+/// atomos's it runs ([`named_for`]), and each service of a package it runs.
 fn raised_units(
     planner: ModuleId,
     config: &Config,
@@ -397,11 +399,16 @@ fn raised_units(
         if !diagnostics.raises(component_of(module.id())) {
             continue;
         }
-        let takes_part = module.id() == planner
-            || match module.legacy() {
-                Some(legacy) => !legacy.steps(config, generated)?.is_empty(),
-                None => false,
-            };
+        // The planner's own steps are not asked, which would ask for this
+        // one again. None of its services is missed: the journal's
+        // retention runs atomos-time, raised with `time`, and its way back
+        // to the pool runs journalctl.
+        let steps = match module.legacy() {
+            Some(legacy) if module.id() != planner => legacy.steps(config, generated)?,
+            _ => Vec::new(),
+        };
+        let takes_part = module.id() == planner || !steps.is_empty();
+        units.extend(steps.iter().flat_map(written_services));
         if let Some((_, services)) = DECLARED
             .iter()
             .find(|(name, _)| *name == module.id().word())
@@ -425,6 +432,24 @@ fn raised_units(
         );
     }
     Ok(units)
+}
+
+/// The services of the system manager `step` names among its writes: each
+/// unit file in systemd's own directory, no drop-in over one. A link there
+/// -- a mask, an alias -- is a place as a file is, and named too: a drop-in
+/// over a unit that never runs is read by nothing.
+fn written_services(step: &Step) -> Vec<String> {
+    step.names
+        .iter()
+        .filter_map(|place| match place {
+            Place::Path(path) => path
+                .strip_prefix(systemd::DIRECTORY.trim_start_matches('/'))?
+                .strip_prefix('/')
+                .filter(|unit| unit.ends_with(".service") && !unit.contains('/')),
+            Place::Under(_) => None,
+        })
+        .map(str::to_owned)
+        .collect()
 }
 
 /// The services of each module that plans no legacy step and runs no

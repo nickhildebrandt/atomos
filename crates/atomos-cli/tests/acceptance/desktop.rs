@@ -209,7 +209,7 @@ pub(crate) const DIAGNOSTIC_RECORD: &str = "--namespace=atomos-record";
 /// month on (decision 0352): its compositor says each frame's record, each
 /// client's end and whom its frames are for at debug priority, from every
 /// start -- asked by the image, never by a word of the compositor's own.
-fn the_desktop_raised() -> String {
+pub(crate) fn the_desktop_raised() -> String {
     format!(
         "diagnostics:\n  debug: [desktop]\n  expires: {}\n",
         atomos_vault::administrator::Day::of(std::time::SystemTime::now()).days_later(30)

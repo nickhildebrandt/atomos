@@ -1143,6 +1143,51 @@ fn every_unit_the_desktop_watches_is_named_with_its_time_and_counted() {
     );
 }
 
+/// Requirement: decision 0352 section 3 -- an image that raises a component
+/// raises every service the component's module writes for it: the session's
+/// compositor, the session manager and the shell's parts among the
+/// desktop's, whose module declares no program and no package's unit, and
+/// whose raised machine said no debug entry (QA's run of lj-cut8
+/// b9511ece0e5, 2027-01-01). Technique: scenario -- the desktop, a module
+/// that names its services by its steps alone, some of which install
+/// packages and so may write anywhere. Oracle: the unit files the
+/// module writes, each beside its drop-in.
+#[test]
+fn every_service_a_raised_component_s_module_writes_is_given_the_signal() {
+    let raised = built(&format!(
+        "{A_PERSON}diagnostics:\n  debug: [desktop]\n  expires: {}\n",
+        atomos_vault::administrator::Day::of(std::time::SystemTime::now()).days_later(30)
+    ));
+    let services: Vec<String> = raised
+        .written_by("desktop")
+        .lines()
+        .filter_map(|line| line.strip_prefix("== "))
+        .filter_map(|header| header.split_whitespace().next())
+        .filter_map(|path| path.strip_prefix("/etc/systemd/system/"))
+        .filter(|unit| unit.ends_with(".service") && !unit.contains('/'))
+        .map(str::to_owned)
+        .collect();
+    for unit in [
+        "atomos-desktop.service",
+        "atomos-session-manager.service",
+        "atomos-shell-panel.service",
+        "atomos-search-feed@.service",
+    ] {
+        assert!(services.contains(&unit.to_owned()), "{unit}: {services:?}");
+    }
+    let without: Vec<&String> = services
+        .iter()
+        .filter(|unit| {
+            let drop_in = format!(
+                "/etc/systemd/system/{unit}.d/{}.conf",
+                atomos_modules::diagnostics::DROP_IN
+            );
+            !raised.image.exists(&drop_in)
+        })
+        .collect();
+    assert!(without.is_empty(), "not raised: {without:?}");
+}
+
 /// Requirement: REQ-LOGIN-169 -- every unit the kiosk's and the desktop's
 /// modules write that holds a terminal is one the image's audit lets hold
 /// one, so that a module's console and the audit's declared set cannot part.

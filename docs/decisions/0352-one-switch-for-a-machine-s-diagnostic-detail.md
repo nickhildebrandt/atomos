@@ -104,12 +104,16 @@ diagnostics:
 - **The image's builder writes it**: the `journal` module gives every
   service of the system manager that a raised component's modules run a
   drop-in, `50-atomos-diagnostics.conf`, with
-  `Environment=DEBUG_INVOCATION=1` -- each unit named for a program of
+  `Environment=DEBUG_INVOCATION=1` -- each service the module's steps name
+  among their writes, each unit named for a program of
   atomos's the module runs, its instances and every unit whose name begins
   with the program's and a dash (systemd's drop-ins for a template and for
   a prefix of a unit's name), and each service of a package it runs. Known
-  before anything is built, from the modules' declared programs and
-  package units, so that the step depends on no other step's files. A
+  before anything is built, from the modules' planned writes, declared
+  programs and package units, so that the step depends on no other step's
+  files. Until 2027-01-01 the planned writes were left out, and `desktop`,
+  whose module declares neither programs nor package units, raised
+  nothing. A
   module that declares its work and runs no program of its own (kea,
   NetworkManager, the device signer, unbound) has its services named in
   the step's table, raised wherever its component is: a drop-in over a

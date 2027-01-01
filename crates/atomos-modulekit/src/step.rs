@@ -104,6 +104,12 @@ pub struct Step {
     /// a program in the sandbox -- or nothing declared, taken as everything.
     pub writes: Option<Places>,
 
+    /// Each place the module said this step writes, by name, kept beside
+    /// [`Step::writes`]: a step that runs a program may write everything,
+    /// and what its module named is not read from that any more. Not all
+    /// such a step writes: [`Step::write_set`] says that.
+    pub names: BTreeSet<Place>,
+
     /// How much the programs it runs in the sandbox may write (Q-308): the
     /// bound of each run's upper layer, a tmpfs the kernel holds to it.
     /// Nothing for a step that runs none -- and a program a step without
@@ -190,6 +196,7 @@ impl Step {
             takes_over: Vec::new(),
             reads: None,
             writes: None,
+            names: BTreeSet::new(),
             room: None,
             installs: Vec::new(),
             uses: BTreeSet::new(),
@@ -281,6 +288,7 @@ impl Step {
     /// Say that this step writes a place in the image.
     #[must_use]
     pub fn writes(mut self, place: Place) -> Self {
+        self.names.insert(place.clone());
         self.writes = Some(self.writes.unwrap_or_else(Places::nothing).and(place));
         self
     }
@@ -511,6 +519,7 @@ impl Step {
             // from what the key holds: a convention (M15.158).
             reads: _,
             writes: _,
+            names: _,
             // How much work may write does not decide what it produces.
             room: _,
             installs,

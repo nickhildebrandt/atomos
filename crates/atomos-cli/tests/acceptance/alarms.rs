@@ -32,7 +32,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::{claim_held, every_claim_it_makes_about_itself, it_handed_over, tail};
 use super::building::{Starting, around, build_from, enrolled_firmware, output, started_from};
-use super::desktop::its_hardware;
+use super::desktop::{its_hardware, the_desktop_raised};
 use super::kept::with_ssh_forwarded;
 use super::login::{
     BOUNDED_CONFIGURATION, EXAMPLE_KEY, HELD_CONFIGURATION, SLEEPS, logged_in_as, output_as,
@@ -252,6 +252,21 @@ pub(crate) fn a_desktop_to_log_in_to(at: &Path) -> Desktop {
         at,
         "",
         "",
+        |network| its_hardware(at, network),
+        &[],
+        Target::Vm,
+    )
+    .0
+}
+
+/// [`a_desktop_to_log_in_to`], the desktop's detail raised by its image
+/// ([`the_desktop_raised`]): what its services say at debug is in the
+/// journal.
+pub(crate) fn a_desktop_raised_to_log_in_to(at: &Path) -> Desktop {
+    a_desktop_with(
+        at,
+        "",
+        &the_desktop_raised(),
         |network| its_hardware(at, network),
         &[],
         Target::Vm,

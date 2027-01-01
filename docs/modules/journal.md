@@ -311,8 +311,9 @@ systemd sets the variable itself for a service it restarts after a failure
 detail the image raises, which is beyond that documented cause, and what
 systemd's own daemons read as well as `atomos-journal`. Every process a
 service starts inherits it. A component's services are the system
-manager's units of the modules that configure it: every unit named for a
-program of atomos's the module runs -- the program's own, each of its
+manager's units of the modules that configure it: every service the
+module's steps name among their writes, such as the desktop's session and its shell's parts;
+every unit named for a program of atomos's the module runs -- the program's own, each of its
 instances (`<program>@.service.d`), and each whose name begins with the
 program's and a dash (`<program>-.service.d`, systemd's drop-in for a
 prefix of a unit's name) -- and each service of a package it runs.
