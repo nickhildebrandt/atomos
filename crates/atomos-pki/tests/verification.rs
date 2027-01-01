@@ -131,7 +131,7 @@ impl Chain {
                 role: Role::Leaf,
                 usage: Some(usage),
                 names,
-                permitted: None,
+                constraints: None,
                 cross: None,
             },
             &key.public().expect("public"),

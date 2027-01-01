@@ -320,7 +320,7 @@ pub(crate) mod tests {
                 role: Role::Leaf,
                 usage: Some(ExtendedKeyUsage::Client),
                 names: &[AlternativeName::Uri(asked.principal)],
-                permitted: None,
+                constraints: None,
                 cross: None,
             },
             &key.public()?,

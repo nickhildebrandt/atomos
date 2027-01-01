@@ -2978,7 +2978,13 @@ instance's own and nothing else. Two months before an authority ends,
 `validate` and `build` say so
 ([`authority-ending`](../warnings/authority-ending.md)). An
 organisation that holds the authority's key can read the encrypted traffic
-of the domain's names on these machines, and of no other names.
+of the domain's names on these machines and, in every form of name a
+constraint holds, of no other names; a program that trusts a certificate
+by a form its library does not hold -- a common name without a dot in
+OpenSSL's programs, the subject's own name, an SRV-ID or another
+`otherName`, a URI or an `SmtpUTF8Mailbox` in GnuTLS's -- trusts the
+organisation's for whatever it names
+([the trust module](../modules/trust.md)).
 
 ## Where your own assertions fit
 
