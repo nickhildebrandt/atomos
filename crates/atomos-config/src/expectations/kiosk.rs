@@ -17,7 +17,7 @@
 
 use atomos_program_manifest::{A_BROWSER, Departure};
 
-use super::unit_baseline::baseline_as_systemd_shows;
+use super::unit_baseline::{baseline_as_systemd_shows, write_xor_execute_shown_by};
 use super::{
     Breaker, Check, Expectation, Level, Origin, Outcome, Section, dropped_in, dropped_in_sections,
     quoted,
@@ -491,15 +491,23 @@ fn hardened(origin: Origin, browser: bool, graphical: bool) -> Expectation {
         )
     };
     let differences = if browser { A_BROWSER } else { &[] };
-    let script = if graphical {
+    // And what holds the directive, as systemd shows it, in each unit that
+    // keeps it: all but a browser's (archreview-r163 R163-3).
+    let held = |unit: &str| write_xor_execute_shown_by(&format!("{unit}.service"));
+    let program = if graphical { PROGRAM_UNIT } else { UNIT };
+    let mut script = if graphical {
         format!(
-            "{} && {}",
+            "{} && {} && {}",
             as_shown(UNIT, &[]),
-            as_shown(PROGRAM_UNIT, differences)
+            as_shown(PROGRAM_UNIT, differences),
+            held(UNIT)
         )
     } else {
         as_shown(UNIT, differences)
     };
+    if !browser {
+        script = format!("{script} && {}", held(program));
+    }
     Expectation {
         breaker: dropped_in(
             &format!("{UNIT}.service"),

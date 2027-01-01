@@ -64,15 +64,19 @@ fn the_hardening_baseline_is_there_whatever_the_caller_asked_for() {
             ..plain()
         }),
     ] {
-        let rendered = directives(&unit_of(&service));
+        let text = unit_of(&service);
+        let rendered = directives(&text);
         for (directive, value) in [
             ("NoNewPrivileges", "yes"),
             ("ProtectSystem", "strict"),
             ("ProtectHome", "yes"),
             ("PrivateTmp", "disconnected"),
-            ("TemporaryFileSystem", "/dev/shm:mode=1777"),
+            ("TemporaryFileSystem", "/dev/shm:mode=1777,noexec"),
             ("RestrictSUIDSGID", "yes"),
-            ("SystemCallFilter", "@system-service memfd_secret"),
+            // The last filter: what holds write-xor-execute, after the
+            // baseline's set.
+            ("SystemCallFilter", "~shmat shmget"),
+            ("ExecPaths", "/usr"),
             ("LockPersonality", "yes"),
             ("UMask", "0077"),
         ] {
@@ -83,7 +87,46 @@ fn the_hardening_baseline_is_there_whatever_the_caller_asked_for() {
                 service.program.name
             );
         }
+        // The directive, and what holds it right after it.
+        assert!(
+            text.contains(
+                "SystemCallFilter=@system-service memfd_secret\n\
+                 SystemCallErrorNumber=EPERM\nMemoryDenyWriteExecute=yes\n\
+                 SystemCallFilter=~shmat shmget\nNoExecPaths=/ /dev /tmp /var/tmp\n\
+                 ExecPaths=/usr\n"
+            ),
+            "{text}"
+        );
     }
+}
+
+/// Verifies: REQ-SEC-37. Technique: example -- a program that reads `/usr`
+/// whole. Oracle: systemd.exec(5) and systemd's namespace, which keeps one
+/// mount of a path two directives name: `/usr`, read-only already under
+/// `ProtectSystem=strict`, is left out of `ReadOnlyPaths=`, so that the
+/// walls' `ExecPaths=/usr` stays its one mount and its programs run.
+#[test]
+fn a_path_the_walls_make_executable_is_named_read_only_by_nothing_else() {
+    let unit = unit_of(&Service::declared(ProgramManifest {
+        readable: vec!["/usr/lib/atomos/resident".to_owned(), "/usr".to_owned()],
+        ..plain()
+    }));
+    let rendered = directives(&unit);
+    assert_eq!(
+        rendered.get("ReadOnlyPaths").map(String::as_str),
+        Some("/usr/lib/atomos/resident"),
+        "{unit}"
+    );
+    assert_eq!(
+        rendered.get("ExecPaths").map(String::as_str),
+        Some("/usr"),
+        "{unit}"
+    );
+    assert_eq!(
+        rendered.get("ProtectSystem").map(String::as_str),
+        Some("strict"),
+        "{unit}"
+    );
 }
 
 #[test]
@@ -841,7 +884,8 @@ fn a_group_of_system_calls_is_refused_by_name_after_the_baseline_s_and_never_by_
     // The baseline's set stays, and the group refused is a line of its own
     // after it -- which systemd takes away from what the set allows.
     let plain = unit_of(&plain_service());
-    assert_eq!(plain.matches("SystemCallFilter=").count(), 1, "{plain}");
+    // The baseline's set, and what write-xor-execute refuses after it.
+    assert_eq!(plain.matches("SystemCallFilter=").count(), 2, "{plain}");
     let reading = unit_of(&Service::declared(ProgramManifest {
         refused_calls: vec![SystemCalls::Mount, SystemCalls::Mount],
         ..common::units::plain()

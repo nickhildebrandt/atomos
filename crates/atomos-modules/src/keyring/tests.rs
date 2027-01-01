@@ -1482,8 +1482,8 @@ fn a_passphrase_is_asked_on_the_serial_line_while_a_question_is_there() {
     assert_eq!(
         set(&unit, "TemporaryFileSystem"),
         [
-            "TemporaryFileSystem=/run",
-            "TemporaryFileSystem=/dev/shm:mode=1777"
+            "TemporaryFileSystem=/run:noexec",
+            "TemporaryFileSystem=/dev/shm:mode=1777,noexec"
         ],
         "{unit}"
     );

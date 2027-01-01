@@ -32,9 +32,12 @@ pub const BASELINE: &[(&str, &str)] = &[
     // system in memory of its own -- a tenth of the memory, systemd's own
     // bound for one -- and gone when it stops; and so is the memory it
     // shares between its processes. Neither is the machine's, where one
-    // service could fill half the memory for everybody (Q-229).
+    // service could fill half the memory for everybody (Q-229). Nothing
+    // written into the shared memory runs: `noexec` is said where the file
+    // system is made, as `NoExecPaths=/dev/shm` beside it would replace it
+    // with the machine's ([`WRITE_XOR_EXECUTE`]).
     ("PrivateTmp", "disconnected"),
-    ("TemporaryFileSystem", "/dev/shm:mode=1777"),
+    ("TemporaryFileSystem", "/dev/shm:mode=1777,noexec"),
     // A process table with nothing else in it.
     ("ProtectProc", "invisible"),
     ("ProcSubset", "pid"),
@@ -68,7 +71,12 @@ pub const BASELINE: &[(&str, &str)] = &[
     ("SystemCallErrorNumber", "EPERM"),
     // No page is both writable and executable, so nothing this service was
     // talked into downloading becomes something it runs. The runtimes that
-    // compile while they run are §15.6's named exception.
+    // compile while they run are §15.6's named exception. The directive
+    // alone does not hold it: what does is [`WRITE_XOR_EXECUTE`], which
+    // follows it in every unit that has it and goes with it from every one
+    // that has it lifted -- the `noexec` of the unit's own `/dev/shm` above
+    // stays even there: a browser maps its shared memory readable and
+    // writable, never executable.
     ("MemoryDenyWriteExecute", "yes"),
     // What it creates is readable by nobody else.
     ("UMask", "0077"),
@@ -77,6 +85,65 @@ pub const BASELINE: &[(&str, &str)] = &[
     // granted -- where systemd's own default lets a unit that listed nothing
     // reach every device there is.
     ("DevicePolicy", "closed"),
+];
+
+/// What holds write-xor-execute beside `MemoryDenyWriteExecute=yes`, in
+/// this order, after it and after every allowed system call: the directive
+/// alone does not (archreview-r163 R163-3; systemd issue 45482). On Linux
+/// 6.3 and later systemd lays it as `prctl(PR_SET_MDWE)`, which judges each
+/// mapping alone and refuses a mapping both writable and executable and a
+/// page made executable later, but not code written through one mapping and
+/// mapped executable through another (measured on atomos-build3 and -build10,
+/// 2026-12-31, systemd 257.13 and Linux 6.12.122/123), three ways:
+///
+/// - **System V's shared memory:** a segment written through one attach
+///   runs through a second, `SHM_RDONLY|SHM_EXEC`. Its calls are refused
+///   (`EPERM`, the baseline's [`BASELINE`] error) after the allow list,
+///   where a refusal takes them out of it -- before it, systemd reads the
+///   first line as a list of the calls refused and allows them again.
+/// - **A file written where the unit writes:** mapped executable, it runs.
+///   Nothing is executable but `/usr`, which `ProtectSystem=strict` leaves
+///   read-only, and the temporary directories are not. `NoExecPaths=/`
+///   reaches no mount systemd makes for the unit itself -- its own `/tmp`,
+///   `/var/tmp` and `/dev/shm` and every directory it is granted to write --
+///   nor the machine's `/dev`, which a unit of root's may write
+///   (systemd.exec(5): the settings do "not extend to submounts"; measured):
+///   so each is named, `/dev` and the temporary directories here, the
+///   shared memory's where it is made ([`BASELINE`]'s `noexec`), and each
+///   place the unit is granted to write by the unit writer after every
+///   grant ([`crate::written_places_unexecuted`]).
+/// - **A memory file** (`memfd_create(2)`), written and mapped executable,
+///   **stays open**: no wall of a unit refuses it, and refusing the call
+///   would refuse every sealed memory file atomos's own code makes. The
+///   kernel's `vm.memfd_noexec` does not close it: it makes a memory file
+///   `MFD_NOEXEC_SEAL`, which takes its execute bits, and a mapping
+///   executable asks none of them -- such a file mapped executable ran
+///   (measured, as above). What closes it is the mandatory access control
+///   refusing a memory file's execution to every domain (decision 0451;
+///   `memfd_file execute`, granted by no case: 07-selinuxmanifest1).
+///
+/// A fourth way, past every mapping, **stays open** too: a process writes
+/// its own read-and-execute text through `/proc/self/mem`, which the
+/// kernel forces past the mapping's protection, and runs what it wrote
+/// (measured on atomos-build18, 2026-12-31, under every closure here and
+/// `ProtectProc=invisible`: Debian's Linux 6.12 is built
+/// `CONFIG_PROC_MEM_ALWAYS_FORCE=y`). No wall of a unit refuses it; the
+/// kernel's own `proc_mem.force_override=never` on its command line does,
+/// a block of its own (mdwewalls' report, archreview-r163 R163-3).
+///
+/// One constant, so that every unit holding the directive holds the same:
+/// a system unit's walls ([`crate::Walls`]), a person's sound units among
+/// them, a package's daemon's drop-in, the units atomos ships written by
+/// hand, and the Console's host spawn, a unit of a person's service manager
+/// -- the refused calls alone, as a mount namespace there would hide root's
+/// processes from it, its temporary places the login's, not executable, and
+/// its home executable until the mandatory access control refuses a file's
+/// execution there (07-selinuxmanifest1) --, until they are derived from
+/// [`BASELINE`] (05-unitexposurerest2, item 10, which keeps this constant).
+pub const WRITE_XOR_EXECUTE: &[(&str, &str)] = &[
+    ("SystemCallFilter", "~shmat shmget"),
+    ("NoExecPaths", "/ /dev /tmp /var/tmp"),
+    ("ExecPaths", "/usr"),
 ];
 
 /// Why a program that opens files beneath a directory with `openat2(2)`

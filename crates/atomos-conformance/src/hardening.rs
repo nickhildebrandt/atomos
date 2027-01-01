@@ -11,9 +11,11 @@
 //!
 //! - [`BASELINE`]: the baseline the unit module writes is the table its page,
 //!   `docs/modules/systemd-unit.md`, gives under "Every unit gets these" --
-//!   each pair the one has, the other has -- so that a directive leaves the
-//!   baseline only in a diff that says so on the page as well. A row may
-//!   name several directives: with one value it is each one's, with as many
+//!   each pair the one has, the other has, the baseline's and those of the
+//!   writer's `const WRITE_XOR_EXECUTE` that hold its
+//!   `MemoryDenyWriteExecute=` -- so that a directive leaves the baseline
+//!   only in a diff that says so on the page as well. A row may name
+//!   several directives: with one value it is each one's, with as many
 //!   values as directives they pair in order. Whether systemd then reads
 //!   each of them is the systemd oracle's question.
 //! - [`UNIT_WRITERS`]: no source of the product writes a unit file's
@@ -64,6 +66,10 @@ const SWITCHES_ID: &str = "C-HARDENING-3";
 /// The file that holds the baseline the unit module writes into every unit
 /// (decision 0323).
 const WRITER: &str = "crates/atomos-program-manifest/src/baseline.rs";
+
+/// The writer's constant of what holds `MemoryDenyWriteExecute=`, beside
+/// `BASELINE`: every unit that has the directive gets it too.
+const HELD: &str = "WRITE_XOR_EXECUTE";
 
 /// The page that says what the baseline is.
 const PAGE: &str = "docs/modules/systemd-unit.md";
@@ -163,32 +169,45 @@ fn pair(entry: &syn::Expr) -> Option<Pair> {
     }
 }
 
-/// The baseline the writer's `const BASELINE` writes; or the finding that
-/// it could not be read.
+/// The baseline the writer's `const BASELINE` writes, and what holds its
+/// `MemoryDenyWriteExecute=` in every unit that has it, its
+/// `const WRITE_XOR_EXECUTE` (archreview-r163 R163-3), where the writer
+/// holds one -- a closure the page states and the code lost is found as any
+/// pair the page states and the code does not write; or the finding that
+/// either could not be read.
 fn written(code: &[u8]) -> Result<Vec<Pair>, Finding> {
     let file = syntax::read(WRITER, code, BASELINE_ID)?;
-    let Some(constant) = file.items.iter().find_map(|item| match item {
-        syn::Item::Const(constant) if constant.ident == "BASELINE" => Some(constant),
-        _ => None,
-    }) else {
+    let constant = |name: &str| {
+        file.items.iter().find_map(|item| match item {
+            syn::Item::Const(constant) if constant.ident == name => Some(constant),
+            _ => None,
+        })
+    };
+    let Some(baseline) = constant("BASELINE") else {
         return Err(unreadable(WRITER, 0, "holds no const BASELINE"));
     };
-    let line = syntax::place(constant.ident.span()).0;
-    let entries = array(&constant.expr)
-        .ok_or_else(|| unreadable(WRITER, line, "BASELINE is no slice the rule can read"))?;
-    entries
-        .elems
-        .iter()
-        .map(|entry| {
-            pair(entry).ok_or_else(|| {
+    let mut pairs = Vec::new();
+    for constant in std::iter::once(baseline).chain(constant(HELD)) {
+        let name = constant.ident.to_string();
+        let line = syntax::place(constant.ident.span()).0;
+        let entries = array(&constant.expr).ok_or_else(|| {
+            unreadable(
+                WRITER,
+                line,
+                &format!("{name} is no slice the rule can read"),
+            )
+        })?;
+        for entry in &entries.elems {
+            pairs.push(pair(entry).ok_or_else(|| {
                 unreadable(
                     WRITER,
                     line,
-                    "BASELINE holds an entry that is no pair of string literals",
+                    &format!("{name} holds an entry that is no pair of string literals"),
                 )
-            })
-        })
-        .collect()
+            })?);
+        }
+    }
+    Ok(pairs)
 }
 
 /// The code spans of a table's cell: what each pair of backticks
@@ -297,9 +316,9 @@ fn baseline(tree: &Tree) -> Vec<Finding> {
                 column: 0,
                 rule: BASELINE_ID,
                 message: format!(
-                    "says every unit gets {directive}={value}, and {WRITER}'s BASELINE does not \
-                     write it: hardening is the default; a service that genuinely needs it \
-                     relaxed is a named exception, not a missing line"
+                    "says every unit gets {directive}={value}, and {WRITER}'s BASELINE or \
+                     {HELD} does not write it: hardening is the default; a service that \
+                     genuinely needs it relaxed is a named exception, not a missing line"
                 ),
             });
         }
@@ -724,6 +743,19 @@ pub(crate) const BASELINE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a closure of write-xor-execute the page states and the code does not write",
+            files: &[
+                (
+                    WRITER,
+                    "const BASELINE: &[(&str, &str)] = &[\n    (\"NoNewPrivileges\", \"yes\"),\n    \
+                     (\"ProtectSystem\", \"strict\"),\n    (\"ProtectHome\", \"yes\"),\n];\n\
+                     pub const WRITE_XOR_EXECUTE: &[(&str, &str)] = &[(\"ExecPaths\", \"/usr\")];\n",
+                ),
+                HELD_SAID,
+            ],
+            links: &[],
+        },
+        Case {
             name: "a baseline the rule cannot read, and a page with no table",
             files: &[
                 (
@@ -735,12 +767,41 @@ pub(crate) const BASELINE: Rule = Rule {
             links: &[],
         },
     ],
-    passers: &[Case {
-        name: "the code's baseline and the page's table alike, rows of one value and of several",
-        files: &WRITTEN_AND_SAID,
-        links: &[],
-    }],
+    passers: &[
+        Case {
+            name: "the code's baseline and the page's table alike, rows of one value and of \
+                   several",
+            files: &WRITTEN_AND_SAID,
+            links: &[],
+        },
+        Case {
+            name: "the baseline and what holds write-xor-execute, written and stated alike",
+            files: &[
+                (
+                    WRITER,
+                    "const BASELINE: &[(&str, &str)] = &[\n    (\"NoNewPrivileges\", \"yes\"),\n    \
+                     (\"ProtectSystem\", \"strict\"),\n    (\"ProtectHome\", \"yes\"),\n];\n\
+                     pub const WRITE_XOR_EXECUTE: &[(&str, &str)] = &[\n    \
+                     (\"SystemCallFilter\", \"~shmat shmget\"),\n    (\"ExecPaths\", \"/usr\"),\n];\n",
+                ),
+                HELD_SAID,
+            ],
+            links: &[],
+        },
+    ],
 };
+
+/// A page that states the baseline of [`WRITTEN_AND_SAID`] and two pairs of
+/// what holds write-xor-execute.
+const HELD_SAID: (&str, &str) = (
+    PAGE,
+    "Every unit gets these, whatever the caller asked for:\n\n\
+     | Directive | Value | Why |\n| --- | --- | --- |\n\
+     | `NoNewPrivileges`, `ProtectHome` | `yes` | |\n\
+     | `ProtectSystem` | `strict` | The filesystem |\n\
+     | `SystemCallFilter` | `~shmat shmget` | Write-xor-execute |\n\
+     | `ExecPaths` | `/usr` | Write-xor-execute |\n",
+);
 
 /// A source of the unit module, and the three exceptions, each writing a
 /// section or rendering a unit: what [`UNIT_WRITERS`]' cases are laid
@@ -1037,9 +1098,10 @@ mod tests {
             said(&BASELINE, &BASELINE.breakers[1].tree()),
             [
                 "docs/modules/systemd-unit.md:9:0: says every unit gets ProtectHome=yes, and \
-                 crates/atomos-program-manifest/src/baseline.rs's BASELINE does not write it: \
-                 hardening is the default; a service that genuinely needs it relaxed is a named \
-                 exception, not a missing line (C-HARDENING-1, \u{a7}12 baseline)"
+                 crates/atomos-program-manifest/src/baseline.rs's BASELINE or WRITE_XOR_EXECUTE \
+                 does not write it: hardening is the default; a service that genuinely needs it \
+                 relaxed is a named exception, not a missing line (C-HARDENING-1, \u{a7}12 \
+                 baseline)"
             ]
         );
         assert_eq!(
@@ -1103,7 +1165,7 @@ mod tests {
                  in order (C-HARDENING-1, \u{a7}12 baseline)"
             ]
         );
-        let found: Vec<String> = (BASELINE.check)(&BASELINE.breakers[5].tree())
+        let found: Vec<String> = (BASELINE.check)(&BASELINE.breakers[6].tree())
             .into_iter()
             .map(|finding| format!("{}:{}", finding.path, finding.line))
             .collect();
@@ -1149,6 +1211,50 @@ mod tests {
                 finding.message
             );
         }
+        // What holds write-xor-execute, read after the baseline where the
+        // writer holds it, and read as strictly.
+        let read = written(
+            b"const BASELINE: &[(&str, &str)] = &[(\"A\", \"b\")];\n\
+              pub const WRITE_XOR_EXECUTE: &[(&str, &str)] = &[(\"C\", \"d\")];",
+        )
+        .expect("both");
+        assert_eq!(
+            read,
+            [
+                (("A".to_owned(), "b".to_owned()), 1),
+                (("C".to_owned(), "d".to_owned()), 2)
+            ]
+        );
+        for unread in [
+            "const BASELINE: &[(&str, &str)] = &[];\nconst WRITE_XOR_EXECUTE: &[(&str, &str)] = HELD;",
+            "const BASELINE: &[(&str, &str)] = &[];\nconst WRITE_XOR_EXECUTE: &[(&str, &str)] = &[(\"C\",)];",
+        ] {
+            let finding = written(unread.as_bytes()).expect_err(unread);
+            assert!(
+                finding.message.starts_with("WRITE_XOR_EXECUTE "),
+                "{unread}: {}",
+                finding.message
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-56, REQ-SEC-37. Technique: partition. Oracle:
+    /// specification. A closure of write-xor-execute the page states and
+    /// the writer's constant of them lost is found where the page states it.
+    #[test]
+    fn a_closure_of_write_xor_execute_the_page_states_is_held_to_the_code() {
+        assert_eq!(
+            said(&BASELINE, &BASELINE.breakers[5].tree()),
+            ["docs/modules/systemd-unit.md:7:0: says every unit gets \
+                 SystemCallFilter=~shmat shmget, and crates/atomos-program-manifest/src/baseline.rs's \
+                 BASELINE or WRITE_XOR_EXECUTE does not write it: hardening is the default; a \
+                 service that genuinely needs it relaxed is a named exception, not a missing line \
+                 (C-HARDENING-1, \u{a7}12 baseline)"]
+        );
+        assert_eq!(
+            said(&BASELINE, &BASELINE.passers[1].tree()),
+            Vec::<String>::new()
+        );
     }
 
     /// Verifies: REQ-CI-56. Technique: boundary. Oracle: specification.

@@ -561,6 +561,7 @@ pub(crate) fn asked(claim: &Claim, asking: &Asking) -> Answer {
         .or_else(|| crate::watched::about(kind, &fields))
         .or_else(|| crate::mounted::about(kind, &fields))
         .or_else(|| crate::enforced::about(kind, &fields))
+        .or_else(|| crate::write_execute_held::about(kind, &fields))
         .or_else(|| crate::mount_table::about(kind, &fields))
         .or_else(|| crate::desktop::about(kind, &fields))
         .or_else(|| crate::disc::about(kind, &fields))

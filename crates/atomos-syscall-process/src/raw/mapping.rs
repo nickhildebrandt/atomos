@@ -2,20 +2,21 @@
 
 //! atomos's own.
 //!
-//! Written from mmap(2), munmap(2), mlock(2) and mincore(2) (Linux 6.12,
-//! glibc 2.41).
+//! Written from mmap(2), munmap(2), mlock(2), mincore(2), shmget(2),
+//! shmat(2) and shmctl(2) (Linux 6.12, glibc 2.41).
 //!
 //! The one `mmap(2)` of atomos, each use of it a [`Kind`] of its own, and
-//! `munmap(2)` at the end; the only reads and writes of memory it maps
-//! shared atomos makes -- through the disjoint areas one split of a
-//! mapping makes, each reached in one size of atomics: runs of bytes copied
-//! in and out, 32-bit words, 64-bit words (SC-19) --, what is asked of a
-//! mapping's whole range by the value that owns it -- its pages locked
-//! into memory (`mlock(2)`), and which of them are there (`mincore(2)`),
-//! reading none of its bytes (SC-19) -- and the one lending of what it
-//! maps as a slice: of a file nothing can change, mapped readable and
-//! private (SC-20, SC-21) -- and a run asked of the kernel and never
-//! reached, of what a confined program's filter refuses.
+//! `munmap(2)` at the end -- of a System V segment's attach too ([`Segment`]),
+//! each attach an [`Attach`] of its own; the only reads and writes of memory it
+//! maps shared atomos makes -- through the disjoint areas one split of a
+//! mapping makes, each reached in one size of atomics: runs of bytes copied in
+//! and out, 32-bit words, 64-bit words (SC-19) --, what is asked of a mapping's
+//! whole range by the value that owns it -- its pages locked into memory
+//! (`mlock(2)`), and which of them are there (`mincore(2)`), reading none of
+//! its bytes (SC-19) -- and the one lending of what it maps as a slice: of a
+//! file nothing can change, mapped readable and private (SC-20, SC-21) -- and a
+//! run asked of the kernel and never reached, of what a confined program's
+//! filter refuses.
 
 // The one place `mmap(2)` and `munmap(2)` are called (ci/owners.tsv): a
 // second call is refused by Clippy, not by care.
@@ -30,7 +31,7 @@ use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, AtomicU64, Ordering};
 
 use crate::Errno;
-use crate::mapping::{Kind, SMALLEST_PAGE, Unchanging};
+use crate::mapping::{Attach, Kind, SMALLEST_PAGE, Unchanging};
 
 /// Memory mapped, at `address` for `length` bytes; unmapped, whole, when it
 /// is dropped. Owned by this value alone (SC-19), or by the areas it was
@@ -72,11 +73,7 @@ pub fn map(length: usize, kind: Kind<'_>) -> Result<Mapping, Errno> {
             writable,
         } => {
             let offset = libc::off_t::try_from(offset).map_err(|_| Errno::INVAL)?;
-            let protection = if writable {
-                libc::PROT_READ | libc::PROT_WRITE
-            } else {
-                libc::PROT_READ
-            };
+            let protection = libc::PROT_READ | if writable { libc::PROT_WRITE } else { 0 };
             // SAFETY: SC-2 -- the descriptor is borrowed for the call;
             // SC-19, the shared kind -- a null address lets the kernel
             // choose a place no other memory of the process holds, so
@@ -198,6 +195,80 @@ pub fn map(length: usize, kind: Kind<'_>) -> Result<Mapping, Errno> {
             made(address, length, (0, length), false)
         }
         Kind::Asked { file, runnable } => asked(length, file, runnable),
+    }
+}
+
+/// A System V shared memory segment of the process's own
+/// (`shmget(2)` with `IPC_PRIVATE`), `length` bytes, the permissions
+/// `mode` gives it, removed once its last attach is gone after this value
+/// is dropped (`shmctl(2)`'s `IPC_RMID`). Each attach of it is a
+/// [`Mapping`] of its own, unmapped by its `Drop` as every mapping is.
+#[derive(Debug)]
+pub struct Segment {
+    /// The kernel's identifier of it.
+    id: libc::c_int,
+    /// How long it is, in bytes.
+    length: usize,
+}
+
+impl Segment {
+    /// A segment of `length` bytes that the process's own user may use as
+    /// `mode`'s permission bits say: `0o700` to attach it executable, which
+    /// asks the segment's execute permission.
+    ///
+    /// # Errors
+    ///
+    /// The kernel's: [`Errno::INVAL`] for no length, or one past the
+    /// machine's bound of a segment; `ENOSPC` or `ENOMEM` past its bound of
+    /// all; [`Errno::PERM`] where a filter refuses the call.
+    pub fn private(length: usize, mode: u32) -> Result<Self, Errno> {
+        let flags = libc::IPC_CREAT | (mode & 0o777).cast_signed();
+        // SAFETY: SC-16 -- integers alone: a key that asks a segment of
+        // its own, a length and the flags; nothing of the process is read
+        // or written.
+        let id = unsafe { libc::shmget(libc::IPC_PRIVATE, length, flags) };
+        if id < 0 {
+            return Err(Errno::last());
+        }
+        Ok(Self { id, length })
+    }
+
+    /// The segment attached as `attach` says, where the kernel chooses: a
+    /// writable attach reached through the areas [`Mapping::split`] makes
+    /// of it, an executable one by nothing.
+    ///
+    /// # Errors
+    ///
+    /// The kernel's: [`Errno::ACCESS`] where the segment's mode does not
+    /// grant what is asked -- its execute permission for an executable
+    /// attach --, [`Errno::PERM`] where a filter refuses the call.
+    pub fn attach(&self, attach: Attach) -> Result<Mapping, Errno> {
+        let (flags, reach, writable) = match attach {
+            Attach::Writable => (0, self.length, true),
+            Attach::Executable => (libc::SHM_RDONLY | libc::SHM_EXEC, 0, false),
+        };
+        // SAFETY: SC-16 for the identifier and the flags, integers; SC-19,
+        // a System V attach -- a null address lets the kernel choose a
+        // place no other memory of the process holds, so nothing of ours is
+        // replaced; what is attached is owned by the one `Mapping` made of
+        // it, and unmapped once by its `Drop`'s `munmap(2)`, which detaches
+        // it as `shmdt(2)` does (Linux unmaps an attach's area, and the
+        // segment counts the attach gone); a writable attach is reached
+        // only through the areas `split` makes of it, as the shared kind's,
+        // an executable one by nothing. `shmat` fails with `(void *) -1`,
+        // which is `MAP_FAILED`, as `made` reads it.
+        let address = unsafe { libc::shmat(self.id, std::ptr::null(), flags) };
+        made(address, self.length, (0, reach), writable)
+    }
+}
+
+impl Drop for Segment {
+    fn drop(&mut self) {
+        // SAFETY: SC-16 -- an identifier, a command and a null buffer,
+        // which `IPC_RMID` reads nothing of: the segment is removed once
+        // its last attach is gone, and an attach left lives on until its
+        // `Mapping` is dropped. An error could not be acted on at a drop.
+        let _removed = unsafe { libc::shmctl(self.id, libc::IPC_RMID, std::ptr::null_mut()) };
     }
 }
 

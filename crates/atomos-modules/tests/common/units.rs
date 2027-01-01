@@ -17,6 +17,11 @@ pub(crate) fn directives(unit: &str) -> std::collections::BTreeMap<String, Strin
         .collect()
 }
 
+/// Whether `line` of a unit runs a command: `ExecPaths=` names a place.
+pub(crate) fn is_command(line: &str) -> bool {
+    line.starts_with("Exec") && !line.starts_with("ExecPaths=")
+}
+
 /// The lines of `unit` that set `directive`, each value as written.
 pub(crate) fn values_of<'a>(unit: &'a str, directive: &str) -> Vec<&'a str> {
     let prefix = format!("{directive}=");

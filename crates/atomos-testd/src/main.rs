@@ -162,6 +162,8 @@ mod way;
 mod windows;
 mod wireguard;
 mod woken;
+mod write_execute;
+mod write_execute_held;
 mod written;
 
 use std::ops::ControlFlow;

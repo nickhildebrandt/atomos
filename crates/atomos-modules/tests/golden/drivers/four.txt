@@ -87,7 +87,7 @@ NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
 PrivateTmp=disconnected
-TemporaryFileSystem=/dev/shm:mode=1777
+TemporaryFileSystem=/dev/shm:mode=1777,noexec
 ProtectProc=invisible
 ProcSubset=pid
 ProtectKernelTunables=yes
@@ -109,6 +109,9 @@ SystemCallErrorNumber=EPERM
 MemoryDenyWriteExecute=yes
 UMask=0077
 DevicePolicy=closed
+SystemCallFilter=~shmat shmget
+NoExecPaths=/ /dev /tmp /var/tmp
+ExecPaths=/usr
 RestrictAddressFamilies=
 RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK AF_PACKET
 CapabilityBoundingSet=
@@ -121,6 +124,7 @@ DeviceAllow=
 DeviceAllow=/dev/rfkill rw
 RuntimeDirectory=wpa_supplicant
 RuntimeDirectoryPreserve=yes
+NoExecPaths=%t/wpa_supplicant
 X-AtomosExposure=2.2
 == /etc/udev/rules.d/90-atomos-alsa-init.rules  file, 0644, 0:0
 # Written by atomos: each sound card set to its initial state as it appears, by alsactl init, in place of alsa-utils' rule (M4.165).

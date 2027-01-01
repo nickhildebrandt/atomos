@@ -22,7 +22,7 @@ use crate::{
     page_asked, probe, profiles, provider, quorum, radios, read_cost, reloaded, resident_pages,
     resolver, rest_trace, scanners, service_manager, settling, signer, sockets, ssh, systemd,
     taken, threads, tls, tracked, transcript, undumpable, units, unsynchronised, usurped, way,
-    woken, written,
+    woken, write_execute, written,
 };
 
 /// Where the build puts the claims.
@@ -995,6 +995,9 @@ fn reading_itself(path: &[&str], invocation: &Invocation) -> Result<Option<ExitC
         // library maps them, and a squashfs of a person's is read instead
         // (decision 0393).
         "mapping" => exited(verb, mapping::asked(&rest, std::io::stdout().lock())),
+        // Whether a unit's process may map executable what it wrote
+        // (REQ-SEC-37, archreview-r163 R163-3).
+        "write-xor-execute" => exited(verb, write_execute::asked(&rest, std::io::stdout().lock())),
         // A directory beneath another opened by `openat2(2)` and name by
         // name with `openat(2)`, each answer said: the breaker of the
         // person's search walking under its unit's whole baseline (roadmap
@@ -2317,6 +2320,7 @@ pub(crate) mod tests {
             &["ask-from-vlan"],
             &["trace-rest"],
             &["weighed"],
+            &["write-xor-execute"],
             &["grant-device"],
             &["view-local-zone"],
             &["view-local-data"],

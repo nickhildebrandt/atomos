@@ -7,7 +7,9 @@
 //! `systemctl show` -- the claims' own copy, once held equal to the unit
 //! writer's by a test, is gone (archreview-r5 R5-6).
 
-use atomos_program_manifest::{BASELINE, Departure};
+use atomos_program_manifest::{BASELINE, Departure, WRITE_XOR_EXECUTE};
+
+use super::quoted;
 
 /// How `systemctl show` reports a directive of [`BASELINE`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -57,11 +59,77 @@ pub fn baseline_as_systemd_shows(
     })
 }
 
+/// How `systemctl show` reports a closure of [`WRITE_XOR_EXECUTE`], what
+/// holds the baseline's `MemoryDenyWriteExecute=yes` (archreview-r163
+/// R163-3): never as written, as each is a list systemd merges with what a
+/// unit says after it (measured on atomos-build18, 2026-12-31, systemd
+/// 257.13).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum ClosureShown {
+    /// A list of paths whose first are the closure's: `NoExecPaths=` and
+    /// `ExecPaths=`, which systemd shows with every place a unit says after
+    /// them, its specifiers resolved.
+    Begins {
+        /// The property.
+        property: &'static str,
+        /// Its first words.
+        words: &'static str,
+    },
+    /// The allow list systemd shows of a filter, without the calls the
+    /// closure refuses after it.
+    Without {
+        /// The property.
+        property: &'static str,
+        /// The calls refused, as written.
+        calls: &'static str,
+    },
+}
+
+/// Every closure of [`WRITE_XOR_EXECUTE`], as `systemctl show` reports it
+/// ([`ClosureShown`]).
+pub(crate) fn write_xor_execute_as_systemd_shows() -> impl Iterator<Item = ClosureShown> {
+    WRITE_XOR_EXECUTE
+        .iter()
+        .map(|&(property, value)| match value.strip_prefix('~') {
+            Some(calls) => ClosureShown::Without { property, calls },
+            None => ClosureShown::Begins {
+                property,
+                words: value,
+            },
+        })
+}
+
+/// A test for `sh` that `unit`, of the system's manager, holds every
+/// closure of [`WRITE_XOR_EXECUTE`] as `systemctl show` reports it: each
+/// list beginning with the closure's words, and the allow list of its
+/// filter without a call the closure refuses -- and a filter there.
+#[must_use]
+pub(crate) fn write_xor_execute_shown_by(unit: &str) -> String {
+    let unit = quoted(unit);
+    write_xor_execute_as_systemd_shows()
+        .map(|shown| match shown {
+            ClosureShown::Begins { property, words } => format!(
+                "case \"$(systemctl show -P {property} {unit}) \" in {}*) ;; *) false ;; esac",
+                quoted(&format!("{words} "))
+            ),
+            ClosureShown::Without { property, calls } => format!(
+                "f=$(systemctl show -P {property} {unit}) && [ -n \"$f\" ] && ! printf '%s\\n' $f \
+                 | grep -qxE {}",
+                quoted(&calls.replace(' ', "|"))
+            ),
+        })
+        .collect::<Vec<_>>()
+        .join(" && ")
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_program_manifest::{A_BROWSER, BASELINE};
 
-    use super::baseline_as_systemd_shows;
+    use super::{
+        ClosureShown, baseline_as_systemd_shows, write_xor_execute_as_systemd_shows,
+        write_xor_execute_shown_by,
+    };
 
     /// Verifies: REQ-SEC-235. Technique: exhaustive. Oracle: specification.
     #[test]
@@ -119,6 +187,39 @@ mod tests {
                 ("ProcSubset", "all"),
                 ("RestrictNamespaces", "net pid user")
             ]
+        );
+    }
+
+    /// Verifies: REQ-SEC-37. Technique: exhaustive. Oracle: `systemctl
+    /// show` of a unit file of the closures and its places, measured on
+    /// atomos-build18, 2026-12-31 (systemd 257.13): `ExecPaths=/usr`,
+    /// `NoExecPaths=/ /dev /tmp /var/tmp` then each place resolved, the
+    /// filter's allow list without `shmat` and `shmget`.
+    #[test]
+    fn systemd_shows_each_closure_of_write_xor_execute_as_a_list_of_its_own() {
+        assert_eq!(
+            write_xor_execute_as_systemd_shows().collect::<Vec<_>>(),
+            [
+                ClosureShown::Without {
+                    property: "SystemCallFilter",
+                    calls: "shmat shmget"
+                },
+                ClosureShown::Begins {
+                    property: "NoExecPaths",
+                    words: "/ /dev /tmp /var/tmp"
+                },
+                ClosureShown::Begins {
+                    property: "ExecPaths",
+                    words: "/usr"
+                },
+            ]
+        );
+        assert_eq!(
+            write_xor_execute_shown_by("a.service"),
+            "f=$(systemctl show -P SystemCallFilter 'a.service') && [ -n \"$f\" ] && ! printf \
+             '%s\\n' $f | grep -qxE 'shmat|shmget' && case \"$(systemctl show -P NoExecPaths \
+             'a.service') \" in '/ /dev /tmp /var/tmp '*) ;; *) false ;; esac && case \
+             \"$(systemctl show -P ExecPaths 'a.service') \" in '/usr '*) ;; *) false ;; esac"
         );
     }
 }
