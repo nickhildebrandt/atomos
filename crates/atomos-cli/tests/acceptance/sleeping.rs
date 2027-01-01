@@ -52,7 +52,7 @@
 
 use std::path::Path;
 
-use atomos_hardware_harness::record::Record;
+use atomos_test_record::Conclusion;
 
 use super::alarms::Desktop;
 
@@ -123,7 +123,7 @@ const LET_GO: &str = r#"{"execute":"block_set_io_throttle","arguments":{"device"
 /// before, pages after)`, and the processes that read a block device
 /// meanwhile, by their names, each once.
 struct Lid {
-    record: Record,
+    record: Conclusion,
     grown: Vec<(String, usize, usize)>,
     readers: Vec<String>,
     /// Each program logind waits for, by its name, and how many reads of
@@ -238,7 +238,7 @@ fn closed(desktop: &Desktop, round: &str, held_back: bool) -> Lid {
     let readers = readers(&requests, &swaps);
     println!("{MEASURED} {round} readers {readers:?}");
     println!("{MEASURED} {round} record (ended well: {ended}) {said}");
-    let record: Record = said
+    let record: Conclusion = said
         .lines()
         .find_map(|line| atomos_json::from_str(line).ok())
         .unwrap_or_else(|| {
@@ -854,7 +854,7 @@ pub(crate) fn a_closing_on_a_pool_waits_for_the_way_s_own_lines(at: &Path) {
             &format!("sync && journalctl --sync && sync && {HARNESS} lid"),
         );
         println!("{MEASURED} pool {round} record (ended well: {ended}) {said}");
-        let record: Record = said
+        let record: Conclusion = said
             .lines()
             .find_map(|line| atomos_json::from_str(line).ok())
             .unwrap_or_else(|| panic!("the harness said no record: {said}"));

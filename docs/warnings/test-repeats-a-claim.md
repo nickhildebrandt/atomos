@@ -18,7 +18,7 @@ note[test-repeats-a-claim]: the test "releases-runs" asks exactly what services:
 ```
 
 `atomos validate` and `atomos build` say it among the configuration's
-findings, and `atomos coverage show` names the claim beside the test and
+findings, and `atomos reach show` names the claim beside the test and
 counts the test for nothing of the surface it reaches.
 
 ## Why it is said
@@ -28,12 +28,12 @@ costs its run's time, is broken and asked again after every disturbance
 with the claim it repeats, and says nothing the claim does not. What a
 service declares -- that it runs, is confined, and is reached where it is
 declared and from nowhere else -- atomos asks already; what only its
-author knows is what it answers ([coverage of the
+author knows is what it answers ([the reach of your tests over the
 surface](../../manual/src/guides/testing/write-tests-of-your-own.md#see-what-your-tests-reach)).
 
 ## What to do
 
 Take the test out, or make it ask what only you know: the page that shows
 the service works, with what it holds (`http` and `contains`), the name it
-answers, the file it reads. `atomos coverage show` proposes
+answers, the file it reads. `atomos reach show` proposes
 one for each part of the surface no test of yours reaches.

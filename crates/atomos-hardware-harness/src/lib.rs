@@ -67,8 +67,10 @@
 //!
 //! ## What it says
 //!
-//! A [`record`] a claim, as a JSON line on its standard output and as a
-//! structured entry in the machine's own journal ([`journal`]).
+//! A claim's conclusion -- the one record of a claim's verdict,
+//! [`atomos_test_record::Conclusion`] -- as a JSON line on its standard
+//! output and as a structured entry in the machine's own journal
+//! ([`journal`]).
 
 #![forbid(unsafe_code)]
 
@@ -95,7 +97,6 @@ pub mod memory;
 pub mod overview;
 pub mod pace;
 pub mod power_counters;
-pub mod record;
 pub mod resume;
 pub mod seat;
 pub mod session;

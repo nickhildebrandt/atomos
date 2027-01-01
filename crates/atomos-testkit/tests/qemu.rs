@@ -193,7 +193,8 @@ use atomos_oci::fetch::Fetcher;
 use atomos_qemu::machine::{self};
 use atomos_syscall_process::random::Seeded;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
-use atomos_testkit::evidence::{Phase, phase};
+use atomos_test_record::qemu::Activity;
+use atomos_testkit::evidence::phase;
 use atomos_testkit::qemu::{
     Firmware, Machine, Machines, booted_from, declared, described, esp, plain, workspace,
 };
@@ -379,7 +380,7 @@ impl Parts {
         // A phase of the test's record where it took its workspace first
         // (atomos-testkit's evidence): the index asked, the packages
         // fetched and unpacked, or the wait on another test doing so.
-        let _fetching = phase(Phase::Build, "the parts fetched");
+        let _fetching = phase(Activity::Build, "the parts fetched");
         let root = kept_in();
         std::fs::create_dir_all(&root).expect("a place for the parts");
         // One test at a time asks, fetches and unpacks; the others wait for

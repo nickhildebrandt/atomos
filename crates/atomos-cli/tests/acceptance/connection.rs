@@ -54,7 +54,8 @@ use atomos_config::expectations::SSH_POLICY;
 use atomos_config::openings::{Limit, Of};
 use atomos_config::schema::firewall::Protocol;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
-use atomos_testkit::evidence::{Phase, phase};
+use atomos_test_record::qemu::Activity;
+use atomos_testkit::evidence::phase;
 use atomos_testkit::qemu::{Machine, Said, plain};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::watched::{Making, made_by};
@@ -469,7 +470,7 @@ impl Master {
         let said = directory.join(format!("{name}.said"));
         let file = std::fs::File::create(&said).expect("the master's file in the workspace");
         let _marked = phase(
-            Phase::Program,
+            Activity::Program,
             &format!("ssh, a connection kept for {user}"),
         );
         let began = Instant::now();
@@ -854,7 +855,7 @@ pub(crate) fn admitted_by_its_firewall(port: u16) -> Turn {
     };
     if !wait.is_zero() {
         let _marked = phase(
-            Phase::Other,
+            Activity::Other,
             &format!(
                 "the firewall's SSH limit on port {port}: wait {} of {:.2} s, {:.2} s in all",
                 waits.0,

@@ -33,13 +33,13 @@
 use std::time::Duration;
 
 use atomos_syscall_process::random::Seeded;
+use atomos_test_record::Conclusion;
 
 use super::resize::{Fault, Front, in_front};
 use super::workload::{Played, key_of};
 use crate::command::Settings;
 use crate::injection::Typing;
 use crate::machine::Machine;
-use crate::record::Record;
 
 /// The claim's word.
 pub const CLAIM: &str = "typing";
@@ -170,7 +170,7 @@ pub fn typed(saved: &str, keys: i64) -> bool {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, settings: &Settings) -> Record {
+pub fn run(machine: &Machine, settings: &Settings) -> Conclusion {
     super::workload::run(super::workload::Workload::Typing, machine, settings)
 }
 

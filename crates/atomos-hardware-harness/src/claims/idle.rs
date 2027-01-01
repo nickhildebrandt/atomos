@@ -54,13 +54,14 @@
 
 use std::time::Duration;
 
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
+
 use super::power::{Counted, Start, stated};
 use crate::accounting::{self, Partition, Snapshot, Spent};
 use crate::command::Settings;
 use crate::injection::{self, Device, Hardware, Pointing};
 use crate::machine::Machine;
 use crate::pace::{Pace, Wall};
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
 
 /// The requirements the claims trace to.
@@ -194,7 +195,7 @@ fn brighten(machine: &Machine, name: &str) -> Result<i64, crate::machine::Error>
 
 /// The claim asked of the machine: its touch through uinput.
 #[must_use]
-pub fn run(panel: Panel, machine: &Machine, settings: &Settings) -> Record {
+pub fn run(panel: Panel, machine: &Machine, settings: &Settings) -> Conclusion {
     let mut touch = || touched(&mut Hardware::new(machine, machine.uinput(), Wall));
     measured(panel, machine, settings, &mut Wall, &mut touch)
 }
@@ -209,8 +210,8 @@ fn touched(drive: &mut impl Pointing) -> Result<(), injection::Error> {
 }
 
 /// A record of `panel`'s claim with nothing measured yet.
-fn begun(panel: Panel) -> Record {
-    Record {
+fn begun(panel: Panel) -> Conclusion {
+    Conclusion {
         claim: panel.word().to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict: Verdict::Recorded,
@@ -227,7 +228,7 @@ pub fn measured(
     settings: &Settings,
     pace: &mut impl Pace,
     touch: &mut impl FnMut() -> Result<(), injection::Error>,
-) -> Record {
+) -> Conclusion {
     let mut record = begun(panel);
     record.evidence.push(desktop(machine));
     if let Err(error) = touch() {
@@ -293,7 +294,7 @@ pub fn measured(
 /// The run held to `machine`'s count of suspends, `slept` at its start,
 /// into `record`: invalid where the machine slept, or where the count was
 /// not read at either end, which leaves it unknown.
-pub(super) fn awake(machine: &Machine, slept: Option<i64>, record: &mut Record) {
+pub(super) fn awake(machine: &Machine, slept: Option<i64>, record: &mut Conclusion) {
     match (slept, machine.integer(SUSPENDS).ok()) {
         (Some(before), Some(after)) if before == after => {}
         (Some(before), Some(after)) => {
@@ -320,7 +321,7 @@ fn watched(
     machine: &Machine,
     settings: &Settings,
     pace: &mut impl Pace,
-    record: &mut Record,
+    record: &mut Conclusion,
 ) -> u32 {
     let mut left = Duration::from_secs(u64::from(settings.seconds.unwrap_or(SECONDS)));
     let mut looks = 0;
@@ -373,7 +374,7 @@ enum Prepared {
 
 /// Whether the display is lit as a lit run begins; the record said and
 /// judged where it is not, or cannot be known.
-pub(super) fn shown_lit(machine: &Machine, record: &mut Record) -> bool {
+pub(super) fn shown_lit(machine: &Machine, record: &mut Conclusion) -> bool {
     match lit(machine) {
         Some(true) => true,
         Some(false) => {
@@ -398,7 +399,7 @@ pub(super) fn shown_lit(machine: &Machine, record: &mut Record) -> bool {
 pub(super) fn brightened(
     machine: &Machine,
     light: Option<&str>,
-    record: &mut Record,
+    record: &mut Conclusion,
 ) -> Option<i64> {
     match light.map(|name| (name, brighten(machine, name))) {
         Some((name, Ok(raw))) => {
@@ -425,7 +426,7 @@ pub(super) fn brightened(
 
 /// A blanked run made ready: the desktop's own blanking waited for. False,
 /// with the record said, where it did not come.
-fn blanked(machine: &Machine, pace: &mut impl Pace, record: &mut Record) -> bool {
+fn blanked(machine: &Machine, pace: &mut impl Pace, record: &mut Conclusion) -> bool {
     let began = pace.now();
     loop {
         match lit(machine) {
@@ -465,7 +466,7 @@ fn blanked(machine: &Machine, pace: &mut impl Pace, record: &mut Record) -> bool
 pub(super) fn held_to_its_backlight(
     machine: &Machine,
     light: Option<(&str, i64)>,
-    record: &mut Record,
+    record: &mut Conclusion,
 ) {
     let Some((name, written)) = light else {
         return;
@@ -504,7 +505,7 @@ fn hourly(count: u64, milliseconds: i64) -> i64 {
 /// `record`: each partition's processor time and wakeups an hour and its
 /// memory, and the largest processes named.
 pub(super) fn accounted(
-    record: &mut Record,
+    record: &mut Conclusion,
     (before, after, spent): (&Snapshot, &Snapshot, &[Spent]),
     excluded: &str,
     milliseconds: i64,
@@ -579,6 +580,8 @@ pub(super) fn accounted(
 mod tests {
     use std::time::Duration;
 
+    use atomos_test_record::{Conclusion, Unit, Verdict};
+
     use super::{
         BLANKING, DRI, LOOK, LOOK_DURING, Panel, SETTLING, backlight, crtcs_active, lit, measured,
     };
@@ -586,7 +589,6 @@ mod tests {
     use crate::injection;
     use crate::machine::Machine;
     use crate::pace::Pace;
-    use crate::record::{Record, Unit, Verdict};
 
     const LIT: &str = "plane[31]: plane 1A\n\tcrtc=pipe A\n\tactive=9\ncrtc[51]: pipe A\n\tenable=1\n\tactive=1\n\tself_refresh_active=0\ncrtc[52]: pipe B\n\tenable=0\n\tactive=0\nconnector[236]: eDP-1\n\tcrtc=pipe A\n";
     const DARK: &str = "crtc[51]: pipe A\n\tenable=1\n\tactive=0\nconnector[236]: eDP-1\n";
@@ -746,7 +748,7 @@ mod tests {
         }
     }
 
-    fn value(record: &Record, name: &str) -> Option<(i64, Unit)> {
+    fn value(record: &Conclusion, name: &str) -> Option<(i64, Unit)> {
         record
             .measures
             .iter()
@@ -758,7 +760,7 @@ mod tests {
         || Ok(())
     }
 
-    fn asked(panel: Panel, machine: &Machine, pace: &mut Rest) -> Record {
+    fn asked(panel: Panel, machine: &Machine, pace: &mut Rest) -> Conclusion {
         measured(panel, machine, &Settings::default(), pace, &mut touched())
     }
 
@@ -1031,7 +1033,7 @@ mod tests {
         let machine = laid_out(directory.path(), DARK, "500\n");
         let record = asked(Panel::Lit, &machine, &mut Rest::new(&machine));
         assert_eq!(record.verdict, Verdict::Invalid);
-        assert_eq!(record.measures, Vec::<crate::record::Measure>::new());
+        assert_eq!(record.measures, Vec::<atomos_test_record::Measure>::new());
         std::fs::remove_file(machine.path(STATE)).expect("removed");
         let record = asked(Panel::Lit, &machine, &mut Rest::new(&machine));
         assert_eq!(record.verdict, Verdict::Unmet);
@@ -1128,7 +1130,7 @@ mod tests {
         let mut pace = Rest::new(&machine);
         let record = asked(Panel::Blanked, &machine, &mut pace);
         assert_eq!(record.verdict, Verdict::Unmet);
-        assert_eq!(record.measures, Vec::<crate::record::Measure>::new());
+        assert_eq!(record.measures, Vec::<atomos_test_record::Measure>::new());
         assert_eq!(
             u64::from(pace.pauses),
             BLANKING.as_secs() / LOOK.as_secs(),

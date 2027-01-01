@@ -9,13 +9,14 @@ use std::time::Duration;
 
 use anyhow::Error;
 use atomos_output::{Concluded, Outcome, Output, Summary};
+use atomos_test_record::Verdict;
 use atomos_test_world::answer::{Judged, Outcome as Planted, Speaker, Taken, astray};
 use atomos_test_world::refusal;
 
 use super::booting::{Again, Started, refusals};
 use super::qemu::{self, Asked};
 use super::record::Listening;
-use super::report::{Broke, Broken, BrokenClaim, Given};
+use super::report::{Broke, Broken, BrokenClaim};
 use super::telling::{
     Asking, Counting, Telling, asked_once, broken_told, last_said, operators_step,
 };
@@ -162,20 +163,20 @@ fn unheld(image_said: &str, prober_said: &str) -> String {
         }
     }
     last.into_values()
-        .filter_map(|claim| match claim.given {
-            Given::Failed(why) => Some(report::broken_line(
+        .filter_map(|claim| match claim.answer.verdict {
+            Verdict::Failed => Some(report::broken_line(
                 &claim.id,
                 &claim.origin,
-                &Broken::Unheld(why),
+                &Broken::Unheld(claim.answer.reason),
                 (Duration::ZERO, claim.said.taken),
             )),
-            Given::Unjudged(why) => Some(report::broken_line(
+            Verdict::Unjudged => Some(report::broken_line(
                 &claim.id,
                 &claim.origin,
-                &Broken::Unjudged(why),
+                &Broken::Unjudged(claim.answer.reason),
                 (Duration::ZERO, claim.said.taken),
             )),
-            Given::Held | Given::Unbuilt(_) => None,
+            _ => None,
         })
         .fold(String::new(), |mut lines, line| {
             lines.push_str(&line);
@@ -698,16 +699,16 @@ fn seen(line: &str, speaker: Speaker) -> Option<Seen> {
             taken: None,
         });
     };
-    match claim.given {
-        Given::Held => None,
-        Given::Failed(why) => Some(Seen {
+    match claim.answer.verdict {
+        Verdict::Held => None,
+        Verdict::Failed => Some(Seen {
             outcome: claim.said.outcome,
-            why,
+            why: claim.answer.reason,
             taken: claim.said.taken,
         }),
-        Given::Unbuilt(why) | Given::Unjudged(why) => Some(Seen {
+        _ => Some(Seen {
             outcome: None,
-            why,
+            why: claim.answer.reason,
             taken: claim.said.taken,
         }),
     }
@@ -747,14 +748,20 @@ fn horizons(claims: &str) -> BTreeSet<String> {
 /// wrong: one that held, or failed for another reason, which shows nothing
 /// of the horizon.
 fn beyond(said: &str) -> Option<Broken> {
-    match report::answered(said, Speaker::Prober).map(|claim| claim.given) {
-        Some(Given::Failed(why)) if why.contains("within its horizon of") => None,
-        Some(Given::Held) => Some(Broken::Held(
+    match report::answered(said, Speaker::Prober).map(|claim| claim.answer) {
+        Some(answer)
+            if answer.verdict == Verdict::Failed
+                && answer.reason.contains("within its horizon of") =>
+        {
+            None
+        }
+        Some(answer) if answer.verdict == Verdict::Held => Some(Broken::Held(
             "its horizon held one second past the last instant its certificate lasts".to_owned(),
         )),
-        Some(Given::Failed(why) | Given::Unbuilt(why) | Given::Unjudged(why)) => Some(
-            Broken::Unmended(format!("its horizon could not be asked beyond it: {why}")),
-        ),
+        Some(answer) => Some(Broken::Unmended(format!(
+            "its horizon could not be asked beyond it: {}",
+            answer.reason
+        ))),
         None => Some(Broken::Unmended(format!("the prober said {said:?}"))),
     }
 }

@@ -72,6 +72,7 @@ use std::fmt::Write as _;
 use std::time::Duration;
 
 use atomos_statistics::{BudgetSequence, FEWEST_RUNS, MOST_RUNS, Standing};
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use super::gpu;
 use super::renderer;
@@ -83,7 +84,6 @@ use crate::machine::Machine;
 use crate::manager::Units;
 use crate::memory;
 use crate::pace::{Pace, Wall};
-use crate::record::{Measure, Record, Unit, Verdict};
 use crate::session;
 use crate::starts::{self, Alone, App, Cache, Occupied, apps_slice, kit};
 
@@ -371,7 +371,7 @@ fn mib(kibibytes: i64) -> String {
 /// could not be measured or that stalls left with too few starts judged,
 /// which is no pass.
 #[must_use]
-pub fn judged(series: &[Series], host: Vec<Measure>, said: Vec<String>) -> Record {
+pub fn judged(series: &[Series], host: Vec<Measure>, said: Vec<String>) -> Conclusion {
     let mut measures = Vec::new();
     let mut evidence = said;
     let mut failed = false;
@@ -460,8 +460,8 @@ pub fn judged(series: &[Series], host: Vec<Measure>, said: Vec<String>) -> Recor
 }
 
 /// The claim's record.
-fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Record {
-    Record {
+fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Conclusion {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.map(str::to_owned).to_vec(),
         verdict,
@@ -519,7 +519,7 @@ pub fn gpu_of(machine: &Machine) -> Gpu {
 /// the renderer holds on a GPU the claim can judge an app's drawing on, and
 /// the apps are measured.
 #[must_use]
-pub fn refused(renderer: &Record, gpu: &Gpu) -> Option<Record> {
+pub fn refused(renderer: &Conclusion, gpu: &Gpu) -> Option<Conclusion> {
     refusal(renderer, gpu, "R22.9's bound is the GPU path's")
         .map(|(verdict, said)| record(verdict, Vec::new(), vec![said]))
 }
@@ -531,7 +531,7 @@ pub fn refused(renderer: &Record, gpu: &Gpu) -> Option<Record> {
 /// render engine the `gpu` claim's reader knows. The one judge of it, for
 /// `app-memory` and `dmabuf` alike.
 #[must_use]
-pub fn refusal(renderer: &Record, gpu: &Gpu, bound: &str) -> Option<(Verdict, String)> {
+pub fn refusal(renderer: &Conclusion, gpu: &Gpu, bound: &str) -> Option<(Verdict, String)> {
     let why = renderer.evidence.last().cloned().unwrap_or_default();
     match (gpu, renderer.verdict) {
         (Gpu::None, verdict) => Some((
@@ -565,7 +565,7 @@ pub fn refusal(renderer: &Record, gpu: &Gpu, bound: &str) -> Option<(Verdict, St
 
 /// The claim asked of `machine`.
 #[must_use]
-pub fn run(machine: &Machine, settings: &Settings) -> Record {
+pub fn run(machine: &Machine, settings: &Settings) -> Conclusion {
     let drive = Hardware::new(machine, machine.uinput(), Wall);
     asked(
         machine,
@@ -581,13 +581,13 @@ pub fn run(machine: &Machine, settings: &Settings) -> Record {
 /// reading of her screen ([`starts::opened`]).
 fn asked(
     machine: &Machine,
-    renderer: &Record,
+    renderer: &Conclusion,
     settings: &Settings,
     hands: (
         impl Typing + Placing,
         impl FnOnce(u32) -> Result<Screen, (Verdict, String)>,
     ),
-) -> Record {
+) -> Conclusion {
     let compositors = session::compositors(machine);
     let person = starts::person_of(machine, &compositors);
     if !compositors.is_empty()
@@ -635,7 +635,7 @@ pub fn measured(
     person: &mut (impl Units + Launches),
     pace: &mut impl Pace,
     most: usize,
-) -> Record {
+) -> Conclusion {
     let slice = apps_slice(uid);
     match starts::unoccupied(machine, person, &slice, apps) {
         Ok(()) => {}
@@ -815,6 +815,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_statistics::{FEWEST_RUNS, Sample, Standing};
+    use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
     use proptest::prelude::*;
 
     use super::{
@@ -827,7 +828,6 @@ mod tests {
     use crate::manager::{Error, Units};
     use crate::memory::{self, CGROUP, pressure};
     use crate::pace::Pace;
-    use crate::record::{Measure, Record, Unit, Verdict};
     use crate::session::COMPOSITOR;
     use crate::starts::tests::{Keys, shown};
     use crate::starts::{App, Cache, DROP_CACHES, apps_slice, kit, person};
@@ -1078,8 +1078,8 @@ mod tests {
     }
 
     /// The renderer claim's record of `verdict`, its reason `why`.
-    fn renderer(verdict: Verdict, why: &str) -> Record {
-        Record {
+    fn renderer(verdict: Verdict, why: &str) -> Conclusion {
+        Conclusion {
             claim: "renderer".to_owned(),
             requirements: Vec::new(),
             verdict,

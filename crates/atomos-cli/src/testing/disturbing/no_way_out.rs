@@ -10,6 +10,7 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
 use anyhow::Error;
+use atomos_test_record::Verdict;
 use atomos_test_world::answer::{PLAIN, Speaker};
 
 use super::super::qemu::Asked;
@@ -75,9 +76,15 @@ fn asked_aside(
     })?;
     said.push_str(&line);
     said.push('\n');
-    let came = match report::answered(&line, Speaker::Machine).map(|claim| claim.given) {
-        Some(report::Given::Held) => (true, "held".to_owned()),
-        Some(report::Given::Failed(why)) => (false, format!("failed, {why}")),
+    let came = match report::answered(&line, Speaker::Machine).map(|claim| claim.answer) {
+        Some(report::Answer {
+            verdict: Verdict::Held,
+            ..
+        }) => (true, "held".to_owned()),
+        Some(report::Answer {
+            verdict: Verdict::Failed,
+            reason,
+        }) => (false, format!("failed, {reason}")),
         _ => (false, format!("not judged: {line}")),
     };
     Ok(came)

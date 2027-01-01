@@ -19,12 +19,12 @@ use std::time::Duration;
 
 use atomos_session_driver::input::{self, PEN_PRESSURE};
 use atomos_syscall::uinput::Event;
+use atomos_test_record::{Conclusion, Measure, Unit, Verdict};
 
 use crate::command::Settings;
 use crate::injection::{Drawing, Hardware, OnScreen};
 use crate::machine::Machine;
 use crate::pace::Wall;
-use crate::record::{Measure, Record, Unit, Verdict};
 
 /// The claim's word.
 pub const CLAIM: &str = "drawing";
@@ -116,13 +116,13 @@ pub fn strokes() -> Vec<Step> {
 
 /// The claim asked of the machine.
 #[must_use]
-pub fn run(machine: &Machine, _settings: &Settings) -> Record {
+pub fn run(machine: &Machine, _settings: &Settings) -> Conclusion {
     let mut drive = Hardware::new(machine, machine.uinput(), Wall);
     played(&mut drive, &strokes())
 }
 
 /// `steps` played through `drive`'s touch screen and pen.
-pub fn played(drive: &mut impl Drawing, steps: &[Step]) -> Record {
+pub fn played(drive: &mut impl Drawing, steps: &[Step]) -> Conclusion {
     let mut evidence = Vec::new();
     let mut frames = 0_i64;
     let verdict = match drive.attach_screen(SPACE.0, SPACE.1) {
@@ -172,7 +172,7 @@ pub fn played(drive: &mut impl Drawing, steps: &[Step]) -> Record {
             atomos_error::said(&error)
         ));
     }
-    Record {
+    Conclusion {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
         verdict,
@@ -188,12 +188,12 @@ mod tests {
     use atomos_session_driver::input;
     use atomos_syscall::uinput::{ABSOLUTE_PRESSURE, ABSOLUTE_X, Event, Kind};
     use atomos_syscall_process::Errno;
+    use atomos_test_record::Verdict;
 
     use super::{FRAMES, SPACE, STEP, pen_start, played, run, strokes, touch_start};
     use crate::command::Settings;
     use crate::injection::{Drawing, Drive, Error, OnScreen};
     use crate::machine::Machine;
-    use crate::record::Verdict;
 
     /// A drive that keeps the frames asked of it, and refuses as it is
     /// told to.
