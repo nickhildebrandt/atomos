@@ -275,12 +275,11 @@ fn ordered_and_granted(unit: &str, way: Unlock) {
     };
     assert_eq!(set(unit, "Before"), before, "{unit}");
     assert_eq!(set(unit, "After"), after, "{unit}");
-    // And, for the TPM, the early unit that opens its seal and hands it
-    // the unlock key (REQ-VAULT-117); the keymap's loader where it asks.
+    // And the keymap's loader where it asks -- never the early unit,
+    // which the target reached once it runs wants (REQ-VAULT-117).
     let wants = match way {
-        Unlock::Tpm => "Wants=systemd-tmpfiles-setup.service atomos-early-unlock.service",
         Unlock::Passphrase => "Wants=systemd-tmpfiles-setup.service keyboard-setup.service",
-        Unlock::Hypervisor => "Wants=systemd-tmpfiles-setup.service",
+        Unlock::Tpm | Unlock::Hypervisor => "Wants=systemd-tmpfiles-setup.service",
     };
     assert_eq!(set(unit, "Wants"), [wants], "{unit}");
     assert_eq!(
@@ -551,14 +550,12 @@ fn where_the_machine_keeps_a_device_vault_the_keyring_is_told_where_and_waits_fo
         ] {
             assert!(holds(&unit, &wanted), "{wanted:?} in:\n{unit}");
         }
-        // systemd's tmpfiles wanted -- and, for the TPM, the early unit
-        // that opens its seal before any pool is read and hands it the
-        // unlock key (roadmap M4.60); the keymap's loader where it asks
-        // --, never the device vault's mount.
+        // systemd's tmpfiles wanted -- and the keymap's loader where it
+        // asks --, never the device vault's mount, nor the early unit,
+        // which the target reached once it runs wants (roadmap M4.60).
         let wants = match way {
-            Unlock::Tpm => "Wants=systemd-tmpfiles-setup.service atomos-early-unlock.service",
             Unlock::Passphrase => "Wants=systemd-tmpfiles-setup.service keyboard-setup.service",
-            Unlock::Hypervisor => "Wants=systemd-tmpfiles-setup.service",
+            Unlock::Tpm | Unlock::Hypervisor => "Wants=systemd-tmpfiles-setup.service",
         };
         assert_eq!(set(&unit, "Wants"), [wants], "{unit}");
         assert!(set(&unit, "Requires").is_empty(), "{unit}");
@@ -1027,8 +1024,10 @@ fn the_early_key_opens_the_way_the_vault_does_before_the_local_filesystems() {
             ["BindsTo=atomos-keyring.service"],
             "{unit}"
         );
-        // Ended by a shutdown, as every early unit is.
-        assert!(holds(&unit, "Conflicts=shutdown.target"), "{unit}");
+        // Ended by a shutdown, as every early unit is, and by the
+        // emergency target, which cancels the hand-over's job.
+        let conflicts = ["Conflicts=emergency.target shutdown.target"];
+        assert_eq!(set(&unit, "Conflicts"), conflicts, "{unit}");
         // Nothing of the vault's in atomos Setup.
         assert_eq!(
             set(&unit, "ConditionKernelCommandLine"),
@@ -1268,6 +1267,113 @@ fn the_tpm_s_early_unit_runs_once_a_start_by_the_barrier_s_directory() {
             conditions,
             "{device_vault}:\n{early}"
         );
+    }
+}
+
+/// Requirement: R173-7 (c) -- the early unit's keys are held no longer
+/// than the keyring's start: the two targets and the drop-in that ends
+/// it, the keyring wanting it no more and waiting for it on every way,
+/// the emergency target stopping it, its stop by `SIGTERM` with systemd's
+/// own timeout.
+/// Technique: equivalence partitioning over the three ways and the pool
+/// (none, plain, encrypted), each image as the step writes it. Oracle:
+/// systemd.unit(5) (`Requisite=`, `OnFailure=`, `Conflicts=`) and
+/// systemd.target(5) (`DefaultDependencies=`).
+#[test]
+fn the_early_unit_is_ended_where_the_keyring_s_start_ends_without_a_running_keyring() {
+    use atomos_config::schema::vault::{EARLY_ENDED_TARGET, EARLY_HANDED_TARGET};
+    let directives = |text: &str| -> Vec<String> {
+        text.lines()
+            .filter(|line| !line.starts_with('#') && line.contains('='))
+            .map(str::to_owned)
+            .collect()
+    };
+    let drop_in = "multi-user.target.d/20-atomos-early-handed.conf";
+    for way in AT_BOOT {
+        for pool in [Pool::None, Pool::Plain, Pool::Encrypted] {
+            let step = units_step(&configured(way, pool))
+                .unwrap_or_else(|| panic!("{way:?} on {pool:?} writes the keyring's units"));
+            let image = ran(&step);
+            let early = pool == Pool::Encrypted || way == Unlock::Tpm;
+            for written in [EARLY_HANDED_TARGET, EARLY_ENDED_TARGET, drop_in] {
+                assert_eq!(
+                    image.exists(&format!("{UNITS}/{written}")),
+                    early,
+                    "{written} on {way:?} on {pool:?}"
+                );
+            }
+            let keyring = unit(&image, KEYRING_UNIT);
+            assert!(
+                !set(&keyring, "Wants").concat().contains(EARLY_UNIT),
+                "{way:?} on {pool:?}:\n{keyring}"
+            );
+            // Waiting for the early unit wherever one is written, so that it
+            // never runs beside the key the early unit holds for it.
+            assert_eq!(
+                set(&keyring, "After")
+                    .concat()
+                    .split(' ')
+                    .any(|unit| unit == EARLY_UNIT),
+                early,
+                "{way:?} on {pool:?}:\n{keyring}"
+            );
+            if !early {
+                continue;
+            }
+            let wants: Vec<String> = if way == Unlock::Tpm {
+                vec![format!("Wants={EARLY_UNIT}")]
+            } else {
+                Vec::new()
+            };
+            assert_eq!(
+                directives(&unit(&image, EARLY_HANDED_TARGET)),
+                [
+                    vec![
+                        "Description=The keyring running, which the early unit held the \
+                             vault's unlock key for"
+                            .to_owned(),
+                        "DefaultDependencies=no".to_owned(),
+                    ],
+                    wants,
+                    vec![
+                        format!("Requisite={KEYRING_UNIT}"),
+                        format!("After={KEYRING_UNIT}"),
+                        format!("OnFailure={EARLY_ENDED_TARGET}"),
+                    ],
+                ]
+                .concat(),
+                "{way:?} on {pool:?}"
+            );
+            assert_eq!(
+                directives(&unit(&image, EARLY_ENDED_TARGET)),
+                [
+                    "Description=The early unit ended, as the keyring's start ended \
+                         without a running keyring"
+                        .to_owned(),
+                    "DefaultDependencies=no".to_owned(),
+                    format!("Conflicts={EARLY_UNIT}"),
+                ],
+                "{way:?} on {pool:?}"
+            );
+            assert_eq!(
+                directives(&unit(&image, drop_in)),
+                [format!("Wants={EARLY_HANDED_TARGET}")],
+                "{way:?} on {pool:?}"
+            );
+            let early = unit(&image, EARLY_UNIT);
+            assert!(set(&early, "TimeoutStopSec").is_empty(), "{early}");
+            assert!(set(&early, "PrivatePIDs").is_empty(), "{early}");
+            assert!(set(&early, "KillSignal").is_empty(), "{early}");
+            assert!(set(&early, "FileDescriptorStoreMax").is_empty(), "{early}");
+            assert_eq!(set(&early, "BindsTo"), [format!("BindsTo={KEYRING_UNIT}")]);
+            // Stopped where the emergency target starts, which cancels the
+            // hand-over's job and so starts nothing on its failure.
+            assert_eq!(
+                set(&early, "Conflicts"),
+                ["Conflicts=emergency.target shutdown.target"],
+                "{early}"
+            );
+        }
     }
 }
 

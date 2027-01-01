@@ -72,9 +72,9 @@
 use atomos_config::layers::Layer;
 use atomos_config::schema::storage::{EARLY_KEY_UNIT, import_unit};
 use atomos_config::schema::vault::{
-    BARRIER_UNIT, DECIDED, DEVICE_VAULT_MOUNT, DEVICE_VAULT_REFUSED, EARLY_UNIT, GIVE, IMPORTED,
-    KEPT_UNIT, KEYBOARD_OPTION, KEYRING_UNIT, MEASURED_STATE_CHANGED, OPENED_UNIT, POOLS_PHASE,
-    POOLS_PHASE_DIRECTORY, RECORD_UNIT, Unlock,
+    BARRIER_UNIT, DECIDED, DEVICE_VAULT_MOUNT, DEVICE_VAULT_REFUSED, EARLY_ENDED_TARGET,
+    EARLY_HANDED_TARGET, EARLY_UNIT, GIVE, IMPORTED, KEPT_UNIT, KEYBOARD_OPTION, KEYRING_UNIT,
+    MEASURED_STATE_CHANGED, OPENED_UNIT, POOLS_PHASE, POOLS_PHASE_DIRECTORY, RECORD_UNIT, Unlock,
 };
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -297,6 +297,11 @@ impl Legacy for Keyring {
                 units = units.writes(place);
             }
         }
+        if has_an_early_unit(way, early) {
+            for place in ended_by() {
+                units = units.writes(place);
+            }
+        }
         if way == Unlock::Passphrase {
             for place in systemd::watched_by(&serial_watch()) {
                 units = units.writes(place);
@@ -364,6 +369,11 @@ impl Legacy for Keyring {
         };
         for service in services(way, device_vault, early, halted, failed, keyboard) {
             systemd::install(build.image, ID, &service)?;
+        }
+        if has_an_early_unit(way, early) {
+            systemd::point(build.image, &handed_over(way))?;
+            systemd::point(build.image, &ended())?;
+            wanted_at_boot(build)?;
         }
         if way == Unlock::Passphrase {
             systemd::watch(build.image, ID, &serial_watch())?;
@@ -449,6 +459,11 @@ const SERIAL_AGENT: &str = atomos_config::expectations::SERIAL_PASSWORD_AGENT;
 /// login, and stops the console's as it starts.
 const WALL_AGENT: &str = "systemd-ask-password-wall.service";
 
+/// systemd's emergency target, which a start whose local filesystems failed
+/// reaches (`local-fs.target`'s `OnFailure=`), and which the early unit
+/// conflicts with.
+const EMERGENCY: &str = "emergency.target";
+
 /// Whether a unit of the keyring's halts the machine as it fails: the early
 /// key's, where the first pool -- `early` -- is encrypted, and the barrier
 /// before the pools, on a machine with a pool -- `device_vault`, where the
@@ -490,17 +505,28 @@ fn services(
     failed: systemd::Failed,
     keyboard: &str,
 ) -> Vec<Service> {
-    let mut services = vec![
-        keyring(way, device_vault.is_some(), keyboard),
-        opened(failed),
-    ];
+    let mut keyring = keyring(way, device_vault.is_some(), keyboard);
+    // The early unit opens the unlock key -- where the TPM opens the vault,
+    // its seal before any pool is read (roadmap M4.60, REQ-VAULT-117) -- and
+    // hands it the keyring, which waits for it on every way that writes it:
+    // a keyring started before it would run without the key, beside the
+    // key it then holds for nobody. Wanted by the target reached once the
+    // keyring runs where the TPM opens the vault ([`handed_over`]), never by
+    // the keyring itself -- that target requires the keyring running, so a
+    // keyring that wanted the unit that wants it would close a ring, whose
+    // jobs keep each other past systemd's collection of a transaction's
+    // garbage: a keyring started again by an unrelated start.
+    if has_an_early_unit(way, early) {
+        keyring.after.push(EARLY_UNIT.to_owned());
+    }
+    let mut services = vec![keyring, opened(failed)];
     if let Some(pool) = device_vault {
         services.extend([record(pool), kept()]);
     }
     for service in &mut services {
         service.conditions.push(systemd::outside_setup());
     }
-    if early.is_some() || way == Unlock::Tpm {
+    if has_an_early_unit(way, early) {
         services.push(early_unit(
             way,
             early,
@@ -668,14 +694,7 @@ fn keyring(way: Unlock, device_vault: bool, keyboard: &str) -> Service {
     // secrets among it, and places the device vault once the start's two
     // units ask, each after that mount's job ([`placed_on_its_mount`]; the
     // coordinator's K3 of 2026-12-30).
-    // Where the TPM opens the vault, the early unit opens its seal -- before
-    // any pool is read -- and hands the keyring the unlock key (roadmap
-    // M4.60, REQ-VAULT-117): wanted, and waited for, by the keyring, which,
-    // without an encrypted pool, is the one unit that wants it.
-    if way == Unlock::Tpm {
-        service.after.push(EARLY_UNIT.to_owned());
-        service.wants.push(EARLY_UNIT.to_owned());
-    }
+    // Waiting for the early unit, where one is written: [`services`].
     service
 }
 
@@ -949,8 +968,8 @@ fn gated(service: &mut Service) {
 /// barrier there -- it runs once a start: not where the barrier's directory
 /// is ([`POOLS_PHASE_DIRECTORY`]), made as the barrier starts, after it, and
 /// kept until the machine stops. A later start of it -- the keyring's
-/// restart, which wants it, or the early key's unit started again, which
-/// requires it -- is skipped, which is no failure: it would ask the TPM
+/// restart, which restarts the target that wants it ([`handed_over`]), or
+/// the early key's unit started again, which requires it -- is skipped, which is no failure: it would ask the TPM
 /// after the moment its seal opens in, be refused, and stop the machine.
 /// The keyring started again is handed nothing then, and says so, opening
 /// no seal itself; the early key's unit finds no socket and is skipped too.
@@ -997,6 +1016,12 @@ fn early_unit(
         program.failing = Failing::Halts;
     }
     program.private_devices = program.devices.is_empty();
+    // Stopped by `SIGTERM`, which ends it by its default action at once --
+    // it handles none, and runs among the machine's processes -- with the
+    // stop's timeout systemd's default, not a short one: a stop that timed
+    // out kills it and fails the unit, whose `FailureAction=halt` would
+    // halt a machine whose TPM was only slow to answer, and a call it
+    // cannot leave is ended by the default timeout all the same ([`ended`]).
     program.declared_status = Some(MEASURED_STATE_CHANGED);
     if way != Unlock::Passphrase {
         program.start_patience = Some(Patience::Span("1min"));
@@ -1033,14 +1058,131 @@ fn early_unit(
     // keyring runs (`BindsTo=`, systemd.unit(5)): a keyring that fails, or
     // is stopped, stops this unit at once, its key with it -- and with no
     // order after it, which would be a cycle, a keyring yet to start stops
-    // nothing. The keyring starts after the local filesystems -- after the
+    // nothing; one whose start ends without it running ever stops it by
+    // the target reached once it runs, which fails then ([`handed_over`],
+    // [`ended`]). The keyring starts after the local filesystems -- after the
     // system bus, or, where the TPM opens the vault, after the device
     // vault's mount --, the encrypted journal's among them, whose key this
     // unit gave before: nothing of the early key is cut short so.
     service.bound_to = vec![KEYRING_UNIT.to_owned()];
+    // Stopped as the emergency target starts: a start whose local
+    // filesystems failed reaches it with the default target's jobs
+    // cancelled -- the target reached once the keyring runs among them --,
+    // and a cancelled job starts nothing on its failure.
+    service.conflicts = vec![EMERGENCY.to_owned()];
     // Where its failure halts the machine, where the halt says why.
     service.halted = pool.map(|_| halted);
     service
+}
+
+/// Whether the keyring module writes the early unit, for a vault that opens
+/// `way` where the first pool -- `early` -- is encrypted or not: where an
+/// early key is derived, and wherever the TPM opens the vault.
+fn has_an_early_unit(way: Unlock, early: Option<&str>) -> bool {
+    early.is_some() || way == Unlock::Tpm
+}
+
+/// The target reached once the keyring runs ([`EARLY_HANDED_TARGET`]),
+/// whose failure starts [`ended`]: `BindsTo=` stops the early unit where the
+/// keyring becomes inactive or failed, never where its start ends with its
+/// state unchanged -- cut short by a unit it needs, cancelled, or skipped,
+/// which counts as failed to `Requisite=`. Where the TPM opens the vault it
+/// wants the early unit, which the keyring waits for and wants no more.
+fn handed_over(way: Unlock) -> systemd::Point<'static> {
+    systemd::Point {
+        name: EARLY_HANDED_TARGET,
+        description: "The keyring running, which the early unit held the vault's unlock key for",
+        wants: &[EARLY_UNIT][..usize::from(way == Unlock::Tpm)],
+        requisite: &[KEYRING_UNIT],
+        after: &[KEYRING_UNIT],
+        conflicts: &[],
+        on_failure: &[EARLY_ENDED_TARGET],
+        because: "the point the early unit's keys are held to: reached once the keyring runs",
+        comment: &[
+            "Without default dependencies: multi-user.target, which wants it, is ordered after",
+            "it by none, and waits for the keyring no more than before. A later start of",
+            "multi-user.target -- an isolate by hand, or Enter in the emergency mode, which",
+            "starts default.target again -- tries the keyring and this target again, and",
+            "where the keyring then does not run, ends the early unit again: meant, a person's",
+            "own try. Nothing of atomos starts multi-user.target by itself, on a timer or an",
+            "update. A soft reboot keeps /run and the TPM's PCRs: where the TPM opens the vault",
+            "the early unit is skipped then, as the moment its seal opens in is over, the",
+            "keyring is handed nothing, and the vault stays shut, said on the console; a full",
+            "restart, the machine started again, opens it.",
+        ],
+    }
+}
+
+/// The target whose start stops the early unit ([`EARLY_ENDED_TARGET`],
+/// `Conflicts=`): started where [`handed_over`] fails.
+fn ended() -> systemd::Point<'static> {
+    systemd::Point {
+        name: EARLY_ENDED_TARGET,
+        description: "The early unit ended, as the keyring's start ended without a running keyring",
+        wants: &[],
+        requisite: &[],
+        after: &[],
+        conflicts: &[EARLY_UNIT],
+        on_failure: &[],
+        because: "what stops the early unit where the keyring it held the unlock key for never ran",
+        comment: &[
+            "The early unit's keys end with its process: held in secret memory, no descriptor",
+            "of which leaves it -- it writes the keys' bytes on its socket, starts no child, and",
+            "hands systemd no descriptor to keep -- so its end frees their pages, which the",
+            "kernel zeroes as it frees any (init_on_free=1, claimed of the kernel's line). It",
+            "runs among the machine's processes, no PID namespace of its own, so SIGTERM ends",
+            "it by its default action at once; a call it cannot leave ends at the stop's timeout.",
+        ],
+    }
+}
+
+/// The drop-in by which `multi-user.target`, which wants the keyring, wants
+/// [`handed_over`] too.
+const WANTED_AT_BOOT: &str = "20-atomos-early-handed";
+
+/// [`handed_over`] wanted by `multi-user.target` ([`WANTED_AT_BOOT`]).
+fn wanted_at_boot(build: &mut Build<'_>) -> Result<(), Error> {
+    systemd::change(
+        build.image,
+        &systemd::Changed {
+            unit: Stage::MultiUser.target(),
+            name: WANTED_AT_BOOT,
+            slice: None,
+            because: &[
+                "the point the early unit's keys are held to, wanted where the keyring is: its",
+                "failure, the keyring's start ended without a running keyring, ends the early unit.",
+            ],
+            description: None,
+            requires: &[],
+            after: &[],
+            bound_to: &[],
+            wants: &[EARLY_HANDED_TARGET],
+            part_of: &[],
+            start_before: &[],
+            start: &[],
+            then: &[],
+            stop: &[],
+            credentials: &[],
+            environment: &[],
+            groups: &[],
+            reloaded: &[],
+            reload_cleared: false,
+            logs: None,
+        },
+    )
+}
+
+/// What [`handed_over`], [`ended`] and [`wanted_at_boot`] write.
+fn ended_by() -> [Place; 3] {
+    [
+        systemd::point_by(EARLY_HANDED_TARGET),
+        systemd::point_by(EARLY_ENDED_TARGET),
+        Place::path(format!(
+            "{}/{}.d/{WANTED_AT_BOOT}.conf",
+            systemd::DIRECTORY,
+            Stage::MultiUser.target()
+        )),
+    ]
 }
 
 /// The barrier before the pools (roadmap M4.60; decision 0065 as amended
