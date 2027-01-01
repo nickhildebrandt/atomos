@@ -11,6 +11,7 @@
 //!   and who can answer it is named. Never a pass: a checker that treats what
 //!   it cannot see as correct produces a green line and no information.
 
+use std::borrow::Cow;
 use std::os::unix::fs::FileTypeExt as _;
 use std::path::Path;
 
@@ -33,6 +34,7 @@ mod attack;
 mod command;
 mod failing;
 mod kernel_setting;
+mod overwrite;
 mod password;
 mod running;
 
@@ -70,7 +72,7 @@ pub(crate) enum Answer {
     /// from why (`docs/boot/testd.md`, "What it says").
     Compared(Box<Comparison>),
     /// Not a question for this machine, and this is whose it is.
-    Elsewhere(&'static str),
+    Elsewhere(Cow<'static, str>),
     /// About something not built yet, which the claim says, and it does not
     /// hold: neither a pass nor a failure.
     Unbuilt(String),
@@ -95,6 +97,12 @@ pub(crate) struct Comparison {
 }
 
 impl Answer {
+    /// [`Self::Elsewhere`], whose question it is said once for every
+    /// machine.
+    pub(crate) const fn elsewhere(whose: &'static str) -> Self {
+        Self::Elsewhere(Cow::Borrowed(whose))
+    }
+
     /// The answer of a comparison: whether it `holds`, `why`, and the
     /// `expected` and `found` values.
     pub(crate) fn compared(holds: bool, why: String, expected: String, found: String) -> Self {
@@ -709,6 +717,11 @@ fn about_a_file(kind: &str, fields: &[&str]) -> Option<Answer> {
 
         ("password-locked", [account]) => password::locked(Path::new(password::SHADOW), account),
 
+        ("memory-overwrite-requested", []) => overwrite::requested(
+            Path::new(atomos_uefi_variables::EFIVARS),
+            Path::new(overwrite::FIRMWARE),
+        ),
+
         ("file-group", [path, group]) => match owner_of(path) {
             Err(error) => unread(path, &error),
             Ok((_, gid)) => named(gid, Database::Group, group, path, "in group"),
@@ -1046,98 +1059,98 @@ pub(crate) fn asked_for_the_time(server: std::net::SocketAddrV4) -> Result<Said,
 /// here, so saying so is the answer rather than an apology for one.
 pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
     Some(match kind {
-        "port-open" | "port-closed" => Answer::Elsewhere(
+        "port-open" | "port-closed" => Answer::elsewhere(
             "a port is approached from a network, and asking this machine whether it is \
              listening is a different question",
         ),
-        "echo-answered" | "echo-unanswered" => Answer::Elsewhere(
+        "echo-answered" | "echo-unanswered" => Answer::elsewhere(
             "an echo is sent from a network, and what the kernel would answer is not what \
              the ruleset lets reach it",
         ),
-        "routes" | "no-route" | "forwards-port" | "echoed" | "not-echoed" => Answer::Elsewhere(
+        "routes" | "no-route" | "forwards-port" | "echoed" | "not-echoed" => Answer::elsewhere(
             "whether traffic crosses is asked from the two networks, not from the machine \
              between them",
         ),
-        "resolves" | "resolves-not" => Answer::Elsewhere(
+        "resolves" | "resolves-not" => Answer::elsewhere(
             "a name is asked of the resolver as a client on a network asks it, of the world \
              the prober serves",
         ),
-        "latency" | "latency-not" => Answer::Elsewhere(
+        "latency" | "latency-not" => Answer::elsewhere(
             "how long a connection takes is timed as a client waits for it, from a network",
         ),
         "synproxied" | "window-scaled" | "unspoofed" | "bogon-refused" | "answered-afar"
-        | "proven" => Answer::Elsewhere(
+        | "proven" => Answer::elsewhere(
             "a handshake from a forged source, and a flood of them, is sent from a network as \
              an attacker sends it, and an honest one as a client does, and what answers is seen \
              there, not in the machine's ruleset",
         ),
-        "exposed" | "exposed-not" | "encrypted" | "encrypted-not" => Answer::Elsewhere(
+        "exposed" | "exposed-not" | "encrypted" | "encrypted-not" => Answer::elsewhere(
             "what answers is asked as a stranger on a network asks, by scanning and speaking to \
              it, and not of the machine's own tables",
         ),
-        "audited" | "audited-not" => Answer::Elsewhere(
+        "audited" | "audited-not" => Answer::elsewhere(
             "a server is audited as a client meets it, from a network, and not by reading its \
              configuration",
         ),
-        "tls" | "tls-not" => Answer::Elsewhere(
+        "tls" | "tls-not" => Answer::elsewhere(
             "a certificate is trusted as a client meets it, from a network, by roots the world \
              and the operator's devices hold and this machine does not",
         ),
         "clocked" | "not-clocked" => {
-            Answer::Elsewhere("a clock is asked for the time as a client on a network asks it")
+            Answer::elsewhere("a clock is asked for the time as a client on a network asks it")
         }
-        "nts-time" => Answer::Elsewhere(
+        "nts-time" => Answer::elsewhere(
             "a clock served over NTS is asked as a client on a network asks it, its certificate \
              trusted by roots the operator's devices hold and this machine does not",
         ),
-        "leased" | "not-leased" | "dhcp-flood-withstood" | "dhcp-alone" => Answer::Elsewhere(
+        "leased" | "not-leased" | "dhcp-flood-withstood" | "dhcp-alone" => Answer::elsewhere(
             "an address is handed to a client on a network as it asks for one, a flood of made-up \
              clients is sent there as an attacker sends it and what it is answered counted, and a \
              host on a VLAN asks as it asks its own server, what answers heard on the wire",
         ),
-        "reflected" | "reflected-under-flood" => Answer::Elsewhere(
+        "reflected" | "reflected-under-flood" => Answer::elsewhere(
             "what the reflector passes is announced by a device on one network and heard by a \
              client on another, as they meet, and not read from the reflector's table",
         ),
-        "apart" => Answer::Elsewhere(
+        "apart" => Answer::elsewhere(
             "two devices of a class are told apart by the router of their network, asked from it",
         ),
-        "name-refused" | "name-held" | "names-reloaded" => Answer::Elsewhere(
+        "name-refused" | "name-held" | "names-reloaded" => Answer::elsewhere(
             "a name is asked for as a client on a network asks for one, with an address of its \
              own, and the router's resolver asked what it answers",
         ),
-        "http" | "http-not" | "http-node" | "http-node-not" => Answer::Elsewhere(
+        "http" | "http-not" | "http-node" | "http-node-not" => Answer::elsewhere(
             "a page is asked as a browser on a network asks it, at the machine's address there",
         ),
-        "ssh-audited" | "ssh-identified" => Answer::Elsewhere(
+        "ssh-audited" | "ssh-identified" => Answer::elsewhere(
             "an SSH server is audited as a client meets it, from a network, and not by \
              reading its configuration",
         ),
-        "tls-audited" => Answer::Elsewhere(
+        "tls-audited" => Answer::elsewhere(
             "a site is audited as a client meets it, from a network, and not by reading its \
              configuration",
         ),
-        "joined" | "joined-out" => Answer::Elsewhere(
+        "joined" | "joined-out" => Answer::elsewhere(
             "a device joins as it does, from the internet, with the file it was handed",
         ),
-        "wires-encrypted" => Answer::Elsewhere(
+        "wires-encrypted" => Answer::elsewhere(
             "what crossed the wires is read by the run that captured it, once every round is \
              over",
         ),
-        "logs-in" | "greets" => Answer::Elsewhere(
+        "logs-in" | "greets" => Answer::elsewhere(
             "an account logs in from a network as the operator does -- running a command, or on \
              a terminal as a person does -- with the key the build made it, which the machine \
              holds no private half of",
         ),
-        "kept" => Answer::Elsewhere(
+        "kept" => Answer::elsewhere(
             "a record is asked of the provider that keeps it, as the world finds it, and not of \
              the machine that told it",
         ),
-        "answers-for" | "answers-not-for" => Answer::Elsewhere(
+        "answers-for" | "answers-not-for" => Answer::elsewhere(
             "who answers for an address is asked on the wire, as a host there asks for a \
              neighbour, and not of the machine's own tables",
         ),
-        "reached-apart" => Answer::Elsewhere(
+        "reached-apart" => Answer::elsewhere(
             "what a client meets reaching the machine is the path its packets take, asked from \
              the network as the client asks, and not of the machine",
         ),
@@ -1151,11 +1164,11 @@ fn of_the_run(kind: &str) -> Option<Answer> {
     use atomos_test_world::steps::{DISTURB, RESTART, STEPS, UPGRADE};
 
     Some(match kind {
-        STEPS => Answer::Elsewhere(
+        STEPS => Answer::elsewhere(
             "a test's steps are done and asked one after the other by the run, in a world of the \
              test's own, which only the run can start again",
         ),
-        RESTART | DISTURB | UPGRADE => Answer::Elsewhere(
+        RESTART | DISTURB | UPGRADE => Answer::elsewhere(
             "an act among a test's steps is done by the run, as a person does it to the machine, \
              and the machine then settles before the next step is asked",
         ),
@@ -1167,11 +1180,11 @@ fn of_the_run(kind: &str) -> Option<Answer> {
 /// from, and what the build produced.
 fn beside_the_build(kind: &str) -> Option<Answer> {
     Some(match kind {
-        "file-matches-source" | "mode-from-source" | "tree-matches-source" => Answer::Elsewhere(
+        "file-matches-source" | "mode-from-source" | "tree-matches-source" => Answer::elsewhere(
             "what the file was copied from is on the machine that built the image, which this \
              is not",
         ),
-        "artefact" => Answer::Elsewhere(
+        "artefact" => Answer::elsewhere(
             "what the build produced is beside the build, and a running machine cannot see it",
         ),
         _ => return None,

@@ -25,6 +25,7 @@ pub mod host;
 pub mod host_identity;
 pub mod layers;
 pub mod measurement;
+pub mod memory_overwrite;
 pub mod peripherals;
 pub mod policy;
 pub mod sealed_key;

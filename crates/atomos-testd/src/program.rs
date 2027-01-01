@@ -1289,7 +1289,7 @@ pub(crate) fn round(
                 let answer = if attacking {
                     timed(index, claim)
                 } else {
-                    answer::Answer::Elsewhere(THE_ATTACK_ROUND)
+                    answer::Answer::elsewhere(THE_ATTACK_ROUND)
                 };
                 told(index, claim, &answer, "");
                 answer

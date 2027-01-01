@@ -42,6 +42,7 @@ app-starts-uncached
 app-searches
 storm
 seal-opening
+memory-overwrite
 restore-rate
 undriven-graphics
 dmabuf
