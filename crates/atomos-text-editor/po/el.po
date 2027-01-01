@@ -205,8 +205,8 @@ msgid "Save _Automatically"
 msgstr "Αυτόματη απο_θήκευση"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr "Αποθήκευση των εγγράφων που έχουν αρχείο δύο δευτερόλεπτα μετά από κάθε αλλαγή και όταν το παράθυρο χάνει την εστίαση"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
+msgstr "Αποθήκευση των εγγράφων που έχουν αρχείο δύο δευτερόλεπτα μετά τη διακοπή της πληκτρολόγησης και όταν το παράθυρο χάνει την εστίαση. Τα πρόχειρα κρατούν ούτως ή άλλως κάθε αλλαγή μέσα σε δύο δευτερόλεπτα"
 
 msgid "_Restore Session"
 msgstr "_Επαναφορά συνεδρίας"
@@ -1361,8 +1361,8 @@ msgid "Save Automatically"
 msgstr "Αυτόματη αποθήκευση"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr "Αν ένα έγγραφο που έχει αρχείο αποθηκεύεται σε αυτό όταν το πρόχειρό του εγγράφεται μετά την τελευταία αλλαγή (auto-save-delay) και όταν το παράθυρό του χάνει την εστίαση. Τα πρόχειρα διατηρούνται σε κάθε περίπτωση."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
+msgstr "Αν ένα έγγραφο που έχει αρχείο αποθηκεύεται σε αυτό όταν έχει περάσει το auto-save-delay από την τελευταία του αλλαγή και όταν το παράθυρό του χάνει την εστίαση. Τα πρόχειρα διατηρούνται σε κάθε περίπτωση, και το καθένα εγγράφεται εντός auto-save-delay από μια αλλαγή."
 
 # Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"

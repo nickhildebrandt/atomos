@@ -435,8 +435,8 @@ pub(crate) fn monitor(machine: &Machine) -> atomos_qemu::monitor::Qmp {
 }
 
 /// How long the Text Editor's draft stays alike before it is taken as
-/// saved: twice the delay of 3 s the Text Editor saves a draft after its
-/// first change by, so that a paste that landed late is in it.
+/// saved: three times the delay of 2 s the Text Editor saves a draft after
+/// its first change by, so that a paste that landed late is in it.
 const SAVED: Duration = Duration::from_secs(6);
 
 /// Waits until the Text Editor's newest draft holds the answer more often

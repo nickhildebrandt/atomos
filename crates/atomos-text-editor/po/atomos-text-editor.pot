@@ -186,7 +186,7 @@ msgstr ""
 msgid "Save _Automatically"
 msgstr ""
 
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
 msgstr ""
 
 msgid "_Restore Session"
@@ -1267,7 +1267,7 @@ msgstr ""
 msgid "Save Automatically"
 msgstr ""
 
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
 msgstr ""
 
 msgid "Show Hidden Files"

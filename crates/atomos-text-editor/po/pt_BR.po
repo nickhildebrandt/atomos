@@ -206,8 +206,8 @@ msgid "Save _Automatically"
 msgstr "Salvar _automaticamente"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr "Salva os documentos que têm um arquivo dois segundos após cada alteração e quando a janela perde o foco"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
+msgstr "Salva os documentos que têm um arquivo dois segundos após a digitação parar e quando a janela perde o foco. Os rascunhos guardam cada alteração em até dois segundos de qualquer forma"
 
 msgid "_Restore Session"
 msgstr "_Restaurar sessão"
@@ -1361,8 +1361,8 @@ msgid "Save Automatically"
 msgstr "Salvar automaticamente"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr "Se um documento que tem um arquivo é salvo nele quando seu rascunho é gravado após a última alteração (auto-save-delay) e quando sua janela perde o foco. Os rascunhos são mantidos de qualquer forma."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
+msgstr "Se um documento que tem um arquivo é salvo nele quando auto-save-delay tiver passado desde sua última alteração e quando sua janela perde o foco. Os rascunhos são mantidos de qualquer forma, cada um gravado dentro de auto-save-delay após uma alteração."
 
 # Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"

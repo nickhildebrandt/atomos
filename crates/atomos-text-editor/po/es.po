@@ -205,8 +205,8 @@ msgid "Save _Automatically"
 msgstr "Guardar _automáticamente"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr "Guardar los documentos que tienen un archivo dos segundos después de cada cambio y cuando la ventana pierde el foco"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
+msgstr "Guardar los documentos que tienen un archivo dos segundos después de dejar de escribir y cuando la ventana pierde el foco. Los borradores conservan igualmente cada cambio en un plazo de dos segundos"
 
 msgid "_Restore Session"
 msgstr "_Restaurar la sesión"
@@ -1358,8 +1358,8 @@ msgid "Save Automatically"
 msgstr "Guardar automáticamente"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr "Indica si un documento que tiene un archivo se guarda en él cuando se escribe su borrador tras el último cambio (auto-save-delay) y cuando su ventana pierde el foco. Los borradores se conservan en cualquier caso."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
+msgstr "Indica si un documento que tiene un archivo se guarda en él cuando ha pasado auto-save-delay desde su último cambio y cuando su ventana pierde el foco. Los borradores se conservan en cualquier caso, y cada uno se escribe en un plazo de auto-save-delay tras un cambio."
 
 # Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"
