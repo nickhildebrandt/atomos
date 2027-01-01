@@ -725,18 +725,20 @@ part; R4.7 is withdrawn.)*
 
 *(extends §3 and §5d rule 7.)*
 
-*For apps on the library (decision 0393):* this section is GTK's. An app
-on the library has no interface definition and no `data/ui/`: its views
-are Rust (R4.3), so a misspelt property or a value of the wrong type is
-the compiler's error, and R5.6's test has nothing to build. There is no
-markup, no view language and no procedural macro (CONTRIBUTING §5d rule
-46): R5.1's reason against Blueprint -- a compiler of its own run on the
-build machine -- holds against any such language. R5.4 holds as it
-stands: a translatable message keeps upstream's exact text, context and
-comments, and is named in code by its typed identifier (§9; the
-catalogues' format is F4, open with the owner, 0393 point 12). R5.5's table is GTK's and libadwaita's; the library keeps
-nothing deprecated, as before 1.0 a changed interface is changed at every
-caller in the same block (decision 0082).
+*For apps on the library (decision 0393):* this section is GTK's. An app on
+the library has no interface definition and no `data/ui/`: its views are
+Rust (R4.3), so a misspelt property or a value of the wrong type is the
+compiler's error, and R5.6's test has nothing to build. There is no markup,
+no view language and no procedural macro (CONTRIBUTING §5d rule 46): R5.1's
+reason against Blueprint -- a compiler of its own run on the build machine
+-- holds against any such language. R5.4 holds as amended for
+decision 0459: a translatable message keeps upstream's exact text, context
+and comments, and is named in code by its typed identifier (§9; the
+catalogues' format is PO, decision 0459, which answered 0393's F4 *(amended
+2026-12-31; before, F4 was open with the owner)*). R5.5's table is GTK's
+and libadwaita's; the library keeps nothing deprecated, as before 1.0 a
+changed interface is changed at every caller in the same block
+(decision 0082).
 
 - **R5.1 GtkBuilder XML, not Blueprint** *(extends §3)*. Blueprint's own documentation
   calls it experimental, and every path to it runs its Python compiler on
@@ -781,11 +783,20 @@ caller in the same block (decision 0082).
   | --- | --- | --- | --- | --- |
   | [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; M12.17 | in force | localisation | major | test: scenario; analysis: the test kit's `translations` reading each interface's domain |
 - **R5.4** A translatable string keeps upstream's exact text, context and
-  comments, so that upstream's translations apply (§9).
+  comments, so that upstream's translations apply (§9), but where decision
+  0459 changes a message on purpose: Camera's `{date}` messages written
+  with `%s` (point 1), a plural message that said "one or several" without
+  its count split into two messages and "About a year ago" a message of its
+  own (point 3), Weather's compass sentences one complete message per point
+  (point 4). Camera's `{date}` messages keep their translations, carried
+  by the build's messages step (points 1 and 8); the new messages -- the split
+  plural messages, "About a year ago" and the compass sentences -- are
+  untranslated until translated, in R9.5's order (point 8) *(amended
+  2026-12-31)*.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0105](../decisions/0105-the-message-catalogues-are-ours.md); M12.1 | in force | localisation | major | test: partition |
+  | [0105](../decisions/0105-the-message-catalogues-are-ours.md), amended 2026-12-31; M12.1; [0459](../decisions/0459-atomos-s-messages-po-and-gettext-s-syntax-kept-cldr-s-plural-categories.md) points 1, 3, 4 and 8 | in force | localisation | major | test: partition |
 - **R5.5 Nothing deprecated**, as of GTK 4.18 and libadwaita 1.7:
 
   | Deprecated | Use |
@@ -1141,12 +1152,25 @@ size and state is no setting there at all: the compositor keeps it
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
   | CONTRIBUTING §6; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22; [0120](../decisions/0120-the-c-library-s-text-domains-bound-by-atomos-s-own-binding.md) | in force | localisation | major | test: scenario |
-- **R9.2** *(extends §6)* A placeholder is `printf`'s, as upstream's
-  are: `%s`, `%d`, `%1$s` where a translation reorders them, and a width
-  the `0` flag pads with zeros (`%02u`, GNOME System Monitor's durations).
-  It is filled after the lookup by `atomos_gettext::filled`, the one
-  filler of the desktop, in the model as in the program. A translated sentence is
-  never put together from translated pieces.
+- **R9.2** *(extends §6)* One placeholder syntax and one filler; a
+  translated piece is a value only in a standalone slot *(amended
+  2026-12-31, decision 0459 points 1, 4, 5 and 8)*. A placeholder is
+  `printf`'s, as upstream's are: `%s`, `%d`, `%1$s` where a translation
+  reorders them, and a width the `0` flag pads with zeros (`%02u`, GNOME
+  System Monitor's durations). It is filled after the lookup by
+  `atomos_gettext::filled`, the one filler of the desktop, in the model as
+  in the program. A catalogue holds no other placeholder -- no `{name}`,
+  no MessageFormat 2 or Fluent syntax -- and a translation that lacks a
+  placeholder of its message's English text or adds one, a `{...}`
+  among them, fails the build. A translated sentence is never put together
+  from translated pieces: a translated piece is a value of a message only
+  in a slot the message declares standalone -- an item of a list, a value
+  after a label or in apposition -- and its translator's note says so; a
+  choice among a closed set that a sentence governs (a compass point after
+  "from the") is one complete message per member; a list is joined by the
+  one list writer with CLDR's list patterns; and a number, quantity, date
+  or time enters a message as a value its one writer wrote in the person's
+  region, no catalogue holding a date or time pattern as a message.
   - Upstream's messages keep their placeholders, so that their
     translations apply; a message new in the port uses the same form,
     which every translator of GNOME knows.
@@ -1156,7 +1180,7 @@ size and state is no setting there at all: the compositor keeps it
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | CONTRIBUTING §6; M12.7 | in force | localisation | major | test: property, syntax |
+  | CONTRIBUTING §6; M12.7; [0459](../decisions/0459-atomos-s-messages-po-and-gettext-s-syntax-kept-cldr-s-plural-categories.md) points 1, 4, 5 and 8 | in force; not met until M22.821 | localisation | major | test: property, syntax, partition |
 - **R9.3** *(extends §6)* Every message the code can show is a constant of
   one module, a model's message identifier from its listing function
   (R3.2), or the kit's (`translation::MESSAGES`). Nothing is extracted by
@@ -1178,12 +1202,14 @@ size and state is no setting there at all: the compositor keeps it
     sits beside the catalogues made from it, where every translator's tool
     looks for it.
   - Each `po/<language>.po` holds exactly the template's messages,
-    translations taken from upstream's catalogue by context and identifier.
+    translations taken from upstream's catalogue by context and identifier,
+    its plural forms laid on the table by category (the build's messages
+    step, decision 0459 point 2) *(amended 2026-12-31)*.
   - The catalogues are read and written by `atomos-gettext` (decision 0105).
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | CONTRIBUTING §7; CONTRIBUTING §5d; [0105](../decisions/0105-the-message-catalogues-are-ours.md); M12.7 | in force | localisation | major | test: differential |
+  | CONTRIBUTING §7; CONTRIBUTING §5d; [0105](../decisions/0105-the-message-catalogues-are-ours.md), amended 2026-12-31; M12.7; [0459](../decisions/0459-atomos-s-messages-po-and-gettext-s-syntax-kept-cldr-s-plural-categories.md) point 2 | in force; not met until M22.820 | localisation | major | test: differential |
 - **R9.5 Always fully translated** *(extends §1 and §7)*. The catalogues
   are the one kind of file whose text is not English (§1).
   - The desktop speaks one list of languages, kept once:
@@ -1216,27 +1242,34 @@ size and state is no setting there at all: the compositor keeps it
     identifier, where it uses the words in the same sense (not a condition's
     name for a heading, a unit's category for a reading); and by atomos, following the language team's terms and
     conventions -- one term for one thing within an app, access keys unique
-    within their menu, the plural forms of the language's rule, the
-    placeholders kept -- each checked by an independent back-translation.
+    within their menu, the plural forms of the table's row for the
+    language, the placeholders kept -- each checked by an independent
+    back-translation.
     Each such translation carries a translator's comment (`# `) naming
     where it came from. atomos's own translations are made with a language
     model and no native speaker has reviewed them: their comment says so,
     and so does the manual's page of the desktop.
-  - Every shipped catalogue's plural rule (`Plural-Forms`) is one the C
-    library reads as written -- else it takes the Germanic rule, two forms
-    and `n != 1`, in every language -- each plural translation gives its
-    forms, and CLDR's integer samples for the language agree with it: each
-    sample has a form of the catalogue, each form has a sample, and, where
-    the rule has a form for each of CLDR's categories, no form holds
-    samples of two -- a rule finer than CLDR's, as a team's form for 1
-    alone, is none; where it has fewer by the team's choice (Turkish's one
-    form, the millions French says apart), 1 does not share its form with
-    a sample CLDR says as `other` (CLDR 48's `plurals.xml`, in the
-    desktop's test kit as released; CLDR has a rule for every language of
-    the desktop's, and a catalogue of one it has none for is a finding). A
+  - Every shipped catalogue's plural rule (`Plural-Forms`) is the table's
+    row for its language (decision 0459 point 2): one form per CLDR
+    category, as the table orders them -- in the order GNOME's team of the
+    language writes its forms, the categories gettext has no form for
+    after them (`many` of decimals for cs, sk and lt, `other` of decimals
+    for pl and uk, `many` of millions for es, fr, it, pt and pt_BR) -- and
+    each plural translation gives every form. The table holds CLDR's
+    categories exactly, no rule finer or coarser: for every whole number to
+    10^6 and every sample of CLDR's `plurals.xml` (CLDR 48, in the
+    desktop's test kit as released) the form is that of the number's
+    category; CLDR has a rule for every language of the desktop's, and a
+    catalogue of one it has none for is a finding. The C library reads the
+    rule as written while a GTK program reads the catalogue (else it takes
+    the Germanic rule, two forms and `n != 1`, in every language). A
     catalogue whose rule does not read all the same has its counted
     messages said in English by the kit, never in the Germanic rule's
     forms, and the journal says so once for the catalogue, at warning.
+    *(Amended 2026-12-31, decision 0459; before, a team's own rule was
+    accepted where CLDR's integer samples agreed with it: a rule finer than
+    CLDR's, as a form for 1 alone, or with fewer forms, as the millions
+    folded into `other`.)*
   - In English and in every shipped language, each item of a menu an app
     shows -- a menu of its interface definitions, a primary menu with the
     kit's standard group, and the items the app adds to one in code --
@@ -1260,7 +1293,7 @@ size and state is no setting there at all: the compositor keeps it
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | CONTRIBUTING §1; CONTRIBUTING §7; CONTRIBUTING §9; [0105](../decisions/0105-the-message-catalogues-are-ours.md); D-20261227-2016 | in force | localisation | major | test: partition; analysis: the `lint` stage's rule of R9.5 and the commit stage's `Languages-Dropped` trailer (atomos-conformance `desktop`, `commits`) |
+  | CONTRIBUTING §1; CONTRIBUTING §7; CONTRIBUTING §9; [0105](../decisions/0105-the-message-catalogues-are-ours.md), amended 2026-12-31; [0459](../decisions/0459-atomos-s-messages-po-and-gettext-s-syntax-kept-cldr-s-plural-categories.md) points 2 and 8; D-20261227-2016 | in force; not met until M22.820 | localisation | major | test: partition; analysis: the `lint` stage's rule of R9.5 and the commit stage's `Languages-Dropped` trailer (atomos-conformance `desktop`, `commits`) |
 - **R9.6** *(extends §7)* The harness runs its tests in a messages locale of its own,
   `qaa` (ISO 639-2 reserves it for local use; the C library translates
   nothing in `C.UTF-8`).
