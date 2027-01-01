@@ -28,6 +28,9 @@ atomos-journal = { workspace = true }
 atomos-monotonic = { workspace = true }
 # The secret it is handed, wiped once sealed.
 atomos-secret = { workspace = true }
+# The one bounded read of a file or a stream (CONTRIBUTING.md §5d rule 28,
+# roadmap M3.403): the files the stand-in reads, each to its bound.
+atomos-syscall-process = { workspace = true }
 # The words the test's layer runs it with, and what it says before the
 # fingerprint of the device's key it made, which a test reads.
 atomos-test-world = { workspace = true }

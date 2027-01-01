@@ -46,12 +46,13 @@
 //! is -- a gate's own mutation stage among them, whose scopes are the
 //! person's like any other's.
 
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::os::fd::AsFd as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_syscall_process::bounded;
 use atomos_syscall_process::file::{At, OpenHow};
 
 use crate::process::Program;
@@ -251,8 +252,9 @@ pub fn looked(
 
 /// The text of the entry `name` of the open directory `directory` and the
 /// account that owns it, where it is a file of its own: opened through no
-/// link and at once ([`OpenHow::READ_BENEATH_AT_ONCE`]), and read to
-/// [`CLAIM_MOST`] bytes.
+/// link and at once ([`OpenHow::READ_BENEATH_AT_ONCE`]), and read through
+/// the one bounded read (`atomos_syscall_process::bounded`) to
+/// [`CLAIM_MOST`] bytes: none where it holds more.
 fn read(directory: &std::fs::File, name: &str) -> Option<(String, u32)> {
     let path = std::ffi::CString::new(name).ok()?;
     let file = atomos_syscall_process::file::openat2(
@@ -263,8 +265,7 @@ fn read(directory: &std::fs::File, name: &str) -> Option<(String, u32)> {
     .map(std::fs::File::from)
     .ok()?;
     let metadata = file.metadata().ok().filter(std::fs::Metadata::is_file)?;
-    let mut text = String::new();
-    file.take(CLAIM_MOST).read_to_string(&mut text).ok()?;
+    let text = bounded::read_text(file, CLAIM_MOST).ok()?;
     Some((text, metadata.uid()))
 }
 

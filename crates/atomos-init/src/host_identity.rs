@@ -39,6 +39,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_init_interface::sealed_key::Refusal;
+use atomos_syscall_process::bounded;
 
 /// Where the record of the sealed key lies on the ESP, below where the
 /// running machine mounts it, beside [`atomos_init_interface::sealed_key::HOST_KEY`]'s
@@ -226,9 +227,10 @@ fn public_key(line: &str) -> Option<Vec<u8>> {
     (blob.get(4..4_usize.checked_add(length)?)? == kind.as_bytes()).then_some(blob)
 }
 
-/// `path`'s contents, `largest` bytes at most: nothing where there is none.
+/// `path`'s contents, `largest` bytes at most, read through the one
+/// bounded read (`atomos_syscall_process::bounded`): nothing where there is
+/// none.
 fn read_bounded(path: &Path, largest: u32) -> Result<Option<Vec<u8>>, Malformed> {
-    use std::io::Read as _;
     let file = match std::fs::File::open(path) {
         Ok(file) => file,
         Err(why) if why.kind() == std::io::ErrorKind::NotFound => return Ok(None),
@@ -238,16 +240,14 @@ fn read_bounded(path: &Path, largest: u32) -> Result<Option<Vec<u8>>, Malformed>
             });
         }
     };
-    let mut contents = Vec::new();
-    file.take(u64::from(largest) + 1)
-        .read_to_end(&mut contents)
-        .map_err(|why| Malformed::Unread {
-            why: atomos_error::said(&why),
-        })?;
-    if contents.len() > largest as usize {
-        return Err(Malformed::Large);
-    }
-    Ok(Some(contents))
+    bounded::read(file, u64::from(largest))
+        .map(Some)
+        .map_err(|error| match error {
+            bounded::Error::Unread { source, .. } => Malformed::Unread {
+                why: atomos_error::said(&source),
+            },
+            bounded::Error::Longer { .. } => Malformed::Large,
+        })
 }
 
 /// What the record beside the sealed key on the ESP mounted at `esp` says:

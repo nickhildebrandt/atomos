@@ -40,12 +40,12 @@
 //! said as not measured: compiled software atomos does not build carries no
 //! counters, and never can be.
 
-use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_code_coverage::{Coverage, lcov, v8};
 use atomos_syscall::fs::{Mode, OFlags};
+use atomos_syscall_process::bounded;
 use atomos_test_world::coverage::Ask;
 
 /// How long a stop is given: longer than systemd's own default of 90
@@ -268,7 +268,7 @@ fn written(directory: &Path) -> Result<Vec<PathBuf>, String> {
 fn converted(directory: &Path, ask: &Ask) -> Result<String, String> {
     let mut coverage = Coverage::default();
     for file in written(directory)? {
-        let profile = v8::read(&bounded(&file)?)
+        let profile = v8::read(&contents(&file)?)
             .map_err(|error| format!("{}: {}", file.display(), atomos_error::said(&error)))?;
         for script in &profile.scripts {
             // Node.js's own scripts, code compiled from a string, and every
@@ -277,7 +277,7 @@ fn converted(directory: &Path, ask: &Ask) -> Result<String, String> {
             let Some(path) = v8::path(&script.url).filter(|path| ask.holds(path)) else {
                 continue;
             };
-            let source = String::from_utf8(bounded(Path::new(&path))?)
+            let source = String::from_utf8(contents(Path::new(&path))?)
                 .map_err(|_| format!("{path}: no UTF-8 text, as a script's source is"))?;
             let counted = v8::file(script, &source).map_err(|error| atomos_error::said(&error))?;
             let mut one = Coverage::default();
@@ -297,7 +297,7 @@ fn converted(directory: &Path, ask: &Ask) -> Result<String, String> {
 /// The bytes of the regular file at `path`, no more than [`LARGEST`] of
 /// them: a link, a pipe or a device in its place -- whatever the service it
 /// measures put there -- is refused, never followed or read for ever.
-fn bounded(path: &Path) -> Result<Vec<u8>, String> {
+fn contents(path: &Path) -> Result<Vec<u8>, String> {
     let file = atomos_syscall::fs::open(
         path,
         OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK,
@@ -309,8 +309,10 @@ fn bounded(path: &Path) -> Result<Vec<u8>, String> {
 }
 
 /// The bytes `reader` gives of the file at `path`, which `found` says the
-/// kernel's status of: refused where it is no regular file or larger than
-/// [`LARGEST`], and either failing said by the file's path.
+/// kernel's status of, read through the one bounded read
+/// (`atomos_syscall_process::bounded`): refused where it is no regular file
+/// or larger than [`LARGEST`] -- by its status, or by what it gives where it
+/// grew since -- and either failing said by the file's path.
 fn taken(
     path: &Path,
     found: Result<std::fs::Metadata, std::io::Error>,
@@ -328,12 +330,10 @@ fn taken(
                 .written(&atomos_quantity_notation::Notation::ENGLISH)
         )));
     }
-    let mut bytes = Vec::new();
-    reader
-        .take(LARGEST)
-        .read_to_end(&mut bytes)
-        .map_err(|error| at(atomos_error::said(&error)))?;
-    Ok(bytes)
+    bounded::read(reader, LARGEST).map_err(|error| match error {
+        bounded::Error::Unread { source, .. } => at(atomos_error::said(&source)),
+        error @ bounded::Error::Longer { .. } => atomos_error::said(&error.at(path)),
+    })
 }
 
 #[cfg(test)]
@@ -345,7 +345,8 @@ mod tests {
     use atomos_test_world::coverage::{Answered, Ask};
 
     use super::{
-        LARGEST, Machine, Runtime, SHOWING, STOPPING, ended, said, service_of, systemctl, taken,
+        LARGEST, Machine, Runtime, SHOWING, STOPPING, contents, ended, said, service_of, systemctl,
+        taken,
     };
 
     #[test]
@@ -1020,5 +1021,41 @@ mod tests {
             Ok(b"{}".to_vec()),
             "a regular file's bytes, as a control"
         );
+    }
+
+    /// Verifies: the bound of [`LARGEST`] holds for a file that grew past
+    /// it after its status was asked. Technique: boundary, a reader without
+    /// end behind the status of a small file. Oracle: the sentence the
+    /// file's path and the bound make; never the bound's bytes cut and
+    /// taken for the file.
+    #[test]
+    fn a_file_grown_past_the_bound_since_its_status_is_refused() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let path = directory.path().join("coverage-1.json");
+        std::fs::write(&path, "{}").expect("written");
+        let found = std::fs::metadata(&path);
+        assert_eq!(
+            taken(&path, found, std::io::repeat(b' ')),
+            Err(format!(
+                "{} holds more than the {LARGEST} bytes it is read to",
+                path.display()
+            ))
+        );
+    }
+
+    #[test]
+    fn a_coverage_file_is_read_by_its_path_and_a_link_in_its_place_refused() {
+        // Requirement: roadmap M3.403 -- a coverage file is read through
+        // the one bounded read, never through a link. Technique: a regular
+        // file, and a link to it in its place. Oracle: the file's bytes;
+        // the link refused naming its path.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let path = directory.path().join("coverage-1.json");
+        std::fs::write(&path, "{}").expect("written");
+        assert_eq!(contents(&path), Ok(b"{}".to_vec()));
+        let link = directory.path().join("coverage-2.json");
+        std::os::unix::fs::symlink(&path, &link).expect("linked");
+        let why = contents(&link).expect_err("a link");
+        assert!(why.starts_with(&format!("{}: ", link.display())), "{why}");
     }
 }

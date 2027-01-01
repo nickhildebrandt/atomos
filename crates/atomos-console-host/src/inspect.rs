@@ -16,6 +16,7 @@ use atomos_console_model::status::{MAX_CMDLINE, MAX_STATUS, Process, Status};
 use atomos_dbus::connection::Connection;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_syscall_process::bounded;
 use atomos_systemd_client::anchor::UserInstance;
 use atomos_systemd_client::service;
 
@@ -75,26 +76,20 @@ impl Kernel {
             .collect()
     }
 
-    /// The process `pid`, where it is still there.
+    /// The process `pid`, where it is still there, by the one bounded read
+    /// (`atomos_syscall_process::bounded`): its status whole -- passed over
+    /// where it is longer than [`MAX_STATUS`] --, and the beginning of its
+    /// command line, [`MAX_CMDLINE`] bytes at most, which its title is
+    /// cut from.
     fn process(&self, pid: u32) -> Option<Process> {
         let directory = self.processes.join(pid.to_string());
-        let status = bounded(&directory.join("status"), MAX_STATUS + 1)?;
-        let cmdline = bounded(&directory.join("cmdline"), MAX_CMDLINE)?;
+        let most = |bytes: usize| u64::try_from(bytes).unwrap_or(u64::MAX);
+        let status = bounded::read_file(&directory.join("status"), most(MAX_STATUS)).ok()?;
+        let cmdline = std::fs::File::open(directory.join("cmdline"))
+            .and_then(|file| bounded::prefix(file, most(MAX_CMDLINE)))
+            .ok()?;
         Process::read(&status, &cmdline).ok()
     }
-}
-
-/// At most `limit` bytes of the file at `path`.
-fn bounded(path: &Path, limit: usize) -> Option<Vec<u8>> {
-    use std::io::Read as _;
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .and_then(|file| {
-            file.take(u64::try_from(limit).unwrap_or(u64::MAX))
-                .read_to_end(&mut bytes)
-        })
-        .ok()?;
-    Some(bytes)
 }
 
 /// What runs in a shell's unit: the status its processes give, and the
@@ -149,4 +144,44 @@ pub fn inspect(
             .filter_map(|(_, process)| process.title())
             .collect(),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_console_model::status::Process;
+
+    use super::Kernel;
+
+    /// Verifies: REQ-FILE-11, M3.403. Technique: partition -- one process
+    /// whose status names its users, its command line first a file, then a
+    /// directory in the file's place, which opens and cannot be read.
+    /// Oracle: specification -- a process is read by the one bounded read,
+    /// and one whose command line cannot be read is passed over, never read
+    /// without arguments.
+    #[test]
+    fn a_process_whose_command_line_cannot_be_read_is_passed_over() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let process = directory.path().join("7");
+        std::fs::create_dir_all(&process).expect("the process's directory");
+        std::fs::write(
+            process.join("status"),
+            "Name:\tsh\nUid:\t1000\t1000\t1000\t1000\n",
+        )
+        .expect("written");
+        std::fs::write(process.join("cmdline"), "sh\0-c\0").expect("written");
+        let kernel = Kernel {
+            groups: directory.path().to_path_buf(),
+            processes: directory.path().to_path_buf(),
+        };
+        assert_eq!(
+            kernel.process(7),
+            Some(Process {
+                effective_user: 1000,
+                arguments: vec!["sh".to_owned(), "-c".to_owned()],
+            })
+        );
+        std::fs::remove_file(process.join("cmdline")).expect("removed");
+        std::fs::create_dir(process.join("cmdline")).expect("a directory in its place");
+        assert_eq!(kernel.process(7), None);
+    }
 }

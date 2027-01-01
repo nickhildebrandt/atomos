@@ -77,6 +77,7 @@ use atomos_secret::{Key, SecretString};
 use atomos_syscall::fs::{self, OFlags};
 use atomos_syscall::net::{self, AddressFamily, SendFlags, SocketAddrUnix, SocketType};
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::bounded;
 use atomos_syscall_process::file::{At, READ_UNFOLLOWED, openat};
 use atomos_syscall_process::replacement::{self, Attributes, Existing};
 use atomos_systemd_client::manager::{self, Instance, JobRemoved, Mode};
@@ -724,8 +725,9 @@ fn made_directory(directory: &Path) -> Result<(), Error> {
         })
 }
 
-/// The text of the file at `place`, read no further than a record is
-/// long: opened through no link at its name and without waiting
+/// The text of the file at `place`, read through the one bounded read
+/// (`atomos_syscall_process::bounded`) and refused where it is longer than
+/// a record is: opened through no link at its name and without waiting
 /// (`READ_UNFOLLOWED`), and read only where its descriptor says it is a
 /// file -- a link or a named pipe planted there is refused, never followed
 /// or waited on, so that it hangs no login (attack-r21).
@@ -741,10 +743,8 @@ fn read_bounded(place: &Path) -> Result<String, std::io::Error> {
             "something other than a file lies at its name",
         ));
     }
-    let mut text = String::new();
-    file.take(u64::try_from(Kept::LARGEST).unwrap_or(u64::MAX) + 1)
-        .read_to_string(&mut text)?;
-    Ok(text)
+    bounded::read_text(file, u64::try_from(Kept::LARGEST).unwrap_or(u64::MAX))
+        .map_err(std::io::Error::from)
 }
 
 /// Where the person `uid`'s store listens for their key: a socket in a

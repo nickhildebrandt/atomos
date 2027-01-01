@@ -48,11 +48,11 @@
 //! connected and the battery still drains.
 
 use std::fmt;
-use std::io::Read as _;
 use std::path::Path;
 
 use atomos_catalogue::runtime::evaluate::battery_low;
 use atomos_catalogue::status::Verdict;
+use atomos_syscall_process::bounded;
 
 /// The longest `uevent` file read: the kernel's own buffer for one
 /// (`UEVENT_BUFFER_SIZE`) is 2,048 bytes.
@@ -700,9 +700,11 @@ impl fmt::Display for Supply {
     }
 }
 
-/// Every supply listed under `sysfs`'s [`CLASS`], read: the supplies
-/// understood, and those passed over with why. The listing's order changes
-/// nothing (§5d rule 41): [`Supply::of`] takes them in any.
+/// Every supply listed under `sysfs`'s [`CLASS`], read through the one
+/// bounded read (`atomos_syscall_process::bounded`), refused past
+/// [`LONGEST`]: the supplies understood, and those passed over with why.
+/// The listing's order changes nothing (§5d rule 41): [`Supply::of`] takes
+/// them in any.
 #[must_use]
 pub fn listed(sysfs: &Path) -> (Vec<Source>, Vec<Unread>) {
     let (mut sources, mut unread) = (Vec::new(), Vec::new());
@@ -712,12 +714,11 @@ pub fn listed(sysfs: &Path) -> (Vec<Source>, Vec<Unread>) {
     };
     for entry in entries.flatten() {
         let name = entry.file_name().to_string_lossy().into_owned();
-        let mut bytes = Vec::new();
-        let read_whole = std::fs::File::open(entry.path().join("uevent"))
-            .and_then(|file| file.take(LONGEST as u64 + 1).read_to_end(&mut bytes));
+        let read_whole = bounded::read_file(&entry.path().join("uevent"), LONGEST as u64)
+            .map_err(std::io::Error::from);
         match read_whole {
             Err(error) => unread.push(Unread::Io(name, error)),
-            Ok(_) => match read(&bytes) {
+            Ok(bytes) => match read(&bytes) {
                 Ok(mut source) => {
                     if source.kind == Kind::Battery {
                         source.control = controlled(&entry.path(), &name, &mut unread);
@@ -731,9 +732,10 @@ pub fn listed(sysfs: &Path) -> (Vec<Source>, Vec<Unread>) {
     (sources, unread)
 }
 
-/// The file `file` of the supply at `directory`, read by `reader`; none
-/// where the supply has no such file, and none, said into `unread`, where
-/// it cannot be read or understood.
+/// The file `file` of the supply at `directory`, read through the one
+/// bounded read to [`LONGEST`] and understood by `reader`; none where the
+/// supply has no such file, and none, said into `unread`, where it cannot
+/// be read or understood.
 fn offered<T>(
     directory: &Path,
     name: &str,
@@ -741,13 +743,12 @@ fn offered<T>(
     reader: fn(&[u8]) -> Result<T, Error>,
     unread: &mut Vec<Unread>,
 ) -> Option<T> {
-    let mut bytes = Vec::new();
-    let read_whole = std::fs::File::open(directory.join(file))
-        .and_then(|opened| opened.take(LONGEST as u64 + 1).read_to_end(&mut bytes));
+    let read_whole =
+        bounded::read_file(&directory.join(file), LONGEST as u64).map_err(std::io::Error::from);
     let failed = match read_whole {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
         Err(error) => Unread::ControlIo(name.to_owned(), file, error),
-        Ok(_) => match reader(&bytes) {
+        Ok(bytes) => match reader(&bytes) {
             Ok(value) => return Some(value),
             Err(error) => Unread::ControlMalformed(name.to_owned(), file, error),
         },

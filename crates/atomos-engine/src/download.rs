@@ -63,6 +63,7 @@ use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::sandbox::Refusal;
 use atomos_oci::digest::Digest;
+use atomos_syscall_process::bounded;
 
 use crate::lock::{Locking, Mode, Unlocked};
 use crate::plan::{Auxiliary, Plan, Planned};
@@ -593,14 +594,10 @@ fn zipped(archive: &mut (impl Read + Seek), entry: &Entry) -> Result<Vec<u8>, Un
             pinned: entry.size,
         });
     }
-    let mut bytes = Vec::with_capacity(usize::try_from(entry.size).unwrap_or(0));
-    found
-        .data(archive)
-        .map_err(told)?
-        .take(entry.size.saturating_add(1))
-        .read_to_end(&mut bytes)
-        .map_err(told)?;
-    Ok(bytes)
+    // Read through the one bounded read (`atomos_syscall_process::bounded`)
+    // to the size its module pins: more is refused unheld.
+    let data = found.data(archive).map_err(told)?;
+    bounded::read(data, entry.size).map_err(told)
 }
 
 /// The bytes of `entry` in `archive`, a tar in a gzip stream, as the

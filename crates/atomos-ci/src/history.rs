@@ -74,11 +74,12 @@
 //! share no directory, and a directory the CI makes is made at `0700`, as
 //! the specification asks of one made under the state directory.
 
-use std::io::{Read as _, Write as _};
+use std::io::Write as _;
 use std::os::unix::fs::{DirBuilderExt as _, MetadataExt as _};
 use std::path::{Path, PathBuf};
 
 use atomos_directories::{Base, Directories};
+use atomos_syscall_process::bounded;
 use atomos_syscall_process::replacement::{Attributes, Existing, Name, moved, replace};
 
 /// The CI's own directory under the user's state directory: never
@@ -489,13 +490,10 @@ pub fn append(path: &Path, row: &Row) -> Result<(), Error> {
             .open(path)
         {
             Ok(mut file) => {
-                // The header and its line's end, read to tell its form.
+                // The header and its line's end, read to tell its form: a
+                // prefix (`atomos_syscall_process::bounded::prefix`).
                 let first_line = u64::try_from(HEADER.len() + 2).unwrap_or(u64::MAX);
-                let mut start = Vec::new();
-                (&file)
-                    .take(first_line)
-                    .read_to_end(&mut start)
-                    .map_err(unwritten)?;
+                let start = bounded::prefix(&file, first_line).map_err(unwritten)?;
                 if !start.is_empty() && of_the_form(&start) {
                     return file.write_all(line.as_bytes()).map_err(unwritten);
                 }

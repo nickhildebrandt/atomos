@@ -58,6 +58,7 @@ use atomos_cryptography::tls::revocation::Checked;
 use atomos_cryptography::tls::{Receiver, Stream, Uninterrupted};
 use atomos_journal::message::update;
 use atomos_journal::{Priority, say};
+use atomos_syscall_process::bounded;
 use atomos_syscall_process::locked::{Locked, Untaken};
 
 use crate::machine::Machine;
@@ -404,7 +405,7 @@ pub fn alone(
     };
     let file = atomos_syscall_process::locked::opened(&path, true).map_err(unlocked)?;
     let locked = match Locked::try_exclusive(file) {
-        Err(Untaken::Held(file)) => return Ok(Err(began(file).map_err(unlocked)?)),
+        Err(Untaken::Held(file)) => return Ok(Err(began(file, &path).map_err(unlocked)?)),
         tried => tried.map_err(std::io::Error::from).map_err(unlocked)?,
     };
     let mut written: &File = locked.file();
@@ -416,10 +417,11 @@ pub fn alone(
 }
 
 /// Who began the publication whose lock's file is `file`, held by another:
-/// its first line, `None` where it holds none yet.
-fn began(file: File) -> Result<Option<String>, std::io::Error> {
-    let mut said = String::new();
-    file.take(LONGEST_NAME).read_to_string(&mut said)?;
+/// its first line, `None` where it holds none yet. Read whole through the
+/// one bounded read (`atomos_syscall_process::bounded`): a file longer than
+/// [`LONGEST_NAME`], which no receiver writes, is refused.
+fn began(file: File, path: &Path) -> Result<Option<String>, std::io::Error> {
+    let said = bounded::read_text(file, LONGEST_NAME).map_err(|error| error.at(path))?;
     Ok(said
         .lines()
         .next()
@@ -439,20 +441,21 @@ pub fn under_way(machine: &str, began: Option<&str>) -> String {
     )
 }
 
-/// What the report's service says on `socket`, at most
-/// [`crate::report::LARGEST`] bytes of it.
+/// What the report's service says on `socket`, read through the one
+/// bounded read (`atomos_syscall_process::bounded`): refused, never cut,
+/// where it says more than [`crate::report::LARGEST`] bytes.
 fn reported(socket: &Path) -> Result<Vec<u8>, Error> {
     let unreached = |source| Error::Unreached {
         socket: socket.to_path_buf(),
         source,
     };
     let stream = UnixStream::connect(socket).map_err(unreached)?;
-    let mut said = Vec::new();
-    Uninterrupted::new(stream, push::WRITER_SILENT)
-        .take(crate::report::LARGEST)
-        .read_to_end(&mut said)
-        .map_err(unreached)?;
-    Ok(said)
+    bounded::read(
+        Uninterrupted::new(stream, push::WRITER_SILENT),
+        crate::report::LARGEST,
+    )
+    .map_err(std::io::Error::from)
+    .map_err(unreached)
 }
 
 /// The process's standard input as the connection it is -- a socket
@@ -472,4 +475,34 @@ pub fn connection() -> Result<(Uninterrupted<TcpStream>, String), std::io::Error
     let mut stream = Uninterrupted::new(stream, crate::source::IDLE);
     stream.set_deadline(Some(std::time::Instant::now() + HANDSHAKE));
     Ok((stream, peer))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn a_lock_s_file_past_a_name_is_refused_naming_it() {
+        // Requirement: roadmap M3.403 -- a bounded read's refusal says the
+        // bound and the file. Technique: a lock's file one byte past
+        // `LONGEST_NAME`. Oracle: the refusal names the file and the bound.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("publication");
+        let longest = usize::try_from(super::LONGEST_NAME).expect("a size");
+        std::fs::write(&path, vec![b'a'; longest + 1]).expect("written");
+        let file = std::fs::File::open(&path).expect("opened");
+        let refused = super::began(file, &path).expect_err("past a name");
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "{} holds more than the {} bytes it is read to",
+                path.display(),
+                super::LONGEST_NAME
+            )
+        );
+        let file = std::fs::File::open(&path).expect("opened");
+        std::fs::write(&path, b"administrator\n").expect("written");
+        assert_eq!(
+            super::began(file, &path).expect("read"),
+            Some("administrator".to_owned())
+        );
+    }
 }

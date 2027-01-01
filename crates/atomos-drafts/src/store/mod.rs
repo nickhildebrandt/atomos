@@ -77,7 +77,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{self, File};
-use std::io::{self, Read as _, Write as _};
+use std::io::{self, Write as _};
 use std::os::fd::AsFd as _;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
@@ -913,7 +913,8 @@ fn uncommitted(uncommitted: Uncommitted) -> io::Error {
     }
 }
 
-/// The bytes of the file at `path` and its modification time;
+/// The bytes of the file at `path`, read through the one bounded read
+/// (`atomos_syscall_process::bounded`), and its modification time;
 /// `FileTooLarge` where it is longer than `largest`. Only a regular file is
 /// read, opened through no symbolic link and without waiting: a FIFO put
 /// in the store by another program would else hold the read, and with it
@@ -929,12 +930,13 @@ fn bounded(path: &Path, largest: usize) -> Result<(Vec<u8>, SystemTime), io::Err
         ));
     }
     let changed = found.modified()?;
-    let mut bytes = Vec::new();
-    file.take(u64::try_from(largest).unwrap_or(u64::MAX).saturating_add(1))
-        .read_to_end(&mut bytes)?;
-    if bytes.len() > largest {
-        return Err(io::ErrorKind::FileTooLarge.into());
-    }
+    let most = u64::try_from(largest).unwrap_or(u64::MAX);
+    let bytes = match atomos_syscall_process::bounded::read(file, most) {
+        Err(atomos_syscall_process::bounded::Error::Longer { .. }) => {
+            return Err(io::ErrorKind::FileTooLarge.into());
+        }
+        read => read?,
+    };
     Ok((bytes, changed))
 }
 

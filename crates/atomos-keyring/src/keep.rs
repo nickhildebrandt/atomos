@@ -37,6 +37,7 @@ use atomos_journal::message::keyring::{
 use atomos_journal::{Journal, Priority, Said};
 use atomos_secret::Buffer;
 use atomos_serving::accepting::{Accepted, Accepting};
+use atomos_syscall_process::bounded;
 use atomos_vault::Vault;
 
 use crate::credentials::Table;
@@ -379,6 +380,9 @@ pub fn hand_over(
 /// answer (2026-12-14; before, only the answer was waited for within
 /// [`PATIENCE`]). An entry of at most [`MOST`] fits in the socket's buffer,
 /// so it is the answer that is waited for in all but a keyring gone wrong.
+/// The answer is read through the one bounded read
+/// (`atomos_syscall_process::bounded`), and refused past 4096 bytes, which
+/// none is.
 fn handed_over(
     mut stream: Uninterrupted<UnixStream>,
     entry: &str,
@@ -388,8 +392,7 @@ fn handed_over(
     stream.write_all(b"\n")?;
     stream.write_all(secret)?;
     stream.get_ref().shutdown(Shutdown::Write)?;
-    let mut answer = String::new();
-    stream.take(4096).read_to_string(&mut answer)?;
+    let answer = bounded::read_text(stream, 4096)?;
     Ok(match answer.trim_end_matches('\n') {
         "kept" => Ok(()),
         answer => Err(Refused {

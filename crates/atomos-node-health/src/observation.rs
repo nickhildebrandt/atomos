@@ -14,7 +14,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
-use std::io::{Read as _, Seek as _, SeekFrom};
+use std::io::{Seek as _, SeekFrom};
 use std::os::fd::{AsFd as _, BorrowedFd};
 use std::path::Path;
 
@@ -22,6 +22,7 @@ use atomos_hardware::edac::{self, Controller};
 use atomos_hardware::hwmon::{self, Alarm, Device, Severity};
 use atomos_hardware::inventory::Unread;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::bounded;
 
 /// The most alarms held open to be told of a change: a board with several
 /// monitors has some dozens. Beyond it an alarm is read each period alone,
@@ -223,10 +224,10 @@ impl Monitors {
         for watched in &mut self.watched {
             let device = &watched.device;
             for held in &mut watched.alarms {
+                let path = device.path.join(&held.alarm.attribute);
                 let said = match held.file.as_mut() {
-                    Some(file) => from_start(file),
-                    None => File::open(device.path.join(&held.alarm.attribute))
-                        .and_then(|mut file| from_start(&mut file)),
+                    Some(file) => from_start(file, &path),
+                    None => File::open(&path).and_then(|mut file| from_start(&mut file, &path)),
                 };
                 match said {
                     Ok(said) if hwmon::raised(&said) == Some(true) => {
@@ -290,12 +291,11 @@ fn sensor(device: &Device, attribute: &str) -> Sensor {
 }
 
 /// What `file` says from its start: sysfs makes an attribute's text anew
-/// for a read from its start.
-fn from_start(file: &mut File) -> Result<String, std::io::Error> {
+/// for a read from its start. Read through the one bounded read
+/// (`atomos_syscall_process::bounded`), refused past [`ALARM_READ`].
+fn from_start(file: &mut File, path: &Path) -> Result<String, std::io::Error> {
     file.seek(SeekFrom::Start(0))?;
-    let mut said = String::new();
-    file.take(ALARM_READ).read_to_string(&mut said)?;
-    Ok(said)
+    Ok(bounded::read_text(file, ALARM_READ).map_err(|error| error.at(path))?)
 }
 
 /// Every memory controller under `sysfs`, its counts none where they
@@ -578,6 +578,27 @@ mod tests {
         assert_eq!(
             later.monitors.into_iter().collect::<Vec<_>>(),
             ["hwmon0", "hwmon1"]
+        );
+    }
+
+    #[test]
+    fn an_alarm_past_its_read_is_refused_naming_its_file() {
+        // Requirement: roadmap M3.403 -- a bounded read's refusal says the
+        // bound and the file. Technique: an alarm's file one byte past
+        // `ALARM_READ`. Oracle: the refusal names the file and the bound.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("in0_alarm");
+        let most = usize::try_from(super::ALARM_READ).expect("a size");
+        std::fs::write(&path, vec![b'0'; most + 1]).expect("written");
+        let mut file = std::fs::File::open(&path).expect("opened");
+        let refused = super::from_start(&mut file, &path).expect_err("past its read");
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "{} holds more than the {} bytes it is read to",
+                path.display(),
+                super::ALARM_READ
+            )
         );
     }
 }

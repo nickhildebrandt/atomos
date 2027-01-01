@@ -46,6 +46,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use atomos_dbus::marshalling::Endianness;
+use atomos_syscall_process::bounded;
 
 use crate::gvdb;
 
@@ -284,32 +285,19 @@ fn optional(path: &Path, file: &File) -> Result<Option<String>, Error> {
         .transpose()
 }
 
-/// The bytes of the file at `path`, at most [`LARGEST`], an error naming
+/// The bytes of the file at `path`, at most [`LARGEST`], read through the
+/// one bounded read (`atomos_syscall_process::bounded`), an error naming
 /// it `file`: `None` where there is none.
 fn bytes(path: &Path, file: &File) -> Result<Option<Vec<u8>>, Error> {
-    use std::io::Read as _;
-    let opened = match std::fs::File::open(path) {
-        Ok(opened) => opened,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(source) => {
-            return Err(Error::Unreadable {
-                file: file.clone(),
-                source,
-            });
-        }
-    };
-    let mut read = Vec::new();
-    opened
-        .take(LARGEST + 1)
-        .read_to_end(&mut read)
-        .map_err(|source| Error::Unreadable {
+    match bounded::read_file(path, LARGEST) {
+        Ok(read) => Ok(Some(read)),
+        Err(error) if error.kind() == Some(std::io::ErrorKind::NotFound) => Ok(None),
+        Err(bounded::Error::Longer { .. }) => Err(Error::TooLarge { file: file.clone() }),
+        Err(error) => Err(Error::Unreadable {
             file: file.clone(),
-            source,
-        })?;
-    if read.len() as u64 > LARGEST {
-        return Err(Error::TooLarge { file: file.clone() });
+            source: error.into(),
+        }),
     }
-    Ok(Some(read))
 }
 
 /// One database, read: its values' bytes by key, the keys it locks, and
