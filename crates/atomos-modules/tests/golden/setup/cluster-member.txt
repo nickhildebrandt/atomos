@@ -253,8 +253,8 @@ AllowIsolate=yes
 machine node1
 naming itself
 keyed
-hardware-minimum boot 0 memory 1702887424 cores 2 disks 27382513664 nvme 0 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
-hardware-recommended boot 0 memory 2973761536 cores 4 disks 27382513664 nvme 0 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+hardware-minimum boot 0 memory 1669332992 cores 2 disks 27382513664 nvme 0 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
+hardware-recommended boot 0 memory 2940207104 cores 4 disks 27382513664 nvme 0 ports 1 capabilities x86-64-v3,aes,tpm-2.0,uefi,secure-boot
 hardware-copies 3
 hardware-phase 138412032 0
 hardware-kept 39 0
@@ -281,11 +281,6 @@ enable nftables.service
 enable atomos-node-health.service
 # smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
 enable smartmontools.service
-
-# The units the ingress module runs:
-enable atomos-ingress-assessment.service
-enable atomos-ingress.service
-enable run-atomos\x2dingress-bpf.mount
 
 # The units the journal module runs:
 enable atomos-time-retain-journal.timer

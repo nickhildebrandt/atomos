@@ -881,16 +881,49 @@ fn lists_left_out() -> Found {
     }))
 }
 
-/// Whether a flow's network carries no hardware address -- a tunnel, a
-/// PPPoE session -- where no ingress program is attached.
-fn without_hardware_address(config: &Config, network: Option<&Network>) -> bool {
-    network.is_none_or(|network| network.pppoe.is_some() || config.is_tunnel(network))
+/// Why no ingress program acts on a flow's network, where the one rule of
+/// where it is attached ([`crate::ingress::rule`]) leaves the network out:
+/// none for a network it is attached for. A flow of a link, which is no
+/// network of the configuration's, rides on a tunnel.
+fn unattached(config: &Config, network: Option<&Network>) -> Option<&'static str> {
+    match network.map(|network| crate::ingress::rule(config, network)) {
+        None | Some(crate::ingress::Rule::Frameless) => Some(NO_HARDWARE_ADDRESS),
+        Some(crate::ingress::Rule::Unguarded) => Some(UNGUARDED),
+        Some(
+            crate::ingress::Rule::Provided
+            | crate::ingress::Rule::Client
+            | crate::ingress::Rule::Carried,
+        ) => None,
+    }
+}
+
+/// Why no ingress program acts on any network of `config`: each reason
+/// the rule's [`unattached`] gives its networks, once and in their order,
+/// where it attaches the program to none of them; none where it attaches it
+/// to one, or the machine has no network.
+pub(crate) fn unattached_everywhere(config: &Config) -> Option<Vec<&'static str>> {
+    let mut reasons: Vec<&'static str> = Vec::new();
+    for network in &config.networks {
+        let reason = unattached(config, Some(network))?;
+        if !reasons.contains(&reason) {
+            reasons.push(reason);
+        }
+    }
+    (!reasons.is_empty()).then_some(reasons)
 }
 
 /// Why no ingress program acts on a tunnel or a PPPoE session.
 const NO_HARDWARE_ADDRESS: &str = "a tunnel or a PPPoE session carries no hardware address; the \
                                    ingress program judges Ethernet's frames, on the card the \
                                    tunnel or session rides on (decision 0086)";
+
+/// Why no ingress program acts on a network of Ethernet's frames it guards
+/// nothing on.
+const UNGUARDED: &str = "the ingress program runs only where it guards what the ruleset cannot \
+                         -- a network this machine provides, one its DHCP client listens on \
+                         untagged, a VLAN of a port it runs on -- since attaching it takes a \
+                         virtual card's receive offloads (D-20261230-2010-6, decision 0086); here \
+                         the ruleset's early chain drops what it would, for every packet";
 
 /// Why no list of addresses acts on a machine that forwards for nobody.
 const FORWARDS_FOR_NOBODY: &str = "this machine forwards for nobody: the lists of addresses are \
@@ -916,7 +949,7 @@ const NOTHING_REFLECTED: &str = "nothing is reflected into or out of it, so no r
 
 /// Where a machine's cells are absent by design beyond §7.1's own (its
 /// C3 / IDS), and why: what the manual's chapter explains of each.
-pub const ABSENT_BY_DESIGN: [(&str, &str); 6] = [
+pub const ABSENT_BY_DESIGN: [(&str, &str); 7] = [
     (
         "the destination host of a flow to this machine itself (C2 on a network it joins, C7, \
          C9, C10)",
@@ -937,6 +970,13 @@ pub const ABSENT_BY_DESIGN: [(&str, &str); 6] = [
     (
         "the ingress program on a tunnel or a PPPoE session",
         NO_HARDWARE_ADDRESS,
+    ),
+    (
+        "the ingress program on a network this machine does not provide, which its DHCP client \
+         does not listen on untagged and which is no VLAN of a port the program runs on -- a \
+         server's, a cluster member's, a laptop's or a desktop's at a written address, a \
+         router's uplink at one",
+        UNGUARDED,
     ),
     (
         "the rate limits of discovery where nothing is reflected (C12)",
@@ -982,8 +1022,8 @@ fn resolved(config: &Config, claims: &Claims<'_>, flow: &Flow, at: &At, layer: L
         Layer::Firewall => firewall(claims, flow, at, network),
         Layer::ThreatLists => lists(config, claims, flow, at),
         Layer::Ingress => {
-            if without_hardware_address(config, network) {
-                Found::Cell(Cell::AbsentByDesign(NO_HARDWARE_ADDRESS))
+            if let Some(why) = unattached(config, network) {
+                Found::Cell(Cell::AbsentByDesign(why))
             } else if matches!(flow.class, Class::ControlPlane)
                 || matches!(at, At::Opening(opening) if *opening.of() == Of::Dhcp)
             {

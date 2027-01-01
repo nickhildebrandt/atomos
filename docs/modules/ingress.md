@@ -3,14 +3,19 @@
 ## Summary
 
 The XDP program in front of the network stack
-([decision 0086](../decisions/0086-xdp-and-the-dhcp-limit.md)): on every
-interface of the machine's networks, what the ruleset drops anyway is
-dropped as the frame arrives, and on a network the machine serves, DHCP is
-held to budgets per client, per port and in total, and broadcast and
-multicast to budgets per source, per port and in total. Every frame it
-passes still meets the [`firewall`](firewall.md), which holds every rule
-whether the program runs or not: it is an accelerator and the one limit
-before Kea's packet socket, never the only guard. The manual explains it:
+([decision 0086](../decisions/0086-xdp-and-the-dhcp-limit.md)), attached
+only where it guards what the ruleset cannot (decision 0086 as amended
+2027-01-01): on a network the machine serves, where DHCP is held to
+budgets per client, per port and in total before Kea's packet socket sees
+a frame, and broadcast and multicast to budgets per source, per port and
+in total; on a network its DHCP client listens on untagged, where a DHCP
+message tagged for a VLAN the machine does not carry is dropped before the
+client's packet socket reads it; and on a VLAN of a port it runs on for
+either. Where it runs, what the ruleset drops anyway is dropped as the
+frame arrives. Every frame it passes still meets the
+[`firewall`](firewall.md), which holds every rule whether the program runs
+or not: it is an accelerator and the one limit before a packet socket,
+never the only guard. The manual explains it:
 [XDP before the network stack](../../manual/src/concepts/xdp-before-the-stack.md).
 
 What the build writes:
@@ -207,7 +212,10 @@ What the build writes:
     a bond NetworkManager did not make; unprotected -- there, and the
     program does not protect it; unserved -- protected, and its Kea holds
     no socket on it within a minute. The last three are faults of the
-    version: the assessment fails, and a version on trial falls back.
+    version: the assessment fails, and a version on trial falls back. A
+    network the rule attaches no program for is none of these: the
+    assessment is handed the attachments alone, so it never judges such a
+    network, and none is classed unprotected for it.
     That minute is a wait inside the check today -- Kea started is not
     Kea serving -- which atomos's own DHCP server in place of Kea ends
     (roadmap M21.41).
@@ -253,18 +261,33 @@ ships for the target, which the build puts into the image.
 
 ## Parameters
 
-None. Each network the machine is on gets an attachment, by its interface's
-name, and what the program does there is derived from the network's role --
-`ingress` among the decisions (§6a):
+None. Whether a network gets an attachment, by its interface's name, and
+what the program does there are derived from the network --
+`ingress` among the decisions (§6a), which names the networks it leaves
+out as well -- by one rule (`atomos_config::ingress::rule`), the same on
+routers, laptops, desktops, servers and cluster members:
 
-| The network | Protections |
-| --- | --- |
-| any, but a PPPoE session's and a WireGuard tunnel's | `early`: martian and unspecified sources, and TCP flags no stack sends, as the ruleset's early chain drops them |
-| one the machine provides | and `storm`: broadcast and multicast budgets |
-| one the machine provides, with a `dhcp` range | and `dhcp`: the DHCP budgets |
+| The network | Attached | Protections |
+| --- | --- | --- |
+| one the machine provides | yes | `early`, and `storm`: broadcast and multicast budgets |
+| one the machine provides, with a `dhcp` range | yes | and `dhcp`: the DHCP budgets |
+| one the machine's DHCP client listens on that arrives untagged -- or may, on a machine not bound yet --, wired or wireless | yes, until the machine's own DHCP client refuses a tagged frame on its socket (46-dhcpengine) | `early`: martian and unspecified sources, and TCP flags no stack sends, as the ruleset's early chain drops them; and on its port a DHCP message or an LLDP announcement tagged for a VLAN the port does not carry (`ingress:uncarried/<network>`) |
+| a VLAN on a port the program runs on for one of the above | yes, so that the port is known to carry it | `early` |
+| any other network of Ethernet's frames: a written address that serves nothing, a VLAN on a card of its own, an uplink at a fixed address | no: the ruleset's early chain drops the same for every packet, and an LLDP receiver's socket refuses a frame of a VLAN its card does not carry itself ([measurement 0593](../measurements/0593-which-field-marks-a-frame-of-a-vlan-the-card-does-not-carry.md)) | -- |
+| a PPPoE session's, a WireGuard tunnel's | no | -- |
+
+A network left out may still share its card with one the program runs on
+-- an uplink at a fixed address untagged on the card a served VLAN is
+tagged on, a router on a stick. That card keeps the program, and with it
+the cost below: its receive offloads are off for every frame it takes,
+the uplink's too, while the uplink's own frames, entered nowhere, pass the
+program unjudged for the ruleset's early chain to judge. A served network's
+card pays the cost wherever the router is a virtual machine.
 
 A PPPoE session's frames are PPP, which the program does not read, and a
-tunnel's are decrypted after XDP has run. The budgets:
+tunnel's are decrypted after XDP has run. On a machine whose every network
+is left out, no unit of the program's is written, no claim of it made,
+and no memory counted for it. The budgets:
 
 | Class | Per source | Per port | In total | New records per port |
 | --- | --- | --- | --- | --- |
@@ -365,6 +388,9 @@ where dm-verity holds the object as it holds the loader.
 | `every_link_file_a_card_matches_has_the_vlan_offload_s_drop_in` (oracle) | L2 | Every link file Debian's udev and systemd ship that asks no virtual kind -- the default, and USB cards' own -- is one the build drops the VLAN offload's drop-in beside |
 | `atomos-ingress` `tests/object.rs` (oracle) | L2 | The record's compiler on the machine is the record's release; the object defines the maps and the program the loader asks for, as the loader's own reader reads it, held to GNU readelf's symbols and relocations of the same bytes (differential), and its digest is the one the record holds; and the oracle groups that compile it need the record's compiler (unit) |
 | `atomos-ingress` `xdp::object` (unit, property) and `read_xdp_object` (fuzz) | L1 | The loader's reader of the object: an ELF-64 relocatable file of little-endian BPF, every section within the file and of a kind it knows, each program one function whose instructions are whole, each map definition of five words, each relocation a map's at a load of 64 bits, the licence a string; each refusal by what it is; a reference made the map's descriptor |
+| `atomos-network-manager` `tests/engine.rs` (oracle) | L2 | A link's LLDP socket, as the machine makes it, in a network namespace of the test's own with a VLAN the card carries: an untagged, a priority-tagged and a carried VLAN's announcement read, none tagged for a VLAN the card does not carry or behind a service tag, the kernel the oracle ([measurement 0593](../measurements/0593-which-field-marks-a-frame-of-a-vlan-the-card-does-not-carry.md)); the same filter without its refusal reading them all (the breaker); and an engine the reconciler hosts telling no such neighbour -- what keeps the program off a network an LLDP receiver listens on |
+| `atomos-syscall` `net::filter` (unit, property) | L1 | The load of a packet's type, the one ancillary load a socket's filter makes, the kernel's code and offset; a datagram kept by the type the kernel gave it and dropped by every other |
+| `atomos-config` `requirements` (unit) | L1 | The program's memory counted only where the rule attaches it: none for a server at a written address, one attachment for a DHCP client, two with a VLAN beside it on its card |
 | `atomos-syscall` `bpf` (unit, oracle) | L1, L2 | The `bpf(2)` attributes laid out as `<linux/bpf.h>` lays them out, held by clang-19 to the header; a map's buffers held to its own sizes and a per-processor map refused before the call; what is no pin refused as such; a map and a program made only by a process with the right to |
 | `atomos-ingress` `tests/bond.rs` (oracle) | L2 | A card's unit's run against the kernel the tests run on, in a user, network and mount namespace of the test's own with sysfs mounted for it: a bond taking its cards one after the other, a card not the bond's yet judged by the address it came with, a card with the bond's address and no address of its own kept yet -- a bond's taking of it -- found nowhere and its run failed, never taken for the card whose address it carries, and once the bond holds it, judged by the address the bond keeps of it; the bond's network started and stopped while the card is found nowhere -- as the router's started on 2026-12-29 -- leaving the card's entry and link; `ip` the oracle of what the kernel holds |
 | `atomos-ingress` `program`, `assessment`, `xdp::ports` (unit, property) | L1 | Against a stand-in kernel that refuses as Linux does: a network entered at (interface, VID) and taken from any other; a network on a link above a port of VLANs entered and linked on the port, its VLAN sharing the link; a port linked once, whatever networks share it, natively or generically; a bond's networks and a VLAN on it judged on its cards, found by `lower_*` and by the identity the binding names, a card by what it came with before one that has its address now; a card of a bond judged by its own unit for every network on the bond whether or not the bond holds it, a run inside the bond's taking of it ended with the status that alone starts it again until the bond keeps its own address, what a card that went left taken away with it, and a card's entries left to the card's unit by a network's start and stop at every step of a bond's taking of the card, as measured, and in the picture the router's red read (every card there the cards' units', whichever bond holds it); each refusal of a card's said once, stated with the card's index and the kernel's reason, and its run done with its own status; each word asked wrongly refused; a link the kernel no longer runs linked again; each class of the assessment, a card of a bond the binding names and the machine has not said once, critically, as a fault of the hardware, and the boot's check failed for the version's alone; the last network's detach unlinking its port and no other; the statement written after the program protects, withdrawn first; the loader's unload taking every pin |
@@ -374,7 +400,7 @@ where dm-verity holds the object as it holds the loader.
 | `atomos-ingress` `xdp::runs` (unit) | L1 | Against a stand-in kernel: a run cut short (`EINTR`) made again and how often said, for every number of times up to three times the limit; cut short at every one of the five attempts, said so and never as refused; a run the kernel refuses (`EINVAL`, `EPERM`, `ENOTSUPP`) not made again, its error said as the cause; a program not loaded no refusal of a run; a frame's context, the frame whole on its interface |
 | `atomos-testd` `tests/starvation.rs` (oracle) | L2 | The prober's starvation in two namespaces, in each of its three manners -- from the made-up addresses, from a borrowed source, with a priority tag within -- each made-up address asking twice and taking its offer, against a server nothing stands in front of, takes far more leases than the newcomers' budgets let |
 | `atomos-testd` `probe::alone` (unit) | L1 | `dhcp-alone` asked from the card that carries the network untagged and the VLAN tagged, in the network's namespace, for the last address of its range at the server its lease named, or the machine's address there; not asked where no card carries both, a side is not stood on or the server is not known; on the loopback, each round a discovery untagged and a discovery and a request tagged with the VLAN's id, from the prober's own host, each round's transactions its own, a round in which the network's server answered its own discovery the last, three rounds while it answers not; held where the network's server answered its own discovery and nothing tagged and the VLAN's server the tagged ones, failed by any answer of the network's server to a tagged message, by its silence to its own and by the VLAN's silence; the subcommand's arguments refused but a VLAN id, a server and an address |
-| `atomos-config` `tests/expectations/ingress.rs` | L1 | Where the program is attached and what it does there; a claim of the program on every interface a network is judged on, asked again while the machine settles (level three), broken on a bond on each card; a tagged network judged as its own; a claim that each network's Kea serves it; a Kea's binding to its network's unit read once a machine, on the network Kea serves that arrives tagged, or else the first, the hold itself no claim's; the scripts that hold the program back and release it; a Kea stopped and started again once a machine where Kea serves more than one network, on the same network, broken on the first other; a late port claimed once a machine, on the first served network whose port is a card, never a bond, naming every served network on the card; a VLAN made again; a bond's card plugged in again claimed by no image, the test daemon's `card-returned` handed the first served network on a bond of two cards or more, its number and VLAN and the bond's first card, and nothing on a bond of one; each card of a bond by its socket, under the ceiling its unit says; no `CAP_BPF` held; a network untagged on a port claimed to hear nothing of each VLAN Kea serves on the same port, and no other pair; each breaker's exact commands |
+| `atomos-config` `tests/expectations/ingress.rs` | L1 | Where the program is attached, by the ruling's decision table -- how the machine is on a network (provides it, its DHCP client listens, a written address, a session) x tagged or not x a network beside it on the same card or another x an LLDP receiver listening or none -- each attachment and its claim following the rule; a wireless network by DHCP; a server at a written address carrying no unit or claim of the program's, and the decision naming the networks left out; the reference machines of every class -- a router, laptops by DHCP, file servers and cluster members at written addresses -- each by the one rule; and what the program does there; a claim of the program on every interface a network is judged on, asked again while the machine settles (level three), broken on a bond on each card; a tagged network judged as its own; a claim that each network's Kea serves it; a Kea's binding to its network's unit read once a machine, on the network Kea serves that arrives tagged, or else the first, the hold itself no claim's; the scripts that hold the program back and release it; a Kea stopped and started again once a machine where Kea serves more than one network, on the same network, broken on the first other; a late port claimed once a machine, on the first served network whose port is a card, never a bond, naming every served network on the card; a VLAN made again; a bond's card plugged in again claimed by no image, the test daemon's `card-returned` handed the first served network on a bond of two cards or more, its number and VLAN and the bond's first card, and nothing on a bond of one; each card of a bond by its socket, under the ceiling its unit says; no `CAP_BPF` held; a network untagged on a port claimed to hear nothing of each VLAN Kea serves on the same port, and no other pair; each breaker's exact commands |
 | `atomos-testd` `ingress::stopped` (unit) | L1 | Against stand-in runs and a stand-in process: what the stopped runs' process says read back as written and every other line refused; its frame told in hexadecimal; each command answered by its runs -- one run of 1,000,000, runs of one for their round -- a refused run said as failed and the process going on, a pipe it cannot read or write ending it; the daemon stopping runs of many until a stop falls into one, then rounds of runs of one until ten stops fell into them, counting only a stop `/proc/<pid>/syscall` shows in `bpf(BPF_PROG_TEST_RUN)` -- not one stopped reading, from its own code, or in another `bpf` command; a process waited for while running or traced; one that ends -- with what it complained of -- is unreadable, is not sent a signal, is not stopped in time, cannot be told and said why before, fails or says a line out of turn, said so; every deadline that ends a wait said by which; a process's state read past a name with parentheses; held where the kernel did what the retry relies on, and failed naming each thing it did not |
 | `atomos-testd` `ingress` (unit) | L1 | The verdicts the claim asks for -- a tag within a VLAN's tag in every reading, a third tag, a tag cut short, a VLAN's frame on its port, a DHCP message tagged for a VLAN the port does not carry dropped -- to a server from any port, behind a priority tag or with the VLAN's tag within, and a server's answer to a client -- and an LLDP announcement tagged so, on a port with a network untagged and on one without, the port's own network's budgets untouched by them, and every other frame tagged so -- a segment, a martian's, a datagram to another port, a broadcast -- judged as an untagged one; the same behind a service tag of 802.1ad's numbered as a VLAN the port carries, judged as the port's, a known client's source borrowed, messages to the server's port from any port and of any claimed length, IPv4 headers the stack refuses -- every frame run as arriving on the loopback, entered there as the port and for the VLAN, or for the VLAN alone, since the kernel refuses a run on an index no interface has; the measured answer saying how often the kernel cut a run short and it was made again; a borrowed address's owner, a newcomer's and a client's whose hardware address is borrowed too, held after the flood to the verdicts its budget's generic cell rate algorithm gives at each moment it asks -- a frame let through too soon, or dropped when due, failing it, naming the frame -- and said let through again one interval after the flood and a second time two after, an owner not let through twice failing it; the tag and digest it compares on a network's port |
 | `atomos-testd` `ingress::served`, `held`, `restarted`, `late`, `remade`, `judged`, `unheld` (unit) | L1 | Against a stand-in machine: `xdp-served` held where the network's Kea holds a packet socket on the interface, or the interface is missing, its Kea does not run and the assessment said so at critical; the daemon's command `held-back` (no claim's) held where the network's Kea stops and holds no socket while its unit is held, every other network's runs on, and it holds one again once released; `dhcp-restarted` held where every Kea holds sockets on its own interface alone, the Kea beside kept trying with its port held, the VLAN taken down, gone, brought up after the Kea beside said it tried, and back with its Kea on it, no other takes the stopped one's interface, and both put back on their own interfaces in starts of their own, every other undisturbed -- the port let go, the VLAN brought up where it was left down and both put back whatever failed, both failures said; a journal unread or a Kea beside that never tried fails; `xdp-late-port` held where the card is found again and each network's Kea on it started after its unit and serves the port, every other's undisturbed; `xdp-vlan-remade` the same for a VLAN made again; `xdp-judged` held where a tagged frame run on each card leaves a record under the network's number; `bpf-unheld` failed by any process holding `CAP_BPF` or `CAP_SYS_ADMIN` or left in the program's units; each failure said and each hold released |
@@ -450,10 +476,31 @@ frame by frame in `ingress:verdicts`.
 
 ## Pitfalls
 
-- **Generic XDP costs about what nftables costs.** On a card without native
-  XDP the early drops save little; the DHCP budgets still hold, since they
-  run before the packet sockets. What each driver costs is stage 3's
-  measurement on the router hardware.
+- **A program on a virtual card costs it its receive offloads.** Any XDP
+  program attached natively to a virtio card, whatever it does, turns the
+  guest's receive offloads off: Linux 6.12.123's virtio driver clears them
+  at the first attach of any program, one declaring fragments support too,
+  and gives them back only when the last is taken away. The host then
+  hands the guest each segment of 1,500 bytes, not coalesced ones of up to
+  64 KB. A virtual router forwards TCP at an eighth to a fifth of what the
+  card gives without a program -- Debian 13's router in the same guest,
+  with a program that drops nothing, fell from 28 Gbit/s to about 4
+  (speed-r5); atomos's own router, with the program off its uplink alone,
+  took downloads at 28.3 Gbit/s without the program and 4.6 with it, with
+  2 retransmissions a session against 645, while its uploads, received on
+  the served network that keeps the program, and saturated UDP stayed
+  within the lab's spread ([measurement
+  0599](../measurements/0599-what-a-virtual-router-s-xdp-attach-costs-on-its-uplink.md))
+  -- and spends more of its processors in softirq for it. That is why the
+  program runs only where it guards what the ruleset cannot: a served
+  network of a virtual router keeps it, and this cost, since no limit is
+  not a state atomos ships (CONTRIBUTING §12); an uplink by DHCP keeps it
+  for its client's socket; a network at a written address that serves
+  nothing does not. **Generic XDP is no way out**: it cost TCP forwarding
+  more still (1.0 Gbit/s against 44.8, every large frame made linear), and
+  the kernel left the receive offloads off after a generic program was
+  taken away. What each hardware driver costs is stage 3's measurement on
+  the router hardware.
 - **A card whose VLAN offload a link file of another's turns on** -- one
   that matches before udev's own, which no image atomos builds has, and
   which the oracle would name were Debian to ship one -- hands the program
@@ -508,11 +555,12 @@ frame by frame in `ingress:verdicts`.
   ([decision 0085](../decisions/0085-atomos-as-a-switch.md)). Clients that
   hold a lease are never limited by it.
 - **On a port that carries VLANs, the untagged network is a link above
-  it** (roadmap M5.270, [measurement 0487](../measurements/0487-what-a-vlan-gets-of-the-port-network-s-dhcp-server.md)).
-  The kernel takes a VLAN's tag into the socket buffer's metadata and hands
-  the frame to the port's packet taps before the VLAN's interface, and
-  Kea's filter reads it as untagged: with the network's Kea on the port
-  itself, a host on a VLAN of the port was offered the port network's
+  it** (roadmap M5.270, [measurement
+  0487](../measurements/0487-what-a-vlan-gets-of-the-port-network-s-dhcp-server.md)).
+  The kernel takes a VLAN's tag into the socket buffer's metadata and
+  hands the frame to the port's packet taps before the VLAN's interface,
+  and Kea's filter reads it as untagged: with the network's Kea on the
+  port itself, a host on a VLAN of the port was offered the port network's
   addresses, took them by a request that names its server, took its whole
   pool, and released or declined a client's lease of it where it knew that
   client's hardware address. The program cannot keep such a frame from the
@@ -520,38 +568,38 @@ frame by frame in `ingress:verdicts`.
   nftables' `netdev` family runs after the taps (measured: Kea still
   answered, and the VLAN's own Kea lost the frame). So the network is a
   `passthru` macvlan link of its own name above the port, the port named
-  `<network>_port` ([networks](networks.md)):
-  the kernel hands that link a frame from the port's receive handler, which
-  it runs after each VLAN's interface took its own. The program runs on the
-  port beneath the link, and judges what arrives untagged there as the
-  network's. A DHCP message, to a server or to a client, tagged for a VLAN
-  the port carries for no network of the machine's or behind a service
-  tag of 802.1ad's -- which the kernel hands no VLAN's interface, so the
-  port's receive handler gives it to the link with its tag in the
-  metadata: Kea answered a discovery tagged 99, and a packet socket of
-  IPv4's on the link, a DHCP client's, heard an answer to port 68 tagged
-  99 and one behind an 802.1ad tag numbered 30 -- is dropped by the
-  program (`DROPPED_TAGGED`), and so is an LLDP announcement tagged so,
-  which the reader of neighbours on the port heard; any other frame
-  tagged so stays the port's own network's, as a tagged PPPoE session's on
-  a port without its entry. This holds on every port, beside VLANs or
-  not: an untagged uplink's DHCP client is offered nothing by a host on a
-  VLAN the switch trunks to its port. The rule fails closed: a VLAN the
-  port carries whose entry is absent for a moment -- its device made
-  again, or the program attached before the entries are written -- has
-  its DHCP messages dropped and counted in that moment too, and its
-  clients ask again, as a client whose message was lost does (RFC 2131
-  section 4.1). The claim `ingress:dhcp_alone/<network>/<vlan>` asks the
-  link from the wire of every pair whose VLAN Kea serves; a VLAN without a
-  server of its own is as safe, and unclaimed by the wire: nothing on it
-  answers to show that what was sent there reached the machine. The claim
+  `<network>_port` ([networks](networks.md)): the kernel hands that link a
+  frame from the port's receive handler, which it runs after each VLAN's
+  interface took its own. The program runs on the port beneath the link,
+  and judges what arrives untagged there as the network's. A DHCP message,
+  to a server or to a client, tagged for a VLAN the port carries for no
+  network of the machine's or behind a service tag of 802.1ad's -- which
+  the kernel hands no VLAN's interface, so the port's receive handler
+  gives it to the link with its tag in the metadata: Kea answered a
+  discovery tagged 99, and a packet socket of IPv4's on the link, a DHCP
+  client's, heard an answer to port 68 tagged 99 and one behind an 802.1ad
+  tag numbered 30 -- is dropped by the program (`DROPPED_TAGGED`), and so
+  is an LLDP announcement tagged so, which the reader of neighbours on the
+  port heard; any other frame tagged so stays the port's own network's, as
+  a tagged PPPoE session's on a port without its entry. This holds on
+  every port the program runs on, beside VLANs or not: an untagged
+  uplink's DHCP client is offered nothing by a host on a VLAN the switch
+  trunks to its port. The rule fails closed: a VLAN the port carries whose
+  entry is absent for a moment -- its device made again, or the program
+  attached before the entries are written -- has its DHCP messages dropped
+  and counted in that moment too, and its clients ask again, as a client
+  whose message was lost does (RFC 2131 section 4.1). The claim
+  `ingress:dhcp_alone/<network>/<vlan>` asks the link from the wire of
+  every pair whose VLAN Kea serves; a VLAN without a server of its own is
+  as safe, and unclaimed by the wire: nothing on it answers to show that
+  what was sent there reached the machine. The claim
   `ingress:uncarried/<network>` asks the drop of the live program on every
-  network that arrives untagged. No DHCPv6 message and no router
+  untagged network it is attached for. No DHCPv6 message and no router
   advertisement reaches a reader so: IPv6 is off as a stack on every
-  machine, so nothing reads either. A VLAN-aware bridge,
-  the port network a VLAN of its own on it, was measured too and not
-  taken: a priority-tagged frame around a VLAN's tag reached the network's
-  Kea through it.
+  machine, so nothing reads either. A VLAN-aware bridge, the port network
+  a VLAN of its own on it, was measured too and not taken: a
+  priority-tagged frame around a VLAN's tag reached the network's Kea
+  through it.
 - **Nobody takes the program off a port while the machine runs**
   ([decision 0086](../decisions/0086-xdp-and-the-dhcp-limit.md#kept-on-while-the-machine-runs-2026-12-24),
   D-20261224-1421). A stop by hand of `atomos-ingress.service`, of the
@@ -573,8 +621,11 @@ frame by frame in `ingress:verdicts`.
 
 ## Example
 
-Nothing to write: any machine on a network gets the early drops there, and
-a router serving a network by DHCP every protection on it.
+Nothing to write: a router serving a network by DHCP gets every
+protection on it, and a machine whose DHCP client listens on a wired or
+wireless network the early drops and the drop of a DHCP message tagged for
+a VLAN it does not carry there; a network at a written address that serves
+nothing gets no program.
 
 ```yaml
 # gw01.atomos.yaml
