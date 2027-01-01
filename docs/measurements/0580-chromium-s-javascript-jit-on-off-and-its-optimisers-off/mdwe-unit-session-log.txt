@@ -1,0 +1,17 @@
+umount: /.oldroot: umount failed: No such file or directory.
+== 2026-12-31T11:14:42Z inner-run speed plans/mdweunit.json; kernel 6.12.123+deb13-amd64; 64 processors
+== /dev/shm: tmpfs           126G  2.4M  126G   1% /dev/shm
+chown: changing ownership of '/home/person': Invalid argument
+Chromium 159.0.8154.112
+== libraries not found: 0
+== PR_GET_MDWE: 1
+== NoNewPrivs:	1
+== Seccomp:	0
+== Seccomp_filters:	0
+policies: ['atomos.json']
+11:16:17	1	wasm	jit	-	-	30.5	36.2	90	0	term	351240	{"browser": 128193, "gpu-process": 123438, "utility:NetworkService": 44155, "utility:StorageService": 15185, "zygote": 40269}	0	no result
+11:16:23	1	wasm	jitless	-	-	42.0	28.3	0	0	term	436347	{"browser": 108383, "gpu-process": 104744, "renderer": 148688, "utility:NetworkService": 35488, "utility:StorageService": 8040, "zygote": 31004}	0	-
+11:17:06	1	sp3	jitless	13.4	37.5	41.0	69.4	38	0	term	1100403	{"browser": 119965, "gpu-process": 119093, "renderer": 771233, "utility:NetworkService": 51838, "utility:StorageService": 7568, "zygote": 30706}	0	-
+11:19:41	1	sp3	jit	-	-	50.5	73.7	150	0	term	342555	{"browser": 128398, "gpu-process": 114312, "utility:NetworkService": 43543, "utility:StorageService": 15954, "zygote": 40348}	0	no result
+11:20:30	2	sp3	jitless	11.4	43.6	47.0	84.6	44	0	term	1263009	{"browser": 115766, "gpu-process": 119585, "renderer": 936040, "utility:NetworkService": 52426, "utility:StorageService": 8219, "zygote": 30973}	0	-
+unit exit 0

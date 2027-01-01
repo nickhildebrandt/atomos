@@ -1,0 +1,41 @@
+bench	variant	n	median	least	most	sd	ratio_to_jit_median	ratio_least	ratio_most	pairs	peak_pss_mib_median	busy_run_median	wall_s_median	ended	errors
+load	jit	0	-	-	-	-	-	-	-	0	528	4.4	14	term:0	-
+load	jitless	0	-	-	-	-	-	-	-	0	519	25.6	14	term:0	-
+sp3	jit	3	37.40	27.40	38.30	6.05	-	-	-	0	1055	17.0	20	term:0	-
+sp3	jitless	3	22.00	19.60	23.70	2.06	0.634	0.574	0.715	3	1040	12.0	26	term:0	-
+wasm	jit	0	-	-	-	-	-	-	-	0	426	6.0	0	term:0	-
+wasm	jitless	0	-	-	-	-	-	-	-	0	408	5.0	0	term:0	-
+wasm	jitless-mdwe	0	-	-	-	-	-	-	-	0	412	48.8	1	term:0	-
+
+== JetStream: tests per variant (score median; FAILED counted)
+
+== page loads: median load end (ms) per page, first load (cold cache) and second (warm), per variant
+charts/dist/chartjs.html                                               cold  jit      n=2 median=16.9 least=16.7 most=17.0
+charts/dist/chartjs.html                                               cold  jitless  n=2 median=18.8 least=16.3 most=21.2
+charts/dist/chartjs.html                                               warm  jit      n=2 median=6.8 least=6.5 most=7.2
+charts/dist/chartjs.html                                               warm  jitless  n=2 median=9.9 least=6.1 most=13.8
+editors/dist/codemirror.html                                           cold  jit      n=2 median=43.5 least=43.4 most=43.7
+editors/dist/codemirror.html                                           cold  jitless  n=2 median=46.7 least=44.9 most=48.5
+editors/dist/codemirror.html                                           warm  jit      n=2 median=9.7 least=9.6 most=9.7
+editors/dist/codemirror.html                                           warm  jitless  n=2 median=17.7 least=12.1 most=23.3
+newssite/news-next/dist/index.html                                     cold  jit      n=2 median=47.3 least=45.3 most=49.3
+newssite/news-next/dist/index.html                                     cold  jitless  n=2 median=56.2 least=52.6 most=59.9
+newssite/news-next/dist/index.html                                     warm  jit      n=2 median=18.6 least=16.9 most=20.4
+newssite/news-next/dist/index.html                                     warm  jitless  n=2 median=18.7 least=18.1 most=19.2
+newssite/news-nuxt/dist/index.html                                     cold  jit      n=2 median=88.6 least=88.1 most=89.0
+newssite/news-nuxt/dist/index.html                                     cold  jitless  n=2 median=114.1 least=105.6 most=122.7
+newssite/news-nuxt/dist/index.html                                     warm  jit      n=2 median=39.6 least=38.8 most=40.3
+newssite/news-nuxt/dist/index.html                                     warm  jitless  n=2 median=69.6 least=54.7 most=84.5
+todomvc/architecture-examples/preact-complex/dist/index.html           cold  jit      n=2 median=48.4 least=48.4 most=48.4
+todomvc/architecture-examples/preact-complex/dist/index.html           cold  jitless  n=2 median=69.9 least=48.9 most=90.8
+todomvc/architecture-examples/preact-complex/dist/index.html           warm  jit      n=2 median=34.8 least=34.5 most=35.0
+todomvc/architecture-examples/preact-complex/dist/index.html           warm  jitless  n=2 median=43.1 least=34.3 most=51.8
+sum of the five pages' medians, cold, jit: 244.7 ms
+sum of the five pages' medians, cold, jitless: 305.7 ms
+sum of the five pages' medians, warm, jit: 109.4 ms
+sum of the five pages' medians, warm, jitless: 159.0 ms
+
+== wasm probe and load runs
+wasm jit 1 {"typeof_WebAssembly":"object","sync_add":5,"async_add":42,"validate":true,"js_loop_ms":87.19999999925494,"js_loop_sum":28665}
+wasm jitless 1 {"typeof_WebAssembly":"undefined","sync_error":"ReferenceError: WebAssembly is not defined","async_error":"ReferenceError: WebAssembly is not defined","validate_error":"ReferenceError: WebAssembly is not defined","js_loop_ms":289.3999999985099,"js_loop_sum":28665}
+wasm jitless-mdwe 1 {"typeof_WebAssembly":"undefined","sync_error":"ReferenceError: WebAssembly is not defined","async_error":"ReferenceError: WebAssembly is not defined","validate_error":"ReferenceError: WebAssembly is not defined","js_loop_ms":370.9000000022352,"js_loop_sum":28665}
