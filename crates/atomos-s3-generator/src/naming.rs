@@ -44,10 +44,10 @@ pub(crate) fn ident(text: &str) -> Ident {
     Ident::new(text, Span::call_site())
 }
 
-/// Whether `text` is an identifier the generator may write as a type or a
+/// Whether `text` is a name the generator may write as a type or a
 /// variant: an ASCII letter, then letters and digits.
 #[must_use]
-pub(crate) fn is_identifier(text: &str) -> bool {
+pub(crate) fn is_type_name(text: &str) -> bool {
     text.bytes()
         .next()
         .is_some_and(|byte| byte.is_ascii_alphabetic())
@@ -56,7 +56,7 @@ pub(crate) fn is_identifier(text: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{camel, ident, is_identifier};
+    use super::{camel, ident, is_type_name};
 
     /// Partition: the model's spellings of a member's name.
     #[test]
@@ -81,11 +81,11 @@ mod tests {
     }
 
     #[test]
-    fn an_identifier_is_a_letter_then_letters_and_digits() {
-        assert!(is_identifier("Aes256"));
-        assert!(!is_identifier("256"));
-        assert!(!is_identifier(""));
-        assert!(!is_identifier("A-B"));
+    fn a_type_name_is_a_letter_then_letters_and_digits() {
+        assert!(is_type_name("Aes256"));
+        assert!(!is_type_name("256"));
+        assert!(!is_type_name(""));
+        assert!(!is_type_name("A-B"));
         assert_eq!(ident("Aes256").to_string(), "Aes256");
     }
 }
