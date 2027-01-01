@@ -218,8 +218,14 @@ const fn held(facet: &'static str, key: &'static str, value: &'static str) -> Ke
 /// not start, the person's own included, and every secret holder of the
 /// session is undumpable besides. The sysctl is the machine's, so the
 /// services of a machine with a desktop session run under scope 1 too
-/// (Q-577 as amended on 2026-12-23). Everywhere else nothing of a
-/// person's traces anything, and scope 2 stays.
+/// (Q-577 as amended on 2026-12-23). Everywhere else scope 2 stays, and
+/// nothing of a person's traces anything of the machine's namespace --
+/// in a namespace of her own, root in it, her strace traces what she
+/// starts there (measured 2026-12-31). Both scopes ask
+/// `CAP_SYS_PTRACE` in the target's user namespace, which a person holds in
+/// every namespace she makes; so these hold of what runs in the machine's
+/// namespace, or in one root owns (`docs/modules/hardening.md`, "Who may
+/// trace a process").
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PtraceScope {
     /// Scope 1: a process traces its own descendants alone, or one that

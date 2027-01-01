@@ -294,7 +294,7 @@ pub(crate) fn rest_between_turns(
 /// The journal's cursor now, as root reads it, once journald has stored
 /// every entry sent before: the compositor's entries are datagrams, which
 /// journald may not have read when the cursor is asked.
-fn synced_cursor(port: u16, root: &Path) -> String {
+pub(crate) fn synced_cursor(port: u16, root: &Path) -> String {
     let said = as_root(
         port,
         root,
