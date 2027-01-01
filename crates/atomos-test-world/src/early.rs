@@ -27,10 +27,17 @@ use std::fmt;
 /// What the line begins with.
 pub const PREFIX: &str = "TESTD early-tasks ";
 
+/// How the record says a bound of tasks that bounds nothing: as systemd
+/// says it, `DefaultTasksMax=infinity` (systemd.resource-control(5),
+/// `TasksMax=`), where the kernel's `pids.max` says `max` -- the one word
+/// the daemon writes for it and [`EarlyTasks::proves`] compares.
+pub const UNBOUNDED: &str = "infinity";
+
 /// What the daemon read of the machine as it started.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EarlyTasks {
-    /// The journal's group's `pids.max`, as the kernel says it.
+    /// The journal's group's `pids.max`, as systemd says a bound beside
+    /// its `DefaultTasksMax`: [`UNBOUNDED`] where the kernel says `max`.
     pub journal: String,
     /// systemd's `DefaultTasksMax`.
     pub default: String,
