@@ -1093,6 +1093,7 @@ dependencies = [
  "atomos-error",
  "atomos-hexadecimal",
  "atomos-json",
+ "atomos-namespace",
  "atomos-oscal",
  "atomos-vault",
  "thiserror",
@@ -4879,6 +4880,7 @@ name = "atomos-program-manifest"
 version = "0.1.0"
 dependencies = [
  "atomos-ip-address",
+ "atomos-namespace",
  "atomos-programs",
  "atomos-testkit",
  "atomos-unit-file",
@@ -6542,6 +6544,7 @@ dependencies = [
  "atomos-uefi-variables",
  "atomos-unit-file",
  "atomos-uri",
+ "atomos-vault",
  "atomos-version",
  "jiff",
  "proptest",

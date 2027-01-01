@@ -1595,6 +1595,15 @@ mod tests {
             "{}",
             atomos_error::said(&refused)
         );
+        assert!(
+            atomos_error::said(&refused).starts_with(&format!(
+                "the run's images entered could not be read at {}: it is not what an image \
+                 carries, as a build enters it: ",
+                directory.join("broken.json").display()
+            )),
+            "{}",
+            atomos_error::said(&refused)
+        );
         std::fs::remove_file(directory.join("broken.json")).expect("taken away");
         std::fs::write(directory.join("stray.txt"), "").expect("a stray file");
         let refused = super::every_image_entered(&directory).expect_err("a stray file");
