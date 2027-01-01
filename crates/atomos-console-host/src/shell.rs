@@ -29,8 +29,17 @@
 //!   gone since is not fatal, or `~`, the home;
 //! - `Environment=` `TERM=xterm-256color` and `COLORTERM=truecolor`, VTE's
 //!   own (`vte_pty_child_setup`), and `VTE_VERSION` where the Console said
-//!   it, which turns on VTE's shell integration; everything else is the
-//!   person's session's, which the service manager holds.
+//!   it, which turns on VTE's shell integration; and `LANG` the command
+//!   line's locale, `C.UTF-8`, with `UnsetEnvironment=` every other
+//!   variable that chooses a locale -- `LANGUAGE`, `LC_ALL` and each
+//!   category's: a command-line session speaks English, its messages and
+//!   its formats, whatever the person's language and the machine's
+//!   (decision 0413 point 6; D-20261227-1936-3, D-20261229-2100-4), set
+//!   once, here, where the shell's session arises. systemd applies
+//!   `UnsetEnvironment=` last, after the service manager's environment,
+//!   which holds the desktop session's language, and after `Environment=`;
+//!   everything else is the person's session's, which the service manager
+//!   holds.
 //!
 //! The program is the person's login shell, `$SHELL` as the service manager
 //! sets it for every user service from the person's user record; a command
@@ -204,13 +213,21 @@ pub fn start_unit(
         || "~".to_owned(),
         |directory| format!("-{}", directory.to_string_lossy()),
     );
-    let mut environment = vec![format!("TERM={TERM}"), "COLORTERM=truecolor".to_owned()];
+    let mut environment = vec![
+        format!("TERM={TERM}"),
+        "COLORTERM=truecolor".to_owned(),
+        format!("LANG={}", atomos_gettext::COMMAND_LINE),
+    ];
     environment.extend(
         request
             .terminal_version
             .map(|version| format!("VTE_VERSION={version}")),
     );
     let exec = Value::Struct(vec![program.into(), strings(arguments)?, false.into()]);
+    let unset = atomos_gettext::BESIDE_LANG
+        .iter()
+        .map(|variable| (*variable).to_owned())
+        .collect();
     let properties = vec![
         ("Description", "Shell of Console".into()),
         ("Type", "exec".into()),
@@ -225,6 +242,7 @@ pub fn start_unit(
         ("StandardError", "tty".into()),
         ("WorkingDirectory", directory.into()),
         ("Environment", strings(environment)?),
+        ("UnsetEnvironment", strings(unset)?),
         (
             "ExecStart",
             Value::Array(Array::new(exec.type_of(), vec![exec])?),

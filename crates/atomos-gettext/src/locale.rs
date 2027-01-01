@@ -2,7 +2,50 @@
 
 //! Where the C library looks a locale's catalogue up: the directories under
 //! `/usr/share/locale` it tries, in its order (`_nl_find_domain`,
-//! `explodename.c` and `l10nflist.c` of GNU gettext and glibc).
+//! `explodename.c` and `l10nflist.c` of GNU gettext and glibc); the
+//! variables of an environment that choose a locale; and the command
+//! line's locale, which every command-line session is given.
+
+/// The command line's locale: every command-line session's `LANG` -- an SSH
+/// login, `run0`'s session, the shell the Console starts -- English in its
+/// messages and in its formats, dates, numbers, money and sorting, and UTF-8
+/// its character set, whatever the machine's or the person's language
+/// (decision 0413 point 6; D-20261227-1936-3, D-20261229-2100-4). The C
+/// library's own locale, which no image compiles; never `C`, whose
+/// character set is ASCII.
+pub const COMMAND_LINE: &str = "C.UTF-8";
+
+/// The variables of an environment, beside `LANG`, that choose its locale or
+/// a part of it, as the C library and GNU gettext read them: `LANGUAGE`,
+/// gettext's list of languages for messages; `LC_ALL`, which overrides every
+/// category; and the twelve categories of glibc's locale
+/// (`locale/categories.def`), each of which overrides `LANG` for itself. A
+/// command-line session carries none of them, so that [`COMMAND_LINE`] in
+/// `LANG` holds for every category and every program.
+pub const BESIDE_LANG: [&str; 14] = [
+    "LANGUAGE",
+    "LC_ALL",
+    "LC_CTYPE",
+    "LC_NUMERIC",
+    "LC_TIME",
+    "LC_COLLATE",
+    "LC_MONETARY",
+    "LC_MESSAGES",
+    "LC_PAPER",
+    "LC_NAME",
+    "LC_ADDRESS",
+    "LC_TELEPHONE",
+    "LC_MEASUREMENT",
+    "LC_IDENTIFICATION",
+];
+
+/// The language of the locale `locale`, the part of its name before a
+/// territory, a codeset or a modifier (XPG's syntax): `de` of `de_DE.UTF-8`,
+/// `C` of `C.UTF-8`.
+#[must_use]
+pub fn language(locale: &str) -> &str {
+    Parts::of(locale).language
+}
 
 /// The parts of a locale's name, `language[_territory][.codeset][@modifier]`
 /// (XPG's syntax), as `_nl_explode_name` takes it apart.
@@ -114,7 +157,45 @@ pub fn lookup_order(locale: &str) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Parts, lookup_order, normalized};
+    use super::{BESIDE_LANG, COMMAND_LINE, Parts, language, lookup_order, normalized};
+
+    /// Verifies: R9.5. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_locale_s_language_is_the_part_of_its_name_before_the_rest() {
+        for (locale, expected) in [
+            ("de_DE.UTF-8", "de"),
+            ("sr_RS.UTF-8@latin", "sr"),
+            ("pt_BR", "pt"),
+            ("C.UTF-8", "C"),
+            ("POSIX", "POSIX"),
+            ("en", "en"),
+        ] {
+            assert_eq!(language(locale), expected, "{locale}");
+        }
+    }
+
+    /// Verifies: R9.5. Technique: partition. Oracle: specification (glibc's
+    /// `locale/categories.def`, GNU gettext's `LANGUAGE`).
+    #[test]
+    fn the_variables_beside_lang_are_every_category_all_of_them_and_the_languages() {
+        // The command line's locale is the C library's built-in one in
+        // UTF-8: its language C, never ASCII's C.
+        assert_eq!(COMMAND_LINE, "C.UTF-8");
+        assert_eq!(language(COMMAND_LINE), "C");
+        let categories: Vec<&str> = BESIDE_LANG
+            .iter()
+            .copied()
+            .filter(|name| name.starts_with("LC_") && *name != "LC_ALL")
+            .collect();
+        assert_eq!(categories.len(), 12, "{categories:?}");
+        for name in ["LANGUAGE", "LC_ALL", "LC_MESSAGES", "LC_TIME", "LC_NUMERIC"] {
+            assert!(BESIDE_LANG.contains(&name), "{name}");
+        }
+        let mut sorted = BESIDE_LANG.to_vec();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(sorted.len(), BESIDE_LANG.len(), "a name twice");
+    }
 
     /// Verifies: R9.5. Technique: partition. Oracle: specification.
     #[test]

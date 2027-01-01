@@ -624,9 +624,21 @@ fn start_transient_unit(
     (answer, (name, result, state.delay))
 }
 
+/// The person's service manager's own environment, which a unit's
+/// processes start from: a German desktop session's language and formats,
+/// as the session hands them to it.
+const MANAGER_ENVIRONMENT: [(&str, &str); 4] = [
+    ("LANG", "de_DE.UTF-8"),
+    ("LANGUAGE", "de"),
+    ("LC_TIME", "de_DE.UTF-8"),
+    ("LC_MESSAGES", "de_DE.UTF-8"),
+];
+
 /// The shell a transient unit's properties ask for, started as systemd
 /// starts it: on its terminal, which `setsid --ctty` makes its controlling
-/// one in a session of its own, in its directory, with its environment.
+/// one in a session of its own, in its directory, with its environment --
+/// the manager's ([`MANAGER_ENVIRONMENT`]), the unit's `Environment=` over
+/// it, and its `UnsetEnvironment=` last (systemd.exec(5)).
 fn started(properties: &BTreeMap<String, Value>) -> Child {
     let exec = properties["ExecStart"].array().expect("a(sasb)").items()[0]
         .fields()
@@ -664,6 +676,7 @@ fn started(properties: &BTreeMap<String, Value>) -> Child {
     if directory != "~" {
         command.current_dir(directory);
     }
+    command.envs(MANAGER_ENVIRONMENT);
     for variable in properties["Environment"].array().expect("as").items() {
         let (key, value) = variable
             .string()
@@ -671,6 +684,13 @@ fn started(properties: &BTreeMap<String, Value>) -> Child {
             .split_once('=')
             .expect("KEY=value");
         command.env(key, value);
+    }
+    for variable in properties
+        .get("UnsetEnvironment")
+        .and_then(Value::array)
+        .map_or(&[][..], Array::items)
+    {
+        command.env_remove(variable.string().expect("a name"));
     }
     command.spawn().expect("the shell starts")
 }

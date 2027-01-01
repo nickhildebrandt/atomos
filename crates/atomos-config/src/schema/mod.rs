@@ -79,7 +79,7 @@ pub use files::{
     UNIT_DIRECTORIES, in_systemd_s_directories, leads_into_systemd_s_directories, parse_mode,
 };
 pub use ssh::{GENERATE, KEYGEN, SSH_UNIT, Ssh, SshUser};
-pub use system::Sleep;
+pub use system::{COMMAND_LINE_LOCALE, Sleep, command_line_locale, command_line_session};
 pub(crate) use users::SECURITY_KEY;
 pub use users::{Circles, HOME_MODE, HOMES, NOLOGIN, User, home_of, in_order};
 pub use vault_ref::VaultRef;
