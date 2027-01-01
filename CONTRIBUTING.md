@@ -510,9 +510,10 @@ What each row holds beyond the table:
   `bindtextdomain(3)` and `bind_textdomain_codeset(3)`, which bind an app
   of the atomos Desktop's message domain to its catalogues and to UTF-8
   (the owner, 2026-12-20; decision 0120), in place of the `gettext-rs`
-  crate; and the locale's radix, digit group separator and first weekday,
-  read as GNOME reads them -- `RADIXCHAR`, `THOUSEP`,
-  `_NL_TIME_WEEK_1STDAY` and `_NL_TIME_FIRST_WEEKDAY` ([decision
+  crate; and the locale's radix, digit group separator, first weekday and
+  digits, read as GNOME and GLib read them -- `RADIXCHAR`, `THOUSEP`,
+  `_NL_TIME_WEEK_1STDAY`, `_NL_TIME_FIRST_WEEKDAY` and
+  `_NL_CTYPE_OUTDIGIT0_MB` to `_NL_CTYPE_OUTDIGIT9_MB` ([decision
   0331](docs/decisions/0331-the-desktop-s-one-system-clock-and-the-locale-s-conventions.md)):
   one reading, `newlocale(3)` into an object of its own,
   `nl_langinfo_l(3)` for each item and `freelocale(3)`, so that the
@@ -520,11 +521,14 @@ What each row holds beyond the table:
   `nl_langinfo` for `RADIXCHAR`, `THOUSEP` and `_NL_TIME_FIRST_WEEKDAY`
   (2026-12-22, D-20261222-2056-13, item 14.2 (a)), and beside it
   `newlocale(3)`, `nl_langinfo_l(3)`, `freelocale(3)` and
-  `_NL_TIME_WEEK_1STDAY`, and nothing else (2026-12-24, D-20261224-0545-3):
-  one safe type owns the locale object, made by `newlocale` and freed on
-  its drop; no `setlocale(3)` and no `uselocale(3)` anywhere; and a test
-  reads two languages from two threads at once. Each binding function
-  makes one call.
+  `_NL_TIME_WEEK_1STDAY`, and nothing else (2026-12-24, D-20261224-0545-3);
+  the ten digits, `_NL_CTYPE_OUTDIGIT0_MB` to `_NL_CTYPE_OUTDIGIT9_MB`,
+  each copied to its zero byte and taken only as one character of UTF-8,
+  by the coordinator's ruling of 2026-12-27 under that grant and
+  D-20261227-1526-33 (decision 0331): one safe type owns the locale
+  object, made by `newlocale` and freed on its drop; no `setlocale(3)` and
+  no `uselocale(3)` anywhere; and a test reads two languages from two
+  threads at once. Each binding function makes one call.
 - **`atomos-multiprecision`** (`src/raw.rs`, MP-1 to MP-10): the one place
   atomos talks to GMP, MPFR and MPC, which the Calculator counts with (the
   owner, 2026-12-20; decision 0131). It links the libraries and never
@@ -2843,7 +2847,7 @@ can test.
 | `atomos-cyclonedx` | A bill of materials held to CycloneDX's own JSON Schema: the schema as CycloneDX published it, pinned by its hashes, and the part of JSON Schema draft 7 it uses, and the same part of 2020-12, the dialect of the release document's schema (decision 0314), every other keyword refused |
 | `atomos-cyclonedx-form` | CycloneDX's JSON form, once: the members of a document atomos writes or reads as types, seven of CycloneDX's closed enumerations by one word each, and the one writer of CycloneDX (decision 0046, D-20261226-2153), which the one reader reads into (decision 0281) -- a leaf on serde and atomos-json |
 | `atomos-report-oracles` | The reports of atomos test held to their formats' own specifications: CTRF 0.4's normative schema written out, CTRF Stream's lifecycle and TAP 14's grammar, each reader held to its specification's own examples |
-| `atomos-textdomain` | The C library's locale: a message domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3), and the locale's radix, digit group separator and first weekday read by nl_langinfo_l(3), behind a safe interface |
+| `atomos-textdomain` | The C library's locale: a message domain bound to the directory its catalogues are under and its messages to UTF-8, by bindtextdomain(3) and bind_textdomain_codeset(3), the locale's radix, digit group separator, first weekday and digits read by nl_langinfo_l(3), behind a safe interface, and which locale a category is in, as POSIX orders the environment's variables |
 | `atomos-text-editor-model` | The Text Editor's model, without a screen: the settings a document discovers from its modelines, its EditorConfig files and its language, and the session, drafts and recent documents kept between runs, every input bounded |
 | `atomos-text-editor` | The Text Editor of the atomos Desktop: GNOME Text Editor ported to Rust on GTK 4, libadwaita and GtkSourceView |
 | `atomos-graph` | The one dependency model's engine (decision 0159): nodes of the caller's own types, the relations atomos names, and the analyses every graph of atomos is read by -- an order in levels with every cycle and why, closures and the chain that explains each, list scheduling by a priority under resources with a schedule's lower bounds, and k-of-n structure functions with their minimal cut sets -- pure, and the same to the byte for the same graph |
@@ -2936,6 +2940,7 @@ can test.
 | `atomos-kernel-firmware` | The devices' firmware as linux-firmware's release describes it: one pure reader of its WHENCE -- every file, every link and the licence of each -- and which of its files a set of kernel modules asks for by the firmware their .modinfo names, as far as the project's consent admits |
 | `atomos-mime` | The shared MIME database: its cache read and written |
 | `atomos-quantity-notation` | atomos's one writer of a quantity for a person, the desktop's and the command line's, on no GTK and no GLib: memory in binary units, what is stored or sent in decimal ones, a line's rate in bits, a share, a temperature in the locale's measurement system, a frequency, a power, a resolution, a paper's size by its PWG 5101.1 name and a count, each in the base it is sold and specified in, in the locale's numbers and the crate's own message domain, and the one reader of a size a person writes: a whole number and its unit's symbol written out (CONTRIBUTING §5d, roadmap M22.628) |
+| `atomos-time-notation` | atomos's one writer of times for a person, the desktop's and the command line's, on no GTK and no GLib: the time of day by gnome-desktop's sixteen translatable layouts on either clock, a date and a moment's age by one scheme -- the time today, "Yesterday", the weekday within the week, then the date, its year where it is not this year --, and a duration, its running face and its span in words, each in the crate's own message domain (roadmap M22.352) |
 | `atomos-unit-file` | systemd's unit files read and written once (systemd.syntax(7)): units, drop-ins and the managers' configuration read as systemd's parser reads them -- sections in order, assignments at their place, continued lines and comments -- and refused where systemd loads nothing; a command line's words, prefixes and commands, and a word's specifiers resolved by its table; and the typed form every unit is written from, rendered in one fixed order; a leaf |
 | `atomos-hexadecimal` | Bytes written as hexadecimal digits and read back, the one codec: lower case as atomos writes every digest, key and identity, upper case where a format names a key so, with a separator between bytes where a format writes a fingerprint so, and read strictly -- the exact length and lower case, or either case where another's format allows both -- a leaf on thiserror alone, which PID 1 and every other crate reach |
 | `atomos-selinux-policy` | atomos's SELinux policy as a typed model of the CIL atomos writes, each statement under its reason, with no value for what an image's policy may not hold; printed as one canonical CIL text and read back from that text alone; a leaf |
@@ -6104,7 +6109,10 @@ inherited from the workspace, each by the crate it is:
   desktop's one watch of them (decision 0331); where it writes a size, a
   rate, a share, a temperature or a count for a person, on
   `atomos-quantity-notation`, atomos's one writer of them (§5d rule 55),
-  which the kit's `numbers` writes in the person's locale; an
+  which the kit's `numbers` writes in the person's locale; where it writes
+  a time of day, a date, an age or a duration, on `atomos-time-notation`,
+  the desktop's one writer of them, which the kit's `calendar` reads in the
+  person's words (roadmap M22.352); an
   app whose data a system service of the lower layer holds, on
   `atomos-varlink`, over which it asks it -- the Weather its forecasts
   (decision 0206) -- and the Clocks and the Weather on `atomos-places`,
@@ -19277,7 +19285,10 @@ and the fifth narrowed to dpkg when apt left:
    `nl_langinfo` on 2026-12-22 (D-20261222-2056-13, item 14.2 (a)) and to
    `newlocale(3)`, `nl_langinfo_l(3)`, `freelocale(3)` and the item
    `_NL_TIME_WEEK_1STDAY` on 2026-12-24 (D-20261224-0545-3; §3, decision
-   0331); OS the owner's of 2026-12-22, decision 0261; ZF the owner's of
+   0331), and to the items `_NL_CTYPE_OUTDIGIT0_MB` to
+   `_NL_CTYPE_OUTDIGIT9_MB` by the coordinator's ruling of 2026-12-27 under
+   it and D-20261227-1526-33; OS the owner's of 2026-12-22, decision 0261;
+   ZF the owner's of
    2026-12-22, evening item 6.1, decision 0054; MC, for the crate to come,
    the owner's of 2026-12-26 under his rule for C libraries, in the
    coordinator's ruling, decision 0399; and every binding in the one form

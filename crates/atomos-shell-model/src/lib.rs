@@ -2,8 +2,9 @@
 
 //! The desktop shell's engine, without a screen: what gnome-shell's
 //! top bar, activities overview, dock and window switcher decide, ported
-//! from gnome-shell (main at 9f080c59, and 48.7 as Debian ships it) and,
-//! for the clock's formats, gnome-desktop's `GnomeWallClock`.
+//! from gnome-shell (main at 9f080c59, and 48.7 as Debian ships it). The
+//! top bar clock's formats, gnome-desktop's `GnomeWallClock`, are the
+//! desktop's one writer of times' (`atomos-time-notation`).
 //!
 //! gnome-shell read the desktop from Mutter's objects in its own process;
 //! the desktop shell is three processes, each a unit of the
@@ -16,10 +17,10 @@
 //!   group at a time, and what the components derive from it;
 //! - [`dock`] the dock's items, [`launcher`] the launcher entries' progress
 //!   and counts under them;
-//! - [`calendar`] the date menu's month, [`clock`] the top bar clock's
-//!   format, [`workspaces`] the Activities button's dots and whether the
-//!   overview shows its strip, [`overview`] where the overview lays its
-//!   parts and how large the dash draws its icons;
+//! - [`calendar`] the date menu's month, [`workspaces`] the Activities
+//!   button's dots and whether the overview shows its strip, [`overview`]
+//!   where the overview lays its parts and how large the dash draws its
+//!   icons;
 //! - [`provided`] what apps provide the shell -- the kinds a desktop
 //!   entry declares, each provider by its name and path, live items and
 //!   date-menu entries, the search's results (decision 0262);
@@ -35,8 +36,7 @@
 //!   items and grid, the brightness, the battery and the sound the settings
 //!   daemon publishes, the power menu's actions and a toggle another
 //!   process owns;
-//! - [`text`] every message the engine names, gnome-shell's and
-//!   gnome-desktop's own.
+//! - [`text`] every message the engine names, gnome-shell's own.
 //!
 //! Nothing here draws, translates or reads a clock: the program hands in
 //! the time, the locale's translations and the apps installed, and shows
@@ -45,7 +45,6 @@
 #![forbid(unsafe_code)]
 
 pub mod calendar;
-pub mod clock;
 pub mod commands;
 pub mod desktop;
 pub mod dock;

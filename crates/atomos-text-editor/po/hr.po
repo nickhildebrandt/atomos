@@ -613,19 +613,6 @@ msgstr ""
 msgid "A_bout Text Editor"
 msgstr "O u_ređivaču teksta"
 
-#. translators: %u is the number of years
-msgid "About %u year ago"
-msgid_plural "About %u years ago"
-msgstr[0] "Oko %u godine"
-msgstr[1] "Oko %u godine"
-msgstr[2] "Oko %u godina"
-
-msgid "About a year ago"
-msgstr "Oko jedne godine"
-
-msgid "An hour ago"
-msgstr "Prije jednog sata"
-
 msgid "Arabic"
 msgstr ""
 
@@ -654,7 +641,6 @@ msgstr ""
 msgid "Chinese Traditional"
 msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Clear File History?"
 msgstr "Ukloniti povijest datoteka?"
 
@@ -731,9 +717,6 @@ msgstr ""
 
 msgid "Japanese"
 msgstr ""
-
-msgid "Just now"
-msgstr "Upravo sada"
 
 msgid "Korean"
 msgstr ""
@@ -920,11 +903,6 @@ msgstr "Postoje nespremljeni dokumenti"
 msgid "This file is not text (%s)"
 msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Today"
-msgstr "Danas"
-
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Trim Trailing Whitespace"
 msgstr "Ukloni završne razmake"
 
@@ -955,13 +933,9 @@ msgstr ""
 msgid "Windows (CR+LF)"
 msgstr "Windows (CR+LF)"
 
-msgid "Yesterday"
-msgstr "Jučer"
-
 msgid "You can read this file but not change it"
 msgstr ""
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Zoom In"
 msgstr "Uvećaj"
 

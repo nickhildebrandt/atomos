@@ -3,21 +3,28 @@
 //! Files's application: an activation and a new window before the command
 //! line is read, the one run of the command line with the folders given,
 //! an item activated in a view, a folder a launcher hands over the bus,
-//! the program started by the bus as its unit starts it, and translations
-//! refused.
+//! the program started by the bus as its unit starts it, translations
+//! refused, what its clock tells it, and no clock.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
+use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_activation::Request;
 use atomos_desktop_testkit::activation;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_files::application;
 use atomos_files::messages;
 use atomos_files::window::Window;
 use atomos_files_model::location::Location;
+use atomos_journal::Priority;
+use atomos_journal::message::files::{FILES_KERNEL_CLOCK_REFUSED, FILES_ZONE_CHANGED};
+use atomos_system_clock::{Event, Fault, SystemClock};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 
 use super::{AtHome, browser_of, drained, names, registered, until};
 
@@ -44,6 +51,12 @@ pub(crate) fn application_tests() -> Vec<Test> {
         Test::new(
             "application_started_by_the_bus_shows_the_one_window_asked",
             started_by_the_bus,
+        ),
+        Test::new("application_says_what_its_clock_tells_it", clock_told),
+        Test::new("a_machine_whose_clock_cannot_be_watched_is_none", clockless),
+        Test::new(
+            "application_dates_its_first_folder_in_the_machine_s_zone",
+            zoned_from_the_start,
         ),
     ]
 }
@@ -230,4 +243,77 @@ fn closed_all(application: &adw::Application) {
 fn translations() {
     application::PROGRAM.translate_from(Path::new("in\0valid"));
     assert_eq!(messages::translated(messages::HOME), "Home");
+}
+
+/// Requirement: Files says a change of the machine's zone to its journal as
+/// the Clocks say it, and a clock's fault whole; a tick or a wall clock set
+/// says nothing (roadmap M22.352, decision 0331). Technique: each event
+/// told to Files's listener, before its clock is held and after. Oracle:
+/// the system clock's own sentence of a change of zone, the fault said by
+/// the one writer of an error.
+fn clock_told() {
+    let own = Rc::new(OnceCell::new());
+    let tell = application::told(Rc::clone(&own));
+    // Before its clock is held, a change of zone has no zone to name.
+    tell(Event::Zone);
+    tell(Event::Wall);
+    tell(Event::WallSet);
+    drained();
+    assert_eq!(
+        journal::recorded()
+            .entries
+            .iter()
+            .map(|entry| entry.text.clone())
+            .collect::<Vec<_>>(),
+        Vec::<String>::new()
+    );
+    let berlin = TimeZone::get("Europe/Berlin")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let _ = own.set(SystemClock::fixed(
+        Timestamp::UNIX_EPOCH,
+        Duration::ZERO,
+        berlin.clone(),
+        drop,
+    ));
+    tell(Event::Zone);
+    let said = atomos_system_clock::zone_change_said(&berlin);
+    let changed = journal::awaited(Sought::Text(&said));
+    assert_eq!(changed.message, Some(&FILES_ZONE_CHANGED));
+    assert_eq!(changed.priority, Priority::Info);
+    let refused = || Fault::Arm(std::io::Error::other("refused"));
+    tell(Event::Fault(refused()));
+    let fault = journal::awaited(Sought::Text(&atomos_error::said(&refused())));
+    assert_eq!(fault.message, Some(&FILES_KERNEL_CLOCK_REFUSED));
+}
+
+/// Requirement: where the machine's clock cannot be watched, Files has no
+/// machine to start an application on and says why (roadmap M22.352).
+/// Technique: the start handed the kernel's refusal of a timer. Oracle: no
+/// machine, and the kit's failure said.
+fn clockless() {
+    let refused = atomos_system_clock::Error::Timer(std::io::Error::other("refused"));
+    assert!(application::watched(Err(refused)).is_none());
+    let said = journal::awaited(Sought::Failure("the clock could not be watched"));
+    assert_eq!(said.message, Some(&FILES_KERNEL_CLOCK_REFUSED));
+    assert_eq!(said.priority, Priority::Error);
+}
+
+/// Requirement: Files's clock is in the machine's zone from its start, so
+/// that the first folder it lists, before the zone's file is read again
+/// off the main thread, is dated in it, never in UTC (review of block
+/// clocklocale2, finding 2). Technique: the running system's machine made
+/// in Berlin's zone, a file dated by it before the main loop runs. Oracle:
+/// a file saved at 23:10 UTC on 2020-06-30 was saved on July 1 in Berlin.
+fn zoned_from_the_start() {
+    let berlin = TimeZone::get("Europe/Berlin")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let machine = application::Machine::installed(berlin.clone())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(machine.clock.zone(), berlin);
+    assert_eq!(
+        atomos_files::format::date(1_593_558_600, &machine.clock),
+        "July 1 2020"
+    );
+    // The zone's file read again is followed no further here.
+    machine.clock.stop();
 }

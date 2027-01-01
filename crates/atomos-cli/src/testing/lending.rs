@@ -1087,8 +1087,8 @@ pub(super) mod tests {
                 .expect_err("not said")
                 .to_string(),
             format!(
-                "gw did not get as far as a summary in 0.0 s (its patience 0.0 s times its clock \
-                 factor 1){last}"
+                "gw did not get as far as a summary in 0.0\u{a0}s (its patience 0.0\u{a0}s times \
+                 its clock factor 1){last}"
             )
         );
         // Its QEMU ended: given up at once, how it ended said.
@@ -1357,8 +1357,8 @@ pub(super) mod tests {
             .to_string();
         assert!(
             unsaid.starts_with(
-                "desk did not get as far as the summary of its round, pulled by keeper \
-                 meanwhile in 0.0 s (its patience 0.0 s times its clock factor 1)\nits console \
+                "desk did not get as far as the summary of its round, pulled by keeper meanwhile \
+                 in 0.0\u{a0}s (its patience 0.0\u{a0}s times its clock factor 1)\nits console \
                  said last:\n  [ 20.0] booted\n"
             ) && !unsaid.contains("\nand "),
             "{unsaid}"
@@ -1492,7 +1492,7 @@ pub(super) mod tests {
             assert!(
                 unsaid.starts_with(&format!(
                     "silent did not get as far as the summary of its round, pulled by its hub \
-                     meanwhile in {} (its patience 0.1 s times its clock factor {})\nits \
+                     meanwhile in {} (its patience 0.1\u{a0}s times its clock factor {})\nits \
                      console said last:\n  [ 1.0] booting\n",
                     atomos_output::duration(own),
                     silent_on.slower()
