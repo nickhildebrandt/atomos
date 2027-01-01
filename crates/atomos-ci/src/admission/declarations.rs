@@ -152,7 +152,7 @@ pub enum Error {
     Broker(#[source] std::io::Error),
     /// A test could not be started: the test, and why.
     #[error("{0} could not be started")]
-    Unstarted(String, #[source] crate::process::Error),
+    Unstarted(String, #[source] atomos_syscall_process::supervision::Error),
     /// A test's end could not be waited for: the test, and why.
     #[error("the end of {0} could not be waited for")]
     Unwaited(String, #[source] std::io::Error),

@@ -34,6 +34,12 @@ atomos-namespace = { workspace = true }
 # What else a wait on a running QEMU listens to, read away as it said
 # something: a read of a descriptor that is set not to block.
 atomos-syscall = { workspace = true }
+# The one runner of a program (decision 0200, roadmap M0.294): QEMU and
+# swtpm started by the commands it makes, and swtpm_setup run by it to its
+# end, heard on its pidfd; and a process's ID, which a test's stand-in for
+# QEMU is held by its pidfd by, and a log replaced under its name the one
+# way a file is (§5d rule 52).
+atomos-syscall-process = { workspace = true }
 # The one calendar (decision 0107): a machine's clock is set to a moment
 # of a day it has, with no month table here.
 jiff = { workspace = true }
@@ -43,10 +49,6 @@ thiserror = { workspace = true }
 # An error a test reports, said with every cause under it
 # (§5d rule 39).
 atomos-error = { workspace = true }
-# A process's ID, which a test's stand-in for QEMU is held by its pidfd
-# by, and a log replaced under its name the one way a file is (§5d rule
-# 52).
-atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

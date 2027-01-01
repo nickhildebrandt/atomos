@@ -87,7 +87,7 @@ fn cargo_in(
     arguments: &[String],
     variables: &[(&str, &Path)],
     within: Duration,
-) -> Result<crate::process::Said, bisect::Error> {
+) -> Result<atomos_syscall_process::supervision::Said, bisect::Error> {
     let mut program = Program::new("cargo").args(arguments).current_dir(tree);
     for (name, value) in variables {
         program = program.env(name, value);
@@ -149,7 +149,7 @@ pub fn verdict_of(name: &str, output: &str, success: bool) -> Probed {
 
 /// What cargo said, its standard error and then its standard output, as a
 /// job's log reads.
-fn both(said: &crate::process::Said) -> String {
+fn both(said: &atomos_syscall_process::supervision::Said) -> String {
     format!(
         "{}\n{}",
         String::from_utf8_lossy(&said.errors),
