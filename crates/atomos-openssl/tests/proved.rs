@@ -109,7 +109,21 @@ fn every_algorithm_atomos_openssl_fetches_by_name_has_its_known_answer() {
         "a label no longer written: {:?}",
         labels.difference(&written).collect::<Vec<_>>()
     );
-    let named: BTreeSet<&str> = written.difference(&labels).copied().collect();
+    // The algorithm of the crate's own provider (`raw/forwarding/`), which no
+    // provider of OpenSSL has, so that no proof of OpenSSL can hold it: what
+    // it answers is its holder's signature, which the provider's tests
+    // verify. It is written still.
+    let own: BTreeSet<&str> = ["ATOMOS-FORWARDED-ECDSA"].into();
+    assert!(
+        own.is_subset(&written),
+        "an own algorithm no longer written: {:?}",
+        own.difference(&written).collect::<Vec<_>>()
+    );
+    let named: BTreeSet<&str> = written
+        .difference(&labels)
+        .filter(|name| !own.contains(*name))
+        .copied()
+        .collect();
     let expected: BTreeSet<&str> = [
         "AES-256-GCM-SIV",
         "AES-128-SIV",

@@ -36,6 +36,7 @@ use bitflags::bitflags;
 use self::callbacks::{CallbackPanic, CertVerifier, Greeter, Selector, Verifier, VerifyCallback};
 use crate::error::{ErrorStack, Refusal};
 use crate::ex_data::Index;
+use crate::forwarding::ForwardedKey;
 use crate::pkey::{HasPrivate, PKeyRef};
 use crate::raw::foreign::{ForeignType, ForeignTypeRef, Opaque, foreign_type_and_impl_send_sync};
 use crate::raw::sys as ffi;
@@ -104,6 +105,13 @@ bitflags! {
 
         /// A session's buffers are freed while it is idle.
         const RELEASE_BUFFERS = ffi::SSL_MODE_RELEASE_BUFFERS as c_long;
+
+        /// A handshake runs as OpenSSL's asynchronous job, which a
+        /// forwarded key's signature pauses while its holder has not
+        /// answered ([`crate::forwarding::Job::pause_until_readable`]): the
+        /// call answers [`Error::WantAsync`] and is made again once a
+        /// descriptor of [`SslRef::asynchronous_descriptors`] is readable.
+        const ASYNC = ffi::SSL_MODE_ASYNC as c_long;
     }
 }
 
@@ -615,6 +623,46 @@ impl SslContextBuilder {
         // SAFETY: OS-3: both are live for the call; OpenSSL takes its own
         // reference to the key.
         cvt(unsafe { ffi::SSL_CTX_use_PrivateKey(self.as_ptr(), key.as_ptr()) }).map(drop)
+    }
+
+    /// `SSL_CTX_use_PrivateKey()` (`openssl/ssl.h`): the forwarded key of
+    /// the certificate the context's sessions present, which signs through
+    /// its holder; the context takes a reference of its own. A panic of the key's provider while OpenSSL held the key
+    /// to the certificate is resumed here.
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's, where it refuses the key -- one that is not the
+    /// certificate's among them.
+    #[doc(alias = "SSL_CTX_use_PrivateKey")]
+    pub fn set_forwarded_key(&mut self, key: &ForwardedKey) -> Result<(), ErrorStack> {
+        // SAFETY: OS-3: both are live for the call; OpenSSL takes its own
+        // reference to the key.
+        let used = unsafe { ffi::SSL_CTX_use_PrivateKey(self.as_ptr(), key.key().as_ptr()) };
+        crate::raw::forwarding::resume();
+        cvt(used).map(drop)
+    }
+
+    /// `SSL_CTX_set_mode()` (`openssl/ssl.h`) and
+    /// `ASYNC_set_mem_functions()` (`openssl/async.h`): sets the context's
+    /// sessions to make their handshakes as OpenSSL's asynchronous jobs
+    /// (`SSL_MODE_ASYNC`), on stacks of this crate's size, so that a
+    /// forwarded key's holder is waited for without blocking: a step
+    /// answers [`Error::WantAsync`] while it has not answered. A session
+    /// leaves the mode once its handshake is done, so that its reads and
+    /// writes run as any session's, never in a job; a step of it is made on
+    /// the thread its job paused on alone ([`Error::Moved`]).
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal::Unsupported`] where OpenSSL made a job's stack of its own
+    /// size before this crate set the size.
+    #[doc(alias = "SSL_CTX_set_mode")]
+    #[doc(alias = "ASYNC_set_mem_functions")]
+    pub fn set_asynchronous(&mut self) -> Result<(), ErrorStack> {
+        crate::raw::forwarding::job_stacks()?;
+        self.set_mode(SslMode::ASYNC);
+        Ok(())
     }
 
     /// `SSL_CTX_set_cipher_list()` (`openssl/ssl.h`): the ciphers the context's
@@ -1149,6 +1197,40 @@ impl SslRef {
         callbacks::take_panic(self)
     }
 
+    /// `SSL_get_all_async_fds()` (`openssl/ssl.h`): the descriptors the
+    /// session's paused asynchronous job waits for, one of which is readable
+    /// when the step that answered [`Error::WantAsync`] is to be made again;
+    /// borrowed while the session is, as the job holds them open until it
+    /// is resumed.
+    #[doc(alias = "SSL_get_all_async_fds")]
+    #[must_use]
+    pub fn asynchronous_descriptors(&self) -> Vec<std::os::fd::BorrowedFd<'_>> {
+        let (session, none, mut count) = (self.as_ptr(), ptr::null_mut(), 0);
+        // SAFETY: OS-3: the session is live. OS-6: no buffer: OpenSSL writes
+        // the count alone.
+        let counted = unsafe { ffi::SSL_get_all_async_fds(session, none, &raw mut count) };
+        if counted != 1 || count == 0 {
+            return Vec::new();
+        }
+        let mut descriptors = vec![0; count];
+        let buffer = descriptors.as_mut_ptr();
+        // SAFETY: OS-6: a buffer of the `count` descriptors OpenSSL said it
+        // has, which it writes no more of.
+        let written = unsafe { ffi::SSL_get_all_async_fds(session, buffer, &raw mut count) };
+        // A session answers its descriptors twice alike; one that did not is
+        // taken as waiting for none.
+        descriptors.truncate(if written == 1 { count } else { 0 });
+        descriptors
+            .into_iter()
+            // SAFETY: OS-14: a descriptor a paused job waits for is held
+            // open by the job (`forwarding::Job::pause_until_readable`'s caller
+            // keeps it on the job's stack until the job is resumed), and the
+            // job is resumed only through the session borrowed mutably,
+            // never while this borrow lives.
+            .map(|descriptor| unsafe { std::os::fd::BorrowedFd::borrow_raw(descriptor) })
+            .collect()
+    }
+
     /// The session's BIO, which `SslStream::new` set.
     fn get_raw_rbio(&self) -> *mut ffi::BIO {
         // SAFETY: OS-3: the session is live; the BIO is only read.
@@ -1558,6 +1640,9 @@ pub struct SslStream<S> {
     method: bio::BioMethod,
     /// The stream's type, which the BIO holds.
     stream: PhantomData<S>,
+    /// The thread the session's last step ran on: the one its paused
+    /// asynchronous job is resumed on alone (OS-13).
+    thread: std::thread::ThreadId,
 }
 
 impl<S> fmt::Debug for SslStream<S>
@@ -1597,6 +1682,7 @@ impl<S: Read + Write> SslStream<S> {
             ssl,
             method,
             stream: PhantomData,
+            thread: std::thread::current().id(),
         })
     }
 
@@ -1640,17 +1726,11 @@ impl<S: Read + Write> SslStream<S> {
     #[doc(alias = "SSL_connect")]
     #[doc(alias = "SSL_get_error")]
     pub fn connect(&mut self) -> Result<(), Error> {
+        self.on_its_thread()?;
         emptied_queue();
         // SAFETY: OS-3: the session is live and has its BIO.
         let answer = unsafe { ffi::SSL_connect(self.ssl.as_ptr()) };
-        if let Some(panic) = callbacks::take_panic(&self.ssl) {
-            resume_unwind(panic);
-        }
-        if answer > 0 {
-            Ok(())
-        } else {
-            Err(self.make_error(answer))
-        }
+        self.stepped(answer)
     }
 
     /// `SSL_accept()` and `SSL_get_error()` (`openssl/ssl.h`): the server's
@@ -1663,17 +1743,11 @@ impl<S: Read + Write> SslStream<S> {
     #[doc(alias = "SSL_accept")]
     #[doc(alias = "SSL_get_error")]
     pub fn accept(&mut self) -> Result<(), Error> {
+        self.on_its_thread()?;
         emptied_queue();
         // SAFETY: OS-3: the session is live and has its BIO.
         let answer = unsafe { ffi::SSL_accept(self.ssl.as_ptr()) };
-        if let Some(panic) = callbacks::take_panic(&self.ssl) {
-            resume_unwind(panic);
-        }
-        if answer > 0 {
-            Ok(())
-        } else {
-            Err(self.make_error(answer))
-        }
+        self.stepped(answer)
     }
 
     /// `SSL_read_ex()` and `SSL_get_error()` (`openssl/ssl.h`): reads the
@@ -1691,6 +1765,7 @@ impl<S: Read + Write> SslStream<S> {
         if bytes.is_empty() {
             return Ok(0);
         }
+        self.handshake_first()?;
         let mut read = 0;
         emptied_queue();
         // SAFETY: OS-3, OS-6: the session is live; `bytes` is writable for
@@ -1725,6 +1800,7 @@ impl<S: Read + Write> SslStream<S> {
         if bytes.is_empty() {
             return Ok(0);
         }
+        self.handshake_first()?;
         let mut written = 0;
         emptied_queue();
         // SAFETY: OS-3, OS-6: the session is live; `bytes` is readable for
@@ -1756,6 +1832,7 @@ impl<S: Read + Write> SslStream<S> {
     #[doc(alias = "SSL_shutdown")]
     #[doc(alias = "SSL_get_error")]
     pub fn shutdown(&mut self) -> Result<ShutdownResult, Error> {
+        self.on_its_thread()?;
         emptied_queue();
         // SAFETY: OS-3: the session is live and has its BIO.
         match unsafe { ffi::SSL_shutdown(self.ssl.as_ptr()) } {
@@ -1767,10 +1844,100 @@ impl<S: Read + Write> SslStream<S> {
 }
 
 impl<S> SslStream<S> {
+    /// `SSL_is_init_finished()` and `SSL_do_handshake()` (`openssl/ssl.h`):
+    /// the handshake made first where it is not done, so that a read or a
+    /// write never starts or resumes an asynchronous job, which would keep
+    /// its buffer while the job is paused (`ssl/ssl_lib.c`,
+    /// `ssl_start_async_job` keeps a paused job's arguments).
+    #[doc(alias = "SSL_is_init_finished")]
+    #[doc(alias = "SSL_do_handshake")]
+    fn handshake_first(&mut self) -> Result<(), Error> {
+        self.on_its_thread()?;
+        // SAFETY: OS-3: the session is live; its state is only read.
+        if unsafe { ffi::SSL_is_init_finished(self.ssl.as_ptr()) } == 1 {
+            return Ok(());
+        }
+        emptied_queue();
+        // SAFETY: OS-3: the session is live and has its BIO.
+        let answer = unsafe { ffi::SSL_do_handshake(self.ssl.as_ptr()) };
+        self.stepped(answer)
+    }
+
+    /// The outcome of a step of the handshake that answered `answer`: a
+    /// panic of a callback resumed -- the verification's, which refused the
+    /// certificate it was called for, or a forwarded key's provider's --
+    /// and a session whose handshake is done taken out of asynchronous
+    /// mode (`SSL_clear_mode`), so that its reads and writes run as any
+    /// session's, never in a job.
+    #[doc(alias = "SSL_clear_mode")]
+    fn stepped(&mut self, answer: c_int) -> Result<(), Error> {
+        crate::raw::forwarding::resume();
+        if let Some(panic) = callbacks::take_panic(&self.ssl) {
+            resume_unwind(panic);
+        }
+        if answer <= 0 {
+            return Err(self.make_error(answer));
+        }
+        let (session, mode) = (self.ssl.as_ptr(), SslMode::ASYNC.bits());
+        // SAFETY: OS-3: the session is live; the control takes no pointer.
+        unsafe { ffi::SSL_ctrl(session, ffi::SSL_CTRL_CLEAR_MODE, mode, ptr::null_mut()) };
+        Ok(())
+    }
+
+    /// `SSL_waiting_for_async()` (`openssl/ssl.h`): the step refused where
+    /// the session's asynchronous job is paused on another thread than this
+    /// one -- OpenSSL's job keeps the thread it started on, and would end on
+    /// that thread's stack (`crypto/async/async.c`, `async_start_func`;
+    /// OS-13) -- else this thread noted as the one its next job runs on.
+    #[doc(alias = "SSL_waiting_for_async")]
+    fn on_its_thread(&mut self) -> Result<(), Error> {
+        let here = std::thread::current().id();
+        // SAFETY: OS-3: the session is live; its state is only read.
+        let waiting = unsafe { ffi::SSL_waiting_for_async(self.ssl.as_ptr()) } == 1;
+        if waiting && here != self.thread {
+            return Err(Error::Moved);
+        }
+        self.thread = here;
+        Ok(())
+    }
+
+    /// `SSL_waiting_for_async()` and `SSL_do_handshake()` (`openssl/ssl.h`):
+    /// the session's paused asynchronous job ended, where one waits for a
+    /// forwarded key's holder: resumed told that it is given up
+    /// ([`crate::forwarding::abandoning`]), so that it fails at once and no
+    /// job is left paused when the session is let go. What it fails with
+    /// is let go with it. On another thread than the job's, the job is left
+    /// paused, with what it holds: it cannot be resumed there.
+    fn abandon_job(&mut self) {
+        // SAFETY: OS-3: the session is live; its state is only read.
+        let waiting = unsafe { ffi::SSL_waiting_for_async(self.ssl.as_ptr()) } == 1;
+        if !waiting || self.on_its_thread().is_err() {
+            return;
+        }
+        emptied_queue();
+        // The job ends failing, as it is told; that failure is the session's
+        // last, let go with it.
+        // SAFETY: OS-3: the session is live and has its BIO.
+        let _ended: c_int = crate::raw::forwarding::abandoning(|| unsafe {
+            ffi::SSL_do_handshake(self.ssl.as_ptr())
+        });
+        drop(ErrorStack::get());
+        let bio = self.ssl.get_raw_rbio();
+        // SAFETY: OS-3: the BIO is the live one `new` made for this `S`.
+        drop(unsafe { bio::take_panic::<S>(bio) });
+        // SAFETY: OS-3: as above.
+        drop(unsafe { bio::take_error::<S>(bio) });
+        drop(callbacks::take_panic(&self.ssl));
+        if !std::thread::panicking() {
+            crate::raw::forwarding::resume();
+        }
+    }
+
     /// The error of a call that answered `answer`: a panic of the stream
     /// resumed, else OpenSSL's outcome (`SSL_get_error`, read first, while
     /// the queue is the call's) with the stream's error the BIO kept.
     fn make_error(&mut self, answer: c_int) -> Error {
+        crate::raw::forwarding::resume();
         let bio = self.ssl.get_raw_rbio();
         // SAFETY: OS-3: the BIO is the live one `new` made for this `S`.
         if let Some(panic) = unsafe { bio::take_panic::<S>(bio) } {
@@ -1813,6 +1980,14 @@ impl<S> SslStream<S> {
     #[must_use]
     pub fn ssl(&self) -> &SslRef {
         &self.ssl
+    }
+}
+
+impl<S> Drop for SslStream<S> {
+    /// A job of the session's left paused is ended first, on its thread
+    /// (`SslStream::abandon_job`), so that what it holds is let go.
+    fn drop(&mut self) {
+        self.abandon_job();
     }
 }
 
