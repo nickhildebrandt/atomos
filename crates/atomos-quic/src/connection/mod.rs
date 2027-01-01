@@ -13,6 +13,8 @@
 
 mod assembler;
 mod cid_state;
+#[cfg(any(test, feature = "harness"))]
+mod forged;
 mod handshake;
 mod migration;
 mod mtud;

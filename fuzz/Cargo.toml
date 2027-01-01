@@ -1027,10 +1027,14 @@ atomos-location = { path = "../crates/atomos-location" }
 # QUIC's transport (decision 0382): a datagram's header as its one parser
 # reads it (`decode_quic_header`), a peer's transport parameters
 # (`read_quic_transport_parameters`), a packet's payload as frames
-# (`read_quic_frames`), and a datagram at the link
+# (`read_quic_frames`), a datagram at the link
 # attestation's contact listener through the pre-filter
-# (`admit_quic_datagram`); `bytes` is the buffer its readers take.
-atomos-quic = { path = "../crates/atomos-quic" }
+# (`admit_quic_datagram`), and a link's connection behind its handshake,
+# a peer's frames protected under its live keys through the `harness`
+# feature, which no build of the main workspace turns on
+# (`drive_quic_connection`, C-CRYPTO-3); `bytes` is the buffer its readers
+# take.
+atomos-quic = { path = "../crates/atomos-quic", features = ["harness"] }
 bytes = "1.12.1"
 # The vault's readers: its files, the administrators' keys and signatures,
 # the recovery key, a machine's SSH host certificate and host key, and a
@@ -4051,6 +4055,10 @@ path = "targets/read_quic_frames.rs"
 [[bin]]
 name = "admit_quic_datagram"
 path = "targets/admit_quic_datagram.rs"
+
+[[bin]]
+name = "drive_quic_connection"
+path = "targets/drive_quic_connection.rs"
 
 [[bin]]
 name = "read_nvlist"
