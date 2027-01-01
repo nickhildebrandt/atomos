@@ -124,7 +124,7 @@ fn each_index_is_defined_as_setup_defines_it_and_used_as_its_program_uses_it() {
     let directory = atomos_testkit::shallow::directory("tpm-nv").expect("a directory");
     let emulator = machine(directory.path());
     let (mut tpm, parent) = opened(&emulator);
-    for index in NvIndex::ALL {
+    for index in NvIndex::ALL.into_iter().chain(NvIndex::SEAT) {
         let policy = policy_of(&mut tpm, index);
         assert_eq!(
             nv::held(&mut tpm, &parent, index, &policy).expect("read"),
@@ -154,7 +154,11 @@ fn each_index_is_defined_as_setup_defines_it_and_used_as_its_program_uses_it() {
     }
     // The counters, counted: the first count above every count any counter
     // of the TPM had, then one at a time.
-    for counter in [Counter::Minimum, Counter::LedgerAnchor] {
+    for counter in [
+        Counter::Minimum,
+        Counter::LedgerAnchor,
+        Counter::MemberAnchor,
+    ] {
         nv::increment(&mut tpm, &parent, counter).expect("counted");
         let Held::Written(first) = nv::held(&mut tpm, &parent, counter.index(), &[]).expect("read")
         else {
@@ -167,9 +171,13 @@ fn each_index_is_defined_as_setup_defines_it_and_used_as_its_program_uses_it() {
             "{counter:?}"
         );
     }
-    // The anchor's begin and the time vouched for, each by its own
+    // The anchors' begins and the time vouched for, each by its own
     // authorization.
-    for (record, count) in [(Record::AnchorBegun, 41), (Record::Vouched, 1_798_502_400)] {
+    for (record, count) in [
+        (Record::AnchorBegun, 41),
+        (Record::Vouched, 1_798_502_400),
+        (Record::MemberBegun, 7),
+    ] {
         nv::write(&mut tpm, &parent, record, &[], &NvWriter::Own, count).expect("written");
         assert_eq!(
             nv::held(&mut tpm, &parent, record.index(), &[]).expect("read"),
@@ -355,6 +363,20 @@ fn an_index_is_defined_only_by_the_owner_s_authorization() {
         nv::held(&mut tpm, &parent, NvIndex::Minimum, &[]).expect("read"),
         Held::Absent
     );
+    // And so does its call for a seat of the sites' agreement group.
+    let seat = nv::seat(Device::Emulator {
+        port: emulator.port(),
+    });
+    assert!(
+        matches!(
+            &seat,
+            Err(Error::Tpm(binding::Error::Refused {
+                command: "TPM2_NV_DefineSpace",
+                ..
+            }))
+        ),
+        "{seat:?}"
+    );
     // With it: defined, and counted by its own empty authorization.
     tpm.owner(b"escrowed-by-setup").expect("given");
     nv::define(&mut tpm, &parent, NvIndex::Minimum, &[]).expect("defined");
@@ -418,6 +440,25 @@ fn setup_provisions_every_index_once_and_the_record_is_written_where_pcr_7_holds
         NvIndex::AnchorBegun,
         NvIndex::Vouched,
     ] {
+        assert_eq!(
+            nv::held(&mut tpm, &parent, index, &[]).expect("read"),
+            Held::Unwritten,
+            "{index}"
+        );
+    }
+    // A plain machine keeps no index of the sites' agreement group's: its
+    // two are defined on a machine that holds a seat alone, and left
+    // unwritten there (simpler-r55 E1).
+    for index in NvIndex::SEAT {
+        assert_eq!(
+            nv::held(&mut tpm, &parent, index, &[]).expect("read"),
+            Held::Absent,
+            "{index}"
+        );
+    }
+    nv::seated(&mut tpm, &parent).expect("seated");
+    nv::seated(&mut tpm, &parent).expect("seated again, left as it was");
+    for index in NvIndex::SEAT {
         assert_eq!(
             nv::held(&mut tpm, &parent, index, &[]).expect("read"),
             Held::Unwritten,
@@ -1403,4 +1444,41 @@ fn a_disk_that_does_not_take_its_copy_is_said_and_the_others_count() {
         );
     }
     assert!(format!("{:?}", boot_set[1]).starts_with("Esp { name: \"/dev/vd21\""));
+}
+
+/// Verifies: REQ-CLUSTER-322, REQ-TPM-22. Requirement: decision 0081 as
+/// amended 2026-12-31 -- the sites' agreement member's two indices laid by
+/// the one call Setup's stand-in makes on a seat's machine, unwritten; the
+/// anchor on the TPM's device as a program holds it ([`OnDevice`]), read
+/// and asked through the one holder. Technique: scenario. Oracle: the TPM's own
+/// answers.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_seat_s_indices_are_laid_by_one_call_and_its_anchor_held_as_a_program_holds_it() {
+    use atomos_ledger::anchor::{Asked, Reading};
+    use atomos_tpm::anchor::{Anchor, Holder as _, OnDevice};
+    let directory = atomos_testkit::shallow::directory("tpm-seat").expect("a directory");
+    let emulator = machine(directory.path());
+    let device = Device::Emulator {
+        port: emulator.port(),
+    };
+    nv::seat(device).expect("the seat's indices");
+    let (mut tpm, parent) = opened(&emulator);
+    for index in NvIndex::SEAT {
+        assert_eq!(
+            nv::held(&mut tpm, &parent, index, &[]).expect("read"),
+            Held::Unwritten,
+            "{index}"
+        );
+    }
+    drop(tpm);
+    // Laid again: atomos's two left as they are.
+    nv::seat(device).expect("left as they are");
+    let mut holder = OnDevice {
+        device,
+        anchor: Anchor::MEMBER,
+    };
+    assert_eq!(holder.read().expect("read"), Reading::Undefined);
+    holder.asked(Asked::Begin).expect("begun");
+    assert!(matches!(holder.read().expect("read"), Reading::Begun(_)));
 }
