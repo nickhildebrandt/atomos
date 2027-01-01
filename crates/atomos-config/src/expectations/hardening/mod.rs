@@ -1305,11 +1305,11 @@ pub(super) const TENTHS_OF: &str =
 const ATOMOS_UNITS: &str = "/etc/systemd/system";
 
 /// Why a unit of [`UNPROFILED`] runs without a profile, and what ends it.
-const NO_PROFILE_YET: &str = "atomos lays an AppArmor profile for each system service with a \
-                              manifest and loads one only for the units it enforces, by its one \
-                              loader; a daemon run from its package's own unit has none yet \
-                              (M4.290); and Debian's profiles name programs an atomos server \
-                              image does not run";
+const NO_PROFILE_YET: &str = "no AppArmor profile is built for it any more (D-20270101-0213): \
+                              SELinux confines it by the domain its description gives, once \
+                              07-selinuxmanifest1 lays the policy and 09-selinuxenforce \
+                              enforces it; and Debian's AppArmor profiles name programs an \
+                              atomos server image does not run";
 
 /// The roadmap row whose profiles end every row of [`UNPROFILED`].
 const PROFILES_ROW: &str = "M4.9";
