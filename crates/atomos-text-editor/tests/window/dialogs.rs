@@ -91,6 +91,10 @@ pub(super) fn dialog_tests() -> Vec<Test> {
             without_settings,
         ),
         Test::new(
+            "save_automatically_says_the_delay_the_settings_begin_with",
+            autosave_delay_said,
+        ),
+        Test::new(
             "the_sample_is_drawn_in_the_scheme_of_the_desktop_s_style",
             sample_scheme,
         ),
@@ -966,6 +970,49 @@ fn locked_settings() {
     font_chosen(&row, "Monospace 15", gtk::ResponseType::Ok);
     drained();
     assert_eq!(settings.string(keys::CUSTOM_FONT), font);
+    closed(&window, &dialog);
+    window.destroy();
+}
+
+/// The English numerals for one to ten, written independently of the
+/// program, which says its delay in words.
+const NUMERALS: [&str; 10] = [
+    "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten",
+];
+
+/// Verifies: R22.13, M12.22. Technique: partition (the default, the one
+/// figure two sources say). Oracle: the schema's default, read from the
+/// compiled schema, and English numerals; R22.13's figure.
+///
+/// "Save Automatically" says, in words, the delay the settings begin with
+/// -- the file saved that long after typing stops, every change in a draft
+/// within it -- and that delay is at most R22.13's two seconds.
+fn autosave_delay_said() {
+    let settings = fresh_settings();
+    let delay = settings
+        .default_value(keys::AUTO_SAVE_DELAY)
+        .and_then(|value| value.get::<u32>())
+        .unwrap_or_else(|| panic!("auto-save-delay has no default"));
+    assert!(
+        delay <= 2,
+        "R22.13: a draft at most 2 s after an edit, not {delay} s"
+    );
+    let words = usize::try_from(delay)
+        .ok()
+        .and_then(|delay| NUMERALS.get(delay.checked_sub(1)?))
+        .unwrap_or_else(|| panic!("no numeral for {delay}"));
+    let window = window();
+    preferences::show(&window, &settings, None);
+    let dialog = presented_dialog::<Preferences>(&window);
+    let row: adw::SwitchRow = titled(&dialog, "Save _Automatically");
+    assert_eq!(
+        row.subtitle().map_or_default(|text| text.to_string()),
+        format!(
+            "Save documents that have a file {words} seconds after typing stops and when \
+             the window loses focus. Drafts keep every change within {words} seconds all \
+             the same"
+        )
+    );
     closed(&window, &dialog);
     window.destroy();
 }

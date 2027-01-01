@@ -206,8 +206,8 @@ msgid "Save _Automatically"
 msgstr "Salva _automaticamente"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr "Salva i documenti associati a un file due secondi dopo ogni modifica e quando la finestra perde il focus"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
+msgstr "Salva i documenti associati a un file due secondi dopo che si smette di scrivere e quando la finestra perde il focus. Le bozze conservano comunque ogni modifica entro due secondi"
 
 msgid "_Restore Session"
 msgstr "_Ripristina sessione"
@@ -1361,8 +1361,8 @@ msgid "Save Automatically"
 msgstr "Salva automaticamente"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr "Se un documento associato a un file viene salvato su di esso quando la sua bozza viene scritta dopo l'ultima modifica (auto-save-delay) e quando la sua finestra perde il focus. Le bozze vengono conservate in ogni caso."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
+msgstr "Se un documento associato a un file viene salvato su di esso quando è trascorso auto-save-delay dalla sua ultima modifica e quando la sua finestra perde il focus. Le bozze vengono conservate in ogni caso, ciascuna scritta entro auto-save-delay da una modifica."
 
 # Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"

@@ -206,8 +206,8 @@ msgid "Save _Automatically"
 msgstr "_Automatisch speichern"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr "Dokumente, die eine Datei haben, zwei Sekunden nach jeder Änderung speichern und wenn das Fenster den Fokus verliert"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
+msgstr "Dokumente, die eine Datei haben, zwei Sekunden nach dem Ende der Eingabe speichern und wenn das Fenster den Fokus verliert. Entwürfe halten trotzdem jede Änderung innerhalb von zwei Sekunden fest"
 
 msgid "_Restore Session"
 msgstr "Sitzung _wiederherstellen"
@@ -1369,8 +1369,8 @@ msgid "Save Automatically"
 msgstr "Automatisch speichern"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr "Legt fest, ob ein Dokument, das eine Datei hat, in diese gespeichert wird, wenn sein Entwurf nach der letzten Änderung geschrieben wird (auto-save-delay) und wenn sein Fenster den Fokus verliert. Entwürfe werden in jedem Fall aufbewahrt."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
+msgstr "Legt fest, ob ein Dokument, das eine Datei hat, in diese gespeichert wird, wenn seit seiner letzten Änderung auto-save-delay vergangen ist und wenn sein Fenster den Fokus verliert. Entwürfe werden in jedem Fall aufbewahrt, jeweils innerhalb von auto-save-delay nach einer Änderung geschrieben."
 
 # Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"
