@@ -21,7 +21,7 @@ use crate::{
     journal, manager, mapping, measured, memory, network_state, nts, opened_beneath, opening, page,
     page_asked, probe, profiles, provider, quorum, radios, read_cost, reloaded, resolver,
     rest_trace, scanners, service_manager, settling, signer, sockets, ssh, systemd, taken, threads,
-    tls, tracked, transcript, units, unsynchronised, usurped, way, woken, written,
+    tls, tracked, transcript, undumpable, units, unsynchronised, usurped, way, woken, written,
 };
 
 /// Where the build puts the claims.
@@ -765,6 +765,11 @@ fn probed(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
         // Threads held above a machine's base, up to a most, until stopped:
         // the attack of `exhaustion:thread_bomb` (decision 0152).
         ["hold-threads"] => threads::hold_threads(one(invocation, 0)?),
+        // A secret holder of the person's own, undumpable: who may trace a
+        // process, its namespace's condition (finding attack-r48-1).
+        ["hold-undumpable"] => {
+            undumpable::hold_undumpable(invocation.flag(&command_line::OWN_NAMESPACE))
+        }
         // Memory no compressor shrinks, filled at memory's speed above a
         // machine's base, its own or a file's of a file system in memory --
         // or as much as it is told to hold and no more: the attack of

@@ -317,7 +317,11 @@ pub fn dumpable() -> Result<bool, Errno> {
 /// `prctl(PR_SET_DUMPABLE)`: whether the process may be dumped, and traced
 /// by another of its user. Not dumpable, no core of its memory is written,
 /// no other process of its user may trace it or read its memory, and its
-/// `/proc/<pid>` is root's. Executing a program sets it again.
+/// `/proc/<pid>` is root's. Executing a program sets it again. The kernel
+/// asks a tracer for `CAP_SYS_PTRACE` in the user namespace the program was
+/// executed in, so this holds against its user only where that namespace is
+/// the machine's, or one root owns: in a namespace of her own she holds it
+/// (`docs/modules/hardening.md`, "Who may trace a process").
 ///
 /// # Errors
 ///
