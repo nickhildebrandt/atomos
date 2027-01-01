@@ -411,7 +411,7 @@ impl Retransmits {
 
     /// The most sequence numbers queued to retire, so that a peer cannot
     /// make the queue grow without bound; generous, and somewhat arbitrary.
-    const MAX_PENDING_RETIRED_CIDS: u64 = CidQueue::LEN as u64 * 10;
+    pub(super) const MAX_PENDING_RETIRED_CIDS: u64 = CidQueue::LEN as u64 * 10;
 }
 
 impl ::std::ops::BitOrAssign for Retransmits {
