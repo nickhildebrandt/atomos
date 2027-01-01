@@ -13,15 +13,19 @@
 //! What the authority vouches for is held to the project domain however
 //! far its own name constraints reach, or where it has none, by an anchor
 //! of atomos's that certifies the authority anew ([`Constrained`]): a
-//! [`Profile::ConstraintAnchor`] permitting the domain's subtree alone, and
-//! below it a [`Profile::CrossCertificate`] of the authority's subject and
-//! key under the same constraint. Whatever the authority signed chains,
+//! [`Profile::ConstraintAnchor`] permitting the domain alone -- its DNS
+//! names, and the hosts of URIs and mailboxes at it and below it -- and no
+//! address, and below it a [`Profile::CrossCertificate`] of the authority's
+//! subject and key under the same constraint, or the narrower one its own
+//! leave ([`ProjectDomain::held`]). Whatever the authority signed chains,
 //! through the cross-certificate, to the anchor, and every verifier that
 //! reads a store -- OpenSSL, `GnuTLS`, NSS, Go's and webpki -- holds a chain
-//! to the constraints of each certificate on it. The anchor's key is made
-//! for that one signature and dropped: nothing atomos keeps can sign under
-//! the anchor again, so the pair is made once and kept ([`Constrained::read`]),
-//! and made anew for another domain or another authority.
+//! to the constraints of each certificate on it, in the forms of name it
+//! constrains: what none of them holds to a subtree is said in decision
+//! 0391's record. The anchor's key is made for that one signature and
+//! dropped: nothing atomos keeps can sign under the anchor again, so the
+//! pair is made once and kept ([`Constrained::read`]), and made anew for
+//! another domain or another authority.
 
 use atomos_cryptography::certificate::{Certificate, Issuer};
 use atomos_cryptography::policy::keys::KeyKind;
@@ -31,8 +35,8 @@ use crate::profile::{self, Profile, Unissued};
 
 /// The fewest bits of security an authority's key has, as NIST SP 800-57
 /// counts them: the cryptography policy's floor, "nothing under 128 bits"
-/// ([`atomos_cryptography::policy::TLS_CLIENT`]): RSA of 3072 bits, a curve
-/// of 256.
+/// ([`atomos_cryptography::policy::CLASSICAL`], the weakest groups it
+/// allows): RSA of 3072 bits, a curve of 256.
 pub const STRENGTH: u32 = 128;
 
 /// The PEM label of a certificate (RFC 7468, 5.1).
@@ -241,7 +245,6 @@ impl Authority {
         let anchor = profile::issue(&holding, &key.public()?, Issuer::Itself(&key), from, until)?;
         let held = self.held(domain)?;
         let crossing = Profile::CrossCertificate {
-            domain,
             of: &self.certificate,
             constraints: held.der(),
         };
@@ -367,7 +370,7 @@ impl Constrained {
                 "its cross-certificate is not of this authority by this anchor",
             ));
         }
-        let anchored = domain.held(None).map_err(|_| Unkept::Unread)?;
+        let anchored = domain.anchored();
         let held = authority.held(domain).map_err(|_| Unkept::Unread)?;
         if anchor.name_constraints().ok().flatten() != Some(anchored.der())
             || cross.name_constraints().ok().flatten() != Some(held.der())

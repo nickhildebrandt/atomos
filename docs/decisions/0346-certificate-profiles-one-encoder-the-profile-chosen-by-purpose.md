@@ -171,6 +171,21 @@ code beside the profiles says what a cluster's authority carries. The
 clusters' authorities lived ten years from their making before, past the
 policy row's last day, as the project's root did.
 
+## The constraint written by the profiles (2027-01-01)
+
+*Amended 2027-01-01 (projectroots2, with [decision
+0391](0391-an-organisation-s-authority-held-to-the-project-s-domain-by-a-cross-certified-anchor.md)'s
+amendment):* item 1's "a permitted DNS subtree with every address
+excluded" is now the DER of the `NameConstraints` a profile writes, which
+the encoder carries as given, critical (`Request::constraints`); a
+cross-certificate is refused without it. `atomos_pki::domain::ProjectDomain`
+writes every one: item 5's for the root and every intermediate, byte for
+byte as before (`ProjectDomain::constraints`), and an organisation's
+authority's, the domain in every form of name a constraint holds
+(`ProjectDomain::anchored`, `ProjectDomain::held`). What a certificate of a
+purpose permits is the profiles' to choose, as item 2 says; the encoder no
+longer knows a domain.
+
 ## Alternatives not taken
 
 - **The encoder in `atomos-pki`**: it would link OpenSSL, which 0261

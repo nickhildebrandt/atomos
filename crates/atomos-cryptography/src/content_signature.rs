@@ -667,7 +667,7 @@ mod tests {
             role,
             usage: None,
             names: &[],
-            permitted: None,
+            constraints: None,
             cross: None,
         }
     }
