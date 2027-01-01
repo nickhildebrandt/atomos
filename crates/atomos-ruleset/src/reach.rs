@@ -179,6 +179,14 @@ pub fn answers(
 /// asks; groups apart in what they carry hold none of them, and together
 /// no more than the one class did.
 ///
+/// The evaluation writes a packet's connection state and mark, never
+/// where it arrives, whence or what it carries; whither it writes once: a
+/// redirect turns a crossing packet to the machine
+/// ([`crate::rules::Verdict::Redirect`]). Such a packet is no answer to a
+/// question across, which it never crosses -- what is left of that
+/// question is unreached --, and it meets a question to the machine on its
+/// interface and port as the machine's own does.
+///
 /// # Errors
 ///
 /// [`Inconsistent`] where the evaluation's own sets do not hold together.
