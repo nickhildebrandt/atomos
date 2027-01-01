@@ -37,8 +37,9 @@ const KILLED_FOR_MEMORY: &str = "of memory: Killed process ";
 const DAEMON_UNIT: &str = "atomos-testd.service";
 
 /// What systemd says when the test's daemon's unit ended cleanly: by its
-/// exit 0, or by SIGTERM, which its unit counts as no failure
-/// (`SuccessExitStatus=SIGTERM`, atomos-test-image's unit): a stop.
+/// exit 0, or by SIGTERM, which systemd counts as a clean end of a unit
+/// that is no oneshot (systemd.service(5); its unit serves, `Type=exec`,
+/// atomos-test-image's): a stop.
 const DAEMON_DEACTIVATED: &str = "atomos-testd.service: Deactivated successfully.";
 
 /// Whether the daemon said its summary in the `start`th of its starts
