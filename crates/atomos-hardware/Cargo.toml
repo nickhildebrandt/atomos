@@ -22,6 +22,9 @@ atomos-catalogue = { workspace = true }
 # (roadmap M4.242): a leaf on serde and atomos-json, which reaches no
 # cryptography.
 atomos-cyclonedx-form = { workspace = true }
+# Whether a battery is the machine's: its device placed in the machine by
+# its firmware, the one fact of a device's place (attack-r70-1).
+atomos-device-place = { workspace = true }
 # A file of the hardware's throttling that does not read, said with every
 # cause under it (§5d rule 39).
 atomos-error = { workspace = true }
@@ -53,6 +56,9 @@ thiserror = { workspace = true }
 atomos-cryptography = { workspace = true }
 # A machine's hardware bill held to CycloneDX's own schema (decision 0119).
 atomos-cyclonedx = { workspace = true }
+# Supplies laid in a test's sysfs where the kernel lays them, each below
+# its device, so that the census counts a battery as the machine's.
+atomos-device-place = { features = ["laying"], workspace = true }
 # The requirements as a build's record carries them, read back.
 atomos-json = { workspace = true }
 # The one definition of a quantile a reading's measured times are said in

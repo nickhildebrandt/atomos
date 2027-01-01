@@ -1643,6 +1643,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-device-place"
+version = "0.1.0"
+dependencies = [
+ "atomos-device-place",
+ "atomos-error",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-device-plugin"
 version = "0.1.0"
 dependencies = [
@@ -2656,6 +2668,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-cyclonedx",
  "atomos-cyclonedx-form",
+ "atomos-device-place",
  "atomos-error",
  "atomos-gettext",
  "atomos-hexadecimal",
@@ -2920,6 +2933,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-arguments",
  "atomos-dbus",
+ "atomos-device-place",
  "atomos-error",
  "atomos-fat",
  "atomos-hexadecimal",
@@ -4039,6 +4053,7 @@ dependencies = [
  "atomos-arguments",
  "atomos-catalogue",
  "atomos-cryptography",
+ "atomos-device-place",
  "atomos-error",
  "atomos-etcd",
  "atomos-event-loop",
@@ -4800,6 +4815,7 @@ dependencies = [
  "atomos-arguments",
  "atomos-catalogue",
  "atomos-dbus",
+ "atomos-device-place",
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
@@ -5855,6 +5871,7 @@ dependencies = [
  "atomos-bluetooth",
  "atomos-catalogue",
  "atomos-dbus",
+ "atomos-device-place",
  "atomos-directories",
  "atomos-error",
  "atomos-journal",

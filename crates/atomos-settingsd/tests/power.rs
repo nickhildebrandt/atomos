@@ -70,8 +70,11 @@ fn a_laptop_on_its_battery_is_read_with_its_charge_and_its_warning() {
 /// decision and `UPower`'s levels.
 #[test]
 fn a_battery_draining_beside_a_weak_charger_is_on_battery_and_warned_of() {
-    let uevent = |file: &str| {
-        atomos_power::supply::read(file.as_bytes())
+    // Each supply the machine's own, its device placed in the machine by
+    // its firmware, as the service's listing finds the laptop's.
+    let uevent = |file: &str| atomos_power::supply::Source {
+        place: atomos_power::supply::Place::Machine,
+        ..atomos_power::supply::read(file.as_bytes())
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };
     let at = |percent: u8| {
