@@ -3,10 +3,22 @@
 //! Where a machine's XDP ingress program is attached, and what it does
 //! there (decision 0086), derived from its networks: no field says it.
 //!
-//! The program is attached to the interface of every network whose frames
-//! are Ethernet's -- a wire, a VLAN on one, a bond, a wireless network --
-//! and to none whose interface is a tunnel or a PPPoE session, which carry
-//! no hardware address:
+//! The program is attached only where it guards what the ruleset cannot
+//! ([`rule`]; D-20261230-1022-8 and D-20261230-2010-6, decision 0086 as
+//! amended 2027-01-01): a virtual card gives up its receive offloads to
+//! any program attached natively, and forwarding through it costs a
+//! virtual router four fifths and more of its TCP (finding speed-r5-1;
+//! measurement 0599: downloads through atomos's router 6.5 times faster
+//! with the program off its uplink alone).
+//! So it is attached for a network this machine provides, whose DHCP server
+//! and budgets it holds; for an untagged network this machine's DHCP client
+//! listens on, whose packet socket would read a DHCP message tagged for a
+//! VLAN the machine does not carry as its own network's (measurement 0487,
+//! roadmap M5.270); and for a VLAN on a port it runs on for either, so that
+//! the port is known to carry the VLAN. On every other network of
+//! Ethernet's frames the ruleset's early chain drops, for every packet,
+//! what the program would; a tunnel or a PPPoE session carries no hardware
+//! address, and none is attached for. Where it is attached, it does:
 //!
 //! - **early** on each: what the ruleset's early chain drops on every
 //!   interface anyway, dropped before the stack.
@@ -49,7 +61,7 @@ use atomos_ingress_definition::attachment::{Attachment, Protection};
 use atomos_ingress_definition::layout::NETWORKS;
 
 use crate::error::{Anchor, Contradiction, Error};
-use crate::schema::networks::{Fixed, Network, Role, Served};
+use crate::schema::networks::{Addressing, Fixed, Network, Role, Served};
 use crate::schema::{Config, at};
 
 /// Each interface the program is attached to, in the networks' order, each
@@ -136,15 +148,124 @@ pub fn cards(config: &Config) -> Vec<String> {
     out
 }
 
-/// Each network the program is attached for, with its attachment, as
-/// [`attachments`] says them.
+/// Whether the program is attached for a network, and why: the one rule
+/// of where it runs ([`rule`]), which every reader of it -- the
+/// attachments, their claims, the protection matrix -- asks.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Rule {
+    /// Attached: a network this machine provides. Its DHCP server, Kea,
+    /// reads its messages over a packet socket the kernel hands every frame
+    /// before `tc` and the ruleset, which no limit but the program's holds
+    /// (Q-408, measurement 0095), and its broadcast and multicast are held
+    /// to their budgets.
+    Provided,
+    /// Attached: a network this machine's DHCP client listens on that
+    /// arrives untagged -- or may, on a machine not bound yet --, wired or
+    /// wireless. The client is NetworkManager's, whose packet socket reads
+    /// a DHCP message tagged for a VLAN the machine does not carry as its
+    /// own network's: a host on a VLAN the switch trunks to the port would
+    /// hand it an address, a gateway and resolvers (measurement 0487,
+    /// roadmap M5.270, `ingress:uncarried/<network>`). Until the machine's
+    /// own client refuses such a frame on its socket (46-dhcpengine).
+    Client,
+    /// Attached: a VLAN on a port the program runs on for another network
+    /// -- one [`Rule::Provided`] or [`Rule::Client`] shares the socket
+    /// with, or may, where a socket is not known yet. The program drops a
+    /// DHCP message tagged for a VLAN its port has no entry for, so the
+    /// VLAN is entered to be known as carried.
+    Carried,
+    /// Not attached: a `PPPoE` session or a tunnel, which carries no
+    /// hardware address ([`Config::carries_frames`]).
+    Frameless,
+    /// Not attached: nothing here that the ruleset cannot guard -- no
+    /// server of the machine's, no DHCP client that a frame tagged for a
+    /// VLAN the machine does not carry could reach, and no VLAN of a port
+    /// the program runs on. The ruleset's early chain drops, for every
+    /// packet of every interface, what the program would drop first; and
+    /// an LLDP receiver's socket refuses a frame tagged for a VLAN its link
+    /// does not carry itself (atomos-network-manager's `lldp_filter`,
+    /// measurement 0593).
+    Unguarded,
+}
+
+impl Rule {
+    /// Whether the program is attached for the network.
+    #[must_use]
+    pub const fn attaches(self) -> bool {
+        matches!(self, Self::Provided | Self::Client | Self::Carried)
+    }
+}
+
+/// Whether the program is attached for `network`, one of `config`'s, and
+/// why (D-20261230-2010-6): for the network itself where it guards what the
+/// ruleset cannot there, or for a VLAN that shares a port with such a one.
+#[must_use]
+pub fn rule(config: &Config, network: &Network) -> Rule {
+    if !config.carries_frames(network) {
+        return Rule::Frameless;
+    }
+    if let Some(own) = guarded(config, network) {
+        return own;
+    }
+    let port = port_of(config, network);
+    let beside = config.networks.iter().any(|other| {
+        other.name.value != network.name.value
+            && config.carries_frames(other)
+            && guarded(config, other).is_some()
+            && match (port, port_of(config, other)) {
+                (Some(own), Some(theirs)) => own == theirs,
+                _ => true,
+            }
+    });
+    if config.tagged_vlan(network).is_some() && beside {
+        Rule::Carried
+    } else {
+        Rule::Unguarded
+    }
+}
+
+/// What the program guards on `network` itself, one that carries frames:
+/// its server's, or its untagged client's.
+fn guarded(config: &Config, network: &Network) -> Option<Rule> {
+    if network.role.value == Role::Provider {
+        Some(Rule::Provided)
+    } else if network.address.value == Addressing::Dhcp && may_arrive_untagged(config, network) {
+        Some(Rule::Client)
+    } else {
+        None
+    }
+}
+
+/// Whether `network` may arrive untagged on its socket: where the machine's
+/// binding does not say it tagged, or -- on a machine not bound yet -- the
+/// configuration does not, which only beside a socket it names can.
+fn may_arrive_untagged(config: &Config, network: &Network) -> bool {
+    config.machine.as_ref().map_or_else(
+        || network.tagged.as_ref().is_none_or(|tagged| !tagged.value),
+        |machine| !machine.tagged.contains(&network.name.value),
+    )
+}
+
+/// The socket `network` arrives on -- a card or a bond, as the machine's
+/// binding or the configuration names it -- where either does: the one
+/// reader of a network's port, the rule's and its claims' alike.
+pub(crate) fn port_of<'a>(config: &'a Config, network: &'a Network) -> Option<&'a str> {
+    config
+        .machine
+        .as_ref()
+        .and_then(|machine| machine.socket_of(&network.name.value))
+        .or_else(|| network.socket.as_ref().map(|socket| socket.value.as_str()))
+}
+
+/// Each network the program is attached for ([`rule`]), with its
+/// attachment, as [`attachments`] says them.
 #[must_use]
 pub fn attached(config: &Config) -> Vec<(&Network, Attachment)> {
     config
         .networks
         .iter()
         .zip(1_u32..)
-        .filter(|(network, _)| network.pppoe.is_none() && !config.is_tunnel(network))
+        .filter(|(network, _)| rule(config, network).attaches())
         .map(|(network, number)| {
             let provides = network.role.value == Role::Provider;
             let mut protections = BTreeSet::from([Protection::Early]);

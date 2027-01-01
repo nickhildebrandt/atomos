@@ -104,11 +104,17 @@ exit: 0
 │ connections  6 % of the memory, 131072        this machine carries other machines' connections:  │
 │              entries at least                 it serves a network, or the internet reaches       │
 │                                               something of its (measurement 0097)                │
-│ ingress      XDP on lan (early, dhcp,         what the ruleset drops anyway is dropped before    │
-│              storm), uplink (early)           the stack, DHCP is limited per client where Kea's  │
-│                                               packet socket sees a frame before the ruleset, and │
-│                                               broadcast and multicast where this machine         │
-│                                               provides the network (decision 0086)               │
+│ ingress      XDP on lan (early, dhcp,         the program runs only where it guards what the     │
+│              storm), uplink (early)           ruleset cannot, since attaching it takes a virtual │
+│                                               card's receive offloads: on a network this machine │
+│                                               provides, DHCP limited per client before Kea's     │
+│                                               packet socket sees a frame, and broadcast and      │
+│                                               multicast; on one its DHCP client listens on       │
+│                                               untagged, a DHCP message tagged for a VLAN the     │
+│                                               machine does not carry dropped before the client's │
+│                                               packet socket reads it; and on a VLAN of a port it │
+│                                               runs on. Where it runs, what the ruleset drops     │
+│                                               anyway is dropped before the stack (decision 0086) │
 │ built        uki                              `target: installation`, line 15: an installation   │
 │                                               boots its UKI, which the installer lays onto the   │
 │                                               machine's disks                                    │

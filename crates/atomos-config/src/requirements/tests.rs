@@ -215,6 +215,108 @@ fn a_gateway_needs_the_services_of_its_networks_and_its_packet_filter_beside_eve
     );
 }
 
+/// Verifies: REQ-FIREWALL-125. Technique: partition. Oracle: specification.
+#[test]
+fn the_ingress_program_is_counted_only_where_its_rule_attaches_it() {
+    // D-20261230-2010-6: the program, and its share, only where it guards
+    // what the ruleset cannot. The partition: a server at a written address,
+    // the same machine a DHCP client, and that client with a VLAN at a
+    // written address beside it on its card -- one share of the program's
+    // for the machine, one of its attachment's for each network entered.
+    let on = |address: &str, vlan: &str| {
+        crate::recommended::on(
+            "networks:\n  - name: lab\n    range: 10.9.0.0/24\n    internet: none\n  - name: \
+             voice\n    vlan: 40\n    range: 10.40.0.0/24\n    internet: none\n",
+            &format!(
+                "networks:\n  - network: lab\n    address: {address}\n    socket: \
+                 pci-0000:00:10.0\n    tagged: false\n{vlan}"
+            ),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
+    let server = on("10.9.0.20", "");
+    assert_eq!(crate::ingress::attachments(&server), []);
+    assert_eq!(needs(&server), grown(every_machine()));
+    let client = on("dhcp", "");
+    assert_eq!(crate::ingress::attachments(&client).len(), 1);
+    assert_eq!(
+        needs(&client),
+        grown(every_machine() + super::INGRESS.share(1) + super::INGRESS_ATTACHED.share(1))
+    );
+    let beside = on(
+        "dhcp",
+        "  - network: voice\n    address: 10.40.0.5\n    socket: pci-0000:00:10.0\n    tagged: \
+         true\n",
+    );
+    assert_eq!(crate::ingress::attachments(&beside).len(), 2);
+    assert_eq!(
+        needs(&beside),
+        grown(every_machine() + super::INGRESS.share(1) + super::INGRESS_ATTACHED.share(2))
+    );
+}
+
+/// Verifies: REQ-FIREWALL-125. Technique: partition. Oracle: specification.
+#[test]
+fn a_laptop_on_wi_fi_and_a_cluster_member_are_charged_the_program_by_its_rule() {
+    // The classes the partition above leaves out: a laptop on Wi-Fi by
+    // DHCP -- the program and one attachment -- against the same laptop at
+    // a written address on the same Wi-Fi, charged none; and a cluster
+    // member at a written address, charged none. The packet filter's own
+    // contribution, and the minimum every part's joins into, say it.
+    let filter_of = |config: &Config| super::filtered(config, FIXED).minimum.memory;
+    let feeds =
+        |config: &Config| super::FEEDS.share(u32::from(crate::threats::fetched(config).is_some()));
+    let laptop = |address: &str| {
+        crate::recommended::on(
+            "networks:\n  - name: office\n    range: 10.7.0.0/24\n    internet: none\n    \
+             wifi:\n      ssid: office\n      passphrase: vault:office-wifi\nsites:\n  - name: \
+             here\n    timezone: Europe/Vienna\n",
+            &format!(
+                "hardware: [wifi]\nnetworks:\n  - network: office\n{address}vault:\n  unlock: \
+                 passphrase\n"
+            ),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
+    let by_dhcp = laptop("");
+    let written = laptop("    address: 10.7.0.20\n");
+    assert_eq!(crate::ingress::attachments(&by_dhcp).len(), 1);
+    assert_eq!(crate::ingress::attachments(&written), []);
+    assert_eq!(
+        filter_of(&by_dhcp),
+        super::NFTABLES.share(1)
+            + feeds(&by_dhcp)
+            + super::INGRESS.share(1)
+            + super::INGRESS_ATTACHED.share(1)
+    );
+    assert_eq!(
+        filter_of(&written),
+        super::NFTABLES.share(1) + feeds(&written)
+    );
+    assert_eq!(
+        super::asked(&by_dhcp, FIXED).minimum.memory,
+        super::asked(&written, FIXED).minimum.memory
+            + super::INGRESS.share(1)
+            + super::INGRESS_ATTACHED.share(1)
+    );
+    let mut members = crate::recommended::every(
+        "name: lab\nsites:\n  - name: lab\n    timezone: UTC\n    cluster:\n      machines: \
+         [node1]\nnetworks:\n  - name: lab\n    range: 10.9.1.0/24\n    internet: none\nmachines:\n  \
+         - name: node1\n    instances: one\n",
+        &["target: vm\nnetworks:\n  - network: lab\n    address: 10.9.1.11\npools:\n  - name: \
+           data\n    capacity: 8GiB\n    disks: 1\n    encrypted: true\nvault:\n  unlock: \
+           hypervisor\nacknowledge:\n  - warning: pool-without-integrity\n    subject: data\n    \
+           because: the hypervisor keeps the disk\n"],
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let member = members.remove(0);
+    assert_eq!(crate::ingress::attachments(&member), []);
+    assert_eq!(
+        filter_of(&member),
+        super::NFTABLES.share(1) + feeds(&member)
+    );
+}
+
 /// A machine of two pools, one of them encrypted, and the vault that
 /// keeps its key.
 fn pooled() -> Config {
