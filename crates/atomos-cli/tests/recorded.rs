@@ -453,11 +453,10 @@ fn a_configuration_whose_plan_is_not_the_record_s_is_refused_before_anything_is_
         said.contains("Hold the plan to the record gw.manifest.json"),
         "{said}"
     );
+    // How many steps the plan has is the machine's, and moves with its modules.
     assert!(
-        said.contains(
-            "building from gw.manifest.json: not as recorded: the plan has 25 steps, and the \
-             record's 0"
-        ),
+        said.contains("building from gw.manifest.json: not as recorded: the plan has ")
+            && said.contains(" steps, and the record's 0: "),
         "{said}"
     );
 }
