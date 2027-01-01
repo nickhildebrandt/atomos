@@ -34,6 +34,7 @@
 //! reading that leaves it nothing to prove: a network `ssh.reachable_from`
 //! names where no way in arrives is refused.
 
+use atomos_config::egress;
 use atomos_config::filtering::{self, BOGONS};
 use atomos_config::ipv6;
 use atomos_config::schema::Config;
@@ -42,7 +43,7 @@ use atomos_config::schema::networks::{Isolation, Network, Role, parse_cidr, pars
 use atomos_modulekit::module::Error;
 use atomos_modulekit::step::Step;
 use atomos_ruleset::evaluation::Included;
-use atomos_ruleset::proof::{self, Carried, Crossing, Essential, Intent, Ipv6, WayIn};
+use atomos_ruleset::proof::{self, Carried, Crossing, Essential, Intent, Ipv6, WayIn, Withheld};
 use atomos_ruleset::reach::Question;
 use atomos_ruleset::rules::{self, Interval, protocols};
 
@@ -299,6 +300,7 @@ fn crossings(config: &Config) -> Vec<Crossing> {
                 carried: carried.clone(),
                 sources: None,
                 destinations: None,
+                withheld: Vec::new(),
                 because: format!(
                     "firewall.routes, {} to {}",
                     route.from.value, route.to.value
@@ -321,6 +323,7 @@ fn crossings(config: &Config) -> Vec<Crossing> {
                 carried: Carried::Everything,
                 sources: None,
                 destinations: Some(theirs.clone()),
+                withheld: Vec::new(),
                 because: because.clone(),
             });
             crossings.push(Crossing {
@@ -329,6 +332,7 @@ fn crossings(config: &Config) -> Vec<Crossing> {
                 carried: Carried::Everything,
                 sources: Some(theirs.clone()),
                 destinations: None,
+                withheld: Vec::new(),
                 because,
             });
         }
@@ -337,7 +341,68 @@ fn crossings(config: &Config) -> Vec<Crossing> {
     crossings.extend(clustered(config));
     crossings.extend(among_clients(config));
     tunnelled_alone(config, &mut crossings);
+    withheld(config, &mut crossings);
     crossings
+}
+
+/// What every crossing withholds of what it carries, as the forward chain
+/// and the translation before it hold it (`egress`): on a machine that
+/// forwards, what no router forwards ([`filtering::UNFORWARDED`]); from a
+/// network whose DNS bypass is closed, its clients' questions to port 53,
+/// which the machine answers itself, and DNS over TLS and over QUIC, port
+/// 853 ([`egress::closed_dns`]); and on a route of every port to a way
+/// out, the denylist's ports ([`egress::denied`]).
+fn withheld(config: &Config, crossings: &mut [Crossing]) {
+    let unforwarded: Option<Vec<Interval>> = config.forwards().then(|| {
+        filtering::UNFORWARDED
+            .iter()
+            .map(|prefix| Interval {
+                first: atomos_ip_address::number(prefix.network().address()),
+                last: atomos_ip_address::number(prefix.last()),
+            })
+            .collect()
+    });
+    let closed: Vec<String> = egress::closed_dns(config)
+        .into_iter()
+        .flat_map(|network| devices(config, &network.name.value))
+        .map(|device| device.name)
+        .collect();
+    let denied: Vec<(String, String, Vec<u16>, Vec<u16>)> = egress::denied(config)
+        .into_iter()
+        .flat_map(|denied| {
+            let (tcp, udp) = (denied.over(Protocol::Tcp), denied.over(Protocol::Udp));
+            pairs(config, denied.from, denied.to)
+                .into_iter()
+                .map(move |(from, to)| (from.name, to.name, tcp.clone(), udp.clone()))
+        })
+        .collect();
+    for crossing in crossings {
+        crossing
+            .withheld
+            .extend(unforwarded.iter().cloned().map(Withheld::Addresses));
+        if closed.contains(&crossing.from) {
+            for protocol in [protocols::TCP, protocols::UDP] {
+                crossing.withheld.push(Withheld::Ports {
+                    protocol,
+                    ports: vec![egress::DNS, egress::ENCRYPTED_DNS],
+                });
+            }
+        }
+        for (from, to, tcp, udp) in &denied {
+            if (from, to) != (&crossing.from, &crossing.to) {
+                continue;
+            }
+            let over = [(protocols::TCP, tcp), (protocols::UDP, udp)];
+            crossing
+                .withheld
+                .extend(over.into_iter().filter(|(_, ports)| !ports.is_empty()).map(
+                    |(protocol, ports)| Withheld::Ports {
+                        protocol,
+                        ports: ports.clone(),
+                    },
+                ));
+        }
+    }
 }
 
 /// What a tunnel carries crosses to it alone (attack-r7-1): every crossing
@@ -441,6 +506,7 @@ fn among_clients(config: &Config) -> Vec<Crossing> {
                     carried: Carried::Everything,
                     sources: None,
                     destinations: None,
+                    withheld: Vec::new(),
                     because: format!("{}'s clients among themselves", network.name.value),
                 });
             }
@@ -472,6 +538,7 @@ fn clustered(config: &Config) -> Vec<Crossing> {
                 carried: Carried::Everything,
                 sources: Some(pods.clone()),
                 destinations: Some(pods.clone()),
+                withheld: Vec::new(),
                 because: format!("the cluster {}'s pods, to each other", cluster.name),
             });
         }
@@ -490,6 +557,7 @@ fn clustered(config: &Config) -> Vec<Crossing> {
             },
             sources: Some(pods),
             destinations: Some(others),
+            withheld: Vec::new(),
             because: format!(
                 "the cluster {}'s pods, to the other members' API servers",
                 cluster.name
@@ -529,6 +597,7 @@ fn hairpinned(config: &Config) -> Vec<Crossing> {
                         .as_deref()
                         .map(|source| host(source).into_iter().collect()),
                     destinations: Some(host(&hairpin.address).into_iter().collect()),
+                    withheld: Vec::new(),
                     because: format!(
                         "{}'s clients to {} at {}: {}",
                         hairpin.network, hairpin.machine, hairpin.address, hairpin.because

@@ -102,6 +102,7 @@ fn answered(config: &Config) -> Vec<Expectation> {
                         address: Some(address.to_owned()),
                         dnssec: false,
                         answered: true,
+                        at: None,
                     }),
                     breaker: answered_nowhere_in_the_view(on, &name),
                 });

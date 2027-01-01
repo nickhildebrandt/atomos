@@ -67,7 +67,7 @@ no setting is written that nothing asks for, nor asked for that nothing writes:
 | `net.ipv4.conf.*.accept_redirects` | `0` | A redirect is being told where to send traffic by somebody who does not get to decide that. On **every** interface, not `all` and `default` alone: on a machine that does not forward the kernel takes one when `all` *or* the interface says so, and an interface that exists when the file is read — `lo`, the network card — was made with the kernel's own `1`, which `default` does not reach. `*` is every one systemd-sysctl finds, `default` among them, so those made later start at `0` too | `all`, and every interface |
 | `net.ipv4.conf.*.send_redirects` | `0` | The same, the other way — sent when `all` or the interface says so, router or not | `all`, and every interface |
 | `net.ipv4.conf.all.accept_source_route`, `.default.accept_source_route` | `0` | Source routing lets the sender pick the path, which is a way around every rule that depends on where a packet arrived | both |
-| `net.ipv4.conf.all.log_martians` | `1` | Impossible addresses are the first sign of something misconfigured or somebody probing | yes |
+| `net.ipv4.conf.all.log_martians` | `1` | Impossible addresses are the first sign of something misconfigured or somebody probing. The firewall's early chain drops the impossible sources it knows of first -- the loopback's and multicast's -- so the kernel never sees them to log: what it logs is what the ruleset did not foresee. On a router the forward chain drops and counts what no router forwards besides ([firewall](firewall.md#what-leaves-the-networks-it-serves)) | yes |
 | `kernel.randomize_va_space` | `2` | Costs nothing | yes |
 | `kernel.kptr_restrict` | `2` | Costs nothing | yes |
 | `kernel.dmesg_restrict` | `1` | Costs nothing | yes |
@@ -75,6 +75,8 @@ no setting is written that nothing asks for, nor asked for that nothing writes:
 | `net.ipv4.conf.*.secure_redirects` | `0` | A redirect from a gateway the machine already uses is still somebody else deciding where traffic goes (CIS 3.3) | `all`, and every interface |
 | `net.ipv4.conf.default.log_martians` | `1` | And on an interface made later | yes |
 | `net.ipv4.icmp_echo_ignore_broadcasts`, `icmp_ignore_bogus_error_responses` | `1` | The kernel's own defaults, said so that they are checked | both |
+| `net.ipv4.conf.all.bc_forwarding` | `0` | No broadcast directed at a network behind the machine forwarded (RFC 2644, norms-r6): the kernel's own default, said so that it is checked | yes |
+| `net.ipv4.icmp_ratelimit`, `net.ipv6.icmp.ratelimit` | `1000`, `1000` | The machine's ICMP errors to one destination a second apart at most, over either family (RFC 1812 4.3.2.8, RFC 4443 2.4 (f); norms-r6): the kernel's own defaults, said so that they are checked | both |
 | `kernel.yama.ptrace_scope` | `1` where a desktop session is configured, `2` on every other image | Who may trace a process ([below](#who-may-trace-a-process)): decided by what the configuration contains, in one function (`PtraceScope::of`, Q-577) | yes, placed at the `desktop` block where that decides it |
 | `kernel.core_pattern`, `fs.suid_dumpable` | `\|/bin/false`, `0` | A program that crashes leaves no copy of its memory behind — not a core file beside it, a file of its own with whatever secret it held (§12d); the kernel says it crashed, in the journal | both |
 | `dev.tty.ldisc_autoload` | `0` | No line discipline loaded because an account asked for one (KSPP) | yes |

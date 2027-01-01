@@ -25,6 +25,7 @@ pub mod coverage;
 pub mod debian;
 pub mod decisions;
 pub mod diagnostic;
+pub mod egress;
 pub mod error;
 pub mod expectations;
 pub mod filtering;

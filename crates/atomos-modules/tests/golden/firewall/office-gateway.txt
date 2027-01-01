@@ -306,6 +306,44 @@ table inet atomos {
 		policy = { established: 7440 }
 	}
 
+	# What no router forwards: the IANA special-purpose registry's blocks
+	# that are not forwardable (RFC 3927 7, RFC 6890), but the
+	# documentation's, where a test plays the internet. Constant, as the
+	# bogons are (decision 0309).
+	set unforwarded {
+		type ipv4_addr
+		flags constant, interval
+		elements = { 0.0.0.0/8, 127.0.0.0/8, 169.254.0.0/16, 192.0.0.8, 192.0.0.11, 192.0.0.12/30, 192.0.0.16/28, 192.0.0.32/27, 192.0.0.64/26, 192.0.0.128/25, 240.0.0.0/4 }
+	}
+	counter dropped.unforwarded {
+	}
+
+	# Each client of private whose question to another resolver was
+	# answered by this machine's, its conversations counted.
+	set dns.redirected.private {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	# Each client of admin whose question to another resolver was
+	# answered by this machine's, its conversations counted.
+	set dns.redirected.admin {
+		type ipv4_addr
+		size 65535
+		flags dynamic,timeout
+		timeout 10m
+		gc-interval 1m
+	}
+
+	counter egress.denied.private {
+	}
+
+	counter egress.unrouted.admin {
+	}
+
 	# What abuse.ch Feodo Tracker lists, filled by atomos-feeds-sets from
 	# the version kept (decision 0092) --
 	# the addresses of botnets' command-and-control servers.
@@ -504,6 +542,10 @@ table inet atomos {
 		ct state established,related accept
 		ct state invalid drop
 
+		# A new conversation to or from an address no router forwards.
+		ip saddr @unforwarded counter name "dropped.unforwarded" drop
+		ip daddr @unforwarded counter name "dropped.unforwarded" drop
+
 		# A new connection to or from an address a threat feed lists: a
 		# botnet's controller, a hijacked netblock (decision 0092). What a
 		# client sends is logged with its address, ten a second at most.
@@ -522,6 +564,18 @@ table inet atomos {
 		# Between networks, nothing -- until a route in the configuration
 		# says otherwise, and then only that route.
 
+		# From private, DNS over TLS or over QUIC to anybody but this machine.
+		iifname "private" meta l4proto { tcp, udp } th dport 853 counter drop
+
+		# From admin, DNS over TLS or over QUIC to anybody but this machine.
+		iifname "admin" meta l4proto { tcp, udp } th dport 853 counter drop
+
+		# private to external: every port but what worms and spam leave by (Q-561).
+		iifname "private" oifname "external" tcp dport { 23, 25, 135, 136, 137, 138, 139, 161, 162, 445 } limit rate 10/second burst 20 packets log prefix "atomos-egress-denied private: " level warn
+		iifname "private" oifname "external" tcp dport { 23, 25, 135, 136, 137, 138, 139, 161, 162, 445 } counter name "egress.denied.private" drop
+		iifname "private" oifname "external" udp dport { 23, 25, 135, 136, 137, 138, 139, 161, 162, 445 } limit rate 10/second burst 20 packets log prefix "atomos-egress-denied private: " level warn
+		iifname "private" oifname "external" udp dport { 23, 25, 135, 136, 137, 138, 139, 161, 162, 445 } counter name "egress.denied.private" drop
+
 		# Out over the PPPoE session external: segments that fit its line.
 		oifname "external" tcp flags syn tcp option maxseg size set rt mtu
 
@@ -536,6 +590,10 @@ table inet atomos {
 		# admin's clients are kept apart.
 		# Anything from one client to another: dropped, its sender counted.
 		iifname "admin" oifname "admin" update @network.admin.peer_attempts { ip saddr counter } drop
+
+		# admin has no route to the internet: what it sends there.
+		iifname "admin" oifname "external" limit rate 10/second burst 20 packets log prefix "atomos-egress-unrouted admin: " level warn
+		iifname "admin" oifname "external" counter name "egress.unrouted.admin" drop
 	}
 
 	chain output {
@@ -548,6 +606,20 @@ table inet atomos {
 		# anything else said, ten a second at most, counted and dropped.
 		meta skuid "unbound" oifname "external" meta l4proto { tcp, udp } th dport 53 limit rate 10/second burst 20 packets log prefix "atomos-in-the-clear unbound.service: " level warn
 		meta skuid "unbound" oifname "external" meta l4proto { tcp, udp } th dport 53 counter name "clear.unbound" drop
+	}
+
+	chain redirection {
+		# A client's question to port 53 of any resolver, answered by this
+		# machine's, where the network's names are this machine's to serve
+		# (roadmap M5.61): its filtering holds for every client, whatever
+		# resolver it was told or chose.
+		type nat hook prerouting priority dstnat; policy accept;
+		# private's questions to another resolver, answered by this machine's.
+		iifname "private" meta nfproto ipv4 fib daddr type != { local, broadcast, multicast } meta l4proto { tcp, udp } th dport 53 update @dns.redirected.private { ip saddr counter }
+		iifname "private" meta nfproto ipv4 fib daddr type != { local, broadcast, multicast } meta l4proto { tcp, udp } th dport 53 redirect
+		# admin's questions to another resolver, answered by this machine's.
+		iifname "admin" meta nfproto ipv4 fib daddr type != { local, broadcast, multicast } meta l4proto { tcp, udp } th dport 53 update @dns.redirected.admin { ip saddr counter }
+		iifname "admin" meta nfproto ipv4 fib daddr type != { local, broadcast, multicast } meta l4proto { tcp, udp } th dport 53 redirect
 	}
 
 	chain translation {

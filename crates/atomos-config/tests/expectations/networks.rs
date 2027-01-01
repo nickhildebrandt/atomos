@@ -1801,6 +1801,11 @@ fn a_machine_the_atomos_network_manager_owns_claims_the_kernel_s_links_and_no_pr
             // links up.
             "networks:isolation/lan",
             "networks:peers_counted/lan",
+            // The resolver's, what would take a client's traffic elsewhere
+            // answered absent (roadmap M5.61).
+            "networks:absent/lan/use-application-dns.net",
+            "networks:absent/lan/wpad.home.arpa",
+            "networks:absent/lan/isatap.home.arpa",
         ]
     );
     for (id, argv, needle) in [

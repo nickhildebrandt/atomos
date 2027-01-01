@@ -431,6 +431,7 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                     address: address.clone(),
                     dnssec: test.authenticated(),
                     answered: !not,
+                    at: None,
                 }),
                 answered_otherwise(&name.value, address.as_deref(), not),
             )

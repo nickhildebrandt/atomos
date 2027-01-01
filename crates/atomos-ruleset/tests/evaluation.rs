@@ -511,6 +511,9 @@ fn interpreted(
                 Some((Verdict::Synproxy, number)) => {
                     return Ok((2, Some((0, *index, Some(number)))));
                 }
+                // The evaluation refuses a redirect outside a nat chain, and
+                // the interpreter walks filter chains alone.
+                Some((Verdict::Redirect, _)) => unreachable!("a redirect in a filter chain"),
                 None => {
                     if chain.base.map(|base| base.policy) == Some(Policy::Drop) {
                         return Ok((1, Some((0, *index, None))));
