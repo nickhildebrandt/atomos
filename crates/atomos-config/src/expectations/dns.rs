@@ -706,21 +706,36 @@ const POLICY_READ: [&str; 2] = [
     "    module-config: \"respip validator iterator\"",
 ];
 
-/// A zone of a policy's told the resolver without the zone forwarded at its
-/// name that covers it: the hole of rootleak (2026-12-26), through which a
-/// name beneath it is resolved from the root's servers in the clear. What
-/// breaks the claim that nothing leaves in the clear.
-const UNCOVERED: [&str; 5] = [
-    POLICY_READ[0],
-    POLICY_READ[1],
-    "rpz:",
-    concat!(
-        "    name: \"",
-        atomos_namespace::domain!("uncovered"),
-        ".\""
-    ),
-    "    zonefile: \"/run/atomos-broken.rpz\"",
-];
+/// What breaks the claim that nothing leaves in the clear: the world's name
+/// the claim asks told to the resolver as a zone forwarded in the clear, to
+/// port 53 of an address the machine reaches -- the first its resolver is
+/// told to forward to, read as Unbound reads one of either family, and
+/// where it forwards nothing the name's own in the world
+/// (`world::REACHED`) -- so that the question leaves the machine, where the
+/// claim counts it. On every machine given the claim: one that forwards
+/// every name over TLS, one that forwards only some and asks the root's
+/// servers for the rest. A zone of a policy's, as this breaker was until
+/// 2027-01-01, went over TLS with every other name on a desk that forwards
+/// every name, and the claim held while broken (the protection matrix's
+/// desk, 9913ac08ec). No module of the resolver's changes, so it reads the
+/// zone again and runs -- its reload is answered with what it read, or the
+/// breaker fails.
+fn forwarded_in_the_clear() -> Breaker {
+    let reached = world::REACHED.1.map(|octet| octet.to_string()).join(".");
+    let first = format!(
+        "sed -n 's/^[[:space:]]*forward-addr:[[:space:]]*\\([0-9A-Fa-f.:]*\\).*/\\1/p' \
+         {CONFIGURATION} | head -n 1"
+    );
+    Breaker::Commands {
+        breaks: format!(
+            "address=$({first}) && printf '%s\\n' 'forward-zone:' '    name: \"{REACHED}.\"' \
+             \"    forward-addr: ${{address:-{reached}}}@{PORT}\" > {BROKEN_RESOLVER} && \
+             chmod 0644 {BROKEN_RESOLVER} && systemctl reload {RESOLVER_UNIT}"
+        ),
+        mends: resolver_mended(),
+        outcome: Outcome::Otherwise,
+    }
+}
 
 /// The label each name the claim asks beneath a zone begins with: a name
 /// no zone holds.
@@ -735,16 +750,18 @@ pub(super) const UNHELD: &str = "unheld-by-any-zone";
 /// (rootleak, 2026-12-26) -- asked for a name it does not hold, and a name
 /// of the world's, while what reaches port 853 is refused at once, as a
 /// resolver that is not listening refuses it, and what would leave for port
-/// 53 is counted and kept from the wire. The zones are asked by Unbound's
+/// 53 is counted and refused at once, kept from the wire: a question that
+/// left is answered all the same, and fails the claim by its count alone,
+/// never by a resolver gone silent. The zones are asked by Unbound's
 /// own list of them, so that a zone added later is asked too -- asked, and
 /// the resolvers it found out of reach forgotten at the end, by the test
 /// daemon over Unbound's control socket through atomos's own client
 /// (`list-auth-zones`, `flush-infra`, decision 0313), as no image carries
-/// Debian's. Broken by a zone of a policy's told the resolver without its
-/// cover.
+/// Debian's. Broken by a zone forwarded in the clear
+/// ([`forwarded_in_the_clear`]).
 fn nothing_in_the_clear(origin: Origin) -> Expectation {
     Expectation {
-        breaker: told_the_resolver(&UNCOVERED),
+        breaker: forwarded_in_the_clear(),
         id: "dns:nothing_in_the_clear".to_owned(),
         level: Level::Four,
         origin,
@@ -766,26 +783,35 @@ fn nothing_in_the_clear(origin: Origin) -> Expectation {
                 // says, so it is flushed apart. Held only where Unbound
                 // started, listed its zones -- a name a line, each one word of
                 // the shell's -- and answered every name asked: a count of
-                // nothing asked is no claim. How long its start took is said
-                // beside the count. Its chain comes before the firewall's own
-                // output chain, whose wall would drop what leaves for port 53
-                // first and leave nothing here to count
-                // (`firewall:resolver_walled`).
+                // nothing asked is no claim. How long its start took, and
+                // whether every name was answered, are said beside the
+                // count: a claim failed by what left, or by what went
+                // unanswered, each in its own words. What leaves for port 53
+                // is refused as a closed port refuses it, by protocol -- a
+                // datagram by ICMP's port unreachable, a connection by a
+                // reset -- so that the resolver gives up on it at once
+                // (over TCP, refused by ICMP alone, it asked for longer than
+                // `dig` waits: the oracle of this claim's breaker). Its
+                // chain comes before the firewall's own output chain, whose
+                // wall would drop what leaves for port 53 first and leave
+                // nothing here to count (`firewall:resolver_walled`).
                 &format!(
                     "{restored}; nft add table inet {COUNTED} && nft add counter inet \
                      {COUNTED} clear && nft add chain inet {COUNTED} out '{{ type filter hook \
                      output priority -1; }}' && nft add rule inet {COUNTED} out oifname != lo \
-                     meta l4proto '{{ tcp, udp }}' th dport {PORT} counter name clear \
-                     drop && nft add rule inet {COUNTED} out oifname != lo tcp dport \
+                     udp dport {PORT} counter name clear reject && nft add rule inet \
+                     {COUNTED} out oifname != lo tcp dport {PORT} counter name clear reject \
+                     with tcp reset && nft add rule inet {COUNTED} out oifname != lo tcp dport \
                      {TLS_PORT} reject with tcp reset && began=$(date +%s%N) && systemctl \
                      restart {RESOLVER_UNIT} && \
                      started=$(( ($(date +%s%N) - began) / 1000000 )) && \
                      zones=$({TESTD} list-auth-zones) && asked=all && for zone in $zones \
                      {REACHED}.; do dig +time=5 +tries=1 \
                      \"{UNHELD}.$zone\" > /dev/null || asked=some; done; said=$(nft list \
-                     counter inet {COUNTED} clear); printf 'started again in %s ms; %s\\n' \
-                     \"$started\" \"$said\" >&2; [ \"$asked\" = all ] && printf '%s\\n' \
-                     \"$said\" | grep -q 'packets 0 bytes'",
+                     counter inet {COUNTED} clear); printf 'started again in %s ms; %s of \
+                     the names answered; %s\\n' \"$started\" \"$asked\" \"$said\" >&2; \
+                     [ \"$asked\" = all ] && printf '%s\\n' \"$said\" | grep -q 'packets 0 \
+                     bytes'",
                     restored = super::layers::on_every_end(
                         &format!(
                             "nft delete table inet {COUNTED}; systemctl reload {RESOLVER_UNIT}; \
@@ -1419,7 +1445,13 @@ fn told_the_resolver(lines: &[&str]) -> Breaker {
              reload {RESOLVER_UNIT}",
             words.join(" ")
         ),
-        mends: format!("rm {BROKEN_RESOLVER} && systemctl restart {RESOLVER_UNIT}"),
+        mends: resolver_mended(),
         outcome: Outcome::Otherwise,
     }
+}
+
+/// The mend of every breaker that tells the resolver something: what it was
+/// told taken back, and the resolver started anew ([`told_the_resolver`]).
+fn resolver_mended() -> String {
+    format!("rm {BROKEN_RESOLVER} && systemctl restart {RESOLVER_UNIT}")
 }

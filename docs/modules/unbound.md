@@ -1119,6 +1119,18 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
   its own refusal ([Response policy
   zones](#response-policy-zones)). Before the cover, 67 packets left for the
   root's servers.
+- `the_breaker_of_nothing_in_the_clear_sends_a_question_to_port_53_from_a_desk_that_forwards_all`
+  (`networks`): the desk that joins a project, every name forwarded over
+  TLS, under the cut `dns:nothing_in_the_clear` makes -- port 853 reset,
+  port 53 counted: honest, nothing to port 53 and the world's name answered
+  `SERVFAIL`, the same whether port 53 drops or refuses; with the claim's
+  breaker run as the daemon runs it, the name forwarded to port 53 of the
+  address it forwards to, counted, and, refused at once, answered all the
+  same -- and so to an address of IPv6's, and over TCP of either family --
+  so that the claim fails by its count and never by a resolver gone
+  silent. A zone of a policy's, the
+  breaker before, went over TLS on such a desk with every other name, and
+  the claim held while broken (the protection matrix, 2027-01-01).
 - `a_machine_s_own_resolver_asks_the_project_s_over_tls_under_its_name_and_nothing_in_the_clear`
   (atomos-testd, an oracle and a property): over the lab's machines with a
   resolver of their own, the project's names asked of the project's
@@ -1212,7 +1224,7 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 | `dns:answered_over_tls/<network>` | L4 | On each network the machine serves DNS over TLS on: its name there asked over TLS of its address there by the test daemon itself (`resolved-over-tls`), the front's certificate proving the name against the machine's store, and answered with that address, as the network's view answers it; a response code, an empty answer or another address is said whole. Broken by the machine's resolver stopped: the front takes the question, reaches no Unbound, and closes the connection unanswered |
 | `dns:served_over_tls_given` | L1 | The keyring's table `/etc/atomos/credentials.d/atomos-resolver-tls` holds the line that issues `atomos-resolver-tls.service` its certificate, `dns.pem`, and key, `dns.key` |
 | `dns:over_tls` | L1 | Asked over TLS: `forward-tls-upstream: yes`; its version and suites are the machine's, which `system:openssl-policy` asks ([`openssl`](openssl.md)) |
-| `dns:nothing_in_the_clear` | L4 | Asked over TLS: for the claim's moment, what leaves for port 853 refused at once (a reset) and what would leave for port 53 counted and kept from the wire, in a table of nftables' of its own -- the project's resolvers' as any other's, since it asks them over TLS too; Unbound started again under the cut (`systemctl restart`), the time its start took said beside the count; a name it does not hold asked beneath every zone Unbound lists (`atomos-testd list-auth-zones`, its `list_auth_zones` over atomos's own client), and one of the world's, each answered; nothing counted; the table taken away, Unbound read again and its infrastructure cache flushed (`atomos-testd flush-infra all`, its `flush_infra all`: a reload keeps it, and with it both resolvers out of reach for 900 s) on every way out, two minutes at most. Broken by a zone of a policy's told it without its cover |
+| `dns:nothing_in_the_clear` | L4 | Asked over TLS: for the claim's moment, what leaves for port 853 refused at once (a reset) and what would leave for port 53 counted and refused at once -- a datagram by ICMP's port unreachable, a connection by a reset -- kept from the wire, in a table of nftables' of its own -- the project's resolvers' as any other's, since it asks them over TLS too; Unbound started again under the cut (`systemctl restart`), the time its start took and whether every name was answered said beside the count; a name it does not hold asked beneath every zone Unbound lists (`atomos-testd list-auth-zones`, its `list_auth_zones` over atomos's own client), and one of the world's, each answered; nothing counted; the table taken away, Unbound read again and its infrastructure cache flushed (`atomos-testd flush-infra all`, its `flush_infra all`: a reload keeps it, and with it both resolvers out of reach for 900 s) on every way out, two minutes at most; a question that left is answered all the same and fails it by its count alone, never by a resolver gone silent. Broken by the world's name forwarded in the clear, to port 53 of the first address the resolver forwards to, of either family, or of the name's own address in the world where it forwards to none, the resolver read again: a question leaves on every machine given the claim, one that forwards every name over TLS among them |
 | `dns:the_machine_asks_itself` | L1 | `/etc/resolv.conf` says `nameserver 127.0.0.1` |
 | `dns:answers_on_the_loopback` | L1 | `unbound.conf` says `interface: 127.0.0.1` |
 | `dns:answers_its_own_name` | L3 | With no way out: its own name answered (Q-268). Broken by stopping Unbound |

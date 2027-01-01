@@ -618,7 +618,8 @@ fn the_claim_that_nothing_leaves_in_the_clear_holds_the_project_s_resolver_too()
     };
     let asking = command(&machines[1]);
     for rule in [
-        "out oifname != lo meta l4proto '{ tcp, udp }' th dport 53 counter name clear drop",
+        "out oifname != lo udp dport 53 counter name clear reject",
+        "out oifname != lo tcp dport 53 counter name clear reject with tcp reset",
         "out oifname != lo tcp dport 853 reject with tcp reset",
     ] {
         assert!(asking.contains(rule), "{rule}\nin {asking}");
