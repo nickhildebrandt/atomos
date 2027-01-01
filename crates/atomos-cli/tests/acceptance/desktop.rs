@@ -237,6 +237,24 @@ pub(crate) fn a_desktop_machine_asking(at: &Path, asked: &[&str]) -> PoweredOn<D
     )
 }
 
+/// [`a_desktop_machine_raised`] on a VGA screen, with `packages`
+/// installed: the configuration's own list, `socat` among them for the
+/// tests' hostile clients.
+pub(crate) fn a_desktop_machine_raised_with(
+    at: &Path,
+    packages: &[&str],
+) -> PoweredOn<DesktopMachine> {
+    let key = a_desktop_built_of(
+        at,
+        ("", &the_desktop_raised()),
+        packages,
+        BOUNDED_LOCALE,
+        (&[], false),
+        None,
+    );
+    a_desktop_started(at, at, &key, PROCESSORS)
+}
+
 /// [`a_desktop_machine`], the desktop's detail raised by its image
 /// ([`the_desktop_raised`]), its screen on `display`.
 pub(crate) fn a_desktop_machine_raised(

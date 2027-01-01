@@ -32,16 +32,18 @@ use atomos_journal::Priority;
 use atomos_journal::message::compositor::{COMPOSITOR_BUFFER_REFUSED, COMPOSITOR_DMABUF_SERVED};
 use atomos_monotonic::Now;
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
+use atomos_wayland::compositor::COMPOSITOR_VERSION;
 use atomos_wayland::geometry::{Point, Rectangle};
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1::{
     self, Flags, ZwpLinuxBufferParamsV1,
 };
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::{self, ZwpLinuxDmabufV1};
 use atomos_wayland_server::ObjectId;
-use wayland_client::protocol::{wl_buffer, wl_registry};
+use wayland_client::protocol::{wl_buffer, wl_compositor, wl_registry};
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle};
 
 use common::clock::Stepped;
+use common::desktop::server_id;
 use common::keyboard::us;
 use common::world::{Feedback, HEIGHT, WIDTH, Window, World, frames, id, near, stepped_headless};
 
@@ -465,6 +467,76 @@ fn a_buffer_attached_again_and_replaced_before_a_frame_is_released_once() {
     );
     pump(&mut world, &mut queue, &mut shared);
     assert_eq!(shared.released, 1);
+    let said = world.session.take_said();
+    assert!(said.is_empty(), "{said:?}");
+}
+
+/// Verifies: R22.29, M22.827 (speed-r12-2, rule 4). Technique:
+/// state-transition -- shown, covered and drawing twice, a frame of the
+/// cover's, then uncovered. Oracle: specification -- a DMA-BUF buffer
+/// nobody sees is not sampled: the buffer shown stays held while the new
+/// ones wait, each replaced released at once; uncovered, the newest is
+/// sampled, its pixels shown, and the one shown before released.
+#[test]
+fn a_covered_window_s_dmabufs_are_not_sampled_and_each_replaced_is_released() {
+    let (mut world, mut queue, mut shared, dmabuf) = served();
+    let pages = [0xffff_0000, 0xff00_ff00, 0xff00_00ff].map(shared_page);
+    let [shown, first, newest] =
+        [0, 1, 2].map(|page| buffer(&dmabuf, &queue, &pages[page].1, 128).1);
+    let window = world.window();
+    window.surface.attach(Some(&shown), 0, 0);
+    window.surface.damage_buffer(0, 0, SIDE, SIDE);
+    let frames = world.told.done.len();
+    let _frame = window.surface.frame(&world.handle(), ());
+    window.surface.commit();
+    world.until(|told| told.done.len() > frames, "the frame drawn");
+    // Covered whole by a window opaque by its region.
+    let cover = world.window();
+    let (width, height) = (
+        i32::try_from(WIDTH).expect("a width"),
+        i32::try_from(HEIGHT).expect("a height"),
+    );
+    let compositor: wl_compositor::WlCompositor = world.bind("wl_compositor", COMPOSITOR_VERSION);
+    let region = compositor.create_region(&world.handle(), ());
+    region.add(0, 0, width, height);
+    let white = world.buffer(width, height, 0xffff_ffff);
+    cover.surface.set_opaque_region(Some(&region));
+    world.show(&cover.surface, width, height, 0xffff_ffff);
+    pump(&mut world, &mut queue, &mut shared);
+    assert_eq!(shared.released, 0, "the shown one held");
+    for buffer in [&first, &newest] {
+        window.surface.attach(Some(buffer), 0, 0);
+        window.surface.damage_buffer(0, 0, SIDE, SIDE);
+        window.surface.commit();
+        pump(&mut world, &mut queue, &mut shared);
+    }
+    assert_eq!(
+        shared.released, 1,
+        "the first, replaced; the shown one held"
+    );
+    // A frame of the cover's: the newest is not sampled, so the one shown
+    // before is still held.
+    cover.surface.attach(Some(&white), 0, 0);
+    cover.surface.damage_buffer(0, 0, 1, 1);
+    let frames = world.told.done.len();
+    let _frame = cover.surface.frame(&world.handle(), ());
+    cover.surface.commit();
+    world.until(|told| told.done.len() > frames, "the cover's frame");
+    pump(&mut world, &mut queue, &mut shared);
+    assert_eq!(shared.released, 1, "the newest waits, unsampled");
+    let id = server_id(&world, &cover);
+    world.session.desktop_mut().minimise(&id);
+    world.until_session(
+        |session| !session.desktop().wants_frame() && !session.desktop().is_animating(),
+        "the window uncovered",
+    );
+    assert!(
+        near(world.pixel(160, 120), [0, 0, 0xff, 0xff]),
+        "the newest shown: {:?}",
+        world.pixel(160, 120)
+    );
+    pump(&mut world, &mut queue, &mut shared);
+    assert_eq!(shared.released, 2, "the one shown before, released");
     let said = world.session.take_said();
     assert!(said.is_empty(), "{said:?}");
 }

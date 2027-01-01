@@ -28,7 +28,10 @@
 //! 2. the holders the person's input goes to -- the keyboard's focus's and
 //!    the pointer's --, each to its share, whatever the allowance holds:
 //!    what the person acts on shows in the next frame, whatever others
-//!    commit;
+//!    commit; and so is a tree whose buffer waited because nothing of
+//!    what it changed was seen, once something is ([`super::seen`]): the
+//!    window above it moved, closed or minimised, the overview opened --
+//!    the frame that shows it shows its newest pixels;
 //! 3. a holder that waits alone -- no other holder, focused or not, has
 //!    anything waiting -- is held back by no debt: it reads to its share,
 //!    as the focus does, whatever the allowance holds, and what it reads
@@ -57,9 +60,9 @@
 //! repay it: over time, holders that share the reads with others read no
 //! more than half the time, and a tree larger than the allowance is read
 //! once in as many refreshes as it holds allowances, though the frame that
-//! reads it waits for all of it. A capture's picture reads what waits as a
-//! frame does, within what is left: a window not the person's may show its
-//! pixels of a frame before.
+//! reads it waits for all of it. A capture's picture reads what waits of
+//! every placed surface, seen on the screen or not, within what is left: a
+//! window not the person's may show its pixels of a frame before.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
@@ -69,6 +72,7 @@ use atomos_graphics::{Format, Renderer};
 use atomos_monotonic::Now;
 use atomos_wayland::access;
 use atomos_wayland::clients::connections::Holder;
+use atomos_wayland::compositor::Attached;
 use atomos_wayland::geometry::Rectangle;
 use atomos_wayland::shm;
 use atomos_wayland_server::Resource as _;
@@ -210,10 +214,28 @@ pub(super) enum Precedence {
     /// The pointer's image or a drag's icon: what moves with the person's
     /// hand.
     Hand,
-    /// A tree of a holder the keyboard's or the pointer's focus is on.
+    /// A tree of a holder the keyboard's or the pointer's focus is on, or
+    /// one whose buffer waited unseen and is seen now ([`super::seen`]).
     Focus,
     /// Any other.
     Turn,
+}
+
+impl Precedence {
+    /// Where a tree of `bytes` waiting stands: with the person's `hand` --
+    /// the pointer's image, a drag's icon -- where it takes no more than
+    /// [`HAND_BYTES`]; with the focus where its holder is `focused`, or
+    /// where its buffer waited `unseen` and is seen now, which the frame
+    /// shows anew ([`super::seen`]); in turn otherwise.
+    pub(super) const fn of(bytes: u64, hand: bool, focused: bool, unseen: bool) -> Self {
+        if hand && bytes <= HAND_BYTES {
+            Self::Hand
+        } else if focused || unseen {
+            Self::Focus
+        } else {
+            Self::Turn
+        }
+    }
 }
 
 /// A tree whose buffers wait to be read, as the turn weighs it. Times are
@@ -470,6 +492,7 @@ impl Desktop {
                     .map(|tree| (tree, debt))
             })
             .collect();
+        let mut attributed = Vec::new();
         for (tree, debt) in read {
             for id in tree {
                 let Some(content) = self.contents.get_mut(&id) else {
@@ -478,6 +501,7 @@ impl Desktop {
                 let Some(buffer) = content.pending.take() else {
                     continue;
                 };
+                content.unseen = false;
                 content.read = self.reading.count;
                 self.reading
                     .turns
@@ -504,18 +528,8 @@ impl Desktop {
                         self.reading
                             .allowance
                             .spend(charged(refreshed.read, took_us), debt);
-                        content.refused = None;
-                        // The buffer shown before is done with -- released
-                        // unless this one is it again, or another surface
-                        // holds it; this one is held while it is sampled.
-                        if let Some(before) = content.shown.take() {
-                            before.release();
-                        }
-                        if refreshed.sampled {
-                            content.shown = Some(buffer);
-                        } else {
-                            buffer.release();
-                        }
+                        attributed.push((id.clone(), refreshed.read));
+                        read_into(content, buffer, refreshed.sampled);
                     }
                     Err(why) => {
                         // What a read refused part way took is charged too.
@@ -529,6 +543,9 @@ impl Desktop {
                     }
                 }
             }
+        }
+        for (id, bytes) in attributed {
+            self.attribute_read(&id, bytes);
         }
         self.left_waiting(unread.into_iter().flatten().flatten());
         rows.clear();
@@ -564,7 +581,9 @@ impl Desktop {
     /// what reading it takes ([`due`]); and where it stands -- the
     /// pointer's image and a drag's icon first, where they take no more than
     /// [`HAND_BYTES`], then the trees of the holders the keyboard's
-    /// and the pointer's focus are on.
+    /// and the pointer's focus are on, and those whose buffers waited
+    /// unseen and are seen now, which the frame shows anew
+    /// ([`super::seen`]).
     fn waiting(
         &self,
         shown: Vec<Vec<ObjectId>>,
@@ -599,17 +618,15 @@ impl Desktop {
                     tree.iter().filter_map(|id| self.contents.get(id)).collect();
                 let first = contents.iter().find(|content| content.pending.is_some())?;
                 let bytes: u64 = contents.iter().map(|content| due(content)).sum();
-                let precedence = if bytes <= HAND_BYTES && tree.iter().any(|id| hand.contains(id)) {
-                    Precedence::Hand
-                } else if first
-                    .holder
-                    .as_ref()
-                    .is_some_and(|holder| focus.contains(holder))
-                {
-                    Precedence::Focus
-                } else {
-                    Precedence::Turn
-                };
+                let precedence = Precedence::of(
+                    bytes,
+                    tree.iter().any(|id| hand.contains(id)),
+                    first
+                        .holder
+                        .as_ref()
+                        .is_some_and(|holder| focus.contains(holder)),
+                    contents.iter().any(|content| content.unseen),
+                );
                 let waiting = Waiting {
                     holder: first.holder.clone(),
                     connection_read: connections.get(&first.client).copied().unwrap_or_default(),
@@ -642,10 +659,7 @@ fn due(content: &Content) -> u64 {
         return 0;
     };
     let whole = Rectangle::from_size(layout.size);
-    let updated = Format::from_wl_shm(layout.format.into())
-        .and_then(|format| in_place(content, pixels(&layout), format))
-        .is_some();
-    if updated {
+    if updated_in_place(content, &layout) {
         content
             .damage
             .and_then(|damage| whole.intersection(damage))
@@ -653,6 +667,34 @@ fn due(content: &Content) -> u64 {
     } else {
         layout.rows_length(whole)
     }
+}
+
+/// `buffer` read into `content`'s texture, `sampled` where the texture
+/// samples it where it lies: the buffer shown before is done with --
+/// released unless this one is it again, or another surface holds it --;
+/// this one is held while it is sampled, else released, and the buffer
+/// its pixels were last read from.
+fn read_into(content: &mut Content, buffer: Attached, sampled: bool) {
+    content.refused = None;
+    if let Some(before) = content.shown.take() {
+        before.release();
+    }
+    if sampled {
+        content.shown = Some(buffer);
+    } else {
+        content.read_from = Some(buffer.buffer().id());
+        buffer.release();
+    }
+}
+
+/// Whether a shared-memory buffer laid out as `layout`, waiting in
+/// `content`, updates its texture in place, by its damaged rows alone: the
+/// texture has its size and format and holds the buffer before it
+/// ([`in_place`]).
+pub(super) fn updated_in_place(content: &Content, layout: &shm::Layout) -> bool {
+    Format::from_wl_shm(layout.format.into())
+        .and_then(|format| in_place(content, pixels(layout), format))
+        .is_some()
 }
 
 #[cfg(test)]
@@ -684,6 +726,35 @@ mod tests {
     /// The indices `chosen` names, each with `debt`.
     fn all(chosen: &[usize], debt: Debt) -> Vec<(usize, Debt)> {
         chosen.iter().map(|index| (*index, debt)).collect()
+    }
+
+    /// Verifies: M22.434, R22.29 (speed-r23-1, rule 5). Technique:
+    /// partition of the hand, the focus and a buffer that waited unseen,
+    /// at the hand's bound and past it. Oracle: specification -- the hand
+    /// first within its bound, then the focus and what waited unseen and is
+    /// seen now alike, the rest in turn.
+    #[test]
+    fn a_tree_that_waited_unseen_stands_with_the_focus_once_seen() {
+        use super::HAND_BYTES;
+        assert_eq!(
+            Precedence::of(HAND_BYTES, true, false, false),
+            Precedence::Hand
+        );
+        assert_eq!(
+            Precedence::of(HAND_BYTES, true, true, true),
+            Precedence::Hand
+        );
+        assert_eq!(
+            Precedence::of(HAND_BYTES + 1, true, false, false),
+            Precedence::Turn
+        );
+        assert_eq!(
+            Precedence::of(HAND_BYTES + 1, true, false, true),
+            Precedence::Focus
+        );
+        assert_eq!(Precedence::of(1, false, true, false), Precedence::Focus);
+        assert_eq!(Precedence::of(1, false, false, true), Precedence::Focus);
+        assert_eq!(Precedence::of(1, false, false, false), Precedence::Turn);
     }
 
     /// Verifies: M22.434. Technique: boundary -- the first grant, a refresh

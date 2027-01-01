@@ -99,6 +99,10 @@ mod desktop_session;
 // leaving nothing behind (M22.750).
 #[path = "qemu/measured_workloads.rs"]
 mod measured_workloads;
+// A client drawing by its own clock where nobody sees it costs no frame and
+// no read (M22.827).
+#[path = "qemu/unseen.rs"]
+mod unseen;
 // The starts of her places unit a desktop session's shell test fails on
 // purpose, told from a unit that failed to start.
 #[path = "qemu/desktop_places.rs"]

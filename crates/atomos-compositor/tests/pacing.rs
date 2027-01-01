@@ -242,7 +242,10 @@ fn an_update_timed_for_a_blank_is_shown_at_that_blank() {
 /// fifo-v1: "the compositor may ignore the barrier" of a surface it does
 /// not update, as Mutter ignores it for an obscured one: a client in FIFO
 /// beneath a window that covers it whole is never held, and its barrier asks
-/// for no frame to latch it.
+/// for no frame to latch it. Its presentation feedback asks for none either
+/// (R22.29, the review of unseenreads, decision 1 (a)): each present's is
+/// told `discarded` as the next replaces it, and the last at the next frame
+/// asked for anything else.
 #[test]
 fn a_client_paced_by_fifo_and_covered_whole_is_never_held() {
     let mut world = World::new(60_000);
@@ -259,8 +262,23 @@ fn a_client_paced_by_fifo_and_covered_whole_is_never_held() {
     assert!(waiting.barrier, "the last update's barrier stands");
     assert!(!world.session.desktop().wants_latch());
     world.until(
+        |told| told.feedback.len() == 5,
+        "every present but the last answered unseen",
+    );
+    assert!(!world.session.desktop().wants_frame(), "no frame asked");
+    world.session.desktop_mut().redraw();
+    world.until(
         |told| told.feedback.len() == 6,
-        "every present answered unseen",
+        "the last present answered at the next frame",
+    );
+    assert!(
+        world
+            .told
+            .feedback
+            .iter()
+            .all(|answer| *answer == Feedback::Discarded),
+        "{:?}",
+        world.told.feedback
     );
 }
 
