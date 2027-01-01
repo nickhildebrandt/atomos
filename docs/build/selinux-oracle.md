@@ -68,11 +68,39 @@ each `*.cil`, in the order of their names -- and, where the case asks it,
 - `readings.tsv`: a row a case, in the order of their names -- the case,
   `secilc`'s exit status (0: accepted; any other: refused), the SHA-256 of
   the binary policy and of `file_contexts` it wrote (`-` where it wrote
-  none);
+  none), and the SHA-256 of the CIL it was handed, the case's files in the
+  order of their names as one text, so that a test holding an answer holds
+  it to the text it answers (a base's print, 04-selinuxbase1);
 - `<case>/policy`, `<case>/file_contexts`: what it wrote;
 - `<case>/messages`: what it said, its standard output and error;
 - `versions.tsv`: the release, its two archives' SHA-256, the compiler and
   the root's packages.
+
+## The compiler's cases
+
+atomos's compiler (`atomos-selinux-compiler`) resolves a policy's names,
+expands its attributes and rules to types and proves its neverallows
+(roadmap M4.329); it is held to `secilc` case by case, each a model its
+tests build: `crates/atomos-selinux-compiler/tests/golden/oracle/<case>/policy.cil`
+is the case's print (`Policy::whole_text`), its golden and the case handed
+to the guest, and `crates/atomos-selinux-compiler/tests/fixtures/oracle/`
+holds the guest's answers. Each case's test holds both verdicts alike --
+`secilc` compiled it and atomos makes its `Expanded`, or both refuse, and
+`secilc` said what the test names -- and the text the answer is to by its
+SHA-256: one test a refusal of `secilc` the model can reach (CONTRIBUTING
+§5d rule 17), and every neverallow breaker. Rule 17 is met by the model's
+reader (`Policy::read`) and the compiler together: the reader judges each
+statement alone, as a program's part is read without the base, and what
+`secilc` refuses across statements the compiler refuses; a caller trusts a
+policy only through an `Expanded`, never through a text read alone. A case changed is blessed
+(`ATOMOS_BLESS=1`) and the guest asked again over the golden directory:
+
+    ~/tcc/atomos-coordination/vm-run.sh <worktree> -- \
+        bash crates/atomos-testkit/data/selinux-oracle/guest.sh \
+        crates/atomos-selinux-compiler/tests/golden/oracle <answers>
+
+its `readings.tsv`, `versions.tsv` and each case's `messages` kept as the
+fixtures.
 
 ## Running it
 

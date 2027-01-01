@@ -1,0 +1,4 @@
+Conflicting name type transition rules
+Binary policy creation failed at /cases/conflicting-name-transitions/policy.cil:34
+Failed to generate binary
+Failed to build policydb

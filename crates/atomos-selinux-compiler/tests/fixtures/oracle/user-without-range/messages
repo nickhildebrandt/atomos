@@ -1,0 +1,6 @@
+User system_u does not have a level range
+Invalid user at /cases/user-without-range/policy.cil:15
+Failed to verify cil database
+Failed to verify cil database
+Post process failed
+Failed to compile cildb: -1

@@ -1,0 +1,3 @@
+Too many permissions in class 'wide' when including common permissions at /cases/too-many-permissions/policy.cil:7
+Failed to resolve AST
+Failed to compile cildb: -1

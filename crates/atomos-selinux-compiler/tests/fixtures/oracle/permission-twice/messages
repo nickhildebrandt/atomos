@@ -1,0 +1,6 @@
+Duplicate permissions between read common and class declarations
+Invalid class at /cases/permission-twice/policy.cil:9
+Failed to verify cil database
+Failed to verify cil database
+Post process failed
+Failed to compile cildb: -1
