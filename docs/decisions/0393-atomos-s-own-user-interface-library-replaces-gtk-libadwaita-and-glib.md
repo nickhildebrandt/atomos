@@ -250,6 +250,19 @@ is stated here as decided.
    judges the whole library: a contradiction of this verdict beyond the
    threshold in the Calculator's counts goes to the coordinator before
    the second port lands.
+   **Amended 2027-01-01** (the block uicomponentmodel1, roadmap M22.829,
+   on the coordinator's ruling (a) on archreview-r136-1 of 2026-12-30;
+   one record with the amendment above, never a second beside it): a
+   value a component keeps -- whether a row is expanded, a page's scroll
+   -- is a refinement within this point: a signal the runtime owns,
+   scoped to its component's scope, read only through the runtime and
+   freed with the scope. With no binding given the component keeps it;
+   given one, the app holds it. The one binding is made from a signal,
+   never from a closure, and a collection is an order and its items, each
+   read on its own. These, and the tracking that wakes exactly the
+   readers of what was written, are in `atomos-view`; the removal of the
+   scope surface for authors stays with the block that builds memos and
+   the bindings that write the retained tree on them (roadmap M22.500).
 7. **Drawing.** One renderer of atomos's own on GLES 3 through
    `atomos-graphics`: instanced quads with distance functions in their edge
    bands, and masks from one atlas per application, rasterised by a port of

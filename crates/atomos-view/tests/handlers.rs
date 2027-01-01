@@ -10,7 +10,7 @@ mod common;
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use atomos_view::{Checking, Element, Error, Node, Runtime, StateContext};
+use atomos_view::{Checking, Element, Error, NodeElement, Runtime, StateContext};
 
 use common::kinds::{Column, Label, Text};
 use common::line_of;
@@ -38,22 +38,22 @@ struct Tally {
 }
 
 /// The heading over a child scope that shows the count.
-fn parent(view: &mut StateContext<'_, Tally>) -> Node {
+fn parent(view: &mut StateContext<'_, Tally>) -> NodeElement {
     note("parent");
     let heading = view.select(|tally: &Tally| {
         note("selection");
         tally.heading.clone()
     });
-    Node::new(Column)
-        .child(Node::new(Label).set(Text, heading))
+    NodeElement::new(Column)
+        .child(NodeElement::new(Label).set(Text, heading))
         .child(view.scope((), child))
 }
 
 /// The count.
-fn child(view: &mut StateContext<'_, Tally>) -> Node {
+fn child(view: &mut StateContext<'_, Tally>) -> NodeElement {
     note("child");
     let count = view.select(|tally: &Tally| tally.count);
-    Node::new(Label).set(Text, count.to_string())
+    NodeElement::new(Label).set(Text, count.to_string())
 }
 
 /// A runtime showing the parent, each view function run once so that the
@@ -80,6 +80,7 @@ fn a_flush_runs_the_handlers_then_per_scope_its_derived_values_and_its_view_then
             tally.effect(|effect| {
                 note("effect");
                 assert_eq!(effect.state().heading, "counts");
+                Ok(())
             });
         })
         .expect("nothing is refused");
@@ -135,7 +136,12 @@ fn effects_run_once_in_the_order_they_were_left() {
     for step in 0..3 {
         let order = Rc::clone(&order);
         runtime
-            .handle(move |tally| tally.effect(move |_| order.borrow_mut().push(step)))
+            .handle(move |tally| {
+                tally.effect(move |_| {
+                    order.borrow_mut().push(step);
+                    Ok(())
+                });
+            })
             .expect("nothing is refused");
     }
     runtime.flush().expect("nothing is refused");
@@ -151,9 +157,9 @@ struct Sheet {
 }
 
 /// The rows, each a scope given its index.
-fn sheet(view: &mut StateContext<'_, Sheet>) -> Node {
+fn sheet(view: &mut StateContext<'_, Sheet>) -> NodeElement {
     let count = view.select(|sheet: &Sheet| sheet.rows.len());
-    Node::new(Column).keyed(
+    NodeElement::new(Column).keyed(
         (0..count)
             .zip(0_u64..)
             .map(|(index, key)| (key, view.scope(index, entry))),
@@ -162,10 +168,10 @@ fn sheet(view: &mut StateContext<'_, Sheet>) -> Node {
 
 /// A row: its entry selected by the index its props give, which panics
 /// for an index past the rows' end.
-fn entry(view: &mut StateContext<'_, Sheet, usize>) -> Node {
+fn entry(view: &mut StateContext<'_, Sheet, usize>) -> NodeElement {
     let index = *view.props();
     let text = view.select(move |sheet: &Sheet| sheet.rows[index].clone());
-    Node::new(Label).set(Text, text)
+    NodeElement::new(Label).set(Text, text)
 }
 
 /// Verifies: R4.3. Technique: scenario. Oracle: specification.
@@ -192,12 +198,12 @@ fn a_row_its_parent_removes_has_nothing_of_it_computed_after_its_entry_is_gone()
 fn headed(view: &mut StateContext<'_, Sheet>) -> Element {
     let headed = view.select(|sheet: &Sheet| sheet.headed);
     if headed {
-        Node::new(Column)
+        NodeElement::new(Column)
             .child(view.scope((), heading))
             .child(view.scope((), sheet))
             .into()
     } else {
-        Node::new(Column)
+        NodeElement::new(Column)
             .child(view.scope((), sheet))
             .child(view.scope((), heading))
             .into()
@@ -205,9 +211,9 @@ fn headed(view: &mut StateContext<'_, Sheet>) -> Element {
 }
 
 /// The count of rows.
-fn heading(view: &mut StateContext<'_, Sheet>) -> Node {
+fn heading(view: &mut StateContext<'_, Sheet>) -> NodeElement {
     let count = view.select(|sheet: &Sheet| sheet.rows.len());
-    Node::new(Label).set(Text, count.to_string())
+    NodeElement::new(Label).set(Text, count.to_string())
 }
 
 /// Verifies: R4.3. Technique: scenario. Oracle: specification.
@@ -247,10 +253,10 @@ struct Sneaky {
 }
 
 /// Counts its own runs into the state it selects from: a write in a view.
-fn counting(view: &mut StateContext<'_, Sneaky>) -> Node {
+fn counting(view: &mut StateContext<'_, Sneaky>) -> NodeElement {
     let seen = view.select(|sneaky: &Sneaky| sneaky.seen.get());
     view.state().seen.set(seen + 1);
-    Node::new(Label)
+    NodeElement::new(Label)
 }
 
 /// Verifies: R4.3. Technique: partition. Oracle: specification.

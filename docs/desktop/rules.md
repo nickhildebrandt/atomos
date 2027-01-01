@@ -523,15 +523,16 @@ part; R4.7 is withdrawn.)*
   - *For apps on the library (decision 0393):* there is no ViewModel.
     The state the views show is the model's plain Rust types and the
     window's own state, owned by the library's runtime (`atomos-view`),
-    beside further model cells where a part changes on its own (a listing
-    a folder monitor updates). What a ViewModel computed -- a row's
-    texts, whether a command is available, a verdict -- is a plain
-    function of the model crate, unit-tested there (R4.1); a list keeps a
-    revision number where it changes in place.
+    beside signals where a part changes on its own (a listing a folder
+    monitor updates). What a ViewModel computed -- a row's texts, whether
+    a command is available, a verdict -- is a plain function of the model
+    crate, unit-tested there (R4.1); a list that changes in place is a
+    collection, an order and its items, each item read on its own (R4.3's
+    rule 10).
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | CONTRIBUTING §5; M12.7 | in force | maintainability.modularity | minor | test: state-transition; inspection: ViewModels by review |
+  | CONTRIBUTING §5; M12.7; M22.829, amended 2027-01-01 | in force | maintainability.modularity | minor | test: state-transition; inspection: ViewModels by review |
 - **R4.3 View**: GtkBuilder templates (§5), bound declaratively:
   - in the template, `<binding name="...">` with `<lookup>` and, for a
     transform, `<closure>`;
@@ -556,41 +557,92 @@ part; R4.7 is withdrawn.)*
        M22.631), over every `thread_local!` and `lazy_static!`, every
        `static mut`, and every `static` whose type holds a `Cell`, a
        `RefCell`, a lock, a `OnceCell` or an atomic, with no list that
-       admits one: a runtime's identity is an allocation it and its
-       handles hold, not a count of the process. Clippy holds no part of
-       it: it reads one configuration, the root's.
+       admits one: a runtime's identity is an allocation it, its handlers
+       and its nodes hold, and a signal's handle carries a stamp drawn from
+       it, not a count of the process. Clippy holds no part of
+       it: it reads one configuration, the root's. A value a component
+       keeps -- whether a row is expanded, a page's scroll -- is a signal
+       its scope owns (`ViewContext::keep`): made once, when the scope is
+       first shown, never again for new props; kept with its row wherever
+       a keyed list moves it; freed with the scope. Kept values are found
+       by their place: a view keeps the same values in the same order on
+       every run, and the debug check refuses a run that keeps otherwise
+       than its checking run of the same state (`Error::Unkept`). Values
+       kept under an `if` come after every other keep, and are freed in a
+       run that does not keep them; a conditional keep before another
+       keep is found by no check -- once the condition turns, the later
+       keep takes its place: the earlier value where the type and the
+       restorable word match, else it and every keep after it start anew
+       from their initialisers -- so review catches it. A handler the
+       component makes (`ViewContext::handler`, `ViewContext::handler_for`)
+       writes the values it keeps, over the signals alone, never the app's
+       state, whose type the component does not know. A handle kept past it
+       reads and writes nothing: it is refused (`Error::Freed`), as one of
+       another runtime is (`Error::ForeignSignal`), never a panic and never
+       another signal's value. A value that outlives the component is the
+       app's, and the component is given a binding of it (rule 3). A
+       component declares which kept values are restorable
+       (`ViewContext::keep_restorable`); the runtime keeps those by the
+       scope's path and gives them back to the scope shown there again, and
+       the session store writes them (roadmap M22.529).
     2. **A scope reaches state only through the runtime**: its function
        is a non-capturing `fn`; a view of the state's
        `cx.select(|state| value)` (on its `StateContext`) and any scope's
-       `cx.select_from(&model, |value| part)` record a value
+       `cx.select_from(signal, |value| part)` record a value
        (`PartialEq`) and the scope runs again only when that value
-       changes, `cx.read(&model)` depends on a whole model, and no read is
+       changes, `cx.read(signal)` depends on a whole signal, and no read is
        untracked (a debug build runs every skipped scope again and asserts
-       the same output). A component's `ViewContext` reads models and its
-       props alone.
+       the same output). A component's `ViewContext` reads signals,
+       bindings, collections and its props alone.
     3. **A handler gets `&mut` of the state it was declared on**, and the
        runtime's context for its effects. Writes are batched into one
-       flush a turn of the loop, parents before children. A component
+       flush a turn of the loop, parents before children. A read of a
+       signal, an item of a collection or the state while a view or an
+       effect runs records that computation as its reader, taken anew on
+       each run and dropped with its scope; a write wakes exactly its
+       readers, each once, and the flush runs them where it runs views. An
+       effect -- one a view declares and keeps, or a one-off one a handler
+       leaves -- runs after the views; what it writes wakes its readers
+       again within the flush, round after round, and a cycle still waking
+       after 100 rounds is refused naming the effect (`Error::Cycle`),
+       never a hang and never a repair. A control that shows and changes
+       one value takes a `Binding<T>`, the one binding: made from a signal
+       -- the app's, a model's, or a value a component keeps -- never from
+       a closure, read as a tracked read, written with a refusal where its
+       lock says so, with the reason a person is shown (`Error::Locked`),
+       and compared by its signal; with no binding given, the component
+       keeps the value itself (`ViewContext::binding`). A set from outside
+       runs no handler: it never comes back as the person's input. A component
        takes its handlers typed by what their events carry alone
        (`Handler<P>`), never a closure over a state: the app's view makes
        each from its typed closure at its own call site
        (`StateContext::handler`), kept at its place in the view across its
        runs and holding the newest closure, and the runtime takes in only
        the handlers its own views made, refusing another's where its node
-       is shown (roadmap M22.779). A handler
-       belongs to its place, not to what its closure captured: one made in
-       a loop holds the closure of whatever row stands at its place in the
-       newest run, so it goes to that run's output alone and is never kept
-       in state or a model, to be shown or run later; the form a handler
-       made in a list finally takes is left to roadmap M22.779's
-       second **Left** point.
+       is shown (roadmap M22.779). A component makes its own handlers over
+       the signals alone -- what it keeps, the bindings and collections it
+       is given -- and never over a state (`ViewContext::handler`, through
+       a `SignalContext`), kept and taken in alike. A handler made in a
+       list follows its row: made for the row's key
+       (`StateContext::handler_for`, `ViewContext::handler_for`), it runs
+       its own row's newest closure wherever the row moves, and once a run
+       makes none for that key, or the row is removed, it runs nothing --
+       so it may be kept aside, as a dialog keeps an action to run later
+       (roadmap M22.829). One made with `StateContext::handler` belongs to
+       its place in the view and holds whatever that place's newest run
+       gave.
     4. **Elements and state are `!Send`**: no worker can hold or drop
        them (R12.5).
     5. **Work and timers are handles kept in state; dropping one cancels
-       it** (R12.3).
+       it** (R12.3). A handle a component keeps is a kept value (rule 1),
+       dropped, and so cancelled, when its scope is removed; work that must
+       outlive the window goes through the app's operations (roadmap
+       M22.529, the block uiappoperations).
     6. **A scope is `scope(props, fn)`**, its props compared by a derived
-       `PartialEq`, a collection by the revision its model keeps; an
-       unchanged scope is skipped with its whole subtree. `scope` makes a
+       `PartialEq`; a collection is never in the props: a list's view
+       reads the collection's order and gives each row the key of the item
+       it reads (rule 10). An unchanged scope is skipped with its whole
+       subtree. `scope` makes a
        component's, its `fn` taking a `ViewContext`; a view of the state's
        is made by `cx.scope(props, fn)` on a `StateContext`, its `fn`
        taking one, and the window's root by `Runtime::mount(props, fn)`.
@@ -602,12 +654,15 @@ part; R4.7 is withdrawn.)*
        context (`ViewContext`): a component is one function, compiled
        once in its own crate and tested without an app, and only a view
        of the window's state reads it, through a context of its type
-       (`StateContext`).
+       (`StateContext`). What a component shows and changes reaches it as
+       signals, bindings and collections, each typed by its value alone,
+       and what it keeps is its scope's (rule 1).
     9. **The difference writes only changed properties** into the
        retained tree, each tagged with what it invalidates -- paint,
        layout or structure.
-    10. **Lists are virtualised and keyed**, over the model's own
-        collection by its length, keys and revisions; a row's selection
+    10. **Lists are virtualised and keyed**, over a collection: an order
+        of its items' keys and the items, each read on its own, so a write
+        of one item runs only the rows that read it; a row's selection
         is a property of the row's container, never a prop of its
         content.
     11. **Views never run per frame**: scrolling, a caret, a spinner and
@@ -621,6 +676,11 @@ part; R4.7 is withdrawn.)*
         to its key, initial focus and selection are properties of the
         element that has them. Only a one-off act -- move the focus now,
         scroll to this key -- is a call of the context, from a handler.
+        Whether a dialog is shown, a navigation stack's pages, an
+        expander's state are values of one form (`ViewContext::binding`):
+        with no binding given, the component keeps it (rule 1); given one,
+        the app holds it, restores it, sets it from outside and sees it in
+        a test.
 
     There is no markup, no language of its own, no build script and no
     procedural macro (CONTRIBUTING §5d rule 46); `row![]` and `column![]`
@@ -629,13 +689,15 @@ part; R4.7 is withdrawn.)*
     they feed: weighed against scopes over selected values by counted work
     per input on two throw-away forms before any port, signals were taken
     (0393 point 6, amended 2026-12-30). They are the one surface every app
-    writes: the block that builds them into the runtime (roadmap M22.500)
-    removes the scope surface for authors and restates rules 2 and 6 for
-    signals; rules 1, 3 to 5 and 7 to 13 hold for them.
+    writes: the runtime holds signals, kept values, the one binding,
+    collections and their tracking since roadmap M22.829; the block that
+    builds memos and the bindings that write the retained nodes on them
+    (roadmap M22.500) removes the scope surface for authors and restates
+    rules 2 and 6 for signals; rules 1, 3 to 5 and 7 to 13 hold for them.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | CONTRIBUTING §5; M12.7 | in force | maintainability.modularity | minor | inspection: templates and bindings, by review |
+  | CONTRIBUTING §5; M12.7; M22.829, amended 2027-01-01 | in force | maintainability.modularity | minor | inspection: templates and bindings, by review |
 - **R4.4 Commands are actions** *(extends §6b)*. A button or a menu item
   names its `action-name` (and `action-target`) in its template; a key is
   the action's accelerator (§7); whether a command is available is the

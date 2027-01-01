@@ -32,7 +32,7 @@ use atomos_view::time::{
     Error, Feedback, Frame, Inbox, MainLoop, Order, Period, SIXTY_HERTZ_US, Step, Surface, Task,
     Timer, Work,
 };
-use atomos_view::{Change, Node, Runtime, StateContext, WriteContext};
+use atomos_view::{Change, NodeElement, Runtime, StateContext, WriteContext};
 use atomos_watchdog::{Handler, Pacing, Waiting};
 use proptest::prelude::*;
 
@@ -75,9 +75,9 @@ fn until(main_loop: &mut MainLoop<Timed>, done: impl Fn(&Timed) -> bool) {
 }
 
 /// A label showing the window's count.
-fn count_label(view: &mut StateContext<'_, Timed>) -> Node {
+fn count_label(view: &mut StateContext<'_, Timed>) -> NodeElement {
     let count = view.select(|timed: &Timed| timed.count);
-    Node::new(Label).set(Text, format!("{count}"))
+    NodeElement::new(Label).set(Text, format!("{count}"))
 }
 
 /// A surface that records what the loop asked of it, step by step.
