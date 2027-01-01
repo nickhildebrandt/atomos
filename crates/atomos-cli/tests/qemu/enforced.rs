@@ -1167,9 +1167,13 @@ fn confined_test(enforced: &[String]) -> String {
 /// the kernel says it in the process's `/proc/<pid>/attr/current`, and the
 /// kernel holds no profile but containerd's and the image's enforced ones
 /// -- the member's every unit of `ENFORCED`, its pool's ARC and its device
-/// vault's two --, each enforcing: the parser, on the member for containerd as for the
-/// enforced profiles' loader, was run by those two alone; and every claim
-/// holds, the parser's among them.
+/// vault's two --, each enforcing: the parser, on the member for
+/// containerd as for the enforced profiles' loader, was run by those two
+/// alone; and every claim holds, the parser's among them. The list is what
+/// the member's configuration enforces
+/// (`atomos_config::expectations::enforced_on`), never one written here;
+/// the program's judge of it is broken by the program's own tests over
+/// fixed lists (the module `tests` below).
 #[test]
 #[expect(
     clippy::disallowed_macros,
@@ -1240,6 +1244,51 @@ fn a_member_s_pod_runs_under_containerd_s_profile_and_nothing_else_loads_one() {
         assert!(
             said.contains(&format!("\u{2713} {claim} [")),
             "{claim} did not hold:\n{said}"
+        );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! The pod's program's own tests, judged without a machine.
+
+    use std::path::Path;
+
+    use super::CONFINED;
+
+    /// Verifies: STD-SEC-38, M4.9 (the review of tracereds, finding 1).
+    /// Technique: the program's own decision tables, built by `rustc
+    /// --test` as the test builds the program itself, by `rustc` alone.
+    /// Oracle: specification.
+    ///
+    /// The judge of the kernel's list in [`CONFINED`]'s program holds only a
+    /// list that is exactly the one wanted -- a profile held beyond it, one
+    /// lacking, one in complain mode each failing it -- and refuses a list
+    /// to judge by that names a profile empty or twice: its tests, built and
+    /// run here, each pass, and there are as many as it holds.
+    #[test]
+    fn the_pod_program_s_judge_fails_a_list_held_beyond_or_lacking() {
+        let at = tempfile::tempdir().expect("a directory");
+        let built = at.path().join("confined-tests");
+        let out = atomos_testkit::run::command("rustc")
+            .args(["--edition", "2024", "-D", "warnings", "--test", "-o"])
+            .arg(&built)
+            .arg(Path::new(env!("CARGO_MANIFEST_DIR")).join(CONFINED))
+            .output()
+            .expect("rustc runs");
+        assert!(
+            out.status.success(),
+            "rustc built no tests of {CONFINED}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let ran = atomos_testkit::run::command(&built)
+            .output()
+            .expect("the tests run");
+        let said = String::from_utf8_lossy(&ran.stdout);
+        assert!(ran.status.success(), "{said}");
+        assert!(
+            said.contains("test result: ok. 2 passed; 0 failed"),
+            "{said}"
         );
     }
 }
