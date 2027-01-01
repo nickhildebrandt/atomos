@@ -445,7 +445,12 @@ have devices other than the project's machines (D-20261231-0725-3).
   compiled from its manifest, loaded before it starts by the one loader of
   the machine's enforced profiles and never run unconfined -- built before
   D-20270101-0213, which keeps it ([hardening](hardening.md),
-  "Enforced profiles").
+  "Enforced profiles"). It starts with glibc's arenas bounded at eight
+  (`GLIBC_TUNABLES=glibc.malloc.arena_max=8`): a connection is served on a
+  thread of its own, and past eight arenas glibc 2.41 counts the
+  processors by reading `/sys/devices/system/cpu/online`, which the profile
+  refuses. With the bound, glibc reads nothing, and the ninth thread on
+  shares an arena.
 - **The handshake** is atomos-cryptography's `ResolverServer`: TLS 1.3
   alone under the server profile -- its hybrid groups, X25519MLKEM768 first
   ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)), and its
