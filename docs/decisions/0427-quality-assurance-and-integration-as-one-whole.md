@@ -222,6 +222,10 @@ exact tree, and the tiers E, C, L, P, R and N), record
     develop since by the block landverdict, it carries the relation as
     its Amended by. Until 1.0 the count and the perturbation stage run
     after develop.
+    *(2027-01-01: record [0438](0438-landing-until-1-0.md), D-20261229-0221,
+    states the same for every landing until 1.0: what is quick or cannot be
+    repaired afterwards is proven on the exact tree before it, the rest on
+    develop after.)*
 13. **D-20261226-1633** is read as record
     [0424](0424-how-a-change-lands.md)'s point 4 reads it, with
     `ci/quarantine.tsv`'s `time` row its one list: a slowdown the change
