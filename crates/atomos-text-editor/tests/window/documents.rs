@@ -194,7 +194,12 @@ fn changed_on_disk() {
     until("the change being noticed", || {
         document.externally_modified()
     });
-    activate(&page, "page.reload");
+    // Nothing of the person's to lose: read again at once, unasked.
+    activate(&page, "page.discard-changes");
+    assert!(
+        adw::prelude::AdwApplicationWindowExt::visible_dialog(&window).is_none(),
+        "asked with nothing to lose"
+    );
     until("the file read again", || text_of(&document) == "after");
     assert!(!document.externally_modified());
     window.destroy();

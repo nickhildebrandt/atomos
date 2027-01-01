@@ -239,52 +239,59 @@ outlives the session's own switches (item 48). No earlier format is read
 - A draft, where one exists, is read instead of the file (upstream; item
   15).
 - A file's encoding is decided before it is read (M22.706): a look at it
-  (`worker::examine`) refuses what is no regular file and bytes that are
-  not text, and finds its first bytes and whether all of it is UTF-8; the
-  model (`atomos_text_editor_model::encoding`) reads it in the Unicode
-  encoding its byte order mark names, else in UTF-8 through GtkSourceView's
-  loader, else in the legacy set Windows gives the person's language, and
-  last in ISO 8859-1, which reads every byte and writes it back as it was
-  (`encoding::after`; the coordinator's ruling of 2026-12-28) --
-  upstream's candidates end in ISO 8859-15, which misreads a Windows-1252
-  file without a word --: the info bar and the properties name the set,
-  with Reopen With Encoding. Bytes a byte order mark's UTF-8 does not read,
-  and a NUL, are shown as their codes, as GtkSourceView's fallback shows
-  them, and said. GTK's text buffer holds no NUL, and a save would write
-  the codes in the bytes' place, so such a text is open read-only (the
-  coordinator's ruling on U+0000, 2026-12-29): the info bar says in one
-  short sentence that some bytes are shown as their codes and the file is
-  open read-only and never saved over, with Reopen With Encoding and Save
-  a Copy, so that the bar stands whole at 360 by 294; the encoding read
-  and the whole of it -- the bytes no character shows, a zero byte among
-  them, and their codes, such as `\00` -- are said by the properties' row
-  that chooses the encoding, and by the alert of a save refused (the
-  coordinator's ruling of 2026-12-30). The read-only banner and the
-  encoding bar never both take height over the text: while the encoding
-  bar is shown, it says what the banner would, with Save a Copy -- in its
-  one sentence for a text showing codes, in a line of its own for a file
-  read in the last resort that the person may not write -- and the
-  banner says it once the bar is closed. Such a text takes no typing, and
-  its file is never saved over, by itself or by hand
-  (`Document::shows_codes`); a copy elsewhere, Save a Copy, asks first
-  ("Save With Codes", Cancel the default). The state is kept in its draft
-  (`Draft::codes`) and shown again when the draft is read back. Until a
-  buffer that holds every character is the editor's, a file whose zero
-  byte it would keep as it was stays read-only. A file is examined
-  whatever encoding the person chose for it; a gzip file whose content
-  type is not gzip itself (a `.tar.gz`, say) is refused as not text. **Open:** a compressed file and one of no local
-  path (a `GVfs` address, standard input) are GtkSourceView's loader's to
-  read, unexamined and with its candidates, ISO 8859-15 among them. A
-  set found, or chosen by the person, is applied by reading the bytes and
-  converting them with GIO's converter (`gio::CharsetConverter`, on GIO's
-  threads), because `gtk_source_file_loader_set_candidate_encodings` has
-  no Rust binding -- within the one read of a file
-  (`Document::read_file`), so that a file opened in an encoding the file
-  dialog names is read as any other (item 5). A file that ends inside a
-  character is not read in that set -- `glib::convert` would leave such a
-  tail out without a word where its count of bytes read is asked -- : a
-  read in a set chosen fails, the text left as it was, and one found goes
-  on as a set that does not read the file (`Document::read_converted`).
+  (`worker::examine`) refuses what is no regular file and bytes that are not
+  text, and finds its first bytes and whether all of it is UTF-8; the model
+  (`atomos_text_editor_model::encoding`) reads it in the Unicode encoding
+  its byte order mark names, else in UTF-8 through GtkSourceView's loader,
+  else in the legacy set Windows gives the person's language, and last in
+  ISO 8859-1, which reads every byte and writes it back as it was
+  (`encoding::after`; the coordinator's ruling of 2026-12-28) -- upstream's
+  candidates end in ISO 8859-15, which misreads a Windows-1252 file without
+  a word --. Each choice names its step of that order (`encoding::Step`),
+  which the document keeps with the set it read (`Document::reading`) and
+  the page reads, never guessing it from the set's name: where the step
+  guessed -- the legacy set, in which a UTF-8 file with a few stray bytes
+  reads whole without a fault, and the last resort -- the info bar names the
+  set, with Reopen With Encoding, one sentence for each ("Read as ...: this
+  file is not UTF-8", block texteditorguard after clarity round 35; the last
+  resort's); a file saved in another encoding ends it. The properties name
+  the set of every read. Bytes a byte order mark's UTF-8 does not read, and
+  a NUL, are shown as their codes, as GtkSourceView's fallback shows them,
+  and said. GTK's text buffer holds no NUL, and a save would write the codes
+  in the bytes' place, so such a text is open read-only (the coordinator's
+  ruling on U+0000, 2026-12-29): the info bar says in one short sentence
+  that some bytes are shown as their codes and the file is open read-only
+  and never saved over, with Reopen With Encoding and Save a Copy, so that
+  the bar stands whole at 360 by 294; the encoding read and the whole of it
+  -- the bytes no character shows, a zero byte among them, and their codes,
+  such as `\00` -- are said by the properties' row that chooses the
+  encoding, and by the alert of a save refused (the coordinator's ruling of
+  2026-12-30). The read-only banner and the encoding bar never both take
+  height over the text: while the encoding bar is shown, it says what the
+  banner would, with Save a Copy -- in its one sentence for a text showing
+  codes, in a line of its own for a file read in the last resort that the
+  person may not write -- and the banner says it once the bar is closed.
+  Such a text takes no typing, and its file is never saved over, by itself
+  or by hand (`Document::shows_codes`); a copy elsewhere, Save a Copy, asks
+  first ("Save With Codes", Cancel the default). The state is kept in its
+  draft (`Draft::codes`) and shown again when the draft is read back. Until
+  a buffer that holds every character is the editor's, a file whose zero
+  byte it would keep as it was stays read-only. A file is examined whatever
+  encoding the person chose for it; a gzip file whose content type is not
+  gzip itself (a `.tar.gz`, say) is refused as not text. **Open:** a
+  compressed file and one of no local path (a `GVfs` address, standard
+  input) are GtkSourceView's loader's to read, unexamined and with its
+  candidates, ISO 8859-15 among them. A set found, or chosen by the person,
+  is applied by reading the bytes and converting them with GIO's converter
+  (`gio::CharsetConverter`, on GIO's threads), because
+  `gtk_source_file_loader_set_candidate_encodings` has no Rust binding --
+  within the one read of a file (`Document::read_file`), so that a file
+  opened in an encoding the file dialog names is read as any other (item 5).
+  A file that ends inside a character is not read in that set --
+  `glib::convert` would leave such a tail out without a word where its count
+  of bytes read is asked -- : a read in a set chosen fails, the text left as
+  it was, and one found goes on as a set that does not read the file
+  (`Document::read_converted`).
 - Saves go through `GtkSourceFileSaver::new_with_target`, which moves the
   document's location only on success (item 31), with
   `IGNORE_MODIFICATION_TIME | IGNORE_INVALID_CHARS` as upstream (items 6,
@@ -993,38 +1000,56 @@ departs from upstream.
    file's stamp -- its entity tag, its size, and a local file's device and
    inode, so that a file put in its place with the same time and size is
    told too (`Document::changed_elsewhere`) --, and where another program
-   changed
-   the file it writes and edits nothing: the text stays modified, and the
-   file is marked changed elsewhere. A save by hand refused so is said
-   before any other state of the info bar: its state of a file changed
+   changed the file it writes and edits nothing: the text stays modified,
+   and the file is marked changed elsewhere. A save by hand refused so is
+   said before any other state of the info bar: its state of a file changed
    elsewhere adds that the changes were not saved and offers Save a Copy
    beside Discard Changes and Reload (`Document::overwrite_refused`,
    `Page::update_info_bar`), as no failure (`Page::saved`); the question
-   before closing then keeps the window open on that page. A file the
-   person names in Save As, its own name included, is written: GTK's file
-   chooser asks before it replaces one, which is their word. A file gone
-   since is written anew by a save by hand, as upstream, and not by itself;
-   a file that cannot be asked is not written by hand, the error said in
-   the save's alert; one whose file system answers that it cannot be asked
-   at all is read and saved without a stamp, as before. A read that showed
-   some bytes as escapes keeps the file's stamp and starts the watch as any
-   read does (it kept neither, so that the check found every such file
-   changed). A draft restored over its file is held to the same word: the
-   session lists each draft with its file's stamp as the person last read
-   or saved it (`Draft::stamp`), the read of the draft compares the file
-   with it (`Document::read_draft`), and a file changed while the program
-   was closed -- a package update over a configuration file -- is told as
-   one changed while it is open, Save refused over it, and in no second
-   dialog; a draft listed without a stamp, its file there, counts as
-   changed (upstream took the file as it found it at the restore, so that
-   Save wrote over the update). The session format gained the field and
-   no reader of its old form (before 1.0): a draft a session written before
-   lists without it is read without a stamp, its file told changed. The flag stays
-   (`Document::write_to`): GtkSourceView's own check compares a
-   modification time only its loader keeps, so it would refuse a changed
-   file the loader read and pass one read in an encoding a person chose.
-   GtkSourceView's saver refuses by default, and Kate asks first ("Possible
-   Data Loss"); upstream passes the flag on every save.
+   before closing then keeps the window open on that page. A file the person
+   names in Save As, its own name included, is written: GTK's file chooser
+   asks before it replaces one, which is their word. A file gone since is
+   written anew by a save by hand, as upstream, and not by itself; a file
+   that cannot be asked is not written by hand, the error said in the save's
+   alert; one whose file system answers that it cannot be asked at all is
+   read and saved without a stamp, as before. A read that showed some bytes
+   as escapes keeps the file's stamp and starts the watch as any read does
+   (it kept neither, so that the check found every such file changed). A
+   draft restored over its file is held to the same word: the session lists
+   each draft with its file's stamp as the person last read or saved it
+   (`Draft::stamp`), the read of the draft compares the file with it
+   (`Document::read_draft`), and a file changed while the program was closed
+   -- a package update over a configuration file -- is told as one changed
+   while it is open, Save refused over it, and in no second dialog; a draft
+   listed without a stamp, its file there, counts as changed (upstream took
+   the file as it found it at the restore, so that Save wrote over the
+   update). The session format gained the field and no reader of its old
+   form (before 1.0): a draft a session written before lists without it is
+   read without a stamp, its file told changed. The flag stays
+   (`Document::write_to`): GtkSourceView's own check compares a modification
+   time only its loader keeps, so it would refuse a changed file the loader
+   read and pass one read in an encoding a person chose. GtkSourceView's
+   saver refuses by default, and Kate asks first ("Possible Data Loss");
+   upstream passes the flag on every save. A file another program renamed
+   within its folder is not written again at its old name (block
+   texteditorguard after clarity round 57; upstream's Save made a second
+   file there, the window still naming the old one): the watch follows
+   moves (`WATCH_MOVES`), a rename naming the new name; a file not under
+   its name is sought in its folder (`Document::renamed_within`): the
+   rename's new name first, matched by the device and inode the stamp
+   holds, else every file of the folder, matched by the whole stamp, so
+   that a move no event names is found too and a new file in a freed inode
+   is not; where it is there, the document is marked renamed
+   (`Document::renamed_to`): the changed bar says to which name, and a save
+   that names no file is refused as over a change, by hand or by itself. It
+   is refused rather than followed, for the window would otherwise edit,
+   under a name the person did not choose, a file another program just
+   placed there; the person chooses by Save a Copy, or by Discard Changes
+   and Reload, which reads the file under its new name and makes it the
+   document's. A file moved to another folder, the trash among them, is
+   gone, and written anew as a removed one; a rename onto the document's
+   name, its own save's temporary file or another program's save, is a
+   change told by the stamps, not a rename.
 8. **F** a draft write pauses the change watch and clears its state, so the
    banner vanishes. Port: draft writes do not touch the watch
    (`Document::write_draft_once`).
@@ -1047,9 +1072,14 @@ departs from upstream.
 12. **F** a stale etag query can mark the document changed. Port: queries
     are counted, and an outdated answer or one during a load or save is
     ignored (`etag_queries`, `Document::check_changed`).
-13. **D** #615 a rename shows "changed on disk" and Reload reloads the old
-    path. Kept (`Document::watch` checks the old path on a move);
-    recommendation: follow moves within the file system.
+13. **F** (first listed as D) #615 a rename shows "changed on disk" and
+    Reload reloads the old path. Port: a rename within the file's folder is
+    told as such, naming the new name, and no save that names no file
+    writes the old name anew; Discard Changes and Reload reads the file
+    under its new name, which is the document's from then on (item 7, block
+    texteditorguard). A move to another folder is told as a removal, as
+    before; following one is not offered, for the window would then edit,
+    under a name the person did not choose, a file another program placed.
 14. **D** #852 an unmounted location reads as "changed". Kept;
     recommendation: a separate "unreachable" info bar.
 15. **D** a draft always wins over a newer file. Kept (`Document::read`);
@@ -1067,28 +1097,30 @@ departs from upstream.
     refuses to write over the document's own file after its read failed
     (`Document::read_failed`); a save as elsewhere is allowed, keeps the
     draft and leaves the text locked (item 1).
-18. **F** a mount failure leaves the page busy forever. Port: every path
-    of `Document::load` unmarks busy and keeps the error, the mount's
-    included. One read or save runs at a time: the document refuses
-    another while it is busy, with a busy error (`Document::idle`, before
-    any state changes); two reads side by side let the
-    first to end mark the document read while the second still wrote its
-    text in, whose changes then counted as the person's and were drafted
-    half read. Upstream asserts that no load runs
+18. **F** a mount failure leaves the page busy forever. Port: every path of
+    `Document::load` unmarks busy and keeps the error, the mount's included.
+    One read or save runs at a time: the document refuses another while it
+    is busy, with a busy error (`Document::idle`, before any state changes);
+    two reads side by side let the first to end mark the document read while
+    the second still wrote its text in, whose changes then counted as the
+    person's and were drafted half read. Upstream asserts that no load runs
     (`_editor_document_load_async`) but offers its reads regardless; the
-    port offers Reload, Retry, Reopen With Encoding, Discard
-    Changes, Save As and Print only while the document is idle (`Page::update_actions`,
-    whose rules are `page::actions::enabled`); Discard Changes besides only
-    where upstream offers it, for a file's changes or a file changed
-    elsewhere, never a draft's, Retry and Reload only while their bar shows,
-    Retry asking first where text was typed since the read failed, and
-    Reset Zoom only while the view is zoomed
+    port offers Retry, Reopen With Encoding, Discard Changes, Save As and
+    Print only while the document is idle (`Page::update_actions`, whose
+    rules are `page::actions::enabled`); Discard Changes besides only where
+    upstream offers it, for a file's changes or a file changed elsewhere,
+    never a draft's -- the changed bar's Discard Changes and Reload is the
+    same action, asking first as the menu's does (R23.8, block
+    texteditorguard after clarity round 79; upstream reloaded at once) --,
+    Retry only while its bar shows, asking first where text was typed since
+    the read failed, and Reset Zoom only while the view is zoomed
     (`_editor_window_actions_update`). Every read of a file takes a
-    `consent::Consent` (`Document::load_in`, M22.706). What a person asked of a document that
-    became busy after the asking -- a save before closing, a save as
-    answered, an encoding chosen while a save runs -- waits until it is
-    idle and then runs at once, unrefused (`Document::until_idle`); the
-    encoding and line ends of a save as are set only then.
+    `consent::Consent` (`Document::load_in`, M22.706). What a person asked
+    of a document that became busy after the asking -- a save before
+    closing, a save as answered, an encoding chosen while a save runs --
+    waits until it is idle and then runs at once, unrefused
+    (`Document::until_idle`); the encoding and line ends of a save as are
+    set only then.
 19. **F** text typed during a save gets no draft. Port: every change
     outside a load sets `needs_draft` and counts one change
     (`document::imp`), and a change during a draft write causes one more.
@@ -1117,14 +1149,21 @@ departs from upstream.
     the read's alone.
 20. **F** #578 no binary, FIFO or device check. Port: a folder, a pipe, a
     socket and a device are refused by their kind, and bytes with a NUL in
-    their first 8,000 (Git's bound) without a UTF-16 or UTF-32 mark by
-    their type, before a byte is shown, in an encoding chosen too, and with
-    no Retry (`worker::examine`, `document::refused`, M22.706); a gzip
-    file whose GIO content type is not `application/gzip` itself, a tar
-    packed by gzip say, is refused as not text (the coordinator's ruling
-    (a) of 2026-12-28). **Open:** any other compressed file is judged by
-    its packed bytes, which pass, and one of no local path is not looked
-    at; "Open anyway" is not offered.
+    their first 8,000 (Git's bound) without a UTF-16 or UTF-32 mark by their
+    type, before a byte is shown, in an encoding chosen too, and with no
+    Retry (`worker::examine`, `document::refused`, M22.706); a gzip file
+    whose GIO content type is not `application/gzip` itself, a tar packed by
+    gzip say, is refused as not text (the coordinator's ruling (a) of
+    2026-12-28). A file whose type is text -- `text/plain` or a type under
+    it, a `.txt` by its name -- refused for a zero byte says what it holds
+    and that a text in UTF-16 or UTF-32 without its mark, which holds such
+    bytes, opens when that encoding is chosen in the Open dialog, not "not
+    text (Plain text document)" (`Refusal::ZeroByte`, block texteditorguard
+    after clarity round 79). **Open:** any other compressed file is judged
+    by its packed bytes, which pass, and one of no local path is not looked
+    at; a gzip file named `.txt` is refused as "not text (Plain text
+    document)" too, its type read from its name; "Open anyway" is not
+    offered.
 21. **F** a temporary `GtkSourceFile` loses the compression. Port: the
     document's own file is read (`Document::read_file`).
 22. **F** #330 no `access::can-write` check; a denied save retries as
