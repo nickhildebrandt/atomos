@@ -40,6 +40,12 @@
 //!   frame's bytes: no process, the helper included, can change them any
 //!   more, so the checks hold for as long as the frame lives.
 //!
+//! What the helper says it dropped of the picture's file to make a frame
+//! ([`protocol::Dropped`]) -- a profile past its bound, shown in sRGB --
+//! the program says to the journal, once for the picture however many
+//! frames of it are asked for: the owner's "detect and warn"
+//! ([`PICTURE_PART_DROPPED`]).
+//!
 //! A frame that fails any of these is refused, and the helper ended. The
 //! helper is kept for further frames of the same picture -- the
 //! screen-sized one first, the whole one when the person zooms in -- for
@@ -58,6 +64,8 @@ use std::time::{Duration, Instant};
 
 use atomos_confinement::launch;
 use atomos_confinement::parent::{self, Deadline, Kept, Start, Started};
+use atomos_journal::message::picture::PICTURE_PART_DROPPED;
+use atomos_journal::{Journal, Priority};
 use atomos_metadata::Orientation;
 use atomos_syscall::fs::{
     MemfdFlags, SEALS, Unsealed, fcntl_add_seals, memfd_create, memfd_sealed,
@@ -222,6 +230,8 @@ pub struct Loader {
     kept: Kept<()>,
     /// A message as it is received.
     buffer: Vec<u8>,
+    /// Whether what the helper dropped of the picture was said.
+    said_dropped: bool,
 }
 
 impl Loader {
@@ -262,6 +272,7 @@ impl Loader {
             // Kept for the loader's life: no idle time ends it.
             kept: Kept::new(Duration::MAX),
             buffer: Vec::with_capacity(LONGEST_MESSAGE),
+            said_dropped: false,
         };
         kept(
             &mut loader.kept,
@@ -301,11 +312,33 @@ impl Loader {
             answered(request, memory, &mut next)
         };
         match answered {
-            Ok(frame) => Ok(frame),
+            Ok(frame) => {
+                self.say_dropped(frame.header(), &mut atomos_journal::Process);
+                Ok(frame)
+            }
             Err(Stop::Failed(failure)) => Err(Error::Helper(failure)),
             Err(Stop::Breach(breach)) => Err(Error::Helper(helper.breached(breach))),
             Err(Stop::Refused(refusal)) => Err(Error::Refused { refusal }),
             Err(Stop::Memory(error)) => Err(Error::Memory(error)),
+        }
+    }
+
+    /// What the helper dropped to make the frame of `header`, said to
+    /// `journal` as a warning with the picture's format and why, the first
+    /// time it says one for the picture: once a picture, not a frame.
+    fn say_dropped(&mut self, header: &Header, journal: &mut dyn Journal) {
+        if let Some(dropped) = header.dropped
+            && !self.said_dropped
+        {
+            self.said_dropped = true;
+            journal.say(
+                Priority::Warning,
+                &PICTURE_PART_DROPPED,
+                format_args!(
+                    "a {} picture was shown without a part of its file: {dropped}",
+                    header.format.word()
+                ),
+            );
         }
     }
 
