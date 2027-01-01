@@ -211,12 +211,21 @@ fn opening_limits(config: &Config) -> Vec<Expectation> {
 /// prober stands as a device of, one whose pair the build made (Q-159) or
 /// the test's own (Q-251). Broken by the count line the ruleset had before
 /// -- each SYN counted, or each initiation from an answered address --
-/// put first in the input chain, at the opening's set, which this read
-/// from the rule that counts there now; mended by the table put back.
+/// put first in the input chain, at a ceiling far below the opening's
+/// ([`SPENT`]); mended by the table put back, which takes its set away.
 ///
 /// Verifies: REQ-FIREWALL-210, REQ-FIREWALL-223
 /// Class: P.
 fn proven(config: &Config) -> Vec<Expectation> {
+    /// The ceiling a broken count holds a sender to: one a minute and five
+    /// at once, so that what is sent in the sender's name has spent it for
+    /// the whole of its seconds. At the opening's own ceiling 60 a second
+    /// still went through, and by chance the device's own handshake among
+    /// them: the claim then held while broken, rightly, once in two asks
+    /// (2027-01-01). Five at once, as the device's handshake before the
+    /// flood is counted too. In a set of its own: an element of the
+    /// opening's set keeps the limit it was made with.
+    const SPENT: &str = "1/minute burst 5 packets";
     let openings = crate::openings::openings(config);
     let mut out: Vec<Expectation> = Vec::new();
     for network in &config.networks {
@@ -254,8 +263,13 @@ fn proven(config: &Config) -> Vec<Expectation> {
                 protocol.word(),
                 counting.counted(Family::Ipv4)
             );
+            let key = opening.limit().by.nft();
+            let set = format!(
+                "add set inet atomos broken {{ typeof {key}; flags dynamic,timeout; timeout 10m; }}"
+            );
             let before = format!(
-                "iifname \"{}\" {} dport {port}{} update @",
+                "iifname \"{}\" {} dport {port}{} update @broken {{ {key} limit rate \
+                 over {SPENT} }} drop",
                 opening.network(),
                 protocol.word(),
                 // Each SYN, as each flow's first packet is counted.
@@ -264,20 +278,14 @@ fn proven(config: &Config) -> Vec<Expectation> {
                     _ => Counting::NewFlow.counted(Family::Ipv4),
                 }
             );
-            let limit = format!(
-                " {{ {} limit rate over {} }} drop",
-                opening.limit().by.nft(),
-                opening.limit().nft()
-            );
             out.push(Expectation {
                 breaker: Breaker::Commands {
                     breaks: format!(
-                        "{SAVE} && set=$(nft list chain inet atomos input | grep -F -- {} | sed \
-                         -n 's/.* update @\\([^ ]*\\) .*/\\1/p' | head -n 1) && test -n \"$set\" \
-                         && nft insert rule inet atomos input {}\"$set\"{}",
+                        "{SAVE} && nft list chain inet atomos input | grep -qF -- {} && nft {} \
+                         && nft insert rule inet atomos input {}",
                         quoted(&now),
-                        quoted(&before),
-                        quoted(&limit)
+                        quoted(&set),
+                        quoted(&before)
                     ),
                     mends: PUT_BACK.to_owned(),
                     outcome: atomos_test_world::answer::Outcome::Otherwise,

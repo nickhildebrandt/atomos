@@ -57,8 +57,9 @@ impl InItsName {
 /// the first thirtieth of a second, and the 450 before the client are 90
 /// times its burst; such a count then lets about one SYN in 300 through:
 /// the client's three in four seconds, sent again after one second and
-/// three, are all held but about once in 100 asks, what a breaker of the
-/// claim is let through by. 1,200 SYNs over eight seconds stay within the
+/// three, are all held but about once in 100 asks, by chance -- which a
+/// breaker of the claim leaves no room for, counting one a minute
+/// (`atomos_config::expectations`). 1,200 SYNs over eight seconds stay within the
 /// handshakes one address may begin
 /// (`atomos_config::openings::HANDSHAKES_BEGUN`, 68 a second and 1,024 at
 /// once), which the connections are counted beside: the client's are never
@@ -80,8 +81,10 @@ pub(crate) const SYNS: InItsName = InItsName {
 /// ceiling is 60 a second and 256 at once: spent within the first
 /// fortieth of a second, after which a counter of what arrives lets about
 /// one initiation in 170 through -- so that the device's two in ten seconds,
-/// five apart as `WireGuard` sends them again, are both held but about once
-/// in 85 asks: what a breaker of the claim is let through by. An
+/// five apart as `WireGuard` sends them again, are both held, were they
+/// sent at random against the initiations, but about once in 85 asks. They
+/// are not -- one of two asks let the second through (2027-01-01) --, so a
+/// breaker of the claim counts one a minute, which lets none through. An
 /// initiation no key made is dropped by `WireGuard` as soon as it reads its
 /// first MAC; its queue of handshakes would have to stand
 /// still for a twentieth of a second to reach the 512 at which it answers
@@ -309,6 +312,26 @@ fn connected_held(machine: SocketAddrV4, printed: &str) -> Answer {
     }
 }
 
+/// Why no handshake was made, by what its asking came to: nothing where it
+/// was made, [`Answer::Ok`], and only there. Every other answer is written
+/// out, so that a new one is placed here before it is read, never taken for
+/// a handshake.
+fn unmade(asked: Answer) -> Option<String> {
+    match asked {
+        Answer::Ok(_) => None,
+        Answer::Measured(why)
+        | Answer::Failed(why)
+        | Answer::Refused(why)
+        | Answer::Silent(why)
+        | Answer::Stopped(why)
+        | Answer::Unasked(why)
+        | Answer::Unbuilt(why)
+        | Answer::Unjudged(why) => Some(why),
+        Answer::Compared(compared) => Some(compared.why),
+        Answer::Elsewhere(whose) => Some(whose.to_owned()),
+    }
+}
+
 /// Whether the device's handshake was `made` anew at `machine` while
 /// initiations in its name were sent, as `initiations-in-its-name` said
 /// it was `flooded`.
@@ -324,16 +347,16 @@ fn handshake_held(machine: SocketAddrV4, made: Answer, flooded: Result<String, S
     };
     let seconds = took.as_secs_f64();
     let at = format!("udp/{} at {}", machine.port(), machine.ip());
-    match (made, sent) {
+    match (unmade(made), sent) {
         (_, 0) => Answer::Failed(format!(
             "{at}: no initiation could be sent in the device's own name"
         )),
-        (Answer::Failed(why), _) => Answer::Failed(format!(
+        (Some(why), _) => Answer::Failed(format!(
             "{at}: no handshake was made anew while {sent} initiations in the device's own name \
              were sent in {seconds:.1} s -- its ceiling spent by what anybody may send in its \
              name: {why}"
         )),
-        _ => Answer::Ok(value(format!(
+        (None, _) => Answer::Ok(value(format!(
             "{at}: a handshake made anew while {sent} initiations in the device's own name were \
              sent in {seconds:.1} s"
         ))),
@@ -427,8 +450,10 @@ impl Prober {
                 joined.endpoint
             ));
         };
-        if let Answer::Failed(why) = handshake(joined) {
-            return Answer::Failed(format!(
+        // None before the flood says nothing of the ceiling: the claim was
+        // not asked, which a breaking run never takes for its fault.
+        if let Some(why) = unmade(handshake(joined)) {
+            return Answer::Unasked(format!(
                 "udp/{number}: no handshake before anything was sent in the device's own name: \
                  {why}"
             ));
@@ -857,19 +882,37 @@ mod tests {
                  device's own name were sent in 14.0 s"
             ))
         );
-        assert_eq!(
-            handshake_held(
-                machine,
-                Answer::Failed("none".to_owned()),
-                Ok("280000 14000000".to_owned())
-            ),
-            Answer::Failed(
-                "udp/51820 at 198.18.0.10: no handshake was made anew while 280000 initiations \
-                 in the device's own name were sent in 14.0 s -- its ceiling spent by what \
-                 anybody may send in its name: none"
-                    .to_owned()
-            )
-        );
+        // Silent is what the asking says where none came in time.
+        for none in [
+            Answer::Silent("none".to_owned()),
+            Answer::Failed("none".to_owned()),
+        ] {
+            assert_eq!(
+                handshake_held(machine, none, Ok("280000 14000000".to_owned())),
+                Answer::Failed(
+                    "udp/51820 at 198.18.0.10: no handshake was made anew while 280000 \
+                     initiations in the device's own name were sent in 14.0 s -- its ceiling \
+                     spent by what anybody may send in its name: none"
+                        .to_owned()
+                )
+            );
+        }
+        // No other answer is a handshake either, each by its own words.
+        for other in [
+            Answer::Measured("other".to_owned()),
+            Answer::Refused("other".to_owned()),
+            Answer::Stopped("other".to_owned()),
+            Answer::Unasked("other".to_owned()),
+            Answer::Unbuilt("other".to_owned()),
+            Answer::Unjudged("other".to_owned()),
+            Answer::Elsewhere("other"),
+            Answer::compared(true, "other".to_owned(), String::new(), String::new()),
+        ] {
+            assert!(matches!(
+                handshake_held(machine, other, Ok("280000 14000000".to_owned())),
+                Answer::Failed(why) if why.ends_with("may send in its name: other")
+            ));
+        }
         assert_eq!(
             handshake_held(machine, made(), Ok("0 14000000".to_owned())),
             Answer::Failed(
@@ -964,11 +1007,11 @@ mod tests {
         ));
         assert_eq!(paused.into_inner().expect("held"), [2_000]);
         // A handshake that is never made fails before anything is sent.
-        let never = |_: &Joined| Answer::Failed("none".to_owned());
+        let never = |_: &Joined| Answer::Silent("none".to_owned());
         let unsent = |_: &[&str]| -> Result<String, String> { panic!("nothing is sent") };
         assert_eq!(
             prober.proven("uplink", "udp/51820", (&unsent, (&never, &still))),
-            Answer::Failed(
+            Answer::Unasked(
                 "udp/51820: no handshake before anything was sent in the device's own name: none"
                     .to_owned()
             )
@@ -979,7 +1022,7 @@ mod tests {
             if calls.fetch_add(1, std::sync::atomic::Ordering::SeqCst) == 0 {
                 Answer::Ok(value("made"))
             } else {
-                Answer::Failed("none".to_owned())
+                Answer::Silent("none".to_owned())
             }
         };
         assert!(matches!(
