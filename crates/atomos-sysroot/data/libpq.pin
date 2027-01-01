@@ -1,0 +1,25 @@
+# A component of atomos's sysroot: every file it lays, by its mode and
+# SHA-256, and every link. Written by `cargo xtask sysroot update` from the
+# build facility's result; not edited by hand.
+component libpq 17.12-0+deb13u1
+key 8900410a47fa3114412b90ecbb67f4ae7e4c4b2b83fa9fa88b426746ac375841
+file usr/include/postgresql/internal/c.h 0644 2d02fd09ef8960bac79ffc80059476a4940885c2d434dc0655e0e63151af0fcc
+file usr/include/postgresql/internal/fe-auth-sasl.h 0644 579c0299dd48f801c9596a86e102f578b2c3ca66622e48116a27326be0190b2c
+file usr/include/postgresql/internal/libpq-int.h 0644 0aa7cf2650e72439e0771385673a933a41237f9934cf830e7d96d33b1966590b
+file usr/include/postgresql/internal/libpq/pqcomm.h 0644 a852bf804d9511af95acaf61a48a4136c33265a9f9599ae87ee55e7f3a7b5244
+file usr/include/postgresql/internal/libpq/protocol.h 0644 161d1d21b43ece9641e847daaf50a5882af5b457c6713b4f89cee999fb3bb1dd
+file usr/include/postgresql/internal/port.h 0644 2396f427b3fa7e4e40dd735138b9d525986d6cf9b74e1ff243202b64f813606d
+file usr/include/postgresql/internal/postgres_fe.h 0644 57b6bc04fe30714e3ddebf9d97103dd879f77206aabadd1fa1b7df2c4e881898
+file usr/include/postgresql/internal/pqexpbuffer.h 0644 efd49e924ced21acbca6c70f920d424851137b6f866c8dbe12688cf4d5363cd7
+file usr/include/postgresql/libpq-events.h 0644 3f38e0d1668b855aea91b6df1cf0e2d6f9bc5fb47ef586ac092d1973e5de69a9
+file usr/include/postgresql/libpq-fe.h 0644 ff71ba93b36457ea23546d1d1329f3ed86737436f306c362ad2714a6c06768d3
+file usr/include/postgresql/libpq/libpq-fs.h 0644 6d460120cb99a4d8dc582c3bcf4cbcb608c1303444431be97245d0aefe9d8821
+file usr/include/postgresql/pg_config.h 0644 31636acfadedb4ee4cccb78eac1c5a23cb2b24242aafcf93cf3f807abe5b4a73
+file usr/include/postgresql/pg_config_ext.h 0644 ad524b12408615b768d82461fd513b107ca6850a9e5a8584f486f2ecdbe4b678
+file usr/include/postgresql/pg_config_manual.h 0644 71bf23240383f35129508c786d5e4bc82509912ea37212ff6b721613b1a34fe2
+file usr/include/postgresql/pg_config_os.h 0644 4610ea9071962752c0b1a518a003d9767bc9c442fdef7d8fe9fb1d9d04baccc0
+file usr/include/postgresql/postgres_ext.h 0644 e65b7fc71d65af63efdb9d255f6e1657969cb16335c27d667e9c8998ca29bdff
+link usr/lib/x86_64-linux-gnu/libpq.so libpq.so.5.17
+link usr/lib/x86_64-linux-gnu/libpq.so.5 libpq.so.5.17
+file usr/lib/x86_64-linux-gnu/libpq.so.5.17 0644 12d76c9f131d8857e4c465300a1a1bc08307a9d4b580d2c0c1cbc7cf21e66135
+file usr/lib/x86_64-linux-gnu/pkgconfig/libpq.pc 0644 a4efece6986ef922e8bf8322789dfb649cbf6a56eb94860d559607c8d3f4d544

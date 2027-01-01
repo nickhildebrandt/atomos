@@ -52,6 +52,7 @@ mod generated;
 mod intrusion_rules;
 mod manual;
 mod oracles;
+mod packaged;
 mod pdf_lab;
 mod pictures;
 mod rust;
@@ -1058,7 +1059,21 @@ fn sysroot_task(
         .atomos(atomos_directories::Base::Cache)
         .ok();
     // Every component of the sysroot, by the recipe whose result an image
-    // installs.
+    // installs: FFmpeg's and OpenZFS's, built; libpq, Debian's packages of
+    // it, installed by the modules that lay an environment from the archive.
+    let laying: Vec<_> = registry
+        .derived()
+        .filter(|(module, _)| module.upstream().is_some())
+        .map(|(module, derived)| (module.id(), derived.epoch))
+        .collect();
+    let libpq = |facility: &dyn atomos_modulekit::facility::Facility| {
+        packaged::made(
+            facility,
+            &packaged::LIBPQ,
+            &laying,
+            &atomos_modules::apt::lay_environment,
+        )
+    };
     let components = [
         sysroot::FFMPEG,
         sysroot::Component {
@@ -1066,6 +1081,12 @@ fn sysroot_task(
             release: atomos_modules::zfs::VERSION,
             making: sysroot::Making::Facility(&atomos_modules::zfs::userland),
             room: atomos_modules::zfs::ROOM,
+        },
+        sysroot::Component {
+            name: packaged::LIBPQ.what,
+            release: packaged::LIBPQ.release,
+            making: sysroot::Making::Facility(&libpq),
+            room: packaged::ROOM,
         },
     ];
     let mirrors = oracles::mirrors()?;

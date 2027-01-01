@@ -1,0 +1,108 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# The symbols of libpq that src/raw/ffi.rs declares, and nothing else: the
+# functions the safe layer calls -- a connection started and driven,
+# commands sent, a result read and, for the tests and the fuzz target, made
+# -- and the types and constants their declarations and answers name, each
+# enumeration's constants with it, one per line, sorted (C locale).
+# `cargo xtask build binding atomos-libpq` hands bindgen exactly this list
+# and fails where the file declares another symbol. A symbol is added here
+# and generated, never written into ffi.rs by hand.
+CONNECTION_ALLOCATED
+CONNECTION_AUTH_OK
+CONNECTION_AWAITING_RESPONSE
+CONNECTION_BAD
+CONNECTION_CHECK_STANDBY
+CONNECTION_CHECK_TARGET
+CONNECTION_CHECK_WRITABLE
+CONNECTION_CONSUME
+CONNECTION_GSS_STARTUP
+CONNECTION_MADE
+CONNECTION_NEEDED
+CONNECTION_OK
+CONNECTION_SETENV
+CONNECTION_SSL_STARTUP
+CONNECTION_STARTED
+ConnStatusType
+ExecStatusType
+Oid
+PGRES_BAD_RESPONSE
+PGRES_COMMAND_OK
+PGRES_COPY_BOTH
+PGRES_COPY_IN
+PGRES_COPY_OUT
+PGRES_EMPTY_QUERY
+PGRES_FATAL_ERROR
+PGRES_NONFATAL_ERROR
+PGRES_PIPELINE_ABORTED
+PGRES_PIPELINE_SYNC
+PGRES_POLLING_ACTIVE
+PGRES_POLLING_FAILED
+PGRES_POLLING_OK
+PGRES_POLLING_READING
+PGRES_POLLING_WRITING
+PGRES_SINGLE_TUPLE
+PGRES_TUPLES_CHUNK
+PGRES_TUPLES_OK
+PGTransactionStatusType
+PG_DIAG_COLUMN_NAME
+PG_DIAG_CONSTRAINT_NAME
+PG_DIAG_MESSAGE_DETAIL
+PG_DIAG_MESSAGE_HINT
+PG_DIAG_MESSAGE_PRIMARY
+PG_DIAG_SCHEMA_NAME
+PG_DIAG_SEVERITY_NONLOCALIZED
+PG_DIAG_SQLSTATE
+PG_DIAG_STATEMENT_POSITION
+PG_DIAG_TABLE_NAME
+PGconn
+PGresAttDesc
+PGresult
+PQTRANS_ACTIVE
+PQTRANS_IDLE
+PQTRANS_INERROR
+PQTRANS_INTRANS
+PQTRANS_UNKNOWN
+PQclear
+PQcmdTuples
+PQconnectPoll
+PQconnectStartParams
+PQconninfoFree
+PQconninfoOption
+PQconninfoParse
+PQconsumeInput
+PQerrorMessage
+PQfformat
+PQfinish
+PQflush
+PQfname
+PQfreemem
+PQftype
+PQgetResult
+PQgetisnull
+PQgetlength
+PQgetvalue
+PQisBusy
+PQlibVersion safe PQ-1
+PQmakeEmptyPGresult
+PQnfields
+PQnoticeReceiver
+PQntuples
+PQresultErrorField
+PQresultStatus
+PQsendPrepare
+PQsendQuery
+PQsendQueryParams
+PQsendQueryPrepared
+PQsetNoticeReceiver
+PQsetResultAttrs
+PQsetnonblocking
+PQsetvalue
+PQsocket
+PQstatus
+PQtransactionStatus
+PostgresPollingStatusType
+_PQconninfoOption
+pg_conn
+pg_result
+pgresAttDesc
