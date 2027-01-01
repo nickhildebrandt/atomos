@@ -220,7 +220,7 @@ fn ended(mut child: Child) -> (Vec<String>, std::process::ExitStatus) {
 )]
 #[expect(
     clippy::disallowed_methods,
-    reason = "a test's raw LLDP frame, sent with no descriptors by the system call itself (ci/raw-datagram-senders.tsv)"
+    reason = "a test's raw LLDP frame, sent with no descriptors by the system call itself (ci/raw-datagram-senders.tsv), and a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
 )]
 fn attempt(what: &str, laid: &str) -> ! {
     // The connection first, at the lowest free number: systemd's first.
@@ -600,6 +600,10 @@ fn fullest(index: u8, round: u8, texts: bool) -> (Vec<u8>, usize) {
 }
 
 /// The next reply on `connection`, within [`Timeout::Answer`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn reply(connection: &mut Connection) -> Reply {
     let deadline = Instant::now() + Timeout::Answer.duration();
     loop {
@@ -1266,6 +1270,10 @@ fn kernel_of(cards: &[&str]) -> Observed {
 
 /// What `engines` heard until `enough` holds of it, each connection waited
 /// on as the reconciler's loop waits, within [`Timeout::Answer`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn engines_heard_until(engines: &mut Engines, enough: impl Fn(&Heard) -> bool) -> Heard {
     let deadline = Instant::now() + Timeout::Answer.duration();
     let mut heard = Heard::default();

@@ -605,6 +605,10 @@ impl Renewal {
     /// Renewed at each event of the directories, on the source's own
     /// thread ([`Machine::open`]), until its wait fails or there is nothing
     /// to wait on: then that is published as the reader's end.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+    )]
     fn renewing(mut self) {
         let ended = loop {
             let Some(events) = self.reader.events() else {

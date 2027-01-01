@@ -1190,6 +1190,10 @@ impl Wire {
 
     /// The first frame the machine sends on this wire within two seconds
     /// that `wanted` takes, the frames before it passed over.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+    )]
     fn heard_within(&self, mut wanted: impl FnMut(&[u8]) -> bool) -> Option<Vec<u8>> {
         let deadline = Instant::now() + Duration::from_secs(2);
         let mut buffer = [0_u8; 2048];

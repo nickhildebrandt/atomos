@@ -1548,6 +1548,10 @@ mod tests {
     const ABSENT: u32 = 0x7fff_fff0;
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+    )]
     fn an_ipv4_multicast_leaves_by_the_card_it_is_told() {
         // A receiver joined to a group on the loopback alone: a multicast
         // told to leave by the loopback reaches it, whatever the routes
@@ -1678,6 +1682,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+    )]
     fn a_connection_begun_without_waiting_says_its_end_once_and_then_nothing() {
         // Requirement: a connection begun without waiting says, once the
         // socket is writable, whether it was made. Technique: one to a

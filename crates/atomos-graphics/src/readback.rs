@@ -364,8 +364,7 @@ mod tests {
     use std::fs::File;
     use std::sync::{Mutex, mpsc};
 
-    use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags, eventfd, poll};
-    use atomos_syscall::time::Timespec;
+    use atomos_syscall::event::{EventfdFlags, eventfd};
 
     use super::{FINISHED_WITHIN, Readbacks, Shared, Ticket, signalled};
     use crate::{Display, Error, Rect, Renderer, Size};
@@ -390,14 +389,7 @@ mod tests {
             ended: Mutex::new(Vec::new()),
             told: File::from(told),
         };
-        let readable = |shared: &Shared| {
-            let none = Timespec {
-                tv_sec: 0,
-                tv_nsec: 0,
-            };
-            let mut asked = [PollFd::new(&shared.told, PollFlags::IN)];
-            poll(&mut asked, Some(&none)).expect("polled") == 1
-        };
+        let readable = |shared: &Shared| atomos_testkit::peers::readable_now(&shared.told);
         assert!(!readable(&shared));
         shared.tell(Ticket(4), Ok(true));
         shared.tell(Ticket(5), Ok(false));

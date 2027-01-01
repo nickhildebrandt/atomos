@@ -388,6 +388,10 @@ fn waited<T>(
 ///
 /// [`Error`] where the group could not be read or what it gave is no
 /// events, or a frame could not be sent.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 pub fn relay(group: &impl AsFd, connection: &UnixStream, read: &[u8]) -> Result<(), Error> {
     let mut buffer = vec![0_u8; BATCH];
     for &byte in read {

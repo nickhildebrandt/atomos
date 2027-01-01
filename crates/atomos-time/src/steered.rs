@@ -115,6 +115,10 @@ impl Steered {
     /// [`Error`]: the request was not sent, the connection failed, the
     /// steerer was silent or closed it, or refused -- of which
     /// [`Error::in_doubt`] says whether it may have been made.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+    )]
     pub fn ask(&mut self, request: Request) -> Result<Moment, Error> {
         atomos_syscall::net::send(&self.connection, &request.written()).map_err(Error::Unsent)?;
         let budget = match (self.asked, request) {

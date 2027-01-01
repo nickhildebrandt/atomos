@@ -167,6 +167,10 @@ impl Node {
 /// Runs `nodes` until `done` holds of them or [`PATIENCE`] has passed,
 /// each wait one for their sockets or their next timer; answers whether
 /// `done` held.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn run(nodes: &mut [&mut Node], mut done: impl FnMut(&[&mut Node]) -> bool) -> bool {
     let deadline = Instant::now() + PATIENCE;
     loop {

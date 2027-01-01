@@ -139,6 +139,10 @@ fn started() -> Model {
 /// is ready for what it is watched for -- a connection, a call, a hang-up,
 /// room to send (`poll(2)`) --, or the socket's rest after a failure to
 /// accept has ended. An event, or the server's own pause, never the test's.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn awaited(server: &Server, deadline: Instant) {
     if server.ready() {
         return;

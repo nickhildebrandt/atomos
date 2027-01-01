@@ -92,6 +92,10 @@ pub fn status(patience: Duration) -> Result<Status, Errno> {
 }
 
 /// The kernel's answer on `socket`, waited for `patience` at most.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-syscall's own wait, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+)]
 fn heard(socket: BorrowedFd<'_>, patience: Duration) -> Result<Status, Errno> {
     let mut watched = [PollFd::new(&socket, PollFlags::IN)];
     if crate::event::poll(&mut watched, Some(&patience.into()))? == 0 {

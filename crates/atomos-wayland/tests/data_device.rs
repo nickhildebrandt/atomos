@@ -583,6 +583,10 @@ fn pasting(world: &mut World, theirs: &mut Seated, offer: &WlDataOffer) -> PipeR
 /// Whether `reader` reads its end now -- every writer closed, nothing
 /// written --, asked without waiting: a paste refused, where one waiting
 /// would hold the compositor's writer.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn ended_at_once(reader: &PipeReader) -> bool {
     let mut asked = [PollFd::new(reader, PollFlags::IN)];
     let now = atomos_syscall::time::Timespec {

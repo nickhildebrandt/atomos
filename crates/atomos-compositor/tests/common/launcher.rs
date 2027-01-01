@@ -38,6 +38,10 @@ struct Stub {
 /// [`Timeout::Start`]. Once the token came, the launcher runs on in a
 /// thread of its own until the session hangs up, as the shell's runs for
 /// the session.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 pub(crate) fn token<S: Screen>(session: &mut Session<S>) -> String {
     let (near, far) = UnixStream::pair().expect("a socket pair");
     session

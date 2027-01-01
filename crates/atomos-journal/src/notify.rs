@@ -112,6 +112,10 @@ pub fn notify_with(
 /// Where the socket is not one, a datagram was not sent, the pipe could
 /// not be made or waited on, or systemd had not read it within `within`
 /// ([`io::ErrorKind::TimedOut`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 pub fn notify_heard(socket: Option<&str>, state: &str, within: Duration) -> Result<(), io::Error> {
     let Some(socket) = socket.filter(|socket| !socket.is_empty()) else {
         return Ok(());
@@ -646,8 +650,8 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        ALIVE, Inheritance, NotTold, OwnedFd, PollFd, PollFlags, RESTING, Supervisor, Systemd,
-        Timespec, Told, Watch, inherited, last_words, notify, notify_heard, notify_with,
+        ALIVE, Inheritance, NotTold, OwnedFd, RESTING, Supervisor, Systemd, Told, Watch, inherited,
+        last_words, notify, notify_heard, notify_with,
     };
 
     // twin: begin
@@ -1360,13 +1364,10 @@ mod tests {
     /// What `listening` received next, whole, and every descriptor beside
     /// it: waited for within a test's timeout.
     fn received(listening: &UnixDatagram) -> (Vec<u8>, Vec<OwnedFd>) {
-        let mut readable = [PollFd::new(listening, PollFlags::IN)];
-        let ready = atomos_syscall::event::poll(
-            &mut readable,
-            Some(&Timespec::from(Timeout::Answer.duration())),
-        )
-        .expect("waited");
-        assert_eq!(ready, 1, "nothing told within the test's bound");
+        assert!(
+            atomos_testkit::peers::readable(listening, Timeout::Answer),
+            "nothing told within the test's bound"
+        );
         let mut said = [0u8; 64];
         let received = atomos_syscall::net::recvmsg(
             listening,

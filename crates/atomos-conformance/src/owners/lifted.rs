@@ -1027,4 +1027,101 @@ mod tests {
             }
         }
     }
+
+    /// Verifies: REQ-CI-6252. Technique: fault injection -- a lift of the
+    /// raw poll(2) planted in files the row does not grant, the call
+    /// written by its path, by a name imported for it, by its module
+    /// imported under another name, after a glob of its module or of the
+    /// file's parent, and within atomos-syscall by the crate's own words.
+    /// Oracle: decision 0149 -- `clippy.toml` refuses the call everywhere,
+    /// with the row's reason, and the lift that keeps it is found in each
+    /// file the row does not grant -- among them the six program files
+    /// whose tests took the test kit's look -- and in none of the files it
+    /// grants for good.
+    #[test]
+    fn the_raw_poll_is_lifted_where_its_row_grants_alone() {
+        let text =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/owners.tsv"))
+                .expect("the table read");
+        let (table, unread) = read(&text);
+        assert_eq!(unread, []);
+        let door = "atomos_syscall::event::poll";
+        let row = table
+            .rows
+            .iter()
+            .find(|row| row.kind == Kind::Method && row.item == door)
+            .expect(door);
+        assert!(
+            crate::owners::clippy_entries(&table).contains(&format!(
+                "{{ path = \"{door}\", reason = \"{}\", allow-invalid = true }}",
+                row.reason
+            )),
+            "Clippy refuses {door} with its row's reason"
+        );
+        // The files granted for good, atomos-syscall's and the loop's: a
+        // file granted until its mover takes it off the row is no sample,
+        // or the mover's shrink of the row would turn this case red.
+        let granted = [
+            "crates/atomos-event-loop/src/signals.rs",
+            "crates/atomos-syscall/src/event/mod.rs",
+            "crates/atomos-syscall/src/time.rs",
+        ];
+        for path in granted {
+            assert!(
+                ["crates/atomos-syscall/", "crates/atomos-event-loop/"]
+                    .iter()
+                    .any(|owner| path.starts_with(owner)),
+                "{path} is granted for good"
+            );
+        }
+        let refused = [
+            "crates/atomos-a/src/lib.rs",
+            "crates/atomos-testkit/src/run.rs",
+            "crates/atomos-engine/src/sandbox/mod.rs",
+            "crates/atomos-engine/src/variables.rs",
+            "crates/atomos-graphics/src/readback.rs",
+            "crates/atomos-hotplug/src/kernel.rs",
+            "crates/atomos-init/src/entered.rs",
+            "crates/atomos-time/src/hypervisor.rs",
+            "crates/atomos-testkit/src/bus/mod.rs",
+        ];
+        let lift = "#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n";
+        let spellings = [
+            ("", "atomos_syscall::event::poll"),
+            ("use atomos_syscall::event::poll;\n", "poll"),
+            ("use atomos_syscall::event as waits;\n", "waits::poll"),
+            ("use atomos_syscall::event::*;\n", "poll"),
+            ("use super::*;\n", "poll"),
+        ];
+        let found = |path: &str, file: &str| {
+            covered(path, file.as_bytes(), &table, Kind::Method, &Renames::new())
+                .findings
+                .len()
+        };
+        for (imported, called) in spellings {
+            let file = format!("{imported}{lift}    let _ = {called}(&mut [], None);\n}}\n");
+            for path in granted {
+                assert!(row.owners.iter().any(|owner| owner == path), "{path}");
+                assert_eq!(found(path, &file), 0, "{called} in {path}");
+            }
+            for path in refused {
+                assert!(!row.owners.iter().any(|owner| owner == path), "{path}");
+                assert_eq!(found(path, &file), 1, "{called} in {path}");
+            }
+        }
+        // Within atomos-syscall a path may begin with the crate's own words.
+        for called in ["crate::event::poll", "super::event::poll"] {
+            let file = format!("{lift}    let _ = {called}(&mut [], None);\n}}\n");
+            assert_eq!(
+                found("crates/atomos-syscall/src/time.rs", &file),
+                0,
+                "{called}"
+            );
+            assert_eq!(
+                found("crates/atomos-syscall/src/landlock.rs", &file),
+                1,
+                "{called}"
+            );
+        }
+    }
 }

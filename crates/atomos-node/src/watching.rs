@@ -108,6 +108,10 @@ impl Watch {
     ///
     /// Where the instance cannot be waited on or read, or the directory
     /// made meanwhile cannot be watched.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted until 04-servingusers4 takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     pub fn waited(&mut self, longest: Option<Duration>) -> Result<Vec<Event>, std::io::Error> {
         let timeout = longest.map(Timespec::from);
         let mut watched = [PollFd::new(&self.descriptor, PollFlags::IN)];

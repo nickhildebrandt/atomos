@@ -374,6 +374,10 @@ fn opened(machine: &Machine, devices: &[Device]) -> (Vec<(Stream, OwnedFd)>, Vec
 /// `streams` read until `within` has passed since `began`, or every one
 /// has ended: each read with the wall clock's microseconds since the
 /// epoch when it was read, the clock the kernel stamps an event with.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 pub fn recorded(streams: &mut [(Stream, OwnedFd)], began: Instant, within: Duration) {
     let mut buffer = vec![0_u8; 4_096];
     loop {

@@ -467,6 +467,10 @@ fn dhcp_client_filter() -> Result<Filter, String> {
 /// for within an answer's bound: the wire hands a frame on within its
 /// send, or very soon. Nothing heard is said with which frame was not
 /// heard on which card.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+)]
 fn heard(socket: &OwnedFd, card: &str, what: &str) -> Result<Vec<u8>, String> {
     let mut ready = [PollFd::new(socket, PollFlags::IN)];
     let within = Timespec::from(Timeout::Answer.duration());

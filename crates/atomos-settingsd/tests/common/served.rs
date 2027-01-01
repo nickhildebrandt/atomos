@@ -35,6 +35,10 @@ pub(crate) fn served_until(
 
 /// `connection` served as [`served_until`] serves it, until it holds
 /// `done`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 pub(crate) fn served_until_it(
     connection: &mut Connection,
     journal: &mut Journal,

@@ -241,6 +241,10 @@ impl Disks {
     /// themselves, and a queue that ran over (`IN_Q_OVERFLOW`) is one more
     /// reason to look. The program installs no signal handler, so that no
     /// call is interrupted (`EINTR`).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted until 40-poolmembergen deletes it, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+    )]
     fn wait(&self, until: Instant) -> Result<(), std::io::Error> {
         let left = until.saturating_duration_since(Instant::now());
         let timeout = Timespec {

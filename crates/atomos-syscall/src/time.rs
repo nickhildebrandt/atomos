@@ -958,6 +958,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+    )]
     fn a_thread_s_processor_clock_runs_while_it_works_and_only_for_its_process() {
         // Another thread reads the worker's clock, and sees it run as the
         // worker spins.
@@ -1190,6 +1194,10 @@ mod tests {
     }
 
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+    )]
     fn a_timer_s_descriptor_is_readable_once_it_expired() {
         for clock in [
             TimerfdClockId::Realtime,

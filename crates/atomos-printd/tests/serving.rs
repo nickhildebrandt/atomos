@@ -163,6 +163,10 @@ fn a_connection_past_a_user_s_bound_is_answered_503() {
 /// Oracle: RFC 9110's 503, and poll(2)'s hang-up once the service has
 /// closed its end.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn a_caller_past_its_bound_that_writes_after_the_close_reads_503() {
     let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let served = Served::office(&simulated, QUICK);

@@ -188,6 +188,10 @@ fn read(mut stream: impl Read, said: &mut Vec<u8>) -> Result<bool, std::io::Erro
 ///
 /// Where a socket cannot be made, bound, connected or read, or the wait
 /// fails: a server that is not there refuses the first connection.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted until 05-pollmovers takes it onto the event loop, by 2027-03-26 (ci/owners.tsv, decision 0149)"
+)]
 pub fn held(neighbour: &Neighbour) -> Result<Held, std::io::Error> {
     let start = Instant::now();
     let mut addresses = Addresses {

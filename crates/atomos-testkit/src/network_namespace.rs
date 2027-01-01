@@ -630,6 +630,10 @@ pub(crate) fn heard_until<T, E>(
 /// The length of the next datagram read from `announced` into `datagram`,
 /// waited for until `deadline`: none where nothing came by then
 /// ([`received`]).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 fn next(
     announced: &OwnedFd,
     datagram: &mut [u8],

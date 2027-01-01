@@ -102,6 +102,10 @@ fn a_thread_of_the_caller_s_own_bounded_in_time_is_granted() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn a_thread_that_is_not_the_caller_s_or_none_is_refused_and_said() {
     let directory = tempfile::tempdir().expect("a directory");
     let process = std::process::id();

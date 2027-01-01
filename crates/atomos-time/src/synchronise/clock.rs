@@ -219,6 +219,10 @@ impl Synchroniser {
     /// Whether the word to stop came: the descriptor [`Synchroniser::stop_on`]
     /// took readable now -- or closed, which says no less.
     #[must_use]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+    )]
     pub fn stopping(&self) -> bool {
         self.stop.as_ref().is_some_and(|stop| {
             let mut descriptors = [PollFd::new(stop, PollFlags::IN)];

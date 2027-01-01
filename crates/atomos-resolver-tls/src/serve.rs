@@ -635,6 +635,10 @@ pub fn connection(
 /// again. A byte from the other end, or its end, ends the wait with none
 /// left: Unbound sends nothing before it is asked, and an end gone needs no
 /// question.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a wait of its own over poll(2), standing when the row came, granted by 2027-03-26; no brief moves it yet, which is the coordinator's to name (ci/owners.tsv, decision 0149)"
+)]
 fn waited_on(stream: &TcpStream, deadline: Instant, wait: Duration) -> bool {
     let wait = wait.min(deadline.saturating_duration_since(Instant::now()));
     if wait.is_zero() {

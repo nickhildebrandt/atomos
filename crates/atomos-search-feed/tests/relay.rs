@@ -42,6 +42,10 @@ fn group(directory: &std::path::Path) -> OwnedFd {
 }
 
 /// Whether `socket` becomes readable within [`Timeout::Answer`].
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn readable(socket: &impl std::os::fd::AsFd) -> bool {
     let patience = Timeout::Answer.duration();
     let patience = Timespec {
@@ -55,6 +59,10 @@ fn readable(socket: &impl std::os::fd::AsFd) -> bool {
 /// Whether `socket` comes to hold anything to read while a relay would
 /// have passed on what waits: the wait is the test's subject, nothing
 /// coming, and it ends no sooner.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn comes(socket: &impl std::os::fd::AsFd) -> bool {
     let wait = Duration::from_millis(50);
     let wait = Timespec {

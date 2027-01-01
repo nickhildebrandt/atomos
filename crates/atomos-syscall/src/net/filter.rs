@@ -654,6 +654,10 @@ mod tests {
 
     /// The place in `sockets` of the one that took the datagram sent last,
     /// waited for by poll(2), and its first byte.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
+    )]
     fn taken_by(sockets: &[OwnedFd]) -> (usize, u8) {
         let mut ready: Vec<PollFd<'_>> = sockets
             .iter()
@@ -736,7 +740,7 @@ mod tests {
         #[test]
         #[expect(
             clippy::disallowed_methods,
-            reason = "its tests send datagrams through the socket filters they judge (ci/raw-datagram-senders.tsv)"
+            reason = "its tests send datagrams through the socket filters they judge (ci/raw-datagram-senders.tsv), and wait for them as a test of atomos-syscall's own, over the poll(2) it owns (ci/owners.tsv, decision 0149)"
         )]
         fn a_filter_keeps_a_datagram_whose_byte_it_matches_and_drops_the_rest(
             payload in prop::collection::vec(any::<u8>(), 1..24),

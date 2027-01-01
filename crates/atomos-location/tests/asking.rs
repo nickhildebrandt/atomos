@@ -156,6 +156,10 @@ fn an_answer_as_long_as_the_largest_is_read_and_one_byte_longer_is_refused() {
 /// anything is sent, and said with its host alone. The oracle is the
 /// service's listening socket, which no connection reached.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
 fn a_plain_lookup_address_is_refused_before_anything_is_sent() {
     let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
     let url = format!(

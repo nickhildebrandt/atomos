@@ -156,6 +156,10 @@ impl Devices for FakeDevices {
     /// Readable from the test's first write to its waker on: nothing here
     /// reads the descriptor, so every read of the clients after it reads
     /// the devices too.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+    )]
     fn brought(&self) -> bool {
         let mut woken = [PollFd::new(&self.descriptor, PollFlags::IN)];
         let at_once = Timespec {

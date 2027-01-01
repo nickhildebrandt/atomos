@@ -290,9 +290,7 @@ pub fn reading(
 #[cfg(test)]
 mod tests {
     use std::path::Path;
-    use std::time::Duration;
 
-    use atomos_syscall::event::{PollFd, PollFlags, poll};
     use atomos_syscall::ptp::{OffsetSample, PreciseOffset};
     use atomos_syscall::time::Timespec;
     use atomos_syscall_process::Errno;
@@ -402,8 +400,7 @@ mod tests {
     /// Whether `device`'s watch has something to tell, at once.
     fn told(device: &Device) -> bool {
         let awaited = device.awaited().expect("awaited while none is open");
-        let mut asked = [PollFd::new(&awaited, PollFlags::IN)];
-        poll(&mut asked, Some(&Timespec::from(Duration::ZERO))).expect("asked") > 0
+        atomos_testkit::peers::readable_now(&awaited)
     }
 
     /// Verifies: REQ-TIME-196, M5.250. Technique: state-transition. Oracle: specification.
