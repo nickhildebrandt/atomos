@@ -102,64 +102,32 @@ fn line_limit(endpoint: &str) -> String {
     )
 }
 
-/// Where `atomos vpn add` takes the device's preshared key from once the
-/// passphrase is asked, where not from a file read before it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Later {
-    /// From no later source: made here, or read from a file before.
-    Nothing,
-    /// From standard input, to its end: `--preshared-key -`, piped in.
-    Input,
-    /// Typed at the terminal with the echo off, as the passphrase is:
-    /// `--preshared-key -` where standard input is a terminal -- never
-    /// shown, and never left in a file (decision 0066: never echoed).
-    Typed,
-}
-
 /// What a person is asked for where the preshared key is typed.
 const TYPED: &str = "the preshared key the device's side made";
 
-/// The preshared key the device's side made, where `later` says it comes
-/// after the passphrase: typed by the person, as `typed` asks for it, or
-/// read from standard input, as `piped` reads it; none where it does not.
+/// The preshared key `--preshared-key`'s value `given` names, standard
+/// input being a `terminal` or not: its file, or standard input piped in
+/// -- or, `-` where standard input is a terminal, typed with the echo off
+/// as the passphrase is, never shown and never left in a file (decision
+/// 0066: never echoed). None where it is made here.
+fn preshared_source(given: Option<&Path>, terminal: bool) -> Option<atomos_tui::Secret> {
+    given.map(|given| {
+        let typed = given == Path::new("-") && terminal;
+        atomos_tui::Secret::new(TYPED, "--preshared-key", (!typed).then_some(given))
+    })
+}
+
+/// The preshared key `secret` holds, read where it is: typed, or the whole
+/// of its file or of standard input, as `wg genpsk` prints one.
 ///
 /// # Errors
 ///
-/// Nothing typed or piped in, or what was is no preshared key.
-fn given_later(
-    later: Later,
-    typed: fn(&str) -> Result<atomos_secret::SecretBox<str>, Error>,
-    piped: fn() -> Result<Buffer, Error>,
-) -> Result<Option<PresharedKey>, Error> {
-    match later {
-        Later::Nothing => Ok(None),
-        Later::Input => preshared_of(&piped()?).map(Some),
-        Later::Typed => {
-            let typed = typed(TYPED)?;
-            preshared_of(&Buffer::from(typed.expose_secret().as_bytes())).map(Some)
-        }
-    }
-}
-
-/// The preshared key piped in on standard input, to its end.
-///
-/// # Errors
-///
-/// Standard input that cannot be read.
-fn piped() -> Result<Buffer, Error> {
-    atomos_secret::standard_input()
-        .and_then(|mut input| crate::vault::read_secret(&mut input))
-        .context("reading the preshared key from standard input")
-}
-
-/// Where the preshared key `--preshared-key`'s value `given` names comes
-/// from after the passphrase, standard input being a `terminal` or not.
-fn later(given: Option<&Path>, terminal: bool) -> Later {
-    match given {
-        Some(given) if given == Path::new("-") && terminal => Later::Typed,
-        Some(given) if given == Path::new("-") => Later::Input,
-        _ => Later::Nothing,
-    }
+/// A key that cannot be read, or what was read is no preshared key.
+fn preshared_given(secret: &atomos_tui::Secret) -> Result<PresharedKey, Error> {
+    let read = secret
+        .bytes(atomos_tui::LONGEST)
+        .with_context(|| format!("reading the preshared key from {}", secret.source()))?;
+    preshared_of(&Buffer::from(read))
 }
 
 /// What `atomos vpn add` found it is to do, before anything is asked.
@@ -176,11 +144,9 @@ struct Planned {
     device: Device,
     /// The project's file with the device written in, where it is new.
     changed: Option<String>,
-    /// The preshared key its file holds, where one was named.
-    given: Option<PresharedKey>,
-    /// Where the preshared key comes from after the passphrase, where it
-    /// is not read from a file before anything is asked.
-    later: Later,
+    /// Where the preshared key the device's side made is read from, where
+    /// one was named.
+    preshared: Option<atomos_tui::Secret>,
     /// Whether the device's configuration is shown: not for a device let in
     /// already whose side made its preshared key, and holds its
     /// configuration already.
@@ -205,21 +171,34 @@ pub(crate) fn add(
     asking: &crate::vault::Asking,
     output: &Output,
 ) -> Result<(), Error> {
-    let mut planned = planned(project, adding)?;
+    let planned = planned(project, adding)?;
+    let named: Vec<&atomos_tui::Secret> = planned.preshared.iter().collect();
+    asking.ready(&named)?;
+    // Refused where the run would be: the run asks for the passphrase of
+    // the administrator's key (CLI-055) and reads the preshared key's file;
+    // the rehearsal asks and reads nothing (CLI-060).
+    asking.before_opening(&[crate::vault::Opening::AdministratorKey])?;
+    for secret in &named {
+        secret
+            .readable()
+            .with_context(|| format!("reading the preshared key from {}", secret.source()))?;
+    }
     if dry_run {
-        // Refused where the run would be: the run asks for the passphrase
-        // of the administrator's key (CLI-055); the rehearsal asks nothing.
-        asking.ready(&crate::vault::opening_asks(project))?;
         rehearsed(adding, &planned, output);
         return Ok(());
     }
-    crate::vault::asked_for_opening(project, asking)?;
-    if let Some(given) = given_later(planned.later, crate::vault::Asking::secret, piped)? {
-        planned.given = Some(given);
-    }
-    let preshared = match planned.given.take() {
-        Some(given) => given,
-        None => PresharedKey::made().context("making the preshared key")?,
+    // A file, or standard input, read before the passphrase is asked, so
+    // that a file that is not there costs nobody a passphrase; a key typed
+    // after it.
+    let read = match &planned.preshared {
+        Some(secret) if !secret.typed() => Some(preshared_given(secret)?),
+        _ => None,
+    };
+    crate::vault::asked_for_opening(asking)?;
+    let preshared = match (read, &planned.preshared) {
+        (Some(read), _) => read,
+        (None, Some(typed)) => preshared_given(typed)?,
+        (None, None) => PresharedKey::made().context("making the preshared key")?,
     };
     let made = kept(project, adding, (&planned, &preshared), (asking, output))?;
     // A device the project lets in already keeps its entry: only its
@@ -279,21 +258,7 @@ fn planned(project: &Path, adding: &Adding<'_>) -> Result<Planned, Error> {
     let source = crate::reading::hand_written(project)?;
     let (read, _) = crate::reading::project_read(project, &display, &source)?;
     let written = written_of(&read, adding, &display)?;
-    // A preshared key's file read before anything is asked, so that a file
-    // that is not there costs nobody a passphrase; standard input after the
-    // passphrase asked on it -- typed unseen where it is a terminal, read to
-    // its end where it is not.
-    let later = later(adding.preshared, std::io::stdin().is_terminal());
-    let given = adding
-        .preshared
-        .filter(|_| later == Later::Nothing)
-        .map(|file| {
-            std::fs::File::open(file)
-                .and_then(|mut opened| crate::vault::read_secret(&mut opened))
-                .with_context(|| format!("reading the preshared key from {}", file.display()))
-                .and_then(|read| preshared_of(&read))
-        })
-        .transpose()?;
+    let preshared = preshared_source(adding.preshared, std::io::stdin().is_terminal());
     let device = match (adding.key, &written) {
         (Some(key), _) => Device::Own(key.trim().to_owned()),
         (None, Written::New) => {
@@ -336,8 +301,7 @@ fn planned(project: &Path, adding: &Adding<'_>) -> Result<Planned, Error> {
         source,
         device,
         changed,
-        given,
-        later,
+        preshared,
         configured_here,
     })
 }
@@ -666,8 +630,9 @@ pub(crate) fn remove(
         "its entry".to_owned()
     };
     if dry_run {
-        // Refused where the run would be, as `add`'s rehearsal is (CLI-055).
-        asking.ready(&crate::vault::opening_asks(project))?;
+        // Refused where the run would be, as `add`'s rehearsal is (CLI-055,
+        // CLI-060).
+        asking.before_opening(&[crate::vault::Opening::AdministratorKey])?;
         let mut summary = Summary::new("Device not removed: a dry run");
         summary.row(["Device", removing.name]);
         summary.row(["Network", network]);
@@ -680,7 +645,7 @@ pub(crate) fn remove(
         output.summary(&summary);
         return Ok(());
     }
-    crate::vault::asked_for_opening(project, asking)?;
+    crate::vault::asked_for_opening(asking)?;
     let route = output.route(format!(
         "Remove {} from {network} of {display}",
         removing.name
@@ -970,7 +935,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Adding, Later, OWN_PRIVATE, Removing, TYPED, add, drawn, given_later, later, line_limit,
+        Adding, OWN_PRIVATE, Removing, add, drawn, line_limit, preshared_given, preshared_source,
         remove, with_device,
     };
 
@@ -1596,56 +1561,49 @@ mod tests {
     /// the echo off, as the passphrase is, never refused into a file.
     #[test]
     fn a_preshared_key_from_standard_input_is_typed_unseen_at_a_terminal() {
+        use atomos_tui::Source;
+
         let file = std::path::Path::new("psk");
         let input = std::path::Path::new("-");
         for (given, terminal, from) in [
-            (None, false, Later::Nothing),
-            (None, true, Later::Nothing),
-            (Some(file), true, Later::Nothing),
-            (Some(input), false, Later::Input),
-            (Some(input), true, Later::Typed),
+            (None, false, None),
+            (None, true, None),
+            (Some(file), true, Some(Source::File(file.to_owned()))),
+            (Some(input), false, Some(Source::StandardInput)),
+            (Some(input), true, Some(Source::Terminal)),
         ] {
-            assert_eq!(later(given, terminal), from, "{given:?} {terminal}");
+            assert_eq!(
+                preshared_source(given, terminal).map(|secret| secret.source().clone()),
+                from,
+                "{given:?} {terminal}"
+            );
         }
     }
 
-    /// The person's typing, as a stand-in: the key, asked as [`TYPED`].
-    fn typed(what: &str) -> Result<atomos_secret::SecretBox<str>, anyhow::Error> {
-        anyhow::ensure!(what == TYPED, "asked for {what}");
-        Ok(atomos_secret::SecretBox::new(Box::from(
-            "cHJlc2hhcmVkIGtleSBvZiB0aGUgdmF1bHRlZCBsYWI=\n",
-        )))
-    }
-
-    /// Standard input, as a stand-in: what is no key, read as text.
-    fn piped() -> Result<atomos_secret::Buffer, anyhow::Error> {
-        let text = std::str::from_utf8(b"not a key\n")?;
-        Ok(atomos_secret::Buffer::from(text.as_bytes()))
-    }
-
-    /// Verifies: decision 0066 (a device's preshared key typed unseen or
+    /// Verifies: decision 0066 (a device's preshared key from a file or
     /// piped in, never an argument). Technique: equivalence partitions of
-    /// where it comes from after the passphrase -- typed, piped, neither --
-    /// against stand-ins of the person and of standard input. Oracle: wg(8)
-    /// (`genpsk`: 32 bytes in base64, a line's end no part of it); what is
-    /// no key is refused, and where neither, nothing is read.
+    /// what the key's file holds -- a key with a line's end after it, and
+    /// text that is no key. Oracle: wg(8) (`genpsk`: 32 bytes in base64, a
+    /// line's end no part of it); what is no key is refused.
     #[test]
-    fn a_preshared_key_typed_or_piped_after_the_passphrase_is_read_as_wg_prints_one() {
-        let read = given_later(Later::Typed, typed, piped)
-            .expect("typed")
-            .expect("a key");
+    fn a_preshared_key_given_is_read_as_wg_prints_one() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-vpn-preshared-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let key = temporary.path().join("key");
+        std::fs::write(&key, "cHJlc2hhcmVkIGtleSBvZiB0aGUgdmF1bHRlZCBsYWI=\n").expect("written");
+        let none = temporary.path().join("none");
+        std::fs::write(&none, "not a key\n").expect("written");
+        let given = |file: &Path| preshared_source(Some(file), false).expect("named");
+        let read = preshared_given(&given(&key)).expect("a key");
         assert_eq!(
             read.text().expose_secret(),
             "cHJlc2hhcmVkIGtleSBvZiB0aGUgdmF1bHRlZCBsYWI="
         );
-        let refused = given_later(Later::Input, typed, piped).expect_err("no key");
+        let refused = preshared_given(&given(&none)).expect_err("no key");
         let why = atomos_error::said(refused.as_ref());
         assert!(why.starts_with("the preshared key given is none"), "{why}");
-        assert!(
-            given_later(Later::Nothing, typed, piped)
-                .expect("nothing")
-                .is_none()
-        );
     }
 
     /// Verifies: Q-570. Technique: example -- every command the
