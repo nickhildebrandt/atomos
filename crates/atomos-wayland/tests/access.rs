@@ -90,7 +90,7 @@ fn names() -> Vec<(&'static str, u32)> {
     ]
     .into_iter()
     .flat_map(|role| {
-        let world = World::<common::server::Server>::served_as(Access::Shell(role));
+        let world = World::<atomos_wayland_harness::Harness>::served_as(Access::Shell(role));
         SERVED
             .iter()
             .filter_map(|(_, name)| {
@@ -245,7 +245,8 @@ fn data_control_is_the_clipboard_history_s_alone() {
 
 #[test]
 fn a_client_s_access_and_role_are_read_from_how_it_was_inserted() {
-    let world = World::<common::server::Server>::served_as(Access::Shell(ShellRole::Switcher));
+    let world =
+        World::<atomos_wayland_harness::Harness>::served_as(Access::Shell(ShellRole::Switcher));
     assert_eq!(access::role_of(&world.client), Some(ShellRole::Switcher));
     assert_eq!(
         access::access_of(&world.client),
@@ -253,15 +254,16 @@ fn a_client_s_access_and_role_are_read_from_how_it_was_inserted() {
     );
     assert!(access::permits(&world.client, Privilege::Shell));
     assert!(!access::permits(&world.client, Privilege::SessionLock));
-    let sandboxed =
-        World::<common::server::Server>::served_as(Access::Sandboxed(SandboxIdentity::default()));
+    let sandboxed = World::<atomos_wayland_harness::Harness>::served_as(Access::Sandboxed(
+        SandboxIdentity::default(),
+    ));
     assert_eq!(access::role_of(&sandboxed.client), None);
     assert_eq!(
         access::ClientAccess::shell(ShellRole::Lock).access(),
         &Access::Shell(ShellRole::Lock)
     );
     // A client inserted without a ClientAccess is public.
-    let unnamed = World::<common::server::Server>::served();
+    let unnamed = World::<atomos_wayland_harness::Harness>::served();
     assert_eq!(access::access_of(&unnamed.client), Access::Public);
     assert_eq!(access::role_of(&unnamed.client), None);
 }

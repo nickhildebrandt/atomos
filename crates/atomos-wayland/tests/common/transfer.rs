@@ -12,6 +12,7 @@ use atomos_wayland::access::{Access, SandboxIdentity};
 use atomos_wayland::data_device::DATA_DEVICE_MANAGER_VERSION;
 use atomos_wayland::primary_selection::PRIMARY_SELECTION_VERSION;
 use atomos_wayland::serial::Serial;
+use atomos_wayland_harness::Harness;
 use atomos_wayland_protocols::ext_data_control::client::ext_data_control_device_v1::{
     self, ExtDataControlDeviceV1,
 };
@@ -37,7 +38,6 @@ use wayland_client::protocol::wl_data_offer::{self, WlDataOffer};
 use wayland_client::protocol::wl_data_source;
 
 use super::client::Event;
-use super::server::Server;
 use super::{Seated, World};
 
 /// A client's devices of the seat: the clipboard's and the primary
@@ -49,7 +49,7 @@ pub(crate) struct Devices {
     pub(crate) primary: ZwpPrimarySelectionDeviceV1,
 }
 
-impl World<Server> {
+impl World<Harness> {
     /// The world's own client given the keyboard's focus on a surface of
     /// its, what it heard of that -- its entry, and the selection as it is
     /// -- taken.

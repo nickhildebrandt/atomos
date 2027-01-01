@@ -3713,6 +3713,7 @@ not the decision tables or the mutants.
 | crates/atomos-wake/src/peer.rs | major | REQ-PERM-68 | who may ask for a wake |
 | crates/atomos-wake/src/serving.rs | major | REQ-PERM-68; REQ-PERM-69 | accepts and judges connections |
 | crates/atomos-wake/src/wakes.rs | major | REQ-PERM-69 | each person's wake kept apart |
+| crates/atomos-wayland-harness/ | minor | CONTRIBUTING §7 | the reference compositor of `atomos-wayland`'s tests, of other crates' pair tests and of the fuzz targets, and the wire driver the targets speak to it with: a harness crate, only ever a development dependency (§5d rule 3), in no program |
 | crates/atomos-wayland-protocols/ | major | M22.74 | the protocols' code generated and checked in, which the compositor and the desktop shell read clients' messages by |
 | crates/atomos-wayland-protocols/src/generated/ | major | M22.74 | the protocols' code generated from their pinned XML, never edited by hand; a fault misreads a client's message, visibly |
 | crates/atomos-wayland-protocols/src/lib.rs | major | M22.74 | the crate's surface |
@@ -3751,7 +3752,6 @@ not the decision tables or the mutants.
 | crates/atomos-wayland/src/descriptors.rs | major | M22.8 | one count of every descriptor a client has the compositor keep -- its shared-memory pools' files and its DMA-BUF planes together -- past which the client is ended |
 | crates/atomos-wayland/src/fractional_scale.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | the preferred scale |
 | crates/atomos-wayland/src/geometry.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | points, sizes and rectangles in three spaces |
-| crates/atomos-wayland/src/harness/ | minor | CONTRIBUTING §7 | the reference compositor of the fuzz targets and of other crates' tests, built only with the `reference` feature, which no build but the tests' turns on (`testing-only`, C-CRYPTO-3), and its wire driver only with `harness`, which no build root of the main workspace turns on (`fuzzing-only`) |
 | crates/atomos-wayland/src/lib.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | declares the modules |
 | crates/atomos-wayland/src/linux_dmabuf/ | major | M22.5 | DMA-BUF buffers |
 | crates/atomos-wayland/src/locking.rs | major | [0112](../decisions/0112-atomos-s-own-smithay-fork.md), amended by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | a lock taken after a panic |

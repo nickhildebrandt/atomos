@@ -5,18 +5,18 @@
 //! `xdg_wm_base`, `xdg_positioner`, `xdg_surface`, `xdg_toplevel` and
 //! `xdg_popup`, each well framed on an object the client holds but with
 //! arguments of any value, read from the input by
-//! `atomos_wayland::harness::wire`, and the reference compositor's acts
+//! `atomos_wayland_harness::wire`, and the reference compositor's acts
 //! between them. Whatever they are, the compositor serves the request or
 //! ends the client with a protocol error of an interface the client
 //! holds -- never a panic -- and a second client of the display is still
 //! served. A seed makes regions at ever new ids until the id past the
-//! driver's bound of ids (`atomos_wayland::harness::wire::IDS`) ends the
+//! driver's bound of ids (`atomos_wayland_harness::wire::IDS`) ends the
 //! client with `wl_display.no_memory` (archreview-r168-2).
 //!
 //! Checksums: none.
 
 use atomos_wayland::access::Access;
-use atomos_wayland::harness::wire::{Driver, Ending};
+use atomos_wayland_harness::wire::{Driver, Ending};
 
 /// The interfaces a client of xdg-shell holds or makes.
 const HELD: [&str; 9] = [

@@ -95,7 +95,7 @@ fn a_token_is_answered_with_what_it_was_asked_for_and_handed_back_once() {
 fn a_token_refused_looks_like_one_and_activates_nothing() {
     let mut world = World::new();
     let activation: XdgActivationV1 = world.bind(1);
-    world.server.grant_tokens = false;
+    world.server.tokens = atomos_wayland_harness::Grants::Nothing;
     let token = asked(&mut world, &activation);
     assert!(Token::read(&token).is_some(), "a refusal must not show");
     assert_eq!(world.server.activation.held(world.server.now_us), 0);

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The holder end to end, against `atomos-wayland`'s reference compositor
-//! (`reference`), which serves the clipboard, data-control and the history's
-//! own global on the one selection core the compositor serves them on:
-//! a program copies, the holder reads the copy and gives its stand-in,
-//! the program's source goes as it does when the program closes, and the
-//! copy is still pasted -- from the holder (D-20261224-1413-13).
+//! (`atomos-wayland-harness`), which serves the clipboard, data-control and the
+//! history's own global on the one selection core the compositor serves them
+//! on: a program copies, the holder reads the copy and gives its stand-in, the
+//! program's source goes as it does when the program closes, and the copy is
+//! still pasted -- from the holder (D-20261224-1413-13).
 //!
 //! The compositor runs on a thread of its own, woken by its clients'
 //! sockets and by an eventfd its commands come with; the holder on a
@@ -28,8 +28,8 @@ use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags, eventfd, poll};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::access::ClientAccess;
-use atomos_wayland::harness::{Act, Harness};
 use atomos_wayland::seat::{KeymapFile, Repeat, SeatState};
+use atomos_wayland_harness::{Act, Harness};
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_server::Display;

@@ -14,6 +14,7 @@ use atomos_wayland::compositor;
 use atomos_wayland::presentation::{self, CLOCK_MONOTONIC, Presented, Refresh};
 use atomos_wayland::presentation::{PRESENTATION_VERSION, PresentationState};
 use atomos_wayland::quota;
+use atomos_wayland_harness::Harness;
 use atomos_wayland_protocols::presentation_time::client::wp_presentation::WpPresentation;
 use atomos_wayland_protocols::presentation_time::client::wp_presentation_feedback::{
     self, Kind, WpPresentationFeedback,
@@ -29,7 +30,6 @@ use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::World;
 use common::client::Event;
-use common::server::Server;
 
 /// A frame shown at 2^32 + 5 seconds and 7 nanoseconds, on a counter past
 /// 32 bits: each number's two halves are told apart.
@@ -318,9 +318,9 @@ fn feedback_outlives_the_object_that_made_it() {
 
 #[test]
 fn the_global_is_served_at_its_version() {
-    let display = atomos_wayland_server::Display::<Server>::new(atomos_wayland::quota::IDS)
+    let display = atomos_wayland_server::Display::<Harness>::new(atomos_wayland::quota::IDS)
         .expect("a display");
-    let state = PresentationState::new::<Server>(&display.handle());
+    let state = PresentationState::new::<Harness>(&display.handle());
     let info = display
         .handle()
         .backend_handle()

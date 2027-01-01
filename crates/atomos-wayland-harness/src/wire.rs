@@ -33,13 +33,13 @@ use std::os::unix::net::{SocketAddr, UnixListener, UnixStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 
-use atomos_syscall::fs::MemfdFlags;
+use atomos_syscall::fs::{MemfdFlags, memfd_sealed};
 use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
+use atomos_wayland::access::{Access, ClientAccess};
 use atomos_wayland_server::protocol::{AllowNull, ArgumentType, Interface};
 use atomos_wayland_server::{Client, Display};
 
-use crate::access::{Access, ClientAccess};
-use crate::harness::{Act, Harness};
+use crate::{Act, Harness};
 
 /// The first record byte that is an act rather than a request.
 pub const ACT_BASE: u8 = 0xF0;
@@ -56,9 +56,9 @@ const ARGUMENT_BYTES: usize = 300;
 
 /// The ids of each side the display of a fuzz driver keeps for one client
 /// -- this driver's, `drive_compositor`'s and `read_wire_message`'s -- in
-/// place of the compositor's [`crate::quota::IDS`], whose 131,072 no input
-/// of a fuzzer's size reaches: few enough that a seed of fresh ids meets
-/// the bound -- in 2 KiB of this driver's records, 12 KiB of
+/// place of the compositor's [`atomos_wayland::quota::IDS`], whose 131,072
+/// no input of a fuzzer's size reaches: few enough that a seed of fresh ids
+/// meets the bound -- in 2 KiB of this driver's records, 12 KiB of
 /// `read_wire_message`'s raw syncs -- and twice what the corpora's inputs
 /// take besides: those of every target this driver drives 486 ids at most
 /// (measured 2026-12-31, block waylandidbound), and those of
@@ -104,6 +104,11 @@ pub fn globals() -> Vec<&'static Interface> {
         atomos_wayland_protocols::alpha_modifier::server::wp_alpha_modifier_v1::WpAlphaModifierV1::interface(),
         atomos_wayland_protocols::atomos_motion::server::atomos_motion_manager_v1::AtomosMotionManagerV1::interface(),
         atomos_wayland_protocols::atomos_protected_surface::server::atomos_protected_surface_manager_v1::AtomosProtectedSurfaceManagerV1::interface(),
+        atomos_wayland_protocols::linux_dmabuf::server::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1::interface(),
+        atomos_wayland_protocols::text_input::server::zwp_text_input_manager_v3::ZwpTextInputManagerV3::interface(),
+        atomos_wayland_protocols::desktop_shell::server::atomos_desktop_shell_v1::AtomosDesktopShellV1::interface(),
+        atomos_wayland_protocols::atomos_keys::server::atomos_keys_v1::AtomosKeysV1::interface(),
+        atomos_wayland_protocols::tablet::server::zwp_tablet_manager_v2::ZwpTabletManagerV2::interface(),
     ]
 }
 
@@ -342,6 +347,17 @@ impl Driver {
         let answered = recvmsg(&self.neighbour, &mut buffer, RecvFlags::DONTWAIT)
             .is_ok_and(|received| received.length >= HEADER && buffer[..4] == 2u32.to_ne_bytes());
         sent.is_ok() && answered
+    }
+
+    /// The client hangs up, and the display lets it go: whatever it had
+    /// the compositor keep goes with it. Two dispatches: the first reads
+    /// the end of its connection and ends it, the next cleans up after
+    /// every client that ended, as `Display::dispatch_clients` does at its
+    /// start -- its socket's end closed then.
+    pub fn hang_up(&mut self) {
+        let _ = self.socket.shutdown(std::net::Shutdown::Both);
+        self.pump();
+        self.pump();
     }
 
     /// What the run ended with, so far.
@@ -647,10 +663,26 @@ fn push_array(body: &mut Vec<u8>, array: &[u8]) {
     }
 }
 
-/// A descriptor of the kind `pick` names: a memfd of a page, a listening
-/// Unix socket, the read end of a pipe, or one end of a socket pair --
-/// each kind a request of the crate's protocols takes, or refuses.
+/// The pick of [`descriptor`] that names a plane: what
+/// `zwp_linux_buffer_params_v1.add` takes.
+const PLANE: u8 = 0xFF;
+
+/// A descriptor of the kind `pick` names: for [`PLANE`], a DMA-BUF of a
+/// page made by `/dev/udmabuf` where the machine offers it -- what alone
+/// reaches the compositor's importer -- and a sealed memory file of a page
+/// where it does not; for any other byte, by its low two bits, a memfd of a
+/// page, a listening Unix socket, the read end of a pipe, or one end of a
+/// socket pair -- each kind a request of the crate's protocols takes, or
+/// refuses.
 fn descriptor(pick: u8) -> Option<OwnedFd> {
+    if pick == PLANE {
+        return plane(
+            std::fs::File::options()
+                .read(true)
+                .write(true)
+                .open("/dev/udmabuf"),
+        );
+    }
     match pick % 4 {
         0 => {
             let memory = atomos_syscall::fs::memfd_create(
@@ -675,22 +707,34 @@ fn descriptor(pick: u8) -> Option<OwnedFd> {
     }
 }
 
+/// A plane of a page: a DMA-BUF made by `device`, `/dev/udmabuf`, where it
+/// opened and makes one, else a sealed memory file.
+fn plane(device: Result<std::fs::File, std::io::Error>) -> Option<OwnedFd> {
+    device
+        .ok()
+        .and_then(|device| atomos_syscall::dmabuf::udmabuf_pages(&device, 4096).ok())
+        .map(|pages| pages.buffer)
+        .or_else(|| {
+            memfd_sealed("atomos-wayland-harness", &[0; 4096])
+                .ok()
+                .map(OwnedFd::from)
+        })
+}
+
 #[cfg(test)]
 mod tests {
+    use atomos_syscall::fs::SealFlags;
+    use atomos_wayland::access::Access;
+    use atomos_wayland::activation::{ActivationHandler as _, TokenData};
+    use atomos_wayland::protected_surface;
+    use atomos_wayland::selection::SelectionHandler;
     use atomos_wayland_protocols::wayland::interfaces::WL_REGISTRY_INTERFACE;
     use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
     use atomos_wayland_protocols::wayland::server::wl_data_device::WlDataDevice;
-    use atomos_wayland_protocols::xdg_shell::server::xdg_surface::XdgSurface;
     use atomos_wayland_server::Resource as _;
     use atomos_wayland_server::protocol::{AllowNull, ArgumentType};
 
     use super::{ACT_BASE, Bytes, Driver, Ending, Held, IDS, frame, globals_of, new_ids};
-    use crate::access::Access;
-    use crate::activation::{ActivationHandler as _, TokenData};
-    use crate::compositor::IMPLEMENTATION;
-    use crate::locking::locked;
-    use crate::selection::SelectionHandler;
-    use crate::xdg::XdgSurfaceData;
 
     /// An event's arguments found by their types: a string's and an
     /// array's padded bytes passed over, a descriptor taking none, and the
@@ -787,10 +831,15 @@ mod tests {
         )
         .expect("the harness");
         let _ending = driver.run(&[0x02, 0x01, 0x80, 0x03, 0x03, 0x10, 0x00]);
-        let seat = driver.harness().seat.shared();
-        assert!(seat.upgrade().is_some());
+        // The seat's state holds its keymap's file: what outlives the
+        // harness of it is what a run leaks.
+        let keymap = std::sync::Arc::downgrade(&driver.harness().seat.keymap());
+        assert!(keymap.upgrade().is_some());
         drop(driver);
-        assert!(seat.upgrade().is_none(), "the seat outlived its harness");
+        assert!(
+            keymap.upgrade().is_none(),
+            "the keymap outlived its harness"
+        );
     }
 
     /// Verifies: M0.611. Technique: scenario. Oracle: observation.
@@ -826,9 +875,12 @@ mod tests {
                 "zwp_pointer_gesture_hold_v1"
             ]
         );
-        let seat = driver.harness().seat.shared();
+        let keymap = std::sync::Arc::downgrade(&driver.harness().seat.keymap());
         drop(driver);
-        assert!(seat.upgrade().is_none(), "the seat outlived its harness");
+        assert!(
+            keymap.upgrade().is_none(),
+            "the keymap outlived its harness"
+        );
     }
 
     fn driver() -> Driver {
@@ -870,46 +922,6 @@ mod tests {
             Ending::Ended(Some(("xdg_surface".to_owned(), 4)))
         );
         assert!(driver.is_still_serving());
-    }
-
-    /// Verifies: R22.32. Technique: error guessing -- the role state's slot
-    /// of an `xdg_surface` emptied before a role object is asked of it,
-    /// which no client can do: the slot is filled as the object is made
-    /// and emptied as it goes. Oracle: specification -- asking for a
-    /// window or a popup then is the compositor's fault, and the client is
-    /// ended with `wl_display.error` `implementation`; the neighbour is
-    /// served on.
-    #[test]
-    fn a_role_object_asked_of_an_xdg_surface_without_its_role_state_ends_the_client() {
-        // The window's first two requests, and a positioner made
-        // (xdg_wm_base.create_positioner, the client's object 4); then
-        // xdg_surface.get_toplevel, or get_popup of no parent placed by
-        // that positioner.
-        let made = [&WINDOW[..5], &[1, 1]].concat();
-        for asked in [&[3_u8, 1][..], &[3, 2, 0, 4]] {
-            let mut driver = driver();
-            assert_eq!(driver.run(&made), Ending::Served);
-            let handle = driver.display.handle();
-            let object = handle
-                .backend_handle()
-                .object_for_protocol_id(
-                    &driver.client().id(),
-                    XdgSurface::interface(),
-                    driver.objects[3].id,
-                )
-                .expect("the xdg_surface");
-            let xdg_surface = XdgSurface::from_id(&handle, object).expect("an xdg_surface");
-            let data = xdg_surface
-                .data::<XdgSurfaceData>()
-                .expect("an xdg_surface's data");
-            assert!(locked(&data.role).take().is_some());
-            assert_eq!(
-                driver.run(asked),
-                Ending::Ended(Some(("wl_display".to_owned(), IMPLEMENTATION)))
-            );
-            assert_eq!(driver.harness().toplevels.len(), 0, "no window made");
-            assert!(driver.is_still_serving());
-        }
     }
 
     /// The seeds of `drive_selections` reach what each is named for: an
@@ -1148,7 +1160,7 @@ mod tests {
     /// Verifies: M22.373. Technique: example. Oracle: the seeds' names.
     #[test]
     fn the_constraint_seeds_reach_their_states() {
-        use crate::seat::Hold;
+        use atomos_wayland::seat::Hold;
         let seed = |name: &str| {
             std::fs::read(format!(
                 "{}/../../fuzz/corpus/drive_pointer_constraints/{name}",
@@ -1197,6 +1209,114 @@ mod tests {
             Ending::Ended(Some(("zwp_pointer_constraints_v1".to_owned(), 1)))
         );
         assert!(driver.is_still_serving());
+    }
+
+    /// Verifies: M22.294. Technique: state transition -- the importer's
+    /// verdict moved on by the input's act: imported, refused, none.
+    /// Oracle: specification (linux-dmabuf: a buffer made at once that
+    /// cannot be made ends its client with `invalid_wl_buffer`) -- the
+    /// seeds of `drive_linux_dmabuf` reach what each is named for, a buffer
+    /// of a udmabuf page imported as it was described; and once the client
+    /// hangs up, the compositor keeps none of its descriptors.
+    #[test]
+    fn the_dmabuf_seeds_reach_their_states() {
+        let corpus = |seed: &str| {
+            std::fs::read(format!(
+                "{}/../../fuzz/corpus/drive_linux_dmabuf/{seed}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("the seed")
+        };
+        let dmabufs = || {
+            Driver::new(Access::Public, &["wl_compositor", "zwp_linux_dmabuf_v1"])
+                .expect("the harness")
+        };
+        // zwp_linux_buffer_params_v1.invalid_wl_buffer.
+        let invalid = Ending::Ended(Some(("zwp_linux_buffer_params_v1".to_owned(), 7)));
+        let mut driver = dmabufs();
+        assert_eq!(
+            driver.run(&corpus("a-buffer-made-at-once-and-imported.bin")),
+            Ending::Served
+        );
+        let imported = &driver.harness().imported;
+        assert_eq!(imported.len(), 1);
+        assert_eq!(imported[0].planes, [(0, 64)]);
+        assert_eq!(imported[0].format.fourcc, crate::AR24);
+        let client = driver.client().id();
+        assert_eq!(driver.harness().descriptors.held(&client), 1);
+        driver.hang_up();
+        assert_eq!(driver.harness().descriptors.held(&client), 0);
+        assert!(driver.is_still_serving());
+        for refused in [
+            "a-buffer-the-importer-refuses.bin",
+            "a-buffer-none-imports.bin",
+        ] {
+            let mut driver = dmabufs();
+            assert_eq!(driver.run(&corpus(refused)), invalid, "{refused}");
+            assert!(driver.harness().imported.is_empty(), "{refused}");
+            assert!(driver.is_still_serving(), "{refused}");
+        }
+        let mut driver = dmabufs();
+        assert_eq!(
+            driver.run(&corpus("a-buffer-made-and-told-created.bin")),
+            Ending::Served
+        );
+        assert_eq!(driver.harness().imported.len(), 1);
+        assert!(
+            driver
+                .objects
+                .iter()
+                .any(|held| held.interface.name == "wl_buffer"),
+            "the buffer told created is held"
+        );
+        let mut driver = dmabufs();
+        assert_eq!(
+            driver.run(&corpus("the-default-feedback.bin")),
+            Ending::Served
+        );
+        assert!(
+            driver
+                .objects
+                .iter()
+                .any(|held| held.interface.name == "zwp_linux_dmabuf_feedback_v1")
+        );
+    }
+
+    /// Verifies: M22.294. Technique: fuzz -- the 49 inputs AFL found
+    /// "session-N in use twice" by in `drive_session_management`
+    /// (archreview-r115 R115-9, archreview-r122 R122-8), replayed whole.
+    /// Oracle: invariant -- the target's own: no session is in use twice,
+    /// and a second client is still served.
+    #[test]
+    fn the_inputs_that_once_held_a_session_twice_hold_each_apart() {
+        let corpus = format!(
+            "{}/../../fuzz/corpus/drive_session_management",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let mut replayed = 0;
+        for entry in std::fs::read_dir(corpus).expect("the corpus") {
+            let path = entry.expect("an entry").path();
+            let afl = path
+                .file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with("2026-12-29-"));
+            if !afl {
+                continue;
+            }
+            let mut driver = Driver::new(
+                Access::Public,
+                &["wl_compositor", "xdg_wm_base", "xdg_session_manager_v1"],
+            )
+            .expect("the harness");
+            let _ending = driver.run(&std::fs::read(&path).expect("the seed"));
+            let in_use = driver.harness().sessions.in_use();
+            for (index, id) in in_use.iter().enumerate() {
+                assert!(!in_use[..index].contains(id), "{id} in use twice: {path:?}");
+            }
+            assert!(driver.is_still_serving(), "{path:?}");
+            replayed += 1;
+        }
+        assert_eq!(replayed, 49);
     }
 
     /// The seeds of `drive_session_management` and `drive_toplevel_tag`
@@ -1282,7 +1402,7 @@ mod tests {
         );
         assert_eq!(
             driver.harness().toplevels[0].tag().map(|tag| tag.len()),
-            Some(crate::quota::TAG_BYTES)
+            Some(atomos_wayland::quota::TAG_BYTES)
         );
     }
 
@@ -1365,7 +1485,7 @@ mod tests {
             );
             // The frame presented took every feedback it showed.
             for surface in &driver.harness().surfaces {
-                let held = crate::compositor::with_state(surface, |state| {
+                let held = atomos_wayland::compositor::with_state(surface, |state| {
                     state.presentation_feedback.len()
                 });
                 assert_eq!(held, Some(0), "{seed}");
@@ -1379,7 +1499,7 @@ mod tests {
         );
         let surface = driver.harness().surfaces[0].clone();
         assert_eq!(
-            crate::fractional_scale::preferred_scale(&surface),
+            atomos_wayland::fractional_scale::preferred_scale(&surface),
             atomos_display_scale::Scale::from_120ths(240)
         );
         let mut driver = Driver::new(Access::Public, &scale).expect("the harness");
@@ -1433,7 +1553,7 @@ mod tests {
         assert_eq!(driver.run(&seed("a-layer-at-half.bin")), Ending::Served);
         let layer = driver.harness().surfaces[1].clone();
         assert_eq!(
-            crate::compositor::with_state(&layer, |state| state.alpha_multiplier),
+            atomos_wayland::compositor::with_state(&layer, |state| state.alpha_multiplier),
             Some(0x7fff_ffff)
         );
         for (name, code) in [
@@ -1481,8 +1601,7 @@ mod tests {
             )
             .expect("the harness")
         };
-        let marked =
-            |driver: &Driver| crate::protected_surface::is_marked(&driver.harness().surfaces[0]);
+        let marked = |driver: &Driver| protected_surface::is_marked(&driver.harness().surfaces[0]);
         // The last two records, the clear and its commit, four bytes.
         let granted = seed("a-mark-granted-and-cleared.bin");
         let (applied, cleared) = granted.split_at(granted.len() - 4);
@@ -1497,7 +1616,7 @@ mod tests {
         // Refused, then the manager let go: what it made lives on.
         assert_eq!(driver.run(&seed("a-mark-refused.bin")), Ending::Served);
         assert!(!marked(&driver));
-        assert!(!crate::protected_surface::is_protected(
+        assert!(!protected_surface::is_protected(
             &driver.harness().surfaces[0]
         ));
         assert_eq!(driver.harness().protections_granted, 0);
@@ -1517,9 +1636,9 @@ mod tests {
             Ending::Served
         );
         let surfaces = &driver.harness().surfaces;
-        assert!(!crate::protected_surface::is_marked(&surfaces[1]));
-        assert!(crate::protected_surface::is_protected(&surfaces[0]));
-        assert!(crate::protected_surface::is_protected(&surfaces[1]));
+        assert!(!protected_surface::is_marked(&surfaces[1]));
+        assert!(protected_surface::is_protected(&surfaces[0]));
+        assert!(protected_surface::is_protected(&surfaces[1]));
         for (name, interface) in [
             (
                 "a-second-protection-object.bin",
@@ -1575,8 +1694,8 @@ mod tests {
         let child = |driver: &Driver| {
             let surfaces = &driver.harness().surfaces;
             (
-                crate::protected_surface::is_marked(&surfaces[1]),
-                crate::protected_surface::is_protected(&surfaces[1]),
+                protected_surface::is_marked(&surfaces[1]),
+                protected_surface::is_protected(&surfaces[1]),
             )
         };
         assert_eq!(driver.run(marked_there), Ending::Served);
@@ -1744,7 +1863,10 @@ mod tests {
     fn the_driver_reads_and_writes_the_wire_at_its_edges() {
         let mut driver = driver();
         assert_eq!(Bytes { data: &[] }.byte(), 0);
-        assert_eq!(crate::access::access_of(driver.client()), Access::Public);
+        assert_eq!(
+            atomos_wayland::access::access_of(driver.client()),
+            Access::Public
+        );
         let mut body = Vec::new();
         let mut bytes = Bytes {
             data: &[u8::MAX, 3, 1, 2, 3],
@@ -1832,11 +1954,11 @@ mod tests {
         };
         let (driver, ending) = run_seed("barrier-waited.bin");
         assert_eq!(ending, Ending::Served);
-        let waiting = crate::compositor::waiting(&driver.harness().surfaces[0]);
+        let waiting = atomos_wayland::compositor::waiting(&driver.harness().surfaces[0]);
         assert_eq!((waiting.updates, waiting.barrier), (1, true));
         let (driver, ending) = run_seed("timed.bin");
         assert_eq!(ending, Ending::Served);
-        let waiting = crate::compositor::waiting(&driver.harness().surfaces[0]);
+        let waiting = atomos_wayland::compositor::waiting(&driver.harness().surfaces[0]);
         assert_eq!(waiting.updates, 1);
         assert_eq!(
             waiting.target,
@@ -1849,9 +1971,30 @@ mod tests {
         );
         let (driver, ending) = run_seed("async-hint.bin");
         assert_eq!(ending, Ending::Served);
-        let hint = crate::compositor::with_state(&driver.harness().surfaces[0], |state| {
+        let hint = atomos_wayland::compositor::with_state(&driver.harness().surfaces[0], |state| {
             state.presentation_hint
         });
         assert_eq!(hint, Some(PresentationHint::Async));
+    }
+
+    /// Verifies: M22.294 (archreview-r38 R38-8: the descriptor handed with
+    /// `add` a udmabuf page where the machine offers one, else a sealed
+    /// memory file). Technique: partition -- a device that opens but makes
+    /// no DMA-BUF (`/dev/null`), and none opened at all; the device that
+    /// makes one is the DMA-BUF seeds'. Oracle: specification -- a plane of
+    /// a page either way, the memory file sealed against writing.
+    #[test]
+    fn a_plane_no_device_makes_is_a_sealed_memory_file_of_a_page() {
+        let opened = std::fs::File::options()
+            .read(true)
+            .write(true)
+            .open("/dev/null");
+        let none = Err(std::io::Error::from(std::io::ErrorKind::NotFound));
+        for device in [opened, none] {
+            let plane = std::fs::File::from(super::plane(device).expect("a plane"));
+            assert_eq!(plane.metadata().expect("its size").len(), 4096);
+            let seals = atomos_syscall::fs::fcntl_get_seals(&plane).expect("its seals");
+            assert!(seals.contains(SealFlags::WRITE), "{seals:?}");
+        }
     }
 }

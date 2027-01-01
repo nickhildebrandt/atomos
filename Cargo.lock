@@ -950,6 +950,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-version",
  "atomos-wayland",
+ "atomos-wayland-harness",
  "atomos-wayland-protocols",
  "atomos-wayland-server",
  "proptest",
@@ -4118,6 +4119,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-version",
  "atomos-wayland",
+ "atomos-wayland-harness",
  "atomos-wayland-protocols",
  "atomos-wayland-server",
  "proptest",
@@ -7152,12 +7154,25 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-testkit",
+ "atomos-wayland-harness",
  "atomos-wayland-protocols",
  "atomos-wayland-server",
  "proptest",
  "tempfile",
  "thiserror",
  "wayland-client",
+]
+
+[[package]]
+name = "atomos-wayland-harness"
+version = "0.1.0"
+dependencies = [
+ "atomos-display-scale",
+ "atomos-syscall",
+ "atomos-wayland",
+ "atomos-wayland-protocols",
+ "atomos-wayland-server",
+ "thiserror",
 ]
 
 [[package]]

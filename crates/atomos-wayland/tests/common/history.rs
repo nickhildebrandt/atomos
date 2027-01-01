@@ -6,6 +6,7 @@
 
 use atomos_wayland::access::Access;
 use atomos_wayland::data_control::DATA_CONTROL_VERSION;
+use atomos_wayland_harness::Harness;
 use atomos_wayland_protocols::ext_data_control::client::ext_data_control_device_v1::ExtDataControlDeviceV1;
 use atomos_wayland_protocols::ext_data_control::client::ext_data_control_manager_v1::ExtDataControlManagerV1;
 use atomos_wayland_protocols::ext_data_control::client::ext_data_control_source_v1::ExtDataControlSourceV1;
@@ -14,7 +15,6 @@ use wayland_client::backend::ObjectId;
 use wayland_client::protocol::wl_data_source::{self, WlDataSource};
 
 use super::client::Event;
-use super::server::Server;
 use super::transfer::Devices;
 use super::{Seated, World};
 
@@ -31,7 +31,7 @@ pub(crate) struct History {
 /// and what it heard of that taken; and a public neighbour with the
 /// keyboard's focus and its devices of both selections.
 pub(crate) fn history_and_copier() -> (World, History, Seated, Devices) {
-    let mut world = World::<Server>::served_as(Access::Shell(ShellRole::ClipboardHistory));
+    let mut world = World::<Harness>::served_as(Access::Shell(ShellRole::ClipboardHistory));
     let manager: ExtDataControlManagerV1 = world.bind(DATA_CONTROL_VERSION);
     let device = manager.get_data_device(&world.seat, &world.queue(), ());
     world.pump();

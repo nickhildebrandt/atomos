@@ -8,7 +8,7 @@
 //! motion number, start and offset on any surface, motions stopped,
 //! surfaces destroyed under them, colours and factors of any value --
 //! each request well framed but of any value, read from the input by
-//! `atomos_wayland::harness::wire`, between the compositor's acts.
+//! `atomos_wayland_harness::wire`, between the compositor's acts.
 //! Whatever they are, every request and commit is served or ends the
 //! client with a protocol error of an interface it holds, never a panic;
 //! the client's repeating motions stay within their bound; and a second
@@ -21,8 +21,8 @@
 //! Checksums: none.
 
 use atomos_wayland::access::Access;
-use atomos_wayland::harness::wire::{Driver, Ending};
 use atomos_wayland::quota::REPEATING_MOTIONS;
+use atomos_wayland_harness::wire::{Driver, Ending};
 
 /// The interfaces the target's client holds or makes.
 const HELD: [&str; 12] = [

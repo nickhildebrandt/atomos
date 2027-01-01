@@ -11,6 +11,7 @@ mod common;
 use atomos_display_scale::Scale;
 use atomos_wayland::fractional_scale::{FRACTIONAL_SCALE_VERSION, FractionalScaleState};
 use atomos_wayland::fractional_scale::{preferred_scale, set_preferred_scale};
+use atomos_wayland_harness::Harness;
 use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1;
 use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_v1::WpFractionalScaleV1;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
@@ -19,7 +20,6 @@ use wayland_client::protocol::wl_surface::{self, WlSurface};
 
 use common::World;
 use common::client::Event;
-use common::server::Server;
 
 /// The scales `object` was told, in order.
 fn scales_told(world: &mut World, object: &WpFractionalScaleV1) -> Vec<u32> {
@@ -149,9 +149,9 @@ fn a_second_object_of_one_surface_is_refused() {
 
 #[test]
 fn the_global_is_served_at_its_version() {
-    let display = atomos_wayland_server::Display::<Server>::new(atomos_wayland::quota::IDS)
+    let display = atomos_wayland_server::Display::<Harness>::new(atomos_wayland::quota::IDS)
         .expect("a display");
-    let state = FractionalScaleState::new::<Server>(&display.handle());
+    let state = FractionalScaleState::new::<Harness>(&display.handle());
     let info = display
         .handle()
         .backend_handle()

@@ -15,12 +15,12 @@
 //! runs the file, and is a finding: the file is read closed, never taken
 //! for ungated.
 //!
-//! Within a target, a test function of a crate's `src/` may be compiled
-//! only with some of the crate's features too: a module under
-//! `#[cfg(feature = "...")]`, `atomos-wayland`'s `harness`. Which they are
-//! is read from the crates' module graph ([`within_targets`]), so that a
-//! stage that turns them on runs them (CONTRIBUTING §10, "A feature that
-//! gates tests runs them in a named stage").
+//! Within a target, a test function of a crate's `src/` may be compiled only
+//! with some of the crate's features too: a module under `#[cfg(feature =
+//! "...")]`, `atomos-archive-read`'s `harness`. Which they are is read from the
+//! crates' module graph ([`within_targets`]), so that a stage that turns them
+//! on runs them (CONTRIBUTING §10, "A feature that gates tests runs them in a
+//! named stage").
 //!
 //! And a stage that runs one module of a test target -- the measurements'
 //! `real_world` -- asks whether the target's module graph holds it at its
@@ -49,10 +49,10 @@ pub struct Gated {
     pub roots: BTreeSet<String>,
 }
 
-/// The sets of features under which test functions of the crates' `src/`
-/// in `tree` are compiled, each with where they lie ([`Gated`]), by the
-/// crate's directory: `crates/atomos-wayland` -> {`harness`} ->
-/// `crates/atomos-wayland/src/harness/lock.rs`, in `src/lib.rs`'s graph. A
+/// The sets of features under which test functions of the crates' `src/` in
+/// `tree` are compiled, each with where they lie ([`Gated`]), by the crate's
+/// directory: `crates/atomos-archive-read` -> {`harness`} ->
+/// `crates/atomos-archive-read/src/rar/harness.rs`, in `src/lib.rs`'s graph. A
 /// test no feature gates is in none.
 #[must_use]
 pub fn within_targets(tree: &Tree) -> BTreeMap<String, BTreeMap<BTreeSet<String>, Gated>> {

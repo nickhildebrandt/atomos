@@ -23,6 +23,7 @@ use atomos_wayland::clients::passing::{ASKED_PASSES, ASKER_PASSES, HELD_PASSES};
 use atomos_wayland::data_device::{DATA_DEVICE_MANAGER_VERSION, DataDeviceData, DataSourceData};
 use atomos_wayland::quota;
 use atomos_wayland::selection::{Kind, SECRET_KEPT_US, SecretTerms};
+use atomos_wayland_harness::{Field, Grants, Harness};
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
 use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_source_v1;
 use atomos_wayland_protocols::selection::SECRET_MARK;
@@ -36,7 +37,7 @@ use wayland_client::protocol::wl_data_source::{self, WlDataSource};
 
 use common::client::Event;
 use common::history::cancelled;
-use common::server::{Field, ForeignSeat, Grants, Quiet, Server, unresolved_key};
+use common::served::{ForeignSeat, Quiet, unresolved_key};
 use common::transfer::{
     Devices, Selected, offered_types, partitions, pipe, primary_selection_of,
     primary_source_events, read_all, selection_of, serial, source_events, transfer_events,
@@ -854,7 +855,7 @@ fn a_device_of_a_seat_none_of_the_compositor_s_ends_its_client() {
         let devices = world.devices();
         let _foreign = world
             .handle()
-            .create_global::<Server, ServerSeat, ForeignSeat>(1, ForeignSeat);
+            .create_global::<Harness, ServerSeat, ForeignSeat>(1, ForeignSeat);
         let seat: wayland_client::protocol::wl_seat::WlSeat = world.bind_last(1);
         if primary {
             let _ = devices
@@ -1704,7 +1705,7 @@ fn a_device_made_with_the_focus_is_offered_at_once_and_a_surface_of_the_same_cli
 #[test]
 fn the_lock_screen_is_offered_no_selection_and_a_sandboxed_client_is_offered_as_any() {
     for (access, offered) in partitions() {
-        let mut world = World::<Server>::served_as(access.clone());
+        let mut world = World::<Harness>::served_as(access.clone());
         let ours = world.devices();
         let mut copier = world.seated_neighbour();
         let copier_devices = world.neighbour_devices(&mut copier);
@@ -1742,7 +1743,7 @@ fn the_lock_screen_is_offered_no_selection_and_a_sandboxed_client_is_offered_as_
 #[test]
 fn a_sandboxed_client_s_copy_is_offered_as_any_and_the_lock_screen_s_never() {
     for (access, offered) in partitions() {
-        let mut world = World::<Server>::served_as(access.clone());
+        let mut world = World::<Harness>::served_as(access.clone());
         let ours = world.devices();
         let _focused = world.focus_ours();
         let _source = copied(&mut world, &ours.manager, &ours.device);

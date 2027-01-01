@@ -12,7 +12,7 @@ use atomos_wayland::quota;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 
 use common::World;
-use common::server::Quiet;
+use common::served::Quiet;
 
 /// `wl_subcompositor.error.bad_surface` and `bad_parent`, and
 /// `wl_subsurface.error.bad_surface`, as wayland.xml numbers them.

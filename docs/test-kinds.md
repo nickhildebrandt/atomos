@@ -358,6 +358,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-printd | yes | yes | yes | yes |
 | atomos-printer-raster | yes | yes | yes | yes |
 | atomos-wayland | yes | yes | yes | yes |
+| atomos-wayland-harness | yes | no -- test machinery: its reference compositor and its driver are driven by atomos-wayland's own tests and by the fuzz targets, which are their integration | no -- its driver reads a fuzz input as requests; what varies in it is the fuzz targets' to hold | yes |
 | atomos-wayland-protocols | yes | yes | no -- what varies is the XML, which the scanner's property tests and fuzz target hold | yes |
 | atomos-wayland-scanner | yes | yes | yes | yes |
 | atomos-s3 | yes | yes | yes | yes |

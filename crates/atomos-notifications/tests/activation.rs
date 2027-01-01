@@ -8,17 +8,17 @@
 //! action the desktop shell invokes without a token hands the app none,
 //! not even the token of an earlier act.
 //!
-//! The compositor is `atomos-wayland`'s reference compositor (its `harness`
-//! feature), which grants a token for its latest serial alone -- here the
-//! press --, as the desktop's compositor grants an ordinary client one for
-//! its press (decision 0116). The desktop's compositor grants the desktop
-//! shell's components a token whenever they ask: that the desktop shell
+//! The compositor is `atomos-wayland`'s reference compositor (its harness,
+//! `atomos-wayland-harness`), which grants a token for its latest serial alone
+//! -- here the press --, as the desktop's compositor grants an ordinary client
+//! one for its press (decision 0116). The desktop's compositor grants the
+//! desktop shell's components a token whenever they ask: that the desktop shell
 //! asks only as the person presses is its own to keep (uiportshell4's token
-//! step), and is not tested here; what is tested is the daemon's part, that
-//! the token the desktop shell hands with an act is the one the app is
-//! given, whole, and that no other is. The shell and the app are clients of the
-//! compositor over socket pairs, pumped in one thread; the daemon's
-//! messages are read back from the bytes the bus would carry.
+//! step), and is not tested here; what is tested is the daemon's part, that the
+//! token the desktop shell hands with an act is the one the app is given,
+//! whole, and that no other is. The shell and the app are clients of the
+//! compositor over socket pairs, pumped in one thread; the daemon's messages
+//! are read back from the bytes the bus would carry.
 
 mod common;
 
@@ -32,7 +32,7 @@ use atomos_notifications::caller::Caller;
 use atomos_notifications::service::{self, FREEDESKTOP, FREEDESKTOP_PATH, INTERFACE, PATH};
 use atomos_notifications::store::Store;
 use atomos_wayland::access::{Access, ClientAccess};
-use atomos_wayland::harness::Harness;
+use atomos_wayland_harness::Harness;
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface as ServerSurface;
 use atomos_wayland_protocols::xdg_activation::client::xdg_activation_token_v1::{

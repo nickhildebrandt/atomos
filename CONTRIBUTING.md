@@ -2020,32 +2020,29 @@ holds, each with its breakers:
   of the main workspace. So does every other crate's `harness`, the fuzz
   targets' way past a check or to a reference peer: `atomos-acme`'s,
   `atomos-archive-read`'s, `atomos-dbus`'s, `atomos-http`'s,
-  `atomos-pipewire`'s, `atomos-recovery`'s and `atomos-wayland`'s wire
-  driver; a feature that gates nothing is deleted. A seam a crate opens
-  for its tests alone, which its manifest names `testing-only = [...]` --
-  `atomos-syscall-process`'s `fault-injection`, the replacement's crashes
-  (§5d rule 52); `atomos-compositor`'s `harness`, which grants a test's
-  session the lock role no unit of its image has
-  (`Session::grant_lock_role`, roadmap M22.109); a test's helper,
-  `atomos-config`'s `recommended` and `atomos-wayland`'s `reference`, the
-  reference compositor another crate's test serves its client by; and a
-  gate of tests on what is outside the machine (§5d rule 33), `network`,
-  `qemu`, `real-world` and `kms`, which the rule refuses where a crate
-  has the feature and its `testing-only` does not list it -- and
+  `atomos-pipewire`'s and `atomos-recovery`'s; a feature that gates nothing
+  is deleted. A seam a crate opens for its tests alone, which its manifest
+  names `testing-only = [...]` -- `atomos-syscall-process`'s
+  `fault-injection`, the replacement's crashes (§5d rule 52);
+  `atomos-compositor`'s `harness`, which grants a test's session the lock
+  role no unit of its image has (`Session::grant_lock_role`, roadmap
+  M22.109); a test's helper, `atomos-config`'s `recommended`; and a gate of
+  tests on what is outside the machine (§5d rule 33), `network`, `qemu`,
+  `real-world` and `kms`, which the rule refuses where a crate has the
+  feature and its `testing-only` does not list it -- and
   `atomos-cryptography`'s `probe`, which compiles `KeyKind::probe` -- a
   test's key of an algorithm it names, of no row of the register of keys
   (roadmap M4.62) -- are a dev-dependency's: the root of the workspace with
   its tests' dependencies alone turns them on, where the tests that use
   them are built, no root a program is built in. The rule judges every
-  build root of the main workspace -- the
-  workspace, the workspace with its tests' dependencies, each program
-  whose build works out a cache epoch -- as
-  `crates/atomos-epoch/data/resolved-features.tsv` says, which the stage
+  build root of the main workspace -- the workspace, the workspace with its
+  tests' dependencies, each program whose build works out a cache epoch --
+  as `crates/atomos-epoch/data/resolved-features.tsv` says, which the stage
   holds byte for byte to cargo's own resolution (§13): what cargo unifies
   is judged, however a crate turns the feature on, never a manifest's
-  text. A missing feature is refused where its crate's own marker tells
-  it -- a name of `fuzzing-only` or `testing-only` that is no feature of
-  the crate's -- and where the list names a feature its crate is there
+  text. A missing feature is refused where its crate's own marker tells it
+  -- a name of `fuzzing-only` or `testing-only` that is no feature of the
+  crate's -- and where the list names a feature its crate is there
   without, the rule says it cannot tell; a weakening feature known where
   the resolution cannot be read fails closed. Such a feature hands out
   what the crate exists to keep, or makes a key the register does not
@@ -2922,6 +2919,7 @@ can test.
 | `atomos-event-loop` | atomos's event loop -- the compositor's, atomos-wayland's, atomos-notifications', atomos-reflect's, the reactor's and, through atomos-serving, the socket services': descriptors waited for until readable or writable, timers, signals, wakeups from other threads, and the file system's changes -- files, directories and the mount table watched -- waited for on epoll, each source's events handed to its callback in the order they came, and a run to its end that a stop ends (adopted from calloop) |
 | `atomos-serving` | The one serving core of atomos's socket services (D-20261226-2153) and the serving loop of the small ones (decision 0136 point 2, on atomos-event-loop): a listening socket's connections accepted, its failures to accept waited out by the one doubling backoff and said at each doubling, the connections held at once capped in all and per source -- a Unix socket's user as the kernel names it, a TCP peer's address prefix, a vsock peer's context ID -- by typed caps in one census without a lock that atomos-reactor's threads share too, a service's own stop signals and its readiness told to the service manager |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
+| `atomos-wayland-harness` | The harness of atomos-wayland: a reference compositor that serves every protocol of it, and the wire driver its fuzz targets speak to that compositor with, only ever a development dependency |
 | `atomos-wayland-scanner` | Rust code generated from the XML of Wayland protocols, read strictly and laid out as one file an interface and side: wayland-scanner adopted, run by cargo xtask, never at build time |
 | `atomos-cddl` | CDDL (RFC 8610), read once for the workspace, every refusal at its line and column, its rules made into records, choices and enumerations whose every length is bounded, and the codecs they describe generated from it: Rust on atomos-cbor and C++ on Chromium's components/cbor, run by cargo xtask and the lint stage, never at build time |
 | `atomos-web-protocol` | The browser's seam protocol (roadmap M22.701): its messages generated from one CDDL schema, encoded on atomos-cbor in the deterministic form within one record of 64 KiB, the schema's digest the first message, carried over a channel of records with sealed memory files beside a record |
@@ -5620,6 +5618,13 @@ inherited from the workspace, each by the crate it is:
   (05-servingtime, roadmap M22.108's rest, once `atomos-serving` accepts
   on TCP); and Bluetooth's, which leaves with Bluetooth (the block
   bluetoothout).
+- `atomos-wayland-harness` depends on `atomos-wayland`, whose protocols
+  its reference compositor serves, `atomos-wayland-protocols`' server
+  side and `atomos-wayland-server`, on which it serves them,
+  `atomos-display-scale`, a surface's preferred scale, and
+  `atomos-syscall`, whose memory file a request's descriptor is: a
+  harness (§5d rule 3), which only a development dependency and the fuzz
+  targets reach.
 - `atomos-wayland-server` depends on `atomos-syscall` and
   `atomos-syscall-process` alone of this project, and
   `atomos-wayland-protocols`' server side, `atomos-wayland` and
@@ -7211,6 +7216,20 @@ rule.
    `atomos-hardware-harness`, the hardware test harness, is harness too:
    a program no crate depends on and no image carries, copied by `cargo
    xtask machine verify` to a machine under test for one run (decision 0263).
+   A reference peer that other crates' tests serve their clients by too --
+   a reference server, and a driver that speaks to it -- is a crate of its
+   own, named for the product crate with `-harness`: a feature of the
+   product cannot fence it, as every crate that enables it for its tests
+   turns it on in the one build Cargo unifies. `atomos-wayland-harness`,
+   the reference compositor and the wire driver of `atomos-wayland`, is
+   one: a development dependency of it, of the crates whose pair tests
+   meet a compositor, and of the fuzz targets alone (archreview-r21
+   R21-11); its tests run in the test stage and count in coverage as any
+   crate's do. A peer only the product's own fuzz targets or tests reach
+   stays the fuzzing-only or testing-only feature C-CRYPTO-3 names
+   (`harness` of atomos-acme, atomos-archive-read, atomos-dbus,
+   atomos-http, atomos-pipewire and atomos-recovery; atomos-compositor's
+   testing-only `harness`).
 
 **Enforcement:** the `deps` stage fails a version written in a member and a
 `description` that differs from §5's table; its direction table
@@ -11378,17 +11397,17 @@ Two rules govern them, and the second is the one that gets forgotten:
   needs at most 368 KiB replayed and 460 KiB in AFL's build, measurement
   0546).
 - **A protocol a server keeps state for is driven, not only read.** Where
-  the parsing is a library's (`wayland-backend` frames every Wayland message)
-  and what is atomos's is the state machine the parsed requests drive, the
-  boundary is that state machine: a `drive_*` target plays a client whose
-  requests are read from the input -- each well framed, on an object the
-  client holds, its arguments of any value -- against the crate's own
-  reference server, and asserts what the server must answer whatever it is
-  sent. The reference server and the driver are the crate's, under a feature
-  named `harness` that no program enables (`atomos-wayland`, M22.5); a
-  pure check inside the state machine still gets its own `read_*` or
-  `check_*` target, and the reader the peer's bytes reach first its raw
-  target beside the driver (the next rule).
+  the parsing is a library's (`wayland-backend` frames every Wayland
+  message) and what is atomos's is the state machine the parsed requests
+  drive, the boundary is that state machine: a `drive_*` target plays a
+  client whose requests are read from the input -- each well framed, on an
+  object the client holds, its arguments of any value -- against the crate's
+  own reference server, and asserts what the server must answer whatever it
+  is sent. The reference server and the driver are the crate's harness, a
+  crate of its own that no program links (§5d rule 3:
+  `atomos-wayland-harness`, M22.5); a pure check inside the state machine
+  still gets its own `read_*` or `check_*` target, and the reader the peer's
+  bytes reach first its raw target beside the driver (the next rule).
 - **Every outermost reader is fuzzed raw** (C-FUZZ-2; archreview-r92 R92-4
   and archreview-r80 R80-2 as a class, the study qualityconcept's R6). A
   structured target finds what its generator can write; a raw one finds
@@ -14334,17 +14353,18 @@ turn on (`atomos_conformance::target_gates::holding`, the one reader of
 the module graph): atomos-cli's `variants_booted`, which `qemu` turns on
 as well, is the effect stage's alone. A feature of the product gates no
 test target, but it may compile test functions within one --
-`atomos-wayland`'s `harness`, a module of its library -- so the driver
-reads each crate's module graph for the features every way to a test
-function requires
-(`atomos_conformance::target_gates::within_targets`), and each set of the
-product's features found is a unit of the feature-gated suite, its stages
-building the crate's library and programs with it beside the ordinary
-tests; such tests behind one of rule 33's features as well are a finding,
-since no stage turns the two on together, and so are tests behind
-`real-world` within a library, whose measurements build only the test
-targets they name. An ignored test is §5d rule 33's: an oracle a group
-runs, built with the gate its file needs, or a measurement run by hand.
+`atomos-archive-read`'s `harness`, a module of its library -- so the
+driver reads each crate's module graph for the features every way to a
+test function requires
+(`atomos_conformance::target_gates::within_targets`), and each set of
+the product's features found is a unit of the feature-gated suite, its
+stages building the crate's library and programs with it beside the
+ordinary tests; such tests behind one of rule 33's features as well are
+a finding, since no stage turns the two on together, and so are tests
+behind `real-world` within a library, whose measurements build only the
+test targets they name. An ignored test is §5d rule 33's: an oracle a
+group runs, built with the gate its file needs, or a measurement run by
+hand.
 
 ### The snapshots, portable jobs
 
@@ -14528,11 +14548,13 @@ the point — and its *level* decides which stage runs it.
 
 **A feature that gates tests runs them in a named stage** (learned from
 Smithay, which tests with every feature on). A cargo feature under which
-tests are compiled -- `atomos-wayland`'s `harness`, `atomos-syscall`'s
-`kms` -- is switched on by a stage the CI driver's plan names: a test
-behind a feature no stage enables is a test no gate runs. On this rule's
-day those two ran in none (archreview-r29 R29-9; `harness` held 17
-tests). **Enforcement:** the contract stage's job of the driver
+tests are compiled -- `atomos-archive-read`'s `harness`,
+`atomos-syscall`'s `kms` -- is switched on by a stage the CI driver's
+plan names: a test behind a feature no stage enables is a test no gate
+runs. On this rule's day `atomos-wayland`'s `harness` and `kms` ran in
+none (archreview-r29 R29-9; `harness` held 17 tests); the first has
+since left the product for its harness crate (§5d rule 3).
+**Enforcement:** the contract stage's job of the driver
 (`atomos_ci::suites`): every feature under which a test target, or a
 test function of a crate's library or programs, is compiled is placed in
 a suite whose stages turn it on -- the product's in the feature-gated
@@ -14540,16 +14562,16 @@ suite, `kms` by hand (decision 0157) -- and a test behind a feature no
 suite runs fails it (decision 0279's class T): `real-world`'s within a
 library among them, whatever unit the crate's feature has, as the
 measurements build only the test targets they name, and tests of a
-library or a program -- the very target whose module graph holds them
--- cargo test is told not to build. A test target's gates are read at
-its head and in its manifest; a gate on a function inside a test
-target's file is the review's (none is on 2026-12-24). **The lines a
-product's feature compiles are held to 100 % as every other line is**
-(the coordinator, 2026-12-25): the coverage stage builds each unit of
-the feature-gated suite with its features and runs its tests in the
-measured run, so that a line only the feature compiles is measured, and
-reached or failed (§7). On 2026-12-25 `harness`'s 67 lines that no test
-reached were covered, and `audit`'s were whole.
+library or a program -- the very target whose module graph holds them --
+cargo test is told not to build. A test target's gates are read at its
+head and in its manifest; a gate on a function inside a test target's
+file is the review's (none is on 2026-12-24). **The lines a product's
+feature compiles are held to 100 % as every other line is** (the
+coordinator, 2026-12-25): the coverage stage builds each unit of the
+feature-gated suite with its features and runs its tests in the measured
+run, so that a line only the feature compiles is measured, and reached
+or failed (§7). On 2026-12-25 `harness`'s 67 lines that no test reached
+were covered, and `audit`'s were whole.
 
 The `effect` stage runs every acceptance test as a process of its own, in
 control groups of its own whose processes are killed when it ends, as many

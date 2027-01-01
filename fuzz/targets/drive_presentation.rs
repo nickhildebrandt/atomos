@@ -6,7 +6,7 @@
 //! replace feedback unseen, surfaces destroyed with feedback held, and the
 //! reference compositor presenting frames between them -- each request
 //! well framed but of any value, read from the input by
-//! `atomos_wayland::harness::wire`. Whatever they are, every request is
+//! `atomos_wayland_harness::wire`. Whatever they are, every request is
 //! served or ends the client with a protocol error of an interface it
 //! holds -- the per-surface bound with `wl_display.no_memory` -- never a
 //! panic, and a second client of the display is still served.
@@ -14,7 +14,7 @@
 //! Checksums: none.
 
 use atomos_wayland::access::Access;
-use atomos_wayland::harness::wire::{Driver, Ending};
+use atomos_wayland_harness::wire::{Driver, Ending};
 
 /// The interfaces the target's client holds or makes.
 const HELD: [&str; 10] = [

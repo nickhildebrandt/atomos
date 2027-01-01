@@ -16,7 +16,7 @@ use wayland_client::Proxy;
 
 use common::World;
 use common::client::Event;
-use common::server::Quiet;
+use common::served::Quiet;
 
 /// `xdg_wm_base.error`'s codes, as xdg-shell.xml numbers them.
 const NOT_THE_TOPMOST_POPUP: u32 = 2;

@@ -12,6 +12,7 @@ mod common;
 use std::os::fd::AsFd as _;
 
 use atomos_wayland::clipboard_history::CLIPBOARD_HISTORY_VERSION;
+use atomos_wayland_harness::{Field, Harness};
 use atomos_wayland_protocols::atomos_clipboard_history::client::atomos_clipboard_history_v1::{
     self, AtomosClipboardHistoryV1,
 };
@@ -28,7 +29,6 @@ use wayland_client::protocol::wl_data_source::WlDataSource;
 
 use common::client::Event;
 use common::history::{History, TEXT, control_source, history_and_copier, neighbour_copied};
-use common::server::{Field, Server};
 use common::transfer::{
     Devices, Selected, Which, control_source_events, controlled_of, device_events, offered_types,
     pipe, primary_selection_of, read_all, selection_of, write_and_close,
@@ -515,7 +515,8 @@ fn a_stand_in_given_once_its_seat_was_let_go_is_cancelled_at_once() {
     let (_copied, offer) = kept.copied();
     let handle = kept.world.handle();
     let serials = kept.world.server.serials.clone();
-    kept.world.server.seat = common::server::seat::<Server>(&handle, serials);
+    kept.world.server.seat =
+        atomos_wayland_harness::seat::<Harness>(&handle, serials).expect("the seat's keymap");
     let _ = kept.world.heard();
     let (_, told) = kept.keep(&offer);
     assert!(only_cancelled(&told), "{told:?}");

@@ -14,6 +14,7 @@ use std::os::fd::AsFd as _;
 use atomos_wayland::access::Access;
 use atomos_wayland::data_control::{ControlSourceData, DATA_CONTROL_VERSION};
 use atomos_wayland::quota;
+use atomos_wayland_harness::{Field, Grants, Harness};
 use atomos_wayland_protocols::ext_data_control::client::ext_data_control_device_v1;
 use atomos_wayland_protocols::ext_data_control::client::ext_data_control_manager_v1::ExtDataControlManagerV1;
 use atomos_wayland_protocols::ext_data_control::client::ext_data_control_source_v1;
@@ -31,7 +32,7 @@ use common::history::{
     History, TEXT, cancelled, control_source, history_and_copier, neighbour_copied,
     neighbour_copied_hearing,
 };
-use common::server::{Field, ForeignSeat, Grants, Server};
+use common::served::ForeignSeat;
 use common::transfer::primary_source_events;
 use common::transfer::{
     Selected, Which, control_source_events, controlled_of, offered_types, pipe,
@@ -57,7 +58,7 @@ const IMPLEMENTATION: u32 = 3;
 /// writes to its own pipe. A focus that moves tells it nothing.
 #[test]
 fn the_history_is_told_both_selections_at_once_and_each_copy_whoever_has_the_focus() {
-    let mut world = World::<Server>::served_as(Access::Shell(ShellRole::ClipboardHistory));
+    let mut world = World::<Harness>::served_as(Access::Shell(ShellRole::ClipboardHistory));
     let manager: ExtDataControlManagerV1 = world.bind(DATA_CONTROL_VERSION);
     let device = manager.get_data_device(&world.seat, &world.queue(), ());
     let heard = world.heard();
@@ -413,7 +414,7 @@ fn a_selection_the_history_asks_for_while_refused_is_cancelled_and_sets_nothing(
 /// seat; the one past them ends it with `wl_display.no_memory`.
 #[test]
 fn the_history_s_devices_are_bounded_as_every_data_device_is() {
-    let mut world = World::<Server>::served_as(Access::Shell(ShellRole::ClipboardHistory));
+    let mut world = World::<Harness>::served_as(Access::Shell(ShellRole::ClipboardHistory));
     let manager: ExtDataControlManagerV1 = world.bind(DATA_CONTROL_VERSION);
     let devices: Vec<_> = (0..quota::DATA_DEVICES)
         .map(|_| manager.get_data_device(&world.seat, &world.queue(), ()))
@@ -495,11 +496,11 @@ fn the_history_unsets_the_clipboard_by_setting_none() {
 /// as the clipboard's and the primary selection's devices do.
 #[test]
 fn a_device_of_a_seat_none_of_the_compositor_s_ends_the_history() {
-    let mut world = World::<Server>::served_as(Access::Shell(ShellRole::ClipboardHistory));
+    let mut world = World::<Harness>::served_as(Access::Shell(ShellRole::ClipboardHistory));
     let manager: ExtDataControlManagerV1 = world.bind(DATA_CONTROL_VERSION);
     let _foreign = world
         .handle()
-        .create_global::<Server, ServerSeat, ForeignSeat>(1, ForeignSeat);
+        .create_global::<Harness, ServerSeat, ForeignSeat>(1, ForeignSeat);
     let seat: wayland_client::protocol::wl_seat::WlSeat = world.bind_last(1);
     let _ = manager.get_data_device(&seat, &world.queue(), ());
     assert_eq!(
@@ -601,7 +602,8 @@ fn the_seat_gone_its_data_control_devices_are_told_finished() {
     let _ = world.heard();
     let handle = world.handle();
     let serials = world.server.serials.clone();
-    world.server.seat = common::server::seat::<Server>(&handle, serials);
+    world.server.seat =
+        atomos_wayland_harness::seat::<Harness>(&handle, serials).expect("the seat's keymap");
     let heard = world.heard();
     for device in [&history.device, &second] {
         assert!(

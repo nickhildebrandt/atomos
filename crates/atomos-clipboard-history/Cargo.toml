@@ -49,10 +49,12 @@ wayland-client = { workspace = true }
 [dev-dependencies]
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The client's access and the seat, as the compositor serves them.
+atomos-wayland = { workspace = true }
 # The reference compositor the holder is tested against end to end: the
 # clipboard, data-control and the history's own global on the one
 # selection core the compositor serves them on.
-atomos-wayland = { features = ["reference"], workspace = true }
+atomos-wayland-harness = { workspace = true }
 # The reference compositor's display.
 atomos-wayland-server = { workspace = true }
 # The property of the keeping over any chunking of a copy (§7a).

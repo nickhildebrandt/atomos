@@ -74,12 +74,13 @@ use atomos_wayland::clients::connections::{Bound, Holder};
 use atomos_wayland::clients::{Clients, Dropped, Unserved, passing};
 use atomos_wayland::quota;
 use atomos_wayland::socket::{Accepted, ListeningSocketSource};
+use atomos_wayland_harness::Harness;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::interfaces::{WL_KEYBOARD_INTERFACE, WL_SEAT_INTERFACE};
 use atomos_wayland_server::protocol::{Argument, Message};
 use atomos_wayland_server::{ClientId, Display};
 
-use common::server::{Served as _, Server};
+use common::served::Served as _;
 use common::table::{open_in_the_table, raw_sync};
 
 /// Set in the compositor's process: the directory its sockets lie in.
@@ -299,8 +300,8 @@ struct HeldClient {
 /// The compositor of the run.
 struct LimitedCompositor {
     event_loop: EventLoop<Turn>,
-    display: Display<Server>,
-    server: Server,
+    display: Display<Harness>,
+    server: Harness,
     clients: Clients,
     control: UnixStream,
     held: Vec<HeldClient>,
@@ -497,8 +498,8 @@ impl LimitedCompositor {
                 .try_clone_to_owned()
                 .expect("the test's control"),
         );
-        let display = Display::<Server>::new(atomos_wayland::quota::IDS).expect("a display");
-        let server = Server::made(&display.handle());
+        let display = Display::<Harness>::new(atomos_wayland::quota::IDS).expect("a display");
+        let server = Harness::made(&display.handle());
         let clients = Clients::new().expect("the deadline's thread");
         let event_loop = EventLoop::<Turn>::new().expect("an event loop");
         let handle = event_loop.handle();

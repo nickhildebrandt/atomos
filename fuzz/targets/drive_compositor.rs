@@ -12,28 +12,35 @@
 //! of `i32`, the last serial the compositor sent the object, objects of
 //! any interface, strings, arrays, and memory files of any size beside a
 //! request that takes one. Every global the compositor announces is bound
-//! -- the text input's for every client, the input method's and the
-//! virtual keyboard's for a client served in the input method's role; the
-//! launcher's security contexts are `drive_security_context`'s. The client
-//! is any program the person runs, and every app, which a sandbox does not
-//! make honest. A seed of `wl_display.sync`s at ever new ids, the compositor
+//! -- the text input's for every client -- but two: the launcher's security
+//! contexts are `drive_security_context`'s, and `zwp_linux_dmabuf_v1`, whose
+//! importer is the renderer's, is `drive_linux_dmabuf`'s, against the
+//! harness's stand-in importer whose verdict is the input's (no seam in the
+//! compositor's own, the coordinator's word of 2027-01-01). The client is
+//! any program the person runs, and every app, which a sandbox does not make
+//! honest. A seed of `wl_display.sync`s at ever new ids, the compositor
 //! dispatching after every fifty, meets the display's bound of ids
-//! (`atomos_wayland::harness::wire::IDS`) and ends the client with
+//! (`atomos_wayland_harness::wire::IDS`) and ends the client with
 //! `wl_display.no_memory` (archreview-r168-2).
 //!
 //! What must hold, whatever the input: **no handler panics** (each is caught
-//! at the client's boundary, which keeps a session alive, but every one is
-//! a defect: under AFL its panic hook aborts at the panic itself, and run
-//! from stdin the target panics on the failure the clients said), the
-//! backend never fails in itself, and a client that hangs up leaves the
-//! compositor **no window of its own**. After every dispatch the desktop's
-//! own invariants hold: **a window plays a part of the shell exactly where
-//! its connection was inserted in a role that plays it** (the rulebook's
-//! R22.34: a part by insertion, never by what a client says); **the focus is
-//! on one window the desktop holds, or none**; **every window shown has
-//! a number of its own**, by which `atomos_desktop_shell_v1` names it; and **every
-//! surface of a mapped window or popup has a role**: the root its own, each
-//! beneath it a subsurface's. What the desktop changed
+//! at the client's boundary, which keeps a session alive, but every one is a
+//! defect: under AFL its panic hook aborts at the panic itself, and run from
+//! stdin the target panics on the failure the clients said), the backend
+//! never fails in itself, and a client that hangs up leaves the compositor
+//! **no window of its own and no descriptor**: the process's own table
+//! (`/proc/self/fd`, never the machine's) is back where it stood before the
+//! client came, its pools' files, pipes and sockets gone with it. After every
+//! dispatch the compositor holds **at most a client's bound of descriptors**
+//! for it (`atomos_wayland_server::bounds`' `DESCRIPTORS`, and the
+//! `OUTGOING_DESCRIPTORS` of its own queued for it), read from the same
+//! table, and the desktop's own invariants hold: **a window plays a part of
+//! the shell exactly where its connection was inserted in a role that plays
+//! it** (the rulebook's R22.34: a part by insertion, never by what a client
+//! says); **the focus is on one window the desktop holds, or none**; **every
+//! window shown has a number of its own**, by which `atomos_desktop_shell_v1`
+//! names it; and **every surface of a mapped window or popup has a role**:
+//! the root its own, each beneath it a subsurface's. What the desktop changed
 //! is told to the shell's components after each dispatch, as the session
 //! tells it (`Desktop::tell_shell`: a piece where the connection has room),
 //! so that the protocol's own server -- `atomos_desktop_shell_v1` bound by a
@@ -77,7 +84,7 @@
 //! | 0 | a request | a byte choosing the object among those held, a byte choosing the opcode, then each argument |
 //! | 1 | the compositor dispatches, sends what it has, and the client reads it | |
 //! | 2 | a global bound | a byte choosing it among those announced, a byte its version |
-//! | 3 | the client hangs up, and a new one connects, served as bits 2 to 5 choose among [`ROLES`], counted round: of the public socket, or in a role whose privileged globals it sees besides the public ones -- the clipboard history, the top bar, the overview, the switcher, notifications, the lock screen, the greeter, the close dialog -- or in the protected dialog's, whose windows the compositor places above everything (roadmap M22.227) | |
+//! | 3 | the client hangs up, and a new one connects, served as bits 2 to 5 choose among [`ROLES`], counted round: of the public socket, or in a role whose privileged globals it sees besides the public ones -- the clipboard history, the top bar, the overview, the switcher, notifications, the lock screen, the greeter, the close dialog, the launcher -- or in the protected dialog's, whose windows the compositor places above everything (roadmap M22.227) | |
 //!
 //! A request's upper bits make it wrong where the wire's decoder must
 //! refuse it -- the wire's malformed, missing-descriptor, short-size and
@@ -119,27 +126,27 @@
 //! parsed by the checked-in code of atomos's adopted scanner (roadmap
 //! M22.74), which refuses it and disconnects the client.
 //!
-//! Its seeds are every global bound, by an ordinary client and by the
-//! input method, a window shown with a buffer, the same with a subsurface
-//! (these four written again 2026-12-23: three globals added before
-//! `xdg_wm_base` had shifted every index, and a global that cannot be
-//! bound had left its version's byte to be read as the next instruction
-//! -- which no longer happens), the switcher's component asking what the
+//! Its seeds are every global bound by an ordinary client, a window shown
+//! with a buffer, the same with a subsurface (these written again
+//! 2026-12-23: three globals added before `xdg_wm_base` had shifted every
+//! index, and a global that cannot be bound had left its version's byte to
+//! be read as the next instruction -- which no longer happens), the window's
+//! requests made by the launcher's connection, which is announced its own
+//! globals (2027-01-01), the switcher's component asking what the
 //! specification refuses -- an overview of 5, an area of width -1 -- and
 //! what it must be obeyed or ignored in -- a workspace that is gone, a
 //! window moved to one, a window that does not exist raised and closed, an
 //! app activated, the overview opened and left, valid areas --, the
 //! clipboard's and the primary selection's sources, devices and selections
-//! and a drag started (2026-12-23; the target presses no key and no
-//! button, so each selection and drag is refused; the offers' paths are
+//! and a drag started (2026-12-23; the target presses no key and no button,
+//! so each selection and drag is refused; the offers' paths are
 //! `drive_selections`' and the protocol tests'), a data source offered one
 //! mime type past its bound, a client that hangs up at once, one of each
-//! malformed frame, and a refused shell request behind each message the
-//! wire refuses -- behind a length past its frame (line J's crash,
-//! 2026-12-23), and behind a file left out that a later request's file
-//! stands in for -- and two behind raw bytes, where the decoder's place is
-//! not known (the block's first campaign, which the oracle's first form
-//! called crashes).
+//! malformed frame, and a refused shell request behind each message the wire
+//! refuses -- behind a length past its frame (line J's crash, 2026-12-23),
+//! and behind a file left out that a later request's file stands in for --
+//! and two behind raw bytes, where the decoder's place is not known (the
+//! block's first campaign, which the oracle's first form called crashes).
 //!
 //! Checksums: none.
 
@@ -179,6 +186,7 @@ use atomos_wayland_protocols::wayland::server::{
 use atomos_wayland_protocols::xdg_session_management::server::xdg_session_manager_v1::XdgSessionManagerV1;
 use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase;
 use atomos_wayland_protocols::xdg_toplevel_tag::server::xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1;
+use atomos_wayland_server::bounds::{DESCRIPTORS, OUTGOING_DESCRIPTORS};
 use atomos_wayland_server::protocol::{AllowNull, ArgumentType, Interface, MessageDesc};
 use atomos_wayland_server::{Display, Resource as _};
 
@@ -286,14 +294,19 @@ fn bindable(name: &str) -> Option<&'static Interface> {
 }
 
 /// How a client connects, by bits 2 to 5 of its instruction, counted
-/// round the table: of the public socket, or in a role whose privileged
-/// globals it is shown (the launcher's security contexts are
+/// round the table: of the public socket, or in each privileged role of
+/// `access` -- the launcher last, added after the others so that every
+/// kept seed keeps the role it connects in -- each shown its role's
+/// privileged globals (the launcher's security contexts are
 /// `drive_security_context`'s, the clipboard history's data-control and
 /// history `drive_data_control`'s: announced to it here, and not bound),
-/// or in the protected dialog's, which the login daemon's connection is
-/// served in (the target inserts it as the session inserts such a
-/// connection).
-const ROLES: [Option<ShellRole>; 10] = [
+/// and the protected dialog's served as the login daemon's connection is
+/// (the target inserts it as the session inserts such a connection). A
+/// role added to `access` stops the build at [`Driven::hold_invariants`]'s
+/// match until it is judged; one added to [`ShellRole::ALL`] too -- a list
+/// kept by hand, which nothing holds to the enumeration -- stops it at
+/// [`connects_every_role`] until it stands here once.
+const ROLES: [Option<ShellRole>; 11] = [
     None,
     Some(ShellRole::ClipboardHistory),
     Some(ShellRole::Panel),
@@ -304,7 +317,40 @@ const ROLES: [Option<ShellRole>; 10] = [
     Some(ShellRole::Greeter),
     Some(ShellRole::CloseDialog),
     Some(ShellRole::Prompt),
+    Some(ShellRole::Launcher),
 ];
+
+/// Whether [`ROLES`] holds the public socket first and then every role of
+/// `access` ([`ShellRole::ALL`]) once: as many places as roles, and each
+/// role found in one, so none twice.
+const fn connects_every_role() -> bool {
+    if ROLES.len() != ShellRole::ALL.len() + 1 || ROLES[0].is_some() {
+        return false;
+    }
+    let mut role = 0;
+    while role < ShellRole::ALL.len() {
+        let mut found = false;
+        let mut at = 1;
+        while at < ROLES.len() {
+            if let Some(held) = ROLES[at]
+                && held as u8 == ShellRole::ALL[role] as u8
+            {
+                found = true;
+            }
+            at += 1;
+        }
+        if !found {
+            return false;
+        }
+        role += 1;
+    }
+    true
+}
+
+const _: () = assert!(
+    connects_every_role(),
+    "a role of access that drive_compositor never connects in"
+);
 
 /// The compositor, and the client the run drives.
 struct Driven {
@@ -315,6 +361,12 @@ struct Driven {
     /// The role the client of the run was inserted in, `None` for the
     /// public socket's.
     role: Option<ShellRole>,
+    /// The descriptors the process had open with the compositor made and
+    /// no client connected: what it is back at once each client is gone.
+    baseline: usize,
+    /// The files of the request being sent, which the target holds while
+    /// the compositor dispatches.
+    in_flight: usize,
 }
 
 /// The client: its socket, what it holds, and what it heard.
@@ -361,7 +413,7 @@ impl Driven {
     /// in place of the session's.
     fn new(pointer: Option<&cursor::Theme>, keyboard: &Keyboard) -> Self {
         let display =
-            Display::<Desktop>::new(atomos_wayland::harness::wire::IDS).expect("a display");
+            Display::<Desktop>::new(atomos_wayland_harness::wire::IDS).expect("a display");
         let output = Output::new(
             Identity {
                 name: carried("FUZZ-1"),
@@ -388,13 +440,19 @@ impl Driven {
             keyboard.typing(),
             pointer.cloned().ok_or_else(cursor::Error::absent),
         );
+        let clients = Clients::new().expect("the waker's epoll instance");
         let mut driven = Self {
             display,
             desktop,
-            clients: Clients::new().expect("the waker's epoll instance"),
+            clients,
+            // The first client's socket, made by `connecting`, is not yet
+            // the compositor's: it is counted as the client's below.
             client: Client::connecting(),
             role: None,
+            baseline: 0,
+            in_flight: 0,
         };
+        driven.baseline = open_descriptors() - 1;
         driven.connect(None);
         driven
     }
@@ -468,8 +526,25 @@ impl Driven {
         let _callbacks = self.desktop.take_callbacks();
         let _said = self.desktop.take_said();
         self.client.hear();
+        self.hold_descriptors();
         self.hold_invariants();
         self.hold_the_shell_s_errors();
+    }
+
+    /// The descriptors the compositor holds for its client, read from the
+    /// process's own table: at most what a client may have it keep
+    /// ([`DESCRIPTORS`]) and its own queued for it ([`OUTGOING_DESCRIPTORS`]),
+    /// beside the connection's two ends on its side; the rest of the table
+    /// is the compositor's own, the client's socket and the files of the
+    /// request being sent (archreview-r38 R38-8, W2-1).
+    fn hold_descriptors(&self) {
+        let held = open_descriptors()
+            .saturating_sub(self.baseline)
+            .saturating_sub(1 + self.in_flight);
+        assert!(
+            held <= DESCRIPTORS + OUTGOING_DESCRIPTORS + 2,
+            "the compositor holds {held} descriptors for one client"
+        );
     }
 
     /// The desktop's invariants, whatever was asked of it.
@@ -631,7 +706,16 @@ impl Driven {
     /// A request, `bytes`, sent with `files` beside it, what was queued
     /// before it first, and the files with its first bytes.
     fn send_with(&mut self, bytes: &[u8], files: &[OwnedFd]) {
+        // The files are open already: a dispatch the send before waits on
+        // counts them as the client's, not as the compositor's.
+        self.in_flight = files.len();
         self.send();
+        self.send_held(bytes, files);
+        self.in_flight = 0;
+    }
+
+    /// [`Driven::send_with`]'s sending, `files` held by the caller.
+    fn send_held(&mut self, bytes: &[u8], files: &[OwnedFd]) {
         let borrowed: Vec<_> = files.iter().map(|file| file.as_fd()).collect();
         loop {
             match atomos_syscall::net::sendmsg(
@@ -669,6 +753,14 @@ impl Driven {
         assert!(
             self.desktop.windows().is_empty(),
             "a client that hung up left a window"
+        );
+        // And not a descriptor: its pools' files, its pipes and its socket
+        // gone with it (W2-1). The next client's socket is the target's,
+        // made by `connecting`.
+        assert_eq!(
+            open_descriptors() - 1,
+            self.baseline,
+            "a client that hung up left descriptors open"
         );
     }
 
@@ -1110,6 +1202,11 @@ thread_local! {
     /// The keyboard the seat's composer reads keys by, compiled once: the
     /// default US layout, no compose table.
     static KEYBOARD: Keyboard = Keyboard::new(&Layout::default()).expect("the US keymap");
+}
+
+/// The descriptors the process has open, from its own table.
+fn open_descriptors() -> usize {
+    atomos_testkit::descriptors::open().expect("the process's own table")
 }
 
 /// One run, against a compositor of its own.
