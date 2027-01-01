@@ -8676,7 +8676,8 @@ C, `en_US` and `de_DE` to CLDR 49's.
     rebuilds -- their steps, their fetches and their cache's store --, every
     example image's components, the synthetic heavy user project's growth,
     the instructions `atomos validate` executes over the schema's reference
-    project, counted by Valgrind's callgrind (`cargo xtask budget verify
+    project and over it grown by 64 desks, and what a machine more costs,
+    counted by Valgrind's callgrind (`cargo xtask budget verify
     validate-instructions-reference`, judged in the `bench` stage), and the
     absolute budgets. An absolute budget's row is a cpu gate whose
     instrument is the judgement,

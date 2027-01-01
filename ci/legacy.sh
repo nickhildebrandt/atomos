@@ -3330,7 +3330,7 @@ for package in json.load(sys.stdin)["packages"]:
 # A scenario slower in processor time, or in wall time where that row gates,
 # beyond the least change of its row and its accepted factor, measured again and
 # slower again, the candidate's `atomos validate` executing more instructions
-# than its row allows (validate-instructions-reference), or a run of the
+# than a row of its count allows (validate-instructions-*), or a run of the
 # candidate's that failed, fails the stage. What was not compared -- the release
 # before that cannot be built, a scenario it could not run, one blocked,
 # measured and not judged, or a gated wall time not resolved -- is a skip, by a
@@ -3393,7 +3393,7 @@ stage_bench() {
     # (decision 0424: a skip has its own code).
     case "$status" in
         0|4) ;;
-        *) fail "bench: the candidate is slower than main in processor or wall time, measured twice, executes more instructions in atomos validate than ci/budgets.tsv's validate-instructions-reference allows, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
+        *) fail "bench: the candidate is slower than main in processor or wall time, measured twice, executes more instructions in atomos validate than a row of its count in ci/budgets.tsv allows (validate-instructions-reference, validate-instructions-many, validate-instructions-a-machine), or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
     esac
 }
 
