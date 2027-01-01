@@ -133,7 +133,7 @@ mod room;
 mod spent;
 
 use std::any::Any;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::fmt;
 use std::io;
 use std::os::fd::{BorrowedFd, OwnedFd};
@@ -219,9 +219,9 @@ pub struct Clients {
     /// The clients served, in the order they connected.
     served: Vec<Served>,
     /// Each client's place in `served`, by its id: how a client the
-    /// display names is found, at a cost the number served does not
-    /// change.
-    places: HashMap<ClientId, usize>,
+    /// display names is found, at a cost that grows with the logarithm of
+    /// the number served alone.
+    places: BTreeMap<ClientId, usize>,
     /// How many times a client was looked up by its id: what a test holds
     /// the work of a wake to.
     #[cfg(test)]
@@ -232,7 +232,7 @@ pub struct Clients {
     /// The processor time each holder's dispatches used over the window:
     /// of every holder with a connection served, and of each other whose
     /// window still holds a dispatch.
-    windows: HashMap<Arc<Holder>, Window>,
+    windows: BTreeMap<Arc<Holder>, Window>,
     /// The span the windows were last looked through for those to forget.
     pruned: u64,
     /// Where the dispatching thread's processor time is read.
@@ -788,11 +788,11 @@ impl Clients {
         let began = clock.now();
         Ok(Self {
             served: Vec::new(),
-            places: HashMap::new(),
+            places: BTreeMap::new(),
             #[cfg(test)]
             looked_up: std::cell::Cell::new(0),
             connections: Connections::new(),
-            windows: HashMap::new(),
+            windows: BTreeMap::new(),
             pruned: 0,
             processor: Arc::new(processor),
             machine: Arc::new(machine),

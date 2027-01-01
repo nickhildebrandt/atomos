@@ -20,7 +20,7 @@
 //! has one, the oldest count -- whose queries then are no longer given up
 //! early, only answered.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, Sender};
@@ -71,7 +71,7 @@ impl Ticket {
 /// Each sender's latest query.
 #[derive(Debug, Default)]
 pub struct Generations {
-    senders: HashMap<String, Arc<AtomicU64>>,
+    senders: BTreeMap<String, Arc<AtomicU64>>,
 }
 
 impl Generations {

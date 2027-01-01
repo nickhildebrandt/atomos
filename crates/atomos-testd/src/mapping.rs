@@ -477,7 +477,7 @@ fn writable(refused: &mapping::Error) -> bool {
 #[cfg(test)]
 mod tests {
     use std::cell::RefCell;
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
     use std::path::{Path, PathBuf};
 
@@ -592,14 +592,14 @@ mod tests {
     /// root's, and refused as one another may write otherwise, as `mapping`
     /// judges a file of the verified layer.
     struct Owners {
-        owners: RefCell<HashMap<PathBuf, u32>>,
+        owners: RefCell<BTreeMap<PathBuf, u32>>,
         refusing: Option<u32>,
     }
 
     impl Owners {
         fn new(refusing: Option<u32>) -> Self {
             Self {
-                owners: RefCell::new(HashMap::new()),
+                owners: RefCell::new(BTreeMap::new()),
                 refusing,
             }
         }

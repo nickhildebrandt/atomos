@@ -45,7 +45,7 @@
 //! its fold (escape ESC-14): a block written on an older base replaced
 //! `po/de.po` whole, and every check `validate fold` had then passed it.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::Path;
 
@@ -121,7 +121,7 @@ pub struct Lost {
 type Key<'a> = (Option<&'a str>, &'a str);
 
 /// Each entry of `catalogue` by its key.
-fn keyed(catalogue: &Catalogue) -> HashMap<Key<'_>, &Entry> {
+fn keyed(catalogue: &Catalogue) -> BTreeMap<Key<'_>, &Entry> {
     catalogue
         .entries
         .iter()
@@ -134,7 +134,7 @@ fn keyed(catalogue: &Catalogue) -> HashMap<Key<'_>, &Entry> {
 #[must_use]
 pub fn lost(template: &Catalogue, result: &Catalogue, sides: &[(Side, &Catalogue)]) -> Vec<Lost> {
     let result = keyed(result);
-    let sides: Vec<(Side, HashMap<Key<'_>, &Entry>)> = sides
+    let sides: Vec<(Side, BTreeMap<Key<'_>, &Entry>)> = sides
         .iter()
         .map(|(side, catalogue)| (*side, keyed(catalogue)))
         .collect();
@@ -291,8 +291,8 @@ pub fn is_source(path: &str) -> bool {
 /// The templates of `paths`, each directory's in order of their paths, by
 /// the directory they lie in: grouped once, so that a catalogue's are
 /// looked up by its directory, never by a walk of every file.
-fn templates<'a>(paths: impl Iterator<Item = &'a str>) -> HashMap<&'a Path, Vec<&'a str>> {
-    let mut templates: HashMap<&Path, Vec<&str>> = HashMap::new();
+fn templates<'a>(paths: impl Iterator<Item = &'a str>) -> BTreeMap<&'a Path, Vec<&'a str>> {
+    let mut templates: BTreeMap<&Path, Vec<&str>> = BTreeMap::new();
     // A template's path names a file, so it has a directory, the root's
     // the empty one.
     let placed = paths
@@ -309,7 +309,7 @@ fn templates<'a>(paths: impl Iterator<Item = &'a str>) -> HashMap<&'a Path, Vec<
 
 /// The templates beside the catalogue at `path`, as [`templates`] grouped
 /// them.
-fn beside<'a>(templates: &HashMap<&Path, Vec<&'a str>>, path: &str) -> Vec<&'a str> {
+fn beside<'a>(templates: &BTreeMap<&Path, Vec<&'a str>>, path: &str) -> Vec<&'a str> {
     Path::new(path)
         .parent()
         .and_then(|directory| templates.get(directory))
@@ -420,7 +420,7 @@ fn judged(
     listing: &[(String, String)],
     catalogues: &[Catalogued],
 ) -> Result<(usize, Vec<Finding>), Error> {
-    let objects: HashMap<&str, &str> = listing
+    let objects: BTreeMap<&str, &str> = listing
         .iter()
         .filter(|(_, path)| is_source(path))
         .map(|(object, path)| (path.as_str(), object.as_str()))
@@ -438,7 +438,7 @@ fn judged(
         .into_iter()
         .filter_map(|path| Some((path, (*objects.get(path)?).to_owned())))
         .unzip();
-    let texts: HashMap<&str, Vec<u8>> = wanted
+    let texts: BTreeMap<&str, Vec<u8>> = wanted
         .into_iter()
         .zip(repository::objects(root, &asked)?)
         .collect();
@@ -512,7 +512,7 @@ pub fn picked(
 ///
 /// Git could not be asked.
 pub fn pinned(root: &Path, base: &str, pin: &str) -> Result<(usize, Vec<Finding>), Error> {
-    let based: HashMap<String, String> = repository::files(root, Some(base))?
+    let based: BTreeMap<String, String> = repository::files(root, Some(base))?
         .into_iter()
         .map(|(object, path)| (path, object))
         .collect();

@@ -49,7 +49,7 @@
 
 mod outbox;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::BTreeMap;
 
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::desktop_shell::server::atomos_desktop_shell_v1::{
@@ -275,7 +275,7 @@ pub struct ShellState {
     /// The client of each window told.
     clients: BTreeMap<u32, ClientId>,
     /// How many windows of each client are told.
-    counts: HashMap<ClientId, usize>,
+    counts: BTreeMap<ClientId, usize>,
     /// The windows refused for a bound, each with its client, as shown
     /// last: told, the first that fits, once a window told closes. As many
     /// as the compositor shows past the bounds, each of which it holds
@@ -308,7 +308,7 @@ impl ShellState {
             components: Vec::new(),
             state: State::new(),
             clients: BTreeMap::new(),
-            counts: HashMap::new(),
+            counts: BTreeMap::new(),
             refused: BTreeMap::new(),
         }
     }

@@ -15,7 +15,7 @@
 pub mod netscape;
 mod stored;
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::address::Address;
@@ -151,22 +151,22 @@ pub struct Bookmarks {
     /// The bookmarks, in the person's order.
     list: Vec<Bookmark>,
     /// Their addresses' texts, so that a bookmark is added in a time that
-    /// does not grow with the bookmarks.
-    addresses: HashSet<String>,
+    /// grows with the logarithm of the bookmarks, not with them.
+    addresses: BTreeSet<String>,
     /// The tags, the favourites first, then in the person's order.
     tags: Vec<Tag>,
     /// Each tag's place among them, so that a tag is found in a time that
-    /// does not grow with the tags.
-    places: HashMap<Tag, usize>,
+    /// grows with the logarithm of the tags, not with them.
+    places: BTreeMap<Tag, usize>,
 }
 
 impl Default for Bookmarks {
     fn default() -> Self {
         Self {
             list: Vec::new(),
-            addresses: HashSet::new(),
+            addresses: BTreeSet::new(),
             tags: vec![Tag::Favourites],
-            places: HashMap::from([(Tag::Favourites, 0)]),
+            places: BTreeMap::from([(Tag::Favourites, 0)]),
         }
     }
 }
@@ -454,7 +454,7 @@ impl Bookmarks {
         self.add(address, &title, imported.added.unwrap_or(now))?;
         // Each name looked up once among the tags' places: an import is
         // bounded by its names, never by them times the tags.
-        let mut own = HashMap::new();
+        let mut own = BTreeMap::new();
         let mut taken = Taken::default();
         for name in &imported.tags {
             let tag = if name == favourites {

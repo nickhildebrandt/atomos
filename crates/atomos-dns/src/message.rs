@@ -256,7 +256,7 @@ impl Question {
 }
 
 /// One resource record.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Record {
     /// Its owner.
     pub name: Name,
@@ -292,7 +292,7 @@ impl Record {
 }
 
 /// What a record says, by its type.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Data {
     /// An IPv4 address, [`TYPE_A`].
     Address4(Ipv4Addr),

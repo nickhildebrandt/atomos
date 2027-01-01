@@ -43,6 +43,9 @@ atomos-archive-encoder = { features = ["deflate", "zstd"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
+# The streams of an HTTP/2 connection, keyed by the identifiers the peer
+# chooses and walked in their order alone (roadmap M0.784).
+atomos-lookup = { workspace = true }
 # The one reader of an authority and of a URI reference (decision 0366's
 # amendment of 2026-12-29): a request's target and Host field are read by
 # it, HTTP's rules on top.

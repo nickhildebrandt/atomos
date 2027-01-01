@@ -368,7 +368,7 @@ mod tests {
         }
         let shown = format!("{:?}", identities[0]);
         assert!(shown.starts_with("Identity(0x"), "{shown}");
-        let hashed = std::collections::HashSet::<Identity>::from_iter(identities.iter().cloned());
+        let hashed = atomos_lookup::Members::<Identity>::from_iter(identities.iter().cloned());
         assert_eq!(hashed.len(), identities.len());
     }
 

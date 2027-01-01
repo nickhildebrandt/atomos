@@ -69,7 +69,7 @@ pub trait Anchor {
 pub const BEGUN: u64 = 0;
 
 /// A log's counter in the TPM, as it was read ([`Anchor::held`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Reading {
     /// The counter, counted to this.
     Counted(u64),
@@ -83,7 +83,7 @@ pub enum Reading {
 }
 
 /// The record of the count the counter was begun at, as it was read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum First {
     /// None at its handle: never begun with one, or taken away.
     Absent,

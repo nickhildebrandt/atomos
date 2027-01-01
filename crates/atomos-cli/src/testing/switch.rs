@@ -33,7 +33,7 @@
 //! deep cache and a long network name together are longer than a socket's
 //! address holds.
 
-use std::collections::{HashMap, VecDeque};
+use std::collections::{BTreeMap, VecDeque};
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -93,7 +93,7 @@ struct Ports {
     queues: Vec<SyncSender<Vec<u8>>>,
     _directory: Directory,
     /// Which port each source address was last seen on.
-    learned: Mutex<HashMap<Address, usize>>,
+    learned: Mutex<BTreeMap<Address, usize>>,
     /// The links of the segment, degraded or clear.
     conditions: Arc<Conditions>,
     /// Each port's line out, and the frames held on it.
@@ -317,7 +317,7 @@ impl Switch {
             cards,
             queues,
             _directory: directory,
-            learned: Mutex::new(HashMap::new()),
+            learned: Mutex::new(BTreeMap::new()),
             conditions,
             held: Mutex::new(Held {
                 lines,

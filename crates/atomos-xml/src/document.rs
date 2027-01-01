@@ -24,7 +24,7 @@
 //! XML without comments, the only form atomos renders, omits it.
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use atomos_text_location::Location;
 
@@ -195,7 +195,7 @@ struct Written {
     /// The namespaces met, each once.
     namespaces: Vec<String>,
     /// Each namespace's place in `namespaces`.
-    known: HashMap<String, Namespace>,
+    known: BTreeMap<String, Namespace>,
     /// The elements met so far.
     elements: usize,
     /// The processing instructions before the root element.

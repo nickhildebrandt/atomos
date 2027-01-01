@@ -65,7 +65,7 @@
 //! way, told apart by how many of the tests reach the item -- and judges
 //! from it which machine tests a change reaches (`atomos_ci::machine_tests`).
 
-use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::fmt::Write as _;
 
 use proc_macro2::{Delimiter, Spacing, TokenStream, TokenTree};
@@ -214,12 +214,12 @@ struct Target<'t> {
 #[derive(Debug, Default)]
 struct Uses<'t> {
     /// The names, each with every target a `use` of the file gives it.
-    named: HashMap<String, Vec<Target<'t>>>,
+    named: BTreeMap<String, Vec<Target<'t>>>,
     /// The glob `use`s' modules.
     globs: Vec<Target<'t>>,
     /// Every name the file writes: a method called on a value is one of a
     /// type the file names.
-    mentioned: HashSet<String>,
+    mentioned: BTreeSet<String>,
 }
 
 /// Where a file lies in its crate.
@@ -337,13 +337,13 @@ pub(crate) struct Index<'t> {
     /// Every test function.
     pub(crate) tests: Vec<TestFunction>,
     /// Each file's `use`s.
-    uses: HashMap<&'t str, Uses<'t>>,
+    uses: BTreeMap<&'t str, Uses<'t>>,
     /// The items of each crate by their names.
-    by_name: HashMap<(&'t str, String), Vec<usize>>,
+    by_name: BTreeMap<(&'t str, String), Vec<usize>>,
     /// The items of each file by their names.
-    by_file: HashMap<(&'t str, String), Vec<usize>>,
+    by_file: BTreeMap<(&'t str, String), Vec<usize>>,
     /// The crates of the workspace, by their names in Rust.
-    crates: HashMap<String, &'t str>,
+    crates: BTreeMap<String, &'t str>,
     /// The modules of test code a file declares out of line,
     /// `#[cfg(test)] mod tests;`: each by its crate, side and path.
     alone: Vec<(&'t str, Side, Vec<String>)>,
@@ -435,8 +435,8 @@ impl<'t> Index<'t> {
 
     /// Every item that reaches `seed` through what the bodies name, each
     /// with the item it names next on its way there; `seed` with itself.
-    pub(crate) fn reaching(&self, seed: usize) -> HashMap<usize, usize> {
-        let mut naming: HashMap<&str, Vec<(usize, usize)>> = HashMap::new();
+    pub(crate) fn reaching(&self, seed: usize) -> BTreeMap<usize, usize> {
+        let mut naming: BTreeMap<&str, Vec<(usize, usize)>> = BTreeMap::new();
         for (at, item) in self.items.iter().enumerate() {
             for (reference, named) in item.references.iter().enumerate() {
                 for key in self.keys(item, named) {
@@ -444,7 +444,7 @@ impl<'t> Index<'t> {
                 }
             }
         }
-        let mut reached = HashMap::from([(seed, seed)]);
+        let mut reached = BTreeMap::from([(seed, seed)]);
         let mut next = VecDeque::from([seed]);
         while let Some(found) = next.pop_front() {
             let Some(namers) = naming.get(self.items[found].name.as_str()) else {
@@ -626,8 +626,8 @@ fn normalise<'t>(
     segments: &[String],
     place: &Place<'t>,
     owner: Option<&str>,
-    crates: &HashMap<String, &'t str>,
-    named: Option<&HashMap<String, Vec<Target<'t>>>>,
+    crates: &BTreeMap<String, &'t str>,
+    named: Option<&BTreeMap<String, Vec<Target<'t>>>>,
 ) -> Vec<Target<'t>> {
     let Some((first, rest)) = segments.split_first() else {
         return Vec::new();
@@ -1204,7 +1204,7 @@ pub fn reach(
     // for each module path its target reaches its file by.
     let programs = crate::obsolete::inventory::programs(tree);
     let defined = crate::obsolete::inventory::defined(tree);
-    let mut following: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut following: BTreeMap<usize, Vec<usize>> = BTreeMap::new();
     let mut tests = Vec::new();
     for root in roots {
         let Some((krate, target, _)) = programs
@@ -1226,7 +1226,7 @@ pub fn reach(
             if names.is_empty() {
                 continue;
             }
-            let mut reached = HashSet::from([test.item]);
+            let mut reached = BTreeSet::from([test.item]);
             let mut open = vec![test.item];
             while let Some(current) = open.pop() {
                 let next = following
@@ -1246,7 +1246,7 @@ pub fn reach(
         of_root.sort_by(|one, other| one.0.cmp(&other.0));
         tests.extend(of_root);
     }
-    let mut reached_by: HashMap<usize, usize> = HashMap::new();
+    let mut reached_by: BTreeMap<usize, usize> = BTreeMap::new();
     for (_, _, reached) in &tests {
         for at in reached {
             *reached_by.entry(*at).or_default() += 1;
@@ -1308,7 +1308,7 @@ impl Index<'_> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
 
     use super::{Index, Place, Side, constant_like, normalise, placed};
     use crate::{Finding, Tree};
@@ -1821,7 +1821,7 @@ mod tests {
             unit: "",
         };
         assert_eq!(
-            normalise(&[], &place, None, &HashMap::new(), None),
+            normalise(&[], &place, None, &BTreeMap::new(), None),
             Vec::new()
         );
     }

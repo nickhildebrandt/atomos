@@ -40,7 +40,7 @@
 //! of its own -- is a conflict too.
 
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::cell;
 use super::merge::{self, Conflict, Element, Piece, Resolver, Unresolved};
@@ -142,9 +142,9 @@ const PLAIN: char = '\u{2}';
 /// version, every other line by its text.
 #[must_use]
 pub fn elements(kind: Kind, versions: [&[String]; 3]) -> [Vec<Element>; 3] {
-    let mut shared: HashMap<String, bool> = HashMap::new();
+    let mut shared: BTreeMap<String, bool> = BTreeMap::new();
     for version in versions {
-        let mut counted: HashMap<String, usize> = HashMap::new();
+        let mut counted: BTreeMap<String, usize> = BTreeMap::new();
         for key in version.iter().filter_map(|line| kind.key(line)) {
             *counted.entry(key).or_default() += 1;
         }
@@ -253,7 +253,7 @@ fn inserted(ours: &[Element], theirs: &[Element]) -> Vec<Piece> {
         let lines = cell::runs(&ours, &theirs).unwrap_or_else(|| [ours, theirs].concat());
         return vec![Piece::Taken(lines)];
     }
-    let our_rows: HashMap<&str, &str> = ours
+    let our_rows: BTreeMap<&str, &str> = ours
         .iter()
         .filter_map(|element| row_key(element).map(|key| (key, element.text.as_str())))
         .collect();
@@ -293,7 +293,7 @@ fn inserted(ours: &[Element], theirs: &[Element]) -> Vec<Piece> {
 
 /// A chunk of rows both sides changed apart, merged by key.
 fn by_key(rows: Rows, base: &[Element], ours: &[Element], theirs: &[Element]) -> Vec<Piece> {
-    let map = |side: &'_ [Element]| -> HashMap<String, String> {
+    let map = |side: &'_ [Element]| -> BTreeMap<String, String> {
         side.iter()
             .filter_map(|element| {
                 row_key(element).map(|key| (key.to_owned(), element.text.clone()))
@@ -450,7 +450,7 @@ impl Replaced {
 /// and is merged as a row both added. Base rows that share a side's row
 /// are one place.
 fn replaced_twice(base: &[Element], ours: &[Element], theirs: &[Element]) -> Vec<Replaced> {
-    let places = |side: &[Element]| -> HashMap<String, usize> {
+    let places = |side: &[Element]| -> BTreeMap<String, usize> {
         side.iter()
             .enumerate()
             .map(|(at, element)| (row_key(element).unwrap_or_default().to_owned(), at))
@@ -461,8 +461,8 @@ fn replaced_twice(base: &[Element], ours: &[Element], theirs: &[Element]) -> Vec
     // at the place of the base's row `at`.
     let own_at = |at: usize,
                   side: &[Element],
-                  side_at: &HashMap<String, usize>,
-                  other_at: &HashMap<String, usize>| {
+                  side_at: &BTreeMap<String, usize>,
+                  other_at: &BTreeMap<String, usize>| {
         let kept = |row: &Element| side_at.get(row_key(row).unwrap_or_default()).copied();
         let from = base[..at]
             .iter()
@@ -573,7 +573,7 @@ pub fn natural(a: &str, b: &str) -> Ordering {
 #[must_use]
 pub fn twice_placed(kind: Kind, versions: [&[String]; 3], pieces: Vec<Piece>) -> Vec<Piece> {
     let [base, ours, theirs] = elements(kind, versions);
-    let keyed: std::collections::HashSet<&str> = base
+    let keyed: BTreeSet<&str> = base
         .iter()
         .chain(&ours)
         .chain(&theirs)

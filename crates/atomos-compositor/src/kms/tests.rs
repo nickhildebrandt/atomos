@@ -558,7 +558,7 @@ pub(crate) mod card {
     pub(crate) fn screen(planes: [bool; 2]) -> (Screen, Rc<RefCell<Script>>) {
         let display = Display::surfaceless().expect("the surfaceless display");
         let mut renderer = Renderer::new(&display).expect("a renderer");
-        let names: std::collections::HashMap<String, PropertyId> = PROPERTIES
+        let names: std::collections::BTreeMap<String, PropertyId> = PROPERTIES
             .iter()
             .map(|name| ((*name).to_owned(), property(name)))
             .collect();

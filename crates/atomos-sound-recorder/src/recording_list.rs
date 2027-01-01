@@ -24,7 +24,7 @@
 //! [`listing::listed`], the port's D9), where upstream listed every file.
 
 use std::cell::{Cell, RefCell};
-use std::collections::{BTreeSet, HashMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -135,7 +135,7 @@ struct Shared {
     /// writes, moves and deletions happen in the order they were asked,
     /// whatever order the worker threads end in: a recording kept and
     /// renamed before its cache was written kept its cache at its old name.
-    writing: RefCell<HashMap<PathBuf, (u64, glib::JoinHandle<()>)>>,
+    writing: RefCell<BTreeMap<PathBuf, (u64, glib::JoinHandle<()>)>>,
     /// How many caches' writes were asked.
     writes: Cell<u64>,
 }
@@ -196,7 +196,7 @@ impl RecordingList {
                 reading: Cell::new(false),
                 reading_task: RefCell::new(None),
                 decoding: RefCell::new(None),
-                writing: RefCell::new(HashMap::new()),
+                writing: RefCell::new(BTreeMap::new()),
                 writes: Cell::new(0),
             }),
         }

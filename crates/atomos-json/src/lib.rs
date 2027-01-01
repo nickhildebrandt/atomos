@@ -180,7 +180,7 @@
 //!
 //! Any type that implements Serde's `Deserialize` trait can be deserialized
 //! this way. This includes built-in Rust standard library types like `Vec<T>`
-//! and `HashMap<K, V>`, as well as any structs or enums annotated with
+//! and `BTreeMap<K, V>`, as well as any structs or enums annotated with
 //! `#[derive(Deserialize)]`.
 //!
 //! Once we have `p` of type `Person`, our IDE and the Rust compiler can help us
@@ -287,7 +287,7 @@
 //!
 //! Any type that implements Serde's `Serialize` trait can be serialized this
 //! way. This includes built-in Rust standard library types like `Vec<T>` and
-//! `HashMap<K, V>`, as well as any structs or enums annotated with
+//! `BTreeMap<K, V>`, as well as any structs or enums annotated with
 //! `#[derive(Serialize)]`.
 //!
 //! [value]: crate::Value

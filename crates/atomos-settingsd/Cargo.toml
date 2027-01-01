@@ -76,6 +76,9 @@ atomos-error = { workspace = true }
 atomos-journal = { workspace = true }
 # The power service's state as the Varlink reply carries it.
 atomos-json = { workspace = true }
+# The idle objects, by Wayland identities that have no order (roadmap
+# M0.784).
+atomos-lookup = { workspace = true }
 # The power service's interface and socket, named from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }

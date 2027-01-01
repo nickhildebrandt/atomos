@@ -22,9 +22,8 @@
 //! leaves, a complete write follows. The oracle is the definition: the
 //! newest tagged copy whose anchor the protocol does not read as behind.
 
-use std::collections::HashSet;
-
 use atomos_ledger::anchor::{self, First, Reading};
+use atomos_lookup::Members;
 use atomos_machine_record::chosen;
 use atomos_machine_record::copy::{Checked, Header, Message, Parsed, Unread};
 use atomos_machine_record::entry::File;
@@ -553,7 +552,8 @@ fn every_cut_of_every_write_leaves_each_esp_a_copy_that_counts_and_the_next_writ
             writes: 0,
             finished: (Vec::new(), None),
         };
-        let mut seen = HashSet::new();
+        // Asked, never walked: std's table, by the states' own equality.
+        let mut seen = Members::new();
         let mut queue = std::collections::VecDeque::from([start]);
         while let Some(run) = queue.pop_front() {
             if !seen.insert(run.clone()) {

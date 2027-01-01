@@ -47,7 +47,7 @@
 //! **Reduced motion** (decision 0257, R20.10): read at each frame, so that
 //! a pulse that runs without end stops as the person asks for it.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use atomos_motion::{Motion, Property, Span};
 use atomos_wayland::alpha_modifier;
@@ -167,7 +167,7 @@ fn chained<S>(
 /// counted of them.
 #[derive(Debug, Default)]
 pub(super) struct Motions {
-    layers: HashMap<ObjectId, Layer>,
+    layers: BTreeMap<ObjectId, Layer>,
     /// The time the loop was last woken for a motion: a change no later
     /// than it is due already, and wakes nothing again.
     woken_us: i64,
@@ -269,7 +269,7 @@ impl Desktop {
     /// Where the layers' windows are placed on the desktop, by their root
     /// surfaces: each window's own rectangle, or its slot in the overview
     /// -- what decides the monitors that show it.
-    fn layer_windows(&self) -> HashMap<ObjectId, Rectangle<Logical>> {
+    fn layer_windows(&self) -> BTreeMap<ObjectId, Rectangle<Logical>> {
         let roots: Vec<ObjectId> = self
             .motions
             .layers
@@ -302,7 +302,7 @@ impl Desktop {
         let windows = self.layer_windows();
         // Whether a window's tree shows, looked at once a window however
         // many of its layers move.
-        let mut seen: HashMap<ObjectId, bool> = HashMap::new();
+        let mut seen: BTreeMap<ObjectId, bool> = BTreeMap::new();
         self.motions
             .layers
             .values()

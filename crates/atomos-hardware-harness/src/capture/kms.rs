@@ -463,7 +463,7 @@ fn modifiers(bytes: &[u8]) -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashMap;
+    use std::collections::BTreeMap;
     use std::path::Path;
 
     use atomos_syscall::drm::{
@@ -488,7 +488,7 @@ mod tests {
     /// A device of a test's own: one CRTC, one connector with an EDID, a
     /// primary and a cursor plane.
     struct Laid {
-        properties: HashMap<u32, Vec<(u32, u64)>>,
+        properties: BTreeMap<u32, Vec<(u32, u64)>>,
         refuse_blob: Option<Errno>,
     }
 
@@ -512,7 +512,7 @@ mod tests {
     impl Laid {
         fn new() -> Self {
             Self {
-                properties: HashMap::from([
+                properties: BTreeMap::from([
                     // The CRTC: ACTIVE and MODE_ID.
                     (40, vec![(1, 1), (2, 70)]),
                     // The connector: CRTC_ID and EDID.

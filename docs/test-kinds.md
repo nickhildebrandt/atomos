@@ -413,3 +413,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-selinux-policy | yes | yes | yes | yes |
 | atomos-web-model | yes | yes | yes | yes |
 | atomos-collection | yes | yes | yes | yes |
+| atomos-lookup | yes | yes | yes | no -- it reads no input: a table over the standard library's, held to a BTreeMap's order by its property test for any order of insertion, and its refusal of std's tables proved by Clippy over its integration test |

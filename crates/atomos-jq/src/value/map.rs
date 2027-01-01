@@ -6,14 +6,15 @@
 //! in constant time.
 //!
 //! atomos's own, in place of jaq-json's `IndexMap`: the members in a
-//! vector, and beside them each name's place in it in the standard
-//! library's keyed hash map, whose key keeps a document from choosing
-//! which names collide. A member removed keeps the others' order, as jq
+//! vector, and beside them each name's place in it in atomos-lookup's
+//! table, the standard library's keyed hash map, whose key keeps a
+//! document from choosing which names collide. A member removed keeps the others' order, as jq
 //! keeps it, at the cost of moving those after it.
 
-use std::collections::HashMap;
 use std::fmt;
 use std::rc::Rc;
+
+use atomos_lookup::Lookup;
 
 use crate::value::Value;
 
@@ -21,7 +22,7 @@ use crate::value::Value;
 #[derive(Clone, Default)]
 pub(crate) struct Map {
     members: Vec<(Rc<str>, Value)>,
-    places: HashMap<Rc<str>, usize>,
+    places: Lookup<Rc<str>, usize>,
 }
 
 impl Map {
@@ -59,8 +60,11 @@ impl Map {
         let place = self.places.remove(name)?;
         let (_, value) = self.members.remove(place);
         // the members after it each move one place forward
-        let later = self.places.values_mut().filter(|moved| **moved > place);
-        later.for_each(|moved| *moved -= 1);
+        self.places.change_each(|_, moved| {
+            if *moved > place {
+                *moved -= 1;
+            }
+        });
         Some(value)
     }
 

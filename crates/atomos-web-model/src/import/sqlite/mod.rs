@@ -27,7 +27,7 @@
 //! bytes again -- is refused, and so is one of more than 2000
 //! columns.
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 /// The magic a database file begins with, its nul included.
 pub(crate) const MAGIC: &[u8; 16] = b"SQLite format 3\0";
@@ -122,7 +122,7 @@ pub(crate) struct Database<'a> {
 /// What a walk of a B-tree has seen and gathered.
 struct Walked {
     /// The pages walked.
-    seen: HashSet<u32>,
+    seen: BTreeSet<u32>,
     /// The payload bytes left to be read: the file's length, less every
     /// payload read.
     left: usize,
@@ -203,7 +203,7 @@ impl<'a> Database<'a> {
     /// again, to be read many times, is refused there.
     fn rows(&self, root: u32) -> Result<Vec<(i64, Vec<Cell>)>, Error> {
         let mut walked = Walked {
-            seen: HashSet::new(),
+            seen: BTreeSet::new(),
             left: self.bytes.len(),
             rows: Vec::new(),
         };
@@ -311,7 +311,7 @@ impl<'a> Database<'a> {
             return Ok(payload);
         }
         let mut next = big_endian(page, start + local, 4).ok_or_else(damaged)?;
-        let mut seen = HashSet::new();
+        let mut seen = BTreeSet::new();
         while payload.len() < length {
             let overflow = u32::try_from(next).map_err(|_| damaged())?;
             if !seen.insert(overflow) {
