@@ -2653,9 +2653,10 @@ fn restored_page(window: &Window, drafts: &Path, text: &str, file: Option<&gio::
 /// its time). Technique: scenario -- a restored draft, and a file's
 /// restored changes. Oracle: specification -- each bar is headed "Draft
 /// Restored" and names when its draft was last changed, the draft's index's
-/// modification time in the person's zone as the locale writes it (`%c`);
-/// each names every control it shows: the button that closes each is
-/// named, not merely given a tooltip, which names nothing. Escape: ESC-70.
+/// modification time in the person's zone as a person reads a moment
+/// ([`super::MOMENT_AS_READ`]); each names every control it shows: the
+/// button that closes each is named, not merely given a tooltip, which
+/// names nothing. Escape: ESC-70. Escape: ESC-82.
 fn info_bar_named() {
     let scratch = scratch();
     let drafts = scratch.path().join("drafts");
@@ -2664,8 +2665,7 @@ fn info_bar_named() {
     let at = last_changed(&drafts, &draft);
     let said_at = messages::filled(messages::RESTORED_DRAFT_CHANGED, &[&at]);
     assert!(texts(&draft).contains(&said_at), "{:?}", texts(&draft));
-    // The time masked, as the tree writes it -- escaped, the figure space
-    // that pads a day of one digit among it (`%e`): the golden holds in
+    // The time masked as the tree writes it, escaped: the golden holds in
     // every zone the gate runs in, on every day.
     let tree =
         accessibility::tree(&draft).replace(&at.escape_default().to_string(), "<last change>");
@@ -2697,8 +2697,9 @@ fn info_bar_named() {
 }
 
 /// When the draft of `page`'s document in `drafts` was last changed, in
-/// the person's zone as the locale writes a date and a time: its index's
-/// modification time, read from the file system.
+/// the person's zone as a person reads a moment
+/// ([`super::MOMENT_AS_READ`]): its index's modification time, read from the
+/// file system.
 fn last_changed(drafts: &Path, page: &Page) -> String {
     let index = drafts
         .join(page.document().draft_id())
@@ -2710,7 +2711,7 @@ fn last_changed(drafts: &Path, page: &Page) -> String {
         .unwrap_or_else(|error| panic!("{}", said(&error)))
         .as_secs();
     glib::DateTime::from_unix_local(i64::try_from(seconds).unwrap_or(i64::MAX))
-        .and_then(|at| at.format("%c"))
+        .and_then(|at| at.format(super::MOMENT_AS_READ))
         .unwrap_or_else(|error| panic!("{}", said(&error)))
         .to_string()
 }

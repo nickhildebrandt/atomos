@@ -725,10 +725,10 @@ pub fn note(message: Message) -> Option<&'static str> {
         }
         YEARS_AGO => Some("translators: %u is the number of years"),
         RESTORED_DRAFT_CHANGED => Some(
-            "translators: %s is replaced with when the draft was last changed, a date and a time as the locale writes them",
+            "translators: %s is replaced with when the draft was last changed, a weekday, a date and a time of day, such as Friday, 1 January 2027, 01:28",
         ),
         RESTORED_CHANGES_FROM => Some(
-            "translators: %s is replaced with when the unsaved changes were last made, a date and a time as the locale writes them",
+            "translators: %s is replaced with when the unsaved changes were last made, a weekday, a date and a time of day, such as Friday, 1 January 2027, 01:28",
         ),
         NOT_READ => Some(
             "translators: the first %s is replaced with the path of the file, the second with why it could not be read",
