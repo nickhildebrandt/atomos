@@ -17,6 +17,7 @@
 //! server given a privileged port does not hold.
 
 use std::net::SocketAddr;
+use std::num::NonZeroU32;
 use std::os::fd::OwnedFd;
 
 use atomos_syscall::fs::{OFlags, fcntl_getfl, fcntl_setfl};
@@ -28,8 +29,10 @@ use crate::Error;
 /// chosen by the kernel for the first where `address` names port 0, and
 /// taken by the others -- each not waiting, with `backlog` connections
 /// queued at most, using the congestion control `congestion` names where
-/// it names one (`TCP_CONGESTION`), which each connection a listener
-/// accepts takes from it; and the address they listen on.
+/// it names one (`TCP_CONGESTION`), and holding at most `unsent` bytes
+/// unsent past the segment being built (`TCP_NOTSENT_LOWAT`,
+/// [`crate::Bounds::unsent`]): each connection a listener accepts takes
+/// both from it. And the address they listen on.
 ///
 /// # Errors
 ///
@@ -41,11 +44,14 @@ pub fn listeners(
     count: usize,
     backlog: i32,
     congestion: Option<&str>,
+    unsent: NonZeroU32,
 ) -> Result<(Vec<OwnedFd>, SocketAddr), Error> {
     group(address, count, SocketType::STREAM, |socket| {
         let controlled =
             congestion.map_or(Ok(()), |name| sockopt::set_tcp_congestion(socket, name));
         controlled.map_err(Error::kernel("setsockopt"))?;
+        sockopt::set_tcp_notsent_lowat(socket, unsent.get())
+            .map_err(Error::kernel("setsockopt"))?;
         net::listen(socket, backlog).map_err(Error::kernel("listen"))
     })
 }
@@ -53,15 +59,20 @@ pub fn listeners(
 /// `socket`, a listening stream socket of TCP or Unix the program was
 /// given, made not to wait and held once for each of `count` threads --
 /// each its own descriptor of the one socket, which its thread's loop
-/// waits on exclusively --; and its TCP address, `None` for a Unix
-/// socket.
+/// waits on exclusively --, one of TCP made to hold at most `unsent` bytes
+/// unsent as [`listeners`] makes its own; and its TCP address, `None` for
+/// a Unix socket.
 ///
 /// # Errors
 ///
 /// [`Error::NotListening`] for a socket that does not listen, of another
 /// type or of another family; [`Error::Kernel`] of the calls that look at
-/// it, make it not wait and copy its descriptor.
-pub fn given(socket: OwnedFd, count: usize) -> Result<(Vec<OwnedFd>, Option<SocketAddr>), Error> {
+/// it, set its bound, make it not wait and copy its descriptor.
+pub fn given(
+    socket: OwnedFd,
+    count: usize,
+    unsent: NonZeroU32,
+) -> Result<(Vec<OwnedFd>, Option<SocketAddr>), Error> {
     let listening = sockopt::socket_is_listening(&socket).map_err(Error::kernel("getsockopt"))?;
     let kind = sockopt::socket_type(&socket).map_err(Error::kernel("getsockopt"))?;
     let family = sockopt::socket_domain(&socket).map_err(Error::kernel("getsockopt"))?;
@@ -73,7 +84,10 @@ pub fn given(socket: OwnedFd, count: usize) -> Result<(Vec<OwnedFd>, Option<Sock
         None
     } else {
         let name = net::getsockname(&socket).map_err(Error::kernel("getsockname"))?;
-        Some(SocketAddr::try_from(name).map_err(|_| Error::NotListening)?)
+        let address = SocketAddr::try_from(name).map_err(|_| Error::NotListening)?;
+        sockopt::set_tcp_notsent_lowat(&socket, unsent.get())
+            .map_err(Error::kernel("setsockopt"))?;
+        Some(address)
     };
     let status = fcntl_getfl(&socket).map_err(Error::kernel("fcntl"))?;
     fcntl_setfl(&socket, status | OFlags::NONBLOCK).map_err(Error::kernel("fcntl"))?;
@@ -146,10 +160,14 @@ fn group(
 mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+    use std::num::NonZeroU32;
 
     use atomos_syscall::net::{self, Waiting, sockopt};
 
     use super::{datagram_sockets, listeners};
+
+    /// The unsent bytes a test's listeners hold at most: the default's.
+    const UNSENT: NonZeroU32 = crate::UNSENT;
 
     #[test]
     #[expect(
@@ -157,8 +175,14 @@ mod tests {
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
     fn a_group_of_listeners_shares_one_port_and_each_accepts_what_it_is_given() {
-        let (sockets, address) =
-            listeners(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)), 3, 16, None).expect("listening");
+        let (sockets, address) = listeners(
+            SocketAddr::from((Ipv4Addr::LOCALHOST, 0)),
+            3,
+            16,
+            None,
+            UNSENT,
+        )
+        .expect("listening");
         assert_eq!(sockets.len(), 3);
         assert_eq!(address.ip(), Ipv4Addr::LOCALHOST);
         let mut clients: Vec<TcpStream> = (0..12)
@@ -204,10 +228,10 @@ mod tests {
         clippy::disallowed_methods,
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
-    fn a_connection_takes_the_congestion_control_its_listener_was_given() {
+    fn a_connection_takes_the_congestion_control_and_the_unsent_bound_its_listener_was_given() {
         let loopback = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
         // The system's own, and another it allows an unprivileged process.
-        let (plain, address) = listeners(loopback, 1, 16, None).expect("listening");
+        let (plain, address) = listeners(loopback, 1, 16, None, UNSENT).expect("listening");
         let _client = TcpStream::connect(address).expect("connected");
         let (accepted, _) = net::accept_from(&plain[0], Waiting::Returns).expect("accepted");
         let default = sockopt::tcp_congestion(&accepted).expect("its congestion control");
@@ -218,7 +242,7 @@ mod tests {
             .find(|name| *name != default)
             .expect("another allowed congestion control")
             .to_owned();
-        let (given, address) = listeners(loopback, 2, 16, Some(&other)).expect("listening");
+        let (given, address) = listeners(loopback, 2, 16, Some(&other), UNSENT).expect("listening");
         let clients: Vec<_> = (0..8)
             .map(|_| TcpStream::connect(address).expect("connected"))
             .collect();
@@ -229,12 +253,13 @@ mod tests {
                     sockopt::tcp_congestion(&accepted).as_deref(),
                     Ok(other.as_str())
                 );
+                assert_eq!(sockopt::tcp_notsent_lowat(&accepted), Ok(UNSENT.get()));
                 taken += 1;
             }
         }
         assert_eq!(taken, clients.len());
         assert!(matches!(
-            listeners(loopback, 1, 16, Some("no-such-control")),
+            listeners(loopback, 1, 16, Some("no-such-control"), UNSENT),
             Err(crate::Error::Kernel {
                 call: "setsockopt",
                 ..
