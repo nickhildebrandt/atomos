@@ -248,6 +248,7 @@ $ atomos validate files --expectations
 │                                  Three  services.speaks:32:14                                    │
 │ services:reads/freespace/srv     Two    services.reads:34:13                                     │
 │ services:memory/freespace        Two    services.memory_needed (default)                         │
+│ services:tasks/freespace         Two    services.memory_needed (default)                         │
 │ services:reachable/freespace/private/tcp/9123                                                    │
 │                                  Four   services.reachable_from:33:22                            │
 ...
