@@ -42,6 +42,9 @@ profile "atomos-device-errors-system" {
   signal (send, receive) peer="atomos-device-errors-system",
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/hostid r,
+  /usr/share/zfs/compatibility.d/openzfs-2.4 r,
 }
 == /etc/apparmor.d/atomos-pool-create-system  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-pool-create-system service, compiled from its manifest as its unit is (decision 0323).
@@ -97,6 +100,21 @@ profile "atomos-pool-create-system" {
   signal (send, receive) peer="atomos-pool-create-system",
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/hostid r,
+  /etc/ssl/openssl.cnf r,
+  /sys/class/block/ r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/queue/logical_block_size r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/queue/physical_block_size r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/removable r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda1/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda2/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda3/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda4/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda5/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda6/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda6/size r,
+  /usr/share/zfs/compatibility.d/openzfs-2.4 r,
 }
 == /etc/apparmor.d/atomos-pool-import-system  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-pool-import-system service, compiled from its manifest as its unit is (decision 0323).
@@ -151,6 +169,30 @@ profile "atomos-pool-import-system" {
   signal (send, receive) peer="atomos-pool-import-system",
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /efi/EFI/ATOMOS/members.id r,
+  /efi/EFI/ATOMOS/pools.id r,
+  /etc/ssl/openssl.cnf r,
+  /sys/class/block/ r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/ r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/queue/logical_block_size r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/removable r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda1/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda1/size r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda2/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda2/size r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda3/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda3/size r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda4/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda4/size r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda5/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda5/size r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda6/partition r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda6/size r,
+  /sys/devices/virtual/block/dm-0/ r,
+  /sys/devices/virtual/block/dm-0/size r,
+  /sys/devices/virtual/block/zram0/ r,
+  /sys/devices/virtual/block/zram0/size r,
 }
 == /etc/apparmor.d/atomos-pool-lost-system  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-pool-lost-system service, compiled from its manifest as its unit is (decision 0323).
@@ -189,6 +231,8 @@ profile "atomos-pool-lost-system" {
   signal (send, receive) peer="atomos-pool-lost-system",
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /run/atomos-pools/held/ r,
 }
 == /etc/apparmor.d/atomos-pool-reserve-system  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-pool-reserve-system service, compiled from its manifest as its unit is (decision 0323).
@@ -240,6 +284,23 @@ profile "atomos-pool-reserve-system" {
   signal (send, receive) peer="atomos-pool-reserve-system",
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/machine-id r,
+  /usr/lib/locale/C.utf8/LC_ADDRESS r,
+  /usr/lib/locale/C.utf8/LC_COLLATE r,
+  /usr/lib/locale/C.utf8/LC_CTYPE r,
+  /usr/lib/locale/C.utf8/LC_IDENTIFICATION r,
+  /usr/lib/locale/C.utf8/LC_MEASUREMENT r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/ r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES r,
+  /usr/lib/locale/C.utf8/LC_MONETARY r,
+  /usr/lib/locale/C.utf8/LC_NAME r,
+  /usr/lib/locale/C.utf8/LC_NUMERIC r,
+  /usr/lib/locale/C.utf8/LC_PAPER r,
+  /usr/lib/locale/C.utf8/LC_TELEPHONE r,
+  /usr/lib/locale/C.utf8/LC_TIME r,
+  /usr/sbin/zfs mrix,
+  /usr/sbin/zpool mrix,
 }
 == /etc/apparmor.d/atomos-pool-room-system  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-pool-room-system service, compiled from its manifest as its unit is (decision 0323).

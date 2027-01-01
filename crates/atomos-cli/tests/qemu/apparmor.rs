@@ -335,6 +335,77 @@ fn a_shipping_machine_s_profiles_load_in_its_guest_and_its_shippers_keep_to_the_
     held_to_the_trace(&at, &debian_s, &profiles, &said);
 }
 
+/// The pooled machine with its one pool named `system`, not `data`: each
+/// unit of a pool is named for its pool (`atomos-pool-reserve-system`),
+/// and the trace holds a unit's rows by its name.
+const A_POOL_NAMED_SYSTEM: crate::common::fixtures::Form = crate::common::fixtures::Form {
+    name: "the pooled machine, its pool named system",
+    fixture: "pooled",
+    machine: Some(("pooled.atomos.yaml", its_pool_named_system)),
+    project: None,
+    acknowledges: &[crate::common::administrator::Acknowledged {
+        warning: "data-without-backup",
+        because: "the test's disk is thrown away with the test",
+    }],
+};
+
+/// The pooled machine's file with its pool named `system`, and the
+/// acknowledgement of its pool's missing backup taken out, which names the
+/// pool among its facts: written again as the finding raised says it.
+fn its_pool_named_system(machine: &str) -> String {
+    use crate::common::fixtures::edited;
+    let renamed = edited(machine, "  - name: data\n", "  - name: system\n");
+    let acknowledged = renamed
+        .lines()
+        .position(|line| line == "  - warning: data-without-backup")
+        .expect("the fixture acknowledges its pool's missing backup");
+    renamed
+        .lines()
+        .enumerate()
+        .filter(|(at, _)| !(acknowledged..acknowledged + 3).contains(at))
+        .fold(String::new(), |mut kept, (_, line)| {
+            kept.push_str(line);
+            kept.push('\n');
+            kept
+        })
+}
+
+/// Verifies: STD-SEC-38, M4.9. Technique: scenario. Oracle: reference.
+///
+/// The pooled machine whose one pool is named `system` -- its pool's units
+/// named for it, `atomos-pool-reserve-system` among them -- started as the
+/// router is: every profile its image carries compiled and loaded in
+/// complain mode inside it, and every system service's access beyond its
+/// profile one the trace checked in holds, so that a unit of a pool does
+/// what the same unit of a pool of another name does, by its own trace.
+/// Escape: ESC-108.
+#[test]
+fn a_machine_whose_pool_is_named_system_keeps_its_pool_s_units_to_the_trace() {
+    let _machines = qemu::declared(Machines::of(1, ORDINARY.memory, Display::OF_A_MACHINE));
+    let debian_s = atomos_testkit::oracle::path(PROFILES);
+    let at = workspace();
+    let own = pooled_built_laying_as(&at, &[], &A_POOL_NAMED_SYSTEM);
+    let profiles = listed_in_the_system(&at, PROFILES.trim_start_matches('/'));
+    assert!(
+        profiles
+            .iter()
+            .any(|profile| profile == "atomos-pool-reserve-system"),
+        "the image lays no profile of the system pool's reserve: {profiles:?}"
+    );
+    laying(
+        &at,
+        &at.join("pooled.atomos.yaml"),
+        &laid_for_the_trace(&profiles),
+    );
+    let (mut machine, _) = pooled_started_as(&at, &at, &own, (None, &[]));
+    machine.judged_by_its_journal(BY_THE_JOURNAL);
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration() * 2));
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+    held_to_the_trace(&at, &debian_s, &profiles, &said);
+}
+
 /// What the machine started in `at` said -- `said`, to its claims' summary
 /// -- and wrote into its journal, held to the trace: every profile of
 /// `profiles` loaded, what compiling and loading them took said; every
