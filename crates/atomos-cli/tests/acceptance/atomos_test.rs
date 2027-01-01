@@ -604,10 +604,35 @@ pub(crate) fn atomos_test_command(
     command
 }
 
+/// The flag that names standard input as the source of `typed`'s one line,
+/// as a script hands `atomos test <arguments>` a secret (CLI-026): the
+/// passphrase of the vault `--vault` names, or else of the administrator
+/// key -- which a project's vault, `atomos.project.vault`, is opened with
+/// too (realuse-r17-4). None where nothing is typed.
+fn standard_input_named<'a>(arguments: &[&str], typed: &[&str]) -> Vec<&'a str> {
+    let vault = arguments
+        .iter()
+        .position(|&word| word == "--vault")
+        .and_then(|at| arguments.get(at + 1))
+        .map(Path::new);
+    match typed {
+        [] => Vec::new(),
+        [_] if vault.is_some_and(|vault| !vault.ends_with("atomos.project.vault")) => {
+            vec!["--vault-passphrase-file", "-"]
+        }
+        [_] => vec!["--passphrase-file", "-"],
+        more => panic!(
+            "a script hands one secret on standard input, not {}",
+            more.len()
+        ),
+    }
+}
+
 /// `atomos test` of `image`, its machine keeping the clock `clock` names
 /// (`ATOMOS_TEST_CLOCK`), with `arguments` said as they are -- what the long
 /// tier leaves out of others is the test's to leave out here -- and `typed`
-/// on its standard input: what it said, and whether it passed.
+/// on its standard input, named by its flag ([`standard_input_named`]):
+/// what it said, and whether it passed.
 pub(crate) fn atomos_test_run(
     image: &Path,
     at: &Path,
@@ -626,6 +651,7 @@ pub(crate) fn atomos_test_run(
         .args(["--cache".as_ref(), at.join("cache").as_os_str()])
         .args(crate::common::released::programs())
         .args(arguments)
+        .args(standard_input_named(arguments, typed))
         .stdin(
             typed
                 .iter()

@@ -74,6 +74,7 @@ refuses. With the right fingerprint:
 
 ```console
 $ atomos admin add bert --right diagnostics --mail bert@example.org --key "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEU5/QwNu0S1xDY+jCb0EZbiWwklrjAgMqtSrgDFquz1 bert@laptop" --fingerprint SHA256:1bP3mcnTJaAorDC7YfG5wvFJU8bgbu7tbUoXJx/YVQE
+the passphrase of your administrator key:
 ┌─ Administrator admitted ─[..]
 │ Name         bert [..]
 │ Fingerprint  SHA256:1bP3mcnTJaAorDC7YfG5wvFJU8bgbu7tbUoXJx/YVQE [..]
@@ -113,6 +114,7 @@ note: whether atomos.project.yaml began an admission register cannot be told wit
 │                     opens the vault [..]
 └─[..]
 $ atomos admin set bert --right rollout --right diagnostics
+the passphrase of your administrator key:
 ┌─ Administrator appointed anew ─[..]
 │ Name       bert [..]
 │ Was        diagnostics [..]
@@ -134,6 +136,7 @@ you again.
 
 ```console
 $ atomos key rotate administrator
+the passphrase of your administrator key:
 ┌─ Key renewed ─[..]
 │ Name          reader [..]
 │ Key           [..]/.ssh/id_atomos [..]
@@ -145,6 +148,7 @@ $ atomos key rotate administrator
 ...
 └─[..]
 $ atomos key retire administrator
+the passphrase of your administrator key:
 ┌─ Key before forgotten ─[..]
 │ Taken away  [..]/.ssh/id_atomos.previous [..]
 ...
@@ -159,6 +163,7 @@ $ atomos key retire administrator
 $ atomos admin add bert --right diagnostics --mail bert@example.org --key "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEU5/QwNu0S1xDY+jCb0EZbiWwklrjAgMqtSrgDFquz1 bert@laptop" --fingerprint SHA256:1bP3mcnTJaAorDC7YfG5wvFJU8bgbu7tbUoXJx/YVQE
 ...
 $ atomos admin remove bert
+the passphrase of your administrator key:
 ┌─ Administrator removed ─[..]
 │ Name         bert [..]
 │ Fingerprint  SHA256:1bP3mcnTJaAorDC7YfG5wvFJU8bgbu7tbUoXJx/YVQE [..]
@@ -177,10 +182,12 @@ type its words back between its boxes:
 ```console
 $ atomos admin add bert --right full --mail bert@example.org --key "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIEU5/QwNu0S1xDY+jCb0EZbiWwklrjAgMqtSrgDFquz1 bert@laptop" --fingerprint SHA256:1bP3mcnTJaAorDC7YfG5wvFJU8bgbu7tbUoXJx/YVQE
 ...
-$ atomos admin remove bert --rotate-recovery --recovery-key-file recovery.txt
+$ atomos admin remove bert --rotate-recovery --recovery-key-output recovery.txt
+the passphrase of your administrator key:
 ┌─ Recovery key to write down ─[..]
 ...
 └─[..]
+the recovery key's 27 words, typed back from your paper:
 ┌─ Recovery key replaced ─[..]
 ...
 └─[..]
@@ -232,20 +239,23 @@ stolen"`. The confirmation is signed with the reason, and kept.
 Replace it where its paper may have been seen, or when a person who
 vouched for it leaves, with `atomos key rotate recovery`. The new key's 27
 words are shown once, and you type them back -- or they are written to a
-file, `--recovery-key-file`, with `--blank-sheet-output` for a sheet to
+file, `--recovery-key-output`, with `--blank-sheet-output` for a sheet to
 write them on by hand. Only then is the vault sealed anew for the
 administrators and the new key:
 
 ```console
-$ atomos key rotate recovery --recovery-key-file recovery.txt
+$ atomos key rotate recovery --recovery-key-output recovery.txt
+the passphrase of your administrator key:
 ┌─ Recovery key to write down ─[..]
 │ Key         PROJECT RECOVERY KEY: opens office's machines and backups [..]
 │ Written to  recovery.txt, for you alone [..]
 ├─ Keep it ─[..]
 ...
-│ Then        type the 27 words back below, from the paper: nothing is made until they match [..]
+│ Then        type the 27 words back from the paper, once it is written: nothing is made until [..]
+│             they match [..]
 ...
 └─[..]
+the recovery key's 27 words, typed back from your paper:
 ┌─ Recovery key replaced ─[..]
 │ Fingerprint  SHA256:[..] [..]
 │ Scope        office [..]

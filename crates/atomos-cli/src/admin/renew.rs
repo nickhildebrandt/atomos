@@ -223,7 +223,7 @@ pub(crate) fn renew(
     if !forget_previous {
         crate::register::writable(project, output)?;
     }
-    vault::asked_for_opening(project, asking)?;
+    vault::asked_for_opening(asking)?;
     let held = Held::opened(asking)?;
     let read = read(project)?;
     let listed = &read.administrators;

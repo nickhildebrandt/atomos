@@ -97,6 +97,17 @@ pub(crate) fn note_signal(signal: i32) -> Result<(), Errno> {
     checked(unsafe { libc::sigaction(signal, &raw const action, std::ptr::null_mut()) }).map(drop)
 }
 
+/// `sigaction(2)` of `signal` asked alone, the new action null: the
+/// handler it has, as an integer.
+pub(crate) fn signal_action(signal: i32) -> Result<libc::sighandler_t, Errno> {
+    let mut old = zeroed::<libc::sigaction>();
+    // SAFETY: SC-4, the old action ours, borrowed for the call and read only
+    // after it succeeded; the new one a null pointer, which the call takes
+    // as "change nothing".
+    checked(unsafe { libc::sigaction(signal, std::ptr::null(), &raw mut old) })?;
+    Ok(old.sa_sigaction)
+}
+
 /// `waitid(2)`: the child of `kind` and `id` that ended, by its ID; `None`
 /// where `WNOHANG` found none yet.
 pub(crate) fn waitid(kind: libc::idtype_t, id: u32, options: i32) -> Result<Option<i32>, Errno> {

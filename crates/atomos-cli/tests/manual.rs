@@ -333,20 +333,26 @@ fn run(block: &Block) -> Vec<String> {
             ));
             continue;
         }
-        // What the reader types where a command asks: the passphrase of
-        // their administrator key, which init made under it, and the words
-        // of a recovery key the command makes, back from their paper.
-        let mut command = reader(common::released::alone(), &project, &home)
-            .args(arguments)
-            .stdin(format!("{PASSPHRASE}\n"))
-            .timeout(Timeout::Start);
+        // What the reader types on their terminal where a command asks:
+        // the passphrase of their administrator key, which init made under
+        // it, and the words of a recovery key the command makes, back from
+        // their paper -- each once it is asked for, as a person types it.
         let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
-        if let Some(typing_back) = common::recovery::typing_back(&project, &words) {
-            command = command.answering(typing_back);
-        }
-        let ran = command
+        let mut ran = reader(common::released::alone(), &project, &home)
+            .args(arguments)
+            .on_a_terminal()
+            .env("TERM", "dumb")
+            .answering(common::prompted(
+                &[PASSPHRASE],
+                common::recovery::typing_back(&project, &words),
+            ))
+            .timeout(Timeout::Start)
             .output()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        // The terminal ends each line as a terminal does; the page as text.
+        ran.stdout = String::from_utf8_lossy(&ran.stdout)
+            .replace("\r\n", "\n")
+            .into_bytes();
         wrong.extend(held(&block.at, &shown, &ran));
     }
     wrong
@@ -861,17 +867,19 @@ fn atomos_init_writes_the_project_file_the_first_tutorial_shows() {
         "--title",
         "My first atomos image",
     ];
-    let ran = reader(common::released::alone(), &project, directory.path())
-        .args(arguments)
-        .stdin(format!("{PASSPHRASE}\n{PASSPHRASE}\n"))
-        .answering(
+    let ran = common::given(
+        reader(common::released::alone(), &project, directory.path()),
+        &arguments.map(std::ffi::OsStr::new),
+        &[common::manual::PASSPHRASE, common::manual::PASSPHRASE],
+        Some(
             common::recovery::typing_back(&project, &arguments)
                 .expect("init makes the project's recovery key"),
-        )
-        .timeout(Timeout::Start)
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let said = String::from_utf8_lossy(&ran.stdout);
+        ),
+    )
+    .timeout(Timeout::Start)
+    .output()
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = common::said(&ran);
     assert!(ran.status.success(), "{said}");
     let listing = Path::new(MANUAL).join("listings/get-started/first-image");
     let written = std::fs::read_to_string(project.join("atomos.project.yaml")).expect("written");

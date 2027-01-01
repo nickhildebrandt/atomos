@@ -734,6 +734,10 @@ mod tests {
         // `pidfd_open` moved here from atomos-syscall's `raw/`, their one
         // wrapper beneath its typed front: counted where they lie now.
         "the noted signal's write",
+        // a signal's disposition read (roadmap M24.63, D-20261230-0011;
+        // asked first by a secret's prompt, roadmap M3.296): `sigaction(2)`
+        // with a null new action, which changes nothing.
+        "signal_action",
     ];
 
     #[test]

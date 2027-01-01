@@ -124,11 +124,11 @@ pub(crate) fn confirmed(
             records(project).display()
         );
     };
-    performance.ready(&crate::vault::opening_asks(project))?;
+    performance.before_opening(&[crate::vault::Opening::AdministratorKey])?;
     let own = match performance {
         crate::vault::Performance::Rehearsed { .. } => None,
         crate::vault::Performance::Performed(asking) => {
-            crate::vault::asked_for_opening(project, asking)?;
+            crate::vault::asked_for_opening(asking)?;
             Some(crate::vault::administrator_key(asking)?)
         }
     };
