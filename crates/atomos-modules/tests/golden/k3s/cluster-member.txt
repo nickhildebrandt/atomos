@@ -243,6 +243,40 @@ kubelet-arg:
 kube-proxy-arg:
   - oom-score-adj=-998
 == /etc/rancher/k3s/config.yaml.d  link to /run/atomos-k3s/config.yaml.d, 0777, 0:0
+== /etc/rancher/k3s/node-pods.yaml  file, 0644, 0:0
+# Written by atomos: no pod created by a node of the cluster (decision 0148).
+# Changes here are replaced on the next build; change the configuration instead.
+# atomos runs no static pod, so the one pod a node may create -- a mirror
+# pod, bound to itself -- would be its word alone about a workload, which a
+# Service's endpoints would take for a copy of it. What a node says of the
+# pods bound to it -- their status, their eviction -- is a subresource,
+# and is not asked.
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: atomos-node-pods
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: [v1]
+        operations: [CREATE]
+        resources: [pods]
+  validations:
+    - expression: "!request.userInfo.username.startsWith('system:node:')"
+      messageExpression: >-
+        request.userInfo.username + ' may not CREATE pods ' + request.namespace +
+        '/' + request.name + ": a node creates no pod: atomos runs no static pod, and a mirror pod would be a node's word alone about a workload (decision 0148)"
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: atomos-node-pods
+spec:
+  policyName: atomos-node-pods
+  validationActions: [Deny]
 == /etc/rancher/k3s/pod-security-labels.yaml  file, 0644, 0:0
 # Written by atomos: no namespace labelled with less than the restricted standard (decision 0148).
 # Changes here are replaced on the next build; change the configuration instead.

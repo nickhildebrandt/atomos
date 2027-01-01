@@ -172,6 +172,7 @@ fn a_member_is_claimed_tls_1_3_on_every_listener_and_its_layer_below_the_base() 
             "k3s:tls/etcd_peers",
             "k3s:pod_security_labels",
             "k3s:workload_objects",
+            "k3s:node_pods",
             "k3s:workload_bounds",
             "k3s:pod_sources",
             "k3s:pods_resolver",
@@ -1373,11 +1374,22 @@ fn every_request_to_the_api_server_reads_the_kubeconfig_under_run_and_is_given_u
         let said = argv.join(" ");
         for (at, _) in said.match_indices("kubectl ") {
             asked += 1;
+            // The node's own request reads its kubelet's kubeconfig,
+            // k3s's under its data, named by the claim's argument.
+            let as_the_node = claim.id == "k3s:node_pods"
+                && said[at..]
+                    .starts_with("kubectl --kubeconfig=\"$kubelet\" --request-timeout=30s ")
+                && argv.contains(&format!(
+                    "{}/{}",
+                    crate::project::CLUSTER_DATA,
+                    crate::project::KUBELET_KUBECONFIG
+                ));
             assert!(
-                said[at..].starts_with(&format!(
-                    "kubectl --kubeconfig={} --request-timeout=30s ",
-                    crate::project::K3S_KUBECONFIG
-                )),
+                as_the_node
+                    || said[at..].starts_with(&format!(
+                        "kubectl --kubeconfig={} --request-timeout=30s ",
+                        crate::project::K3S_KUBECONFIG
+                    )),
                 "{}: {said}",
                 claim.id
             );
@@ -1385,11 +1397,12 @@ fn every_request_to_the_api_server_reads_the_kubeconfig_under_run_and_is_given_u
     }
     // The client of the readiness, the node, the voters, the layer,
     // the labels' policy's two, the workload objects' policy's one
-    // function, the autoscaler's one function, the kubelet's health
-    // and its node after its controllers, the pods' sources and their
+    // function, the node pods' one function and the node's own
+    // request, the autoscaler's one function, the kubelet's health and
+    // its node after its controllers, the pods' sources and their
     // resolver, and the granted device's node and kubelet: the pods'
     // tasks are asked by the daemon's own reader.
-    assert_eq!(asked, 14);
+    assert_eq!(asked, 16);
 }
 
 /// Verifies: D-20261225-0413-3. Technique: decision table over the
