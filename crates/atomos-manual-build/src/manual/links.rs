@@ -27,6 +27,8 @@ use html5ever::tokenizer::{
     BufferQueue, Tag, TagKind, Token, TokenSink, TokenSinkResult, Tokenizer, TokenizerOpts,
 };
 
+use crate::stylesheet::urls;
+
 /// How many links were followed, and how many lead out of the manual; and
 /// every file of the build a link reached.
 #[derive(Debug, PartialEq, Eq, Default)]
@@ -65,7 +67,7 @@ impl TokenSink for Collector {
             Token::CharacterTokens(text) if *self.in_style.borrow() => {
                 let mut page = self.page.borrow_mut();
                 page.links
-                    .extend(css_links(&text).into_iter().map(|link| (link, true)));
+                    .extend(urls(&text).into_iter().map(|link| (link, true)));
                 return TokenSinkResult::Continue;
             }
             Token::TagToken(Tag {
@@ -122,7 +124,7 @@ impl TokenSink for Collector {
                 ),
                 "style" => page
                     .links
-                    .extend(css_links(&value).into_iter().map(|link| (link, true))),
+                    .extend(urls(&value).into_iter().map(|link| (link, true))),
                 _ => {}
             }
         }
@@ -160,41 +162,6 @@ struct Document<'a> {
     anchored: bool,
 }
 
-/// Every `url()` and `@import` of a style sheet, its comments left out.
-fn css_links(css: &str) -> Vec<String> {
-    let mut text = String::with_capacity(css.len());
-    let mut rest = css;
-    while let Some(start) = rest.find("/*") {
-        text.push_str(&rest[..start]);
-        rest = rest[start + 2..]
-            .find("*/")
-            .map_or("", |end| &rest[start + 2 + end + 2..]);
-    }
-    text.push_str(rest);
-    let unquoted = |link: &str| {
-        link.trim()
-            .trim_matches(|c| c == '"' || c == '\'')
-            .trim()
-            .to_owned()
-    };
-    let lower = text.to_ascii_lowercase();
-    let mut found = Vec::new();
-    for (at, _) in lower.match_indices("url(") {
-        let inner = &text[at + "url(".len()..];
-        let link = inner.find(')').map_or(inner, |end| &inner[..end]);
-        found.push(unquoted(link));
-    }
-    for (at, _) in lower.match_indices("@import") {
-        let after = text[at + "@import".len()..].trim_start();
-        if let Some(quote) = after.chars().next().filter(|c| *c == '"' || *c == '\'') {
-            let inner = &after[1..];
-            let link = inner.find(quote).map_or(inner, |end| &inner[..end]);
-            found.push(link.to_owned());
-        }
-    }
-    found
-}
-
 /// Whether `path` ends with `ending`, in any case.
 fn ends_with(path: &str, ending: &str) -> bool {
     Path::new(path)
@@ -220,7 +187,7 @@ pub(crate) fn broken(tree: &BTreeMap<String, Vec<u8>>, served: &str) -> (Vec<Str
         .iter()
         .filter(|(path, _)| ends_with(path, "css"))
         .map(|(path, bytes)| {
-            let links = css_links(&String::from_utf8_lossy(bytes))
+            let links = urls(&String::from_utf8_lossy(bytes))
                 .into_iter()
                 .map(|link| (link, true))
                 .collect();
@@ -358,7 +325,7 @@ mod tests {
 
     use proptest::prelude::{any, proptest};
 
-    use super::{broken, css_links, page, resolved};
+    use super::{broken, page, resolved};
 
     fn tree(files: &[(&str, &str)]) -> BTreeMap<String, Vec<u8>> {
         files
@@ -488,31 +455,6 @@ mod tests {
     }
 
     #[test]
-    fn a_style_sheet_s_urls_and_imports_are_read_and_its_comments_are_not() {
-        assert_eq!(
-            css_links(
-                "@import \"base.css\";\n@IMPORT url('print.css') print;\n/* url(gone.woff) */\n\
-                 @font-face { src: URL( \"fonts/a.woff2\" ) format(\"woff2\"), url(b.woff); }\n\
-                 a { background: url(data:image/png;base64,AAAA) } @import 'last.css'"
-            ),
-            [
-                "print.css",
-                "fonts/a.woff2",
-                "b.woff",
-                "data:image/png;base64,AAAA",
-                "base.css",
-                "last.css"
-            ]
-        );
-        assert_eq!(
-            css_links("/* never closed url(x.css)"),
-            Vec::<String>::new()
-        );
-        assert_eq!(css_links("@import nothing quoted;"), Vec::<String>::new());
-        assert_eq!(css_links("a { background: url(open"), ["open"]);
-    }
-
-    #[test]
     fn what_a_page_or_its_style_sheet_loads_from_another_site_is_refused() {
         let built = tree(&[
             (
@@ -576,19 +518,6 @@ mod tests {
         #[test]
         fn any_html_whatever_it_holds_is_read_without_a_panic(html in any::<String>()) {
             let _ = page(&html);
-        }
-
-        #[test]
-        fn any_style_sheet_whatever_it_holds_is_read_without_a_panic(css in any::<String>()) {
-            let _ = css_links(&css);
-        }
-
-        #[test]
-        fn a_style_sheet_s_urls_are_read_whatever_their_case_and_quotes(
-            link in "[a-z0-9/._-]{1,24}", quote in "[\"']?", keyword in "(url|URL|Url)"
-        ) {
-            let sheet = format!("a {{ background: {keyword}({quote}{link}{quote}) }}");
-            assert_eq!(css_links(&sheet), [link]);
         }
     }
 }

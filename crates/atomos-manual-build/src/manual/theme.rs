@@ -31,6 +31,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::stylesheet::{Rule, rules};
+
 /// atomos's corrections, from the manual's directory.
 pub(super) const STYLESHEET: &str = "theme/atomos.css";
 
@@ -104,7 +106,12 @@ pub(super) fn stock(files: &BTreeMap<String, Vec<u8>>) -> Stock {
         })
         .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned());
     let mut found = Stock::default();
-    for (selector, declarations) in rules(&sheet.unwrap_or_default()) {
+    for Rule {
+        selector,
+        declarations,
+        ..
+    } in rules(&sheet.unwrap_or_default())
+    {
         for one in corrected_by(&selector) {
             found
                 .themes
@@ -141,7 +148,12 @@ fn is_name(class: &str) -> bool {
 pub(super) fn faults(stock: &Stock, stylesheet: &str) -> Vec<String> {
     let mut found = Vec::new();
     let mut corrected: BTreeMap<&str, BTreeSet<String>> = BTreeMap::new();
-    for (selector, declarations) in rules(stylesheet) {
+    for Rule {
+        selector,
+        declarations,
+        ..
+    } in rules(stylesheet)
+    {
         // A correction is a rule of a theme's class alone, or of the
         // colours without scripts, that sets a variable; the width's rules,
         // of the root and of the page, are not.
@@ -193,7 +205,12 @@ pub(super) fn faults(stock: &Stock, stylesheet: &str) -> Vec<String> {
 pub(super) fn overrides(stylesheet: &str) -> Vec<String> {
     let mut found = Vec::new();
     let mut seen = Vec::new();
-    for (selector, declarations) in rules(stylesheet) {
+    for Rule {
+        selector,
+        declarations,
+        ..
+    } in rules(stylesheet)
+    {
         let theme = corrected_by(&selector).len() == selector.split(',').count();
         for property in declarations.keys() {
             let named = (selector.as_str(), property.as_str());
@@ -233,7 +250,7 @@ pub(super) fn overrides(stylesheet: &str) -> Vec<String> {
 pub(super) fn confined((sheet, within): (&str, &str), stylesheet: &str) -> Vec<String> {
     rules(stylesheet)
         .into_iter()
-        .flat_map(|(selector, _)| {
+        .flat_map(|Rule { selector, .. }| {
             selector
                 .split(',')
                 .map(str::trim)
@@ -252,58 +269,6 @@ pub(super) fn confined((sheet, within): (&str, &str), stylesheet: &str) -> Vec<S
         .collect()
 }
 
-/// Every rule of a style sheet, its comments left out: its selector and
-/// its declarations, each by its property's name. A rule within a rule --
-/// a media query's -- is read as its own.
-fn rules(stylesheet: &str) -> Vec<(String, BTreeMap<String, String>)> {
-    let sheet = uncommented(stylesheet);
-    let mut found = Vec::new();
-    let mut rest = sheet.as_str();
-    while let Some(open) = rest.find('{') {
-        let selector = rest[..open]
-            .rsplit(['{', '}'])
-            .next()
-            .unwrap_or_default()
-            .trim()
-            .to_owned();
-        let after = &rest[open + 1..];
-        let (block, next) = match (after.find('{'), after.find('}')) {
-            // A block that opens another before it closes: the outer one
-            // holds rules, and each is read in turn.
-            (Some(inner), Some(close)) if inner < close => {
-                rest = after;
-                continue;
-            }
-            (_, Some(close)) => (&after[..close], &after[close + 1..]),
-            (_, None) => break,
-        };
-        rest = next;
-        let declarations = block
-            .split(';')
-            .filter_map(|declaration| {
-                let (name, value) = declaration.split_once(':')?;
-                Some((name.trim().to_owned(), value.trim().to_owned()))
-            })
-            .collect();
-        found.push((selector, declarations));
-    }
-    found
-}
-
-/// The stylesheet without its comments.
-pub(crate) fn uncommented(stylesheet: &str) -> String {
-    let mut kept = String::new();
-    let mut rest = stylesheet;
-    while let Some(start) = rest.find("/*") {
-        kept.push_str(&rest[..start]);
-        rest = rest[start..]
-            .find("*/")
-            .map_or("", |end| &rest[start + end + 2..]);
-    }
-    kept.push_str(rest);
-    kept
-}
-
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -311,9 +276,7 @@ mod tests {
 
     use proptest::prelude::proptest;
 
-    use super::{
-        FIGURES, STYLESHEET, Stock, confined, faults, overrides, rules, stock, uncommented,
-    };
+    use super::{FIGURES, STYLESHEET, Stock, confined, faults, overrides, stock};
 
     /// A stock sheet of mdBook's themes, each setting the same few
     /// variables, the light one joined to the colours without scripts as
@@ -348,26 +311,6 @@ mod tests {
             ),
             ("css/variables.txt".to_owned(), b"not a sheet".to_vec()),
         ])
-    }
-
-    #[test]
-    fn comments_are_read_as_nothing_and_an_unclosed_one_ends_the_sheet() {
-        assert_eq!(uncommented("a /* b { } */ c"), "a  c");
-        assert_eq!(uncommented("a /* b"), "a ");
-        assert_eq!(uncommented("a"), "a");
-    }
-
-    #[test]
-    fn a_rule_in_a_media_query_is_read_as_its_own_and_an_unclosed_one_is_not() {
-        let read = rules(
-            "@media (max-width: 10px) { .a { --x: #fff; } }\n.b { --y: #000; color: red }\n.c { --z",
-        );
-        assert_eq!(
-            read.iter()
-                .map(|(selector, declarations)| (selector.as_str(), declarations.len()))
-                .collect::<Vec<_>>(),
-            [(".a", 1), (".b", 2)]
-        );
     }
 
     #[test]
