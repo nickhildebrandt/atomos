@@ -33,7 +33,7 @@ runs with a service's.
 | Interface | what atomos promises others: the configuration's keys, the command line (its tree, flags, outputs and exit codes), the settings' definitions, the protocols between machines, our stored formats, the module interface, the API standard, the release index's format | the schema, the command line's grammar and [its surface](../cli/surface.txt), `ci/technologies.tsv`, `crates/atomos-config/src/schema/removed.rs` | a change (when it is made), a date (a deprecated form's removal, from 1.0) | [interfaces.md](interfaces.md) |
 | Credential | keys, certificates and trust anchors with a lifetime: the release key and its successor, the Secure Boot keys, the Microsoft certificates option ROMs need (Q-323), a site's root and intermediates, SSH host certificates, administrators' keys, machines' and ACME certificates, the upstream OpenPGP keys recipes pin, Rust's release key, the release index's expiry, the web space's certificate | constants beside the code that issues each; `docs/release-key-*.pem`; `crates/atomos-base-line/data/keys/` | a date (expiry, renew before), an advisory (a compromise, a weak algorithm), a loss or theft | [credentials.md](credentials.md) |
 | Departure | every dated exception: the debts of the CI's lists, the quarantine, the obsolete list, temporary code, the doubles of core technologies (D-20261226-2249), the stopgaps that stand (D-20261227-1526-3), the burn-down figures (surviving mutants, coverage gaps), a workaround that waits for an upstream fix | a row's `until:` with its `row:` or `granted:` in the lists of `ci/` (CONTRIBUTING §10) | a date (its day), a version (the upstream fix it waits for) | [departures.md](departures.md) |
-| Release | each atomos release: what it holds, its signature, its place in the index, its notes | [the releases page](../releases.md); the release index (`crates/atomos-release-index`) | a green stage 3, a date (the index's expiry, the yearly review of the way from a report to its advisory), an advisory (an urgent fix, a weakness reported to atomos) | [releases.md](releases.md) |
+| Release | each atomos release: what it holds, its signature, its place in the index, its notes | [the releases page](../releases.md); the release index (`crates/atomos-release-index`) | a green stage 3, a date (the index's expiry, the yearly review of the way from a report to its advisory, the threat model's yearly review), an advisory (an urgent fix, a weakness reported to atomos) | [releases.md](releases.md) |
 | Platform | what atomos runs on: hardware families (processors, graphics, Wi-Fi, firmware), the host distributions of the host `atomos` program, the lab's devices | the scope decisions; [what a machine needs](../requirements.md); roadmap M24.15's families | a version (new firmware, a new generation), an advisory (firmware), a date (a family's or a distribution's end) | [platforms.md](platforms.md) |
 | Service | what the project runs on or rents: the web space and the domain at the provider (D-20261227-1526-9), the build machines and their end, the router's VM, the public mirror, the address reports go to, every scheduled job | [the scheduled jobs](../ci.md#scheduled-jobs); the rest outside the repository today | a date (a contract's end, a renewal), liveness (a job's last good run) | [services.md](services.md) |
 
@@ -140,7 +140,10 @@ of the CI's lists are judged today by C-LISTS-1 in stage 1, and a row of
 tree turns red until they are dealt with. Decision 0412 point 6 makes the
 toolchain's way the rule for every date, subject to the owner's answer to
 PF6; until he answers, the lists are judged as they are, and the block
-clockonce, held on his answer, moves the judgement.
+clockonce, held on his answer, moves the judgement. The day of the threat
+model's next review is judged nowhere yet: C-THREATS-1 holds it to a year
+after the last, never to the clock, and the watch reads it once the block
+watchall makes it read every date.
 
 ## The runbooks' form
 
