@@ -1591,20 +1591,31 @@ driver names in `ATOMOS_CI_RECORDS`, the run's own `target/ci/<run>/qemu/`,
 under `<test program>/<test>/`, kept on the machine the run ran on with the
 run's other evidence; outside one under `target/<profile>/qemu-records/`. A
 test of many cases keeps the last case's record, and the last failed case's
-beside it as `<test>.failed` until another case fails. The gate on a build
-VM -- the coordination's, outside this repository -- is to bring home after
-a green run every test's `timeline.json`, `programs/`, `left-out`,
-`version`, `starts` and `claims`, and the consoles too only after a red
-one; until its change of 2026-12-24 is applied there, it brings home none
-of a green run's QEMU records, its patterns one level short of
-`<test program>/<test>/`. It holds
+beside it as `<test>.failed` until another case fails; a test that tells
+its run the case it ran (`atomos_testkit::case`, the pairwise variants' one
+a day) keeps it under `<test>[<case>]`, as its time is kept, each case's
+record its own. The gate on a build VM -- the coordination's, outside this
+repository -- is to bring home after a green run every test's
+`timeline.json`, `programs/`, `left-out`, `version`, `starts` and `claims`,
+and the consoles too only after a red one; until its change of 2026-12-24
+is applied there, it brings home none of a green run's QEMU records, its
+patterns one level short of `<test program>/<test>/`. It holds
 
 - `timeline.json`: the test's phases in the Trace Event Format, the form
   `atomos` writes its own timeline in (`ATOMOS_TIMINGS`, roadmap M15.49) --
   a span each, following one another and adding up to the time the test
   held its workspace, of `build`, `install`, `start` (each start of each
   machine its own), `asked-inside`, `shutdown`, `atomos-test`, `program`
-  and `other`, and the test whole with how it came out;
+  and `other`, and the test whole with how it came out; where it ran, a
+  metadata event `record` (the host's name, the package whose test it is,
+  the processors the test could run on, the workspace's path); the load it
+  met, read every ten seconds and as it ends, counter events of how long
+  some task waited for a processor, the disks and memory since the reading
+  before, in microseconds, the host's (`the host's tasks waited`) and, in a
+  run, the test's and its machines' (`the test's tasks waited`), with the
+  run's other tests and their builds beside it (`beside the test`) -- what
+  the kernel's pressure totals (`/proc/pressure`) grew by, exact however
+  seldom read (roadmap M0.518);
 - `programs/<n>.json`: the own timeline of every `atomos` the test ran, a
   build's steps each `ran` or `cached`;
 - `consoles/<n>-<name>.gz`: every machine's console, gzip -- the
@@ -1764,6 +1775,75 @@ grew the most -- each phase held to its own level as the test is to its own
 -- with its seconds and its level: `the phase that grew the most: build,
 187.8 s against its level 75.8 s`. A record that cannot be read is said
 beside its test, which is judged by its time alone.
+
+### Did anything old get slower?
+
+A level says that a test became slower, not what of it did. So the landed
+run's records are kept as the base the next runs are compared with
+(roadmap M0.518, `atomos_ci::records`): the records of a landing's effect
+run kept in a store of one landed run, by commit, the one before taken
+away in the same act and named in the new run's `replaced` -- which the
+landing is to do once it lands; that call is the coordination's landing
+script's, and left (roadmap M0.518) --
+
+```
+cargo xtask records keep --commit COMMIT RECORDS STORE
+```
+
+`RECORDS` any directory that holds records -- a run's `qemu/`, a gate's
+evidence brought home, never one that holds the store, which is judged
+before anything is made -- and the store's run
+`STORE/COMMIT/<package>/<test program>/<test>/`, a test program named
+without the hash cargo gives its file, and a test by its package, which its
+record names (the directory its program ran in: each crate's
+`tests/qemu.rs` is a program `qemu`). Two records of one test of one
+package there -- two runs' -- are said, and neither is kept: which is the
+landing's, no reader can know. The store holds a landed run whole at every
+moment: the new one takes its place before the one before goes, and of two,
+the one whose `replaced` names the other is the landed one. A commit the
+store keeps already is refused. Where a run names the store in
+`ATOMOS_CI_LANDED_RECORDS`, the judge reads it and says beside each test it
+calls `slow`, `high` or `moved` how its time differs from the landed run's
+-- the verdict stays its own: `against the landed run of 9cf6fc58702: 110.0
+s landed, 164.1 s now, +54.1 s: new +50.0 s, slower +6.0 s, quicker or gone
+-6.0 s, unexplained +4.1 s` (the two records of the module's own test),
+followed by the first of what either record could not be read for, where
+anything, and how many more. Where it names none, the judge says so once,
+where a test is above its level. In full, for every test or the one named:
+
+```
+cargo xtask records show --only TEST STORE/COMMIT RECORDS
+```
+
+A record is read into parts that add up to its test's time: each span by
+what it did -- a program by its command and what its own timeline's routes
+say it did, the workspace's path written `<workspace>` -- and each
+**holder** of claims one part: the time the test asked a machine its
+`starts` name, `asked of <machine>`, or the `atomos test` whose consoles'
+answers its `claims` place into it, `program <n>`. The record's one reader
+of `starts` and `claims` hands each start its answers, and the holder
+breaks into a part a claim -- its id, who answered it, and the machine and
+start it was answered in, its `took=`; the answers to one id of a program's
+machines summed, which the record does not tell apart -- and the rest
+beside them; its claims are held to its time -- taken in the order
+answered, the one it ends in cut -- and what they took beyond it, answered
+while the test did something else, is said and in no part, so that no
+second stands in two. An answer of the workspace's own consoles is in no
+holder, and said. A record of another version, or of the first form, which
+said no version and placed no claim into its start, is not read (decision
+0082): the comparison says why. A part is **named**, or a **rest**: the
+test's own work, the time beside a machine's claims. Every second of the
+difference is then in exactly one place: **new**, a named part only this
+run has; **slower** and **quicker**, a named part of both that grew or
+shrank by a tenth of a second at least and by more than the judge's unsaid
+spread (a tenth, in the logarithm); **gone**, a named part only the landed
+run has; and **unexplained**, what the rests differ by and the named parts
+within their noise. A part one side lacks is said by its name, never
+matched to another; a test one side kept no record of is said and not
+split. Beside each split: the host each run ran on, its processors, and how
+long the host's tasks and the test's waited for a processor, the disks and
+memory, in parts of the test's time -- a difference under heavier load
+reads as such.
 
 ## The performance gate, `bench`
 
@@ -2615,6 +2695,8 @@ ATOMOS_CANDIDATE_TIER: the tier the candidate stage runs under the candidate: fe
   set for a candidate of Rust's next release held to more than the feature tier
 ATOMOS_CI_BUILD_BASE: where coverage's and the replay's own builds go in place of the checkout's root
   set for a run under the candidate of Rust's next release, which the candidate stage starts in a home of its own
+ATOMOS_CI_LANDED_RECORDS: the store of the landed run's records (`cargo xtask records keep`), against which the time judge splits each test it calls slow, high or moved (default: none, no test compared)
+  set for a run whose QEMU tests' times are compared with the landed run's
 ATOMOS_DISTRO_IMAGES: where the release tier's installations on other distributions keep their images (default: /var/tmp/atomos-distros/images)
   set for a machine whose /var/tmp has no room for the distributions' images
 ATOMOS_DISTRO_WORK: where the release tier's installations on other distributions work (default: /var/tmp/atomos-distros/work)

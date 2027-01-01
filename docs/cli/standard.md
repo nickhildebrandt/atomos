@@ -1160,6 +1160,7 @@ budgets, `ci/budgets.tsv`; the bench stage itself is `test bench`.
 | `layout` | The repository's layout and its move |
 | `manual`, `site`, `oracle`, `protocol`, `corpus`, `compliance`, `rust-release`, `sysroot`, `intrusion-rules` | What `atomos-manual-build` pins and verifies: the manual's pictures, the website's claims, the oracles' packages, the Wayland protocols, the PDF engine's corpus, the BSI's compendium, a release of Rust by its signed manifest, the sysroot the programs link against, and the ET Open rule set the intrusion detection's tests read |
 | `landing` | A tree moved onto develop: `landing verify` says whether runs prove it for the landing's tier (decision 0424) |
+| `records` | The QEMU tests' records of the landed run, kept by commit, and a run's compared with them (roadmap M0.518) |
 
 | Thing held | Beneath |
 | --- | --- |

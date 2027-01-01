@@ -453,6 +453,19 @@ cargo xtask protocol
 
 cargo xtask protocol update  exits 0 1 3
 
+cargo xtask records
+
+cargo xtask records keep  exits 0 1 3
+    FROM (path)
+    TO (path)
+    --commit=COMMIT
+    one of --commit
+
+cargo xtask records show  exits 0 1 3
+    FROM (path)
+    TO (path)
+    --only=TEST
+
 cargo xtask release
 
 cargo xtask release verify  exits 0 1 3

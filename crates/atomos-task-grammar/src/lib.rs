@@ -67,6 +67,7 @@ pub mod partition;
 pub mod pdf_corpus;
 pub mod programs;
 pub mod recipes;
+pub mod records;
 pub mod release;
 pub mod restructure;
 pub mod schedule;

@@ -10,14 +10,16 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use atomos_archive_decoder::{Decoder, PRESET_MEMORY};
+use atomos_syscall_process::control_group::pressure::Stalls;
 use atomos_syscall_process::random::Seeded;
-use atomos_test_record::qemu::{Began, Evidence, Kept};
+use atomos_test_record::qemu::{BESIDE, Began, Evidence, HOST_WAITED, Kept, RECORD, TEST_WAITED};
 
 use super::{
     Activity, Bounds, Recording, State, TYPED_SECRET, Unkept, Watched, begin, begin_for, begin_in,
-    begin_timed, end, heard, journal_entries, journal_masked, phase, placed, program, reset,
+    begin_timed, cased, end, heard, journal_entries, journal_masked, phase, placed, program, reset,
     shutting_down, started, swept, told, waiting,
 };
+use crate::contention::{Beside, Contention};
 use crate::run::Run;
 use crate::timeout::Timeout;
 
@@ -206,7 +208,13 @@ fn a_recorded_test_s_phases_follow_one_another_and_add_up_to_its_time() {
     // complete events.
     let (_directory, workspace, record) = places();
     let test = "evidence::a_recorded_test";
-    begin_timed(test, &workspace, &record, (Bounds::KEPT, held)).expect("begun");
+    begin_timed(
+        test,
+        &workspace,
+        &record,
+        (Bounds::KEPT, held, Contention::now),
+    )
+    .expect("begun");
     later(1);
     {
         let _built = phase(Activity::Build, "1 atomos build");
@@ -304,7 +312,7 @@ fn a_phase_made_slower_is_the_phase_whose_span_grew() {
             "evidence::slower",
             &workspace,
             &record,
-            (Bounds::KEPT, held),
+            (Bounds::KEPT, held, Contention::now),
         )
         .expect("begun");
         later(1);
@@ -1361,6 +1369,7 @@ fn transcribed(serial: &Path, number: u64, said: &str) {
     std::fs::write(&transcript, written).expect("written");
 }
 
+/// Verifies: REQ-CI-6102. Technique: state-transition. Oracle: specification.
 #[test]
 fn each_start_of_a_machine_says_where_it_began_and_holds_the_claims_said_in_it() {
     // Technique: state transition through every way a start begins --
@@ -1465,6 +1474,7 @@ fn each_start_of_a_machine_says_where_it_began_and_holds_the_claims_said_in_it()
     assert!(!record.join("left-out").exists(), "everything kept");
 }
 
+/// Verifies: REQ-CI-6102. Technique: fault-injection. Oracle: specification.
 #[test]
 fn a_transcript_whose_length_cannot_be_read_as_a_start_begins_places_nothing_into_it() {
     // Technique: fault injection, a machine whose directory is a file,
@@ -1739,7 +1749,7 @@ fn a_record_that_cannot_be_made_or_written_is_said() {
         "evidence::full",
         &workspace,
         &full,
-        (Bounds::KEPT, Instant::now),
+        (Bounds::KEPT, Instant::now, Contention::now),
     )
     .expect("the full device opens");
     let unwritten = recording.ended(true).expect_err("ENOSPC");
@@ -1796,4 +1806,122 @@ fn a_machine_s_console_that_cannot_be_read_is_said_as_the_record_ends() {
             serial.display()
         )
     );
+}
+
+/// The metadata events named `name` of the timeline read as `read`, each
+/// by what it says.
+fn described(read: &[atomos_json::Value], name: &str) -> Vec<atomos_json::Value> {
+    read.iter()
+        .filter(|event| event["ph"] == "M" && event["name"] == name)
+        .map(|event| event["args"].clone())
+        .collect()
+}
+
+/// Verifies: REQ-CI-6102. Technique: partition. Oracle: specification.
+#[test]
+fn a_test_that_tells_its_case_keeps_its_record_under_the_case_s_name() {
+    // Partition: the case told while the record runs, told before it
+    // began, and none; an earlier record of the case taken away, the
+    // other case's and the test's own left as they are.
+    let (directory, workspace, record) = places();
+    let named = |case: &str| directory.path().join(format!("record[{case}]"));
+    std::fs::create_dir_all(named("v2").join("stale")).expect("an earlier record");
+    begin_in("evidence::cased", &workspace, &record, Bounds::KEPT).expect("begun");
+    cased("v2");
+    end(true).expect("kept");
+    assert!(named("v2").join("timeline.json").is_file());
+    assert!(
+        !named("v2").join("stale").exists(),
+        "the earlier taken away"
+    );
+    assert!(!record.exists(), "kept under the case's name alone");
+
+    cased("v3");
+    begin_in("evidence::cased", &workspace, &record, Bounds::KEPT).expect("begun");
+    end(false).expect("kept");
+    assert!(named("v3").join("timeline.json").is_file());
+    assert!(
+        named("v2").join("timeline.json").is_file(),
+        "the other case's"
+    );
+
+    // The next record of the same test, after a failed one, and no case.
+    begin_in("evidence::cased", &workspace, &record, Bounds::KEPT).expect("begun");
+    end(true).expect("kept");
+    assert!(record.join("timeline.json").is_file());
+    assert!(named("v3").join("timeline.json").is_file());
+}
+
+/// The load a test of the record meets: each reading's totals a
+/// microsecond each more than the one before, for the host and the
+/// test's group, with three other tests and two builds beside it.
+fn load() -> Contention {
+    static READ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let total = READ.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    let pressure = Stalls {
+        total: Duration::from_micros(total),
+        ..Stalls::default()
+    };
+    Contention {
+        processors: Some(pressure),
+        disks: Some(pressure),
+        memory: None,
+        beside: Some(Beside {
+            processors: Some(pressure),
+            disks: None,
+            memory: None,
+            tests: 3,
+            builds: 2,
+        }),
+    }
+}
+
+/// Verifies: REQ-CI-6103. Technique: partition. Oracle: specification.
+#[test]
+fn a_record_says_where_its_test_ran_and_the_load_it_met() {
+    // Partition of what a reading holds: a wait read and one not, the
+    // host's and the test's, and what ran beside it. Oracle: the record's
+    // metadata event of its host, its processors and its workspace, and
+    // the counters of each reading, the last at the test's end -- one
+    // where the test is quicker than a reading's interval, more where a
+    // loaded machine holds it longer, each the same: the totals grow by a
+    // microsecond a reading.
+    let (_directory, workspace, record) = places();
+    begin_timed(
+        "evidence::loaded",
+        &workspace,
+        &record,
+        (Bounds::KEPT, Instant::now, load),
+    )
+    .expect("begun");
+    end(true).expect("kept");
+    let read = events(&record.join("timeline.json"));
+    let host = std::fs::read_to_string("/proc/sys/kernel/hostname").expect("a host's name");
+    let processors = std::thread::available_parallelism().expect("processors");
+    assert_eq!(
+        described(&read, RECORD),
+        [atomos_json::json!({
+            "host": host.trim(),
+            "package": "atomos-testkit",
+            "processors": processors.get(),
+            "workspace": workspace.display().to_string(),
+        })]
+    );
+    let counted = |name: &str, each: atomos_json::Value| {
+        let readings: Vec<atomos_json::Value> = read
+            .iter()
+            .filter(|event| event["ph"] == "C" && event["name"] == name)
+            .map(|event| event["args"].clone())
+            .collect();
+        assert!(
+            !readings.is_empty() && readings.iter().all(|reading| *reading == each),
+            "{name}: {readings:?}"
+        );
+    };
+    counted(
+        HOST_WAITED,
+        atomos_json::json!({"processors": 1, "disks": 1}),
+    );
+    counted(TEST_WAITED, atomos_json::json!({"processors": 1}));
+    counted(BESIDE, atomos_json::json!({"tests": 3, "builds": 2}));
 }
