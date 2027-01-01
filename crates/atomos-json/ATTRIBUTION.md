@@ -2,12 +2,12 @@
 
 | Upstream | Source | Version | Follows | Licence |
 | --- | --- | --- | --- | --- |
-| serde_json | crates.io | 1.0.157 | 1.0.157 | MIT OR Apache-2.0 |
+| serde_json | crates.io | 1.0.158 | 1.0.158 | MIT OR Apache-2.0 |
 
 This crate, atomos's one reader and writer of JSON, is adopted code:
-**serde_json** 1.0.157 (repository <https://github.com/serde-rs/json>,
-crates.io's `serde_json-1.0.157.crate`, SHA-256
-`debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc`), taken
+**serde_json** 1.0.158 (repository <https://github.com/serde-rs/json>,
+crates.io's `serde_json-1.0.158.crate`, SHA-256
+`32677bed4724cf5acfc0a6e253be59bdf934239bd35e0e5f7c67966db69bf39a`), taken
 in as roadmap M3.104 records -- the owner's decision that serde_json is
 adopted as atomos-json, as atomos-yaml is atomos's own, serde staying the
 shared interface -- trimmed to what the workspace calls and held to
@@ -24,7 +24,9 @@ C-ORIGIN-1 holds the three equal.
 
 1.0.157 is the release that fixed the three advisories RUSTSEC-2026-0649,
 RUSTSEC-2026-0650 and RUSTSEC-2026-0659 (patched in 1.0.156 and 1.0.157),
-the workspace's floor before this adoption. The float parser of
+the workspace's floor before this adoption; the crate was adopted from it
+and follows 1.0.158 (2026-12-30), whose two changes, pull requests 1408
+and 1409, it takes (`## Changes taken`). The float parser of
 `src/lexical` is Alexander Huszagh's, condensed by him from his
 rust-lexical for serde_json.
 
@@ -57,7 +59,7 @@ paragraph of its documentation, naming the files it follows.
   no member asked for them. No `cfg(feature)` is left in the crate. The
   limb width of the exact float parser is 64 bits, the only width of the
   machines atomos builds for; the 32-bit tables are not taken.
-- **No `unsafe` code.** serde_json 1.0.157 has nine `unsafe` sites beyond
+- **No `unsafe` code.** serde_json 1.0.158 has nine `unsafe` sites beyond
   its raw values; each is replaced by safe code of the same work, and the
   crate forbids `unsafe` at its root: the string scan's word-at-a-time
   search indexes its chunk by its count, not by pointer arithmetic; a
@@ -92,9 +94,10 @@ paragraph of its documentation, naming the files it follows.
   before every string, and the empty run between two escapes is not
   copied; the stream's counter counts bytes as upstream's does, and the
   bytes that continue a character, which stand in strings alone, are
-  counted in the scratch space in one pass when a string read ends, less
-  those its escapes decoded to (byte by byte where a string is passed
-  over), and handed over then; the stream's next byte is inlined into
+  counted in the scratch space in one pass over each run a string copies
+  as it stands, the runs ended by an escape or by the line end a byte
+  string holds, and handed over when the string read ends, those before
+  its last line end not at all; the stream's next byte is inlined into
   each loop that reads a string; an ASCII code point of a `\u` escape is
   pushed as its byte, inlined; the writer takes a run of escaped bytes
   without scanning again, and writes each escape as a slice of a length
@@ -110,12 +113,60 @@ paragraph of its documentation, naming the files it follows.
   against 0.984 with the wide count, 0.960 against 1.008 from a `&[u8]`:
   measurement 0444, ten rounds of each in turn), so `0.`, 2^31 + 1 zeros
   and a one read as 0.0, and with `e2147483647` after them as 0.001, where
-  upstream wrapped the count and refused both as out of range; a
-  fraction's leading zeros
-  before a significand longer than 64 bits are kept as a shift of the
-  exponent, never written out as digits; and a refusal of nesting leaves
-  the depth as it was, where upstream lowered it below the refused level,
-  so that a deserializer read again keeps its bound of 128.
+  upstream wrapped the count and refused both as out of range; a written
+  exponent is read whole into an `i64`, saturated at its bounds, and added
+  to the digits' own count before the sum is bounded, so `1`, 2^31 + 1
+  zeros and `e-2147483649` read as 1.0, where upstream decided by the
+  exponent's sign alone and read 0.0, and a number beyond every float is
+  refused at the exponent's digit that puts the sum past the greatest
+  `i32`, where upstream refuses it; an integer's trailing zeros before
+  a significand longer than 64 bits are kept as a shift of the exponent,
+  as a fraction's leading zeros are, never written out as digits; and the
+  stream's place in a byte string (`deserialize_bytes`), which may hold a
+  raw line end after bytes of no character, starts its count of the
+  line's continuing bytes again at that line end, so that the column is
+  counted in characters and never below nought, where the counter
+  subtracted the whole string's count from the new line's bytes and
+  stopped the program (R150-9): with this, every count an input drives
+  holds (roadmap M3.104, block jsonstreamplace).
+- **A value passed over is read as every value is** (R173-3): a member no
+  field names and an `IgnoredAny` are read by the one path that reads a
+  value and dropped, so a typed read refuses exactly what a `Value` read
+  of the same bytes refuses -- nesting 128 deep, bytes of no UTF-8, a
+  lone surrogate, a number out of range -- at the same place, where
+  upstream's skip paths (`ignore_value`, the readers' `ignore_str`)
+  passed over each of them unread; a caller that keeps the bytes it read
+  a type from keeps no document another reader reads otherwise. It costs
+  a typed read what reading the members passed over costs: the S3 model
+  from a `&[u8]` at 0.82 of the speed before, 0.84 of `serde_json`'s
+  (the block jsonstreamplace's measurement, four rounds beside the base
+  on one build VM).
+- **Every writer refuses the nesting its reader refuses**: the text
+  writers and `to_value` refuse an array or object nested 128 deep
+  ("recursion limit exceeded"), the 128th level the reader refuses, and
+  the canonical writer one nested deeper than 64, its reader's bound,
+  however deep (`Error::Deep`, with no place), where upstream wrote any
+  depth and a value nested deep enough overflowed the stack. `wiped` drops
+  a `Value` however deep, one level at a time, where the value's own drop
+  recurses.
+- **What the reader copies it wipes** (forgottenjoin, roadmap M3.104): the
+  scratch a string or a number is copied into is wiped before it is
+  written again, when it outgrows its room and when the deserializer goes
+  (`src/scratch.rs`, `atomos-secret`'s `Zeroize`); the value a member
+  named twice held, which the second replaces, and the values a read
+  refused inside a value had built are wiped as `wiped` wipes them --
+  upstream neither, so a password a Varlink frame carried stayed in memory
+  given back. A value read whole and refused for what follows it
+  (`from_slice::<Value>` of a document with characters after it) is
+  dropped unwiped; a caller that may read a secret reads through a
+  `Deserializer`, calls its `end` itself and wipes the value by `wiped`
+  where it refuses, as atomos-varlink's `message::read` does. The wipe is
+  a call of its own, never inlined and skipped where nothing was written:
+  inlined before every string, its barrier made reading a `&str` half as
+  fast. It costs the strings with escapes what writing their length in
+  zeros costs: reading a `&str` of control escapes at 0.82 of the speed
+  before, 0.85 of `serde_json`'s, a stream of escaped strings at 0.80 to
+  0.98, the rest within a tenth (the same measurement).
 - **`Error::fault`**, atomos's own: the one wording of a JSON fault by its
   category, never what was read, beside upstream's `classify`.
 - **`tri!` is `?`**, since atomos writes control flow without macros.
@@ -186,14 +237,16 @@ version it follows; the crate takes none beyond it.
 - `serde_json` issue 1083 -> `src/read.rs`, `tests/regression.rs` -- a byte beyond UTF-8 in a string is refused at its own place, not at the string's start
 - `serde_json` issue 1110 -> `src/read.rs`, `tests/regression.rs` -- the place of a refused unicode code point is the code point's own
 - `serde_json` issue 1364 -> `src/de.rs`, `tests/regression.rs` -- a map key read as a boolean from a key holding a character of several bytes made an invalid `&str` in safe code; the key is refused at its end, its characters intact and never said (C-SECRET-1)
+- `serde_json` pull request 1408 -> `src/value/ser.rs`, `tests/write.rs` -- a map key of `Some` is written by `to_value` as its value, as the text writer writes it, and so by the canonical writer, which writes through the value serializer
+- `serde_json` pull request 1409 -> `src/de.rs`, `tests/read.rs` -- a refusal of nesting leaves the depth as it was, so that a deserializer read again keeps its bound of 128; the crate refuses before it lowers the depth, where upstream lowers it and raises it again
 
 ## Upstream tests
 
-serde_json 1.0.157's `tests/` holds seven test targets -- `test.rs` (94
+serde_json 1.0.158's `tests/` holds seven test targets -- `test.rs` (96
 tests), `map.rs` (4), `debug.rs` (9), `stream.rs` (11), `regression.rs`
 over `tests/regression/*.rs` (14 in 8 files), `lexical.rs` over
 `tests/lexical/*.rs` (35 in 7 files) and `compiletest.rs` (1, running 10
-`trybuild` cases in `tests/ui/`) -- 168 tests, and a macro module,
+`trybuild` cases in `tests/ui/`) -- 170 tests, and a macro module,
 `tests/macros/mod.rs`. Each test is listed here, with the atomos test that
 ports it or why it does not apply. Every ported test is named for what it
 holds (§5d rule 21). Tests that needed a crate the workspace does not hold
@@ -228,7 +281,7 @@ The crate's tests beyond upstream's: `tests/json_test_suite.rs` runs
 JSONTestSuite at commit 1ef36fa012 (MIT), vendored in
 `tests/fixtures/json-test-suite/` with its `LICENSE` and `SHA256SUMS`;
 `tests/differential.rs` holds the crate against the unchanged serde_json
-1.0.157 by proptest, with round-trip properties; `tests/measured.rs`
+1.0.158 by proptest, with round-trip properties; `tests/measured.rs`
 measures every reader and writer against the unchanged serde_json
 (measurement 0444); the line-coverage tests `tests/data_model.rs` (serde's
 data model through the text writer and reader, map keys, `collect_str`,
@@ -311,12 +364,14 @@ its input written again with JSON's escapes for what is not ASCII; additions to 
 - `serde_json:tests/test.rs` `test_json_pointer` -> `tests/value.rs` `a_json_pointer_resolves_as_rfc_6901_says` -- adds a pointer without its leading solidus and an index past the end
 - `serde_json:tests/test.rs` `test_json_pointer_mut` -> `tests/value.rs` `a_json_pointer_resolves_mutably_to_the_same_values` -- asserts what upstream asserts
 - `serde_json:tests/test.rs` `test_stack_overflow` -> `tests/read.rs` `nesting_deeper_than_128_is_refused` -- adds objects
-- `serde_json:tests/test.rs` `test_disable_recursion_limit` -- not ported: tests the `unbounded_depth` feature, which the crate does not have: nesting deeper than 128 is refused, so that no input exhausts the stack
+- `serde_json:tests/test.rs` `test_recursion_limit_after_error` -> `tests/read.rs` `a_read_after_a_refusal_of_nesting_has_its_whole_depth` -- asserts what upstream asserts, and the depth of the value read again
+- `serde_json:tests/test.rs` `test_disable_recursion_limit` -- not ported: tests the `unbounded_depth` feature, which the crate does not have: nesting 128 deep is refused, so that no input exhausts the stack
 - `serde_json:tests/test.rs` `test_integer_key` -> `tests/write.rs` `an_integer_key_is_written_and_read_as_a_string_of_its_digits` -- asserts what upstream asserts
 - `serde_json:tests/test.rs` `test_integer128_key` -> `tests/write.rs` `a_128_bit_integer_key_is_written_and_read_whole` -- asserts what upstream asserts
 - `serde_json:tests/test.rs` `test_float_key` -> `tests/write.rs` `a_float_key_is_written_and_read_as_a_string_of_its_text` -- asserts what upstream asserts
 - `serde_json:tests/test.rs` `test_deny_non_finite_f32_key` -> `tests/write.rs` `an_f32_key_that_is_not_finite_is_refused` -- asserts the message
 - `serde_json:tests/test.rs` `test_deny_non_finite_f64_key` -> `tests/write.rs` `an_f64_key_that_is_not_finite_is_refused` -- asserts the message
+- `serde_json:tests/test.rs` `test_some_map_key` -> `tests/write.rs` `a_map_keyed_by_some_is_written_by_every_writer_alike` -- asserts what upstream asserts, and the canonical writer alike
 - `serde_json:tests/test.rs` `test_boolean_key` -> `tests/write.rs` `a_boolean_key_is_written_and_read_as_a_string` -- asserts what upstream asserts
 - `serde_json:tests/test.rs` `test_borrowed_key` -> `tests/read.rs` `a_map_key_reads_borrowed` -- asserts what upstream asserts
 - `serde_json:tests/test.rs` `test_effectively_string_keys` -> `tests/write.rs` `a_key_that_is_a_string_in_effect_is_written_as_one` -- asserts what upstream asserts
@@ -427,7 +482,6 @@ its input written again with JSON's escapes for what is not ASCII; additions to 
 ## Names
 
 - `serde_json:src/de.rs` `overflow` -> `src/de.rs` `significand_overflows` -- the macro made a function for each bound, the significand's
-- `serde_json:src/de.rs` `overflow` -> `src/de.rs` `exponent_overflows` -- the macro made a function for each bound, the exponent's
 - `serde_json:src/de.rs` `check_recursion` -> `src/de.rs` `Deserializer::descend` -- the macro made a method, `Deserializer::ascend` its way back
 - `serde_json:src/iter.rs` `LineColIterator::line` -> `src/iter.rs` `LineColIterator::location` -- the line and the column given as one `Location`
 - `serde_json:src/iter.rs` `LineColIterator::col` -> `src/iter.rs` `LineColIterator::location` -- the line and the column given as one `Location`
@@ -448,9 +502,9 @@ are `ci/adopted/serde_json.units`).
 
 ## Files
 
-- `serde_json:src/de.rs` -> `src/de.rs` -- the deserializer with `StreamDeserializer` but its byte offset, taken in since jq reads its input as a stream of texts (roadmap M24.46) and made by `Deserializer::into_stream` (serde_json's `into_iter`, renamed as Clippy asks); without the public paths of `from_str`'s and `new`'s constructors, and the raw-value, arbitrary-precision and unbounded-depth paths, `tri!` written as `?`, its per-byte steps marked `#[inline]`, a string's scratch emptied at its first escape, a refusal's place a `Location` counted in characters, a fraction's count of digits an `i64` saturated at the bounds of an `i32` once, a fraction's leading zeros before a long significand a shift of the exponent, a refusal of nesting leaving the depth as it was, and, where the caller asks (`Deserializer::numbers_as_written`, for jq's numbers), a number that no `i64`, `u64` or `f64` holds handed to `visit_newtype_struct` as its text, recorded by the one reader as it reads the number, in place of upstream's arbitrary-precision feature, which held every number of a whole program as text: the crate keeps what the workspace calls (CONTRIBUTING §5d rule 47), writes control flow without macros, is at least as fast as upstream (measurement 0444), names a refusal's place as every text reader of atomos does, holds every count an input drives in the shipped profile, where upstream wrapped the count and refused a number it should read, and gives back a number as written to the one reader that asks, nothing changed for the rest; not-forwarded: waits for the owner
+- `serde_json:src/de.rs` -> `src/de.rs` -- the deserializer with `StreamDeserializer` but its byte offset, taken in since jq reads its input as a stream of texts (roadmap M24.46) and made by `Deserializer::into_stream` (serde_json's `into_iter`, renamed as Clippy asks); without the public paths of `from_str`'s and `new`'s constructors, the raw-value, arbitrary-precision and unbounded-depth paths, and the skip paths (`ignore_value`, `ignore_integer`, `ignore_decimal`, `ignore_exponent`), a value passed over read as any value is, `tri!` written as `?`, its per-byte steps marked `#[inline]`, a string's scratch emptied at its first escape and wiped, a refusal's place a `Location` counted in characters, a fraction's count of digits an `i64` saturated at the bounds of an `i32` once, a written exponent an `i64` added to it first, a fraction's leading zeros and an integer's trailing zeros before a long significand a shift of the exponent, a refusal of nesting refused before the depth is lowered, and, where the caller asks (`Deserializer::numbers_as_written`, for jq's numbers), a number that no `i64`, `u64` or `f64` holds handed to `visit_newtype_struct` as its text, recorded by the one reader as it reads the number, in place of upstream's arbitrary-precision feature, which held every number of a whole program as text: the crate keeps what the workspace calls (CONTRIBUTING §5d rule 47), writes control flow without macros, is as fast as upstream but for measurement 0444's six rows of 32, each within 4 %, and where it reads what it passes over and wipes what it copies -- a typed read of the S3 model from bytes at 0.84 of upstream's speed, a `&str` of control escapes at 0.85 (the block jsonstreamplace's measurement) -- each departure named in roadmap M3.104, names a refusal's place as every text reader of atomos does, holds every count an input drives in the shipped profile, where upstream wrapped the count and refused a number it should read or read it wrong, refuses in a value passed over what it refuses in a value read, wipes the copies it makes as it reads, and gives back a number as written to the one reader that asks, nothing changed for the rest; not-forwarded: waits for the owner
 - `serde_json:src/error.rs` -> `src/error.rs` -- the error and its category without the predicates no member asks (`is_data`, `is_syntax`, `is_eof`, `is_io`, `io_error_kind`), and with `fault`, the one wording of a fault by its category, and `location`, its place as `atomos-text-location`'s `Location`: the crate keeps what the workspace calls, a refusal never quotes what was read, and a place is counted as every text reader of atomos counts it
-- `serde_json:src/iter.rs` -> `src/iter.rs` -- the stream's line and column counter giving a `Location`, a line ended by a line feed, a carriage return and a line feed, or a carriage return alone, and the bytes that continue a character counted when a string read ends and handed over then: a place is counted in characters as every text reader of atomos counts it, and counting characters at every byte made a stream's reading up to 11 % slower (measurement 0444)
+- `serde_json:src/iter.rs` -> `src/iter.rs` -- the stream's line and column counter giving a `Location`, a line ended by a line feed, a carriage return and a line feed, or a carriage return alone, the bytes that continue a character counted when a string read ends and handed over then, those of the line it ends on alone, and a place within the string read given by the bytes after it: a place is counted in characters as every text reader of atomos counts it, and counting characters at every byte made a stream's reading up to 11 % slower (measurement 0444)
 - `serde_json:src/lexical/algorithm.rs` -> `src/lexical/algorithm/mod.rs` -- unchanged but for names and format
 - `serde_json:tests/lexical/algorithm.rs` -> `src/lexical/algorithm/tests.rs` -- a unit test module of its part, its tests named for what they hold and documented: the part is private to the crate, and §5d rule 21 names a test for what it holds
 - `serde_json:src/lexical/bhcomp.rs` -> `src/lexical/bhcomp.rs` -- the exact comparison's radix exponent, which is 0 for base 10, and the guard of a remainder that is never 0 there taken out, a `debug_assert!` holding the second, and a digit's value taken without `unwrap`: no line stands that no run reaches (line coverage, CONTRIBUTING §7)
@@ -478,13 +532,14 @@ are `ci/adopted/serde_json.units`).
 - `serde_json:src/macros.rs` -> `src/macros.rs` -- the expansion's `to_value(..).unwrap()` one call of the crate's `json_value`, `vec!` named by `::std`, and the `json_internal_vec!` old Rocket used left out: the refusal's branch is the crate's, run by its own test, and the crate owes no caller outside atomos a compatibility
 - `serde_json:src/map.rs` -> `src/map.rs` -- the map a `BTreeMap` always, without `preserve_order`'s members and the entry's members no member calls (`Entry::key`, `Entry::and_modify`, `OccupiedEntry::remove_entry`): no member asks for insertion order, and the crate keeps what the workspace calls (CONTRIBUTING §5d rule 47)
 - `serde_json:src/number.rs` -> `src/number.rs` -- the number without its arbitrary-precision form, `from_i128` and `from_u128` crate-private: no member asks for a number kept as its text, and the crate keeps what the workspace calls
-- `serde_json:src/read.rs` -> `src/read.rs` -- the three readers without the raw-value paths, a `&str`'s strings sliced from its text or decoded into a `String`, a slice's string scan indexed by count, a code point encoded into an array, the hexadecimal tables two literal tables, a place counted in characters, a stream's string counting the bytes that continue one, and the byte-wise `\u` decoding the reader trait's default: upstream's `unsafe` is replaced by safe code of the same work, the crate forbids `unsafe`, a place is counted as every text reader of atomos counts it, and no line stands that no run reaches (CONTRIBUTING §7)
-- `serde_json:src/ser.rs` -> `src/ser.rs` -- text written through a crate-private `Output` (a `String` directly, a stream by its bytes), two escape tables -- a control character's at six times its value, any other's at twice it -- giving each escape's text in place of `CharEscape`, the next byte to escape found eight bytes at a time, `Formatter` and `Serializer` crate-private, the raw-value and arbitrary-precision paths left out, and a newtype named `NUMBER_AS_WRITTEN` written as the number its text is, the text held to JSON's grammar by the one reader (`write_number_str`, upstream's arbitrary-precision formatter method, kept for it): upstream made a `String` by `from_utf8_unchecked` and declared a branch unreachable, which the crate forbids, the crate is at least as fast as upstream (measurement 0444), and no member writes JSON by another formatter
-- `serde_json:src/value/de.rs` -> `src/value/de.rs` -- the size hints their iterators' exact lengths, the raw-value and arbitrary-precision paths left out, and an empty array handed to a tuple variant's visitor as every other array, for a `Value` and a `&Value` alike: upstream's two bounds are always alike, and upstream reads `V()`'s `{"V":[]}` back by `visit_unit`, which derive's visitor refuses; forwarded: <https://github.com/serde-rs/json/pull/1342>
+- `serde_json:src/read.rs` -> `src/read.rs` -- the three readers without the raw-value paths, a `&str`'s strings sliced from its text or decoded into a `String`, a slice's string scan indexed by count, a code point encoded into an array, the hexadecimal tables two literal tables, a place counted in characters, a stream's string counting the bytes that continue one since its last line end, the readers' `ignore_str` gone, a string read to be passed over as any string is, the scratch the crate's wiped one, and the byte-wise `\u` decoding the reader trait's default: upstream's `unsafe` is replaced by safe code of the same work, the crate forbids `unsafe`, a place is counted as every text reader of atomos counts it, and no line stands that no run reaches (CONTRIBUTING §7)
+- `serde_json:src/ser.rs` -> `src/ser.rs` -- text written through a crate-private `Output` (a `String` directly, a stream by its bytes), two escape tables -- a control character's at six times its value, any other's at twice it -- giving each escape's text in place of `CharEscape`, the next byte to escape found eight bytes at a time, `Formatter` and `Serializer` crate-private, an array or object nested 128 deep refused, the raw-value and arbitrary-precision paths left out, and a newtype named `NUMBER_AS_WRITTEN` written as the number its text is, the text held to JSON's grammar by the one reader (`write_number_str`, upstream's arbitrary-precision formatter method, kept for it): upstream made a `String` by `from_utf8_unchecked` and declared a branch unreachable, which the crate forbids, the crate is at least as fast as upstream (measurement 0444), no member writes JSON by another formatter, and no writer writes what the reader refuses or nests deeper than the stack holds
+- `serde_json:src/value/de.rs` -> `src/value/de.rs` -- the size hints their iterators' exact lengths, the raw-value and arbitrary-precision paths left out, the value a member named twice held and the values a refused read built wiped, and an empty array handed to a tuple variant's visitor as every other array, for a `Value` and a `&Value` alike: upstream's two bounds are always alike, a copy a reader drops may be a secret, and upstream reads `V()`'s `{"V":[]}` back by `visit_unit`, which derive's visitor refuses; forwarded: <https://github.com/serde-rs/json/pull/1342>
 - `serde_json:src/value/from.rs` -> `src/value/from.rs` -- the `arbitrary_precision` conversions of `i128` and `u128` left out: the crate has no such feature, since no member asks for one
 - `serde_json:src/value/index.rs` -> `src/value/index.rs` -- unchanged but for names and format
-- `serde_json:src/value/mod.rs` -> `src/value/mod.rs` -- `Display` writing to the formatter through `Output`, the serializer's fragments gathered in 512 bytes, and the members no member calls (`is_f64`, `as_null`, `sort_all_objects`) left out: upstream buffered bytes and wrote them by `from_utf8_unchecked`, which the crate forbids, it is at least as fast as upstream (measurement 0444), and the crate keeps what the workspace calls
+- `serde_json:src/value/mod.rs` -> `src/value/mod.rs` -- `Display` writing to the formatter through `Output`, the serializer's fragments gathered in 512 bytes, the members no member calls (`is_f64`, `as_null`, `sort_all_objects`) left out, and `wiped`, atomos's own: upstream buffered bytes and wrote them by `from_utf8_unchecked`, which the crate forbids, it is at least as fast as upstream (measurement 0444), the crate keeps what the workspace calls, and a value dropped may hold a secret
 - `serde_json:src/value/partial_eq.rs` -> `src/value/partial_eq.rs` -- unchanged but for names and format
-- `serde_json:src/value/ser.rs` -> `src/value/ser.rs` -- the value serializer crate-private, with a form, `Form::Canonical`, that refuses a NaN, an infinity and a member written twice, the raw-value and arbitrary-precision paths left out, and a number as written (`NUMBER_AS_WRITTEN`) refused, as a value holds none: `canonical` writes RFC 8785's form through it, which `to_value` would write as `null` or keep the last member of in silence, and a number as written would become a string in silence
+- `serde_json:src/value/ser.rs` -> `src/value/ser.rs` -- the value serializer crate-private, with a form, `Form::Canonical`, that refuses a NaN, an infinity and a member written twice, an array or object nested 128 deep refused, in the canonical form one nested 65 deep, the raw-value and arbitrary-precision paths left out, and a number as written (`NUMBER_AS_WRITTEN`) refused, as a value holds none: `canonical` writes RFC 8785's form through it, which `to_value` would write as `null` or keep the last member of in silence, a number as written would become a string in silence, and no writer nests deeper than its reader reads
 - own -> `src/canonical.rs` -- RFC 8785's canonical form and Firefox's ASCII one, atomos's own: its writers and its readers on the crate's own reader
+- own -> `src/scratch.rs` -- the reader's scratch, wiped before it is written again, when it grows and when it goes, atomos's own: a document may carry a secret
 - own -> `src/styled.rs` -- JSON written for a person to read, atomos's own (roadmap M24.46, jq's output): indented by a text of the caller's choice, every character beyond ASCII escaped where asked, each kind of value coloured on a terminal, on the crate's one serializer

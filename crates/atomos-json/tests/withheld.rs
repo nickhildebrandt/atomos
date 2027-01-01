@@ -11,7 +11,7 @@
 //!
 //! Technique: property over generated secrets and numbers, each placed in
 //! every refused place of a derived type; and a breaker, the unchanged
-//! `serde_json` 1.0.157, whose refusals of the same texts say the secret,
+//! `serde_json` 1.0.158, whose refusals of the same texts say the secret,
 //! held to fail the oracle. Oracle: `atomos_testkit::withheld::part_said`.
 
 use std::io;
