@@ -34,9 +34,13 @@
 //! with nothing to accept is no such thing by itself -- another holder of
 //! the socket may have taken the client first --, so the socket's state
 //! decides (`POLLRDHUP`), and a shut socket leaves the loop, said once
-//! ([`Accepted::Shut`]). A TCP socket so shut listens no more, as one
-//! that never listened: its `accept(2)` fails (`EINVAL`), which is waited
-//! out and said as any failure is, as the socket may yet listen.
+//! ([`Accepted::Shut`]). So does a socket the kernel says is no listening
+//! one any more ([`BROKEN`]) -- a TCP one shut for reading among them,
+//! which listens no more, as one that never listened, and whose
+//! `accept(2)` fails (`EINVAL`) --: no pause mends that, only a new
+//! socket, which the service manager gives the service it starts again.
+//! Waiting out is for what heals: a want of descriptors or memory, a
+//! connection's own failure.
 //!
 //! A failure that is a connection's own -- it ended, or its network
 //! failed, before it was taken -- is no failure of the socket's: accept(2)
@@ -130,6 +134,30 @@ fn gone(error: &io::Error) -> bool {
     Errno::from_io_error(error).is_some_and(|errno| GONE.contains(&errno))
 }
 
+/// The failures that say the socket is no listening one any more: its
+/// descriptor closed under it (`EBADF`), no socket (`ENOTSOCK`), a socket
+/// that does not listen (`EINVAL`) or cannot (`EOPNOTSUPP`). Nothing but a
+/// new socket mends them, so the socket leaves the loop as a shut one does
+/// ([`Accepted::Shut`]) rather than pausing without end.
+pub const BROKEN: [Errno; 4] = [Errno::BADF, Errno::NOTSOCK, Errno::INVAL, Errno::OPNOTSUPP];
+
+/// The line that says `socket` is no listening socket any more, `error`
+/// the kernel's word for it ([`BROKEN`]); none for any other failure.
+fn broken(socket: &str, error: &io::Error) -> Option<Said> {
+    Errno::from_io_error(error)
+        .is_some_and(|errno| BROKEN.contains(&errno))
+        .then(|| {
+            (
+                Priority::Warning,
+                &SOCKET_SHUT,
+                format!(
+                    "{socket}: the socket is no listening socket any more: {}",
+                    atomos_error::said(error)
+                ),
+            )
+        })
+}
+
 /// A run of failures to accept on one socket, as long as it lasts: the one
 /// [`Backoff`]'s pauses, from [`FIRST_PAUSE`] to [`LONGEST_PAUSE`], and the
 /// lines a run says.
@@ -197,7 +225,8 @@ impl Failures {
 /// Each of `connections` answered by `answer`, in turn, for as long as they
 /// come: one that could not be accepted waited for by `pause`, as
 /// [`Failures`] has it, and said by `say` with the message it is an
-/// instance of.
+/// instance of -- until a failure says the socket is no listening one any
+/// more ([`BROKEN`]), which is said and ends the serving.
 pub fn serve<S>(
     connections: impl IntoIterator<Item = Result<S, io::Error>>,
     socket: &str,
@@ -217,6 +246,10 @@ pub fn serve<S>(
             // Gone before it was taken: the next is asked for.
             Err(error) if gone(&error) => {}
             Err(error) => {
+                if let Some((priority, message, line)) = broken(socket, &error) {
+                    say(priority, message, &line);
+                    return;
+                }
                 let (waited, said) = failures.failed(socket, &error);
                 if let Some((priority, message, line)) = said {
                     say(priority, message, &line);
@@ -339,8 +372,8 @@ pub enum Accepted<S> {
         /// The line, where there is one.
         said: Option<Said>,
     },
-    /// The socket was shut for reading, and leaves the loop: the line that
-    /// says so.
+    /// The socket was shut for reading, or is no listening socket any more
+    /// ([`BROKEN`]), and leaves the loop: the line that says so.
     Shut(Said),
 }
 
@@ -561,7 +594,7 @@ impl<L: Listener> EventSource for Accepting<L> {
     /// connections accepted, [`AT_ONCE`] at the most or the holder's
     /// bound, a connection's own failure passed over, and handed to
     /// `callback` -- or the socket's end, where nothing waited and it was
-    /// shut.
+    /// shut, or where the kernel said it is no listening socket any more.
     ///
     /// Only the readiness's first `accept(2)` was told by the socket that a
     /// connection waits. Each later one asks whether another came, and
@@ -611,6 +644,13 @@ impl<L: Listener> EventSource for Accepting<L> {
             let first = attempt == 0;
             if !first && result.is_err() {
                 return Ok(PostAction::Continue);
+            }
+            if first
+                && let Err(error) = &result
+                && let Some(said) = broken(&self.shared.name, error)
+            {
+                callback(Accepted::Shut(said));
+                return Ok(PostAction::Remove);
             }
             if first && matches!(result, Ok(None)) && shut(self.socket.get_ref()) {
                 callback(Accepted::Shut((
@@ -805,15 +845,15 @@ mod tests {
     use atomos_event_loop::EventLoop;
     use atomos_journal::Priority;
     use atomos_journal::message::Message;
-    use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
+    use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED, SOCKET_SHUT};
     use atomos_syscall::net::{self, Shutdown};
     use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
     use tempfile::TempDir;
 
     use super::{
-        Accepted, Accepting, Descriptor, FIRST_PAUSE, Failures, GONE, LONGEST_PAUSE, Listener,
-        Polled, Taken, serve,
+        Accepted, Accepting, BROKEN, Descriptor, FIRST_PAUSE, Failures, GONE, LONGEST_PAUSE,
+        Listener, Polled, Taken, serve,
     };
 
     /// What a process out of descriptors is told.
@@ -951,6 +991,52 @@ mod tests {
             |_, _, _: &str| said += 1,
         );
         assert_eq!((answered, paused, said), (vec![1], vec![], 0));
+    }
+
+    /// Verifies: REQ-SERVING-2. Technique: partition. Oracle: specification
+    /// (accept(2): `EBADF`, `ENOTSOCK`, `EINVAL`, `EOPNOTSUPP` -- no
+    /// listening socket).
+    ///
+    /// A thread that serves ends at the first failure that says its socket
+    /// is no listening one any more, said once and never paused for; the
+    /// connection after it is never asked for. The breaker beside it: a
+    /// want of a descriptor is paused for, and the next connection answered.
+    #[test]
+    fn a_thread_serves_no_more_once_its_socket_is_no_listening_one() {
+        for errno in BROKEN {
+            let connections = [Err(io::Error::from(errno)), Ok(1)];
+            let (mut answered, mut paused, mut said) = (Vec::new(), Vec::new(), Vec::new());
+            serve(
+                connections,
+                "keep",
+                |stream| answered.push(stream),
+                |pause: Duration| paused.push(pause),
+                |priority, message: &'static Message, line: &str| {
+                    said.push((priority, message.id, line.to_owned()));
+                },
+            );
+            assert_eq!((answered, paused), (vec![], vec![]), "{errno:?}");
+            assert_eq!(
+                said,
+                [(
+                    Priority::Warning,
+                    SOCKET_SHUT.id,
+                    format!(
+                        "keep: the socket is no listening socket any more: {}",
+                        atomos_error::said(&io::Error::from(errno))
+                    )
+                )]
+            );
+        }
+        let (mut answered, mut paused) = (Vec::new(), 0);
+        serve(
+            [Err(out_of_descriptors()), Ok(1)],
+            "keep",
+            |stream| answered.push(stream),
+            |_| paused += 1,
+            |_, _, _: &str| {},
+        );
+        assert_eq!((answered, paused), (vec![1], 1));
     }
 
     /// Verifies: REQ-SERVING-2. Technique: boundary. Oracle: specification.
@@ -1126,6 +1212,53 @@ mod tests {
         let _ = closing.wanted(&out_of_descriptors());
         assert!(handle.update(token).is_err());
         assert!(!closing.closed(), "a pause stands");
+    }
+
+    /// Verifies: REQ-SERVING-2. Technique: partition. Oracle: specification
+    /// (accept(2): `EBADF`, `ENOTSOCK`, `EINVAL`, `EOPNOTSUPP` -- no
+    /// listening socket).
+    ///
+    /// A socket the kernel says is no listening one any more leaves the
+    /// loop at its first such failure, said once, as a shut one does; the
+    /// breaker beside it, a want of a descriptor, pauses the socket and
+    /// keeps it.
+    #[test]
+    fn a_socket_that_is_no_listening_one_any_more_leaves_the_loop() {
+        let accepted = |errno: Errno| {
+            let (_directory, _client, scripted) = scripted([Err(io::Error::from(errno))]);
+            let mut event_loop = EventLoop::<Vec<Accepted<UnixStream>>>::new().expect("a loop");
+            event_loop
+                .handle()
+                .insert_source(
+                    Accepting::new(scripted, "scripted"),
+                    |accepted, seen: &mut Vec<Accepted<UnixStream>>| seen.push(accepted),
+                )
+                .expect("inserted");
+            let mut seen = Vec::new();
+            event_loop
+                .dispatch(Some(Duration::ZERO), &mut seen)
+                .expect("dispatched");
+            seen
+        };
+        for errno in BROKEN {
+            let seen = accepted(errno);
+            let [Accepted::Shut((priority, message, line))] = seen.as_slice() else {
+                panic!("{errno:?}: {seen:?}");
+            };
+            assert_eq!((*priority, message.id), (Priority::Warning, SOCKET_SHUT.id));
+            assert_eq!(
+                *line,
+                format!(
+                    "scripted: the socket is no listening socket any more: {}",
+                    atomos_error::said(&io::Error::from(errno))
+                )
+            );
+        }
+        let seen = accepted(Errno::MFILE);
+        assert!(
+            matches!(seen.as_slice(), [Accepted::Refused { .. }]),
+            "{seen:?}"
+        );
     }
 
     /// Verifies: REQ-SERVING-2. Technique: fault-injection. Oracle:
@@ -1334,11 +1467,11 @@ mod tests {
     /// A TCP socket on the loopback: nothing handed on while nothing
     /// waits; a client's connection accepted, its peer the client; the
     /// socket shut for reading by another holder of it listens no more,
-    /// as one that never listened: its failure is said at the warning
-    /// level and the socket paused for the first pause, not asked again
-    /// at once.
+    /// as one that never listened: no listening socket any more
+    /// ([`BROKEN`]), said once at the warning level, and the socket leaves
+    /// the loop, never asked again.
     #[test]
-    fn a_tcp_socket_s_connection_is_accepted_and_its_shut_waited_out() {
+    fn a_tcp_socket_s_connection_is_accepted_and_its_shut_leaves_the_loop() {
         let (mut event_loop, copy, address) = tcp();
         let mut taken = Vec::new();
         event_loop
@@ -1356,23 +1489,18 @@ mod tests {
         );
         net::shutdown(&copy, Shutdown::Read).expect("shut for reading");
         let taken = handed(&mut event_loop);
-        let [
-            Accepted::Refused {
-                pause,
-                said: Some((Priority::Warning, message, line)),
-            },
-        ] = taken.as_slice()
-        else {
-            panic!("the failure said: {taken:?}");
+        let [Accepted::Shut((Priority::Warning, message, line))] = taken.as_slice() else {
+            panic!("the socket's end said: {taken:?}");
         };
-        assert_eq!(*message, &CONNECTION_NOT_ACCEPTED);
-        assert_eq!(*pause, FIRST_PAUSE);
-        assert!(
-            line.starts_with("tcp: a connection could not be accepted, 1 time(s) in a row: ")
-                && line.contains("(os error 22)"),
-            "{line}"
+        assert_eq!(*message, &SOCKET_SHUT);
+        assert_eq!(
+            *line,
+            format!(
+                "tcp: the socket is no listening socket any more: {}",
+                atomos_error::said(&io::Error::from(Errno::INVAL))
+            )
         );
-        // Paused: a wait of nought finds nothing to hand on.
+        // Left: a wait of nought finds nothing to hand on.
         let mut after = Vec::new();
         event_loop
             .dispatch(Some(Duration::ZERO), &mut after)
