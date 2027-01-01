@@ -60,6 +60,12 @@ atomos-openssl = { workspace = true }
 # wiped and never printed (decision 0156): its API names these types, and
 # re-exports none of them (§5d rule 11).
 atomos-secret = { workspace = true }
+# The one bounded read of a file or a stream (CONTRIBUTING.md §5d rule 28,
+# roadmap M3.403): a signature, the exceptions of TLS and a root of trust read
+# from their files; and, in the tests, a thread's ID as the clocks of
+# atomos-syscall take it, read from the names /proc/self/task lists
+# (REQ-CRYPTO-265).
+atomos-syscall-process = { workspace = true }
 # The place a refusal of a JOSE object's JSON names, in the one place type
 # every reader of a text format names (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
@@ -82,9 +88,6 @@ atomos-statistics = { workspace = true }
 # show that the password derivation computes its lanes on threads other
 # than the caller's (REQ-CRYPTO-265).
 atomos-syscall = { workspace = true }
-# A thread's ID as the clocks of atomos-syscall take it, read from the
-# names /proc/self/task lists (REQ-CRYPTO-265).
-atomos-syscall-process = { workspace = true }
 # How long a test waits, and the TLS fixtures several crates' tests share:
 # a root, a server certificate, `openssl s_server` (§5d rule 30).
 atomos-testkit = { workspace = true }

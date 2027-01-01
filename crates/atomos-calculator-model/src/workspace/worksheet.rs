@@ -45,12 +45,13 @@
 //! which an `=` or `@` in the description broke (the porting specification,
 //! 13 #25); this format loses neither.
 
-use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::fs;
+use std::io::{self, Write};
 use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 use atomos_multiprecision::{Complex, Float, Rational};
+use atomos_syscall_process::bounded;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use super::scope::MOST_FUNCTIONS;
@@ -743,7 +744,8 @@ fn unescaped(field: &str) -> Option<String> {
 }
 
 /// A file's text, or nothing where it does not exist: a regular file of at
-/// most [`LARGEST_FILE`] bytes, the bound checked again as it is read.
+/// most [`LARGEST_FILE`] bytes, the bound checked again as it is read
+/// through the one bounded read (`atomos_syscall_process::bounded`).
 fn read_text(path: &Path) -> Result<Option<String>, Error> {
     let failed = |source: io::Error| Error::File {
         path: path.to_owned(),
@@ -759,15 +761,12 @@ fn read_text(path: &Path) -> Result<Option<String>, Error> {
             path: path.to_owned(),
         });
     }
-    let mut text = String::new();
-    File::open(path)
-        .and_then(|file| file.take(LARGEST_FILE + 1).read_to_string(&mut text))
-        .map_err(failed)?;
-    if u64::try_from(text.len()).unwrap_or(u64::MAX) > LARGEST_FILE {
-        return Err(Error::TooLarge {
+    let text = bounded::read_file_text(path, LARGEST_FILE).map_err(|error| match error {
+        bounded::Unreadable::Read(bounded::Error::Longer { .. }) => Error::TooLarge {
             path: path.to_owned(),
-        });
-    }
+        },
+        error => failed(error.into()),
+    })?;
     Ok(Some(text))
 }
 

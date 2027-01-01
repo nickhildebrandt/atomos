@@ -426,7 +426,7 @@ mod tests {
         Conversation, Error, Files, OnQuorum, Pushed, Unrelayed, Verdict, answered, relayed,
     };
     use crate::manifest::Part;
-    use crate::source::{Request, Source, bounded};
+    use crate::source::{Request, Source, read_request};
 
     /// A conversation's two ends apart: what it says, read, and what it
     /// is told, written.
@@ -631,7 +631,7 @@ mod tests {
         });
         let pushed = Pushed::over(writer, Timeout::Answer.duration());
         assert_eq!(
-            bounded(&pushed, &Request::Manifest, 64).expect("the manifest"),
+            read_request(&pushed, &Request::Manifest, 64).expect("the manifest"),
             b"atomos-update\n"
         );
         for part in [Part::System, Part::Verity] {
@@ -652,7 +652,7 @@ mod tests {
         // An approval held is handed over; one that is not, as nothing --
         // and the conversation goes on.
         assert_eq!(
-            bounded(
+            read_request(
                 &pushed,
                 &Request::Approval {
                     statement: [0xab; 32]
@@ -665,11 +665,11 @@ mod tests {
         // The administrator's word on the cluster's quorum, asked by a
         // server of a cluster once it wrote: handed over as its file.
         assert_eq!(
-            bounded(&pushed, &Request::Quorum, 64).expect("the word"),
+            read_request(&pushed, &Request::Quorum, 64).expect("the word"),
             b"risked\n"
         );
         assert_eq!(
-            bounded(
+            read_request(
                 &pushed,
                 &Request::Approval {
                     statement: [0xcd; 32]
@@ -786,8 +786,8 @@ mod tests {
         });
         let idle = std::time::Duration::from_millis(50);
         let started = std::time::Instant::now();
-        let silence =
-            bounded(&Pushed::over(writer, idle), &Request::Manifest, 64).expect_err("nothing said");
+        let silence = read_request(&Pushed::over(writer, idle), &Request::Manifest, 64)
+            .expect_err("nothing said");
         given_up.send(()).expect("the command waits");
         assert_eq!(
             silence.kind(),
@@ -814,7 +814,7 @@ mod tests {
             std::thread::spawn(move || answered(&mut Conversation::new(administrator), &Version));
         let writing = std::thread::spawn(move || {
             let pushed = Pushed::over(writer, Timeout::Answer.duration());
-            let manifest = bounded(&pushed, &Request::Manifest, 64).expect("the manifest");
+            let manifest = read_request(&pushed, &Request::Manifest, 64).expect("the manifest");
             let mut system = Vec::new();
             pushed
                 .open(&Request::Part {

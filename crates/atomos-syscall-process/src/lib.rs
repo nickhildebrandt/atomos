@@ -37,7 +37,10 @@
 //! in it (decision 0156, its amendment of 2026-12-27); and the one
 //! `mmap(2)` of atomos, each use of it a kind -- secret memory's guarded
 //! regions among them -- and a file nothing can change lent as a slice,
-//! judged here beside the call ([`mapping`]; decision 0393).
+//! judged here beside the call ([`mapping`]; decision 0393); and the one
+//! bounded read of a file or a stream, which holds no more than its bound
+//! and one byte whatever the source holds ([`bounded`]; §5d rule 28,
+//! roadmap M3.403).
 //!
 //! It is the part of atomos-syscall that the CI's driver and atomos-output
 //! link, moved here with its raw module and SAFETY comments unchanged, so
@@ -54,6 +57,7 @@
 
 #![deny(unsafe_code)]
 
+pub mod bounded;
 pub mod control_group;
 mod errno;
 pub mod file;

@@ -12,6 +12,7 @@ use std::time::Instant;
 
 use atomos_instance_channel::issuer::{self, Unanswered};
 use atomos_instance_channel::{Answer, Direction, HEADER, Header, Request};
+use atomos_syscall_process::bounded;
 use atomos_varlink::client::Client;
 
 /// The most requests one connection carries: the enrolment and its proof.
@@ -46,11 +47,12 @@ pub enum Fault {
     Issuer(#[source] atomos_varlink::connection::Error),
 }
 
-/// A request of the channel read whole from `stream`: `None` where the
-/// stream ended before its first byte. The first function of atomos a
-/// guest's bytes reach, public so that its raw fuzz target hands it a
-/// stream that is the input (C-FUZZ-2, `receive_instance_stream`); the
-/// socket stays the program's.
+/// A request of the channel read whole from `stream`, its header read as a
+/// prefix through the one bounded read (`atomos_syscall_process::bounded`):
+/// `None` where the stream ended before its first byte. The first function
+/// of atomos a guest's bytes reach, public so that its raw fuzz target
+/// hands it a stream that is the input (C-FUZZ-2, `receive_instance_stream`);
+/// the socket stays the program's.
 ///
 /// # Errors
 ///
@@ -59,11 +61,7 @@ pub enum Fault {
 /// body is read; [`Fault::Instance`] for a stream that failed or ended
 /// within the header or the body.
 pub fn request(stream: &mut impl Read) -> Result<Option<Request>, Fault> {
-    let mut first = Vec::with_capacity(HEADER);
-    stream
-        .by_ref()
-        .take(u64::try_from(HEADER).unwrap_or(u64::MAX))
-        .read_to_end(&mut first)
+    let first = bounded::prefix(stream.by_ref(), u64::try_from(HEADER).unwrap_or(u64::MAX))
         .map_err(Fault::Instance)?;
     if first.is_empty() {
         return Ok(None);

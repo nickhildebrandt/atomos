@@ -70,6 +70,7 @@ use atomos_cryptography::content_signature::Root;
 use atomos_journal::Priority;
 use atomos_revocation::Moment;
 use atomos_revocation::list::{self, List};
+use atomos_syscall_process::bounded;
 
 use crate::data::catalogue::{Kind, Program, Row};
 use crate::data::mozilla::{self, Uncompiled};
@@ -323,7 +324,7 @@ fn read_list(place: &Path) -> Option<List<Vec<u8>>> {
 /// where both read.
 fn held(set: &Path, collection: &Collection) -> Option<Held> {
     let bytes = std::fs::read(set.join(mozilla::changeset_name(collection))).ok()?;
-    let known = kept::read_within(&set::kept_file(set, collection.name), kept::KNOWN_MOST)
+    let known = bounded::read_file_text(&set::kept_file(set, collection.name), kept::KNOWN_MOST)
         .ok()
         .and_then(|text| kept::read(&text).ok())?;
     Some(Held { bytes, known })
@@ -906,7 +907,7 @@ fn settled(
         Some(_) => State::Current,
     };
     let place = directory.join(STATE);
-    let before = kept::read_within(&place, kept::KNOWN_MOST).ok();
+    let before = bounded::read_file_text(&place, kept::KNOWN_MOST).ok();
     if before.as_deref().map(str::trim) == Some(state.word()) {
         return 0;
     }

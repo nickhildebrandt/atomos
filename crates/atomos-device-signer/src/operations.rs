@@ -33,6 +33,7 @@ use atomos_cryptography::tpm::{Device, Tpm};
 use atomos_init_interface::policy::{KEY as POLICY_KEY, SIGNATURE};
 use atomos_signer::message;
 use atomos_signer::protocol::{Answer, BootStart, Curve, KeyPublic, Request};
+use atomos_syscall_process::bounded;
 use atomos_tpm::key::{self, KeyBlob};
 use atomos_tpm::parent::{self, StorageParent};
 use atomos_tpm::policy::{Moment, PolicyKey, SignedPolicy};
@@ -230,20 +231,16 @@ impl Machine {
     }
 
     /// The bytes of `path`, a file of the moment's: at most what the
-    /// largest signature is.
+    /// largest signature is, read through the one bounded read
+    /// (`atomos_syscall_process::bounded`), and a longer file refused.
     fn read(path: &Path) -> Result<Vec<u8>, Refusal> {
-        use std::io::Read as _;
         let unread = |why| Refusal::Unread {
             path: path.display().to_string(),
             why,
         };
-        let mut bytes = Vec::new();
-        std::fs::File::open(path)
-            .map_err(unread)?
-            .take(u64::try_from(atomos_tpm::policy::LARGEST_SIGNATURE).unwrap_or(u64::MAX) + 1)
-            .read_to_end(&mut bytes)
-            .map_err(unread)?;
-        Ok(bytes)
+        let most = u64::try_from(atomos_tpm::policy::LARGEST_SIGNATURE).unwrap_or(u64::MAX);
+        let file = std::fs::File::open(path).map_err(unread)?;
+        bounded::read(file, most).map_err(|error| unread(error.into()))
     }
 
     /// `start` held to this boot, as systemd names it.
@@ -443,6 +440,33 @@ mod tests {
                 "{refused:?}"
             );
         }
+    }
+
+    /// Verifies: REQ-TPM-8. Technique: boundary value, a moment's file one
+    /// byte past the largest signature. Oracle: specification -- refused as
+    /// unread, naming its file, never cut to the bound.
+    #[test]
+    fn a_moment_longer_than_the_largest_signature_is_refused_naming_its_file() {
+        let (machine, root, _held) = machine(true, true);
+        std::fs::write(
+            root.path()
+                .join(atomos_init_interface::policy::TO)
+                .join(POLICY_KEY),
+            vec![b'#'; atomos_tpm::policy::LARGEST_SIGNATURE + 1],
+        )
+        .expect("written");
+        let refused = machine
+            .done(&Request::CreateJournalAnchor)
+            .expect_err("refused");
+        assert!(
+            matches!(
+                &refused,
+                Refusal::Unread { path, why }
+                    if path.ends_with(POLICY_KEY)
+                        && why.kind() == std::io::ErrorKind::InvalidData
+            ),
+            "{refused:?}"
+        );
     }
 
     /// Verifies: REQ-TPM-6. Technique: fault-injection. Oracle: specification.

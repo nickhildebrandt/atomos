@@ -86,7 +86,7 @@ use crate::esp::Esp;
 use crate::machine::{self, Machine, Sensing};
 use crate::manifest::Declared;
 use crate::published::{Published, Superseded, followed};
-use crate::source::{Request, Source, bounded};
+use crate::source::{Request, Source, read_request};
 
 /// A publish, as the brake is asked of it.
 #[derive(Debug, Clone, Copy)]
@@ -702,7 +702,7 @@ fn offered(
     };
     // Nothing handed over is no approval: what an administrator's push
     // answers where it holds none (`atomos_update::push::Files::approval`).
-    let bytes = match bounded(source, &request, approval::LARGEST) {
+    let bytes = match read_request(source, &request, approval::LARGEST) {
         Ok(bytes) if !bytes.is_empty() => bytes,
         _ => return Offered::Nothing,
     };

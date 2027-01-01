@@ -50,6 +50,7 @@ use atomos_modulekit::module::ModuleId;
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::sandbox::Refusal;
 use atomos_oci::digest::Digest;
+use atomos_syscall_process::bounded;
 
 use crate::lock::{Locking, Mode, Unlocked};
 use crate::plan::{Auxiliary, Plan, Planned};
@@ -432,12 +433,13 @@ pub fn entry_of(
             found.size, entry.size
         )));
     }
-    let mut bytes = Vec::with_capacity(usize::try_from(entry.size).unwrap_or(0));
-    found
+    // Read through the one bounded read (`atomos_syscall_process::bounded`)
+    // to the size its module pins: more is refused unheld.
+    let data = found
         .data(archive)
-        .map_err(|error| refused(atomos_error::said(&error)))?
-        .take(entry.size.saturating_add(1))
-        .read_to_end(&mut bytes)
+        .map_err(|error| refused(atomos_error::said(&error)))?;
+    let bytes = bounded::read(data, entry.size)
+        .map_err(std::io::Error::from)
         .map_err(unread)?;
     let sha256 = atomos_hexadecimal::encode(atomos_cryptography::digest::content(&bytes));
     if u64::try_from(bytes.len()).ok() != Some(entry.size) || sha256 != entry.sha256 {

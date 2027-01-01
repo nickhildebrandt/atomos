@@ -56,6 +56,11 @@ atomos-init = { workspace = true }
 # The name the system goes by, which atomos's entry in the firmware's boot
 # menu is called (decision 0429).
 atomos-namespace = { workspace = true }
+# The one bounded read of a file or a stream (CONTRIBUTING.md §5d rule 28,
+# roadmap M3.403): an admission file and the first line a disk's format is
+# told by; and, in the tests, the workspace's one seeded stream, which the
+# verity tests' images are drawn from (CONTRIBUTING.md §5d rule 28).
+atomos-syscall-process = { workspace = true }
 # What a version is written as (`20261209t0130z`): an image admitted says
 # one in its signed os-release (roadmap M8.51).
 atomos-update-interface = { workspace = true }
@@ -72,9 +77,6 @@ atomos-pools-model = { workspace = true }
 # setxattr(2), as setfattr and getfattr do: the attributes the reference
 # squashfs is made of and both trees are unpacked with.
 atomos-syscall = { workspace = true }
-# The workspace's one seeded stream, which the verity tests' images are
-# drawn from (CONTRIBUTING.md §5d rule 28).
-atomos-syscall-process = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: no
 # bus of the machine's reaches it (CONTRIBUTING.md §7).
 atomos-testkit = { workspace = true }

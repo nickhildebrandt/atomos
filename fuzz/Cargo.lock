@@ -179,6 +179,7 @@ dependencies = [
  "atomos-confinement",
  "atomos-error",
  "atomos-output",
+ "atomos-syscall-process",
  "atomos-version",
 ]
 
@@ -640,6 +641,7 @@ dependencies = [
  "atomos-secret-patterns",
  "atomos-security-documents",
  "atomos-settings",
+ "atomos-syscall-process",
  "atomos-test-world",
  "atomos-text-location",
  "atomos-time-interface",
@@ -745,6 +747,7 @@ dependencies = [
  "atomos-json",
  "atomos-openssl",
  "atomos-secret",
+ "atomos-syscall-process",
  "atomos-text-location",
  "serde",
  "thiserror",
@@ -852,6 +855,7 @@ version = "0.1.0"
 name = "atomos-directories"
 version = "0.1.0"
 dependencies = [
+ "atomos-syscall-process",
  "thiserror",
 ]
 
@@ -1231,6 +1235,7 @@ dependencies = [
  "atomos-files-thumbnailer-interface",
  "atomos-metadata",
  "atomos-output",
+ "atomos-syscall-process",
  "atomos-version",
  "png",
  "zune-jpeg",
@@ -1794,6 +1799,7 @@ dependencies = [
  "atomos-hexadecimal",
  "atomos-init",
  "atomos-namespace",
+ "atomos-syscall-process",
  "atomos-update-interface",
  "thiserror",
 ]
@@ -2346,6 +2352,7 @@ dependencies = [
  "atomos-objects",
  "atomos-programs",
  "atomos-recipe",
+ "atomos-syscall-process",
  "atomos-unit-file",
  "thiserror",
 ]
@@ -2725,6 +2732,7 @@ dependencies = [
  "atomos-archive-methods",
  "atomos-budget",
  "atomos-pdf-syntax",
+ "atomos-syscall-process",
  "bitflags",
  "kurbo",
  "skrifa",
@@ -2863,6 +2871,7 @@ dependencies = [
  "atomos-output",
  "atomos-picture",
  "atomos-resample",
+ "atomos-syscall-process",
  "atomos-version",
  "png",
 ]
@@ -3381,6 +3390,7 @@ dependencies = [
  "atomos-json",
  "atomos-output",
  "atomos-security-documents",
+ "atomos-syscall-process",
  "atomos-uri",
  "jiff",
  "serde",
@@ -3424,6 +3434,7 @@ dependencies = [
  "atomos-document-scanner-model",
  "atomos-json",
  "atomos-namespace",
+ "atomos-syscall-process",
  "atomos-varlink",
  "thiserror",
 ]
@@ -4308,6 +4319,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-hexadecimal",
  "atomos-secret-patterns",
+ "atomos-syscall-process",
  "atomos-text-location",
  "atomos-xml",
  "atomos-yaml",

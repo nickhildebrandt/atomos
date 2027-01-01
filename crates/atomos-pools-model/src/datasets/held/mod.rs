@@ -27,7 +27,6 @@
 //! secret, and the readers run as other users. The directory is under
 //! `/run`, gone at the next start, where the acts lay their facts anew.
 
-use std::io::Read as _;
 use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
@@ -35,6 +34,7 @@ use atomos_journal::Priority;
 use atomos_journal::message::pools::{
     DATASET_HOLD_NOT_LAID, DATASET_HOLDS_NOT_READ, DATASET_NONE_LOST,
 };
+use atomos_syscall_process::bounded;
 
 use super::{Given, LONGEST_NAME, of_the_pool};
 use crate::acts::Told;
@@ -228,8 +228,9 @@ pub enum Unread {
 }
 
 /// The datasets of the pool `pool` held in `directory`, by their names,
-/// each with why. Every file is read up to [`LONGEST_FACT`] bytes and one
-/// more, and the files of other pools' datasets are passed over.
+/// each with why. Every file is read through the one bounded read, refused
+/// past [`LONGEST_FACT`] bytes, and the files of other pools' datasets are
+/// passed over.
 ///
 /// # Errors
 ///
@@ -294,26 +295,21 @@ fn listed(
 /// # Errors
 ///
 /// [`Unread::File`] where it was not read, and [`Unread::Fact`] where it is
-/// longer than a fact or [`Held::read`] refuses it.
+/// longer than a fact or [`Held::read`] refuses it. Read through the one
+/// bounded read (`atomos_syscall_process::bounded`).
 fn fact(pool: &str, path: &Path, file: &str) -> Result<(String, Held), Unread> {
-    let mut text = String::new();
-    std::fs::File::open(path)
-        .and_then(|opened| {
-            opened
-                .take(u64::try_from(LONGEST_FACT + 1).unwrap_or(u64::MAX))
-                .read_to_string(&mut text)
-        })
-        .map_err(|source| Unread::File {
-            path: path.to_owned(),
-            source,
-        })?;
-    if text.len() > LONGEST_FACT {
-        return Err(Unread::Fact(Unreadable {
+    let most = u64::try_from(LONGEST_FACT).unwrap_or(u64::MAX);
+    let text = bounded::read_file_text(path, most).map_err(|error| match error {
+        bounded::Unreadable::Read(bounded::Error::Longer { .. }) => Unread::Fact(Unreadable {
             pool: pool.to_owned(),
             file: file.to_owned(),
             why: format!("it is longer than the {LONGEST_FACT} bytes a fact is at most"),
-        }));
-    }
+        }),
+        error => Unread::File {
+            path: path.to_owned(),
+            source: error.into(),
+        },
+    })?;
     Ok(Held::read(pool, file, &text)?)
 }
 

@@ -33,6 +33,8 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_syscall_process::bounded;
+
 use crate::error::{Error, Invalid, Location};
 use crate::schema::Config;
 
@@ -1050,7 +1052,8 @@ pub enum Unread {
 }
 
 /// The bytes of the regular file at `path`, `most` of them at most: refused
-/// where it is no regular file and where it holds more, never read past one
+/// where it is no regular file and where it holds more, read through the
+/// one bounded read (`atomos_syscall_process::bounded`), never past one
 /// byte beyond `most`. A document named through a link is the file the link
 /// leads to. What a document of a supplier's or a build's record is read
 /// by, wherever it is read: the check, the build and the advisory step
@@ -1061,21 +1064,13 @@ pub enum Unread {
 /// [`Unread`]: it cannot be opened or read, is no regular file, or holds
 /// more than `most` bytes.
 pub fn read_at_most(path: &Path, most: usize) -> Result<Vec<u8>, Unread> {
-    use std::io::Read as _;
     if !std::fs::metadata(path).map_err(Unread::Io)?.is_file() {
         return Err(Unread::NotAFile);
     }
-    let mut bytes = Vec::new();
-    std::fs::File::open(path)
-        .and_then(|file| {
-            file.take(u64::try_from(most).unwrap_or(u64::MAX).saturating_add(1))
-                .read_to_end(&mut bytes)
-        })
-        .map_err(Unread::Io)?;
-    if bytes.len() > most {
-        return Err(Unread::Larger(most));
+    match bounded::read_file(path, u64::try_from(most).unwrap_or(u64::MAX)) {
+        Err(bounded::Error::Longer { .. }) => Err(Unread::Larger(most)),
+        read => read.map_err(|error| Unread::Io(error.into())),
     }
-    Ok(bytes)
 }
 
 /// The link `link`, which the build copies as a link, refused where it lies

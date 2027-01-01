@@ -64,6 +64,7 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_quantity_notation::{Memory, Notation, Rounding, Stored};
+use atomos_syscall_process::bounded;
 use atomos_uefi_variables::{Variable, Variables};
 use serde::Serialize;
 
@@ -880,27 +881,30 @@ pub(crate) fn bytes_of(at: &Path) -> Result<u64, Unread> {
     Ok(sectors.saturating_mul(512))
 }
 
-/// The bytes of the file at `path`; none where there is none, and refused
-/// where it is longer than [`LARGEST_FILE`], which no file read here is.
+/// The bytes of the file at `path`, read through the one bounded read
+/// (`atomos_syscall_process::bounded`); none where there is none, and
+/// refused where it is longer than [`LARGEST_FILE`], which no file read
+/// here is.
 pub(crate) fn bytes(path: &Path) -> Result<Option<Vec<u8>>, Unread> {
-    use std::io::Read as _;
-    let unread = |source| Unread::File {
-        path: path.to_path_buf(),
-        source,
-    };
     let file = match std::fs::File::open(path) {
         Ok(file) => file,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(unread(error)),
+        Err(error) => {
+            return Err(Unread::File {
+                path: path.to_path_buf(),
+                source: error,
+            });
+        }
     };
-    let mut read = Vec::new();
-    file.take(LARGEST_FILE + 1)
-        .read_to_end(&mut read)
-        .map_err(unread)?;
-    if u64::try_from(read.len()).unwrap_or(u64::MAX) > LARGEST_FILE {
-        return Err(malformed(path, &format!("more than {LARGEST_FILE} bytes")));
+    match bounded::read(file, LARGEST_FILE) {
+        Err(bounded::Error::Longer { .. }) => {
+            Err(malformed(path, &format!("more than {LARGEST_FILE} bytes")))
+        }
+        read => read.map(Some).map_err(|error| Unread::File {
+            path: path.to_path_buf(),
+            source: error.into(),
+        }),
     }
-    Ok(Some(read))
 }
 
 /// What the file at `path` says, as a value: without its line's end and
@@ -988,20 +992,22 @@ pub(crate) fn present(directory: &Path) -> Result<Option<Vec<OsString>>, Unread>
     }
 }
 
-/// The text of the kernel's file at `path`.
+/// The text of the kernel's file at `path`: its first [`LARGEST_FILE`]
+/// bytes, the one bounded read's prefix (`atomos_syscall_process::bounded`),
+/// nothing past them read. A file of sysfs holds a page at most; of `/proc`,
+/// `/proc/stat` grows with the processors and the interrupts it counts --
+/// its processors' lines first, the counts of interrupts after them, which
+/// a machine of hundreds of processors writes past the bound -- and what
+/// is read here of it is its beginning.
 pub(crate) fn text(path: &Path) -> Result<String, Unread> {
-    use std::io::Read as _;
     let unread = |source| Unread::File {
         path: path.to_path_buf(),
         source,
     };
-    let mut said = String::new();
-    std::fs::File::open(path)
-        .map_err(unread)?
-        .take(LARGEST_FILE)
-        .read_to_string(&mut said)
-        .map_err(unread)?;
-    Ok(said)
+    let file = std::fs::File::open(path).map_err(unread)?;
+    let bytes = bounded::prefix(file, LARGEST_FILE).map_err(unread)?;
+    String::from_utf8(bytes)
+        .map_err(|error| unread(std::io::Error::new(std::io::ErrorKind::InvalidData, error)))
 }
 
 /// [`Unread::Malformed`] for `said` at `path`.
@@ -2093,5 +2099,48 @@ pub(crate) mod tests {
             atomos_error::said(&malformed),
             "/sys/b says \"x\", which is not what the kernel writes there"
         );
+    }
+
+    /// Verifies: REQ-FILE-11, REQ-FILE-12. Technique: boundary. Oracle:
+    /// specification. A source without end, `/dev/zero`, read as a kernel's
+    /// file is: as its bytes, refused at [`super::LARGEST_FILE`], saying
+    /// the bound, rather than filling the memory -- the refusal an
+    /// assurance drill that dropped the bound did not meet; as its text,
+    /// its first [`super::LARGEST_FILE`] bytes and no more.
+    #[test]
+    fn a_file_without_end_is_refused_as_bytes_and_read_to_its_bound_as_text() {
+        let endless = Path::new("/dev/zero");
+        let error = super::bytes(endless).expect_err("a file without end");
+        assert!(matches!(error, Unread::Malformed { .. }));
+        assert!(
+            error
+                .to_string()
+                .contains(&format!("more than {} bytes", super::LARGEST_FILE)),
+            "{}",
+            atomos_error::said(&error)
+        );
+        let text = super::text(endless).expect("its beginning");
+        assert_eq!(text.len() as u64, super::LARGEST_FILE);
+        assert!(text.bytes().all(|byte| byte == 0));
+    }
+
+    /// Verifies: REQ-FILE-11. Technique: partition -- a directory, which
+    /// opens and is no file to read, and a file whose bytes are no UTF-8.
+    /// Oracle: specification. A kernel's file that cannot be read, or that
+    /// is no text, is unread by its path, the second as data.
+    #[test]
+    fn a_kernel_file_that_cannot_be_read_or_is_no_text_is_unread_by_its_path() {
+        let unread = super::text(Path::new("/"));
+        assert!(matches!(&unread, Err(Unread::File { path, .. }) if path == Path::new("/")));
+        // A file whose bytes are no UTF-8 is no text: unread, as data.
+        let directory = tempfile::tempdir().expect("a directory");
+        let garbled = directory.path().join("garbled");
+        std::fs::write(&garbled, [0xff, 0xfe]).expect("written");
+        let unread = super::text(&garbled);
+        assert!(matches!(
+            &unread,
+            Err(Unread::File { path, source })
+                if *path == garbled && source.kind() == std::io::ErrorKind::InvalidData
+        ));
     }
 }

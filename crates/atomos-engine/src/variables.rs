@@ -52,6 +52,7 @@ use atomos_config::error::Location;
 use atomos_config::schema::at;
 use atomos_config::schema::variables::{Datum, From as Source, Variable, detected};
 use atomos_config::substitution::Values;
+use atomos_syscall_process::bounded;
 use atomos_yaml::Spanned;
 
 /// The environment every command runs in.
@@ -667,14 +668,13 @@ fn filled(
 const LARGEST: u64 = 16 << 20;
 
 /// What a file holds, as text, if it is a file and not too large to be a
-/// value.
+/// value: read through the one bounded read
+/// (`atomos_syscall_process::bounded`) to [`LARGEST`].
 ///
 /// Opened without waiting: a named pipe opened for reading waits for
 /// somebody to write, which may be never. And refused unless it is a regular
 /// file, because a device or a pipe is read for as long as it gives.
 fn text_of(name: &str, whole: &Path, from: &str) -> Result<String, Error> {
-    use std::io::Read as _;
-
     use atomos_syscall::fs::{Mode, OFlags};
 
     let unreadable = |because: String| Error::Unreadable {
@@ -693,31 +693,29 @@ fn text_of(name: &str, whole: &Path, from: &str) -> Result<String, Error> {
                 .to_owned(),
         ));
     }
-    let mut bytes = Vec::new();
-    file.take(LARGEST + 1)
-        .read_to_end(&mut bytes)
-        .map_err(failed)?;
-    if bytes.len() as u64 > LARGEST {
-        return Err(Error::TooMuch {
-            name: name.to_owned(),
-            from: from.to_owned(),
-        });
-    }
+    let bytes = match bounded::read(file, LARGEST) {
+        Err(bounded::Error::Longer { .. }) => {
+            return Err(Error::TooMuch {
+                name: name.to_owned(),
+                from: from.to_owned(),
+            });
+        }
+        read => read.map_err(|error| failed(error.into()))?,
+    };
     String::from_utf8(bytes).map_err(|_| unreadable("it is not UTF-8 text".to_owned()))
 }
 
 /// Read a command's two pipes on threads of their own while the caller waits:
 /// a command that filled a pipe nobody read would stop, waiting for a reader,
-/// and look like one that hangs. Each says which it was and what it read --
-/// [`LARGEST`] and one byte more at most, and it raises `too_much` when it
-/// got that far, so that the caller stops the command rather than waiting
-/// for it.
+/// and look like one that hangs. Each says which it was and what it read
+/// through the one bounded read (`atomos_syscall_process::bounded`) --
+/// [`LARGEST`] at most, nothing where the read failed -- and it raises
+/// `too_much` where the pipe gave more, so that the caller stops the command
+/// rather than waiting for it.
 fn read_both(
     child: &mut std::process::Child,
     too_much: &std::sync::Arc<std::sync::atomic::AtomicBool>,
 ) -> std::sync::mpsc::Receiver<(usize, Vec<u8>)> {
-    use std::io::Read as _;
-
     let (said, heard) = std::sync::mpsc::channel();
     for (which, pipe) in [
         (
@@ -732,15 +730,13 @@ fn read_both(
         let said = said.clone();
         let too_much = std::sync::Arc::clone(too_much);
         std::thread::spawn(atomos_journal::event::inherited(move || {
-            let mut bytes = Vec::new();
-            if let Some(pipe) = pipe {
-                let _ = std::io::Read::take(pipe, LARGEST + 1).read_to_end(&mut bytes);
-            }
-            if bytes.len() as u64 > LARGEST {
+            let read = pipe.map(|pipe| bounded::read(pipe, LARGEST));
+            if matches!(read, Some(Err(bounded::Error::Longer { .. }))) {
                 // Ordering: Relaxed -- a flag that only says the bound was passed; the bytes go by
                 // the channel below, whose send orders this store before the receiver's reads.
                 too_much.store(true, std::sync::atomic::Ordering::Relaxed);
             }
+            let bytes = read.and_then(Result::ok).unwrap_or_default();
             let _ = said.send((which, bytes));
         }));
     }

@@ -47,13 +47,13 @@
 //! nothing back to the system while anything above them stays in use.
 
 use std::cell::OnceCell;
-use std::fs::File;
-use std::io::{self, Read as _};
+use std::io;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::COMPOSITOR_COMPOSE_TABLE_UNREAD;
+use atomos_syscall_process::bounded;
 use atomos_wayland_protocols::atomos_keys::server::atomos_keyboard_v1::{Handling, Modifier};
 use xkbcommon::xkb;
 use xkbcommon::xkb::compose;
@@ -204,17 +204,15 @@ impl ComposeTable {
         compiled.as_ref().map(|compiled| &compiled.table)
     }
 
-    /// The file read and compiled.
+    /// The file read through the one bounded read
+    /// (`atomos_syscall_process::bounded`), to [`TABLE_BYTES`], and
+    /// compiled.
     fn compile(&self) -> Result<Compiled, Error> {
         let path = &self.path;
-        let mut text = Vec::new();
-        let file = File::open(path).map_err(|error| Error::Read(path.clone(), error))?;
-        file.take(TABLE_BYTES + 1)
-            .read_to_end(&mut text)
-            .map_err(|error| Error::Read(path.clone(), error))?;
-        if text.len() as u64 > TABLE_BYTES {
-            return Err(Error::Large(path.clone()));
-        }
+        let text = bounded::read_file(path, TABLE_BYTES).map_err(|error| match error {
+            bounded::Error::Longer { .. } => Error::Large(path.clone()),
+            error @ bounded::Error::Unread { .. } => Error::Read(path.clone(), error.into()),
+        })?;
         let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
         // The directory's name holds letters, digits, '_', '.' and '-'
         // alone, never the NUL the binding would refuse with a panic.

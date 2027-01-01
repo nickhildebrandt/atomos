@@ -51,6 +51,8 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_syscall_process::bounded;
+
 use crate::rootfs::IMPLIED_DIRECTORY_MODE;
 
 /// Something a step reads, and therefore something its key depends on.
@@ -511,7 +513,8 @@ fn source_at(path: &str, resolved: &Path, most: Option<u64>) -> Result<Source, E
 }
 
 /// The bytes of the regular file at `resolved`, which said it holds `size`,
-/// read only where that is `most` at most, and never more than one byte past
+/// read only where that is `most` at most, and then through the one bounded
+/// read (`atomos_syscall_process::bounded`), never more than one byte past
 /// it: a file that grew as it was read is refused as well. An error of the
 /// file's is `unreadable`'s, as [`source_at`] says every other.
 fn within(
@@ -519,8 +522,6 @@ fn within(
     (size, most): (u64, u64),
     unreadable: impl Fn(std::io::Error) -> Error,
 ) -> Result<Vec<u8>, Error> {
-    use std::io::Read as _;
-
     let larger = |size| Error::Larger {
         path: path.to_owned(),
         size,
@@ -529,15 +530,10 @@ fn within(
     if size > most {
         return Err(larger(size));
     }
-    let mut contents = Vec::new();
-    std::fs::File::open(resolved)
-        .map_err(&unreadable)?
-        .take(most.saturating_add(1))
-        .read_to_end(&mut contents)
-        .map_err(&unreadable)?;
-    let read = contents.len() as u64;
-    if read > most {
-        return Err(larger(read));
+    let file = std::fs::File::open(resolved).map_err(&unreadable)?;
+    match bounded::read(file, most) {
+        // Read to one byte past the bound, and no further.
+        Err(bounded::Error::Longer { .. }) => Err(larger(most.saturating_add(1))),
+        held => held.map_err(std::io::Error::from).map_err(unreadable),
     }
-    Ok(contents)
 }

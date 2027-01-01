@@ -2385,7 +2385,7 @@ fn on_quorum(machine: &Machine, pushed: &dyn source::Source) -> Restart {
     {
         return Restart::Written;
     }
-    restart_by_word(source::bounded(pushed, &source::Request::Quorum, 16))
+    restart_by_word(source::read_request(pushed, &source::Request::Quorum, 16))
 }
 
 /// The reason [`on_quorum`] leaves for the administrator's word `word`, as

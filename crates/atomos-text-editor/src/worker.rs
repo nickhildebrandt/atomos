@@ -11,6 +11,7 @@
 use std::io::Write as _;
 use std::path::PathBuf;
 
+use atomos_syscall_process::bounded;
 use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
 use atomos_text_editor_model::encoding;
 
@@ -41,27 +42,26 @@ pub enum Link {
     Refused,
 }
 
-/// The bytes of the file at `path`, at most `limit` and one past it, so
-/// that the caller's own bound refuses a longer file: none where there is
-/// no such file, or it is no regular file -- opening a FIFO would wait for
-/// a writer, holding the worker for good. A link is followed to what it
-/// names where `link` says so, and else is as no file; a link that loops,
-/// followed, is an error. The file is opened without waiting and without
-/// becoming a controlling terminal, and its type read of what was opened,
-/// so that a FIFO put in its place after a look at its name holds nothing
-/// either. What the bytes are -- UTF-8 text or not -- is the caller's to
-/// say.
+/// The bytes of the file at `path`, read through the one bounded read
+/// (`atomos_syscall_process::bounded`) and refused where it holds more than
+/// `limit`: none where there is no such file, or it is no regular file --
+/// opening a FIFO would wait for a writer, holding the worker for good. A
+/// link is followed to what it names where `link` says so, and else is as
+/// no file; a link that loops, followed, is an error. The file is opened
+/// without waiting and without becoming a controlling terminal, and its
+/// type read of what was opened, so that a FIFO put in its place after a
+/// look at its name holds nothing either. What the bytes are -- UTF-8 text
+/// or not -- is the caller's to say.
 ///
 /// # Errors
 ///
-/// Where the file is there but cannot be opened, asked about, or read.
+/// Where the file is there but cannot be opened, asked about, or read, or
+/// holds more than `limit` bytes (`InvalidData`, saying the bound).
 pub fn regular_file(
     path: &std::path::Path,
     limit: usize,
     link: Link,
 ) -> Result<Option<Vec<u8>>, std::io::Error> {
-    use std::io::Read as _;
-
     use atomos_syscall::fs::{Mode, OFlags};
 
     let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY;
@@ -78,10 +78,10 @@ pub fn regular_file(
     if !file.metadata()?.is_file() {
         return Ok(None);
     }
-    let mut bytes = Vec::new();
-    let limit = u64::try_from(limit).unwrap_or(u64::MAX).saturating_add(1);
-    file.take(limit).read_to_end(&mut bytes)?;
-    Ok(Some(bytes))
+    let limit = u64::try_from(limit).unwrap_or(u64::MAX);
+    Ok(Some(
+        bounded::read(file, limit).map_err(|error| error.at(path))?,
+    ))
 }
 
 /// What a file is that is no regular file.
@@ -281,5 +281,25 @@ mod tests {
         let said = gio_error(refused);
         assert!(said.matches(gio::IOErrorEnum::Failed));
         assert_eq!(said.message(), message);
+    }
+
+    #[test]
+    fn a_file_past_its_limit_is_refused_naming_it() {
+        // Requirement: roadmap M3.403 -- a bounded read's refusal says the
+        // bound and the file. Technique: a file one byte past the limit.
+        // Oracle: the refusal names the file's path and the bound.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join(".editorconfig");
+        std::fs::write(&path, b"12345").expect("written");
+        let refused =
+            super::regular_file(&path, 4, super::Link::Followed).expect_err("past its limit");
+        assert_eq!(refused.kind(), std::io::ErrorKind::InvalidData);
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "{} holds more than the 4 bytes it is read to",
+                path.display()
+            )
+        );
     }
 }
