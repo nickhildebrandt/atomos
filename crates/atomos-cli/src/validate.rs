@@ -743,26 +743,11 @@ mod tests {
             .expect("a root")
         }
 
-        /// Every file and directory of the example `from` copied into `to`,
-        /// a directory there.
-        fn example_copied_into(from: &Path, to: &Path) {
-            for entry in std::fs::read_dir(from).expect("the example lists") {
-                let entry = entry.expect("an entry");
-                let target = to.join(entry.file_name());
-                if entry.file_type().expect("its type").is_dir() {
-                    std::fs::create_dir(&target).expect("a directory made");
-                    example_copied_into(&entry.path(), &target);
-                } else {
-                    std::fs::copy(entry.path(), &target).expect("a file copied");
-                }
-            }
-        }
-
         /// The project of `named` written into `directory`: an example's
         /// files copied, or the synthetic project's written.
         fn laid(named: &str, written: Option<&BTreeMap<String, String>>, directory: &Path) {
             match written {
-                None => example_copied_into(Path::new(named), directory),
+                None => atomos_testkit::tree::copied(Path::new(named), directory),
                 Some(files) => {
                     for (path, text) in files {
                         let path = directory.join(path);
@@ -853,7 +838,7 @@ mod tests {
                     .prefix("atomos-asked-")
                     .tempdir()
                     .expect("a directory of the test's own");
-                example_copied_into(Path::new("../../examples/office"), directory.path());
+                atomos_testkit::tree::copied(Path::new("../../examples/office"), directory.path());
                 let file = directory.path().join("files.atomos.yaml");
                 let written = std::fs::read_to_string(&file).expect("the machine's file");
                 std::fs::write(&file, format!("{written}{added}")).expect("its addition");
