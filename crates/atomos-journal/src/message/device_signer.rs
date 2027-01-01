@@ -46,7 +46,8 @@ messages! {
                       operation, it sent no request in time, or it asked for an \
                       operation its unit is not admitted to. The entry names the \
                       unit and the process where they are known, and why. The \
-                      caller is told the same.",
+                      caller is told the same; a refusal it could not be told is \
+                      said as `device-signer-answer-lost` instead.",
         remedy: "Where the caller is a unit of the image that should be served, \
                  the image's admissions and its units disagree, a fault of the \
                  version: report it. Where it is not, nothing: the refusal is \
@@ -63,9 +64,11 @@ messages! {
         title: "The device signer did an operation for a caller",
         explanation: "A unit admitted to an operation asked the device signer for \
                       it, and it was done with the key the TPM keeps: the entry \
-                      names the unit, its process and the operation. Every use of \
-                      the machine's keys is said this way, so that the journal \
-                      holds who used them and when.",
+                      names the unit, its process and the operation, once the \
+                      answer was given. Every use of the machine's keys is said \
+                      this way, or as `device-signer-answer-lost` where its answer \
+                      could not be given, so that the journal holds who used them \
+                      and when.",
         remedy: "Nothing.",
         finding: None,
     };
@@ -86,6 +89,31 @@ messages! {
         remedy: "Read the cause. A TPM that cannot be reached, or a key that is \
                  not there, is the machine's: see `atomos doctor`. Any other \
                  cause is a defect of atomos: report it with the entry.",
+        finding: None,
+    };
+
+    /// An answer of the device signer's did not reach its caller.
+    DEVICE_SIGNER_ANSWER_LOST = {
+        id: "device-signer-answer-lost",
+        message_id: 0x0afa_4781_4d1e_4d88_9975_05ab_ddb9_a0fe,
+        kind: Operational,
+        category: Security,
+        title: "An answer of the device signer's did not reach its caller",
+        explanation: "The device signer answered a caller -- with what an \
+                      operation the TPM did gave, or with a refusal -- and the \
+                      answer could not be written: the caller had gone, or took \
+                      nothing within the signer's patience, or the answer was no \
+                      record of the protocol. The entry names the caller, the \
+                      operation and what came of it, and why the answer was not \
+                      given; an operation is said done only where its answer \
+                      was. Nothing of the lost answer stays: a key it made is \
+                      kept by no one, and a caller that asks again is answered \
+                      anew.",
+        remedy: "Where the caller is a unit of the image, read its own entries: \
+                 it ended, or was stopped, before its answer came. Where it \
+                 gave up waiting, the machine was too busy for the TPM's work: \
+                 report it with both entries. An answer that was no record of \
+                 the protocol is a defect of atomos: report it with the entry.",
         finding: None,
     };
 }
