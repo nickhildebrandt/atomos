@@ -8,10 +8,13 @@
 //!
 //! Q-715 is a standing grant of `ci/dependencies.tsv` and `ci/owners.tsv`
 //! (`STANDING` in [`super`]): C-LISTS-2 lets a row added under it stand,
-//! and its day move, up to the grant's last day. What the owner granted is
-//! the doubles that stood: the set, [`LIST`], holds them, a row each, taken
-//! once from the two lists at the commit the ruling named, [`TAKEN`]. This
-//! rule holds the two lists and the set to each other, both ways:
+//! and its day move, up to the grant's last day; of
+//! `ci/technology-dependents.tsv`, a list this rule does not read, it moves
+//! the day of the five cells of `glib-unix` alone, which `STANDING` names.
+//! What the owner granted is the doubles that stood: the set, [`LIST`],
+//! holds them, a row each, taken once from the two lists at the commit the
+//! ruling named, [`TAKEN`]. This rule holds the two lists and the set to
+//! each other, both ways:
 //!
 //! - a row that cites Q-715 stands only where its key -- its kind and item,
 //!   as the owner table keys its rows; a crate's by the crate's name -- is a
