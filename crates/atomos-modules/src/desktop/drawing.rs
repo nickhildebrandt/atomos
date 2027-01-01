@@ -92,7 +92,9 @@ pub(super) fn drawing_unit() -> Service {
     program.limits.time = Some("30s".to_owned());
     program.restart = Restart::Never;
     program.user = User::Fixed(DRAWING.to_owned());
-    program.groups.push("render".to_owned());
+    program
+        .groups
+        .push(atomos_program_manifest::facts::RENDER_GROUP.to_owned());
     program.devices.push(Device::GraphicsCompute);
     program.directories.runtime.push(DRAWING.to_owned());
     program.directories.runtime_preserved = atomos_program_manifest::Preserved::Yes;
