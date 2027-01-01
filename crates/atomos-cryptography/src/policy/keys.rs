@@ -179,7 +179,7 @@ impl Home {
                 place,
                 Place::ProjectVault | Place::Compartment | Place::SigningCompartment
             ),
-            Self::Tpm => matches!(place, Place::TpmSealed | Place::TpmWrapped),
+            Self::Tpm => matches!(place, Place::TpmSealed | Place::TpmResident),
             Self::Memory => place == Place::Memory,
             Self::Excepted { .. } | Self::Undecided { .. } => false,
         }
@@ -239,9 +239,11 @@ pub enum Place {
     /// Wrapped under a device's own unlock key, on every EFI System
     /// Partition of its boot set (`EFI/atomos/vault/master`).
     MasterWrap,
-    /// Wrapped by the machine's TPM: a blob only it loads, kept beside
-    /// what it serves.
-    TpmWrapped,
+    /// In the machine's TPM alone, nothing of it at rest outside: a primary
+    /// the TPM makes again from its template under the hierarchy's seed at
+    /// each use, or a key at a persistent handle (vaultcentral's rule of row
+    /// 17, D-20261231-1922).
+    TpmResident,
     /// Memory alone.
     Memory,
 }
@@ -265,7 +267,9 @@ impl std::fmt::Display for Place {
             Self::TpmSealed => "sealed to the TPM",
             Self::Escrow => "the escrow on the device's EFI System Partitions",
             Self::MasterWrap => "the master wrap on the device's EFI System Partitions",
-            Self::TpmWrapped => "wrapped by the TPM",
+            Self::TpmResident => {
+                "a TPM primary made again from its template or a persistent handle, never a blob at rest"
+            }
             Self::Memory => "memory",
         })
     }
@@ -294,7 +298,7 @@ impl Place {
             | Self::PersonHome
             | Self::Collection
             | Self::TpmSealed
-            | Self::TpmWrapped
+            | Self::TpmResident
             | Self::Memory => None,
         }
     }
@@ -1390,21 +1394,28 @@ register! {
         loss: "the machine's sealed secrets opened by its recovery path once and sealed again \
                under a key `atomos key create pcr-policy --machine` makes",
     },
-    /// The key in a machine's TPM that anchors its journal.
+    /// The key in a machine's TPM that anchors its journal: a TPM primary
+    /// made again from its template, never a blob at rest (vaultcentral's
+    /// rule of row 17, under D-20261231-1922; `atomos_tpm::key`). The form,
+    /// in one line: a primary of the owner hierarchy, not a persistent
+    /// handle, until 06-tpmownerauth closes that hierarchy (docs/boot/tpm.md).
     JournalAnchor = "journal-anchor" => KeyRow {
         what: "the key in a machine's TPM that anchors its journal",
         class: Class::Signature,
         holder: Holder::Machine,
         home: Home::Tpm,
-        kept: &[Place::TpmWrapped],
+        kept: &[Place::TpmResident],
         copies: &[],
         moving: None,
         purpose: Purpose::Tpm,
         origin: Origin::Program("the machine's TPM"),
         lifetime: Lifetime::Life,
-        rotation: Rotation::Itself("made anew in the TPM where its blob is lost"),
+        rotation: Rotation::Itself(
+            "a new template: its `unique`'s generation raised, or its policy changed -- another \
+             moment, a policy of another form --, each another key the journal anchors anew",
+        ),
         revocation: "the TPM cleared",
-        loss: "made anew in the TPM",
+        loss: "never lost while the TPM keeps its owner seed: made again from its template",
     },
     /// The key the editor seals what it writes for a person with
     /// (decision 0101).
