@@ -695,8 +695,9 @@ pub fn subject_at(binding_at: &Path, subject: &str) -> PathBuf {
 fn stem(binding_at: &Path) -> String {
     binding_at
         .file_stem()
-        .map(|stem| stem.to_string_lossy().into_owned())
         .unwrap_or_default()
+        .to_string_lossy()
+        .into_owned()
 }
 
 /// What every part of a binding is generated with: the crate, its
@@ -777,8 +778,11 @@ impl Asked<'_> {
                 .safety
                 .lines()
                 .filter(|line| !line.trim_start().starts_with(LINK_ATTRIBUTE))
-                .map(|line| format!("{line}\n"))
-                .collect(),
+                .fold(String::new(), |mut kept, line| {
+                    kept.push_str(line);
+                    kept.push('\n');
+                    kept
+                }),
         };
         let text = annotation::annotated(
             self.binding,
@@ -1820,7 +1824,10 @@ mod tests {
             "none lost"
         );
         assert!(!binding.contains("use super::"), "{binding}");
-        assert!(subject.contains("\nuse super::ffi::pam_handle;\n"), "{subject}");
+        assert!(
+            subject.contains("\nuse super::ffi::pam_handle;\n"),
+            "{subject}"
+        );
         assert!(
             subject.contains("exactly the symbols of `bindings/start.list`"),
             "{subject}"
@@ -1867,6 +1874,9 @@ mod tests {
             super::taken_in(body, "ffi", &declared),
             "use super::ffi::{SSL, X509};\n\n"
         );
-        assert_eq!(super::taken_in("pub const N: i32 = 1;\n", "ffi", &declared), "");
+        assert_eq!(
+            super::taken_in("pub const N: i32 = 1;\n", "ffi", &declared),
+            ""
+        );
     }
 }
