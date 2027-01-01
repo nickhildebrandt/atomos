@@ -128,7 +128,7 @@ fn a_unit_a_breaker_stops_stays_stopped_when_a_unit_that_wants_it_starts() {
     // condition.
     let skipped = format!(" skipped, unmet condition check ConditionPathExists=!{HELD}");
     let journal = as_root(&format!(
-        "{} read-journal --boot --unit={UNIT} --output=cat",
+        "{} read-journal -- --boot --unit={UNIT} --output=cat",
         atomos_config::expectations::reading::TESTD
     ));
     assert!(
@@ -261,7 +261,7 @@ fn the_journal_says_what_the_daemon_reads_of_a_hold(as_root: &dyn Fn(&str) -> St
     let testd = atomos_config::expectations::reading::TESTD;
     let entries = |matches: &str| -> Vec<atomos_json::Value> {
         as_root(&format!(
-            "{testd} read-journal --boot --output=json _PID=1 {matches}"
+            "{testd} read-journal -- --boot --output=json _PID=1 {matches}"
         ))
         .lines()
         .filter_map(|line| atomos_json::from_str(line).ok())
