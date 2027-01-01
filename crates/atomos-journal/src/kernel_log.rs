@@ -39,6 +39,12 @@ pub fn record(log: &Path, priority: Priority, line: &str) -> Result<(), std::io:
 /// and where the log cannot be written to, onto the program's standard
 /// error, its priority before it, which systemd reads of a generator.
 /// Whether it went into the log.
+///
+/// Its callers are the two generators, atomos-trial-generator's and
+/// atomos-layers-generator's, and no other: `ci/stderr-writers.tsv` grants
+/// a generator's standard error by this file's row, which moved here with
+/// the code that writes it, so that a third caller would write there
+/// unnoticed by the list -- a finding, never a caller.
 #[must_use]
 #[expect(
     clippy::disallowed_macros,
