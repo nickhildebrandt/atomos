@@ -387,3 +387,8 @@ The claims `diagnostics:detail_reaches_every_component` -- the signal in
 each raised service, the record's `detail-raised` entry of a raised
 program of atomos's, and the service manager's debug in the journal where
 `system` is raised -- and `diagnostics:record_listens` on a booted machine.
+**Amended 2027-01-01** (the coordinator's ruling on ordersheld-r20 B20-1;
+no new shell claims, D-20261227-1526-3): the first of them, a shell
+loop, is taken off and returns as a typed check the test daemon answers,
+with its breaker (roadmap M7.133); until then the QEMU test `diagnosed`
+shows each of its three parts itself, over SSH on the booted machine.
