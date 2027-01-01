@@ -262,6 +262,7 @@ fn an_integer_in_more_bytes_than_it_needs_is_read() {
 }
 
 /// Verifies: REQ-QUIC-1, REQ-QUIC-16. Technique: boundary. Oracle: specification.
+/// Regression: RUSTSEC-2026-0037.
 ///
 /// A parameter whose length runs one byte past the end is refused, as is
 /// one cut inside its identifier or length, each saying where the
@@ -540,6 +541,7 @@ proptest! {
     }
 
     /// Verifies: REQ-QUIC-1. Technique: property. Oracle: invariant.
+    /// Regression: RUSTSEC-2026-0037.
     ///
     /// Any bytes are read as parameters or refused, by either end, and
     /// never with a panic.
@@ -553,6 +555,7 @@ proptest! {
     }
 
     /// Verifies: REQ-QUIC-1. Technique: property. Oracle: invariant.
+    /// Regression: RUSTSEC-2026-0037.
     ///
     /// Written parameters with one byte changed are read or refused
     /// without a panic, as any bytes are.

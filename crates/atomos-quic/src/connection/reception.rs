@@ -423,8 +423,9 @@ impl Connection {
     /// Takes a server's Retry on a client in its handshake: its source ID
     /// the peer's from now, the Initial keys made anew for it, and the first
     /// flight sent again with the Retry's token (RFC 9000 section 17.2.5.2).
-    /// A Retry after the first packet, an empty one and one whose tag does
-    /// not hold are dropped.
+    /// A Retry after the first packet, one whose source ID is the
+    /// destination ID of the client's first Initial, an empty one and one
+    /// whose tag does not hold are dropped.
     fn process_retry(
         &mut self,
         now: Instant,
@@ -442,8 +443,12 @@ impl Connection {
         //   field.
         // - Clients MUST discard Retry packets that have a Retry Integrity Tag
         //   that cannot be validated
+        // - A client MUST discard a Retry packet that contains a Source
+        //   Connection ID field that is identical to the Destination
+        //   Connection ID field of its Initial packet (section 17.2.5.1).
         // A client keeps its first flight, to send again, until a Retry came.
         if self.total_authed_packets <= 1
+            && rem_cid != self.initial_dst_cid
             && packet.payload.len() > 16 // token + 16 byte tag
             && self.crypto.is_valid_retry(
                 &self.rem_cids.active(),
