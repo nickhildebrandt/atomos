@@ -48,6 +48,12 @@ fn client(published: &Published) -> atomos_https::Client {
 /// not `with_nvd`, all but NVD's; and a report at `report`, naming those
 /// feeds, that `--feeds` takes them by.
 fn kept_feeds_in(at: &Path, with_nvd: bool, report: &Path) {
+    write_report(report, &kept_feeds(at, with_nvd));
+}
+
+/// A cache at `at` holding every feed of the fixtures, as
+/// [`kept_feeds_in`] keeps them: what a report names of each.
+fn kept_feeds(at: &Path, with_nvd: bool) -> Vec<Kept> {
     let published = Published::feeds(&fixtures());
     let keeper = Keeper::open(
         &at.join("scan"),
@@ -61,6 +67,7 @@ fn kept_feeds_in(at: &Path, with_nvd: bool, report: &Path) {
             epss: published.url("/epss/current.csv.gz"),
             chromiumdash: published.url(atomos_testkit::published::CHROMIUMDASH),
         },
+        atomos_scan::confined::Reader::at(env!("CARGO_BIN_EXE_atomos")),
     )
     .expect("a keeper");
     let wanted: BTreeSet<String> = ["openssh", "openssl", "linux", "zlib", "dbus", "golang-1.24"]
@@ -87,7 +94,7 @@ fn kept_feeds_in(at: &Path, with_nvd: bool, report: &Path) {
             .expect("NVD's feeds");
         named.extend(assessing.into_iter().map(|taken| taken.kept));
     }
-    write_report(report, &named);
+    named
 }
 
 /// A report naming `feeds`, as `atomos scan --json` writes one, at `path`.
@@ -496,6 +503,7 @@ fn kept_with_and_without_releases(at: &Path) {
             epss: published.url("/epss/current.csv.gz"),
             chromiumdash: published.url(atomos_testkit::published::CHROMIUMDASH),
         },
+        atomos_scan::confined::Reader::at(env!("CARGO_BIN_EXE_atomos")),
     )
     .expect("a keeper");
     let feeds = keeper
@@ -914,6 +922,7 @@ fn feeds_no_fetch_here_confirmed_leave_no_verdict() {
             kev: published.url("/kev.json"),
             ..Addresses::default()
         },
+        atomos_scan::confined::Reader::at(env!("CARGO_BIN_EXE_atomos")),
     )
     .expect("a keeper")
     .take(&atomos_scan::feeds::Feed::Kev, &Taking::Live)
@@ -1118,6 +1127,125 @@ fn a_scan_that_cannot_be_made_says_why_and_exits_one_and_a_misuse_two() {
     let (code, _, said) = scanned(&at, &["scan", "--offline", "--bill-of-materials", bill]);
     assert_eq!(code, Some(2), "{said}");
     assert!(said.contains("unexpected argument '--offline'"), "{said}");
+}
+
+/// `bytes` in a file of `at`, read as `work` says by `atomos` itself, the
+/// scan's reader as it ships: whether it was read whole, or why not.
+fn read_by_atomos<T: atomos_scan::confined::answer::Answered>(
+    at: &Path,
+    bytes: &[u8],
+    work: atomos_scan::confined::request::Work,
+) -> Result<(), String> {
+    use std::os::fd::AsFd as _;
+    let path = at.join("document");
+    std::fs::write(&path, bytes).expect("the document");
+    let file = std::fs::File::open(&path).expect("opened");
+    let document = atomos_scan::confined::Document {
+        file: file.as_fd(),
+        at: 0,
+        length: bytes.len() as u64,
+    };
+    match atomos_scan::confined::Reader::at(env!("CARGO_BIN_EXE_atomos")).read::<T>(document, work)
+    {
+        Ok(atomos_scan::confined::answer::Answer::Read { .. }) => Ok(()),
+        Ok(atomos_scan::confined::answer::Answer::Refused { why, .. }) => Err(why),
+        Err(error) => Err(atomos_error::said(&error)),
+    }
+}
+
+/// Verifies: M4.341 (the reader's list holds for the binary that ships).
+/// Technique: scenario (NVD's largest year and OSV's whole archive of
+/// Debian, of the sizes of the real feeds, read by `atomos` itself --
+/// jemalloc its allocator, decision 0020 -- confined by its own list).
+/// Oracle: specification (each read whole: a call off the list would end
+/// the reader, "its filter ended it").
+#[test]
+fn the_binary_itself_reads_the_largest_feeds_under_its_own_list() {
+    let at = Workspace::new("scan-largest");
+    let nvd = read_by_atomos::<Vec<atomos_scan::feeds::nvd::Scored>>(
+        &at,
+        &atomos_testkit::published::nvd_year(atomos_testkit::published::LARGEST_YEAR),
+        atomos_scan::confined::request::Work::Nvd,
+    );
+    assert_eq!(nvd, Ok(()), "NVD's largest year");
+    let osv = read_by_atomos::<atomos_scan::feeds::osv::archive::Ecosystem>(
+        &at,
+        &atomos_testkit::published::osv_whole(atomos_testkit::published::WHOLE_ARCHIVE),
+        atomos_scan::confined::request::Work::Osv {
+            ecosystem: "Debian:13".to_owned(),
+            wanted: BTreeSet::from(["openssh".to_owned()]),
+            now: std::time::SystemTime::now(),
+        },
+    );
+    assert_eq!(osv, Ok(()), "OSV's whole archive of Debian");
+}
+
+/// An archive of OSV's form whose records inflate, together, to more than
+/// the bound of all of them (`osv::ALL`, two gibibytes): one record more
+/// than the bound holds of records of the most a record may be.
+fn osv_past_all() -> Vec<u8> {
+    use std::io::Read as _;
+
+    use atomos_archive::zip::{Header, Method, Writer};
+    let mut writer = Writer::new(std::io::Cursor::new(Vec::new())).expect("a writer");
+    let largest = atomos_scan::feeds::osv::LARGEST;
+    for at in 0..=atomos_scan::feeds::osv::ALL / largest {
+        writer
+            .put(
+                &Header {
+                    method: Method::Deflated,
+                    ..Header::file(&format!("CVE-2026-{at}.json"))
+                },
+                &mut std::io::repeat(b' ').take(largest),
+                largest,
+            )
+            .expect("written");
+    }
+    writer.finish().expect("finished").into_inner()
+}
+
+/// Verifies: M4.341 (a parse's failure contained). Technique: fault
+/// injection (OSV's archive of Debian, kept as a fetch keeps it, past the
+/// bound of all its records, which the reader refuses in the middle of it),
+/// end to end through the binary's own reader. Oracle: specification --
+/// `atomos scan` ends by its own failure path: exit 1, the feed and why
+/// said, and no report, neither whole nor in part.
+#[test]
+fn a_feed_the_reader_refuses_ends_the_scan_by_its_failure_and_writes_no_report() {
+    let at = Workspace::new("scan-unread");
+    the_fixture_of_a_build(&at);
+    let mut named = kept_feeds(&at.join("cache"), true);
+    let archive = osv_past_all();
+    let digest = atomos_security_documents::evidence::Digest::of(&archive).to_string();
+    atomos_cache::Store::open(at.join("cache").join("scan"))
+        .and_then(|store| store.put(&digest, &archive))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let osv = named
+        .iter_mut()
+        .find(|kept| kept.feed == "osv-debian-13")
+        .expect("OSV's archive of Debian named");
+    osv.sha256 = digest;
+    osv.size = archive.len() as u64;
+    write_report(&at.join("feeds.json"), &named);
+    let (code, report, said) = scanned(
+        &at,
+        &[
+            "scan",
+            "--feeds",
+            "feeds.json",
+            "--cache",
+            "cache",
+            "--bill-of-materials",
+            "gw.cdx.json",
+        ],
+    );
+    assert_eq!(code, Some(1), "{said}");
+    assert!(said.contains("osv-debian-13 does not read"), "{said}");
+    assert!(
+        said.contains(&atomos_scan::feeds::osv::ALL.to_string()),
+        "{said}"
+    );
+    assert_eq!(report, "", "a report of a scan that failed");
 }
 
 /// The file of the machine `gw` of a project of it alone in `at`, its
@@ -1754,5 +1882,223 @@ fn a_supplier_s_documents_are_read_only_where_its_machine_names_them_of_atomos_s
         report["result"]["images"][0]["supplied"],
         atomos_json::Value::Null,
         "{said}"
+    );
+}
+
+/// The report of the fixtures' image `gw`, scanned by the scan's library as
+/// `atomos scan` scans it: its bill read as atomos's -- a record of its
+/// build names its digest --, the feeds fetched from the fixtures'
+/// publisher into `directory` and read by this binary, the scan's reader of
+/// its feeds (decision 0139 as amended 2027-01-01).
+fn gw_report(directory: &Path) -> atomos_scan::report::Report {
+    use atomos_scan::scanning::{self, Scanned};
+    let published = Published::feeds(&fixtures());
+    let keeper = Keeper::open(
+        directory,
+        &atomos_cache::usage::Usage::new(),
+        client(&published),
+        Addresses {
+            tracker: published.url("/tracker/data/json"),
+            osv: published.url("/osv"),
+            nvd: published.url("/nvd"),
+            kev: published.url("/kev.json"),
+            epss: published.url("/epss/current.csv.gz"),
+            chromiumdash: published.url(atomos_testkit::published::CHROMIUMDASH),
+        },
+        atomos_scan::confined::Reader::at(env!("CARGO_BIN_EXE_atomos")),
+    )
+    .expect("a keeper");
+    let bill = std::fs::read(fixtures().join("gw.cdx.json")).expect("the bill");
+    let built = BTreeSet::from([atomos_security_documents::evidence::Digest::of(&bill)]);
+    let scanned = vec![Scanned::read("gw.cdx.json", &bill, &built).expect("a bill")];
+    let feeds = keeper
+        .feeds(
+            &scanning::ecosystem(&scanned),
+            &scanning::packages(&scanned),
+            &scanning::crates(&scanned),
+            &scanning::modules(&scanned),
+            &Taking::Live,
+        )
+        .expect("the feeds");
+    let found = scanning::matched(&scanned, &feeds);
+    let (wanted, years) = scanning::wanted(&found);
+    let (assessments, assessing) = keeper
+        .assessments(&wanted, &years, &Taking::Live)
+        .expect("the assessments");
+    let releases = scanning::holds_a_browser(&scanned)
+        .then(|| keeper.releases(&Taking::Live).expect("Google's releases"));
+    scanning::reported(
+        &scanned,
+        found,
+        (&assessments, &assessing),
+        &feeds,
+        releases.as_ref(),
+    )
+}
+
+/// Whether Debian's own order of versions, the pinned dpkg's (decision
+/// 0077), holds `installed` older than `fixed`: run in namespaces of its
+/// own -- user, mount, network and process -- with the pinned environment
+/// laid over the machine's.
+fn dpkg_holds_older(installed: &str, fixed: &str) -> bool {
+    let environment = std::env::var_os(atomos_testkit::oracle::ENVIRONMENT)
+        .map_or_default(std::path::PathBuf::from);
+    let script = format!(
+        "PATH=/usr/sbin:/usr/bin:/sbin:/bin; {}; exec \"$@\"",
+        atomos_testkit::oracle::laid_over()
+    );
+    assert!(
+        environment.join("usr/bin/dpkg").is_file(),
+        "dpkg is not in the pinned environment {}: name its package in ci/oracles/packages, \
+         and run `cargo xtask oracle update`",
+        environment.display()
+    );
+    let bound = atomos_testkit::timeout::Timeout::Start
+        .duration()
+        .as_secs()
+        .to_string();
+    let output = atomos_testkit::run::command("unshare")
+        .args([
+            "--user",
+            "--map-root-user",
+            "--mount",
+            "--net",
+            "--pid",
+            "--fork",
+            "--kill-child",
+            "--mount-proc",
+            "timeout",
+            &bound,
+            "sh",
+            "-c",
+            &script,
+            "oracle",
+            "dpkg",
+            "--compare-versions",
+            installed,
+            "lt",
+            fixed,
+        ])
+        .env("LC_ALL", "C.UTF-8")
+        .output()
+        .unwrap_or_else(|error| {
+            panic!(
+                "unshare runs: util-linux's, which every Debian machine has: {}",
+                atomos_error::said(&error)
+            )
+        });
+    match output.status.code() {
+        Some(0) => true,
+        Some(1) => false,
+        _ => panic!(
+            "dpkg --compare-versions {installed} lt {fixed} ended with {} (timeout's 124: past \
+             {bound} s): {}{}",
+            output.status,
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        ),
+    }
+}
+
+/// The source packages a bill names in Debian's namespace, each at the
+/// version the image holds: its packages' ancestors of the architecture
+/// `source`, their purls' names and versions percent-decoded -- each purl
+/// read by the one reader of them (`atomos_security_documents::purl`),
+/// which decodes by the one percent-encoding (decision 0366).
+fn debian_sources(bill: &[u8]) -> std::collections::BTreeMap<String, String> {
+    let document: atomos_json::Value = atomos_json::from_slice(bill).expect("a bill");
+    document["components"]
+        .as_array()
+        .expect("components")
+        .iter()
+        .flat_map(|component| {
+            component["pedigree"]["ancestors"]
+                .as_array()
+                .cloned()
+                .unwrap_or_default()
+        })
+        .filter_map(|ancestor| {
+            let purl = atomos_security_documents::purl::read(ancestor["purl"].as_str()?).ok()?;
+            (purl.kind == "deb"
+                && purl.namespace == ["debian"]
+                && purl.qualifiers.get("arch").map(String::as_str) == Some("source"))
+            .then_some(())?;
+            Some((purl.name, purl.version?))
+        })
+        .collect()
+}
+
+#[test]
+#[ignore = "an oracle: needs the pinned dpkg, and unshare, and the mechanism stage runs it"]
+fn the_step_holds_back_what_debian_itself_says_a_released_version_mends() {
+    // Requirement: the step's warning "a released version mends it" stands
+    // on Debian's own word (decision 0162, roadmap M4.82; the brief's
+    // oracle, decision 0077): for the pinned package set -- the fixture
+    // bill's source packages at the versions it holds -- each vulnerability
+    // Debian's tracker gives a version that fixes it in trixie is a finding,
+    // fixable at exactly that version, held back as a warning even on a
+    // household's machine, where Debian's own dpkg holds the image's version
+    // older; and no finding where dpkg holds it not older. What the tracker
+    // holds open is a finding no released version mends. Technique:
+    // equivalence partitioning by the tracker's word (resolved and older,
+    // resolved and not older, open; `unimportant` and `0` are no finding's
+    // to mend). Oracle: the tracker's own fixture, read as JSON here, and
+    // the pinned dpkg's `--compare-versions`.
+    let directory = tempfile::tempdir().expect("a directory");
+    let report = gw_report(directory.path());
+    let image = &report.images[0];
+    let sources = debian_sources(&std::fs::read(fixtures().join("gw.cdx.json")).expect("the bill"));
+    let tracker: atomos_json::Value = atomos_json::from_slice(
+        &std::fs::read(fixtures().join("tracker.json")).expect("the tracker"),
+    )
+    .expect("the tracker's fixture");
+    let household = atomos_scan::level::Weighing {
+        exposure: atomos_catalogue::Severity::Low,
+        tier: atomos_config::risk::Tier::Micro,
+    };
+    let mut asked = BTreeSet::new();
+    for (source, vulnerabilities) in tracker.as_object().expect("by source package") {
+        let Some(installed) = sources.get(source) else {
+            continue;
+        };
+        for (id, entry) in vulnerabilities.as_object().expect("by vulnerability") {
+            let trixie = &entry["releases"]["trixie"];
+            if trixie["urgency"] == "unimportant" || trixie["fixed_version"] == "0" {
+                continue;
+            }
+            let finding = image
+                .vulnerabilities
+                .iter()
+                .find(|one| one.id == *id && one.package.name == *source);
+            let fixed = trixie["fixed_version"].as_str();
+            let case = match (trixie["status"].as_str(), fixed) {
+                (Some("resolved"), Some(fixed)) if dpkg_holds_older(installed, fixed) => {
+                    let finding = finding.unwrap_or_else(|| panic!("{id} of {source}"));
+                    assert_eq!(finding.fixed.as_deref(), Some(fixed), "{id} of {source}");
+                    assert_eq!(
+                        atomos_scan::level::levelled(finding, household).level,
+                        atomos_scan::level::Level::Warning,
+                        "{id} of {source}"
+                    );
+                    "mended"
+                }
+                (Some("resolved"), Some(_)) => {
+                    assert!(finding.is_none(), "{id} of {source}: {finding:?}");
+                    "past"
+                }
+                (Some("open"), None) => {
+                    let finding = finding.unwrap_or_else(|| panic!("{id} of {source}"));
+                    assert_eq!(finding.fixed, None, "{id} of {source}");
+                    "open"
+                }
+                other => panic!("{id} of {source}: the tracker's word {other:?}"),
+            };
+            asked.insert(case);
+        }
+    }
+    assert_eq!(
+        asked,
+        BTreeSet::from(["mended", "open", "past"]),
+        "every partition asked"
     );
 }

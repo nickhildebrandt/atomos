@@ -11,9 +11,35 @@ use atomos_archive_encoder::{Encoder, Encoding};
 use atomos_archive_methods::Gzip;
 use atomos_cache::usage::Usage;
 use atomos_cryptography::tls::revocation::{Checked, Unchecked};
+use atomos_scan::confined::Reader;
 use atomos_scan::feeds::Addresses;
 use atomos_scan::fetch::Keeper;
+use atomos_test_harness::{Threads, Trial};
 use atomos_testkit::published::{Document, Published};
+
+/// The tests `trials` lists, run by the harness -- where this program is not
+/// started as the feeds' reader: a test's keeper starts this program as its
+/// reader ([`reader`]), which a libtest harness, starting its threads
+/// first, could not be.
+pub(crate) fn main(trials: impl FnOnce() -> Vec<Trial>) -> std::process::ExitCode {
+    atomos_scan::confined::entered();
+    atomos_test_harness::main(Threads::Asked, |_| trials())
+}
+
+/// The test `test`, named `name`: it passes where it returns, and fails
+/// where it panics.
+pub(crate) fn trial(name: &str, test: fn()) -> Trial {
+    Trial::test(name, move || {
+        test();
+        Ok(())
+    })
+}
+
+/// The feeds' reader of the tests: this program, which is the reader where
+/// it is started as one ([`main`]).
+pub(crate) fn reader() -> Reader {
+    Reader::at(std::env::current_exe().expect("this test's program"))
+}
 
 /// Where the fixtures of the feeds are.
 pub(crate) fn fixtures() -> PathBuf {
@@ -88,7 +114,14 @@ pub(crate) fn client(published: &Published) -> atomos_https::Client {
 
 /// A keeper in `directory`, fetching from `published` and trusting it alone.
 pub(crate) fn keeper(directory: &Path, published: &Published) -> Keeper {
-    Keeper::open(directory, &usage(), client(published), addresses(published)).expect("a keeper")
+    Keeper::open(
+        directory,
+        &usage(),
+        client(published),
+        addresses(published),
+        reader(),
+    )
+    .expect("a keeper")
 }
 
 /// What a test's keeper notes the feeds it takes and keeps in.

@@ -12,13 +12,12 @@
 //! megabytes from five publishers: `cargo test -p atomos-scan --features
 //! network --test network`.
 
-#![cfg(feature = "network")]
-
 use std::collections::BTreeSet;
 use std::time::SystemTime;
 
 use atomos_cryptography::tls::revocation::Checked;
 use atomos_revocation::machine::Machine;
+use atomos_scan::confined::Reader;
 use atomos_scan::feeds::Addresses;
 use atomos_scan::fetch::{Keeper, Taken, Taking};
 
@@ -42,8 +41,8 @@ fn current(taken: &[Taken]) {
 }
 
 /// The real feeds, from their publishers: what the scan reads of each still
-/// reads. Run with `--features network`.
-#[test]
+/// reads, each by the feeds' reader -- this program, started again as it.
+/// Run with `--features network`.
 fn the_publishers_feeds_are_fetched_and_read_as_they_are_today() {
     let directory = tempfile::tempdir().expect("a directory");
     let keeper = Keeper::open(
@@ -56,6 +55,7 @@ fn the_publishers_feeds_are_fetched_and_read_as_they_are_today() {
             Checked::By(Machine::open().expect("the machine's revocation source")),
         ),
         Addresses::default(),
+        Reader::at(std::env::current_exe().expect("this test's program")),
     )
     .expect("a keeper");
     let wanted = BTreeSet::from(["openssl".to_owned(), "linux".to_owned()]);
@@ -105,4 +105,20 @@ fn the_publishers_feeds_are_fetched_and_read_as_they_are_today() {
         .expect("NVD's assessments");
     assert!(assessed.contains_key("CVE-2024-6387"));
     current(&assessing);
+}
+
+/// The test, where this program is not started as the feeds' reader: its
+/// keeper starts this program as its reader (`atomos_scan::confined`),
+/// which a libtest harness, starting its threads first, could not be.
+fn main() -> std::process::ExitCode {
+    atomos_scan::confined::entered();
+    atomos_test_harness::main(atomos_test_harness::Threads::Asked, |_| {
+        vec![atomos_test_harness::Trial::test(
+            "the_publishers_feeds_are_fetched_and_read_as_they_are_today",
+            || {
+                the_publishers_feeds_are_fetched_and_read_as_they_are_today();
+                Ok(())
+            },
+        )]
+    })
 }

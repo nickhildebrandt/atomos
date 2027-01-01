@@ -81,7 +81,6 @@ fn kiosk(lag: browser::Lag) -> Image {
 /// listing read by hand -- 120 releases, the newest 159.0.8154.112 of
 /// 2026-12-17; the first above 156.0.8078.159 is 157.0.8103.38 of 2026-11-03,
 /// 49 days before, due by the intake's week on 2026-11-10.
-#[test]
 fn debian_s_chromium_of_2026_12_22_is_a_warning_three_milestones_behind_stable() {
     let listed = recorded();
     assert_eq!(listed.len(), 120);
@@ -139,7 +138,6 @@ fn debian_s_chromium_of_2026_12_22_is_a_warning_three_milestones_behind_stable()
 /// release, within a day of it, yields nothing but the fact itself (the brief).
 /// Technique: boundary -- the day it came out and the day after. Oracle: the
 /// recorded listing's newest.
-#[test]
 fn a_stable_build_within_a_day_of_its_release_says_nothing() {
     for day in [date(2026, 12, 17), date(2026, 12, 18)] {
         let lag = browser::lag(
@@ -188,7 +186,6 @@ fn a_stable_build_within_a_day_of_its_release_says_nothing() {
 /// 2026-12-28, point 2). Technique: metamorphic -- the same image a week
 /// later; a release of the newest milestone fewer; a milestone fewer; another
 /// version held. Oracle: specification, the facts' definition.
-#[test]
 fn an_acknowledgement_of_a_browser_behind_lapses_with_its_maker_s_next_milestone() {
     let digest = |version: &str, listed: &[chromiumdash::Published], day| {
         let lag = browser::lag(CHROMIUM, &debian(version), listed, &[], day).expect("assessed");
@@ -243,7 +240,6 @@ fn an_acknowledgement_of_a_browser_behind_lapses_with_its_maker_s_next_milestone
 /// against the recorded listing as the test publisher serves it, its days moved
 /// to end the day before. Oracle: the recorded listing's own distances --
 /// 157.0.8103.38 came out 44 days before 159.0.8154.112.
-#[test]
 fn an_image_holding_chromium_is_held_to_google_s_releases_through_the_scan_s_fetch() {
     let directory = tempfile::tempdir().expect("a directory");
     let published = published();
@@ -385,4 +381,27 @@ fn what_holds_no_fact_is_not_assessed(scanned: &[Scanned], feeds: &Feeds, releas
     );
     assert_eq!(unordered.images[0].browsers, []);
     assert_eq!(unordered.images[0].unassessed.len(), 1);
+}
+
+fn main() -> std::process::ExitCode {
+    common::main(|| {
+        vec![
+            common::trial(
+                "debian_s_chromium_of_2026_12_22_is_a_warning_three_milestones_behind_stable",
+                debian_s_chromium_of_2026_12_22_is_a_warning_three_milestones_behind_stable,
+            ),
+            common::trial(
+                "a_stable_build_within_a_day_of_its_release_says_nothing",
+                a_stable_build_within_a_day_of_its_release_says_nothing,
+            ),
+            common::trial(
+                "an_acknowledgement_of_a_browser_behind_lapses_with_its_maker_s_next_milestone",
+                an_acknowledgement_of_a_browser_behind_lapses_with_its_maker_s_next_milestone,
+            ),
+            common::trial(
+                "an_image_holding_chromium_is_held_to_google_s_releases_through_the_scan_s_fetch",
+                an_image_holding_chromium_is_held_to_google_s_releases_through_the_scan_s_fetch,
+            ),
+        ]
+    })
 }
