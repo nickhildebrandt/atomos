@@ -381,8 +381,9 @@ impl<S: Store> Reader<S> {
             };
             let width = u64::from(tile.width);
             let pruned = tile.index < below;
-            // Whether the tile holds an entry asked for.
-            let asked = from.is_some_and(|from| (tile.index + 1) * WIDTH > from);
+            // Whether the tile holds an entry asked for: it ends above
+            // `from`, as its index says without its end's overflow.
+            let asked = from.is_some_and(|from| tile.index >= from / WIDTH);
             match (fetched(&self.store, tile)?, fetched(&self.store, leaves)?) {
                 (Some(bytes), Some(_)) => {
                     view.leaves(tile, &bytes)?;
