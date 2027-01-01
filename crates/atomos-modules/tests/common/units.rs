@@ -5,7 +5,7 @@
 
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{self, First, Service, Timer};
-use atomos_program_manifest::{Kind, ProgramManifest, Restart, Variable};
+use atomos_program_manifest::{Kind, Limits, ProgramManifest, Restart, Variable};
 
 /// The directives of a rendered unit, by name, with the last value winning —
 /// which is how systemd reads a file where one appears twice.
@@ -40,9 +40,14 @@ pub(crate) fn variable(name: &'static str) -> Variable {
     Variable::new(name).expect("a name a unit sets")
 }
 
-/// A program that asks for nothing.
+/// A program that asks for nothing, and is bounded as every program that
+/// runs beyond its start is (decision 0411 item 8): throttled above a
+/// mebibyte, four tasks.
 pub(crate) fn plain() -> ProgramManifest {
-    ProgramManifest::new("thing", "A thing that runs").running(&["/usr/bin/thing"])
+    ProgramManifest {
+        limits: Limits::throttled(1 << 20, 4),
+        ..ProgramManifest::new("thing", "A thing that runs").running(&["/usr/bin/thing"])
+    }
 }
 
 /// A service of the program that asks for nothing.

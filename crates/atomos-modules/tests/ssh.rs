@@ -1445,7 +1445,7 @@ fn the_agent_holds_the_key_as_a_user_of_the_moment_reaching_nothing_but_its_sock
             "\nDynamicUser=yes\n",
             "\nEnvironment=SSH_AUTH_SOCK=/run/atomos-ssh-host-key-agent/socket\n",
             "\nRuntimeDirectory=atomos-ssh-host-key-agent\n",
-            "\nMemoryMax=64M\n",
+            "\nMemoryHigh=6M\n",
             "\nTasksMax=8\n",
             // A connection held open for each of sshd's, past systemd's
             // 1024; and the key never swapped out to a device root reads.

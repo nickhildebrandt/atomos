@@ -1512,6 +1512,36 @@ fn a_service_requires_other_declared_services_by_name() {
     );
 }
 
+/// Requirement: decision 0411 item 8 -- a service's unit is throttled
+/// above the memory it says it needs, 256 MiB where it says none, and runs
+/// as many tasks as an eighth of it holds processes; less than a program's own
+/// pages is refused at its line. Technique: boundary values at the least,
+/// one byte below it, and the default. Oracle: the field's text, and
+/// decision 0152 item 4's cost of a process.
+#[test]
+fn a_service_says_the_memory_it_needs_and_no_less_than_a_program_s_own() {
+    use atomos_config::schema::services::{SERVICE_MEMORY, SERVICE_MEMORY_LEAST, bounds};
+    let config = accepted_at_home(&one(COMMAND));
+    assert_eq!(config.services[0].memory_needed, None);
+    assert_eq!(config.services[0].bounds(), bounds(SERVICE_MEMORY));
+    // An eighth of 256 MiB holds 117 processes of 280 KiB.
+    assert_eq!(bounds(SERVICE_MEMORY), (256 << 20, 117));
+    let config = accepted_at_home(&one(&format!("{COMMAND}    memory_needed: 1GiB\n")));
+    assert_eq!(config.services[0].bounds(), (1 << 30, 468));
+    let least = accepted_at_home(&one(&format!("{COMMAND}    memory_needed: 16MiB\n")));
+    assert_eq!(least.services[0].bounds(), (SERVICE_MEMORY_LEAST, 7));
+    let refused = refused_at_home(&one(&format!("{COMMAND}    memory_needed: 16777215B\n")));
+    assert_eq!(refused.field, "services.memory_needed");
+    assert_eq!(
+        refused.problem,
+        "less memory than a program's own code takes as it runs"
+    );
+    assert_eq!(refused.found, "16777215B");
+    assert_eq!((refused.location.line, refused.location.column), (8, 20));
+    // The fewest tasks a bound of memory gives is one.
+    assert_eq!(bounds(1), (1, 1));
+}
+
 /// Requirement M3.22 with decision 0159: requirements that go round are
 /// refused, naming the way round, each requirement at its line. Technique: state space --
 /// a chain (accepted), a cycle of two, a cycle of three behind a service

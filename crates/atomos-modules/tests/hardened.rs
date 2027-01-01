@@ -14,7 +14,7 @@ use atomos_engine::run;
 use atomos_engine::store::Cache;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
-use atomos_modules::systemd::{Daemon, DaemonUser, harden};
+use atomos_modules::systemd::{Bounds, Daemon, DaemonUser, Given, harden};
 use atomos_program_manifest::{AddressFamily, Alone, Capability, Root};
 
 use common::files::text;
@@ -471,11 +471,14 @@ fn systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings() {
     }
 }
 
-/// A daemon that needs nothing, for the writer's own tests.
+/// A daemon that needs nothing, for the writer's own tests: one that ends
+/// once it has started, as its package's unit says
+/// ([`with_quiet_s_unit`]), and so is given no bounds.
 const QUIET: Daemon = Daemon {
     unit: "quiet.service",
     layer: Layer::Workload,
-    tasks: None,
+    bounds: None,
+    given: &[],
     because: &["it answers nobody."],
     families: &[AddressFamily::Unix],
     capabilities: &[],
@@ -493,6 +496,45 @@ const QUIET: Daemon = Daemon {
     lifted: &[],
 };
 
+/// The bounds of a daemon that runs on, for the writer's own tests: `tasks`,
+/// its memory throttled above 8 MiB, and why.
+const fn bounds_of_tasks(tasks: u32) -> Bounds<'static> {
+    Bounds {
+        tasks,
+        throttle: 8 << 20,
+        because: &["It answers nobody, one thread, and holds little."],
+    }
+}
+
+/// The stand-in image with [`QUIET`]'s unit as its package would ship it,
+/// of `service`'s lines.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+)]
+fn with_quiet_s_unit_of(service: &str) -> Rootfs {
+    let mut image = common::image();
+    image
+        .undergo(
+            &[],
+            vec![(
+                "usr/lib/systemd/system/quiet.service".to_owned(),
+                atomos_modulekit::rootfs::Entry::file(
+                    format!("[Service]\nExecStart=/usr/bin/quiet\n{service}"),
+                    0o644,
+                ),
+            )],
+        )
+        .expect("the package's unit");
+    image
+}
+
+/// The stand-in image with [`QUIET`]'s unit, which ends once it has
+/// started (`Type=oneshot`).
+fn with_quiet_s_unit() -> Rootfs {
+    with_quiet_s_unit_of("Type=oneshot\n")
+}
+
 /// The drop-in written for [`QUIET`].
 fn quiet_drop_in(image: &Rootfs) -> String {
     String::from_utf8(
@@ -506,7 +548,7 @@ fn quiet_drop_in(image: &Rootfs) -> String {
 
 #[test]
 fn a_daemon_is_hardened_as_it_is_described() {
-    let mut image = common::image();
+    let mut image = with_quiet_s_unit();
     harden(&mut image, &QUIET).expect("hardened");
     let written = quiet_drop_in(&image);
     // Every list reset before it is said: a package's wider grant merged with
@@ -528,8 +570,9 @@ fn a_daemon_is_hardened_as_it_is_described() {
     }
     assert!(!written.contains("RuntimeDirectory"), "{written}");
     assert!(!written.contains("ConfigurationDirectoryMode"), "{written}");
-    // A daemon that declares no ceiling of tasks is given none of its own.
+    // A daemon that ends once started is given no bound of its own.
     assert!(!written.contains("TasksMax"), "{written}");
+    assert!(!written.contains("MemoryHigh"), "{written}");
 
     let mut image = common::image();
     harden(
@@ -546,7 +589,7 @@ fn a_daemon_is_hardened_as_it_is_described() {
             },
             state: Some("quiet"),
             configuration_mode: Some(0o2750),
-            tasks: Some(1),
+            bounds: Some(bounds_of_tasks(1)),
             ..QUIET
         },
     )
@@ -568,17 +611,23 @@ fn a_daemon_is_hardened_as_it_is_described() {
         // Its configuration directory's mode as its package has it, in the
         // four digits systemd reads.
         "ConfigurationDirectoryMode=2750\n",
-        // The ceiling of tasks it declares -- bluetoothd's one -- with room
-        // for the helper systemd's executor forks beside itself while it
-        // sets up the state directory (measured 2026-12-27: at one, every
-        // start failed with EAGAIN before bluetoothd ran); the build sums
-        // it over the workload's units against its bound.
-        "TasksMax=2\n",
+        // Its bounds, after why they are what they are (decision 0411
+        // item 8): the ceiling of tasks it declares -- bluetoothd's one --
+        // with room for the helper systemd's executor forks beside itself
+        // while it sets up the state directory (measured 2026-12-27: at
+        // one, every start failed with EAGAIN before bluetoothd ran), which
+        // the build sums over the workload's units against its bound; and
+        // its memory throttled, never ended.
+        "# It answers nobody, one thread, and holds little.\n\
+         # Its memory throttled above its need, never ended for it (decision 0411 item 8).\n\
+         TasksMax=2\nMemoryHigh=8M\n",
     ] {
         assert!(written.contains(line), "{line:?} in:\n{written}");
     }
     assert!(!written.contains("ProtectClock=yes"), "{written}");
     assert!(!written.contains("PrivateDevices"), "{written}");
+    // Throttled, never ended: no daemon of a package's is.
+    assert!(!written.contains("MemoryMax"), "{written}");
 }
 
 /// Verifies: REQ-BOOT-215. Technique: decision-table. Oracle: specification.
@@ -609,7 +658,7 @@ fn a_daemon_s_ceiling_of_tasks_holds_what_its_start_holds() {
             &mut image,
             &Daemon {
                 state,
-                tasks: Some(tasks),
+                bounds: Some(bounds_of_tasks(tasks)),
                 ..QUIET
             },
         )
@@ -731,6 +780,173 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
     }
 }
 
+#[test]
+fn a_daemon_is_refused_where_its_bounds_bound_nothing_or_cannot_be_said() {
+    for (refused, why) in [
+        // Bounds of nothing, or said in no size systemd reads.
+        (bounds_of_tasks(0), "TasksMax=0 is no bound"),
+        (
+            Bounds {
+                throttle: 3 << 19,
+                ..bounds_of_tasks(1)
+            },
+            "no whole number of mebibytes",
+        ),
+    ] {
+        let refused = Daemon {
+            bounds: Some(refused),
+            ..QUIET
+        };
+        let said = atomos_error::said(&harden(&mut common::image(), &refused).expect_err(why));
+        assert!(said.contains(why), "{said}");
+    }
+}
+
+/// Requirement: decision 0411 item 8 and the unitbounds review's fourth
+/// finding -- a package's daemon confined without bounds is refused, naming
+/// its unit and why, with nothing written, unless its package's unit ends
+/// once it has started (`Type=oneshot`); the image having no unit of its
+/// package's says no such thing. One that runs on is confined with its
+/// bounds. Technique: equivalence partitioning over the package's unit --
+/// none in the image, no `Type=`, `simple`, `notify`, `oneshot` -- each
+/// without bounds and with them. Oracle: systemd.service(5), `Type=`, whose
+/// default is `simple` and of whose types `oneshot` alone is done once it
+/// has started.
+#[test]
+fn a_daemon_that_runs_beyond_its_start_is_refused_without_bounds() {
+    let image = |service: Option<&str>| service.map_or_else(common::image, with_quiet_s_unit_of);
+    let bounded = Daemon {
+        bounds: Some(bounds_of_tasks(1)),
+        ..QUIET
+    };
+    for (service, why) in [
+        (None, "the image has no unit of its package's"),
+        (Some(""), "(Type=simple)"),
+        (Some("Type=simple\n"), "(Type=simple)"),
+        (Some("Type=notify\n"), "(Type=notify)"),
+    ] {
+        let mut unbounded = image(service);
+        let said = atomos_error::said(&harden(&mut unbounded, &QUIET).expect_err(why));
+        assert!(
+            said.contains("the hardening of quiet.service: it is given no bounds"),
+            "{said}"
+        );
+        assert!(said.contains(why), "{why}: {said}");
+        assert!(
+            unbounded
+                .read("/etc/systemd/system/quiet.service.d/90-atomos-hardening.conf")
+                .is_none(),
+            "{said}"
+        );
+        let mut image = image(service);
+        harden(&mut image, &bounded).expect("bounded");
+        assert!(quiet_drop_in(&image).contains("\nTasksMax="));
+    }
+    // One that ends once it has started holds nothing to bound.
+    let mut image = with_quiet_s_unit();
+    harden(&mut image, &QUIET).expect("a oneshot");
+    assert!(!quiet_drop_in(&image).contains("TasksMax"));
+}
+
+/// Requirement: decision 0411 item 8 and the coordinator's ruling on the
+/// unitbounds review's seventh finding -- a package's daemon that holds a
+/// secret, by the rules a program of atomos's own is decided by, lets none
+/// of its memory go: none to swap or to the kernel's compressed cache of
+/// it, and no core dump, each line once and said why; one that holds none
+/// says none of the three. What cannot be said is refused. Technique:
+/// equivalence partitioning over what it is given -- nothing, a path that
+/// holds no secret, a key file, the keyring's sockets, a key file it
+/// writes, a secret handed to it -- and error guessing over a relative
+/// path and a secret of no line or of two. Oracle:
+/// `ProgramManifest::holds_a_secret`'s rule of a path
+/// (`atomos_program_manifest::reaches_a_secret`), systemd.resource-control(5)
+/// (`MemorySwapMax=`, `MemoryZSwapMax=`) and systemd.exec(5) (`LimitCORE=`).
+#[test]
+fn a_daemon_given_a_secret_keeps_its_memory_and_one_given_none_does_not() {
+    let kept = |daemon: &Daemon| {
+        let mut image = with_quiet_s_unit();
+        harden(&mut image, daemon).expect("hardened");
+        let written = quiet_drop_in(&image);
+        let lines: Vec<&str> = ["MemorySwapMax=0", "MemoryZSwapMax=0", "LimitCORE=0"]
+            .into_iter()
+            .filter(|line| written.lines().filter(|said| said == line).count() == 1)
+            .collect();
+        (lines.len(), written)
+    };
+    for (daemon, held) in [
+        (QUIET, false),
+        (
+            Daemon {
+                given: &[Given::Path("/etc/quiet/quiet.conf")],
+                ..QUIET
+            },
+            false,
+        ),
+        (
+            Daemon {
+                given: &[Given::Path("/etc/quiet/quiet.key")],
+                ..QUIET
+            },
+            true,
+        ),
+        (
+            Daemon {
+                given: &[Given::Path("/run/atomos-keyring/give")],
+                ..QUIET
+            },
+            true,
+        ),
+        (
+            Daemon {
+                writes: &["/etc/quiet/ssh_host_ed25519_key"],
+                ..QUIET
+            },
+            true,
+        ),
+        (
+            Daemon {
+                given: &[Given::Handed("the key of the network it joins")],
+                ..QUIET
+            },
+            true,
+        ),
+    ] {
+        let (lines, written) = kept(&daemon);
+        assert_eq!(
+            lines,
+            if held { 3 } else { 0 },
+            "{:?}:\n{written}",
+            daemon.given
+        );
+        assert_eq!(
+            written.contains("# Its memory holds a secret"),
+            held,
+            "{written}"
+        );
+    }
+    let (_, written) = kept(&Daemon {
+        given: &[Given::Handed("the key of the network it joins")],
+        ..QUIET
+    });
+    assert!(
+        written.contains("\n# It holds the key of the network it joins.\n"),
+        "{written}"
+    );
+    for (given, why) in [
+        (Given::Path("quiet.key"), "is not a path a secret"),
+        (Given::Path("/etc/a quiet.key"), "is not a path a secret"),
+        (Given::Handed(""), "is not said in one line"),
+        (Given::Handed("two\nlines"), "is not said in one line"),
+    ] {
+        let daemon = Daemon {
+            given: &[given],
+            ..QUIET
+        };
+        let said = atomos_error::said(&harden(&mut with_quiet_s_unit(), &daemon).expect_err(why));
+        assert!(said.contains(why), "{why}: {said}");
+    }
+}
+
 /// Requirement: a daemon runs as an account of its own, told it and
 /// handed the capabilities its hardening keeps in the drop-in its ceiling
 /// is derived from (decision 0243, point 9), or as root for one of the
@@ -783,7 +999,7 @@ fn a_daemon_runs_as_its_account_or_as_root_for_a_case_that_argues_its_sockets() 
         )
         .expect("text")
     };
-    let mut image = common::image();
+    let mut image = with_quiet_s_unit();
     let networked = Daemon {
         capabilities: &[
             Capability::RawSocket,
@@ -839,7 +1055,7 @@ fn a_daemon_runs_as_its_account_or_as_root_for_a_case_that_argues_its_sockets() 
             families,
             ..QUIET
         };
-        harden(&mut common::image(), &daemon)
+        harden(&mut with_quiet_s_unit(), &daemon)
             .unwrap_or_else(|error| panic!("{case:?}: {}", atomos_error::said(&error)));
     }
 }

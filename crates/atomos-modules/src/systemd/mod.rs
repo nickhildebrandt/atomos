@@ -73,7 +73,7 @@ use atomos_modulekit::rootfs::{Entry, Rootfs, UnitGrant};
 // them by the crate that owns them (§5d rule 11).
 use atomos_program_manifest::{
     AddressFamily, BUS_DIRECTORY, Command, DevSeen, Exception, Failing, GroupAccess, Input,
-    JOURNAL_CONTROL, Kind, Limits, NOTIFY_SOCKET, Output, PCR_EXTENSION, Patience, Pids, Preserved,
+    JOURNAL_CONTROL, Kind, NOTIFY_SOCKET, Output, PCR_EXTENSION, Patience, Pids, Preserved,
     ProgramManifest, Restart, Root, Screen, Session, Shown, Slice, Stopped, Succeeding, User,
     facts,
 };
@@ -91,10 +91,10 @@ pub use activation::{Activation, AtBoot, STARTED_BECAUSE, Stage, With, is_reason
 pub use asking::{AGENT_AFTER_THE_KEYMAP, CONSOLE_AGENT, KEYMAP_LOADED, takes_what_is_typed};
 pub use console::CONSOLES_SET_UP;
 pub use drop_ins::{
-    Amount, BOOT_CHECK, BootCheck, Bounded, Carried, Changed, Conditions, Daemon, DaemonUser,
-    Failed, PLACED, Prerequisite, Protection, UPHOLDS, boot_check, bound, carried, change,
-    condition, enable_for_people, enabled_for_people, for_root, for_root_at, harden, import_none,
-    importing_none, keeping, kept_on, made_a_boot_check, mask, masking, place,
+    Amount, BOOT_CHECK, BootCheck, Bounded, Bounds, Carried, Changed, Conditions, Daemon,
+    DaemonUser, Failed, Given, PLACED, Prerequisite, Protection, UPHOLDS, boot_check, bound,
+    carried, change, condition, enable_for_people, enabled_for_people, for_root, for_root_at,
+    harden, import_none, importing_none, keeping, kept_on, made_a_boot_check, mask, masking, place,
     stopped_with_the_machine, stopping_with_the_machine, upheld, upholding,
 };
 pub use halted::Halted;
@@ -1161,7 +1161,7 @@ fn what_it_does(service: &Service) -> Part {
         part.directive("InaccessiblePaths", listed(&hidden));
     }
 
-    limited(&mut part, &service.program.limits, service.program.kind);
+    limited(&mut part, &service.program);
     part
 }
 
@@ -1372,24 +1372,31 @@ fn own_runtime(service: &Service) -> Option<String> {
 }
 
 /// What a unit whose memory holds a secret says, of the system's manager
-/// and of a person's alike ([`atomos_program_manifest::Limits::unswapped`]):
-/// none of its memory to a swap device or the kernel's compressed cache of
-/// one, and no core dump.
+/// and of a person's alike
+/// ([`atomos_program_manifest::ProgramManifest::holds_a_secret`],
+/// [`atomos_programs::Program::holds_secrets`]): none of its memory to a
+/// swap device or the kernel's compressed cache of one, and no core dump.
 pub(crate) const UNSWAPPED: [(&str, &str); 3] = [
     ("MemorySwapMax", "0"),
     ("MemoryZSwapMax", "0"),
     ("LimitCORE", "0"),
 ];
 
-/// How much of the machine a service of `kind` may use, as its unit says it.
-fn limited(part: &mut Part, limits: &Limits, kind: Kind) {
-    for (directive, value) in [
-        ("MemoryMax", limits.memory.as_ref()),
-        ("CPUQuota", limits.cpu.as_ref()),
-    ] {
-        if let Some(value) = value {
+/// How much of the machine `program` may use, as its unit says it: its
+/// memory's bound with why it is that one, its processor's share, its
+/// tasks, its time, its files, and none of its memory leaving it where it
+/// holds a secret.
+fn limited(part: &mut Part, program: &ProgramManifest) {
+    let limits = &program.limits;
+    let kind = program.kind;
+    if let Some(memory) = limits.memory {
+        part.comment(memory.because());
+        for (directive, value) in memory.directives() {
             part.directive(directive, value);
         }
+    }
+    if let Some(cpu) = &limits.cpu {
+        part.directive("CPUQuota", cpu);
     }
     if let Some(tasks) = limits.tasks {
         part.directive("TasksMax", tasks.to_string());
@@ -1419,7 +1426,7 @@ fn limited(part: &mut Part, limits: &Limits, kind: Kind) {
     if let Some(locked) = &limits.locked {
         part.directive("LimitMEMLOCK", locked);
     }
-    if limits.unswapped {
+    if program.holds_a_secret() {
         for (directive, value) in UNSWAPPED {
             part.directive(directive, value);
         }

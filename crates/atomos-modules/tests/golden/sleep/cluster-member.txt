@@ -112,6 +112,9 @@ BindReadOnlyPaths=/run/dbus
 BindReadOnlyPaths=/run/systemd/sessions
 BindReadOnlyPaths=/run/systemd/users
 ReadWritePaths=/sys/devices/system/cpu -/sys/firmware/acpi/platform_profile
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=4M
+TasksMax=4
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes

@@ -89,6 +89,9 @@ WatchdogSec=3min
 DynamicUser=yes
 RuntimeDirectory=atomos-node-health
 RuntimeDirectoryPreserve=restart
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=4M
+TasksMax=4
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -184,6 +187,12 @@ ReadWritePaths=
 DeviceAllow=
 DeviceAllow=block-sd r
 DeviceAllow=char-nvme r
+# Its tasks: itself, one thread that starts nothing -- no -m, so no script on a
+# warning --, the kill its package's unit runs beside it for a reload, and room.
+# Its memory: its program, and each disk's last answers, a few kilobytes each.
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+TasksMax=4
+MemoryHigh=16M
 X-AtomosExposure=2.2
 == /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
 # Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).

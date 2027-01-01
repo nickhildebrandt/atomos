@@ -572,6 +572,7 @@ space of the identifiers here.
 | [`test-repeats-a-claim`](test-repeats-a-claim.md) | configuration sense | A test asks exactly what a claim atomos derives asks | information | -- |
 | [`retention-outlived`](retention-outlived.md) | configuration sense | A consumer reads data further back than its class keeps it | refused | -- |
 | [`workload-tasks-beyond-its-bound`](workload-tasks-beyond-its-bound.md) | configuration sense | The workload's units declare more tasks than its bound holds | refused | -- |
+| [`unit-at-the-workload-s-throttle`](unit-at-the-workload-s-throttle.md) | configuration sense | A unit of the workload is throttled no lower than the workload itself | refused | -- |
 | [`unit-tasks-below-its-start`](unit-tasks-below-its-start.md) | configuration sense | A unit's task ceiling is below what its start holds | refused | -- |
 | [`conflict-displacement`](conflict-displacement.md) | security | An addition and atomos's component meet, and one takes effect over the other | held until acknowledged | object the addition claims, in decision 0275's spelling -- `path:/etc/issue`, `listen:inet:host:udp/53:[::]`, `unit:`, `dbus:`, `control:` |
 | [`conflict-unknown`](conflict-unknown.md) | security | An addition may take what atomos holds, and what it takes is not known | held until acknowledged | object the addition claims, in decision 0275's spelling -- `control:clock` |

@@ -719,3 +719,69 @@ proptest! {
         }
     }
 }
+
+/// Requirement: decision 0411 item 8 -- a unit of the workload is
+/// throttled below the workload's own throttle at the image's least
+/// memory, the default of an operator's service among them, so that
+/// one at its bound throttles itself alone; the build refuses one at or
+/// above it. Technique: boundary values at the workload's throttle,
+/// one byte below it and at it, on a gibibyte without a seat session;
+/// and one no machine holds. Oracle: `atomos_layer_memory::of`'s
+/// throttle, worked out of the machine's `MemTotal` as `atomos-init`
+/// works it out.
+#[test]
+fn a_unit_throttled_at_the_workload_s_throttle_is_refused_and_one_below_it_is_not() {
+    use atomos_config::requirements::{Throttled, mem_total, throttles_at_the_workload_s};
+    use atomos_config::schema::services::SERVICE_MEMORY;
+    let kept = Shares::WITHOUT_SEAT_SESSION.kept();
+    // A machine whose own parts hold nothing beyond the base's floor and
+    // the room: what the workload's throttle is at its largest.
+    let own = atomos_layer_memory::Own {
+        held: 0,
+        kept: Vec::new(),
+        above: (u64::MAX, 0),
+        before: (0, 0, 0),
+    };
+    let throttle = |memory: u64| {
+        let total = mem_total(memory);
+        atomos_layer_memory::of(total, kept, own.within(total)).high
+    };
+    let high = throttle(1 << 30);
+    let unit = |high: u64| Throttled {
+        unit: "web.service".to_owned(),
+        high,
+    };
+    // An operator's service at its default is below it on the least
+    // memory any image without a seat session has.
+    assert!(SERVICE_MEMORY < high, "{high}");
+    assert_eq!(
+        throttles_at_the_workload_s(&[unit(SERVICE_MEMORY), unit(high - 1)], 1 << 30, kept, &own),
+        None
+    );
+    let refused = throttles_at_the_workload_s(&[unit(high)], 1 << 30, kept, &own).expect("refused");
+    assert_eq!(refused.id(), "unit-at-the-workload-s-throttle");
+    let fits = (1..=4096_u64)
+        .map(|steps| steps * atomos_hardware::asked::MEMORY_STEP)
+        .find(|memory| throttle(*memory) > high)
+        .expect("a machine holds it");
+    assert_eq!(
+        refused.text,
+        format!(
+            "the workload is throttled above {high} bytes at the image's least memory, \
+             1\u{a0}GiB, and one unit of it at its own throttle would throttle it whole: \
+             web.service at {high} bytes, below the workload's from {} on -- say less memory \
+             for it, or raise the image's least memory",
+            atomos_quantity_notation::Memory(fits).written_rounded(
+                atomos_quantity_notation::Rounding::Up,
+                &atomos_quantity_notation::Notation::ENGLISH
+            )
+        )
+    );
+    let nowhere =
+        throttles_at_the_workload_s(&[unit(u64::MAX)], 1 << 30, kept, &own).expect("refused");
+    assert!(
+        nowhere.text.contains("below the workload's on no machine"),
+        "{}",
+        nowhere.text
+    );
+}

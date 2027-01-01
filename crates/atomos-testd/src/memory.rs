@@ -56,11 +56,19 @@ const SHOWING_ONE: &[&str] = &[
 /// systemd says it, is a path below.
 const GROUPS: &str = "/sys/fs/cgroup";
 
+/// The kind of the claim that holds every service to its bounds.
+pub(crate) const WITHIN: &str = "within-bounds";
+
+/// The slice the test's own units run in: the daemon's among them, which
+/// no bound of the machine's own holds.
+const TEST_SLICE: &str = "atomos-test.slice";
+
 /// `memory-peak` asked with `fields`: none where they are not a unit, a
-/// number of bytes and perhaps a subgroup.
+/// number of bytes and perhaps a subgroup; `within-bounds` asked with none.
 pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
     let groups = Path::new(GROUPS);
     match (kind, fields) {
+        (WITHIN, []) => Some(within(groups)),
         (KIND, [unit, most]) => Some(peak(SHOWING_ONE, groups, unit, None, most)),
         (KIND, [unit, most, subgroup]) => {
             Some(peak(SHOWING_ONE, groups, unit, Some(subgroup), most))
@@ -386,9 +394,196 @@ pub(crate) fn told(machine: &Machine<'_>) -> Vec<String> {
         .collect()
 }
 
+/// A service's group, below the control groups, and what the one reader
+/// of a group's files ([`Group`]) says of its peaks, its bounds and what the
+/// kernel did at them.
+#[derive(Debug, PartialEq, Eq, Default)]
+struct Bounded {
+    /// Its group, below the control groups: `system.slice/x.service`.
+    group: String,
+    /// The most memory charged to it at once ([`Group::memory_peak`]):
+    /// what it holds that the kernel takes back counted, so a peak a little
+    /// past its throttle is the throttle at work, never a fault.
+    peak: Option<u64>,
+    /// What it holds now that the kernel cannot take back
+    /// ([`Group::memory_held`]): its anonymous memory, its shared memory and
+    /// the kernel's for it -- what no throttle brings back under it.
+    held: Option<u64>,
+    /// Above how many bytes it is throttled ([`Group::memory_high`]).
+    high: Option<u64>,
+    /// Above how many bytes it is ended ([`Group::memory_bound`]).
+    most: Option<u64>,
+    /// How many of its processes the kernel ended for its memory
+    /// ([`Group::memory_events`], their `oom_kill`).
+    ended: u64,
+    /// The most tasks it had at once ([`Group::pids_peak`]).
+    tasks: Option<u64>,
+    /// How many tasks it may have ([`Group::pids_bound`]).
+    most_tasks: Option<u64>,
+    /// How many tasks it was refused at that bound
+    /// ([`Group::pids_refused`]).
+    refused: u64,
+}
+
+/// What `read` says, none where its file is not there -- a group without
+/// the controller, or one gone since it was listed --, and anything else
+/// it met said.
+fn known<T>(read: Result<T, control_group::Error>) -> Result<Option<T>, String> {
+    match read {
+        Ok(read) => Ok(Some(read)),
+        Err(control_group::Error::Io { source, .. })
+            if source.kind() == std::io::ErrorKind::NotFound =>
+        {
+            Ok(None)
+        }
+        Err(error) => Err(atomos_error::said(&error)),
+    }
+}
+
+/// The service's group at `path`, below `groups`, as the one reader of a
+/// group's files says it; none where nothing bounds it, or it went while it
+/// was read -- a unit that ended.
+fn read_bounded(groups: &Path, path: &Path) -> Result<Option<Bounded>, String> {
+    let group = Group::at(path);
+    let high = known(group.memory_high())?.flatten();
+    let most = known(group.memory_bound())?.flatten();
+    let most_tasks = known(group.pids_bound())?.flatten();
+    if high.is_none() && most.is_none() && most_tasks.is_none() {
+        return Ok(None);
+    }
+    Ok(Some(Bounded {
+        group: path
+            .strip_prefix(groups)
+            .unwrap_or(path)
+            .display()
+            .to_string(),
+        peak: known(group.memory_peak())?,
+        held: known(group.memory_held())?,
+        high,
+        most,
+        ended: known(group.memory_events())?.map_or(0, |events| events.oom_kill),
+        tasks: known(group.pids_peak())?,
+        most_tasks,
+        refused: known(group.pids_refused())?.unwrap_or(0),
+    }))
+}
+
+/// Every service's group below `groups` -- a directory named for a
+/// service, never one below it, which the service made itself -- but the
+/// test's own, with what its files say; none whose files say no bound. A
+/// group that went while it was read is passed over; the tree whole not
+/// read, or a file of a group that says what the kernel never writes, is
+/// said.
+fn bounded(groups: &Path) -> Result<Vec<Bounded>, String> {
+    std::fs::read_dir(groups).map_err(|why| format!("{} was not read: {why}", groups.display()))?;
+    let mut found = Vec::new();
+    let mut directories = vec![groups.to_path_buf()];
+    while let Some(directory) = directories.pop() {
+        for entry in std::fs::read_dir(&directory)
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let path = entry.path();
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
+            if !entry.file_type().is_ok_and(|kind| kind.is_dir()) || name == TEST_SLICE {
+                continue;
+            }
+            if !name.ends_with(".service") {
+                directories.push(path);
+                continue;
+            }
+            found.extend(read_bounded(groups, &path)?);
+        }
+    }
+    found.sort_by(|one, other| one.group.cmp(&other.group));
+    Ok(found)
+}
+
+/// `within-bounds`: every service bounded by a group of its own below
+/// `groups` took no more than its bounds let it -- what it holds that the
+/// kernel cannot take back no more than its throttle, none of its
+/// processes ended for its memory, no task refused it at its bound --,
+/// each said with its peaks and its bounds; failed naming each that took
+/// more, and where none is bounded, which no machine of atomos's is. A
+/// peak past the throttle is no failure by itself: the kernel lets a
+/// group pass its throttle and then takes back what it can, so a unit
+/// whose files' pages fill it to its throttle peaks a little above it and
+/// holds below it (the prober's time service, 2026-12-31). Its
+/// throttle fails it only where what is its own -- its anonymous memory
+/// and the kernel's for it -- stays above it.
+fn within(groups: &Path) -> Answer {
+    let found = match bounded(groups) {
+        Ok(found) => found,
+        Err(why) => return Answer::Failed(why),
+    };
+    if found.is_empty() {
+        return Answer::Failed(format!(
+            "no service below {} is bounded by a group of its own",
+            groups.display()
+        ));
+    }
+    let shown =
+        |known: Option<u64>| known.map_or_else(|| "-".to_owned(), |known| known.to_string());
+    let mut past = Vec::new();
+    let mut said = Vec::new();
+    for unit in &found {
+        said.push(format!(
+            "{} {} held, {} at its most, of {} (throttle) and {} (end) bytes, {} of {} tasks",
+            unit.group,
+            shown(unit.held),
+            shown(unit.peak),
+            shown(unit.high),
+            shown(unit.most),
+            shown(unit.tasks),
+            shown(unit.most_tasks)
+        ));
+        if let (Some(held), Some(high)) = (unit.held, unit.high)
+            && held > high
+        {
+            past.push(format!(
+                "{} holds {held} bytes the kernel cannot take back, above its throttle of \
+                 {high}",
+                unit.group
+            ));
+        }
+        if unit.ended > 0 {
+            past.push(format!(
+                "{} had {} of its processes ended for its memory",
+                unit.group, unit.ended
+            ));
+        }
+        if unit.refused > 0 {
+            past.push(format!(
+                "{} was refused a task {} times at its bound of {}",
+                unit.group,
+                unit.refused,
+                shown(unit.most_tasks)
+            ));
+        }
+    }
+    if past.is_empty() {
+        Answer::Measured(format!(
+            "{} services within their bounds: {}",
+            found.len(),
+            said.join("; ")
+        ))
+    } else {
+        Answer::Failed(format!(
+            "{}; of {} bounded: {}",
+            past.join("; "),
+            found.len(),
+            said.join("; ")
+        ))
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{KIND, Machine, about, arc, meminfo, peak, said, slabs, told, units};
+    use super::{
+        KIND, Machine, WITHIN, about, arc, meminfo, peak, said, slabs, told, units, within,
+    };
     use crate::answer::Answer;
 
     /// A stand-in for systemd that says the unit asked of had `bytes` at its
@@ -838,5 +1033,169 @@ mod tests {
             "{said:?}"
         );
         assert_eq!(said.last().map(String::as_str), Some("TESTD memory done"));
+    }
+
+    /// Requirement: decision 0411 item 8 -- once the machine's claims are
+    /// asked, every service bounded by a group of its own took no more than
+    /// its bounds let it. Technique: boundary values at the throttle --
+    /// what cannot be taken back at it holds, a byte past it fails; a peak
+    /// past it of pages the kernel takes back holds (the prober's time
+    /// service, 2026-12-31) --, at the bound of tasks -- reached and none
+    /// refused holds, one refused fails --; an end above the throttle with
+    /// none ended and one ended; a group without bounds, a group a service
+    /// made below its own and the test's own slice passed over; a file
+    /// that says what the kernel never writes. Oracle: the kernel's cgroup v2 files
+    /// (Documentation/admin-guide/cgroup-v2.rst): `memory.high` and
+    /// `pids.max` say `max` where they bound nothing.
+    #[test]
+    fn a_service_holding_past_its_throttle_or_refused_a_task_fails_and_one_within_holds() {
+        let groups = tempfile::tempdir().expect("a directory of the test's own");
+        let group = |path: &str, files: &[(&str, &str)]| {
+            let directory = groups.path().join(path);
+            std::fs::create_dir_all(&directory).expect("a group");
+            for (file, text) in files {
+                std::fs::write(directory.join(file), text).expect("a file of the group");
+            }
+        };
+        let events = |killed: u64| {
+            format!("low 0\nhigh 9\nmax 0\noom 0\noom_kill {killed}\noom_group_kill 0\n")
+        };
+        // Throttled above a mebibyte, eight tasks at most. It peaked 4 KiB
+        // past its throttle on pages the kernel took back, and holds its
+        // throttle's worth of its own; eight tasks, none refused.
+        let a = |current: &str, refused: &str| {
+            group(
+                "system.slice/a.service",
+                &[
+                    ("memory.high", "1048576\n"),
+                    ("memory.max", "max\n"),
+                    ("memory.peak", "1052672\n"),
+                    ("memory.current", current),
+                    (
+                        "memory.stat",
+                        "anon 1048576\nactive_file 4096\ninactive_file 0\nslab_reclaimable 0\n",
+                    ),
+                    ("memory.events", &events(0)),
+                    ("pids.max", "8\n"),
+                    ("pids.peak", "8\n"),
+                    ("pids.events", refused),
+                ],
+            );
+        };
+        a("1052672\n", "max 0\n");
+        // A group without bounds, the test's own, and one a service made
+        // below its own: none is held to anything.
+        group(
+            "system.slice/b.service",
+            &[
+                ("memory.high", "max\n"),
+                ("memory.max", "max\n"),
+                ("pids.max", "max\n"),
+            ],
+        );
+        group(
+            "atomos-test.slice/atomos-testd.service",
+            &[("memory.high", "1\n")],
+        );
+        group(
+            "workload.slice/c.service/payload",
+            &[("memory.high", "1\n")],
+        );
+        // Throttled above 2 KiB, ended at 4 KiB, holding 1 KiB of its own:
+        // none of it ended, then one process.
+        let c = |killed: u64| {
+            group(
+                "workload.slice/c.service",
+                &[
+                    ("memory.high", "2048\n"),
+                    ("memory.max", "4096\n"),
+                    ("memory.peak", "4096\n"),
+                    ("memory.current", "3072\n"),
+                    (
+                        "memory.stat",
+                        "active_file 2048\ninactive_file 0\nslab_reclaimable 0\n",
+                    ),
+                    ("memory.events", &events(killed)),
+                    ("pids.max", "max\n"),
+                    ("pids.peak", "1\n"),
+                    ("pids.events", "max 0\n"),
+                ],
+            );
+        };
+        c(0);
+        assert_eq!(
+            within(groups.path()),
+            Answer::Measured(
+                "2 services within their bounds: system.slice/a.service 1048576 held, 1052672 at \
+                 its most, of 1048576 (throttle) and - (end) bytes, 8 of 8 tasks; \
+                 workload.slice/c.service 1024 held, 4096 at its most, of 2048 (throttle) and \
+                 4096 (end) bytes, 1 of - tasks"
+                    .to_owned()
+            )
+        );
+        assert!(about(WITHIN, &[]).is_some());
+        assert_eq!(about(WITHIN, &["a.service"]), None);
+        // A byte of its own past its throttle and a task refused it; a
+        // process of the other ended for its memory.
+        a("1052673\n", "max 2\n");
+        c(1);
+        let answered = within(groups.path());
+        assert!(
+            matches!(&answered, Answer::Failed(why) if why.starts_with(
+                "system.slice/a.service holds 1048577 bytes the kernel cannot take back, above \
+                 its throttle of 1048576; system.slice/a.service was refused a task 2 times at \
+                 its bound of 8; workload.slice/c.service had 1 of its processes ended for its \
+                 memory; of 2 bounded: "
+            )),
+            "{answered:?}"
+        );
+        // A file that says what the kernel never writes is said, never
+        // taken for none.
+        group("system.slice/a.service", &[("pids.events", "max two\n")]);
+        assert!(
+            matches!(within(groups.path()), Answer::Failed(why) if why.contains("pids.events")),
+        );
+    }
+
+    /// Requirement: decision 0411 item 8 -- a service bounded in its tasks
+    /// alone, whose group has no memory controller, is judged by its tasks,
+    /// its memory said unread and never taken for none. Technique: a group
+    /// with the pids controller's files alone. Oracle: the kernel's cgroup
+    /// v2 files (Documentation/admin-guide/cgroup-v2.rst): a controller not
+    /// enabled for a group has no files there.
+    #[test]
+    fn a_group_without_the_memory_controller_is_judged_by_its_tasks_alone() {
+        let groups = tempfile::tempdir().expect("a directory of the test's own");
+        let directory = groups.path().join("system.slice/d.service");
+        std::fs::create_dir_all(&directory).expect("a group");
+        for (file, text) in [
+            ("pids.max", "4\n"),
+            ("pids.peak", "2\n"),
+            ("pids.events", "max 0\n"),
+        ] {
+            std::fs::write(directory.join(file), text).expect("a file of the group");
+        }
+        assert_eq!(
+            within(groups.path()),
+            Answer::Measured(
+                "1 services within their bounds: system.slice/d.service - held, - at its most, \
+                 of - (throttle) and - (end) bytes, 2 of 4 tasks"
+                    .to_owned()
+            )
+        );
+    }
+
+    /// Requirement: decision 0411 item 8 -- the claim of every service
+    /// within its bounds never passes on nothing to judge. Technique:
+    /// equivalence partitioning over a tree with no bounded service and no
+    /// tree at all. Oracle: specification.
+    #[test]
+    fn no_bounded_service_or_no_tree_is_no_pass() {
+        let bare = tempfile::tempdir().expect("a directory of the test's own");
+        assert!(
+            matches!(within(bare.path()), Answer::Failed(why) if why.starts_with("no service below")),
+        );
+        let gone = bare.path().join("gone");
+        assert!(matches!(within(&gone), Answer::Failed(why) if why.contains("was not read")),);
     }
 }

@@ -16,6 +16,9 @@ description = "The atomos Desktop's clipboard history: the text a program copied
 [package.metadata.atomos]
 desktop = true
 domain = "desktop/session/clipboard-history"
+# Its memory holds what a person copied, a password among it: its unit
+# keeps it from swap and from a core dump (decision 0411 item 8).
+holds_secrets = true
 role = "service"
 
 [package.metadata.atomos.origin]

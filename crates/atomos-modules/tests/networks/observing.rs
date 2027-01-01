@@ -71,7 +71,7 @@ fn the_observer_reads_the_kernel_s_table_and_reaches_nothing_else() {
         ("DynamicUser", "yes".to_owned()),
         ("RestrictAddressFamilies", "AF_UNIX AF_NETLINK".to_owned()),
         ("IPAddressDeny", "any".to_owned()),
-        ("MemoryMax", "32M".to_owned()),
+        ("MemoryHigh", "32M".to_owned()),
         ("WantedBy", "multi-user.target".to_owned()),
     ] {
         assert_eq!(said.get(key), Some(&value), "{key} in:\n{unit}");

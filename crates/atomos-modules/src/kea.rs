@@ -185,6 +185,24 @@ pub const UNANSWERED_CLIENTS: u32 = 1;
 /// ask for (measurement 0114).
 pub const FAILOVER_THREADS: u32 = 4;
 
+/// What a program that holds the leases of a network -- Kea, and what
+/// tells the resolver their names -- may hold: 64 MiB.
+const LEASES_MEMORY: u64 = 64 << 20;
+
+/// The most the teller of the leases' names held in the acceptance runs, in
+/// bytes (measurement 0570, of the shell daemon the program
+/// `atomos-lease-names` replaced; the claim `memory:within-bounds` reads the
+/// program's own peak on every run): what its unit is throttled above, with
+/// a quarter to spare (decision 0411 item 8), below the end of
+/// [`LEASES_MEMORY`] that bounds what the names it parses make it hold.
+const NAMING_HELD: u64 = 7_544_832;
+
+/// The tasks a program with a thread for each of the machine's processors
+/// may have, as many as the build cannot know: a thousand and twenty-four,
+/// what no machine of 1.0's hardware outgrows, and a bound a fork bomb in
+/// it meets (decision 0411 item 8).
+pub const PROCESSOR_THREADS: u32 = 1024;
+
 /// The hook libraries the failover loads, by name, which Kea takes from the
 /// one directory it loads hooks from (2.6.3 and later): ISC's High
 /// Availability hook, and the lease commands it sends its partner its
@@ -360,6 +378,19 @@ fn serving(network: &str, failover: Option<&Failover>) -> systemd::Service {
         ],
         netlink: true,
         restart: atomos_program_manifest::Restart::Recovering(RECOVERY),
+        // Throttled above what the leases of its network hold, as the
+        // names of the same leases are held to by [`naming`]: one instance
+        // held 4,173,824 bytes at most in the acceptance runs (measurement
+        // 0570), and its leases grow with its clients, which no run
+        // measured, so it is throttled, never ended, for them. Its threads: one for each
+        // of the machine's processors that handles packets, the failover's
+        // beside them -- bounded for a machine of a thousand processors,
+        // which the build cannot know smaller.
+        limits: atomos_program_manifest::Limits {
+            memory: Some(atomos_program_manifest::Memory::Throttled(LEASES_MEMORY)),
+            tasks: Some(PROCESSOR_THREADS),
+            ..atomos_program_manifest::Limits::default()
+        },
         environment: [
             (PIDFILE_DIRECTORY, format!("/run/{runtime}")),
             (LOCKFILE_DIRECTORY, "none".to_owned()),
@@ -413,11 +444,16 @@ fn naming(networks: &[String]) -> systemd::Service {
             state: vec![NAMING.to_owned()],
             ..atomos_program_manifest::Directories::default()
         },
-        limits: atomos_program_manifest::Limits {
-            memory: Some("64M".to_owned()),
-            tasks: Some(4),
-            ..atomos_program_manifest::Limits::default()
-        },
+        // What it is told is the names the clients that hold a lease gave
+        // themselves, which any client of a network writes: throttled above
+        // its need, and an end above it bounds what such names can make it
+        // hold.
+        limits: atomos_program_manifest::Limits::ended(
+            NAMING_HELD,
+            LEASES_MEMORY,
+            "the names the clients of its networks give themselves in DHCP",
+            4,
+        ),
         restart: atomos_program_manifest::Restart::Recovering(NAMING_RECOVERY),
         ..atomos_program_manifest::ProgramManifest::new(
             NAMING,

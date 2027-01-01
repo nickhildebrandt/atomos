@@ -88,19 +88,137 @@ fn a_workload_whose_units_declare_more_tasks_than_its_bound_is_refused() {
             },
         ]
     };
-    super::within_the_workload_s_tasks(&config, "gw.atomos.yaml", &units(bound), b"")
-        .expect("within its bound");
-    super::within_the_workload_s_tasks(&config, "gw.atomos.yaml", &units(installed), b"")
-        .expect_err("beyond the bound the machine gets");
-    let refused =
-        super::within_the_workload_s_tasks(&config, "gw.atomos.yaml", &units(bound + 1), b"")
-            .expect_err("beyond its bound");
+    let within = |units: &[Tasking]| {
+        super::within_the_workload_s_bounds(
+            &config,
+            "gw.atomos.yaml",
+            &(units.to_vec(), Vec::new()),
+            b"",
+        )
+    };
+    within(&units(bound)).expect("within its bound");
+    within(&units(installed)).expect_err("beyond the bound the machine gets");
+    let refused = within(&units(bound + 1)).expect_err("beyond its bound");
     let said = atomos_error::said(&refused);
     assert!(
         said.contains("The workload's units declare more tasks than its bound holds")
             && said.contains("a.service"),
         "{said}"
     );
+}
+
+/// Requirement: decision 0411 item 8 -- the build holds every unit of the
+/// workload, an operator's service at its default among them, below the
+/// workload's own throttle at the image's least memory, and refuses one at
+/// it. Technique: boundary values -- one byte below the workload's
+/// throttle, and at it. Oracle: `atomos_layer_memory::of`'s
+/// throttle of the `MemTotal` of the image's least memory.
+#[test]
+fn a_workload_unit_throttled_at_the_workload_s_own_throttle_is_refused() {
+    use atomos_config::requirements::Throttled;
+    let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+    let least = crate::manifest::needed(&config, b"").minimum.memory;
+    let kept = atomos_config::memory::Shares::of(&config).kept();
+    let total = atomos_config::requirements::mem_total(least);
+    let own = atomos_config::requirements::own(&config).within(total);
+    let high = atomos_layer_memory::of(total, kept, own).high;
+    let within = |high: u64| {
+        let unit = Throttled {
+            unit: "web.service".to_owned(),
+            high,
+        };
+        super::within_the_workload_s_bounds(
+            &config,
+            "gw.atomos.yaml",
+            &(Vec::new(), vec![unit]),
+            b"",
+        )
+    };
+    within(high - 1).expect("one byte below it");
+    let refused = within(high).expect_err("at the workload's own throttle");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.contains("A unit of the workload is throttled no lower than the workload itself")
+            && said.contains("web.service"),
+        "{said}"
+    );
+}
+
+/// Every machine of every example project, assembled in its project, by
+/// the file it is written in.
+fn every_example_machine() -> Vec<(String, atomos_config::schema::Config)> {
+    use atomos_config::project;
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let read = |path: &std::path::Path| std::fs::read_to_string(path).expect("the example");
+    let mut projects: Vec<std::path::PathBuf> = std::fs::read_dir(&examples)
+        .expect("the examples")
+        .map(|entry| entry.expect("a project").path())
+        .collect();
+    projects.sort();
+    let mut every = Vec::new();
+    for directory in projects {
+        let shown = format!("{}/{}", directory.display(), project::FILE);
+        let read_project =
+            project::read(&shown, &read(&directory.join(project::FILE))).expect("it reads");
+        let machines = read_project
+            .machines
+            .iter()
+            .map(|entry| {
+                let path = directory.join(entry.file());
+                let machine = project::image(&path.display().to_string(), &read(&path))
+                    .expect("the machine reads");
+                (entry, path.display().to_string(), machine)
+            })
+            .collect();
+        let assembled = project::assemble_every(&read_project, &shown, machines)
+            .unwrap_or_else(|error| panic!("{shown}: {}", atomos_error::said(&error)));
+        every.extend(
+            assembled
+                .into_iter()
+                .map(|(_, path, config)| (path, config)),
+        );
+    }
+    every
+}
+
+/// Requirement: decision 0411 item 8 and Q-505, the coordinator's ruling
+/// of 2026-12-31 -- an operator's plain `services:` entry, at its default
+/// throttle, builds on every machine: what an image's services ask counts
+/// into its least memory, whose workload is throttled above it. Technique:
+/// every example machine, with the studio's intranet -- a service that
+/// says no `memory_needed` -- added where it runs none, and as written
+/// where it runs it. Oracle: the build's own check of the workload's
+/// units against the workload's throttle at the image's least memory.
+#[test]
+fn an_operator_s_service_at_its_default_builds_on_every_example_machine() {
+    use atomos_config::requirements::Throttled;
+    let every = every_example_machine();
+    let plain = every
+        .iter()
+        .flat_map(|(_, config)| config.services.iter())
+        .find(|service| service.memory_needed.is_none())
+        .cloned()
+        .expect("an example's service that says no memory_needed");
+    assert_eq!(
+        plain.bounds().0,
+        atomos_config::schema::services::SERVICE_MEMORY
+    );
+    assert!(every.len() > 4, "{}", every.len());
+    for (path, mut config) in every {
+        if config.services.is_empty() {
+            config.services.push(plain.clone());
+        }
+        let throttles: Vec<Throttled> = config
+            .services
+            .iter()
+            .map(|service| Throttled {
+                unit: service.unit(),
+                high: service.bounds().0,
+            })
+            .collect();
+        super::within_the_workload_s_bounds(&config, &path, &(Vec::new(), throttles), b"")
+            .unwrap_or_else(|error| panic!("{path}: {}", atomos_error::said(&error)));
+    }
 }
 
 /// Verifies: REQ-BOOT-215. Technique: partition. Oracle: specification.
@@ -1107,6 +1225,7 @@ mod programs {
         undumpable: false,
         opens_beneath: false,
         session: None,
+        holds_secrets: false,
     };
 
     /// A module that runs [`PLANE_PART`] on every machine: the breaker

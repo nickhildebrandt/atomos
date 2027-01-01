@@ -45,8 +45,10 @@ What the build writes for it:
   it kept in memory to the pool and once the keyring answers -- never after
   `network-online.target`, which the boot would wait for with it: without a
   way out the receiver takes no batch, asked again after the backoff, five
-  minutes at most; its memory held to what one round holds at its largest
-  and what coding its request holds beside it (`MemoryMax=`, below).
+  minutes at most; its memory throttled above what a round of ordinary
+  lines holds (`MemoryHigh=`), and ended above what one round holds at its
+  largest and what coding its request holds beside it (`MemoryMax=`,
+  below).
 - **The keyring's table** for it, `/etc/atomos/credentials.d/telemetry`: the
   credential `telemetry-client` is the machine's own entry of the project's
   vault, `telemetry_<machine>` -- its certificate, the chain above it and its
@@ -202,8 +204,14 @@ Decided here and not offered:
   that an entry that names one field again and again is read to the bound
   and the rest said in one line. A small field past what is left is said
   unread, so that the selection draws the line on the person's side.
-- **Its memory held** to 352 MiB (`MemoryMax=`,
-  `atomos_node::program::MEMORY`): what one round holds at its largest --
+- **Its memory throttled** above 120 MiB (`MemoryHigh=`): a round of
+  ordinary lines -- the fields of its 16 MiB budget held four times over,
+  as entries and as records, the entry object read and the program's own,
+  16 MiB, and its request coded, 16 MiB -- and a quarter to spare. **Ended**
+  above 352 MiB (`MemoryMax=`, `atomos_node::program::MEMORY`), a security
+  property (decision 0411 item 8): the fields it parses are what any
+  process of the machine writes to the journal. The bound is what one
+  round holds at its largest --
   fewer than 16 MiB of fields before its last entry and 64 MiB of that one, as
   entries and again as the request's records, each field's bookkeeping less
   than four times the least a field is charged -- what coding its request
@@ -363,8 +371,14 @@ lets out what the machine starts.
   each unit, the metrics shipper's too, held under the exposure ceiling
   the unit builder derives from its directives and writes into it.
 - **Its memory bounded**: one entry's fields to 64 MiB whatever a forged
-  file says, and the unit to `MemoryMax=` above it, so that a journal file
-  whoever was root wrote cannot take the machine's memory.
+  entry or file says; the unit throttled above a round of ordinary lines
+  (`MemoryHigh=`), so that a burst of lines slows it rather than ends it;
+  and ended above a round at its largest (`MemoryMax=`). The throttle alone
+  would not bound it: the kernel takes back of a unit at its throttle only
+  what it can, and the shipper's memory, which holds the machine's key, is
+  never swapped out. The end is what keeps the fields any process of the
+  machine writes to the journal from taking more of the machine's memory
+  than a round at its largest; ended, the shipper is started again.
 
 ## Cut to atomos
 

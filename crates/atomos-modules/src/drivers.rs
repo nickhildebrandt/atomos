@@ -134,6 +134,20 @@ const SEPARATOR: char = ' ';
 /// signature of.
 const REGULATORY: &str = "90-atomos-wireless";
 
+/// The most tasks `wpa_supplicant`'s unit holds (decision 0411 item 8):
+/// itself, one thread that starts nothing, the `kill` Debian's unit runs
+/// beside it for a reload, and room.
+const SUPPLICANT_TASKS: u32 = 4;
+
+/// What `wpa_supplicant`'s memory is throttled above (decision 0411 item
+/// 8): its program and libraries, and what it keeps of the networks in
+/// range -- 200 at most (`wpa_supplicant.conf(5)`, `bss_max_count`), each a
+/// few kilobytes of what it heard of it --, a few mebibytes together.
+/// From what it does: measurement 0064 read none of its memory, and the
+/// claim `memory:within-bounds` reads its peak against this on every run
+/// with a radio.
+const SUPPLICANT_THROTTLE: u64 = 16 << 20;
+
 /// What `wpa_supplicant` can live with (§12e): Debian's unit starts it as
 /// root with everything root has -- `systemd-analyze security` scores it 9.6
 /// -- and what it does is talk to the radio. Measured on a simulated one
@@ -142,7 +156,15 @@ const REGULATORY: &str = "90-atomos-wireless";
 pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
     unit: atomos_config::schema::hardware::SUPPLICANT_UNIT,
     layer: Layer::Network,
-    tasks: None,
+    bounds: Some(systemd::Bounds {
+        tasks: SUPPLICANT_TASKS,
+        throttle: SUPPLICANT_THROTTLE,
+        because: &[
+            "Its tasks: itself, one thread that starts nothing, the kill its package's unit runs",
+            "beside it for a reload, and room. Its memory: its program, and the networks in range",
+            "it keeps -- 200 at most (bss_max_count), each a few kilobytes of what it heard.",
+        ],
+    }),
     because: &[
         "wpa_supplicant joins the wireless network NetworkManager asks it to over the bus.",
         "It drives the radio over netlink and an interface ioctl (CAP_NET_ADMIN, AF_NETLINK,",
@@ -157,6 +179,11 @@ pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
         AddressFamily::Packet,
     ],
     capabilities: &[Capability::ManageNetwork, Capability::RawSocket],
+    // The key of the network it joins, which NetworkManager hands it with the
+    // network over the bus: its memory holds it, and none of it leaves it.
+    given: &[systemd::Given::Handed(
+        "the key of the wireless network it joins, which NetworkManager hands it over the bus",
+    )],
     user: systemd::DaemonUser::Account(SUPPLICANT_ACCOUNT),
     writes: &[],
     runtime: Some("wpa_supplicant"),
@@ -273,6 +300,16 @@ fn supplicant_policy(drivers: &[RadioDriver]) -> String {
     policy
 }
 
+/// What `bluetoothd`'s memory is throttled above (decision 0411 item 8): its
+/// program and libraries, and what it keeps of the machine's controllers,
+/// the devices in range and the services of those paired, a few kilobytes
+/// each -- a few mebibytes together. From what it does: measurement 0161
+/// read none of its memory, and the claim `memory:within-bounds` reads its
+/// peak against this on every run with a controller. In the workload, it
+/// stands far below the workload's throttle at any image's least memory
+/// (`unit-at-the-workload-s-throttle`).
+const BLUEZ_THROTTLE: u64 = 16 << 20;
+
 /// What `bluetoothd` can live with (§12e): Debian's unit takes most of
 /// root's capabilities away already -- its bounding set is the two below --
 /// but leaves it every address family, every device and every system call.
@@ -288,7 +325,15 @@ pub(crate) const BLUEZ: systemd::Daemon<'static> = systemd::Daemon {
     // own, and it ran as one (measurement 0161, "threads: 1 of 1"). Its
     // drop-in's `TasksMax=` leaves room for the helper systemd's executor
     // forks while it sets up the state directory.
-    tasks: Some(1),
+    bounds: Some(systemd::Bounds {
+        tasks: 1,
+        throttle: BLUEZ_THROTTLE,
+        because: &[
+            "Its tasks: one, as its package's unit says (LimitNPROC=1) and it ran (measurement",
+            "0161). Its memory: its program, and the controllers, the devices in range and the",
+            "paired devices' services it keeps, a few kilobytes each.",
+        ],
+    }),
     because: &[
         "bluetoothd drives the machine's Bluetooth controllers for the people at it.",
         "It manages them over the kernel's management channel (CAP_NET_ADMIN, AF_BLUETOOTH),",
@@ -305,6 +350,12 @@ pub(crate) const BLUEZ: systemd::Daemon<'static> = systemd::Daemon {
         AddressFamily::Alg,
     ],
     capabilities: &[Capability::ManageNetwork, Capability::BindPrivilegedPort],
+    // The link keys of every device paired with it, which it loads from its
+    // state directory (`/var/lib/bluetooth/<adapter>/<device>/info`) and
+    // holds while it runs: whoever has one speaks as the device it pairs.
+    given: &[systemd::Given::Handed(
+        "the link keys of every device paired with it, which it keeps under /var/lib/bluetooth",
+    )],
     user: systemd::DaemonUser::Account(BLUETOOTH_ACCOUNT),
     writes: &[],
     runtime: None,

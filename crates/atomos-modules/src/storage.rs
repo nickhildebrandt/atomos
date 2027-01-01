@@ -2135,6 +2135,17 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
     Ok(())
 }
 
+/// The most tasks `zed`'s unit holds (decision 0411 item 8): its own two
+/// threads -- its loop, and the one that reaps the scripts it runs -- and
+/// the scripts it runs for the pools' events, sixteen at once at most
+/// (zed(8), `-j`'s default, which nothing here changes), each a shell and
+/// up to three commands of a pipeline it runs. Its memory is throttled at
+/// what the image's requirements count it by
+/// ([`atomos_config::requirements::ZED`]): what it held at most in the
+/// acceptance runs, with a quarter to spare, so that what an image is
+/// required to have for it is what it may hold before it is throttled.
+const ZED_TASKS: u32 = 2 + 16 * 4;
+
 /// `zed`, ZFS's event daemon, started with the machine and confined: what
 /// the pools go through -- a disk lost, a scrub's end, a checksum error --
 /// said in the journal, under its own name, by the scripts OpenZFS ships.
@@ -2176,7 +2187,16 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
         &Daemon {
             unit: ZED,
             layer: Layer::Storage,
-            tasks: None,
+            bounds: Some(systemd::Bounds {
+                tasks: ZED_TASKS,
+                throttle: atomos_config::requirements::ZED.share(1),
+                because: &[
+                    "Its tasks: its own two threads, and the scripts it runs for the pools' events,",
+                    "sixteen at once at most (zed -j), each a shell and up to three commands of a",
+                    "pipeline. Its memory: what it held at most in the runs measurement 0240 read,",
+                    "with a quarter to spare -- what the image's requirements count it by.",
+                ],
+            }),
             because: &[
                 "zed reads the events of the pools from ZFS and runs a script for each, which",
                 "says it in the journal. It keeps CAP_SYS_ADMIN, which reading the events takes;",
@@ -2185,6 +2205,7 @@ fn zed(image: &mut Rootfs) -> Result<(), Error> {
             ],
             families: &[AddressFamily::Unix, AddressFamily::Netlink],
             capabilities: &[Capability::Administer],
+            given: &[],
             user: DaemonUser::Root(Root::PoolEvents),
             writes: &[],
             runtime: Some(ZED_RUNTIME),

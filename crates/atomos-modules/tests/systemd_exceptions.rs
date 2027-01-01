@@ -255,6 +255,7 @@ fn opening_beneath() -> ProgramManifest {
         user: User::Fixed("atomos-search-feed".to_owned()),
         ..ProgramManifest::new("atomos-search-feed", "A feed")
             .program(&atomos_programs::SEARCH_FEED, &[])
+            .bounded(atomos_program_manifest::Limits::throttled(1 << 20, 4))
     }
 }
 

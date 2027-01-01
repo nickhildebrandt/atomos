@@ -109,6 +109,9 @@ StateDirectory=echo
 RuntimeDirectory=echo
 StateDirectoryMode=0700
 X-AtomosOperatorService=echo
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=256M
+TasksMax=117
 
 # Decided by atomos, not by the service (§12).
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6

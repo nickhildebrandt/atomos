@@ -220,7 +220,8 @@ Restart=no
 User=atomos-ingress
 Group=atomos-ingress
 ReadOnlyPaths=/run/atomos-ingress/bpf
-MemoryMax=64M
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=64M
 TasksMax=4
 TimeoutStartSec=5min
 
@@ -290,7 +291,8 @@ Restart=no
 User=atomos-ingress
 Group=atomos-ingress
 ReadWritePaths=/run/atomos-ingress/bpf
-MemoryMax=64M
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=64M
 TasksMax=4
 
 # Decided by atomos, not by the service (§12).
@@ -371,7 +373,8 @@ User=atomos-ingress
 Group=atomos-ingress
 RuntimeDirectory=atomos-ingress/protected/lab
 ReadWritePaths=/run/atomos-ingress/bpf
-MemoryMax=64M
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=64M
 TasksMax=4
 
 # Decided by atomos, not by the service (§12).

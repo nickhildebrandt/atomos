@@ -375,6 +375,12 @@ PrivateUsers=yes
 X-AtomosMachinePIDs=it asks whether the process behind a question is still there, by the number the question gives
 TemporaryFileSystem=/run
 BindReadOnlyPaths=/run/systemd/ask-password
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=10M
+TasksMax=4
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -441,6 +447,9 @@ PrivatePIDs=yes
 TemporaryFileSystem=/run
 BindReadOnlyPaths=-/run/atomos-keyring/device
 TimeoutStartSec=10s
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -513,6 +522,9 @@ PrivatePIDs=yes
 TemporaryFileSystem=/run
 BindReadOnlyPaths=-/run/atomos-keyring/device
 TimeoutStartSec=1min
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes
@@ -621,6 +633,8 @@ RuntimeDirectoryMode=0700
 TemporaryFileSystem=/run
 BindReadOnlyPaths=/run/systemd/notify
 BindPaths=/run/systemd/ask-password
+# Its memory neither throttled nor ended: what needs a secret of the vault waits for it, and its derivation of the vault's key takes the memory the vault was made with, up to Cost::CEILING's, one derivation at a time: it never stands still at a bound while they wait (decision 0411 item 8).
+TasksMax=69
 MemorySwapMax=0
 MemoryZSwapMax=0
 LimitCORE=0
@@ -692,6 +706,8 @@ BindReadOnlyPaths=/run/dbus
 BindPaths=/run/systemd/ask-password
 BindReadOnlyPaths=-/run/atomos-early
 ReadWritePaths=-/var/lib/atomos-keyring/vault
+# Its memory neither throttled nor ended: what needs a secret of the vault waits for it, and its derivation of the vault's key takes the memory the vault was made with, up to Cost::CEILING's, one derivation at a time: it never stands still at a bound while they wait (decision 0411 item 8).
+TasksMax=69
 MemorySwapMax=0
 MemoryZSwapMax=0
 LimitCORE=0
@@ -831,6 +847,9 @@ User=root
 Group=root
 PrivatePIDs=yes
 TimeoutStartSec=10s
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 PrivateNetwork=yes

@@ -16,6 +16,9 @@ data = ["catalogue"]
 desktop = true
 # The login screen, in the login component beside its daemon.
 domain = "desktop/session/login"
+# A person types their password into it: its unit keeps its memory from
+# swap and from a core dump (decision 0411 item 8).
+holds_secrets = true
 needs = ["atomos-login"]
 role = "service"
 

@@ -733,6 +733,17 @@ way. Each place of the boot set that keeps no key wrap or master wrap that
 reads -- 0 to 106 bytes of text for the key wrap, to 108 for the master
 wrap -- is said as a warning, with the reason.
 
+**One derivation at a time.** The keyring and the early unit derive a
+passphrase in one queue (`atomos_keyring::wrapped::Kept::opened_by`): a
+derivation asked while another runs waits for it to end. What a derivation
+takes is the vault's cost -- the memory and the lanes its header asks for,
+which a vault keeps from when it was made, up to `Cost::CEILING`'s 4 GiB
+and 64 lanes -- and the unit is bounded by one derivation's lanes and
+throttles none of its memory ([its unit](#its-unit)): two at once would
+take twice the memory the image's requirements count, and find too few
+tasks for their threads, a derivation one of whose threads cannot start
+failing.
+
 A passphrase that opens no key wrap is asked again, the derivation being
 the delay (decision 0031). Where it is the image's -- it opens the vault the
 image carries -- and still no key wrap the boot set keeps opens to a K its
@@ -764,6 +775,8 @@ credentials systemd keeps — with nothing a root process could otherwise do.
 | `SystemCallFilter=@system-service memfd_secret`, without `@privileged` and `@resources` | `memfd_secret(2)` for the secret memory every key it holds lies in, which the kernel itself does not map ([decision 0156](../decisions/0156-simplification-audit-first-measured-cuts.md) as amended 2026-12-27) |
 | `MemoryDenyWriteExecute=yes`, `LockPersonality=yes`, `RestrictNamespaces=yes`, `RestrictRealtime=yes`, `RestrictSUIDSGID=yes`, the kernel and the clock protected, private devices and `/tmp` | The rest of the baseline every unit of atomos's carries |
 | `UMask=0077`, `LimitCORE=0`, its runtime directory at 0700 | Nothing it writes, and no core of it, is anybody else's to read |
+| No `MemoryHigh=` nor `MemoryMax=`, why said above the bounds (`Memory::Unthrottled`) | Its memory neither throttled nor ended (decision 0411 item 8, the coordinator's ruling of 2026-12-31): what needs a secret of the vault waits for it, and its derivation of the vault's key takes the memory the vault was made with, up to `Cost::CEILING`'s 4 GiB -- a throttle sized from today's cost would hold a vault made at more still at it, and everything waiting with it. Its derivations run [one at a time](#where-a-passphrase-opens-the-vault); what it holds is counted in the image's requirements (`requirements::KEYRING`) |
+| `TasksMax=69` | A thread for each of `Cost::CEILING`'s 64 lanes, which OpenSSL starts one each for a derivation, and its own five: the main thread, which opens the vault and then answers NetworkManager; the one that gives credentials; the one that keeps what a unit hands over, or refuses it where the vault did not open; the one the device vault's two units ask at; and the watch over what it issued. Worked out from the constant (`KEYRING_TASKS`), never written as a number; the early unit has the same bound |
 | `StandardError=journal+console`, `TimeoutStartSec=infinity`, no `Before=` but, where it asks at the console, `Before=systemd-ask-password-wall.service` | Why a vault does not open is said where a person at the console reads it, and the machine runs on as it is (Q-499); a person at the console may be a while, and only what needs a secret waits -- behind the vault's gate, `atomos-vault-opened.service`, which fails in the keyring's place, and, where an administrator signs its versions, starts the version before on a version on trial -- and the agent that would stop the console's agent once logins are allowed; no console has a login prompt (D-20261226-1715) ([decision 0152](../decisions/0152-layer-isolation.md) §7 as amended 2026-12-26) |
 | `Slice=base-trust.slice` | The base's trust layer, under the base's floor of memory |
 | `After=systemd-tmpfiles-setup.service`, `Wants=` it | Whichever way the vault opens: the bus's directory, `/run/dbus`, which its `/run` of its own binds as it starts, is made by `/etc/tmpfiles.d/atomos-keyring.conf` (`d /run/dbus 0755 root root -`, as `dbus.socket` would make it) before it -- where the TPM opens the vault the keyring starts before `sysinit.target` and `dbus.socket` makes the directory only after it, and a bind left out would leave the agent a `/run` in which the bus never appears. systemd's tmpfiles run after `local-fs.target`, and nothing `local-fs.target` waits for waits for the keyring ([decision 0327](../decisions/0327-who-acts-on-the-service-manager.md) as amended 2026-12-28) |

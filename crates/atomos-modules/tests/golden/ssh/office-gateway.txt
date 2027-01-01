@@ -208,7 +208,8 @@ Environment=SSH_AUTH_SOCK=/run/atomos-ssh-host-key-agent/socket
 Environment=TZ=UTC0
 LoadCredential=ssh_host_ed25519_key:/run/atomos-keyring/give
 RuntimeDirectory=atomos-ssh-host-key-agent
-MemoryMax=64M
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=6M
 TasksMax=8
 LimitNOFILE=65536
 MemorySwapMax=0
@@ -283,6 +284,21 @@ After=atomos-ssh-host-key-agent.service
 [Service]
 Slice=base-agent.slice
 OOMScoreAdjust=-999
+# Its tasks: its listener, and two processes of each connection that has not logged in
+# -- the monitor, and sshd-auth, which reads the client --, 60 at most (MaxStartups),
+# twice over after a restart (KillMode=process) until their grace ends, and the two of a
+# reload. A login leaves the unit for its session's scope (pam_systemd). Its memory: the
+# listener's 7668 kB (measurement 0037), and 2 MiB of each connection's own. Throttled,
+# never ended: sshd bounds what a client makes it hold, and an end stops the unit, its
+# listener with the flood (OOMPolicy=stop) -- the administrators' way in.
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+TasksMax=243
+MemoryHigh=160M
+# It holds the keys of every connection's session, which it agrees with each client.
+# Its memory holds a secret: none of it swapped, none of it dumped (decision 0411 item 8).
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 == /etc/systemd/system/ssh.service.wants/sshd-keygen.service  link to /usr/lib/systemd/system/sshd-keygen.service, 0777, 0:0
 == /etc/systemd/system/ssh.socket.wants/sshd-keygen.service  link to /usr/lib/systemd/system/sshd-keygen.service, 0777, 0:0
 == /etc/systemd/system/sshd-keygen.service.d/10-atomos.conf  file, 0644, 0:0
@@ -372,6 +388,12 @@ PrivateDevices=yes
 RuntimeDirectory=atomos-ssh-host-key
 RuntimeDirectoryPreserve=yes
 RuntimeDirectoryMode=0700
+# It reaches /run/atomos-ssh-host-key/ssh_host_ed25519_key, a key file or a socket of the keyring's.
+# It reaches /run/atomos-keyring, a key file or a socket of the keyring's.
+# Its memory holds a secret: none of it swapped, none of it dumped (decision 0411 item 8).
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 X-AtomosExposure=1.6
 == /etc/systemd/system/sshd.service  link to /usr/lib/systemd/system/ssh.service, 0777, 0:0
 == /etc/systemd/system/sshd.service.wants/sshd-keygen.service  link to /usr/lib/systemd/system/sshd-keygen.service, 0777, 0:0
