@@ -37,9 +37,23 @@ const STACK: usize = 16 * 1024;
 /// test's fail where the program's do not.
 pub(crate) struct Stop {
     /// The descriptor a stop is read from without waiting.
-    made: fn() -> Result<OwnedFd, Errno>,
+    pub(crate) made: fn() -> Result<OwnedFd, Errno>,
     /// Waited for until the descriptor has something to read.
-    waited: fn(BorrowedFd<'_>) -> Result<(), Errno>,
+    pub(crate) waited: fn(BorrowedFd<'_>) -> Result<(), Errno>,
+}
+
+impl Stop {
+    /// The descriptor the stop is read from, made before the holder says
+    /// it holds, so that a stop sent once it said so is never lost.
+    pub(crate) fn armed(&self) -> Result<OwnedFd, Errno> {
+        (self.made)()
+    }
+
+    /// Waited for, for as long as it takes, until `signals`, what
+    /// [`Stop::armed`] made, says the holder is stopped.
+    pub(crate) fn until(&self, signals: &OwnedFd) -> Result<(), Errno> {
+        stopped_by(signals, self.waited)
+    }
 }
 
 /// The program's stop: `SIGTERM`, as its unit sends it, read from a

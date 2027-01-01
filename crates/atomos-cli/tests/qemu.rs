@@ -106,13 +106,14 @@ mod app_starts_killed;
 // twenty times (REQ-COMPOSITOR-10, roadmap M22.636).
 #[path = "qemu/apps_opened_and_closed.rs"]
 mod apps_opened_and_closed;
-// Who may trace a process: Yama's scope 1 with a desktop session, its
-// debugger tracing what it starts and no secret holder, and 2 without one
-// (Q-575, Q-577).
+// The session road: the daemon opening the Calculator as a person opens
+// it (D-20261227-1526-4, roadmap M22.709).
 #[path = "qemu/session_road.rs"]
 mod session_road;
-#[path = "qemu/traced.rs"]
-mod traced;
+// A developer at a desktop session: who may trace a process, and her
+// workflows meeting no wall (Q-575, Q-577; M4.79).
+#[path = "qemu/developing.rs"]
+mod developing;
 
 // The project's SSH host certificates: a machine taken by its certificate,
 // re-keyed too, and refused foreign or revoked (decision 0268).

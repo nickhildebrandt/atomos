@@ -6293,9 +6293,12 @@ Q-511, roadmap M9.61), `preview`, `profile`, `undumpable` (laid `0711`,
 executable and not readable by those who run it, so that the kernel starts
 it undumpable from its `execve(2)` on, before it could make itself so: a
 program handed something at its start that no other process of its user
-may reach, the compositor its lock's record), `session` (where it runs,
-`persons` or `outside` every person's session, which a program that
-declares settings says: decision 0410), or `host`
+may reach, the compositor its lock's record; the kernel keeps a program
+its user cannot read the machine's even where she starts it in a user
+namespace of her own, where she would hold the capability a tracer needs,
+[the hardening module](docs/modules/hardening.md#who-may-trace-a-process)),
+`session` (where it runs, `persons` or `outside` every person's session,
+which a program that declares settings says: decision 0410), or `host`
 for a program of the build host (the command line, `command-line`; a tool
 the release builds with its programs and runs to make itself, the
 manual's builder, `release-tool`; the workspace's own tasks, `tool`, which
@@ -16822,6 +16825,50 @@ in as data. Debian's profiles are not shipped: the package manager leaves
 every file a package lays under `/etc/apparmor.d` out of the image. The container host's unit (§15.17)
 has none: every wall of its baseline is lifted by the owner's grant, and its
 containers carry their own.
+
+### Isolation never stands in the way of use
+
+The owner's isolation rule (2026-12-20): every applicable systemd
+restriction, the mandatory access control where it makes sense, least
+privilege everywhere -- **and never at the cost of use.** A person is never
+asked to allow an ordinary action; what the twelve rules above say of the
+person's own tools (rule 10) and of a wall that explains itself (rule 12)
+follows from it, and so do the classes' owners above, the person's class
+U confined by nobody.
+
+**Every restriction atomos ships is to name the case that proves it takes
+nothing a person uses.** What holds today is the sum: the workflow suite
+(roadmap M4.79, `atomos-cli`'s QEMU test `workflows`) runs a developer's
+real programs -- a compiler, a debugger and a tracer, two languages'
+toolchains, git over SSH, a server on a port, the browser on the person's
+own page, a virtual machine through `/dev/kvm` -- as the person, from a
+terminal of a desktop session, on one boot of an image built with every
+restriction it ships, and counts every refusal a case meets as a **wall
+hit**: the program's own words for a refused permission, the kernel's
+records of a seccomp filter and of the mandatory access control from the
+case's start on -- a record of a refusal's type that no reader can read
+counted, never passed over -- and the packets a counting rule of the
+firewall dropped or rejected while it ran. The expected count is zero; a
+wall fails the case, naming its layer and its record. What counts nothing
+is no wall the suite can name: a chain's policy and a rule without a
+counter (the firewall's drop of invalid connections); a case refused there
+fails by its missing output alone, with no layer named, until roadmap
+M4.173. Beside the workflows, **breakers** prove that the protection
+stands, each by its own wall alone: a person's debugger attaching to a
+program of theirs it did not start is refused by Yama's scope 1, and
+attaches at scope 0; their debugger and their read of the environment of
+the Secret Service, a secret holder of class T, are refused by its
+undumpability even at scope 0, and open once it is made dumpable as well;
+a holder of theirs that makes itself undumpable is refused them where its
+program was executed in the machine's user namespace, and attached where
+they executed it in a user namespace of their own
+([who may trace a process](docs/modules/hardening.md#who-may-trace-a-process));
+and `/dev/kvm` is theirs at the seat by systemd's own `uaccess` tag alone
+(its `70-uaccess.rules`), the device refused them with that rule masked.
+Each wall is put back, and the refusals hold again. Which case proves
+which restriction is not yet recorded restriction by restriction, and
+nothing yet fails a restriction added without its case: the registry that
+names each restriction's case, held by a check, is roadmap M4.173.
 
 ### Two directives, decided
 

@@ -42,7 +42,9 @@
 //!
 //! **What it leaves.** The provider makes itself undumpable at its start:
 //! no core of its memory is written, and no other process of the person's
-//! may trace it or read its memory.
+//! may trace it or read its memory -- because the service manager executes
+//! it in the machine's user namespace: in one of the person's own she would
+//! hold the capability the kernel asks of a tracer.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::convert::Infallible;
