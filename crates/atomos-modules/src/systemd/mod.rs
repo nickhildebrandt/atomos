@@ -69,10 +69,10 @@ use atomos_modulekit::rootfs::{Entry, Rootfs, UnitGrant};
 // its walls: one manifest per program's (decision 0323). Callers name
 // them by the crate that owns them (§5d rule 11).
 use atomos_program_manifest::{
-    AddressFamily, BUS_DIRECTORY, Command, DevSeen, Exception, Failing, GroupAccess, Input,
+    AddressFamily, BUS_DIRECTORY, Command, DevSeen, Device, Exception, Failing, GroupAccess, Input,
     JOURNAL_CONTROL, Kind, Limits, NOTIFY_SOCKET, Output, PCR_EXTENSION, Patience, Pids, Preserved,
-    ProgramManifest, Restart, Root, Screen, Session, Shown, Slice, Stopped, Succeeding, User,
-    facts,
+    ProgramManifest, RUNTIME_DIRECTORY, Restart, Root, Screen, Session, Shown, Slice, Stopped,
+    Succeeding, User, facts,
 };
 use atomos_secret::credential::NOT_GIVEN;
 use atomos_unit_file::written::{Line, Part, Unit, command_line, listed, literal, quoted};
@@ -590,6 +590,7 @@ fn what_it_is(service: &Service) -> Part {
         part.directive("Requires", &socket)
             .directive("After", socket);
     }
+    the_person_s_app(&mut part, service);
     the_vault(&mut part, service);
     if service.program.enforced() {
         // What loads its profile, before it is started under it: the one
@@ -615,6 +616,31 @@ fn what_it_is(service: &Service) -> Part {
         }
     }
     part
+}
+
+/// The `[Unit]` lines of a person's app or program of the person's
+/// (decision 0396): bound to the person's runtime directory's unit, and an
+/// app's start refused where the person's apps' file system is not open.
+fn the_person_s_app(part: &mut Part, service: &Service) {
+    if matches!(service.program.user, User::App(_) | User::Person(_)) {
+        // A person's app stops when the person's last session ends: bound
+        // to the person's runtime directory's unit, which logind starts
+        // with the person's first session and stops after the last. A
+        // start of its own pulls that unit in as well; an app's is refused
+        // still where the person's apps' file system is closed (below).
+        let runtime = format!("user-runtime-dir@{INSTANCE}.service");
+        part.directive("BindsTo", &runtime)
+            .directive("After", runtime);
+    }
+    if app_of(service).is_some() {
+        // Its directory is made in the person's apps' file system once
+        // the person's key opened it, never on the layer below its mount
+        // point: a start before fails, saying why (decision 0396).
+        part.directive(
+            "AssertPathIsMountPoint",
+            atomos_program_manifest::apps::persons_apps(INSTANCE),
+        );
+    }
 }
 
 /// Whether a unit given `credentials` -- each its name and where it is read
@@ -746,6 +772,14 @@ pub(crate) fn device_vault_kept(part: &mut Part) {
 /// The directories `service` is given, each by its directive, and the mark
 /// of a service the operator declares beside them.
 fn directories(part: &mut Part, service: &Service) {
+    // An app's own, under its number, its own alone (decision 0396).
+    if let Some(app) = app_of(service) {
+        let directory = app.directory(INSTANCE);
+        part.directive("StateDirectory", &directory)
+            .directive("StateDirectoryMode", "0700")
+            .directive("RuntimeDirectory", directory)
+            .directive("RuntimeDirectoryMode", "0700");
+    }
     for (directive, paths) in [
         ("StateDirectory", &service.program.directories.state),
         ("RuntimeDirectory", &service.program.directories.runtime),
@@ -1006,6 +1040,7 @@ fn slice_of(service: &Service) -> String {
         },
         Slice::Account(uid) => format!("user-{uid}.slice"),
         Slice::Session(uid) => atomos_peer::unit::session_slice(uid),
+        Slice::Apps => atomos_peer::unit::apps_slice(INSTANCE),
     };
     match &service.accepting {
         Some(accepting) if accepting.together.is_some() => {
@@ -1176,6 +1211,15 @@ fn environment(part: &mut Part, service: &Service) {
         // a specifier is the one thing systemd reads into it.
         part.directive("WorkingDirectory", literal(directory));
     }
+    if let Some(app) = app_of(service) {
+        // Its own runtime directory, where it finds no other's: the
+        // instance's specifier read by systemd, as nothing a manifest says
+        // is -- a short name is lower-case letters and dashes alone.
+        part.directive(
+            "Environment",
+            format!("{RUNTIME_DIRECTORY}=/run/{}", app.directory(INSTANCE)),
+        );
+    }
     for (name, value) in &service.program.environment {
         part.directive("Environment", quoted(&format!("{name}={value}"), false));
     }
@@ -1242,7 +1286,7 @@ fn stopping(part: &mut Part, service: &Service) {
                 .answered()
                 .or_else(|| match &service.program.user {
                     User::Root(case) => case.answers_its_stop(),
-                    User::Dynamic | User::Fixed(_) => None,
+                    User::Dynamic | User::Fixed(_) | User::App(_) | User::Person(_) => None,
                 })
         })
         .flatten();
@@ -1267,12 +1311,28 @@ fn stopping(part: &mut Part, service: &Service) {
 /// namespace of its own (`PrivatePIDs=yes`, which [`who`] writes): a
 /// service account's that asks for one ([`Pids::Own`]), and root's, but for
 /// a case that runs among the machine's processes
-/// ([`atomos_program_manifest::Root::shares_processes`]).
+/// ([`atomos_program_manifest::Root::shares_processes`]). Never a person's
+/// app's: each runs under its own uid, which no other process shares, its
+/// `/proc` its own processes alone (D-20261231-0211-6).
 fn first_of_its_own(service: &Service) -> bool {
     match &service.program.user {
-        User::Dynamic => false,
+        User::Dynamic | User::App(_) | User::Person(_) => false,
         User::Fixed(_) => service.program.pids == Pids::Own,
         User::Root(case) => case.shares_processes().is_none(),
+    }
+}
+
+/// The person a template of a person's app is an instance of, as its unit
+/// says it: systemd's specifier of the instance, the person's uid.
+const INSTANCE: &str = "%i";
+
+/// The row of the table of apps of `service`'s app, where it runs under
+/// its app's number ([`User::App`]): none for every other unit, and for an
+/// index no row has, which [`unsayable`] refuses before anything is said.
+fn app_of(service: &Service) -> Option<&'static atomos_program_manifest::apps::App> {
+    match &service.program.user {
+        User::App(index) => atomos_program_manifest::apps::app(*index),
+        User::Dynamic | User::Fixed(_) | User::Root(_) | User::Person(_) => None,
     }
 }
 
@@ -1290,6 +1350,24 @@ fn who(part: &mut Part, service: &Service) {
             if let Pids::Callers(why) = service.program.pids {
                 part.directive(MACHINE_PIDS, why);
             }
+        }
+        User::App(_) => {
+            if let Some(app) = app_of(service) {
+                let account = app.short.account(INSTANCE);
+                part.directive("User", &account).directive("Group", account);
+                let mut groups = vec![atomos_accounts::app::apps_group(INSTANCE)];
+                if service.program.devices.contains(&Device::GraphicsCompute) {
+                    groups.push(facts::RENDER_GROUP.to_owned());
+                }
+                part.directive("SupplementaryGroups", groups.join(" "));
+            }
+        }
+        User::Person(case) => {
+            part.comment(format!(
+                "As the person (decision 0396): this app {}.",
+                case.because()
+            ))
+            .directive("User", INSTANCE);
         }
         User::Root(case) => {
             part.comment(format!("As root (§12b): this unit {}.", case.because()))
@@ -1603,9 +1681,12 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
 }
 
 /// The file `service` is written in: a template's, `<name>@.service`, for
-/// one an instance of which serves each connection its socket accepts.
+/// one an instance of which serves each connection its socket accepts, and
+/// for a person's app, an instance of which runs for each person
+/// ([`INSTANCE`]).
 pub(crate) fn file_of(service: &Service) -> String {
-    if service.accepting.is_some() {
+    if service.accepting.is_some() || matches!(service.program.user, User::App(_) | User::Person(_))
+    {
         format!("{}@.service", service.program.name)
     } else {
         format!("{}.service", service.program.name)
@@ -1969,7 +2050,7 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
 pub(crate) fn root_with_a_local_socket(service: &Service) -> Option<Root> {
     match service.program.user {
         User::Root(case) if case.local_sockets() || service.program.kind == Kind::Act => Some(case),
-        User::Root(_) | User::Dynamic | User::Fixed(_) => None,
+        User::Root(_) | User::Dynamic | User::Fixed(_) | User::App(_) | User::Person(_) => None,
     }
 }
 
@@ -2203,6 +2284,48 @@ pub(crate) mod tests {
             ),
             "{refused:?}"
         );
+    }
+
+    /// Verifies: R18.1. Technique: partition -- an app's index a row of the
+    /// table has, and one no row has. Oracle: specification (decision 0396
+    /// point 1: an app runs under the number of its row, and under no
+    /// other).
+    ///
+    /// An index no row has is the writer's refusal (`unsayable`) before a
+    /// unit is written; where the account is said, it names no account at
+    /// all for such an index, never one of another's.
+    #[test]
+    fn an_app_runs_as_its_row_s_account_and_an_index_no_row_has_as_none() {
+        use atomos_accounts::app::AppIndex;
+        use atomos_program_manifest::{ProgramManifest, Slice, User, apps};
+
+        let accounts = |index: AppIndex| {
+            let mut program = ProgramManifest::new("app-test", "A test app");
+            program.user = User::App(index);
+            program.slice = Slice::Apps;
+            let mut part = atomos_unit_file::written::Part::new("Service");
+            super::who(&mut part, &super::Service::declared(program));
+            part.lines()
+                .iter()
+                .map(atomos_unit_file::written::Line::text)
+                .collect::<Vec<_>>()
+        };
+        let calculator = apps::of_short("calculator").expect("the Calculator's row");
+        assert_eq!(
+            accounts(calculator.index),
+            [
+                "User=calculator-%i",
+                "Group=calculator-%i",
+                "SupplementaryGroups=apps-%i"
+            ]
+        );
+        let unrowed = AppIndex::new(998).expect("an index");
+        assert_eq!(
+            apps::app(unrowed),
+            None,
+            "the case needs an index no row has"
+        );
+        assert_eq!(accounts(unrowed), Vec::<String>::new());
     }
 
     /// Requirement: a unit systemd would read otherwise than written is

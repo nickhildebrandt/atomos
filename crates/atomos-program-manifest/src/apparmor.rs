@@ -311,9 +311,12 @@ pub enum Class {
     /// person's slice (Q-576, refined 20:05). Its profile is the same compiler's, written with
     /// what a session holds (roadmap M4.9's second part).
     Session,
-    /// A, an app: a web browser (§15.6), which the atomos sandbox confines
-    /// (M22.3) and `AppArmor` holds by one coarse backstop at exec alone
-    /// (Q-576, refined 20:05), never by a profile of files.
+    /// A, an app: a person's app under its own number or one of the
+    /// person's own programs ([`crate::User::App`], [`crate::User::Person`],
+    /// decision 0396), and a web browser (§15.6), which its unit and its own
+    /// layers confine (M22.3, D-20261231-0211-6) and `AppArmor` holds by
+    /// one coarse backstop at exec alone (Q-576, refined 20:05), never by a
+    /// profile of files.
     App,
     /// The container host of a member of a site's cluster (§15.17): every
     /// wall of the baseline is lifted by the owner's grant, each container
@@ -1262,6 +1265,7 @@ impl ProgramManifest {
         match self.exception {
             Some(Exception::Browser) => Class::App,
             Some(Exception::ContainerHost) => Class::ContainerHost,
+            _ if matches!(self.user, User::App(_) | User::Person(_)) => Class::App,
             _ if self.user == User::Root(Root::Policy) => Class::PolicyLoader,
             _ if self.session.is_some()
                 || self.console.is_some()
