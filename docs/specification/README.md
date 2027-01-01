@@ -168,7 +168,15 @@ before the rows were written, and again on the levels as written under 0259
 tests (198,687 of 535,190) and 37.8 % of its regions (232,441 of 614,315)
 are critical, in 602 of 2,225 files; every region, decision tables with an
 MC/DC set and no surviving mutant for critical code cost about 190 work-days
-at the rates that measurement assumes.
+at the rates that measurement assumes. Measured again on `develop`
+d2e9486d5de on 2026-12-31 ([measurement
+0579](../measurements/0579-the-region-gap-of-critical-code-and-its-cost.md)),
+test code left out and each region counted once by its span: 51.9 % of
+the measured lines (402,454 of 774,789) and 51.7 % of the regions
+(446,205 of 863,558) are critical, in 1,979 of 4,687 files; 10,300
+critical regions not run lie on lines that run, and running every one
+of them costs about 357 work-days, read from 20 of them -- regions alone,
+not the decision tables or the mutants.
 
 | Path | Level | Requirements | Why |
 | --- | --- | --- | --- |
