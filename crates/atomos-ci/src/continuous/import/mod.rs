@@ -52,9 +52,6 @@
 //!   where it is in Rust's code, said where it is in a C library's, which
 //!   gets no verdict (decision 0259 §10); a row that run no longer reports
 //!   goes, its fix in. A sanitizer with no such run keeps its rows.
-//! - **The jobs' state.** Each job's last good run and its newest; a
-//!   mutation run is good where it tested a mutant, so that a job whose
-//!   runs test nothing reads as stopped.
 //! - **The scores.** Each crate's mutation score from its newest pass of
 //!   the continuous job ([`mutate::passes`]), which only ever rises: a
 //!   lower one leaves the row and is a find ([`scores`]). The job's
@@ -77,24 +74,19 @@ use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use jiff::Timestamp;
 use jiff::civil::Date;
 
-use super::campaigns::{Campaign, Ended};
+use super::campaigns::Ended;
 use super::mutants::Mutant;
 use super::mutate::{self, Ran};
 use super::results::{self, Input, Outcome, Run, SanitizerRun, Snapshot};
 use super::runs::Tried;
 use super::tables::crashes::{self, Crash, SAYS};
-use super::tables::jobs::{self, Good, Job, State};
 use super::tables::regressions;
 use super::tables::sanitizers::{self as sanitizer_finds, Code, Find};
 use super::tables::scores::{self, Score};
 use super::tables::survivors::{self, Survivor};
-use super::tables::{self, Second, field};
+use super::tables::{self, field};
 use crate::process;
 use crate::sanitizers::selection::Sanitizer;
-
-/// How far before a fuzzing job's last good campaign the targets it ran
-/// are counted: a day.
-const DAY: jiff::SignedDuration = jiff::SignedDuration::from_hours(24);
 
 /// How an input ran through its target.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -172,84 +164,11 @@ pub struct Repository {
     /// `ci/sanitizer-regressions.tsv`: each find's test, by the find's key
     /// ([`Find::key`]).
     pub sanitizer_regressions: BTreeMap<(Sanitizer, String, String, String), Held>,
-    /// `develop`'s line: each commit its first parents reach, newest first,
-    /// with when it was committed -- what tells a campaign of the newest
-    /// programs from one of programs the line replaced (`stale`).
-    pub line: Vec<Landed>,
     /// `ci/mutation-scores.tsv`.
     pub scores: Vec<Score>,
     /// The workspace's crates, by their packages' names, as the commit
     /// holds their manifests: the only crates a mutation score is of.
     pub packages: BTreeSet<String>,
-}
-
-/// A commit of `develop`'s line, and when it was committed.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Landed {
-    /// Its whole name.
-    pub commit: String,
-    /// When it was committed.
-    pub at: Timestamp,
-}
-
-/// Why Git's line of `develop` could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unlined {
-    /// An entry that is no commit's name and time: it, as Git said it.
-    #[error("{0:?} is no commit's name and time")]
-    Entry(String),
-}
-
-/// `develop`'s line as `git log --first-parent --format='%H %ct'` says it: a
-/// commit's name and its committer's time in seconds, a line each, newest
-/// first.
-///
-/// # Errors
-///
-/// [`Unlined::Entry`]: a line that is no name and time.
-pub fn line(said: &str) -> Result<Vec<Landed>, Unlined> {
-    said.lines()
-        .map(|entry| {
-            entry
-                .split_once(' ')
-                .and_then(|(commit, at)| {
-                    let at = Timestamp::from_second(at.parse().ok()?).ok()?;
-                    super::is_revision(commit).then(|| Landed {
-                        commit: commit.to_owned(),
-                        at,
-                    })
-                })
-                .ok_or_else(|| Unlined::Entry(entry.to_owned()))
-        })
-        .collect()
-}
-
-/// Why a campaign that ran its time fuzzed programs older than the line's
-/// newest by more than a day, where it did: its revision is on no commit
-/// of `line`, or the line's next commit after it was committed more than
-/// [`DAY`] before the campaign ended -- so a loop that stopped building
-/// and fuzzes the programs it built days before is no good run, whatever
-/// it finds (the router's fuzzing, 2026-12-23 to 2026-12-28).
-fn stale(line: &[Landed], campaign: &Campaign) -> Option<String> {
-    let Some(at) = line
-        .iter()
-        .position(|landed| landed.commit.starts_with(&campaign.revision))
-    else {
-        return Some(format!(
-            "it fuzzed {}, which is no commit of develop's line",
-            campaign.revision
-        ));
-    };
-    let next = at.checked_sub(1).and_then(|newer| line.get(newer))?;
-    let since = campaign.ended_at.instant().duration_since(next.at);
-    (since > DAY).then(|| {
-        format!(
-            "it fuzzed {}, which {} replaced at {}, more than a day before it ended: its programs were old",
-            campaign.revision,
-            next.commit.get(..8).unwrap_or(&next.commit),
-            Second::containing(next.at)
-        )
-    })
 }
 
 /// What an import makes of the repository.
@@ -259,8 +178,6 @@ pub struct Plan {
     pub survivors: Vec<Survivor>,
     /// `ci/fuzz-crashes.tsv`'s rows.
     pub crashes: Vec<Crash>,
-    /// `ci/continuous-jobs.tsv`'s rows.
-    pub jobs: Vec<State>,
     /// `ci/sanitizer-finds.tsv`'s rows.
     pub sanitizer_finds: Vec<Find>,
     /// `ci/mutation-scores.tsv`'s rows.
@@ -386,11 +303,6 @@ pub fn plan(
     untried(snapshot, repository, &rows, &mut plan);
     survivors(snapshot, repository, &mut plan);
     sanitizer_rows(snapshot, repository, &mut plan);
-    plan.jobs = vec![
-        fuzzing(&snapshot.campaigns, &repository.line),
-        mutation(&snapshot.runs),
-        sanitizers(&snapshot.sanitizer_runs),
-    ];
     scores(&snapshot.parts, repository, &mut plan);
     plan.said.extend(
         snapshot
@@ -1180,118 +1092,6 @@ fn scores(parts: &[Ran], repository: &Repository, plan: &mut Plan) {
     plan.scores = rows.into_values().collect();
 }
 
-/// The fuzzing job's state, from its campaigns, judged against the
-/// checkout's `line`: its last good run the newest campaign that ran its
-/// time over programs no more than a day older than the line's ([`stale`]).
-fn fuzzing(campaigns: &[Campaign], line: &[Landed]) -> State {
-    let newest = campaigns.iter().max_by_key(|campaign| campaign.ended_at);
-    let good = campaigns
-        .iter()
-        .filter(|campaign| campaign.ended == Ended::Completed && stale(line, campaign).is_none())
-        .max_by_key(|campaign| campaign.ended_at)
-        .map(|last| {
-            let since = last
-                .ended_at
-                .instant()
-                .saturating_sub(DAY)
-                .unwrap_or(Timestamp::MIN);
-            let ran: BTreeSet<&str> = campaigns
-                .iter()
-                .filter(|campaign| {
-                    campaign.ended == Ended::Completed
-                        && campaign.ended_at.instant() >= since
-                        && stale(line, campaign).is_none()
-                })
-                .map(|campaign| campaign.target.as_str())
-                .collect();
-            Good {
-                ended: last.ended_at,
-                revision: last.revision.clone(),
-                done: format!("{} target(s) campaigned in the day before", ran.len()),
-            }
-        });
-    State {
-        job: Job::Fuzzing,
-        good,
-        newest: newest.map(|campaign| campaign.ended_at),
-        why: newest.map_or_else(
-            || "the results hold no campaign (fuzzing.tsv)".to_owned(),
-            |campaign| match (campaign.ended, stale(line, campaign)) {
-                (Ended::Completed, None) => format!("{}: ran its campaign", campaign.target),
-                (Ended::Completed, Some(why)) => format!(
-                    "{}: ran its campaign, and is no good run: {why}",
-                    campaign.target
-                ),
-                (Ended::Failed, _) => {
-                    format!("{}: its campaign did not run its time", campaign.target)
-                }
-            },
-        ),
-    }
-}
-
-/// When a run ended, where its outcomes say -- cargo-mutants to the
-/// nanosecond, which the jobs' table holds as the second it fell in -- or
-/// else when it began.
-fn ended(run: &Run) -> Timestamp {
-    match &run.outcome {
-        Outcome::Tested { ended, .. } => *ended,
-        Outcome::BaselineFailed { ended, .. } => ended.unwrap_or(run.name.began),
-        Outcome::Unfinished(_) => run.name.began,
-    }
-}
-
-/// The mutation job's state, from its runs.
-fn mutation(runs: &[Run]) -> State {
-    let newest = runs.iter().max_by_key(|run| ended(run));
-    let good = runs
-        .iter()
-        // A run is good where it tested a mutant: one whose baseline passed
-        // and that tested none did nothing (the owner, 2026-12-23: a run
-        // that tests nothing fails loudly).
-        .filter_map(|run| match &run.outcome {
-            Outcome::Tested { tested, missed, .. } if !tested.is_empty() => {
-                Some((run, tested.len(), missed.len()))
-            }
-            Outcome::Tested { .. } | Outcome::BaselineFailed { .. } | Outcome::Unfinished(_) => {
-                None
-            }
-        })
-        .max_by_key(|(run, ..)| ended(run))
-        .map(|(run, tested, missed)| Good {
-            ended: Second::containing(ended(run)),
-            revision: run.name.revision().to_owned(),
-            done: format!(
-                "{}: {tested} mutant(s) tested, {missed} survived",
-                run.name.said()
-            ),
-        });
-    State {
-        job: Job::Mutation,
-        good,
-        newest: newest.map(|run| Second::containing(ended(run))),
-        why: newest.map_or_else(
-            || "the results hold no mutation run".to_owned(),
-            |run| {
-                let why = match &run.outcome {
-                    Outcome::Tested { tested, .. } if tested.is_empty() => {
-                        "its baseline passed, and it tested no mutant".to_owned()
-                    }
-                    Outcome::Tested { .. } => "its baseline passed, and it tested".to_owned(),
-                    Outcome::BaselineFailed { summary, .. } => format!(
-                        "its baseline failed ({summary}): the unchanged workspace did not \
-                         build or pass its tests, so it tested no mutant"
-                    ),
-                    Outcome::Unfinished(why) => {
-                        format!("it has not ended, running or stopped before its end: {why}")
-                    }
-                };
-                field(&format!("{}: {why}", run.name.said()), 400)
-            },
-        ),
-    }
-}
-
 /// Whether the listed `row`, which a sanitizer's newest judged run reports
 /// no more, stays, and why: a row of Rust's code goes once its regression
 /// test is there -- a run that did not report it, a race that did not
@@ -1444,66 +1244,6 @@ fn capitalised(sanitizer: Sanitizer) -> &'static str {
     match sanitizer {
         Sanitizer::Address => "Address",
         Sanitizer::Thread => "Thread",
-    }
-}
-
-/// The sanitizers' job's state, from its runs: good as far as both
-/// sanitizers are -- its last good run the older of their newest judged
-/// runs, none while either has none -- so that one sanitizer that stopped
-/// working reads as that, whatever the other does.
-fn sanitizers(runs: &[SanitizerRun]) -> State {
-    let judging = judging(runs);
-    let both: Vec<&(&SanitizerRun, &[Find])> = Sanitizer::ALL
-        .iter()
-        .filter_map(|sanitizer| judging.get(sanitizer))
-        .collect();
-    let good = (both.len() == Sanitizer::ALL.len())
-        .then(|| both.iter().min_by_key(|(run, _)| run.record.ended_at))
-        .flatten()
-        .map(|(oldest, _)| Good {
-            ended: Second::containing(oldest.record.ended_at),
-            revision: oldest.record.revision.clone(),
-            done: both
-                .iter()
-                .map(|(run, finds)| format!("{}: {} report(s) judged", run.record.run, finds.len()))
-                .collect::<Vec<_>>()
-                .join("; "),
-        });
-    let newest = runs
-        .iter()
-        .map(|run| Second::containing(run.record.ended_at))
-        .max();
-    let why = if runs.is_empty() {
-        format!(
-            "the results hold no sanitizer's run ({})",
-            crate::sanitizers::RECORD
-        )
-    } else {
-        let each: Vec<String> = Sanitizer::ALL
-            .iter()
-            .map(|sanitizer| {
-                let last = runs
-                    .iter()
-                    .filter(|run| run.record.sanitizer == *sanitizer)
-                    .max_by_key(|run| run.record.ended_at);
-                match last.map(|run| (run, &run.finds)) {
-                    None => format!("no {} run", sanitizer.word()),
-                    Some((run, Ok(_))) => {
-                        format!("{}: ran every unit and judged its reports", run.record.run)
-                    }
-                    Some((run, Err(why))) => {
-                        format!("{}: {}", run.record.run, atomos_error::said(why))
-                    }
-                }
-            })
-            .collect();
-        field(&each.join("; "), 400)
-    };
-    State {
-        job: Job::Sanitizers,
-        good,
-        newest,
-        why,
     }
 }
 
@@ -1687,9 +1427,6 @@ impl Repository {
             regressions: held,
             sanitizer_finds: table(root, sanitizer_finds::PATH, sanitizer_finds::read)?,
             sanitizer_regressions,
-            // The files alone: the line is Git's, read by the import that
-            // has the checkout's repository (`run_import`).
-            line: Vec::new(),
             scores: table(root, scores::PATH, scores::read)?,
             packages,
         })
@@ -1755,7 +1492,6 @@ pub fn apply(root: &Path, plan: &Plan) -> Result<(), Error> {
         (survivors::PATH, survivors::write(&plan.survivors)),
         (crashes::PATH, crashes::write(&plan.crashes)),
         (scores::PATH, scores::write(&plan.scores)),
-        (jobs::PATH, jobs::write(&plan.jobs)),
         (
             sanitizer_finds::PATH,
             sanitizer_finds::write(&plan.sanitizer_finds),

@@ -1,4 +1,4 @@
-# Each crate's mutation score (decision 0059 as amended 2026-12-23; roadmap
+# Each crate's mutation score (decision 0059 as amended 2026-12-23; roadmap
 # M0.220): its mutants caught over those caught, missed and timed out, in
 # per cent to two places, unviable mutants left out (M0.133), from its
 # newest pass of the continuous job, every part of the crate at one key;
