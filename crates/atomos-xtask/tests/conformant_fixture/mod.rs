@@ -284,7 +284,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
          [its review](database/review.md), [the test kinds](test-kinds.md), \
          [the specification](specification/README.md), \
          [its sources](specification/sources.md), [the upkeep](upkeep/README.md), [the escape ledger](escapes.md), \
-         [the dependency tables](dependencies.md)\n",
+         [the dependency tables](dependencies.md), [the threat model](threat-model.md)\n",
     ),
     // The specification's book at its least (CONTRIBUTING §7a): an area, the
     // deps fixture's crates levelled, and an inventory of one source.
