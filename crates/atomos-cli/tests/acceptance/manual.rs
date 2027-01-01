@@ -98,12 +98,13 @@ fn pages_for_stage_3() -> Vec<PathBuf> {
 
 /// What the reader types to `atomos <arguments>`: what the page says the
 /// command asks -- to `init` the passphrase twice, which makes the key;
-/// once to `build`, which opens it -- and nothing anywhere else.
-fn typed_to(arguments: &[String]) -> String {
+/// once to `build`, which opens it -- and nothing anywhere else: each line
+/// on the terminal, once the command asks for it ([`crate::common::given`]).
+fn typed_to(arguments: &[String]) -> &'static [&'static str] {
     match arguments {
-        [first, ..] if first == "init" => format!("{PASSPHRASE}\n{PASSPHRASE}\n"),
-        [only] if only == "build" => format!("{PASSPHRASE}\n"),
-        _ => String::new(),
+        [first, ..] if first == "init" => &[PASSPHRASE, PASSPHRASE],
+        [only] if only == "build" => &[PASSPHRASE],
+        _ => &[],
     }
 }
 
@@ -143,16 +144,21 @@ fn a_page_s_atomos_test_is_bounded_as_a_whole_run_and_every_other_command_as_a_s
 /// it: what the page has them type, and a new recovery key's words typed
 /// back as a reader types them from the paper.
 fn ran_as_reader(run: Run, at: &Path, arguments: &[String]) -> std::process::Output {
-    let mut run = run
-        .args(arguments)
-        .stdin(typed_to(arguments))
-        .timeout(bound_of(arguments));
     let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
-    if let Some(answering) = crate::common::recovery::typing_back(at, &words) {
-        run = run.answering(answering);
-    }
-    run.output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    let named: Vec<&std::ffi::OsStr> = words.iter().map(std::ffi::OsStr::new).collect();
+    let mut ran = crate::common::given(
+        run,
+        &named,
+        typed_to(arguments),
+        crate::common::recovery::typing_back(at, &words),
+    )
+    .timeout(bound_of(arguments))
+    .output()
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // As a terminal shows it, its lines ended as the program ended them.
+    ran.stdout = crate::common::said(&ran).into_bytes();
+    ran.stderr.clear();
+    ran
 }
 
 /// `page`, followed in `at` as its reader follows it.

@@ -331,7 +331,7 @@ fn advanced(
     if called.iter().all(|(_, called)| called.is_err()) {
         return Ok(waiting(called));
     }
-    crate::vault::asked_for_opening(project.file(), asking)?;
+    crate::vault::asked_for_opening(asking)?;
     let named: Vec<&str> = entries.iter().map(String::as_str).collect();
     route.step(
         format!("Make and rotate {} in {}", named.join(", "), path.display()),
@@ -556,6 +556,12 @@ mod tests {
     };
     use crate::vault::Asking;
 
+    /// An asker under `--yes` with nothing named: nobody there to type, no
+    /// file to read from.
+    fn unattended() -> Asking {
+        Asking::new(true, &crate::command_line::arguments::Unlocking::default())
+    }
+
     /// A project of `lines` after its machines and a cluster of three
     /// servers where `clustered`, in a directory of its own, and its vault,
     /// empty, with an asker holding the key it is encrypted to.
@@ -660,7 +666,7 @@ mod tests {
         );
         // Settled and young: nothing to do, so nothing asked -- an asker
         // that holds no key would be refused.
-        assert_eq!(built(&project, &Asking::new(true)), []);
+        assert_eq!(built(&project, &unattended()), []);
 
         let output = Output::new(false);
         let states = |project: &Path| -> Vec<(Generation, State)> {
@@ -770,10 +776,7 @@ mod tests {
             ]
         );
         // Nothing to make: the wait is said, and nothing asked.
-        assert_eq!(
-            built(&project, &Asking::new(true)),
-            std::slice::from_ref(&waits)
-        );
+        assert_eq!(built(&project, &unattended()), std::slice::from_ref(&waits));
         for machine in ["node1", "node2"] {
             published(&project, machine, "20261230t1000z", held_now(&project));
         }
@@ -785,17 +788,11 @@ mod tests {
             "node3",
             ("20261230t1000z", Outcome::Blocked(Block::Count)),
         );
-        assert_eq!(
-            built(&project, &Asking::new(true)),
-            std::slice::from_ref(&waits)
-        );
+        assert_eq!(built(&project, &unattended()), std::slice::from_ref(&waits));
         published(&project, "node3", "20991231t2359z", before);
-        assert_eq!(
-            built(&project, &Asking::new(true)),
-            std::slice::from_ref(&waits)
-        );
+        assert_eq!(built(&project, &unattended()), std::slice::from_ref(&waits));
         recorded(&project, "node3", ("20261230t1100z", Outcome::Executed));
-        assert_eq!(built(&project, &Asking::new(true)), [waits]);
+        assert_eq!(built(&project, &unattended()), [waits]);
         let staged = held_now(&project);
         published(&project, "node3", "20261230t1200z", staged.clone());
         assert_eq!(
@@ -819,13 +816,13 @@ mod tests {
             }),
         );
         assert_eq!(
-            built(&project, &Asking::new(true)),
+            built(&project, &unattended()),
             std::slice::from_ref(&unretirable)
         );
         for machine in ["node1", "node2"] {
             published(&project, machine, "20261230t1300z", held_now(&project));
         }
-        assert_eq!(built(&project, &Asking::new(true)), [unretirable]);
+        assert_eq!(built(&project, &unattended()), [unretirable]);
         published(&project, "node3", "20261230t1300z", held_now(&project));
         assert_eq!(
             built(&project, &asking),
@@ -1140,7 +1137,7 @@ mod tests {
             built(&project, &asking),
             [("token".to_owned(), Step::Made(generation(1)))]
         );
-        assert_eq!(built(&project, &Asking::new(true)), []);
+        assert_eq!(built(&project, &unattended()), []);
         let read = crate::reading::resolution(&project).expect("the project");
         super::said_of_age(Some(read.as_ref()), BOUND, &Output::new(false));
         super::said_of_age(None, BOUND, &Output::new(false));

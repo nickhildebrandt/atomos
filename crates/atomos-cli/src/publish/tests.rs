@@ -2407,9 +2407,11 @@ fn a_machine_is_taken_by_the_key_its_project_made_and_by_no_other() {
 
 #[test]
 fn a_version_built_here_is_built_once_the_machine_is_settled_and_a_failed_build_pushes_nothing() {
-    // Built as `atomos install` builds one: here, from settings that
-    // bind a network the image does not declare, so the build stops at
-    // the binding and says why.
+    // Built as `atomos install` builds one: here, for a machine whose
+    // vault opens at boot and with no project's vault to make its own
+    // from, so the build stops before its first step -- before the
+    // settings, which bind a network the image does not declare, are
+    // bound -- and says why (REQ-VAULT-241).
     let project = Project::new();
     let machine = Machine::running(project.administrators.clone(), "20230101t0000z");
     let place = project.place();
@@ -2447,13 +2449,15 @@ fn a_version_built_here_is_built_once_the_machine_is_settled_and_a_failed_build_
         programs: crate::shipped::Directory::named(&every),
         ..crate::program::Where::default()
     };
+    let asking =
+        crate::vault::Asking::new(true, &crate::command_line::arguments::Unlocking::default());
     let refused = published(
         &Asked {
             place: &place,
             image: Image::Built {
                 machine: assigned,
                 building: &building,
-                yes: true,
+                asking: &asking,
             },
             keys: &keys,
             key: &project.key,
@@ -2466,12 +2470,9 @@ fn a_version_built_here_is_built_once_the_machine_is_settled_and_a_failed_build_
         &machine,
         &Output::new(false),
     )
-    .expect_err("no settings");
+    .expect_err("no vault");
     let said = atomos_error::said(refused.as_ref());
-    assert!(
-        said.contains("the settings bind nowhere, and this image declares no network"),
-        "{said}"
-    );
+    assert!(said.contains("there is no vault to make it from"), "{said}");
     assert_eq!(machine.written(), []);
 }
 

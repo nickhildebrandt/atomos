@@ -510,7 +510,7 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         "atomos key",
         &[Example {
             does: "Make the project's recovery key anew and write it to a file.",
-            line: "atomos key rotate recovery --recovery-key-file ../recovery.txt",
+            line: "atomos key rotate recovery --recovery-key-output ../recovery.txt",
             runs: Runs::InOrder,
         }],
     ),
@@ -541,7 +541,7 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
             },
             Example {
                 does: "Make the project's recovery key anew and write it to a file.",
-                line: "atomos key rotate recovery --recovery-key-file ../recovery.txt",
+                line: "atomos key rotate recovery --recovery-key-output ../recovery.txt",
                 runs: Runs::InOrder,
             },
             Example {
@@ -798,9 +798,9 @@ pub const EXAMPLES: &[(&str, &[Example])] = &[
         "atomos vault set",
         &[
             Example {
-                does: "Put a secret in the vault, read from standard input after the \
+                does: "Put a secret in the vault, typed with the echo off after the \
                        passphrase.",
-                line: "atomos vault set pppoe-isp --file -",
+                line: "atomos vault set pppoe-isp",
                 runs: Runs::InOrder,
             },
             Example {

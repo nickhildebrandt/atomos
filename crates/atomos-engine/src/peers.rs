@@ -24,29 +24,55 @@
 
 use atomos_config::schema::Config;
 use atomos_config::schema::wireguard::{Peer, WireGuard};
+use atomos_secret::SecretString;
 
 /// How often a device says it is there, in seconds: `WireGuard`'s own
 /// suggestion for a peer behind NAT.
 const KEEPALIVE: u16 = 25;
 
+/// Why a device's file cannot be written: what the configuration does not
+/// say, each a cause of its own -- which its check refuses before a build.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unhanded {
+    /// Nowhere the device reaches the machine from the internet.
+    #[error(
+        "the configuration says nowhere the machine is reached from the internet: a domain, or \
+         an exposed network's fixed address"
+    )]
+    Unreached,
+    /// The machine is not on the network the device joins.
+    #[error("the machine is on no network {0}")]
+    NotOn(String),
+    /// The machine's address on the network the device joins is not fixed.
+    #[error("the machine's address on the network {0} is not fixed")]
+    Unfixed(String),
+}
+
 /// The file for `peer` of `access`, holding the device's private half
-/// `private`, for the server whose public half is `server`. None where the
-/// configuration says neither where the machine is reached nor the network --
-/// which its check refuses before a build.
-#[must_use]
+/// `private`, for the server whose public half is `server`.
+///
+/// # Errors
+///
+/// [`Unhanded`]: the configuration says neither where the machine is
+/// reached nor its fixed address on the network.
 pub fn file(
     config: &Config,
     access: &WireGuard,
     peer: &Peer,
     private: &str,
     server: &str,
-) -> Option<String> {
-    let endpoint = config.reached_at()?;
+) -> Result<HandedFile, Unhanded> {
+    let endpoint = config.reached_at().ok_or(Unhanded::Unreached)?;
     let network = config
         .networks
         .iter()
-        .find(|network| network.name.value == access.network.value)?;
-    let fixed = network.address.value.fixed()?;
+        .find(|network| network.name.value == access.network.value)
+        .ok_or_else(|| Unhanded::NotOn(access.network.value.clone()))?;
+    let fixed = network
+        .address
+        .value
+        .fixed()
+        .ok_or_else(|| Unhanded::Unfixed(access.network.value.clone()))?;
     let joined = fixed.subnet();
     let machine = &config.name.value;
     let (through, names) = if peer.whole_tunnel() {
@@ -65,14 +91,22 @@ pub fn file(
             String::new(),
         )
     };
-    Some(format!(
+    // The text before the key and after it, which hold nothing secret,
+    // and the key between them in a buffer of the file's size: one the
+    // file's text is never moved out of, wiped when it goes.
+    let before = format!(
         "# Written by atomos for the device {device} on the network {name} of\n\
          # {machine} (Q-158): its WireGuard configuration, as wg-quick and every\n\
          # client that reads one take it. It holds the device's private key: keep\n\
          # it on the device, and nowhere else.\n\
          \n\
          [Interface]\n\
-         PrivateKey = {private}\n\
+         PrivateKey = ",
+        device = peer.name.value,
+        name = access.network.value,
+    );
+    let after = format!(
+        "\n\
          Address = {address}/32\n\
          {names}\
          \n\
@@ -83,13 +117,43 @@ pub fn file(
          {through}\
          # Said every {KEEPALIVE} seconds, so that the device is reached behind a NAT.\n\
          PersistentKeepalive = {KEEPALIVE}\n",
-        device = peer.name.value,
-        name = access.network.value,
-        private = private.trim(),
         address = peer.address.value,
         server = server.trim(),
         port = access.port_or_default(),
-    ))
+    );
+    let private = private.trim();
+    let mut text = String::with_capacity(before.len() + private.len() + after.len());
+    text.push_str(&before);
+    text.push_str(private);
+    text.push_str(&after);
+    Ok(HandedFile {
+        text: SecretString::from(text),
+    })
+}
+
+/// The file a device is handed, which holds its private key: its text in a
+/// buffer of its own size, wiped when it goes, with no `Debug` -- nothing
+/// formats it into a log or a panic -- and read by the one writer of it.
+///
+/// ```compile_fail
+/// fn said<T: std::fmt::Debug>() {}
+/// said::<atomos_engine::peers::HandedFile>();
+/// ```
+#[expect(
+    missing_debug_implementations,
+    reason = "it holds a device's private key: nothing is to format it (15-clisecrets)"
+)]
+pub struct HandedFile {
+    /// The file's text.
+    text: SecretString,
+}
+
+impl HandedFile {
+    /// The file's text, for the one writer that puts it on the disk.
+    #[must_use]
+    pub fn exposed(&self) -> &str {
+        self.text.expose_secret()
+    }
 }
 
 /// What goes through a split tunnel from `network`, whose addresses are
@@ -215,7 +279,7 @@ pub fn read(file: &str) -> Result<Joining, Error> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, Joining, file, read};
+    use super::{Error, Joining, Unhanded, file, read};
 
     /// The project of a gateway whose VPN is a network of its own, reached
     /// at its domain.
@@ -228,6 +292,24 @@ mod tests {
     const SOURCE: &str = "networks:\n  - network: external\n  - network: vpn\n    role: \
                           provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  \
                           unlock: passphrase\n";
+
+    /// Verifies: REQ-VAULT-369. Technique: differential. Oracle: reference.
+    /// The file a device is handed has no `Debug` (addendum r40), and its
+    /// `compile_fail` example fails for that reason alone: the example held to
+    /// its twin, the same text for what a device's file says it joins with,
+    /// which has one; the twin compiles, and equals the example.
+    #[test]
+    fn a_handed_file_s_example_fails_for_its_missing_debug_alone() {
+        // twin: begin
+        fn said<T: std::fmt::Debug>() {}
+        said::<crate::peers::Joining>();
+        // twin: end
+        atomos_testkit::twin::held(
+            include_str!("peers.rs"),
+            "atomos_engine::peers::HandedFile",
+            "crate::peers::Joining",
+        );
+    }
 
     /// The machine `gw` whose file is `source`, in the project whose file
     /// is `blocks` followed by its name and its one machine.
@@ -243,6 +325,42 @@ mod tests {
         )
     }
 
+    /// Verifies: REQ-VAULT-369. Technique: fault-injection. Oracle: specification.
+    /// Each cause a device's file cannot be written for is its own (addendum
+    /// r40): one breaker per cause; the cause answered.
+    #[test]
+    fn each_cause_a_device_s_file_is_not_written_for_is_its_own() {
+        // No domain, and no fixed address -- which the check refuses before
+        // a build: nowhere.
+        let mut unreached = on(PROJECT, SOURCE);
+        unreached.domain = None;
+        let access = &unreached.wireguard[0];
+        assert_eq!(
+            file(&unreached, access, &access.peers.value[0], "a", "b").err(),
+            Some(Unhanded::Unreached)
+        );
+        // Not on the network the device joins.
+        let mut off = on(PROJECT, SOURCE);
+        off.networks.retain(|network| network.name.value != "vpn");
+        let access = &off.wireguard[0];
+        assert_eq!(
+            file(&off, access, &access.peers.value[0], "a", "b").err(),
+            Some(Unhanded::NotOn("vpn".to_owned()))
+        );
+        // On it, at an address nothing here fixes.
+        let mut unfixed = on(PROJECT, SOURCE);
+        for network in &mut unfixed.networks {
+            if network.name.value == "vpn" {
+                network.address.value = atomos_config::schema::networks::Addressing::Dhcp;
+            }
+        }
+        let access = &unfixed.wireguard[0];
+        assert_eq!(
+            file(&unfixed, access, &access.peers.value[0], "a", "b").err(),
+            Some(Unhanded::Unfixed("vpn".to_owned()))
+        );
+    }
+
     #[test]
     fn a_device_is_pointed_at_the_fixed_address_past_a_domain_for_inside() {
         // A domain set aside for inside, which nothing on the internet
@@ -252,7 +370,10 @@ mod tests {
             &fixed(),
         );
         let access = &inside.wireguard[0];
-        let written = file(&inside, access, &access.peers.value[0], "a", "b").expect("a file");
+        let written = file(&inside, access, &access.peers.value[0], "a", "b")
+            .expect("a file")
+            .exposed()
+            .to_owned();
         assert!(
             written.contains("Endpoint = 203.0.113.7:51821\n"),
             "{written}"
@@ -260,7 +381,10 @@ mod tests {
         // A public domain beside the same fixed address: at the domain.
         let public = on(PROJECT, &fixed());
         let access = &public.wireguard[0];
-        let written = file(&public, access, &access.peers.value[0], "a", "b").expect("a file");
+        let written = file(&public, access, &access.peers.value[0], "a", "b")
+            .expect("a file")
+            .exposed()
+            .to_owned();
         assert!(
             written.contains("Endpoint = office.example.com:51821\n"),
             "{written}"
@@ -278,7 +402,9 @@ mod tests {
             "cGVlcidzIHByaXZhdGUgaGFsZiwgMzIgYnl0ZXMhISE=\n",
             "c2VydmVyJ3MgcHVibGljIGhhbGYsIDMyIGJ5dGVzISE=",
         )
-        .expect("a file");
+        .expect("a file")
+        .exposed()
+        .to_owned();
         for line in [
             "[Interface]\nPrivateKey = cGVlcidzIHByaXZhdGUgaGFsZiwgMzIgYnl0ZXMhISE=\nAddress = \
              10.99.0.2/32\n",
@@ -290,39 +416,6 @@ mod tests {
             assert!(written.contains(line), "{line:?} in:\n{written}");
         }
         assert!(written.starts_with("# Written by atomos for the device sensor-hall"));
-        // And what its network is routed to, but the internet.
-        let routed = on(
-            &format!("{PROJECT}  - name: lab\n    vlan: 20\n    range: 192.168.20.0/24\n"),
-            &SOURCE
-                .replace("dns:\n", "  - network: lab\n    role: provider\ndns:\n")
-                .replace(
-                    "vault:\n",
-                    "firewall:\n  routes:\n    - from: vpn\n      to: lab\n    - from: vpn\n      \
-                     to: external\nvault:\n",
-                ),
-        );
-        let access = &routed.wireguard[0];
-        let through = file(&routed, access, &access.peers.value[0], "a", "b").expect("a file");
-        assert!(
-            through.contains("AllowedIPs = 10.99.0.0/24, 192.168.20.0/24\n"),
-            "{through}"
-        );
-        // Partition: a route to a network the machine is handed its address
-        // on, which says no subnet of its own. Oracle: what the file can
-        // name is a subnet the configuration fixes, so the device is handed
-        // its own network alone.
-        let leased = on(
-            &format!("{PROJECT}  - name: lab\n    internet: none\n"),
-            &SOURCE
-                .replace("dns:\n", "  - network: lab\ndns:\n")
-                .replace(
-                    "vault:\n",
-                    "firewall:\n  routes:\n    - from: vpn\n      to: lab\nvault:\n",
-                ),
-        );
-        let access = &leased.wireguard[0];
-        let alone = file(&leased, access, &access.peers.value[0], "a", "b").expect("a file");
-        assert!(alone.contains("AllowedIPs = 10.99.0.0/24\n"), "{alone}");
         // Read back as it was written.
         let Joining {
             private,
@@ -366,7 +459,10 @@ mod tests {
             ),
         );
         let access = &whole.wireguard[0];
-        let written = file(&whole, access, &access.peers.value[0], "a", "b").expect("a file");
+        let written = file(&whole, access, &access.peers.value[0], "a", "b")
+            .expect("a file")
+            .exposed()
+            .to_owned();
         for line in [
             "Address = 10.99.0.2/32\nDNS = 10.99.0.1\n",
             "AllowedIPs = 0.0.0.0/0\n",
@@ -378,6 +474,50 @@ mod tests {
             read(&written).map(|joining| joining.allowed).as_deref(),
             Ok("0.0.0.0/0")
         );
+    }
+
+    /// Technique: partition -- a route to a network of a subnet its own,
+    /// and one to a network the machine is handed its address on. Oracle:
+    /// the device is handed what its network is routed to, but the
+    /// internet, each a subnet the configuration fixes.
+    #[test]
+    fn a_device_is_handed_the_networks_its_tunnel_is_routed_to() {
+        let routed = on(
+            &format!("{PROJECT}  - name: lab\n    vlan: 20\n    range: 192.168.20.0/24\n"),
+            &SOURCE
+                .replace("dns:\n", "  - network: lab\n    role: provider\ndns:\n")
+                .replace(
+                    "vault:\n",
+                    "firewall:\n  routes:\n    - from: vpn\n      to: lab\n    - from: vpn\n      \
+                     to: external\nvault:\n",
+                ),
+        );
+        let access = &routed.wireguard[0];
+        let through = file(&routed, access, &access.peers.value[0], "a", "b")
+            .expect("a file")
+            .exposed()
+            .to_owned();
+        assert!(
+            through.contains("AllowedIPs = 10.99.0.0/24, 192.168.20.0/24\n"),
+            "{through}"
+        );
+        // Partition: a route to a network the machine is handed its address
+        // on, which says no subnet of its own. Oracle: what the file can
+        // name is a subnet the configuration fixes, so the device is handed
+        // its own network alone.
+        let leased = on(
+            &format!("{PROJECT}  - name: lab\n    internet: none\n"),
+            &SOURCE
+                .replace("dns:\n", "  - network: lab\ndns:\n")
+                .replace(
+                    "vault:\n",
+                    "firewall:\n  routes:\n    - from: vpn\n      to: lab\nvault:\n",
+                ),
+        );
+        let access = &leased.wireguard[0];
+        let alone = file(&leased, access, &access.peers.value[0], "a", "b").expect("a file");
+        let alone = alone.exposed();
+        assert!(alone.contains("AllowedIPs = 10.99.0.0/24\n"), "{alone}");
     }
 
     #[test]
