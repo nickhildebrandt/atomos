@@ -71,7 +71,7 @@ fn pulled_in() -> String {
 /// the claim broken on the daemon's line, asked, mended and asked again.
 /// Oracle: systemd's own word -- `ActiveState` and the journal's line of a
 /// start skipped for the hold's condition -- and the daemon's answers to
-/// the claim.
+/// the claim. Escape: ESC-79, ESC-91.
 #[test]
 fn a_unit_a_breaker_stops_stays_stopped_when_a_unit_that_wants_it_starts() {
     // The machine to log in to, as its build's record raises it at most.
