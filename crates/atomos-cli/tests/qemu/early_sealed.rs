@@ -802,16 +802,20 @@ fn another_member(listed: &str) -> String {
 /// Verifies: REQ-BOOT-124, REQ-VAULT-113. Technique: fault-injection --
 /// one installation started twice as the machine is, then each of the
 /// ESP's files changed in turn: the record's identity of the pool, the
-/// list of its members, the master wrap beside the seal (roadmap M4.60).
-/// Oracle: what systemd, the early unit and ZFS's library say -- the
-/// early key is loaded into no pool but the one the ESP's record names by
-/// its identity: the import of a pool whose GUID is not the record's
-/// fails, so the early key is given to nobody and loaded into nothing, and
-/// the machine starts on without the pool, as a pool that does not import
+/// list of its members, the master wrap beside the seal, first with the
+/// machine record whole and then with it zeroed (roadmap M4.60). Oracle:
+/// what systemd, the early unit and ZFS's library say -- the early key is
+/// loaded into no pool but the one the ESP's record names by its
+/// identity: the import of a pool whose GUID is not the record's fails,
+/// so the early key is given to nobody and loaded into nothing, and the
+/// machine starts on without the pool, as a pool that does not import
 /// leaves it (measured: no unit stops it), and the same where the list of
-/// the members names another partition; a master wrap that is not the one
-/// the vault was wrapped with opens no vault, so the early unit derives
-/// nothing and stops the machine.
+/// the members names another partition; the machine record's set of the
+/// vault's files is tried before the tree's, so with the record whole the
+/// vault opens from its set whatever the tree's wrap holds; with the
+/// record zeroed, a master wrap that is not the one the vault was wrapped
+/// with opens no vault, so the early unit derives nothing and stops the
+/// machine.
 #[test]
 fn a_pool_of_the_right_name_and_another_identity_or_a_changed_wrap_gets_no_key() {
     let at = workspace();
@@ -884,14 +888,32 @@ fn a_pool_of_the_right_name_and_another_identity_or_a_changed_wrap_gets_no_key()
     }
     one.written_on_the_esp(&members, listed.as_bytes());
 
-    // The master wrap beside the seal changed: the seal opens, the wrap
-    // beside it does not, so nothing counts as opened and nothing is
-    // derived -- the machine stops before any key is given.
+    // The master wrap beside the tree's seal changed, the machine record
+    // whole: the record's set is tried before the tree's, and its own
+    // master wrap opens, so the machine starts as at every start and the
+    // tree's changed copy stays as it was written (decision 0304 §3).
     let [_, master] = sealed_places();
     let mut changed = one.read_on_the_esp(&master);
     let last = changed.last_mut().expect("a master wrap that is not empty");
     *last ^= 1;
     one.written_on_the_esp(&master, &changed);
+    let said = one.started(&firmware, handed, Timeout::Boot.duration() * 2);
+    for line in [
+        super::vault_sealed::opened_by_the_tpm(),
+        "atomos-early-key.service was given the early key".to_owned(),
+    ] {
+        assert!(said.contains(&line), "{line}:\n{}", tail(&said));
+    }
+    assert_eq!(
+        one.read_on_the_esp(&master),
+        changed,
+        "the tree's changed master wrap was written over"
+    );
+
+    // And both copies of the record zeroed: the seal in the tree opens,
+    // the wrap beside it does not, so nothing counts as opened and nothing
+    // is derived -- the machine stops before any key is given.
+    crate::acceptance::esp::records_zeroed(&one.disk);
     let said = one.halted(&firmware, handed, Timeout::Boot.duration() * 2);
     for line in [
         "opened, and the vault's master wrap beside it does not read or open".to_owned(),
