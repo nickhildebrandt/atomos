@@ -11,7 +11,7 @@
 //! refused (`serde_json` issue 953), and a key that is no string refused
 //! where an enum is read (`serde_json` issue 979).
 //!
-//! Ported from `serde_json` 1.0.157's `tests/regression/*.rs`, a test here
+//! Ported from `serde_json` 1.0.158's `tests/regression/*.rs`, a test here
 //! for each upstream test, named for what it holds; `ATTRIBUTION.md` lists
 //! which. Technique: example-based regression tests, each the input of its
 //! issue. Oracle: the behaviour each issue's fix established, as upstream's

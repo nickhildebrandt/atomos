@@ -130,7 +130,8 @@ impl Serialize for Written<'_> {
 pub(crate) fn compact(value: &Value) -> String {
     // A value is always JSON -- its keys are strings, a number that is not
     // finite is written as one that is -- and a `String` takes any text, so
-    // the writer refuses nothing.
+    // the writer refuses only a value nested past its depth, 127 levels,
+    // which is given as no text.
     atomos_json::to_string(&Written {
         value,
         sorted: false,

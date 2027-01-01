@@ -14,12 +14,15 @@ use std::str;
 use atomos_text_location::Location;
 use serde::ser::{self, Impossible, Serialize};
 
+use crate::de::NESTING;
 use crate::error::{Error, ErrorCode};
 
 /// A structure for serializing Rust values into JSON.
 pub(crate) struct Serializer<W, F = CompactFormatter> {
     writer: W,
     formatter: F,
+    /// The arrays and objects open around what is written next.
+    depth: u8,
 }
 
 impl<W> Serializer<W>
@@ -53,8 +56,81 @@ where
     /// specified.
     #[inline]
     pub(crate) fn with_formatter(writer: W, formatter: F) -> Self {
-        Serializer { writer, formatter }
+        Serializer {
+            writer,
+            formatter,
+            depth: 0,
+        }
     }
+
+    /// Whether an array or an object may be opened here: refused where it
+    /// is the 128th level, [`NESTING`], as the reader refuses it, so that
+    /// what is written reads back and no value nested deeper by code
+    /// exhausts the stack that writes it. The openings and closings that
+    /// count the level are calls of their own, never inlined, which kept
+    /// the writers at the speed they had before the bound (the block
+    /// jsonstreamplace's measurement, 2027-01-01, four rounds beside the
+    /// base on one build VM).
+    #[inline]
+    fn may_open(&self) -> Result<(), Error> {
+        if self.depth >= NESTING - 1 {
+            return Err(nested_too_deep());
+        }
+        Ok(())
+    }
+
+    /// One level deeper, where it may be opened.
+    #[inline]
+    fn deeper(&mut self) -> Result<(), Error> {
+        self.may_open()?;
+        self.depth += 1;
+        Ok(())
+    }
+
+    /// An array begun, one level deeper.
+    #[inline(never)]
+    fn open_array(&mut self) -> Result<(), Error> {
+        self.deeper()?;
+        self.formatter
+            .begin_array(&mut self.writer)
+            .map_err(Error::io)
+    }
+
+    /// An array ended, the level it opened closed.
+    #[inline(never)]
+    fn close_array(&mut self) -> Result<(), Error> {
+        self.depth = self.depth.saturating_sub(1);
+        self.formatter
+            .end_array(&mut self.writer)
+            .map_err(Error::io)
+    }
+
+    /// An object begun, one level deeper.
+    #[inline(never)]
+    fn open_object(&mut self) -> Result<(), Error> {
+        self.deeper()?;
+        self.formatter
+            .begin_object(&mut self.writer)
+            .map_err(Error::io)
+    }
+
+    /// An object ended, the level it opened closed.
+    #[inline(never)]
+    fn close_object(&mut self) -> Result<(), Error> {
+        self.depth = self.depth.saturating_sub(1);
+        self.formatter
+            .end_object(&mut self.writer)
+            .map_err(Error::io)
+    }
+}
+
+/// The refusal of an array or an object nested [`NESTING`] deep, the
+/// reader's own words; a call of its own, never inlined, so that the
+/// error's making stays out of each opening.
+#[cold]
+#[inline(never)]
+pub(crate) fn nested_too_deep() -> Error {
+    Error::syntax(ErrorCode::RecursionLimitExceeded, Location::UNKNOWN)
 }
 
 impl<'a, W, F> ser::Serializer for &'a mut Serializer<W, F>
@@ -190,6 +266,8 @@ where
 
     #[inline]
     fn serialize_bytes(self, value: &[u8]) -> Result<(), Error> {
+        // An array of integers, a level as every array is.
+        self.may_open()?;
         self.formatter
             .write_byte_array(&mut self.writer, value)
             .map_err(Error::io)
@@ -237,10 +315,7 @@ where
     where
         T: ?Sized + Serialize,
     {
-        (self
-            .formatter
-            .begin_object(&mut self.writer)
-            .map_err(Error::io))?;
+        self.open_object()?;
         (self
             .formatter
             .begin_object_key(&mut self.writer, true)
@@ -259,9 +334,7 @@ where
             .formatter
             .end_object_value(&mut self.writer)
             .map_err(Error::io))?;
-        self.formatter
-            .end_object(&mut self.writer)
-            .map_err(Error::io)
+        self.close_object()
     }
 
     #[inline]
@@ -279,15 +352,9 @@ where
 
     #[inline]
     fn serialize_seq(self, len: Option<usize>) -> Result<Self::SerializeSeq, Error> {
-        (self
-            .formatter
-            .begin_array(&mut self.writer)
-            .map_err(Error::io))?;
+        self.open_array()?;
         if len == Some(0) {
-            (self
-                .formatter
-                .end_array(&mut self.writer)
-                .map_err(Error::io))?;
+            self.close_array()?;
             Ok(Compound::Map {
                 ser: self,
                 state: State::Empty,
@@ -322,10 +389,7 @@ where
         variant: &'static str,
         len: usize,
     ) -> Result<Self::SerializeTupleVariant, Error> {
-        (self
-            .formatter
-            .begin_object(&mut self.writer)
-            .map_err(Error::io))?;
+        self.open_object()?;
         (self
             .formatter
             .begin_object_key(&mut self.writer, true)
@@ -344,15 +408,9 @@ where
 
     #[inline]
     fn serialize_map(self, len: Option<usize>) -> Result<Self::SerializeMap, Error> {
-        (self
-            .formatter
-            .begin_object(&mut self.writer)
-            .map_err(Error::io))?;
+        self.open_object()?;
         if len == Some(0) {
-            (self
-                .formatter
-                .end_object(&mut self.writer)
-                .map_err(Error::io))?;
+            self.close_object()?;
             Ok(Compound::Map {
                 ser: self,
                 state: State::Empty,
@@ -382,10 +440,7 @@ where
         variant: &'static str,
         len: usize,
     ) -> Result<Self::SerializeStructVariant, Error> {
-        (self
-            .formatter
-            .begin_object(&mut self.writer)
-            .map_err(Error::io))?;
+        self.open_object()?;
         (self
             .formatter
             .begin_object_key(&mut self.writer, true)
@@ -507,7 +562,7 @@ where
         match self {
             Compound::Map { ser, state } => match state {
                 State::Empty => Ok(()),
-                _ => ser.formatter.end_array(&mut ser.writer).map_err(Error::io),
+                _ => ser.close_array(),
             },
         }
     }
@@ -579,15 +634,12 @@ where
             Compound::Map { ser, state } => {
                 match state {
                     State::Empty => {}
-                    _ => ser
-                        .formatter
-                        .end_array(&mut ser.writer)
-                        .map_err(Error::io)?,
+                    _ => ser.close_array()?,
                 }
                 (ser.formatter
                     .end_object_value(&mut ser.writer)
                     .map_err(Error::io))?;
-                ser.formatter.end_object(&mut ser.writer).map_err(Error::io)
+                ser.close_object()
             }
         }
     }
@@ -645,7 +697,7 @@ where
         match self {
             Compound::Map { ser, state } => match state {
                 State::Empty => Ok(()),
-                _ => ser.formatter.end_object(&mut ser.writer).map_err(Error::io),
+                _ => ser.close_object(),
             },
         }
     }
@@ -701,15 +753,12 @@ where
             Compound::Map { ser, state } => {
                 match state {
                     State::Empty => {}
-                    _ => ser
-                        .formatter
-                        .end_object(&mut ser.writer)
-                        .map_err(Error::io)?,
+                    _ => ser.close_object()?,
                 }
                 (ser.formatter
                     .end_object_value(&mut ser.writer)
                     .map_err(Error::io))?;
-                ser.formatter.end_object(&mut ser.writer).map_err(Error::io)
+                ser.close_object()
             }
         }
     }
@@ -1774,7 +1823,8 @@ where
 /// # Errors
 ///
 /// Serialization can fail if `T`'s implementation of `Serialize` decides to
-/// fail, if `T` contains a map with non-string keys, or if the stream fails.
+/// fail, if `T` contains a map with non-string keys, if it nests arrays and
+/// objects 128 deep, which the reader refuses, or if the stream fails.
 #[inline]
 pub fn to_writer<W, T>(writer: W, value: &T) -> Result<(), Error>
 where
@@ -1790,7 +1840,8 @@ where
 /// # Errors
 ///
 /// Serialization can fail if `T`'s implementation of `Serialize` decides to
-/// fail, if `T` contains a map with non-string keys, or if the stream fails.
+/// fail, if `T` contains a map with non-string keys, if it nests arrays and
+/// objects 128 deep, which the reader refuses, or if the stream fails.
 #[inline]
 pub fn to_writer_pretty<W, T>(writer: W, value: &T) -> Result<(), Error>
 where
@@ -1823,7 +1874,8 @@ where
 /// # Errors
 ///
 /// Serialization can fail if `T`'s implementation of `Serialize` decides to
-/// fail, or if `T` contains a map with non-string keys.
+/// fail, if `T` contains a map with non-string keys, or if it nests arrays
+/// and objects 128 deep, which the reader refuses.
 #[inline]
 pub fn to_vec<T>(value: &T) -> Result<Vec<u8>, Error>
 where
@@ -1837,7 +1889,8 @@ where
 /// # Errors
 ///
 /// Serialization can fail if `T`'s implementation of `Serialize` decides to
-/// fail, or if `T` contains a map with non-string keys.
+/// fail, if `T` contains a map with non-string keys, or if it nests arrays
+/// and objects 128 deep, which the reader refuses.
 #[inline]
 pub fn to_vec_pretty<T>(value: &T) -> Result<Vec<u8>, Error>
 where
@@ -1851,7 +1904,8 @@ where
 /// # Errors
 ///
 /// Serialization can fail if `T`'s implementation of `Serialize` decides to
-/// fail, or if `T` contains a map with non-string keys.
+/// fail, if `T` contains a map with non-string keys, or if it nests arrays
+/// and objects 128 deep, which the reader refuses.
 #[inline]
 pub fn to_string<T>(value: &T) -> Result<String, Error>
 where
@@ -1867,7 +1921,8 @@ where
 /// # Errors
 ///
 /// Serialization can fail if `T`'s implementation of `Serialize` decides to
-/// fail, or if `T` contains a map with non-string keys.
+/// fail, if `T` contains a map with non-string keys, or if it nests arrays
+/// and objects 128 deep, which the reader refuses.
 #[inline]
 pub fn to_string_pretty<T>(value: &T) -> Result<String, Error>
 where

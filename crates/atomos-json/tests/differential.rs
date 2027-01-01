@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The adopted reader and writer held to the unchanged `serde_json` 1.0.157
+//! The adopted reader and writer held to the unchanged `serde_json` 1.0.158
 //! they were adopted from, and to their own round trip. Over generated
 //! values -- every kind, integers at any width, floats of any bits that are
 //! finite, strings of the characters JSON escapes and of characters beyond
-//! ASCII and beyond the BMP, and nesting up to the 128 levels the reader
+//! ASCII and beyond the BMP, and nesting up to the 127 levels the reader
 //! takes -- both write the same bytes, compact and indented; each reads
 //! what the other writes as the same value; any value written reads back
 //! equal by every reader; and `Display` writes what `to_string` writes,
@@ -14,8 +14,10 @@
 //!
 //! Technique: differential testing against the original, and round-trip
 //! properties, over proptest's generated values and texts. Oracle:
-//! `serde_json` 1.0.157 itself, unchanged (decision D-20261226-1648), and
+//! `serde_json` 1.0.158 itself, unchanged (decision D-20261226-1648), and
 //! the identity of a value written and read.
+
+mod common;
 
 use atomos_json::{Map, Number, Value};
 use proptest::prelude::*;
@@ -99,6 +101,13 @@ fn deep() -> impl Strategy<Value = Value> {
     })
 }
 
+/// A value of any kind put in up to [`DEEPEST`] levels of arrays and
+/// objects, the reader's bound reached where it leaves room for them.
+fn nested_to_the_bound() -> impl Strategy<Value = Value> {
+    (value(), prop::collection::vec(any::<bool>(), 0..=DEEPEST))
+        .prop_map(|(value, wrapping)| common::wrapped(value, wrapping, DEEPEST))
+}
+
 /// What `serde_json` makes of `bytes`: its value written compactly, or
 /// none where it refuses.
 fn theirs(bytes: &[u8]) -> Option<String> {
@@ -131,10 +140,22 @@ fn written_alike(value: &Value) -> Result<(), TestCaseError> {
 
 /// `value` written, compact and indented, reads back equal by every
 /// reader; `Display` writes it as `to_string` does and `{:#}` as
-/// `to_string_pretty` does.
+/// `to_string_pretty` does, and the writers of bytes and into a writer as
+/// they do; `to_value` makes it again.
 fn read_back_equal(value: &Value) -> Result<(), TestCaseError> {
     let compact = atomos_json::to_string(value).unwrap();
     let pretty = atomos_json::to_string_pretty(value).unwrap();
+    prop_assert_eq!(&atomos_json::to_vec(value).unwrap(), compact.as_bytes());
+    prop_assert_eq!(
+        &atomos_json::to_vec_pretty(value).unwrap(),
+        pretty.as_bytes()
+    );
+    let mut into = Vec::new();
+    atomos_json::to_writer(&mut into, value).unwrap();
+    prop_assert_eq!(&into, compact.as_bytes());
+    into.clear();
+    atomos_json::to_writer_pretty(&mut into, value).unwrap();
+    prop_assert_eq!(&into, pretty.as_bytes());
     for text in [&compact, &pretty] {
         prop_assert_eq!(&atomos_json::from_str::<Value>(text).unwrap(), value);
         prop_assert_eq!(
@@ -260,6 +281,18 @@ proptest! {
     /// texts `to_string` and `to_string_pretty` write.
     #[test]
     fn any_value_written_reads_back_equal(value in value()) {
+        read_back_equal(&value)?;
+    }
+
+    /// Requirement: archreview-r150 R150-9 (b) and M3.104 -- every value a
+    /// writer writes, nested up to the 127 levels the reader takes, reads
+    /// back equal, by every text writer and by `to_value`. Technique:
+    /// property, over generated values of every kind put in up to 127
+    /// generated levels of arrays and objects. Oracle: the reader, and the
+    /// identity of a value written and read.
+    #[test]
+    fn any_value_nested_to_the_bound_is_written_and_reads_back_equal(value in nested_to_the_bound()) {
+        prop_assert!(common::levels(&value) <= DEEPEST);
         read_back_equal(&value)?;
     }
 

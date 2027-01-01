@@ -3401,6 +3401,10 @@ name = "compile_jq_filter"
 path = "targets/compile_jq_filter.rs"
 
 [[bin]]
+name = "read_json_typed_bytes"
+path = "targets/read_json_typed_bytes.rs"
+
+[[bin]]
 name = "read_canonical_json"
 path = "targets/read_canonical_json.rs"
 
