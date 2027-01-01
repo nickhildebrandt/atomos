@@ -216,15 +216,38 @@ go. No file is to be deleted by hand.
 A copy is no second way into the project's secrets. It opens with the keys
 the vault opened with when it was written, and a copy sealed to a key the
 vault is not sealed to any more -- an administrator removed, the recovery
-key replaced -- is not kept. A copy that is not this project's vault is
-refused by the restore and put back nowhere: one whose first administrator
-or recovery key is another, or one that keeps another register's seed
-than the register beside the project, or than the project's vault, keeps.
-`atomos vault accept` lets such a copy go. One that admits an
-administrator the project's file no longer admits -- the folder put back
-after `atomos admin add` -- needs that file put back first. A project that
-keeps no register yet is known by its first administrator and its
-recovery key alone.
+key replaced -- is not kept.
+
+What such a write takes out of the vault is kept all the same, by the key's
+fingerprint alone, in the clear:
+`atomos.project.keys/atomos.project.vault.taken-out` names every key a
+command on this computer took out of the vault, with the administrator who
+held it or the recovery key. It never rotates with the copies. A vault
+sealed to one of those keys again -- the removal reverted, the vault of
+before laid back, or the person admitted again on another computer, which
+this computer cannot tell apart -- stops a build, a test and every command
+that writes the vault with one sentence that names the key and its holder.
+`atomos vault restore` puts the vault this computer wrote last back in its
+place; where the project's file was put back with the vault, as a revert of
+the removal puts both back, the restore asks for that file to be put back
+first. Where the person was admitted again on purpose, `atomos vault
+accept` gives the key the vault back, and its summary names the key. A key
+leaves the list only that way, or when a command on this computer admits
+the same key again. A computer that never wrote the removal -- a clone made
+afterwards, another administrator's -- keeps no such list and finds
+nothing, and no computer finds a vault the removed person, who holds the
+vault of before, seals anew to another key of their own. No guard for that
+is built yet: take a removed person's write access to the repository away
+at once.
+
+A copy that is not this project's vault is refused by the restore and put
+back nowhere: one whose first administrator or recovery key is another, or
+one that keeps another register's seed than the register beside the
+project, or than the project's vault, keeps. `atomos vault accept` lets
+such a copy go. One that admits an administrator the project's file no
+longer admits -- the folder put back after `atomos admin add` -- needs that
+file put back first. A project that keeps no register yet is known by its
+first administrator and its recovery key alone.
 
 The copies are no backup. They lie in the project's folder, in the keys
 directory that Git does not keep: they survive a checkout of the folder's
