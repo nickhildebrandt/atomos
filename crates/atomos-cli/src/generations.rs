@@ -880,17 +880,18 @@ mod tests {
         )
     }
 
-    /// Verifies: REQ-CLUSTER-140.
-    /// Technique: state transition, partition of the machine built (a
-    /// member, another machine, an image alone); oracle: cluster-secrets
-    /// §4.5, §4.7 -- a member's build makes the entry and moves its
-    /// rotation, another machine's moves nothing; the objects a member is
-    /// built with carry the generation the vault holds active, though
-    /// another machine's build of the same command moved it after the
-    /// project was read, and are left as read where none moved.
+    /// Verifies: REQ-CONFIG-732. Technique: equivalence partitioning -- a
+    /// member of a project whose workload asks for a generated value, the
+    /// workloads refused as not built (roadmap M5.35). Oracle:
+    /// D-20261226-1701 -- the build's reading of the member refuses
+    /// `workloads` at its line. The commit that builds M5.35 puts back the
+    /// end-to-end test of the phase a member's build moves and the template
+    /// it rolls (REQ-CLUSTER-140; cluster-secrets section 4.5, section
+    /// 4.7), which atomos-config's and atomos-engine's own tests hold
+    /// meanwhile.
     #[test]
-    fn a_member_s_build_moves_a_phase_and_rolls_the_template_it_is_built_with() {
-        let (at, project, asking, _) = a_project(true, &shop(&["shop-key"]));
+    fn a_member_s_reading_refuses_its_project_s_workloads_as_not_built() {
+        let (at, project, _, _) = a_project(true, &shop(&["shop-key"]));
         for (name, text) in [
             ("node1", member("10.9.1.11")),
             ("node2", member("10.9.1.12")),
@@ -906,80 +907,13 @@ mod tests {
         atomos_config::recommended::write(at.path()).expect("its choices written");
         let output = Output::new(false);
         let route = output.route("Build");
-        let build = |place: &crate::reading::Place| {
-            super::by_the_build(place, (&route, &asking)).expect("built")
-        };
-        let node = |name: &str| crate::reading::machine_of(&project, name);
-        assert_eq!(
-            build(&node("node1")),
-            [("shop-key".to_owned(), Step::Made(generation(1)))]
-        );
-        let annotation = |config: &atomos_config::schema::Config| -> String {
-            let objects = &config.cluster.as_ref().expect("a member").objects;
-            let text = format!("{objects:?}");
-            let at = text.find("shop-key=").expect("annotated");
-            text[at..at + "shop-key=1".len()].to_owned()
-        };
-        let place = node("node1");
-        let crate::reading::Place::Machine { project: read, .. } = &place else {
-            panic!("a machine of the project");
-        };
-        let mut config = read
-            .machine("node1")
-            .expect("the member")
-            .machine
-            .config
-            .clone();
-        assert_eq!(annotation(&config), "shop-key=1");
-        // Staged: the active generation is the same, the objects too; what
-        // the record of the member's build says it was built with is not.
-        rotated(&project, None, &asking, &output).expect("staged");
-        super::rederived(&place, &mut config).expect("derived again");
-        assert_eq!(annotation(&config), "shop-key=1");
-        let held =
-            atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32]).expect("held");
-        let record = atomos_engine::manifest::Manifest::of(
-            &config,
-            (std::time::UNIX_EPOCH, "20261230t1000z"),
-            (b"MZ, the UKI", &held.verity),
-            Vec::new(),
-        );
-        assert_eq!(
-            record.vault_entries,
-            [VaultEntry {
-                entry: "shop-key".to_owned(),
-                active: 1,
-                kept: vec![1, 2],
-            }]
-        );
-        for machine in ["node1", "node2", "node3"] {
-            published(
-                &project,
-                machine,
-                "20261230t1000z",
-                record.vault_entries.clone(),
-            );
-        }
-        // The desk holds none of it: its build moves nothing, nor does an
-        // image built alone.
-        assert_eq!(build(&node("desk")), []);
-        assert_eq!(
-            build(&crate::reading::Place::File(
-                at.path().join("desk.atomos.yaml")
-            )),
-            []
-        );
-        assert_eq!(
-            build(&node("node2")),
-            [("shop-key".to_owned(), Step::Activated(generation(2)))]
-        );
-        super::rederived(&place, &mut config).expect("derived again");
-        assert_eq!(annotation(&config), "shop-key=2");
-        // A machine of no cluster: nothing to derive.
-        let mut alone = config.clone();
-        alone.cluster = None;
-        super::rederived(&place, &mut alone).expect("nothing to derive");
-        assert!(alone.cluster.is_none());
+        let place = crate::reading::machine_of(&project, "node1");
+        let reading = crate::reading::Reading::on(&route);
+        let refused = crate::reading::checked(&place, &route, &reading)
+            .map(drop)
+            .expect_err("taken");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(said.contains("workloads: not built yet"), "{said}");
     }
 
     /// Technique: partition of what the vault holds under a generated

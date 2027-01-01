@@ -6,8 +6,8 @@ own, and a class of desks that names none of them. Every reference is a
 name, said once; what one machine needs of another -- addresses, routes,
 the backups the intranet pulls -- `atomos validate` derives and prints with
 the line it follows from. It shows a router's routes between networks,
-WireGuard access for two laptops, a site's backup hub, a database cluster
-and a bucket for a wiki, and a test one machine asks of another.
+WireGuard access for two laptops, a site's backup hub, and a test one
+machine asks of another.
 
 Read [`atomos.project.yaml`](atomos.project.yaml) first, then
 [`router.atomos.yaml`](router.atomos.yaml),

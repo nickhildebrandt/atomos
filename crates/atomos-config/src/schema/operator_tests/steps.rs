@@ -417,7 +417,8 @@ impl Described for Step {
                     Absence::Nothing("none: nothing is upgraded"),
                     "An act: the machine or workload upgraded to this build -- atomos Migrations' \
                         rehearsal, not built yet.",
-                ),
+                )
+                .not_built(&crate::unbuilt::UPGRADE),
                 Field::of(
                     command,
                     "command",

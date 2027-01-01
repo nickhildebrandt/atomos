@@ -136,6 +136,5 @@ machine alpha  memory  1600MiB asked for by shop-db, shop-queue, shop; printed, 
 machine beta  memory  1GiB asked for by shop-db; printed, not compared: no record of its hardware is known to the project (Q-505)
 the scheduler  memory  768MiB at the most copies, spread over the machines that may run it: shop-cache, mailer
 --- findings
-unbuilt-workloads -- :15
 local-state shop :44
 not-backed-up shop-uploads :34

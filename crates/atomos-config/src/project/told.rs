@@ -30,7 +30,7 @@ use std::fmt;
 
 use serde::Deserialize;
 
-use super::assemble::{Apart, assemble_without};
+use super::assemble::{Apart, assemble_without, whole};
 use super::{Attachment, Entry, ImageFile, Instances, Project, network_plan};
 use crate::error::Error;
 use crate::schema::storage::{Holds, Pool};
@@ -661,7 +661,20 @@ pub fn assemble_one<'p>(
         }
         let refused: BTreeSet<usize> = refusals.iter().flat_map(|(of, _)| of).copied().collect();
         if refused.contains(&asked) {
-            return Err(Unassembled::Refused(every(refusals)));
+            // What the project's file and the files that read ask for that
+            // nothing builds, said after the refusals: a part not built is
+            // said after every other refusal of the files.
+            let unbuilt = project
+                .unbuilt
+                .iter()
+                .map(|key| key.refused(project_path))
+                .chain(kept.iter().flat_map(|(index, file)| {
+                    file.unbuilt.iter().map(|key| key.refused(&files[*index].1))
+                }))
+                .map(|refusal| (BTreeSet::new(), refusal));
+            return Err(Unassembled::Refused(every(
+                refusals.into_iter().chain(unbuilt).collect(),
+            )));
         }
         let facings: BTreeMap<usize, Facing> = refused
             .iter()
@@ -694,7 +707,7 @@ pub fn assemble_one<'p>(
             .into_iter()
             .map(|(index, file)| (files[index].0, files[index].1.clone(), file))
             .collect();
-        match assemble_without(project, project_path, read, &apart) {
+        match whole(assemble_without(project, project_path, read, &apart)) {
             Ok(assembled) => {
                 let mut beside: Vec<Assembled<'p>> = assembled
                     .into_iter()

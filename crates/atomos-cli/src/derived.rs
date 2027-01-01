@@ -2114,9 +2114,18 @@ mod tests {
         let sealed = telemetry_of(true, "target: installation\nvault:\n  unlock: tpm\n");
         assert_eq!(entries(needed(&sealed)), ["ca_root", "telemetry_gw"]);
         assert_eq!(entries(for_the_build(&sealed)), ["ca_root", "telemetry_gw"]);
-        // No vault to keep it in: no certificate, and the root alone, which
-        // the machine trusts the receiver by.
-        assert_eq!(entries(needed(&telemetry_of(true, ""))), ["ca_root"]);
+        // No vault to keep it in: the machine cannot prove who it is, and
+        // `telemetry` is refused as not built (M18.10), so nothing is
+        // needed of it.
+        let blocks = "domain: office.example.com\ntelemetry:\n  to: \
+                      https://telemetry.office.example.com:4318\n";
+        let refused = atomos_config::recommended::on(blocks, "").expect_err("refused");
+        assert!(
+            atomos_error::said(&refused).contains("telemetry: not built yet")
+                && atomos_error::said(&refused).contains("(roadmap M18.10)"),
+            "{}",
+            atomos_error::said(&refused)
+        );
         // No receiver to show it: none.
         assert_eq!(
             entries(needed(&telemetry_of(false, ""))),
@@ -2205,19 +2214,22 @@ mod tests {
     }
 
     #[test]
-    fn a_class_s_device_needs_no_telemetry_certificate() {
-        // Its devices would share one between them (M18.10).
+    fn a_class_s_device_is_given_no_telemetry_certificate_its_project_is_refused() {
+        // Its devices would share one between them: `telemetry` is refused
+        // as not built (M18.10) while the project has a class, so no
+        // certificate is ever needed of one.
         let project = "domain: office.example.com\ntelemetry:\n  to: \
                        https://telemetry.office.example.com:4318\nname: office\nmachines:\n  - \
                        name: gw\n    instances: one\n  - name: desk\n    instances: many\n";
-        let every = atomos_config::recommended::every(project, &["", ""])
-            .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
-        let desk = every
-            .iter()
-            .find(|config| config.name.value == "desk")
-            .expect("the desk");
-        // The root alone, which it trusts the receiver by.
-        assert_eq!(entries(needed(desk)), ["ca_root"]);
+        let vault = "vault:\n  unlock: passphrase\n";
+        let refused = atomos_config::recommended::every(project, &[vault, vault])
+            .expect_err("refused while the project has a class");
+        let said = atomos_error::said(&refused);
+        assert!(
+            said.contains("(roadmap M18.10)")
+                && said.contains("`desk` would prove who its devices"),
+            "{said}"
+        );
     }
 
     #[test]

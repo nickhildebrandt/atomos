@@ -534,9 +534,10 @@ impl Config {
     /// The first dataset of an encrypted pool that holds a person's home
     /// ([`Self::held_homes`]), in the order the pools and their datasets
     /// are declared: mounted once the pool has its key, after the start's
-    /// rules ([`storage::HOMES_MADE`]), so a home at its top stays root's and a home
-    /// below it is not made until roadmap M6.39's open item is built -- the
-    /// finding `unbuilt-encrypted-home` ([`crate::unbuilt`]).
+    /// rules ([`storage::HOMES_MADE`]), so a home at its top would stay
+    /// root's and a home below it would not be made: refused at its path
+    /// until a person's data is opened at their login (roadmap M6.27,
+    /// [`crate::unbuilt::of_the_machine`]).
     #[must_use]
     pub fn encrypted_home(&self) -> Option<&storage::Dataset> {
         self.pools
@@ -1590,14 +1591,7 @@ impl Config {
         // Level two runs only once every declaration is valid on its own
         // terms. Looking for contradictions between values that are themselves
         // wrong produces confident nonsense.
-        crate::coherence::validate(path, self)?;
-
-        // Last, what no block builds yet: refused only once everything the
-        // file says of it holds, so that a value wrong on its own terms is
-        // told as that first.
-        storage::not_built(path, &self.pools)?;
-
-        Ok(())
+        crate::coherence::validate(path, self)
     }
 }
 

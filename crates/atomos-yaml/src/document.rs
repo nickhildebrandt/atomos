@@ -220,6 +220,20 @@ impl<'a> Document<'a> {
         Err(Refusals::of(first, rest))
     }
 
+    /// Where each key at `field` is written, in the order of the text:
+    /// `field` is the keys from the document's top, a list's items passed
+    /// through as [`field`] leaves their places out -- `pools.datasets.zfs`
+    /// is the `zfs` of every dataset of every pool. A key a table put in
+    /// for a scalar holds is at the place its replacement named.
+    #[must_use]
+    pub fn keys(&self, field: &[&str]) -> Vec<atomos_text_location::Location> {
+        let mut found = Vec::new();
+        keys_below(&self.root, field, &mut |key| {
+            found.push(self.lines.location(key.at));
+        });
+        found
+    }
+
     /// The kind of the document's top node, as a refusal names it in place
     /// of what it holds.
     #[cfg(test)]
@@ -433,6 +447,33 @@ fn path_to(root: &Node<'_>, node: usize) -> Vec<Step> {
     let mut path = Vec::new();
     walk(root, node, &mut path);
     path
+}
+
+/// Each key of `node` at `field`, its lists' items passed through, given to
+/// `key` in the order of the text ([`Document::keys`]).
+fn keys_below(node: &Node<'_>, field: &[&str], key: &mut impl FnMut(&Node<'_>)) {
+    let Some((first, rest)) = field.split_first() else {
+        return;
+    };
+    match &node.shape {
+        Shape::Mapping(entries) => {
+            for (name, value) in entries {
+                if name.scalar().is_some_and(|(name, _)| name == first) {
+                    if rest.is_empty() {
+                        key(name);
+                    } else {
+                        keys_below(value, rest, key);
+                    }
+                }
+            }
+        }
+        Shape::Sequence(items) => {
+            for item in items {
+                keys_below(item, field, key);
+            }
+        }
+        Shape::Scalar(..) => {}
+    }
 }
 
 /// A path as the configuration names a field: its keys joined by `.`, the
@@ -979,6 +1020,60 @@ mod tests {
             .expect("reads")
             .read_every::<Listed>()
             .expect("one item reads");
+    }
+
+    /// Technique: partition -- a key at the top, under a table, under a
+    /// list's items in a list's items, a key of another table of the same
+    /// name, a scalar where a table was looked for, a key a table put in
+    /// holds, and a path that is none. Oracle: the lines and columns the
+    /// text writes each key at, counted by hand.
+    #[test]
+    fn every_key_at_a_field_is_found_at_its_line_lists_passed_through() {
+        let text = "accelerate: x\n\
+                    pools:\n\
+                    \x20 - name: a\n\
+                    \x20   datasets:\n\
+                    \x20     - zfs: 1\n\
+                    \x20     - path: /b\n\
+                    \x20       zfs: 2\n\
+                    \x20 - datasets: none\n\
+                    \x20 - name: c\n\
+                    \x20   zfs: 3\n\
+                    other:\n\
+                    \x20 datasets:\n\
+                    \x20   - zfs: 4\n";
+        let document = Document::read(text).expect("reads");
+        let at = |field: &[&str]| -> Vec<(u64, u64)> {
+            document
+                .keys(field)
+                .iter()
+                .map(|place| (place.line(), place.column()))
+                .collect()
+        };
+        assert_eq!(at(&["accelerate"]), [(1, 1)]);
+        assert_eq!(at(&["pools", "datasets", "zfs"]), [(5, 9), (7, 9)]);
+        assert_eq!(at(&["pools", "zfs"]), [(10, 5)]);
+        assert_eq!(at(&["other", "datasets", "zfs"]), [(13, 7)]);
+        assert_eq!(at(&["pools", "name", "zfs"]), [] as [(u64, u64); 0]);
+        assert_eq!(at(&["nowhere"]), [] as [(u64, u64); 0]);
+        assert_eq!(at(&[]), [] as [(u64, u64); 0]);
+        let mut put = Document::read("pools: x\n").expect("reads");
+        put.replace(|scalar| {
+            Ok::<_, ()>(Some(Replacement {
+                value: Inserted::List(vec![Inserted::Table(vec![(
+                    "accelerate".to_owned(),
+                    Inserted::Truth(true),
+                )])]),
+                at: scalar.span.start,
+            }))
+        })
+        .expect("nothing refused");
+        let placed: Vec<(u64, u64)> = put
+            .keys(&["pools", "accelerate"])
+            .iter()
+            .map(|place| (place.line(), place.column()))
+            .collect();
+        assert_eq!(placed, [(1, 8)]);
     }
 
     #[test]

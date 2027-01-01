@@ -72,7 +72,9 @@ and acknowledged by nothing: an acknowledgement of it is refused as
    finding no acknowledgement answers
    ([`finding-not-acknowledged`](finding-not-acknowledged.md)), an
    acknowledgement that answers nothing
-   ([`acknowledged-but-not-raised`](acknowledged-but-not-raised.md)), and
+   ([`acknowledged-but-not-raised`](acknowledged-but-not-raised.md)), a
+   field that asks for a part of atomos nothing builds yet
+   ([`part-not-built`](part-not-built.md)), and
    the hardware's refusals that `atomos doctor` says one per shortfall
    ([`below-image-minimum`](below-image-minimum.md),
    [`secure-boot-not-enforced`](secure-boot-not-enforced.md)).
@@ -257,12 +259,7 @@ Each held entry's own impact:
 | [`dataset-uncompressed`](dataset-uncompressed.md) | low |
 | [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | high |
 | [`unbuilt-receiver`](unbuilt-receiver.md) | high |
-| [`unbuilt-telemetry`](unbuilt-telemetry.md) | low |
-| [`unbuilt-password-policy`](unbuilt-password-policy.md) | medium |
-| [`unbuilt-workloads`](unbuilt-workloads.md) | medium |
 | [`unbuilt-roles`](unbuilt-roles.md) | low |
-| [`unbuilt-encrypted-home`](unbuilt-encrypted-home.md) | medium |
-| [`unbuilt-observation`](unbuilt-observation.md) | low |
 | [`below-recommended-memory`](below-recommended-memory.md) | medium |
 | [`below-recommended-processors`](below-recommended-processors.md) | low |
 | [`below-recommended-capabilities`](below-recommended-capabilities.md) | medium |
@@ -577,6 +574,7 @@ space of the identifiers here.
 | [`conflict-unknown`](conflict-unknown.md) | security | An addition may take what atomos holds, and what it takes is not known | held until acknowledged | object the addition claims, in decision 0275's spelling -- `control:clock` |
 | [`conflict-dormant`](conflict-dormant.md) | configuration sense | An addition would take what atomos holds, and nothing starts it | information | -- |
 | [`dataset-uncompressed`](dataset-uncompressed.md) | configuration sense | A dataset is written uncompressed | held until acknowledged | dataset, as ZFS names it -- `data/odd` |
+| [`part-not-built`](part-not-built.md) | not built yet | A field asks for a part of atomos that is not built yet | refused | -- |
 | [`unbuilt-network-sockets`](unbuilt-network-sockets.md) | not built yet | A network without a socket does not come up | operational | -- |
 | [`unbuilt-tpm-staging`](unbuilt-tpm-staging.md) | not built yet | Nothing makes the device's own vault key but atomos Setup, which does not make it yet | held until acknowledged | -- |
 | [`unbuilt-receiver`](unbuilt-receiver.md) | not built yet | Versions an administrator pushes do not reach the machine yet | held until acknowledged | -- |
@@ -585,12 +583,7 @@ space of the identifiers here.
 | [`diagnostic-detail-raised`](diagnostic-detail-raised.md) | security | The machine says its components' detail at debug | operational | -- |
 | [`diagnostic-detail-past-its-date`](diagnostic-detail-past-its-date.md) | security | The image's raised detail is past the day it expires | operational | -- |
 | [`diagnostic-detail-crowds-the-journal`](diagnostic-detail-crowds-the-journal.md) | security | Raised detail leaves the journal fewer days than the security evidence's | operational | -- |
-| [`unbuilt-telemetry`](unbuilt-telemetry.md) | not built yet | The machine does not ship its journal to the project's receiver | held until acknowledged | -- |
-| [`unbuilt-password-policy`](unbuilt-password-policy.md) | not built yet | The project's password policy is not held on the machine yet | held until acknowledged | -- |
-| [`unbuilt-workloads`](unbuilt-workloads.md) | not built yet | What runs the project's workloads and their entries is not all there yet | held until acknowledged | -- |
-| [`unbuilt-observation`](unbuilt-observation.md) | not built yet | A service's metrics and dashboards are not observed yet | held until acknowledged | -- |
 | [`unbuilt-roles`](unbuilt-roles.md) | not built yet | The project's roles give nobody anything yet | held until acknowledged | -- |
-| [`unbuilt-encrypted-home`](unbuilt-encrypted-home.md) | not built yet | A person's home on an encrypted pool stays root's | held until acknowledged | -- |
 | [`debian-support-ending`](debian-support-ending.md) | the run | The Debian this atomos builds on nears the end of its security support | operational | -- |
 | [`stream-past-the-journal`](stream-past-the-journal.md) | reliability | A service of a package the project adds logs past the journal | operational | -- |
 | [`systemd-walls-open`](systemd-walls-open.md) | security | The image's systemd leaves /run writable to the services it confines | operational | -- |

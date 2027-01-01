@@ -1,32 +1,29 @@
 ---
 type: how-to
 area: services
-listing: services/booking
+listing: services/own-programs
 ---
 
 # Choose where a program of your own runs
 
-A program of your own runs on atomos in one of two ways: as a workload,
-from a finished container image, in the site's cluster, or as a native
-service, a program a machine's file brings and runs on that machine. What
-the program does decides which. This page says which way suits which
-program, with one example of each kind, and where programs of other
-vendors and the tools you use at a shell belong.
+A program of your own runs on atomos as a native service: a program a
+machine's file brings and runs on that machine. What the program does
+decides whether it suits that way. This page says which programs do, with
+one example of each kind, and where programs of other vendors and the
+tools you use at a shell belong.
 
 ## Before you begin
 
 - A project, as [Create a project and add
   machines](../projects/create-a-project.md) makes one.
 - Your program, finished. atomos builds no software of yours from its
-  source: you build a workload's image with your own tools, and a native
-  service's program for the machine it runs on, which you keep in the
+  source: you build it for the machine it runs on, and keep it in the
   project's repository.
 
 ## Decide which kind of program it is
 
 | Your program | Where it runs | The example below |
 | --- | --- | --- |
-| A server workload: it answers HTTP, or anything else that belongs behind a reverse proxy | A workload in the site's cluster | A web app |
 | Near the hardware: it reads a sensor or drives a pin of the machine it runs on | A native service of that machine | A door's contact |
 | Small and self-contained | A native service | The free space of a file store |
 | It changes the system itself, as an interpreter you bring does | A native service, with what it needs brought the same way | A script in Python |
@@ -34,67 +31,6 @@ vendors and the tools you use at a shell belong.
 A native service is the project's own: its unit, its account and its
 openings in the firewall are written by atomos from the service's entry,
 and nobody writes a unit by hand.
-
-## A server workload: a web app
-
-The office's room booking is a web app of its own. Its developers
-build its image, and the project names it by its digest, in the project
-file:
-
-```yaml
-{{#include ../../../listings/services/booking/atomos.project.yaml}}
-```
-
-- `image` is the image, pinned by its digest: the same lines always run
-  the same program.
-- `minimum_replicas` and `maximum_replicas` are the fewest and the most
-  copies that run, and `memory` what one copy is granted. Between the two
-  bounds the load is to decide; until the cluster measures what each copy
-  uses, the copies stay within the bounds and their number does not
-  change.
-- The site's `cluster` names the machines that run it, here one.
-- `plane` says where the project's Management Plane runs: a site's
-  cluster always has one, here on the cluster's machine, which then never
-  sleeps. [The management plane](../../concepts/the-management-plane.md)
-  explains it.
-
-The machine's own file gives it a pool and a vault the hypervisor opens:
-
-```yaml
-{{#include ../../../listings/services/booking/node.atomos.yaml}}
-```
-
-[Workloads and the entries that keep their
-data](../../concepts/workloads.md) explains what atomos derives from these
-lines, and why a workload keeps its data in entries of its own.
-
-This way is not built whole yet. atomos derives the workload's objects for
-the cluster today; among what is still to come, what a web app needs
-first:
-
-- The delivery of images to the cluster's machines: nothing pulls one
-  from a registry yet.
-- An image built on your own computer, taken by its name from your Podman
-  or Docker when you build.
-- The ingress, which makes the app reachable as
-  `booking.office.example.org` from the networks you name.
-
-[Workloads and the entries that keep their
-data](../../concepts/workloads.md) names the rest.
-
-Until the delivery of images is built, `atomos validate` holds the
-project with the finding `unbuilt-workloads`, which says what runs the
-workload and is not there yet:
-
-```console
-$ atomos validate
-? failed
-...
-error[finding-not-acknowledged]: ./atomos.project.yaml: warning[unbuilt-workloads] holds the build until it is acknowledged
- --> the project's file, line 46, workloads
-...
-error: refused: 1 refusal above
-```
 
 ## Near the hardware: a door's contact
 
@@ -265,7 +201,6 @@ runs them.
 
 ## Related
 
-- [Workloads and the entries that keep their data](../../concepts/workloads.md)
 - [Expose a service](expose-a-service.md)
 - [Run a kiosk](run-a-kiosk.md)
 - [Development environments](../../concepts/development-environments.md)

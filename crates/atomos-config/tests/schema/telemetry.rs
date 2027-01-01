@@ -404,12 +404,33 @@ fn a_vault_a_tpm_opens_carries_the_certificate_and_ships_alike() {
     );
 }
 
+/// The project's `telemetry` where `machine`'s file is refused for, as a
+/// part not built: the receiver, at the project's line.
+fn refused_for(project: &str, machines: &[&str]) -> atomos_config::unbuilt::Refused {
+    match atomos_config::recommended::every(project, machines) {
+        Err(Error::Unbuilt(refused)) => *refused,
+        Err(other) => panic!("{}", atomos_error::said(&other)),
+        Ok(_) => panic!("taken:\n{project}"),
+    }
+}
+
+/// Verifies: REQ-CONFIG-733. Technique: partition -- a machine
+/// with no vault. Oracle: decision 0122 and D-20261226-1701: the
+/// certificate it proves who it is with is the vault's, so without one
+/// it cannot ship, and `telemetry` is refused at the project's line as
+/// not built rather than taken without a shipper.
 #[test]
-fn a_machine_without_a_vault_neither_ships_nor_carries_a_certificate() {
-    let config = shipping("");
-    assert!(config.telemetry.is_some());
-    assert!(!config.ships_its_journal());
-    assert_eq!(references(&config), Vec::<(&str, String)>::new());
+fn a_machine_without_a_vault_has_telemetry_refused_as_not_built() {
+    let project = format!(
+        "{}name: office\nmachines:\n  - name: gw\n    instances: one\n",
+        received_at(RECEIVER)
+    );
+    let refused = refused_for(&project, &[""]);
+    assert_eq!(
+        (refused.field.as_str(), refused.location.line, refused.row),
+        ("telemetry", 2, "M18.10")
+    );
+    assert!(refused.meanwhile.contains("gw"), "{refused:?}");
 }
 
 #[test]
@@ -432,36 +453,26 @@ fn a_project_without_a_receiver_ships_nothing_and_carries_no_certificate() {
     assert_eq!(references(&config), Vec::<(&str, String)>::new());
 }
 
+/// Verifies: REQ-CONFIG-733. Technique: partition -- a class's
+/// devices beside a single machine, each with its vault opened at boot.
+/// Oracle: decision 0122 and M18.10: a class's devices would share one
+/// certificate, so that one stolen would give every other away; until
+/// each makes its own key, `telemetry` is refused at the project's line,
+/// naming the class.
 #[test]
-fn a_class_s_devices_neither_ship_nor_carry_one_certificate_between_them() {
-    // Every machine of the project is told the receiver; a class's devices
-    // would share one certificate, and are given none (M18.10).
+fn a_class_s_devices_have_telemetry_refused_as_not_built() {
     let project = format!(
         "{}name: office\nmachines:\n  - name: gw\n    instances: one\n  - name: desk\n    \
          instances: many\n",
         received_at(RECEIVER)
     );
-    let every = atomos_config::recommended::every(&project, &[POOLED, POOLED])
-        .unwrap_or_else(|error| panic!("it assembles:\n{}", atomos_error::said(&error)));
-    let [gw, desk] = every.as_slice() else {
-        panic!("two machines");
-    };
-    for config in [gw, desk] {
-        assert_eq!(
-            config
-                .telemetry
-                .as_ref()
-                .map(|telemetry| telemetry.value.to.value.as_written()),
-            Some(RECEIVER),
-            "{}",
-            config.name.value
-        );
-    }
-    assert!(gw.device_of().is_none() && gw.ships_its_journal());
-    assert_eq!(references(gw), [("telemetry", "telemetry_gw".to_owned())]);
-    assert!(desk.device_of().is_some());
-    assert!(!desk.ships_its_journal());
-    assert_eq!(references(desk), Vec::<(&str, String)>::new());
+    let refused = refused_for(&project, &[POOLED, POOLED]);
+    assert_eq!(
+        (refused.field.as_str(), refused.location.line, refused.row),
+        ("telemetry", 2, "M18.10")
+    );
+    assert!(refused.meanwhile.contains("desk"), "{refused:?}");
+    assert!(!refused.meanwhile.contains("gw"), "{refused:?}");
 }
 
 #[test]

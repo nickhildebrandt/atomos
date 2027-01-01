@@ -125,21 +125,53 @@ impl Resolution {
     /// refused -- every refusal of the project's files said; it is told a
     /// fact of a machine whose file is refused, the fact named before every
     /// refusal; or it is a member of a router pair whose addresses nothing
-    /// holds yet.
+    /// holds yet; or a file of the project asks for a part nothing builds
+    /// yet, refused after the machine's findings ([`super::NotBuilt`]).
     pub(crate) fn machine(&self, name: &str) -> Result<Asked, Error> {
-        self.asked(name, false)
+        Self::refused_where_not_built(self.asked(name, false)?)
     }
 
-    /// [`Resolution::machine`], as a command about every machine of the
-    /// project has it: each machine's file its own to refuse, every
-    /// refusal of the project's files said, none a warning of another's.
+    /// [`Resolution::machine`] -- or, `whole`, as a command about every
+    /// machine of the project has it: each machine's file its own to
+    /// refuse, every refusal of the project's files said, none a warning of
+    /// another's -- and beside it the refusal of every part not built a
+    /// file of the project asks for, where that is all that is refused: for
+    /// the command to say the machine's findings before it
+    /// (D-20261226-1701), and build nothing.
     ///
     /// # Errors
     ///
-    /// As [`Resolution::machine`], and any machine's file of the project
-    /// refused.
-    pub(crate) fn machine_of_every(&self, name: &str) -> Result<Asked, Error> {
-        self.asked(name, true)
+    /// As [`Resolution::machine`] -- and, `whole`, any machine's file of
+    /// the project refused -- but a part not built.
+    pub(crate) fn machine_beside_unbuilt(
+        &self,
+        name: &str,
+        whole: bool,
+    ) -> Result<(Asked, Option<atomos_config::error::Error>), Error> {
+        let (asked, unbuilt) = self.asked(name, whole)?;
+        Ok((asked, unbuilt.map(|(_, unbuilt)| unbuilt)))
+    }
+
+    /// The machine called `name`, `asked`, refused where a file of its
+    /// project asks for a part nothing builds yet (`unbuilt`, beside the
+    /// machine's file as it is said), after its findings
+    /// ([`super::NotBuilt`]): a command about it builds nothing, and says
+    /// what the machine raises as `validate` says it.
+    ///
+    /// # Errors
+    ///
+    /// The parts not built, the machine's findings with them.
+    fn refused_where_not_built(
+        (asked, unbuilt): (Asked, Option<(String, atomos_config::error::Error)>),
+    ) -> Result<Asked, Error> {
+        match unbuilt {
+            None => Ok(asked),
+            Some((display, unbuilt)) => Err(super::findings_before(
+                &display,
+                asked.machine.config,
+                unbuilt,
+            )),
+        }
     }
 
     /// [`Resolution::machine`], each refusal of another machine's file that
@@ -174,17 +206,30 @@ impl Resolution {
         }))
     }
 
-    /// The machine called `name`, as [`Resolution::machine`] has it, or --
-    /// `whole` -- [`Resolution::machine_of_every`].
-    fn asked(&self, name: &str, whole: bool) -> Result<Asked, Error> {
+    /// The machine called `name`, as [`Resolution::machine`] has it -- or,
+    /// `whole`, as a command about every machine of the project has it --
+    /// with the refusal of every part not built beside it, and its file as
+    /// it is said ([`Resolution::machine_beside_unbuilt`]).
+    fn asked(
+        &self,
+        name: &str,
+        whole: bool,
+    ) -> Result<(Asked, Option<(String, atomos_config::error::Error)>), Error> {
         // Every file read, and every machine assembled with the others: the
-        // command's one assembly, of which nothing is refused to say.
+        // command's one assembly, of which nothing is refused to say but a
+        // part not built.
+        let mut unbuilt = None;
         let (machine, referred, refused) = if let Ok(assembled) = self.assembled() {
-            let machine = assembled
+            let written = self.written()?;
+            let (machine, &file) = assembled
                 .machines
                 .iter()
-                .find(|machine| machine.name == name)
+                .zip(&written.of_entry)
+                .find(|(machine, _)| machine.name == name)
                 .with_context(|| format!("{} has no machine called {name:?}", self.display))?;
+            unbuilt = assembled
+                .not_built()
+                .map(|refusal| (written.files[file].display.clone(), refusal));
             (machine.clone(), assembled.referred.clone(), Vec::new())
         } else {
             let (machine, beside, refused) = self.one(name, whole)?;
@@ -197,11 +242,14 @@ impl Resolution {
         };
         // A member of a router pair waits for what holds the pair's addresses.
         atomos_config::project::awaiting_vrrp(&self.display, &machine.config)?;
-        Ok(Asked {
-            machine,
-            referred,
-            refused,
-        })
+        Ok((
+            Asked {
+                machine,
+                referred,
+                refused,
+            },
+            unbuilt,
+        ))
     }
 
     /// The machine called `name` assembled beside every other machine of
