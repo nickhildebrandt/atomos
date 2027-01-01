@@ -908,17 +908,19 @@ mod tests {
 
     /// State transition, oracle unix(7) and connect(2): a connect to a
     /// listener whose queue is full waits in connect(2) -- as
-    /// `proc_pid_syscall(5)` says, never in a pause of its own -- and room
-    /// made in the queue, only then, wakes it: its bound a century, so that
-    /// nothing but the room ends the wait, and the test receives its end
-    /// within an answer's time. The room is made as the kernel makes it
-    /// for an `accept(2)`: the listener's `peer_wait` woken, here by a
-    /// longer backlog (`unix_listen`, `net/unix/af_unix.c`), which takes no
-    /// grant of a test's own server. The socket then carries no timeout,
-    /// and a connect to a socket nothing listens on is refused at once
-    /// (`ECONNREFUSED`, as a client that waits for its server reads it).
+    /// `proc_pid_syscall(5)` says, never in a pause of its own -- and the
+    /// accept of the connection before it, made only then, wakes it: its
+    /// bound a century, so that nothing but the accept ends the wait, and
+    /// the test receives its end within an answer's time. It is then the
+    /// listener's next connection and carries no timeout, and a connect to
+    /// a socket nothing listens on is refused at once (`ECONNREFUSED`, as a
+    /// client that waits for its server reads it).
     #[test]
-    fn a_connect_to_a_full_queue_is_woken_by_the_room_made_in_it() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
+    fn a_connect_to_a_full_queue_is_woken_by_an_accept() {
         let answer = atomos_testkit::timeout::Timeout::Answer.duration();
         let (address, listener) = listening("woken", 0);
         let _queued =
@@ -947,13 +949,15 @@ mod tests {
             waiting.is_ok(),
             "the connect waits in connect(2): {waiting:?}"
         );
-        crate::net::listen(&listener, 1).expect("a longer queue");
+        let first = crate::net::accept(&listener).expect("the first accepted");
         let socket = ended
             .recv_timeout(answer)
-            .expect("woken by the room made, never by its bound")
+            .expect("woken by the accept, never by its bound")
             .expect("connected once the queue had room");
         assert_eq!(super::socket_timeout(&socket, Timeout::Send), Ok(None));
         connecting.join().expect("the connect ended");
+        let next = crate::net::accept(&listener).expect("the woken connect, next in the queue");
+        drop((first, next));
         drop(listener);
         assert_eq!(
             super::connect_unix_stream_within(&closed, answer).map(drop),
