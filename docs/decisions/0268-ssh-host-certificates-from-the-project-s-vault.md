@@ -144,7 +144,7 @@ answers on shows a certificate of it.**
   trusted no longer. Either way the rotation's summary names `atomos ssh
   trust`.
 
-## Threats
+## Threat model
 
 What the authority is trusted with, each threat with what answers it and
 the test that holds it:
