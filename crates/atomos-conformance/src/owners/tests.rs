@@ -12,11 +12,12 @@ use super::{
     ALPHA_MANIFEST, BEGIN, CLIPPY, CONFIGURATION_VARIABLE, DENY, END, EVASIONS, FUZZ_MANIFEST,
     Fixed, GRANTED, GROUP_LIFTS, HARNESSED, Kind, LAUNCHER, LAUNCHER_SHELL, LAUNCHER_STARTS,
     LEDGER, LEDGER_CLIPPY, LEDGER_TABLE, MACHINE, MACHINE_SHELL, MACHINE_STARTS, OTHER_COLUMNS,
-    PASSING_CLIPPY, PASSING_DENY, PASSING_TABLE, PAUSES, ROOT_MANIFEST, RULE, STARTING_CLIPPY,
-    STARTING_TABLE, SUPERVISOR, SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE, TEST_CODE, TYPES_ALPHA,
-    TYPES_ALPHA_FILE, TYPES_BETA, TYPES_BETA_FILE, TYPES_CLIPPY, TYPES_DENY, TYPES_ROOT,
-    TYPES_TABLE, TYPES_WORKER, TYPES_WORKER_FILE, UNHARNESSED, WAITING, beyond_place,
-    clippy_entries, deny_entries, expanded, fixed, products, read, written,
+    PASSING_CLIPPY, PASSING_DENY, PASSING_TABLE, PAUSES, ROOT_MANIFEST, RULE, RUNNER,
+    RUNNER_STARTS, STARTING_CLIPPY, STARTING_TABLE, SUPERVISOR, SUPERVISOR_SHELL,
+    SUPERVISOR_STARTS, TABLE, TEST_CODE, TYPES_ALPHA, TYPES_ALPHA_FILE, TYPES_BETA,
+    TYPES_BETA_FILE, TYPES_CLIPPY, TYPES_DENY, TYPES_ROOT, TYPES_TABLE, TYPES_WORKER,
+    TYPES_WORKER_FILE, UNHARNESSED, WAITING, beyond_place, clippy_entries, deny_entries, expanded,
+    fixed, products, read, written,
 };
 use crate::Tree;
 
@@ -823,6 +824,7 @@ fn starting(files: &[(&'static str, &'static str)], start: &str) -> Vec<String> 
         (TABLE, STARTING_TABLE),
         (CLIPPY, STARTING_CLIPPY),
         (DENY, PASSING_DENY),
+        (RUNNER, RUNNER_STARTS),
         (MACHINE, MACHINE_STARTS),
         (LAUNCHER, LAUNCHER_STARTS),
         (SUPERVISOR, SUPERVISOR_STARTS),
@@ -871,7 +873,7 @@ fn a_lift_covers_the_functions_its_file_is_granted_and_no_other() {
     );
     assert_eq!(
         starting(&[(MACHINE, MACHINE_SHELL)], "starts"),
-        [format!("{MACHINE}:7:13")]
+        [format!("{MACHINE}:6:13")]
     );
     // A file's own lift and a crate renamed.
     assert_eq!(
@@ -970,7 +972,7 @@ fn a_lift_s_paths_are_read_as_the_file_s_imports_read_them() {
         starting(
             &[(
                 MACHINE,
-                "use std::process::Command;\nconst QEMU: &str = \"/bin/sh\";\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = Command::new(QEMU);\n}\n"
+                "use atomos_syscall_process::supervision::{Environment, Program};\nconst QEMU: &str = \"/bin/sh\";\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let _ = Program::new(QEMU, Environment::Machine);\n}\n"
             )],
             "starts"
         ),
@@ -1018,7 +1020,7 @@ fn a_lift_s_paths_are_read_as_the_file_s_imports_read_them() {
         starting(
             &[(
                 MACHINE,
-                "use std::process::Command;\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let start = Command::new;\n    let _ = Command::new(atomos_qemu::OVMF);\n    let _ = Command::new(atomos_qemu::QEMU);\n}\n"
+                "use atomos_syscall_process::supervision::{Environment, Program};\n#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    let start = Program::new;\n    let _ = Program::new(atomos_qemu::OVMF, Environment::Machine);\n    let _ = Program::new(atomos_qemu::QEMU, Environment::Machine);\n}\n"
             )],
             "starts"
         ),

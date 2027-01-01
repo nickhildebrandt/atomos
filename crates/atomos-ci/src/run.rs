@@ -12,7 +12,7 @@
 //! driver's own program as a job of its own (`cargo xtask __job <id>`,
 //! [`crate::task`]), so that every job can be ended, and every job's
 //! processor time is the kernel's account of it when it is reaped
-//! ([`crate::process::Started::processor`]): what its processes spent of
+//! ([`atomos_syscall_process::supervision::Started::processor`]): what its processes spent of
 //! the processor, never the clock's, which counts every wait on a loaded
 //! machine (CONTRIBUTING §5d rule 45). Work on a thread of the driver could
 //! be neither. So is the judging of a test job's tests, which starts as the
@@ -24,9 +24,9 @@
 //! starts by the one rule of [`crate::deadline`] -- from its stage's own
 //! runs on the machine, in the run's tier -- and held at every look: past
 //! it, a program's group is asked to end (`SIGTERM`) and ended (`SIGKILL`)
-//! ten seconds later ([`crate::process::Started::hold_to`]); and a
+//! ten seconds later ([`atomos_syscall_process::supervision::Started::hold_to`]); and a
 //! program that ended later than it ran past it, however late the look
-//! that learnt its end ([`crate::process::Started::overran`]). The job
+//! that learnt its end ([`atomos_syscall_process::supervision::Started::overran`]). The job
 //! failed, named with its deadline, what that was drawn from, how long it
 //! ran and its log ([`Overrun`]), and the run ends the rest as on any
 //! failure. A deadline is part of what a running job is, in the run's
@@ -55,6 +55,7 @@ use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Duration, Instant, SystemTime};
 
 use atomos_output::{Ended, Output};
+use atomos_syscall_process::supervision::{Exit, Started};
 
 use crate::allotment::{Allotment, Bank, Tokens};
 use crate::deadline::Deadline;
@@ -62,7 +63,7 @@ use crate::job_places::{Places, placed, places};
 use crate::kept_cases;
 use crate::model::Stage;
 use crate::plan::{CLIPPY_PANICS, FLAKES, Job, Plan, TESTS, Tests, Work};
-use crate::process::{Exit, Program, Started};
+use crate::process::Program;
 use crate::verdict::program::Judgement;
 
 pub use crate::run_directory::{Name, SAID, SAID_AGAIN, Unfound, Unnamed, Unreadable, found, said};
@@ -207,7 +208,7 @@ pub struct Done {
     /// When it started and how long it took; none where it never started.
     pub ran: Option<(SystemTime, Duration)>,
     /// What it spent of the processor, its own and that of every process
-    /// of it that was waited for ([`crate::process::Started::processor`]);
+    /// of it that was waited for ([`atomos_syscall_process::supervision::Started::processor`]);
     /// none where it never started.
     pub processor: Option<Duration>,
     /// How many units of work it did, where its stage counts them
@@ -1309,6 +1310,7 @@ mod tests {
 
     use atomos_conformance::Set;
     use atomos_output::Output;
+    use atomos_syscall_process::supervision::{Exit, Waited};
     use atomos_testkit::timeout::Timeout;
 
     use super::{
@@ -1321,7 +1323,7 @@ mod tests {
     use crate::machine::Machine;
     use crate::model::{Stage, Tier};
     use crate::plan::{CLIPPY_PANICS, GIB, Job, Need, TESTS, Work, need_of};
-    use crate::process::{Exit, Program, Waited};
+    use crate::process::Program;
 
     /// The deadline of a job the tests of how jobs start give every job:
     /// a build's, which none of them reaches.
@@ -1329,6 +1331,17 @@ mod tests {
         within: Timeout::Build.duration(),
         basis: Basis::Floor,
     };
+
+    /// Whether `started` ended with status 0, waited for within a build's
+    /// patience.
+    fn ended_well(started: &mut super::Started) -> bool {
+        let mut within =
+            atomos_syscall_process::supervision::Deadline::within(Timeout::Build.duration());
+        matches!(
+            started.wait(&mut within, None).expect("waited"),
+            Waited::Exited(Exit::Code(0))
+        )
+    }
 
     /// Verifies: REQ-CI-663, REQ-CI-666, REQ-CI-6111, REQ-CI-774.
     /// Technique: partition of the jobs by how their tests share the
@@ -1425,12 +1438,7 @@ mod tests {
             slot.judging = None;
             let mut started =
                 start(&job, &mut slot, &setting, allotment.counted(&job.need)).expect("started");
-            assert!(matches!(
-                started
-                    .wait(Timeout::Build.duration(), None)
-                    .expect("waited"),
-                Waited::Exited(Exit::Code(0))
-            ));
+            assert!(ended_well(&mut started));
             assert_eq!(
                 std::fs::read_to_string(&slot.log).expect("its log"),
                 format!("\n== {}\n{said}\n", stage.word()),
@@ -1559,12 +1567,7 @@ mod tests {
             slot.judging = None;
             let mut started =
                 start(&job, &mut slot, &setting, allotment.counted(&job.need)).expect("started");
-            assert!(matches!(
-                started
-                    .wait(Timeout::Build.duration(), None)
-                    .expect("waited"),
-                Waited::Exited(Exit::Code(0))
-            ));
+            assert!(ended_well(&mut started));
             let logged = std::fs::read_to_string(&slot.log).expect("its log");
             let said = (logged.strip_prefix(&format!("\n== {}\n", stage.word()))).expect("headed");
             if let Some(places) = slot.places.take() {
@@ -1613,12 +1616,7 @@ mod tests {
             let mut started = placed(program, directory.path(), variable)
                 .start(&file, None)
                 .expect("started");
-            assert!(matches!(
-                started
-                    .wait(Timeout::Build.duration(), None)
-                    .expect("waited"),
-                Waited::Exited(Exit::Code(0))
-            ));
+            assert!(ended_well(&mut started));
             std::fs::read_to_string(&log).expect("said")
         };
         let home = format!("{below}/t|{below}/h|{below}/h/.local/state");
@@ -1793,7 +1791,12 @@ mod tests {
             ])
             .start(&file, None)
             .expect("started");
-        let program = started.pid();
+        let program = started
+            .id()
+            .expect("unreaped")
+            .as_raw_nonzero()
+            .get()
+            .cast_unsigned();
         let mut slot = Slot {
             skips: log.with_extension("skips"),
             division: log.with_extension("division"),
@@ -1859,7 +1862,7 @@ mod tests {
         let started = Program::new("/bin/true")
             .start(&file, None)
             .expect("started");
-        started.after_its_end();
+        (started.end_waiter())();
         let began = started.began();
         let deadline = Deadline {
             within: Duration::ZERO,
@@ -1919,7 +1922,7 @@ mod tests {
         let started = Program::new("/bin/true")
             .start(&file, None)
             .expect("started");
-        started.after_its_end();
+        (started.end_waiter())();
         let began = started.began();
         let judging = atomos_syscall_process::jobserver::VARIABLES
             .into_iter()
@@ -1965,7 +1968,7 @@ mod tests {
             .as_ref()
             .expect("its judging")
             .started
-            .after_its_end();
+            .end_waiter()();
         let done = ended(&work, &mut slot, false, &jobserver)
             .expect("looked")
             .expect("its judging ended");
@@ -2383,11 +2386,7 @@ mod tests {
                 arguments: Vec::new(),
             },
         );
-        let handed = |job: &Job| {
-            program(job, &slot, &setting, 1)
-                .sets(crate::inputs::EXPORTED)
-                .map(std::ffi::OsStr::to_os_string)
-        };
+        let handed = |job: &Job| program(job, &slot, &setting, 1).holds(crate::inputs::EXPORTED);
         assert_eq!(handed(&deps), Some("/shared".into()));
         assert_eq!(handed(&tests), Some("".into()));
     }

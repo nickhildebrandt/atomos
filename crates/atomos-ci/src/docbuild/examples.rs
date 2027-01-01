@@ -737,7 +737,7 @@ fn validated(
 }
 
 /// What a program said, `answer`: its output, then its errors.
-fn text(answer: &crate::process::Said) -> String {
+fn text(answer: &atomos_syscall_process::supervision::Said) -> String {
     format!(
         "{}{}",
         String::from_utf8_lossy(&answer.output),
@@ -755,7 +755,7 @@ fn answered(
     said: &mut Said,
     asked: &crate::process::Program,
     what: &str,
-) -> Option<crate::process::Said> {
+) -> Option<atomos_syscall_process::supervision::Said> {
     let answer = said.ran(what, asked, VALIDATED_WITHIN)?;
     if !answer.exit.success()
         && text(&answer).contains("choice-not-written")
@@ -1239,7 +1239,7 @@ error[choice-not-written]: unplaced
             assert!(!into.join("a_b.0/desk.yaml").exists());
             // A job asked to end asks one example, and counts none.
             let stopped = Setting {
-                stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+                stop: crate::docbuild::tests::stopped(),
                 ..setting.clone()
             };
             let again = root.join("again");

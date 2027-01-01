@@ -28,10 +28,11 @@ use std::fs::File;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
-use crate::process::{self, Program};
+use atomos_syscall_process::supervision::{self, Stop};
+
+use crate::process::Program;
 use crate::run::Outcome;
 
 /// A job of the `docbuild` stage, each the driver's own program as a run
@@ -151,7 +152,7 @@ pub struct Setting {
     pub strict: bool,
     /// Set once the job is asked to end: every program it started is
     /// ended then.
-    pub stop: Arc<AtomicBool>,
+    pub stop: Arc<Stop>,
     /// The variables of the run the job reads, by name, each where it is
     /// set: the revision ([`crate::inputs::REVISION`]) and what the run leaves out
     /// ([`crate::obsolete::VARIABLE`]).
@@ -165,7 +166,7 @@ impl Setting {
     pub fn of_run(
         root: &Path,
         strict: bool,
-        stop: Arc<AtomicBool>,
+        stop: Arc<Stop>,
         variable: impl Fn(&str) -> Option<String>,
     ) -> Self {
         Self {
@@ -312,7 +313,7 @@ impl Said {
 
     /// What `said` said on either stream, written to the log as it is: its
     /// errors first, as cargo's build comes before what its programs say.
-    pub fn shown(&mut self, said: &process::Said) {
+    pub fn shown(&mut self, said: &supervision::Said) {
         let _ = self.log.write_all(&said.errors);
         let _ = self.log.write_all(&said.output);
     }
@@ -326,10 +327,10 @@ impl Said {
         what: &str,
         program: &Program,
         within: Duration,
-    ) -> Option<process::Said> {
+    ) -> Option<supervision::Said> {
         match program.output(within) {
             Ok(said) => Some(said),
-            Err(process::Error::Stopped { .. }) => {
+            Err(supervision::Error::Stopped { .. }) => {
                 self.cancelled = true;
                 self.note(&format!("{what}: ended, as the job was asked to end"));
                 None
@@ -567,7 +568,7 @@ fn revision(setting: &Setting, said: &mut Said) {
 }
 
 /// What [`revision`] says of the cases' answer `done`.
-fn revision_said(done: &process::Said, said: &mut Said) {
+fn revision_said(done: &supervision::Said, said: &mut Said) {
     let output = String::from_utf8_lossy(&done.output);
     if !done.exit.success() && !output.lines().any(|line| line.starts_with("FAIL")) {
         let _ = said.log.write_all(&done.errors);
@@ -593,7 +594,8 @@ fn revision_said(done: &process::Said, said: &mut Said) {
 mod tests {
     use std::path::Path;
     use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
+
+    use atomos_syscall_process::supervision::Stop;
 
     use super::{Job, Said, Setting, run};
     use crate::process::Program;
@@ -612,6 +614,13 @@ mod tests {
         );
     }
 
+    /// A job's stop, set: the job was asked to end before it began.
+    pub(super) fn stopped() -> Arc<Stop> {
+        let stop = Stop::new();
+        stop.set();
+        Arc::new(stop)
+    }
+
     /// The setting of a job in `root`, `cargo` the program it starts as
     /// cargo, the run's variables `variables`.
     pub(super) fn setting(root: &Path, cargo: &Path, variables: &[(&str, &str)]) -> Setting {
@@ -619,7 +628,7 @@ mod tests {
             root: root.to_owned(),
             cargo: Program::new(cargo),
             strict: false,
-            stop: Arc::new(AtomicBool::new(false)),
+            stop: Arc::new(Stop::new()),
             variables: variables
                 .iter()
                 .map(|(name, value)| ((*name).to_owned(), (*value).to_owned()))
@@ -679,7 +688,7 @@ mod tests {
             let setting = Setting::of_run(
                 std::path::Path::new("/"),
                 false,
-                std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+                std::sync::Arc::new(atomos_syscall_process::supervision::Stop::new()),
                 |name| Some(format!("{name}!")),
             );
             let read: Vec<&str> = setting
@@ -889,7 +898,7 @@ mod tests {
             let cargo = root.join("cargo");
             atomos_testkit::executable::write(&cargo, "#!/bin/sh\nexec sleep 60\n", 0o755);
             let stopped = super::super::Setting {
-                stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+                stop: super::stopped(),
                 ..setting(root, &cargo, &[])
             };
             let (outcome, log) = ran(Job::ManualExamples, &stopped);
@@ -907,9 +916,10 @@ mod tests {
     }
 
     mod revision {
+        use atomos_syscall_process::supervision::{Exit, Said as Answer};
+
         use super::super::{Job, Said, revision_said};
         use super::{ended, ran, setting};
-        use crate::process::{Exit, Said as Answer};
         use crate::run::Outcome;
 
         /// Verifies: REQ-CI-6161. Technique: partition of
@@ -977,7 +987,7 @@ mod tests {
             std::fs::write(root.join("ci/revision.py"), "import time\ntime.sleep(60)\n")
                 .expect("written");
             let stopped = super::super::Setting {
-                stop: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(true)),
+                stop: super::stopped(),
                 ..setting(root, &root.join("cargo"), &[])
             };
             assert_eq!(ran(Job::Revision, &stopped).0, Outcome::Cancelled);
@@ -985,11 +995,8 @@ mod tests {
     }
 
     mod said {
-        use std::sync::Arc;
-        use std::sync::atomic::AtomicBool;
-
         use super::super::{BUILT_WITHIN, Said};
-        use super::ended;
+        use super::{ended, stopped};
         use crate::process::Program;
         use crate::run::Outcome;
 
@@ -1045,9 +1052,7 @@ mod tests {
             said.fail("one");
             assert_eq!(ended(said, root, &log).0, Outcome::Failed("one".to_owned()));
             let mut said = Said::new(std::fs::File::create(&log).expect("made"));
-            let asked = Program::new("sleep")
-                .arg("60")
-                .until(Arc::new(AtomicBool::new(true)));
+            let asked = Program::new("sleep").arg("60").until(stopped());
             assert!(said.ran("a sleep", &asked, BUILT_WITHIN).is_none());
             assert!(said.cancelled());
             let (outcome, text) = ended(said, root, &log);
