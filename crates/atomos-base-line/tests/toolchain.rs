@@ -162,7 +162,7 @@ fn the_passes_build_the_line_s_root_with_no_compiler_built() {
                 .count()
         })
         .collect();
-    assert_eq!(links[0], toolchain::DESTINATION_LINKS.len());
+    assert_eq!(links[0], toolchain::destination_links().count());
     assert!(links[1..].iter().all(|count| *count == 0), "{links:?}");
 }
 

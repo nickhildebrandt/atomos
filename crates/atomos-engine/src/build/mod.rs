@@ -1142,6 +1142,9 @@ fn held(
     let (ingredients, release, packages, placed) = progress::stage(watching, at.inventory, || {
         inventory((config, sources), &assembled, &kernel, delivery)
     })?;
+    // What packages laid in systemd's and udev's directories, read while
+    // dpkg's lists are there, as `packages` names every package installed.
+    let systemd_and_udev = manifest::systemd_and_udev(&assembled.rootfs);
     let tooling = made_to_ship(sandbox, &mut assembled, &packages, (watching, at))?;
     // Whether the indexes were read, not whether the archive answered: an
     // archive that answered and indexes that could not be fetched are already
@@ -1192,6 +1195,7 @@ fn held(
     let manifest = Manifest {
         tree_bytes: Some(tree_bytes),
         taken,
+        systemd_and_udev,
         ..the_record(
             (config, registry, moment, &system.version),
             &assembled,

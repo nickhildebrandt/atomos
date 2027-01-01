@@ -1,0 +1,8 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 819377ad1f296bcd6b6de4df1d956523cec57b3ea4ef44e3837823d4984e2d93 # shrinks to claims = [Claimed { holder: 0, party: Person, claim: Exclusive(Subtree(NormalPath(TreePath("/usr")))), liveness: Present, value: None, rank: None, takes_over: false, evidence: Derived }, Claimed { holder: 1, party: Person, claim: Exclusive(Subtree(NormalPath(TreePath("/lib")))), liveness: Dormant, value: None, rank: None, takes_over: false, evidence: Derived }]
+cc 7783594fc4a1e91c309a64987b5c25e393a5ee99a8bad171ceeeec654e0a3b61 # shrinks to claims = [Claimed { holder: 1, party: Person, claim: Exclusive(Subtree(NormalPath(TreePath("/lib64")))), liveness: AtBoot, value: None, rank: None, takes_over: false, evidence: Derived }, Claimed { holder: 0, party: Person, claim: Exclusive(Subtree(NormalPath(TreePath("/usr/lib64")))), liveness: AtBoot, value: None, rank: None, takes_over: false, evidence: Derived }], turn = 0

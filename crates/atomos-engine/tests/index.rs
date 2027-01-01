@@ -272,6 +272,7 @@ fn record() -> atomos_engine::manifest::Manifest {
             epochs: Vec::new(),
             durations: Vec::new(),
             packages,
+            systemd_and_udev: Vec::new(),
             tooling: atomos_engine::manifest::Tooling::default(),
             laid: Vec::new(),
             accounts: atomos_engine::manifest::Accounts::default(),
