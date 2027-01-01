@@ -661,6 +661,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`operations-folders-unkept`](#operations-folders-unkept) | `atomos-operations` | The service manager did not keep a work's folders |
 | [`operations-caller-refused`](#operations-caller-refused) | `atomos-operations` | The operations service refused a caller |
 | [`operations-run-broken`](#operations-run-broken) | `atomos-operations` | A run of the operations service broke |
+| [`picture-part-dropped`](#picture-part-dropped) | `atomos-picture` | A picture was shown without a part of its file |
 | [`polkit-agent-registered`](#polkit-agent-registered) | `atomos-polkit-agent` | The polkit agent is registered for its session |
 | [`polkit-agent-ended`](#polkit-agent-ended) | `atomos-polkit-agent` | The polkit agent could not serve its session and ended |
 | [`polkit-agent-not-unregistered`](#polkit-agent-not-unregistered) | `atomos-polkit-agent` | The polkit agent ended without unregistering |
@@ -9034,6 +9035,18 @@ The helper a piece of work ran in ended before it told its end, what it wrote co
 ### What to do
 
 Read why; discard the work from the app that started it, which removes what it left, and start it again.
+
+## picture-part-dropped
+
+**A picture was shown without a part of its file.** · Said by `atomos-picture` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1a93d27f5cdd483b810d8dfe2a52cba5`
+
+### What it says
+
+The decode helper, which reads a picture a program must not trust inside its confinement, showed the picture without a part of its file it would not read, and said why; the entry names the picture's format and the reason, once for each picture a program opens. An ICC profile longer than a profile may be, or whose tag table asks more of its reading than a profile may, is dropped, and the picture is shown in sRGB, as every viewer shows a picture without a profile: its colours may be off, the rest of it is as the file holds it.
+
+### What to do
+
+Nothing needs doing for the machine. Where the colours matter, save the picture again from the program that made it with a profile of the usual size -- sRGB, Display P3, Adobe RGB or a press profile -- or none.
 
 ## polkit-agent-registered
 

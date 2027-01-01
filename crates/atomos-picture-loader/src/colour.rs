@@ -18,10 +18,12 @@
 //! wide space loses no step of an eight-bit source. A profile that does
 //! not read, or that describes other pixels than the picture's -- a CMYK
 //! profile beside RGB samples -- is no description, and the picture is
-//! taken as sRGB, as every viewer takes it.
+//! taken as sRGB, as every viewer takes it; one past the bound of a
+//! profile's bytes, or whose tag table the reader's bounds refuse, is
+//! dropped the same way and said in the frame's header ([`dropped`]).
 
 use atomos_colour::{Kind, Layout, Profile, Unusable};
-use atomos_picture::protocol::{Colour, MemoryFormat, Refusal, Space};
+use atomos_picture::protocol::{Colour, Dropped, MemoryFormat, Refusal, Space};
 
 use crate::decode::{Description, Raster};
 
@@ -91,8 +93,8 @@ pub fn srgb_transfer(description: &Description, memory: MemoryFormat) -> bool {
 #[must_use]
 pub fn profile(description: &Description, memory: MemoryFormat) -> Option<Profile> {
     let profile = match description {
-        Description::Unmanaged => return None,
-        Description::Icc(bytes) => Profile::read(bytes).ok()?,
+        Description::Unmanaged | Description::Dropped(_) => return None,
+        Description::Icc(embedded) => embedded.profile().ok()?,
         Description::Cicp([primaries, transfer, matrix, full]) => {
             if *matrix != 0 {
                 return None;
@@ -110,6 +112,25 @@ pub fn profile(description: &Description, memory: MemoryFormat) -> Option<Profil
             .transform_8bit(layout, &Profile::srgb(), Layout::Rgb)
             .is_ok();
     usable.then_some(profile)
+}
+
+/// What the helper drops of the profile `description` names, and says:
+/// one it dropped before it was gathered whole, past the bound of its
+/// bytes, and one whose tag table the reader's bounds refuse
+/// (`Profile::bounded`, the table walked, no tag read) -- a gathered
+/// profile is within the bound of its bytes, as its door holds it; none
+/// for any other description, a profile the engine then refuses among
+/// them.
+#[must_use]
+pub fn dropped(description: &Description) -> Option<Dropped> {
+    match description {
+        Description::Dropped(dropped) => Some(*dropped),
+        Description::Icc(embedded) => {
+            matches!(Profile::bounded(embedded.bytes()), Err(Unusable::Table(_)))
+                .then_some(Dropped::ProfileTable)
+        }
+        Description::Unmanaged | Description::Cicp(_) => None,
+    }
 }
 
 /// The profile a picture of `memory` without a description is taken in:
