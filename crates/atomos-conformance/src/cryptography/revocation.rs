@@ -69,7 +69,7 @@ use crate::syntax::{self, is_test_attribute};
 use crate::test_code::{CRATES, TestCode};
 use crate::unsafety::{attribute, is_separator, streams};
 use crate::workspace::{self, Member};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// C-CRYPTO-4's id.
 const ID: &str = "C-CRYPTO-4";
@@ -340,8 +340,8 @@ const SOURCED_PROGRAM: (&str, &str) = (
 /// The C-CRYPTO-4 rule.
 pub(crate) const REVOCATION: Rule = Rule {
     id: ID,
-    paragraph: ID,
-    holds: "every program whose own package names the revocation judgement, Checked, makes the machine's revocation source in its own code, and no product's code but atomos-cryptography's names Unchecked (decision 0415 item 5)",
+    statement: "every program whose own package names the revocation judgement, Checked, makes the machine's revocation source in its own code, and no product's code but atomos-cryptography's names Unchecked (decision 0415 item 5)",
+    verifies: &[],
     // The absence is the security property itself: a program without a
     // source refuses no revoked certificate (decision 0279, class S).
     class: Class::Security,
@@ -352,8 +352,8 @@ pub(crate) const REVOCATION: Rule = Rule {
     places: &[ROOT, "crates/"],
     reads: Reads::Tokens,
     check: sourced,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a program passing a judgement in its main, without a source",
             files: &[
                 WORKSPACE,
@@ -366,8 +366,13 @@ pub(crate) const REVOCATION: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-feeds/Cargo.toml",
+                line: 0,
+                says: "the program atomos-feeds passes a revocation judgement along (crates/atomos-feeds/src/main.rs names Checked) and makes no revocation source",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program whose library passes one, without a source",
             files: &[
                 WORKSPACE,
@@ -379,8 +384,13 @@ pub(crate) const REVOCATION: Rule = Rule {
                 ("crates/atomos-feeds/src/main.rs", "fn main() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-feeds/Cargo.toml",
+                line: 0,
+                says: "the program atomos-feeds passes a revocation judgement along (crates/atomos-feeds/src/fetch.rs names Checked) and makes no revocation source",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program passing one in a group of its own, without a source",
             files: &[
                 WORKSPACE,
@@ -394,8 +404,13 @@ pub(crate) const REVOCATION: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-dyndns/Cargo.toml",
+                line: 0,
+                says: "the program atomos-dyndns passes a revocation judgement along (crates/atomos-dyndns/src/run.rs names Checked) and makes no revocation source",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program naming Unchecked in its product",
             files: &[
                 WORKSPACE,
@@ -409,8 +424,13 @@ pub(crate) const REVOCATION: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-node/src/cluster.rs",
+                line: 2,
+                says: "names Unchecked, the closed list's reason a peer's chain is not judged, in atomos-node's product",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a source made only under a test's cfg",
             files: &[
                 WORKSPACE,
@@ -425,8 +445,13 @@ pub(crate) const REVOCATION: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-feeds/Cargo.toml",
+                line: 0,
+                says: "the program atomos-feeds passes a revocation judgement along (crates/atomos-feeds/src/main.rs names Checked) and makes no revocation source",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a source of a crate the program does not link",
             files: &[
                 WORKSPACE,
@@ -439,8 +464,13 @@ pub(crate) const REVOCATION: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-feeds/Cargo.toml",
+                line: 0,
+                says: "the program atomos-feeds passes a revocation judgement along (crates/atomos-feeds/src/bin/feeds.rs names Checked) and makes no revocation source",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a Rust file no lexer reads",
             files: &[
                 WORKSPACE,
@@ -451,9 +481,14 @@ pub(crate) const REVOCATION: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-fetch/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a program linking a library that names Checked, naming none itself",
             files: &[
@@ -558,7 +593,7 @@ pub(crate) const REVOCATION: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 #[cfg(test)]
@@ -575,7 +610,7 @@ mod tests {
     /// lexer reads are each found, and no passer is.
     #[test]
     fn each_program_without_a_source_and_each_reason_is_found_where_it_is() {
-        for breaker in REVOCATION.breakers {
+        for breaker in REVOCATION.breakers.all() {
             let found = sourced(&breaker.tree());
             assert!(!found.is_empty(), "{}", breaker.name);
             assert!(
@@ -584,7 +619,7 @@ mod tests {
                 breaker.name
             );
         }
-        for passer in REVOCATION.passers {
+        for passer in REVOCATION.passers.all() {
             let found = sourced(&passer.tree());
             assert!(found.is_empty(), "{}: {found:?}", passer.name);
         }
@@ -600,7 +635,7 @@ mod tests {
             (0, "crates/atomos-feeds/src/main.rs"),
             (1, "crates/atomos-feeds/src/fetch.rs"),
         ] {
-            let found = sourced(&REVOCATION.breakers[breaker].tree());
+            let found = sourced(&REVOCATION.breakers.all()[breaker].tree());
             assert_eq!(found.len(), 1, "{found:?}");
             assert_eq!(found[0].path, "crates/atomos-feeds/Cargo.toml");
             assert!(
@@ -610,7 +645,7 @@ mod tests {
                 "{found:?}"
             );
         }
-        let named = sourced(&REVOCATION.breakers[3].tree());
+        let named = sourced(&REVOCATION.breakers.all()[3].tree());
         assert_eq!(named.len(), 1, "{named:?}");
         assert_eq!(
             (named[0].path.as_str(), named[0].line, named[0].column),
@@ -632,7 +667,7 @@ mod tests {
             library.insert(path, text);
         }
         assert_eq!(sourced(&library), []);
-        let breaker = REVOCATION.breakers[0].tree();
+        let breaker = REVOCATION.breakers.all()[0].tree();
         let mut rootless = Tree::new();
         for (path, bytes) in breaker.under(&["crates/"]) {
             rootless.insert(path, bytes);

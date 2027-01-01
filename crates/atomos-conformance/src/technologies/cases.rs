@@ -15,6 +15,7 @@
 //! with one thing wrong.
 
 use crate::Case;
+use crate::{Breaker, Cases, Expected};
 
 /// The technology table's head, as the repository's writes it.
 macro_rules! columns {
@@ -351,8 +352,8 @@ macro_rules! loop_tree {
 }
 
 /// The breakers of C-TECHNOLOGIES-1.
-pub(super) const OWNERS_BREAKERS: &[Case] = &[
-    Case {
+pub(super) const OWNERS_BREAKERS: &[Breaker] = &[
+    Breaker {
         name: "a crate outside the two owners of deflate naming flate2's GzDecoder",
         files: &[
             DEFLATE_ROOT,
@@ -365,8 +366,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             DEFLATE_TABLE,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names flate2, on which atomos-feeds depends: deflate is atomos-archive-decoder's alone, so atomos-feeds takes it from atomos-archive-decoder -- or owes it, a row of ci/technology-dependents.tsv",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a crate outside the owners depending on the library with no debt",
         files: &[
             ROOT,
@@ -382,13 +388,23 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             TABLE,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names png, on which atomos-scanner depends: PNG's pixels is atomos-loader's alone, so atomos-scanner takes it from atomos-loader -- or owes it, a row of ci/technology-dependents.tsv",
+        }]),
     },
-    Case {
+    Breaker {
         name: "the table missing",
         files: &[ROOT, LOCK, LOADER, FRAMES, SCANNER, OWNER_TABLE, DEBTS],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 0,
+            says: "is not there, and every core technology's one owner is read from it",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a table that declares other columns",
         files: &[
             ROOT,
@@ -405,8 +421,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 0,
+            says: "declares `format owner why`, and the rules over the technologies read `technology owner access libraries fuzz",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a root manifest that does not read",
         files: &[
             ("Cargo.toml", "[workspace\n"),
@@ -419,8 +440,35 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             TABLE,
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "Cargo.toml",
+                line: 1,
+                says: "Cargo.toml is no TOML",
+            },
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names the owner atomos-loader, which is no crate of the workspace",
+            },
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names atomos-frames in `tests:`, which is no crate of the workspace",
+            },
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 4,
+                says: "names the owner atomos-frames, which is no crate of the workspace",
+            },
+            Expected {
+                path: "ci/technology-dependents.tsv",
+                line: 3,
+                says: "names atomos-scanner, which is no crate of the workspace",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "an owner that is no crate of the workspace",
         files: &[
             ROOT,
@@ -439,8 +487,25 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names the owner atomos-viewer, which is no crate of the workspace",
+            },
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names png, on which atomos-frames depends: PNG's pixels is atomos-viewer's alone, so atomos-frames takes it from atomos-viewer -- or owes it, a row of ci/technology-dependents.tsv",
+            },
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names png, on which atomos-loader depends: PNG's pixels is atomos-viewer's alone, so atomos-loader takes it from atomos-viewer -- or owes it, a row of ci/technology-dependents.tsv",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "an owner that does not depend on its library",
         files: &[
             ROOT,
@@ -453,8 +518,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             TABLE,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names the library png, on which its owner atomos-loader's built code does not depend",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a library the owner table refuses too",
         files: &[
             ROOT,
@@ -467,8 +537,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             TABLE,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names png, which ci/owners.tsv refuses too",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a library that is no package of the lock",
         files: &[
             ROOT,
@@ -487,8 +562,20 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names lodepng, which is no package of Cargo.lock",
+            },
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names png, on which atomos-frames depends: PNG's pixels is atomos-loader's alone, so atomos-frames takes it from atomos-loader -- or owes it, a row of ci/technology-dependents.tsv",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a crate of the workspace where a foreign crate stands",
         files: &[
             ROOT,
@@ -508,8 +595,20 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names atomos-frames, a crate of the workspace, where a foreign crate stands",
+            },
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names png, on which atomos-frames depends: PNG's pixels is atomos-loader's alone, so atomos-frames takes it from atomos-loader -- or owes it, a row of ci/technology-dependents.tsv",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a foreign crate that is no package of the lock",
         files: &[
             ROOT,
@@ -529,8 +628,20 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names mng, which is no package of Cargo.lock",
+            },
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names png, on which atomos-frames depends: PNG's pixels is atomos-loader's alone, so atomos-frames takes it from atomos-loader -- or owes it, a row of ci/technology-dependents.tsv",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a foreign crate that builds on no library of its row",
         files: &[
             ROOT,
@@ -550,8 +661,20 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names the foreign crate fdeflate, which the lock says depends on no package of the row",
+            },
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names png, on which atomos-frames depends: PNG's pixels is atomos-loader's alone, so atomos-frames takes it from atomos-loader -- or owes it, a row of ci/technology-dependents.tsv",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a crate of tests whose built code links the library",
         files: &[
             ROOT,
@@ -564,8 +687,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             TABLE,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names atomos-frames in `tests:`, whose built code depends on a package of the row",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a crate of tests that depends on no library of its row",
         files: &[
             ROOT,
@@ -578,8 +706,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             TABLE,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names atomos-frames in `tests:`, whose tests depend on no package of the row",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a crate of tests that is not of the workspace",
         files: &[
             ROOT,
@@ -599,8 +732,20 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names atomos-gone in `tests:`, which is no crate of the workspace",
+            },
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names png, on which atomos-frames depends: PNG's pixels is atomos-loader's alone, so atomos-frames takes it from atomos-loader -- or owes it, a row of ci/technology-dependents.tsv",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "the fuzz project in tests whose row's targets use no library of the row",
         files: &[
             ROOT,
@@ -616,8 +761,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             READ,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names the fuzz project atomos-fuzz in `tests:`, and no fuzz target of the row uses a",
+        }]),
     },
-    Case {
+    Breaker {
         name: "the fuzz project in tests depending on no library of the row",
         files: &[
             ROOT,
@@ -633,8 +783,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             READ,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names the fuzz project atomos-fuzz in `tests:`, and no fuzz target of the row uses a",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a fuzz dependency on a library whose row does not name the fuzz project",
         files: &[
             ROOT,
@@ -650,8 +805,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             READ,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names the package png, on which the fuzz project atomos-fuzz depends, and no row of it",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a library two formats read",
         files: &[
             ROOT,
@@ -671,8 +831,20 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 4,
+                says: "names the library png, which line 3 names to read too",
+            },
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names png, on which atomos-frames depends: PNG's pixels is atomos-loader's alone, so atomos-frames takes it from atomos-loader -- or owes it, a row of ci/technology-dependents.tsv",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a library two formats write",
         files: &[
             ROOT,
@@ -692,8 +864,20 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 4,
+                says: "names the library png, which line 3 names to write too",
+            },
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names png, on which atomos-frames depends: PNG written is atomos-loader's alone, so atomos-frames takes it from atomos-loader -- or owes it, a row of ci/technology-dependents.tsv",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "an owner whose tests alone take its library",
         files: &[
             ROOT,
@@ -706,8 +890,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             TABLE,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names the library png, on which its owner atomos-loader's built code does not depend",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a row that holds a control character",
         files: &[
             ROOT,
@@ -728,8 +917,20 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "holds a control character, which the files it is written into could not hold",
+            },
+            Expected {
+                path: "ci/technology-dependents.tsv",
+                line: 3,
+                says: "names the package png, which is no technology's of ci/technologies.tsv",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a debt of the owner that writes",
         files: &[
             ROOT,
@@ -749,8 +950,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technology-dependents.tsv",
+            line: 4,
+            says: "names atomos-frames, an owner of png, which owes nothing",
+        }]),
     },
-    Case {
+    Breaker {
         name: "an access none of the three",
         files: &[
             ROOT,
@@ -768,8 +974,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "says the owner decodes the format",
+        }]),
     },
-    Case {
+    Breaker {
         name: "an owner that is no crate's name",
         files: &[
             ROOT,
@@ -787,8 +998,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names the owner \"the loader\", which is no crate's name nor a module of one",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a fuzz target that is no target's name",
         files: &[
             ROOT,
@@ -806,13 +1022,23 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names \"decode-png\" where a fuzz target's name stands",
+        }]),
     },
-    Case {
+    Breaker {
         name: "the lock missing",
         files: &[ROOT, LOADER, FRAMES, SCANNER, OWNER_TABLE, DEBTS, TABLE],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "Cargo.lock",
+            line: 0,
+            says: "is not there, and a technology's packages are the lock's",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a debt of a library no format names",
         files: &[
             ROOT,
@@ -832,8 +1058,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technology-dependents.tsv",
+            line: 4,
+            says: "names the package fdeflate, which is no technology's of ci/technologies.tsv",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a debt of the owner",
         files: &[
             ROOT,
@@ -853,8 +1084,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technology-dependents.tsv",
+            line: 4,
+            says: "names atomos-loader, an owner of png, which owes nothing",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a debt paid and its row kept",
         files: &[
             ROOT,
@@ -867,8 +1103,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             TABLE,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technology-dependents.tsv",
+            line: 3,
+            says: "names atomos-scanner, which depends on png no longer",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a debt of a crate that is not of the workspace",
         files: &[
             ROOT,
@@ -888,8 +1129,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technology-dependents.tsv",
+            line: 4,
+            says: "names atomos-gone, which is no crate of the workspace",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a debt written twice",
         files: &[
             ROOT,
@@ -909,8 +1155,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technology-dependents.tsv",
+            line: 4,
+            says: "names png and atomos-scanner a second time",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a debt that names no crate",
         files: &[
             ROOT,
@@ -930,8 +1181,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technology-dependents.tsv",
+            line: 4,
+            says: "names \"the viewer\" where a crate's name stands",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a second linker of a library, refused with the technology's one crate",
         files: &[
             ROOT,
@@ -948,8 +1204,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names png, on which atomos-viewer depends: PNG's pixels is atomos-loader's alone, so atomos-viewer takes it from atomos-loader -- or owes it, a row of ci/technology-dependents.tsv",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a new crate taking the toolkit a technology replaces, refused with its one crate",
         files: &[
             LOOP_ROOT,
@@ -964,8 +1225,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             LOOP_TABLE,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 4,
+            says: "names glib, on which atomos-clock depends: user-interface toolkit is atomos-loop's alone, so atomos-clock takes it from atomos-loop -- or owes it, a row of ci/technology-dependents.tsv",
+        }]),
     },
-    Case {
+    Breaker {
         name: "an owner linking a package it replaces",
         files: &[
             LOOP_ROOT,
@@ -979,8 +1245,20 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             LOOP_TABLE,
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names the replaced package mio, on which its owner atomos-loop's built code depends",
+            },
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names mio, on which atomos-loop depends: event loop is atomos-loop::signals's alone, so atomos-loop takes it from atomos-loop -- or owes it, a row of ci/technology-dependents.tsv",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "a debt of a replaced package paid and its row kept",
         files: &[
             LOOP_ROOT,
@@ -994,8 +1272,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             LOOP_TABLE,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technology-dependents.tsv",
+            line: 3,
+            says: "names atomos-shell, which depends on glib no longer",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a replaced package the owner table refuses too",
         files: &[
             LOOP_ROOT,
@@ -1014,8 +1297,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             LOOP_TABLE,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names mio, which ci/owners.tsv refuses too",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a foreign crate of a replaced package that builds on none of the row",
         files: loop_tree!((
             "ci/technologies.tsv",
@@ -1029,8 +1317,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         )),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names the foreign crate glib, which the lock says depends on no package of the row",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a layer the register of technology choices has not",
         files: loop_tree!((
             "ci/technologies.tsv",
@@ -1044,8 +1337,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         )),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names the layer \"Telepathy\", which is no layer of docs/planning/performance.md's register of technology choices",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a layer named and the register of technology choices missing",
         files: &[
             LOOP_ROOT,
@@ -1058,8 +1356,20 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             LOOP_TABLE,
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "docs/planning/performance.md",
+                line: 0,
+                says: "is not there, and a technology's layer is one of its register",
+            },
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names the layer \"Kernel interfaces\", which is no layer of docs/planning/performance.md's register of technology choices",
+            },
+        ]),
     },
-    Case {
+    Breaker {
         name: "an owner's module its crate does not hold",
         files: loop_tree!((
             "ci/technologies.tsv",
@@ -1073,8 +1383,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         )),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names the owner atomos-loop::timers, a module atomos-loop does not hold, at crates/atomos-loop/src/timers.rs or crates/atomos-loop/src/timers/mod.rs",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a primitive that is no row of the owner table",
         files: &[
             LOOP_ROOT,
@@ -1088,8 +1403,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             LOOP_TABLE,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names the primitive method std::thread::sleep, which is no row of ci/owners.tsv",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a primitive whose row of the owner table names no technology back",
         files: &[
             LOOP_ROOT,
@@ -1108,8 +1428,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             LOOP_TABLE,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names the primitive method std::thread::sleep, whose row of ci/owners.tsv does not name the technology back: end its reason with (ci/technologies.tsv: event loop)",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a primitive granted to another crate's files alone",
         files: &[
             LOOP_ROOT,
@@ -1128,8 +1453,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             LOOP_TABLE,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names the primitive method std::thread::sleep, whose row of ci/owners.tsv grants files and none of atomos-loop::signals",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a row of the owner table naming back a technology that does not name it",
         files: &[
             LOOP_ROOT,
@@ -1149,8 +1479,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             LOOP_TABLE,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/owners.tsv",
+            line: 4,
+            says: "names the technology \"event loop\" back, whose row of ci/technologies.tsv does not name method std::thread::park among its primitives",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a row that says no way a second implementation is caught",
         files: loop_tree!((
             "ci/technologies.tsv",
@@ -1165,8 +1500,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         )),
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 5,
+            says: "says no way a second engine is caught",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a user of a library whose built code takes none of the row",
         files: &[
             ROOT,
@@ -1188,8 +1528,13 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names atomos-frames in `users:`, which is the owner or no crate of the workspace whose built code depends on a library of the row",
+        }]),
     },
-    Case {
+    Breaker {
         name: "debts that declare other columns",
         files: &[
             ROOT,
@@ -1206,6 +1551,18 @@ pub(super) const OWNERS_BREAKERS: &[Case] = &[
             ),
         ],
         links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "ci/technology-dependents.tsv",
+                line: 0,
+                says: "declares `dependent why`, and the rules over the technologies read `package dependent why`: declare those columns",
+            },
+            Expected {
+                path: "ci/technologies.tsv",
+                line: 3,
+                says: "names png, on which atomos-scanner depends: PNG's pixels is atomos-loader's alone, so atomos-scanner takes it from atomos-loader -- or owes it, a row of ci/technology-dependents.tsv",
+            },
+        ]),
     },
 ];
 
@@ -1353,18 +1710,28 @@ pub(super) const OWNERS_PASSERS: &[Case] = &[
 ];
 
 /// The breakers of C-FORMATS-2.
-pub(super) const FUZZ_BREAKERS: &[Case] = &[
-    Case {
+pub(super) const FUZZ_BREAKERS: &[Breaker] = &[
+    Breaker {
         name: "the table missing",
         files: &[FUZZ, DECODE, READ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 0,
+            says: "is not there, and every format read names the fuzz targets that read it",
+        }]),
     },
-    Case {
+    Breaker {
         name: "the fuzz project's manifest missing",
         files: &[TABLE, DECODE, READ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "fuzz/Cargo.toml",
+            line: 0,
+            says: "is not there or does not read, and a format's fuzz targets are its [[bin]]s",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a format read that names no fuzz target",
         files: &[
             (
@@ -1379,8 +1746,13 @@ pub(super) const FUZZ_BREAKERS: &[Case] = &[
             READ,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "says atomos-loader reads PNG's pixels, and names no fuzz target that reads it",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a target that is no [[bin]] of the fuzz project",
         files: &[
             (
@@ -1396,8 +1768,13 @@ pub(super) const FUZZ_BREAKERS: &[Case] = &[
             READ,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names the fuzz target decode_apng, which fuzz/Cargo.toml has no [[bin]] of at",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a target whose [[bin]] is at another path",
         files: &[
             TABLE,
@@ -1411,8 +1788,13 @@ pub(super) const FUZZ_BREAKERS: &[Case] = &[
             READ,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names the fuzz target decode_png, which fuzz/Cargo.toml has no [[bin]] of at",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a target that names no crate of its owner",
         files: &[
             TABLE,
@@ -1424,13 +1806,23 @@ pub(super) const FUZZ_BREAKERS: &[Case] = &[
             READ,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names the fuzz target decode_png, whose source fuzz/targets/decode_png.rs names no",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a target whose source is not there",
         files: &[TABLE, FUZZ, READ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "ci/technologies.tsv",
+            line: 3,
+            says: "names the fuzz target decode_png, whose source fuzz/targets/decode_png.rs is not there",
+        }]),
     },
-    Case {
+    Breaker {
         name: "a target whose source is no Rust",
         files: &[
             TABLE,
@@ -1439,6 +1831,11 @@ pub(super) const FUZZ_BREAKERS: &[Case] = &[
             READ,
         ],
         links: &[],
+        expects: Cases::of(&[Expected {
+            path: "fuzz/targets/decode_png.rs",
+            line: 0,
+            says: "is no Rust the rule can read (line 1, column 13",
+        }]),
     },
 ];
 

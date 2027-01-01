@@ -1062,7 +1062,7 @@ fn a_whole_tier_sweeps_first_runs_the_driver_s_own_jobs_and_keeps_its_own_time()
     // them, which hold stage 1's bound (C-BUDGETS-2).
     assert!(
         all.contains("rule(s) over the change, commit by commit from its base ")
-            && all.contains("C-BUDGETS-2, §5d rule 45 (B): "),
+            && all.contains("C-BUDGETS-2 (B): "),
         "{all}"
     );
     let kept = fixture.kept();
@@ -1279,8 +1279,7 @@ fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all().contains(
-            "the rule (C-PROCESS-2, \u{a7}3 starters) read no file: none of crates/, fuzz/ is in \
-             the index"
+            "the rule (C-PROCESS-2) read no file: none of crates/, fuzz/ is in the index"
         ),
         "{said:?}"
     );

@@ -47,7 +47,9 @@ use atomos_tsv::list::{self, Misread};
 use syn::visit::Visit;
 
 use crate::day::Day;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree, syntax};
+use crate::{
+    Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree, syntax,
+};
 
 /// One list of debts: the rule that holds it, the list, the mark, and the
 /// kind of code its marks belong in.
@@ -615,9 +617,9 @@ const ONE_POLL: &str = "fn waits() {\n    #[expect(clippy::disallowed_methods, r
 /// C-TEST-44.
 pub(crate) const RULE: Rule = Rule {
     id: PAUSES.id,
-    paragraph: PAUSES.id,
-    holds: "every pause of a test or a test kit marked as a debt has its row in ci/pauses.tsv, \
+    statement: "every pause of a test or a test kit marked as a debt has its row in ci/pauses.tsv, \
             and every row its marked pauses; no program's poll is marked so",
+    verifies: &[],
     // A table matched to the tree (decision 0279's classes): the list
     // against the pauses the code marks, both ways.
     class: Class::Positive,
@@ -626,13 +628,18 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reads: Reads::Rust,
     check: check_pauses,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a marked pause with no row",
             files: &[("crates/a/tests/t.rs", ONE_MARKED)],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/a/tests/t.rs",
+                line: 2,
+                says: "waits makes 1 pause(s) marked as a debt, and ci/pauses.tsv has no row for it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row whose function marks no pause",
             files: &[
                 (
@@ -642,8 +649,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/tests/t.rs", "fn waits() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/pauses.tsv",
+                line: 3,
+                says: "crates/a/tests/t.rs waits marks no pause as a debt: the row is paid, take it out",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row that counts otherwise than the code",
             files: &[
                 (
@@ -653,8 +665,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/pauses.tsv",
+                line: 3,
+                says: "crates/a/tests/t.rs waits: the row says 2 pause(s), the code marks 1",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row of another function than the one marked",
             files: &[
                 (
@@ -664,8 +681,20 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/a/tests/t.rs",
+                    line: 2,
+                    says: "waits makes 1 pause(s) marked as a debt, and ci/pauses.tsv has no row for it",
+                },
+                Expected {
+                    path: "ci/pauses.tsv",
+                    line: 3,
+                    says: "crates/a/tests/t.rs other marks no pause as a debt: the row is paid, take it out",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a row with no last day",
             files: &[
                 (
@@ -675,8 +704,20 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/pauses.tsv",
+                    line: 3,
+                    says: "no last day: a row is <path>, <function>, `sites: <n>`, `until: <YYYY-MM-DD>`, `row: M<milestone>.<item>` and what the pauses wait for, by tabs",
+                },
+                Expected {
+                    path: "crates/a/tests/t.rs",
+                    line: 2,
+                    says: "waits makes 1 pause(s) marked as a debt, and ci/pauses.tsv has no row for it",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a row with no roadmap row",
             files: &[
                 (
@@ -686,8 +727,20 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/pauses.tsv",
+                    line: 3,
+                    says: "no roadmap row: a row is <path>, <function>, `sites: <n>`, `until: <YYYY-MM-DD>`, `row: M<milestone>.<item>` and what the pauses wait for, by tabs",
+                },
+                Expected {
+                    path: "crates/a/tests/t.rs",
+                    line: 2,
+                    says: "waits makes 1 pause(s) marked as a debt, and ci/pauses.tsv has no row for it",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a row of five columns",
             files: &[
                 (
@@ -697,8 +750,20 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/pauses.tsv",
+                    line: 3,
+                    says: "not each column: a row is <path>, <function>, `sites: <n>`, `until: <YYYY-MM-DD>`, `row: M<milestone>.<item>` and what the pauses wait for, by tabs",
+                },
+                Expected {
+                    path: "crates/a/tests/t.rs",
+                    line: 2,
+                    says: "waits makes 1 pause(s) marked as a debt, and ci/pauses.tsv has no row for it",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a list whose header declares other columns",
             files: &[
                 (
@@ -708,8 +773,20 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/pauses.tsv",
+                    line: 0,
+                    says: "declares the columns `path function why`, where its reader reads `path function [sites:] why`",
+                },
+                Expected {
+                    path: "crates/a/tests/t.rs",
+                    line: 2,
+                    says: "waits makes 1 pause(s) marked as a debt, and ci/pauses.tsv has no row for it: wait for the event instead, or add its row",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a mark outside every function",
             files: &[(
                 "crates/a/tests/t.rs",
@@ -717,16 +794,26 @@ pub(crate) const RULE: Rule = Rule {
                  poll\")]\nmod m {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/a/tests/t.rs",
+                line: 1,
+                says: "a pause marked as a debt of ci/pauses.tsv outside a function",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file with a mark that does not parse",
             files: &[(
                 "crates/a/tests/t.rs",
                 "fn waits( { \"debt (ci/pauses.tsv): \"",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/a/tests/t.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row that counts no pause",
             files: &[
                 (
@@ -736,8 +823,20 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/pauses.tsv",
+                    line: 3,
+                    says: "no count of pauses: a row is <path>, <function>, `sites: <n>`, `until: <YYYY-MM-DD>`, `row: M<milestone>.<item>` and what the pauses wait for, by tabs",
+                },
+                Expected {
+                    path: "crates/a/tests/t.rs",
+                    line: 2,
+                    says: "waits makes 1 pause(s) marked as a debt, and ci/pauses.tsv has no row for it",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a row whose count is signed",
             files: &[
                 (
@@ -747,8 +846,20 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/pauses.tsv",
+                    line: 3,
+                    says: "no count of pauses: a row is <path>, <function>, `sites: <n>`, `until: <YYYY-MM-DD>`, `row: M<milestone>.<item>` and what the pauses wait for, by tabs",
+                },
+                Expected {
+                    path: "crates/a/tests/t.rs",
+                    line: 2,
+                    says: "waits makes 1 pause(s) marked as a debt, and ci/pauses.tsv has no row for it",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a row with an empty reason",
             files: &[
                 (
@@ -758,8 +869,20 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/pauses.tsv",
+                    line: 3,
+                    says: "an empty column: a row is <path>, <function>, `sites: <n>`, `until: <YYYY-MM-DD>`, `row: M<milestone>.<item>` and what the pauses wait for, by tabs",
+                },
+                Expected {
+                    path: "crates/a/tests/t.rs",
+                    line: 2,
+                    says: "waits makes 1 pause(s) marked as a debt, and ci/pauses.tsv has no row for it",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a second row of one function",
             files: &[
                 (
@@ -769,8 +892,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/tests/t.rs", ONE_MARKED),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/pauses.tsv",
+                line: 4,
+                says: "a second row of one function: a row is <path>, <function>, `sites: <n>`, `until: <YYYY-MM-DD>`, `row: M<milestone>.<item>` and what the pauses wait for, by tabs",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a whole function marked",
             files: &[
                 (
@@ -783,16 +911,26 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/a/tests/t.rs",
+                line: 1,
+                says: "a whole function marked as a debt of ci/pauses.tsv",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a mark inside a macro's tokens",
             files: &[(
                 "crates/a/tests/t.rs",
                 "proptest! {\n    fn c_test_44_mark_in_the_tokens_of_a_macro() {\n        #[expect(clippy::disallowed_methods, reason = \"debt (ci/pauses.tsv): a poll\")]\n        std::thread::sleep(D);\n    }\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/a/tests/t.rs",
+                line: 0,
+                says: "in the text and 0 where the compiler reads attributes",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a method's row named without its type",
             files: &[
                 (
@@ -805,8 +943,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/a/tests/t.rs",
+                    line: 4,
+                    says: "S::waits makes 1 pause(s) marked as a debt, and ci/pauses.tsv has no row",
+                },
+                Expected {
+                    path: "ci/pauses.tsv",
+                    line: 3,
+                    says: "crates/a/tests/t.rs waits marks no pause as a debt: the row is paid, take it out",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "two functions of one name in one file, one row for both",
             files: &[
                 (
@@ -819,8 +969,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/a/tests/t.rs",
+                    line: 7,
+                    says: "inner::waits makes 1 pause(s) marked as a debt, and ci/pauses.tsv has no row",
+                },
+                Expected {
+                    path: "ci/pauses.tsv",
+                    line: 3,
+                    says: "crates/a/tests/t.rs waits: the row says 2 pause(s), the code marks 1",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "one method of two traits' implementations for one type, one row for both",
             files: &[
                 (
@@ -833,8 +995,25 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/a/tests/t.rs",
+                    line: 4,
+                    says: "<S as A>::run makes 1 pause(s) marked as a debt",
+                },
+                Expected {
+                    path: "crates/a/tests/t.rs",
+                    line: 10,
+                    says: "<S as B>::run makes 1 pause(s) marked as a debt",
+                },
+                Expected {
+                    path: "ci/pauses.tsv",
+                    line: 3,
+                    says: "crates/a/tests/t.rs S::run marks no pause as a debt: the row is paid, take it out",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a program's poll marked as a test's pause",
             files: &[
                 (
@@ -844,9 +1023,21 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/a/src/lib.rs", ONE_MARKED),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/a/src/lib.rs",
+                    line: 2,
+                    says: "a program's poll marked as a debt of ci/pauses.tsv, which lists a test's pause",
+                },
+                Expected {
+                    path: "ci/pauses.tsv",
+                    line: 3,
+                    says: "crates/a/src/lib.rs waits marks no pause as a debt: the row is paid, take it out",
+                },
+            ]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a marked pause in a method, with its row",
             files: &[
@@ -911,15 +1102,15 @@ pub(crate) const RULE: Rule = Rule {
             files: &[("crates/a/src/lib.rs", "fn f() {}\n")],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// C-CODE-44.
 pub(crate) const POLLS_RULE: Rule = Rule {
     id: POLLS.id,
-    paragraph: POLLS.id,
-    holds: "every poll of a program marked as a debt has its row in ci/polls.tsv, naming the \
+    statement: "every poll of a program marked as a debt has its row in ci/polls.tsv, naming the \
             work's owner, and every row its marked polls; no test's pause is marked so",
+    verifies: &[],
     // A table matched to the tree, as C-TEST-44's.
     class: Class::Positive,
     reach: Reach::Tree,
@@ -927,13 +1118,18 @@ pub(crate) const POLLS_RULE: Rule = Rule {
     set: Set::Lint,
     reads: Reads::Rust,
     check: check_polls,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a marked poll with no row",
             files: &[("crates/a/src/lib.rs", ONE_POLL)],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/a/src/lib.rs",
+                line: 2,
+                says: "waits makes 1 pause(s) marked as a debt, and ci/polls.tsv has no row for it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row that names no owner",
             files: &[
                 (
@@ -943,8 +1139,20 @@ pub(crate) const POLLS_RULE: Rule = Rule {
                 ("crates/a/src/lib.rs", ONE_POLL),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/polls.tsv",
+                    line: 3,
+                    says: "not each column: a row is <path>, <function>, `sites: <n>`, `owner: <the work's owner>`, `until: <YYYY-MM-DD>`, `row: M<milestone>.<item>` and what the pauses",
+                },
+                Expected {
+                    path: "crates/a/src/lib.rs",
+                    line: 2,
+                    says: "waits makes 1 pause(s) marked as a debt, and ci/polls.tsv has no row for it",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a row without its owner's column",
             files: &[
                 (
@@ -954,8 +1162,20 @@ pub(crate) const POLLS_RULE: Rule = Rule {
                 ("crates/a/src/lib.rs", ONE_POLL),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/polls.tsv",
+                    line: 3,
+                    says: "no owner: a row is <path>, <function>, `sites: <n>`, `owner: <the work's owner>`, `until: <YYYY-MM-DD>`, `row: M<milestone>.<item>` and what the pauses wait",
+                },
+                Expected {
+                    path: "crates/a/src/lib.rs",
+                    line: 2,
+                    says: "waits makes 1 pause(s) marked as a debt, and ci/polls.tsv has no row for it",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a test's pause marked as a program's poll",
             files: &[
                 (
@@ -968,9 +1188,21 @@ pub(crate) const POLLS_RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/a/src/lib.rs",
+                    line: 5,
+                    says: "a test's pause marked as a debt of ci/polls.tsv, which lists a program's poll",
+                },
+                Expected {
+                    path: "ci/polls.tsv",
+                    line: 3,
+                    says: "crates/a/src/lib.rs tests::waits marks no pause as a debt: the row is paid, take it out",
+                },
+            ]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "a program's poll with its row and its owner, beside a test's pause",
         files: &[
             (
@@ -981,7 +1213,7 @@ pub(crate) const POLLS_RULE: Rule = Rule {
             ("crates/a/tests/t.rs", ONE_MARKED),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]

@@ -90,7 +90,10 @@ use syn::visit::{self, Visit};
 use crate::flat::{self, Delimiter};
 use crate::secrets::is_tests;
 use crate::syntax::{self, is_production, place};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree, domains, workspace};
+use crate::{
+    Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree, domains,
+    workspace,
+};
 
 /// The id of the rule (decision 0279), of §12d.
 const ID: &str = "C-JOURNAL-3";
@@ -238,11 +241,11 @@ const WORKSPACE: [(&str, &str); 8] = [
 /// §12d.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}12d",
-    holds: "no entry holds a person's content: a journal's writer in a crate of the person's \
+    statement: "no entry holds a person's content: a journal's writer in a crate of the person's \
             session or one that links GLib reads no path, title, file's name or address, \
             captures no path, uri, name or title, and in a crate that links GLib says an error \
             by a GLib-aware form alone",
+    verifies: &[],
     // A security invariant (decision 0279): no person's content in an
     // entry of the journal, the property of §12d itself.
     class: Class::Security,
@@ -251,8 +254,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an app's path displayed in a warning, through atomos_journal's say",
             files: &[
                 WORKSPACE[0],
@@ -265,8 +268,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: APP,
+                line: 2,
+                says: "says a path in an entry of the journal by `display()`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a window's title as what failed, through the kit's failed_if",
             files: &[
                 WORKSPACE[0],
@@ -279,8 +287,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: APP,
+                line: 2,
+                says: "says a window's or a document's title in an entry of the journal by `title()`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file's address said in a closure a macro holds",
             files: &[
                 WORKSPACE[0],
@@ -294,8 +307,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: APP,
+                line: 3,
+                says: "says a file's address in an entry of the journal by `uri()`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an app placed by its folder, its file's name as what failed",
             files: &[
                 WORKSPACE[0],
@@ -308,8 +326,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/desktop/apps/viewer/atomos-shower/src/lib.rs",
+                    line: 3,
+                    says: "says a file's name",
+                },
+                Expected {
+                    path: "crates/desktop/apps/viewer/atomos-shower/src/lib.rs",
+                    line: 3,
+                    says: "says a path's or a name's text",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a session service's own say capturing a name and an address",
             files: &[
                 WORKSPACE[0],
@@ -324,8 +354,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: SERVICE,
+                    line: 2,
+                    says: "says a name in an entry of the journal by `{name}`",
+                },
+                Expected {
+                    path: SERVICE,
+                    line: 3,
+                    says: "says a file's address in an entry of the journal by `{uri}`",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a journal's say and its record, handed a path as a format's argument",
             files: &[
                 WORKSPACE[0],
@@ -339,8 +381,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-trashd/src/store.rs",
+                    line: 2,
+                    says: "says a path in an entry of the journal by the argument `path`",
+                },
+                Expected {
+                    path: "crates/atomos-trashd/src/store.rs",
+                    line: 3,
+                    says: "says a path in an entry of the journal by the argument",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an app on the kit saying an error by atomos_error's said, by its path",
             files: &[
                 WORKSPACE[0],
@@ -353,8 +407,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: APP,
+                line: 2,
+                says: "says an error in an entry of the journal by `atomos_error::said`, which says an error of GLib's whole",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an app on the kit saying an error by the names a use gave",
             files: &[
                 WORKSPACE[0],
@@ -371,8 +430,25 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: APP,
+                    line: 5,
+                    says: "says an error in an entry of the journal by `atomos_error::said`",
+                },
+                Expected {
+                    path: APP,
+                    line: 6,
+                    says: "says an error in an entry of the journal by `atomos_error::said_by`",
+                },
+                Expected {
+                    path: APP,
+                    line: 7,
+                    says: "says an error in an entry of the journal by `atomos_journal::failed_if`",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an app on the kit hiding atomos_journal's failure in a say, a renamed \
                    failed_if and GLib's message",
             files: &[
@@ -390,8 +466,25 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: APP,
+                    line: 4,
+                    says: "says an error in an entry of the journal by `atomos_journal::failure`",
+                },
+                Expected {
+                    path: APP,
+                    line: 5,
+                    says: "says an error in an entry of the journal by `atomos_journal::failed_if`",
+                },
+                Expected {
+                    path: APP,
+                    line: 6,
+                    says: "says an error's own text in an entry of the journal by `message()`",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an app on the kit saying an error by atomos_journal's failed_if and failure",
             files: &[
                 WORKSPACE[0],
@@ -405,8 +498,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: APP,
+                    line: 2,
+                    says: "says an error in an entry of the journal by `atomos_journal::failed_if`",
+                },
+                Expected {
+                    path: APP,
+                    line: 3,
+                    says: "says an error in an entry of the journal by `atomos_journal::failure`",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the desktop kit itself, a library on GLib, saying an error by atomos_error's \
                    said",
             files: &[
@@ -419,8 +524,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-desktop-kit/src/help.rs",
+                line: 2,
+                says: "says an error in an entry of the journal by `atomos_error::said`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a library on GStreamer off the kit, and a session's service that links it, \
                    saying an error whole",
             files: &[
@@ -440,8 +550,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-bells/src/lib.rs",
+                    line: 2,
+                    says: "says an error in an entry of the journal by `atomos_error::said`",
+                },
+                Expected {
+                    path: "crates/atomos-chimes/src/main.rs",
+                    line: 2,
+                    says: "says an error in an entry of the journal by `atomos_journal::failed_if`",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "atomos_journal and atomos_error said whole under the names a use gave the \
                    crates",
             files: &[
@@ -459,8 +581,25 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: APP,
+                    line: 6,
+                    says: "says an error in an entry of the journal by `atomos_journal::failed_if`",
+                },
+                Expected {
+                    path: APP,
+                    line: 7,
+                    says: "says an error in an entry of the journal by `atomos_error::said`",
+                },
+                Expected {
+                    path: APP,
+                    line: 8,
+                    says: "says an error in an entry of the journal by `atomos_journal::failure`",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "every name of atomos_error and atomos_journal taken in by a glob",
             files: &[
                 WORKSPACE[0],
@@ -473,8 +612,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: APP,
+                    line: 1,
+                    says: "takes in every name of `atomos_error` by a glob, its ways of saying an error whole among them",
+                },
+                Expected {
+                    path: APP,
+                    line: 2,
+                    says: "takes in every name of `atomos_journal` by a glob",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a way handed on to another module, one taken in a function's body, and \
                    atomos_journal's own record handed a path",
             files: &[
@@ -490,9 +641,26 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: APP,
+                    line: 7,
+                    says: "says an error in an entry of the journal by `atomos_journal::failed_if`",
+                },
+                Expected {
+                    path: APP,
+                    line: 8,
+                    says: "says a path in an entry of the journal by `display()`",
+                },
+                Expected {
+                    path: APP,
+                    line: 2,
+                    says: "hands `atomos_error::said`, which says an error of GLib's whole, on by a `use` other modules reach",
+                },
+            ]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "an app that says what happened by the kit's said, and shows the person the file",
             files: &[
@@ -632,7 +800,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// The directories of the members of `tree` that link GLib: those with a
@@ -1330,7 +1498,7 @@ mod tests {
 
     /// What the rule says of breaker `case`.
     fn said_of(case: usize) -> Vec<String> {
-        said(&RULE.breakers[case].tree())
+        said(&RULE.breakers.all()[case].tree())
     }
 
     /// Verifies: REQ-SEC-250. Technique: partition -- a path, a title as
@@ -1346,7 +1514,7 @@ mod tests {
             [
                 "crates/atomos-viewer/src/window.rs:2:101: says a path in an entry of the \
                  journal by `display()`: no entry holds a person's content -- say what \
-                 happened, by its kind or a count, never whose or which (C-JOURNAL-3, \u{a7}12d)"
+                 happened, by its kind or a count, never whose or which (C-JOURNAL-3)"
             ]
         );
         let title = said_of(1);
@@ -1426,7 +1594,7 @@ mod tests {
                  file it failed on with it: a crate that links GLib says an error by a \
                  GLib-aware form: `atomos_desktop_kit::journal::said` or `failed_if` on the \
                  desktop kit, else `atomos_gstreamer::said` or `atomos_journal::foreign::said` \
-                 (C-JOURNAL-3, \u{a7}12d)"
+                 (C-JOURNAL-3)"
             ]
         );
         let used = said_of(7);

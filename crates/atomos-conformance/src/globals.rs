@@ -73,7 +73,7 @@ use crate::secrets::is_tests;
 use crate::syntax::{self, is_punct_of, is_rust, is_test, within_crate};
 use crate::test_code::TestCode;
 use crate::workspace::{self, Member, Workspace};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-GLOBALS-1";
@@ -983,9 +983,9 @@ const WORKSPACE: [(&str, &str); 10] = [
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 54",
-    holds: "no global with interior mutability stands in the user interface library's crates, \
+    statement: "no global with interior mutability stands in the user interface library's crates, \
             the crates on its runtime and their components'",
+    verifies: &[],
     // A construction (decision 0279): the runtime's state, read through the
     // view's context, is the one way a view reads, and no global bypasses
     // it.
@@ -997,8 +997,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a static of a lock in a crate of the library below the runtime",
             files: &[
                 WORKSPACE[0],
@@ -1009,8 +1009,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-scene/src/lib.rs",
+                line: 1,
+                says: "CACHE is a global with interior mutability, a static whose type holds Mutex, in atomos-scene, a crate of the user interface library (decision 0393): a view",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an atomic in an app on the runtime through another crate",
             files: &[
                 WORKSPACE[0],
@@ -1023,8 +1028,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-calculator/src/main.rs",
+                line: 1,
+                says: "COUNT is a global with interior mutability, a static whose type holds AtomicU32, in atomos-calculator, a crate on the view runtime, atomos-view: a view reads",
+            }]),
         },
-        Case {
+        Breaker {
             name: "thread_local! by its whole path, declaring a cell",
             files: &[
                 VIEW_ALONE,
@@ -1035,8 +1045,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-view/src/lib.rs",
+                line: 2,
+                says: "TICKS is a global thread_local! declares, in atomos-view, a crate of the user interface library (decision 0393): a view reads state only through its context,",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a static nested in a function, in a method and in a trait's method",
             files: &[
                 VIEW_ALONE,
@@ -1049,8 +1064,25 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-view/src/scope.rs",
+                    line: 2,
+                    says: "SEEN is a global with interior mutability, a static whose type holds OnceLock, in atomos-view, a crate of the user interface library (decision 0393): a view",
+                },
+                Expected {
+                    path: "crates/atomos-view/src/scope.rs",
+                    line: 6,
+                    says: "LAST is a global with interior mutability, a static whose type holds LazyLock, in atomos-view, a crate of the user interface library (decision 0393): a view",
+                },
+                Expected {
+                    path: "crates/atomos-view/src/scope.rs",
+                    line: 11,
+                    says: "RUNS is a global with interior mutability, a static whose type holds AtomicUsize, in atomos-view, a crate of the user interface library (decision 0393): a view",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a static mut of plain data, and a static of a lock a macro writes its type \
                    with",
             files: &[
@@ -1063,8 +1095,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 1,
+                    says: "COUNT is a mutable global, a static mut, in atomos-view, a crate of the user interface library (decision 0393): a view reads state only through its context,",
+                },
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 2,
+                    says: "HIDDEN is a global with interior mutability, a static whose type holds Mutex, in atomos-view, a crate of the user interface library (decision 0393): a view",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "statics of types the crate defines in another file, each holding a cell \
                    through an alias, a struct, an enum's variant, a union's field, an import \
                    under another name or a path through the crate's own module",
@@ -1086,8 +1130,35 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 1,
+                    says: "REGISTRY is a global with interior mutability, a static whose type holds Registry, which holds Inner, which holds RwLock, in atomos-view, a crate of the user",
+                },
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 2,
+                    says: "SLOT is a global with interior mutability, a static whose type holds Slot, which holds Registry, which holds Inner, which holds RwLock, in atomos-view, a crate",
+                },
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 3,
+                    says: "WORD is a global with interior mutability, a static whose type holds Word, which holds Cell, in atomos-view, a crate of the user interface library (decision",
+                },
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 5,
+                    says: "STORE is a global with interior mutability, a static whose type holds Registry, which holds Inner, which holds RwLock, in atomos-view, a crate of the user",
+                },
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 7,
+                    says: "VIA is a global with interior mutability, a static whose type holds Registry, which holds Inner, which holds RwLock, in atomos-view, a crate of the user",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "thread_local imported under another name, and lazy_static! declaring a value \
                    set once",
             files: &[
@@ -1100,8 +1171,25 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 1,
+                    says: "thread_local is a macro that declares a global, imported here, under which it is written by any name, in atomos-view, a crate of the user interface library",
+                },
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 2,
+                    says: "lazy_static is a macro that declares a global, imported here, under which it is written by any name, in atomos-view, a crate of the user interface library",
+                },
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 4,
+                    says: "NAMES is a global lazy_static! declares, in atomos-view, a crate of the user interface library (decision 0393): a view reads state only through its context,",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a macro whose body writes a static of an atomic, one whose static's type a \
                    variable writes, a macro's tokens that invoke thread_local! or name it by its \
                    path, and thread_local! declaring nothing",
@@ -1119,8 +1207,35 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 3,
+                    says: "$name is a global with interior mutability, a static whose type holds AtomicU64, in atomos-view, a crate of the user interface library (decision 0393): a view",
+                },
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 6,
+                    says: "X is a global thread_local! declares, in atomos-view, a crate of the user interface library (decision 0393): a view reads state only through its context, which",
+                },
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 7,
+                    says: "thread_local is a macro that declares a global, named here by its path, in atomos-view, a crate of the user interface library (decision 0393): a view reads",
+                },
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 8,
+                    says: "thread_local is a macro that declares a global, invoked here declaring none, in atomos-view, a crate of the user interface library (decision 0393): a view",
+                },
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 11,
+                    says: "$n is a global whose type a macro's variable writes, which no reading of the macro can judge, in atomos-view, a crate of the user interface library (decision",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file of the library that does not parse",
             files: &[
                 VIEW_ALONE,
@@ -1128,8 +1243,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-view/src/lib.rs", "fn f( {\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-view/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 7: cannot parse string into token stream; the compiler refuses it too)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "holders imported under other names, and one of the standard library's imported \
                    where the crate defines a plain type of that name",
             files: &[
@@ -1147,8 +1267,25 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 4,
+                    says: "STATE is a global with interior mutability, a static whose type holds Mutex, in atomos-view, a crate of the user interface library (decision 0393): a view",
+                },
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 5,
+                    says: "NEXT is a global with interior mutability, a static whose type holds AtomicU64, in atomos-view, a crate of the user interface library (decision 0393): a view",
+                },
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 6,
+                    says: "SHARED is a global with interior mutability, a static whose type holds Cell, in atomos-view, a crate of the user interface library (decision 0393): a view",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "globals in an app's model and in a crate moved into its component's place",
             files: &[
                 WORKSPACE[0],
@@ -1167,8 +1304,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/desktop/apps/calculator/atomos-calculator-answers/src/lib.rs",
+                    line: 1,
+                    says: "LAST is a mutable global, a static mut, in atomos-calculator-answers, a crate of desktop/apps/calculator, a component on the view runtime, atomos-view: a view",
+                },
+                Expected {
+                    path: "crates/atomos-calculator-model/src/lib.rs",
+                    line: 1,
+                    says: "CACHE is a global with interior mutability, a static whose type holds OnceLock, in atomos-calculator-model, a crate of desktop/apps/calculator, a component on",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "statics of a macro's tokens after an item a test's attribute stands on, its \
                    body ended",
             files: &[
@@ -1183,9 +1332,21 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 5,
+                    says: "COUNT is a global with interior mutability, a static whose type holds AtomicU64, in atomos-view, a crate of the user interface library (decision 0393): a view",
+                },
+                Expected {
+                    path: "crates/atomos-view/src/lib.rs",
+                    line: 8,
+                    says: "LAST is a mutable global, a static mut, in atomos-view, a crate of the user interface library (decision 0393): a view reads state only through its context,",
+                },
+            ]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "constants, statics of plain data, a lifetime's 'static, the tests, a crate outside \
                the library, one on the runtime for its tests alone, and an app's model on GTK",
         files: &[
@@ -1273,7 +1434,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -1283,7 +1444,7 @@ mod tests {
 
     /// The findings of the breaker `index`, each as its reader is told it.
     fn said(index: usize) -> Vec<String> {
-        (RULE.check)(&RULE.breakers[index].tree())
+        (RULE.check)(&RULE.breakers.all()[index].tree())
             .iter()
             .map(ToString::to_string)
             .collect()
@@ -1292,7 +1453,7 @@ mod tests {
     /// The findings of the breaker `index`, each by its place and the
     /// global's name, the first word it says.
     fn placed(index: usize) -> Vec<(String, usize, usize, String)> {
-        (RULE.check)(&RULE.breakers[index].tree())
+        (RULE.check)(&RULE.breakers.all()[index].tree())
             .into_iter()
             .map(|finding| {
                 let name = finding
@@ -1307,7 +1468,7 @@ mod tests {
     /// What the findings of the breaker `index` say each global is: their
     /// messages up to the crate's name.
     fn what(index: usize) -> Vec<String> {
-        (RULE.check)(&RULE.breakers[index].tree())
+        (RULE.check)(&RULE.breakers.all()[index].tree())
             .into_iter()
             .map(|finding| {
                 finding
@@ -1328,8 +1489,7 @@ mod tests {
                        that its scope runs again when the state changes, and a global it reads \
                        leaves the screen stale unseen (the desktop's rulebook R4.3 rule 1): keep \
                        the state in a model the runtime owns and read it through the view's \
-                       context, and what no view reads in a value that owns it (C-GLOBALS-1, \
-                       \u{a7}5d rule 54)";
+                       context, and what no view reads in a value that owns it (C-GLOBALS-1)";
         assert_eq!(
             said(0),
             [format!(

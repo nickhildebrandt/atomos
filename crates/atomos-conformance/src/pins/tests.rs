@@ -360,7 +360,7 @@ fn a_source_that_does_not_read_is_found_at_it() {
 /// Oracle: specification (the brief's breaker).
 #[test]
 fn the_raised_toolchain_is_found_until_the_pins_are_written_again() {
-    let mut tree = RULE.breakers[0].tree();
+    let mut tree = RULE.breakers.all()[0].tree();
     assert_eq!(
         check(&tree)
             .into_iter()
@@ -462,7 +462,7 @@ fn the_file_is_held_to_its_sources_row_by_row() {
         ["rust-toolchain.toml"]
     );
     // The passer's file is what its sources write, row by row.
-    let passer = RULE.passers[0].tree();
+    let passer = RULE.passers.all()[0].tree();
     let written: Vec<String> = String::from_utf8_lossy(passer.file(LIST).expect("written"))
         .lines()
         .filter(|line| !line.starts_with('#'))

@@ -22,8 +22,9 @@
 
 use std::fmt::Write as _;
 use std::num::NonZeroUsize;
+use std::path::Path;
 
-use atomos_conformance::Set;
+use atomos_conformance::{Class, Held, Set};
 use atomos_gettext::Message;
 use atomos_quantity_notation::{Memory, Notation, Rounding};
 
@@ -34,6 +35,8 @@ use crate::inputs::Inputs;
 use crate::machine::Machine;
 use crate::model::{Stage, Tier, kept_under, kept_word};
 use crate::partition::Part;
+use crate::process::Exit;
+use crate::run::Outcome;
 
 /// A gibibyte, in bytes.
 pub const GIB: u64 = 1 << 30;
@@ -429,6 +432,10 @@ pub struct Job {
     /// The variables the driver hands it itself, over the run's: a writer
     /// a person asked for by name ([`GAPS_WRITTEN`]); none for a judge.
     pub handed: &'static [(&'static str, &'static str)],
+    /// The rules it holds, each by its id with the class of the check the
+    /// job is of it (decision 0279, section 1: a check declares both in its
+    /// own definition); its failure names them.
+    pub holds: &'static [Held],
 }
 
 /// What the mutation job does ([`Work::Mutation`]).
@@ -596,6 +603,37 @@ impl Job {
             crate::task::JOB,
             self.id()
         )
+    }
+
+    /// `outcome`, and where a job of the driver's own failed, with `exit`,
+    /// what it said last of why (the replay module's `reasoned`) -- that the summary
+    /// names what failed, as the job said it (decision 0154). A job
+    /// of the driver's own names the rule of each finding itself, so its
+    /// failure stands as it said it, and no rule it holds is said unheld for a
+    /// failure of another; the failure of a job that holds rules and does not
+    /// name them, a cargo command's, ends with their ids ([`Job::holds`]):
+    /// whatever failed it, a finding or a build that never let it look, those
+    /// are the rules the run did not see held.
+    #[must_use]
+    pub fn reasoned(&self, outcome: Outcome, exit: Exit, log: &Path) -> Outcome {
+        let named = |why: String| match self.holds {
+            [] => why,
+            holds => format!(
+                "{why} ({})",
+                holds
+                    .iter()
+                    .map(|rule| rule.id)
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        };
+        match outcome {
+            Outcome::Failed(how) if self.work.is_own() => {
+                crate::replay::reasoned(Outcome::Failed(how), exit, &self.work, log)
+            }
+            Outcome::Failed(how) => Outcome::Failed(named(how)),
+            other => other,
+        }
     }
 }
 
@@ -940,13 +978,8 @@ pub const DELEGATED_SCOPE: [&str; 7] = [
 ];
 
 /// What cargo is asked for the doc tests: those of every crate of the
-/// workspace, its lock held as it is -- a gate never writes it.
-///
-/// Its rule, as the job's failure says it (decision 0279's draft of
-/// classes, until the registry of rules lands): the owner's test kinds of
-/// 2026-12-06, every kind of test for every change, and §7 -- a doc test,
-/// and a `compile_fail` block's proof that a type is not `Send`, are tests
-/// a gate runs; class T, the examples run as tests.
+/// workspace, its lock held as it is -- a gate never writes it. The job
+/// holds [`DOC_TESTS_RULE`].
 pub const DOC_TESTS: [&str; 3] = ["test", "--doc", "--workspace"];
 
 /// What cargo is asked for the compositor's protocol code's panics: the
@@ -1002,6 +1035,15 @@ fn deps_own() -> [(&'static str, Work); 8] {
     ]
 }
 
+/// The rule the doc tests' job holds: every crate's doc tests, a
+/// `compile_fail` block's proof that a type is not `Send` among them, are
+/// tests a gate runs (CONTRIBUTING §10). Its class is the test registry's:
+/// the examples run as tests.
+pub const DOC_TESTS_RULE: Held = Held {
+    id: "C-DOCTEST-1",
+    class: Class::TestRegistry,
+};
+
 /// The jobs of `stage` in `tier` on `machine`, each in the run for `why`:
 /// the stage of the shell script, handed `arguments`, until the stage is
 /// ported, and the driver's own jobs beside it or in its place.
@@ -1019,6 +1061,7 @@ fn jobs_of(
         need,
         why: why.to_owned(),
         handed: &[],
+        holds: &[],
     };
     let needed = need_of(stage, tier, machine);
     let legacy = |arguments| job("legacy", Work::Legacy { arguments }, needed);
@@ -1059,7 +1102,10 @@ fn jobs_of(
         // 41 s the 965 inputs of 201 targets (2026-12-22), beside stage 2's
         // coverage of many minutes; a scope would spare part of the build's
         // links alone.
-        Stage::Replay => vec![job("corpus", Work::Replay, needed)],
+        Stage::Replay => vec![Job {
+            holds: &crate::replay::RULES,
+            ..job("corpus", Work::Replay, needed)
+        }],
         // The driver's alone: every model and each of its breakers, one
         // run of ProVerif at a time (crate::protocol_models).
         Stage::Models => vec![job("proverif", Work::Models, needed)],
@@ -1199,20 +1245,23 @@ fn docbuild_jobs(
             };
             job(built.word(), Work::Docbuild(built), need)
         })
-        .chain([job(
-            "doctests",
-            Work::Cargo {
-                arguments: DOC_TESTS.iter().map(|word| (*word).to_owned()).collect(),
-            },
-            Need {
-                cores: (machine.cores / 8).max(2).min(machine.cores),
-                memory: 8 * GIB,
-                tests: Tests::Threaded,
-                build: Some(TARGET),
-                alone: false,
-                own: &[],
-            },
-        )])
+        .chain([Job {
+            holds: &[DOC_TESTS_RULE],
+            ..job(
+                "doctests",
+                Work::Cargo {
+                    arguments: DOC_TESTS.iter().map(|word| (*word).to_owned()).collect(),
+                },
+                Need {
+                    cores: (machine.cores / 8).max(2).min(machine.cores),
+                    memory: 8 * GIB,
+                    tests: Tests::Threaded,
+                    build: Some(TARGET),
+                    alone: false,
+                    own: &[],
+                },
+            )
+        }])
         .collect()
 }
 
@@ -1458,15 +1507,17 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Asked, CLIPPY_FUZZ, CLIPPY_PANICS, CLIPPY_PRODUCT, CORES, COVERAGE, FLAKES, GIB, Job, Need,
-        OWN, Set, TARGET, TESTS, Tests, Work, deps, gaps_written, jobs_of, listed, need_of, needed,
-        own, plan, rules_need, rules_threads,
+        Asked, CLIPPY_FUZZ, CLIPPY_PANICS, CLIPPY_PRODUCT, CORES, COVERAGE, Class, DOC_TESTS_RULE,
+        FLAKES, GIB, Held, Job, Need, OWN, Set, TARGET, TESTS, Tests, Work, deps, gaps_written,
+        jobs_of, listed, need_of, needed, own, plan, rules_need, rules_threads,
     };
     use crate::allotment::Allotment;
     use crate::commits::Messages;
     use crate::inputs::Inputs;
     use crate::machine::Machine;
     use crate::model::{Stage, Tier};
+    use crate::process::Exit;
+    use crate::run::Outcome;
 
     fn machine(cores: usize, gibibytes: u64) -> Machine {
         Machine {
@@ -1609,8 +1660,10 @@ mod tests {
                 "{tier:?}"
             );
             assert_eq!(panics.need.tests, Tests::None);
+            assert_eq!(doctests.holds, [DOC_TESTS_RULE]);
             let replay = job("replay/corpus");
             assert_eq!(replay.work, Work::Replay);
+            assert_eq!(replay.holds, crate::replay::RULES);
             assert_eq!(
                 replay.does(),
                 "every fuzz target built, and run once over each committed input of its corpus, \
@@ -1855,6 +1908,138 @@ mod tests {
     const GRAPH: &str = "what Cargo resolved for both workspaces: licences, sources, C libraries, \
                          the dependency tables' page";
 
+    /// A job of the lint stage doing `work` and holding `holds`.
+    fn doing(work: Work, holds: &'static [Held]) -> Job {
+        Job {
+            stage: Stage::Lint,
+            name: "job",
+            work,
+            need: OWN,
+            why: "named".to_owned(),
+            handed: &[],
+            holds,
+        }
+    }
+
+    // Requirement: a failed job of the driver's own is named in the summary
+    // by what it said of why, as a thread of the driver's was (decision
+    // 0154; review finding 8 of 2026-12-23). Technique: partitions by the
+    // job's work (the driver's own, the shell script's), by its outcome,
+    // and by its log (a reason last, nothing). Oracle: the log's last line.
+    #[test]
+    fn a_failed_job_of_the_driver_s_own_is_said_with_its_own_reason() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let log = directory.path().join("lint-rules.log");
+        std::fs::write(
+            &log,
+            "  FAIL  a finding\nerror: 1 finding(s) of the repository's rules\n",
+        )
+        .expect("written");
+        let failed = || Outcome::Failed("it ended with status 1".to_owned());
+        let reasoned = Outcome::Failed(
+            "it ended with status 1: 1 finding(s) of the repository's rules".to_owned(),
+        );
+        let lint = doing(Work::Rules(Set::Lint), &[]);
+        assert_eq!(lint.reasoned(failed(), Exit::Code(1), &log), reasoned);
+        // A job of the driver's own that holds rules names each finding's
+        // rule itself: its words stand as it said them, its ids not
+        // appended over them (review of block standardsregistry, finding 7).
+        let replay = doing(Work::Replay, &crate::replay::RULES);
+        let said = directory.path().join("replay.log");
+        std::fs::write(
+            &said,
+            "fuzz/corpus/gone: a corpus of no target (C-FUZZ-11)\n\
+             error: 1 finding(s) of the fuzz targets and their corpora\n",
+        )
+        .expect("written");
+        assert_eq!(
+            replay.reasoned(failed(), Exit::Code(1), &said),
+            Outcome::Failed(
+                "it ended with status 1: 1 finding(s) of the fuzz targets and their corpora"
+                    .to_owned()
+            )
+        );
+        // A job that holds rules and does not name them, cargo's, ends its
+        // failure with their ids.
+        let doctests = doing(
+            Work::Cargo {
+                arguments: Vec::new(),
+            },
+            &[DOC_TESTS_RULE],
+        );
+        assert_eq!(
+            doctests.reasoned(failed(), Exit::Code(1), &log),
+            Outcome::Failed("it ended with status 1 (C-DOCTEST-1)".to_owned())
+        );
+        // The shell script's stage says its own in its log, above.
+        let legacy = doing(
+            Work::Legacy {
+                arguments: Vec::new(),
+            },
+            &[],
+        );
+        assert_eq!(legacy.reasoned(failed(), Exit::Code(1), &log), failed());
+        // A log that says nothing, and an outcome that is no failure.
+        let silent = directory.path().join("silent.log");
+        std::fs::write(&silent, "").expect("written");
+        assert_eq!(lint.reasoned(failed(), Exit::Code(1), &silent), failed());
+        assert_eq!(replay.reasoned(failed(), Exit::Code(1), &silent), failed());
+        assert_eq!(
+            replay.reasoned(Outcome::Passed, Exit::Code(1), &log),
+            Outcome::Passed
+        );
+    }
+
+    /// Each rule a job of `jobs` holds that the registry does not define,
+    /// by its job's name and its id, in the jobs' order.
+    fn unregistered(jobs: &[Job]) -> Vec<(&'static str, &'static str)> {
+        jobs.iter()
+            .flat_map(|job| job.holds.iter().map(move |rule| (job.name, rule.id)))
+            .filter(|(_, id)| !atomos_conformance::registered(id))
+            .collect()
+    }
+
+    /// Verifies: C-DOCTEST-1, C-FUZZ-11, C-FUZZ-12. Technique: exhaustive over
+    /// every job of the three tiers, and a breaker. Oracle: specification
+    /// (decision 0279, section 1): a rule a job holds is named by an id of
+    /// the registry, the doc tests' of the test registry's class; a job
+    /// holding an id the registry does not define is found.
+    #[test]
+    fn every_rule_a_job_holds_is_one_of_the_registry() {
+        let mut jobs = Vec::new();
+        for tier in [Tier::Commit, Tier::Feature, Tier::Release] {
+            let asked = Asked {
+                tier: Some(tier),
+                ..Asked::default()
+            };
+            jobs.extend(plan(&asked, &machine(64, 128), Inputs::default()).jobs);
+        }
+        let mut held: Vec<&str> = jobs
+            .iter()
+            .flat_map(|job| job.holds.iter().map(|rule| rule.id))
+            .collect();
+        held.sort_unstable();
+        held.dedup();
+        assert_eq!(held, ["C-DOCTEST-1", "C-FUZZ-11", "C-FUZZ-12"]);
+        let unknown = unregistered(&jobs);
+        assert!(unknown.is_empty(), "{unknown:?}");
+        let breaker = Job {
+            holds: &[
+                DOC_TESTS_RULE,
+                Held {
+                    id: "C-FUZZ-3",
+                    class: Class::Positive,
+                },
+            ],
+            ..jobs[0].clone()
+        };
+        assert_eq!(
+            unregistered(std::slice::from_ref(&breaker)),
+            [(breaker.name, "C-FUZZ-3")]
+        );
+        assert_eq!(DOC_TESTS_RULE.class.letter(), 'T');
+    }
+
     /// Verifies: REQ-CI-22. Technique: partition. Oracle: specification.
     /// Decision 0200, CI-3: stage 1's stages are the driver's own, one case for
     /// each kind of work, each job saying what it does, and a stage of the
@@ -1868,14 +2053,10 @@ mod tests {
             need: OWN,
             why: "named".to_owned(),
             handed: &[],
+            holds: &[],
         };
         let said = [
-            job(
-                Stage::Commit,
-                Work::Commits {
-                    arguments: Vec::new(),
-                },
-            ),
+            job(Stage::Commit, Work::Commits { arguments: vec![] }),
             job(Stage::Format, Work::Format),
             job(Stage::Lint, Work::Rules(Set::Lint)),
             job(Stage::Secrets, Work::Secrets),

@@ -220,7 +220,7 @@ mod tests {
             [
                 "docs/QUESTIONS.md:3:1: Q-1 is the id of 2 rows, lines 1, 3: give the newer row \
                  the next free id (claim-number.sh), and name it so wherever it is referred to \
-                 (C-RECORDS-1, \u{a7}8 records)"
+                 (C-RECORDS-1)"
             ]
         );
         assert_eq!(
@@ -270,7 +270,7 @@ mod tests {
             [
                 "docs/planning/roadmap.md:5:1: the milestone M0 has 2 headings, lines 1, 5: a \
                  milestone is one section -- move the later section's rows into the first one's \
-                 table by their numbers, and drop the later heading (C-RECORDS-1, \u{a7}8 records)"
+                 table by their numbers, and drop the later heading (C-RECORDS-1)"
             ]
         );
     }

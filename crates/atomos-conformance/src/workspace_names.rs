@@ -6,7 +6,7 @@
 
 use crate::domains::crate_name;
 use crate::manifests::{FUZZ, ROOT, finding, members, package_name, toml_of};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// C-WORKSPACE-1's id.
 const NAMED: &str = "C-WORKSPACE-1";
@@ -48,9 +48,9 @@ fn named(tree: &Tree) -> Vec<Finding> {
 /// C-WORKSPACE-1's rule.
 pub(crate) const WORKSPACE_NAMES: Rule = Rule {
     id: NAMED,
-    paragraph: "\u{a7}5",
-    holds: "every crate of the workspace and the fuzz targets' package is named atomos- and \
+    statement: "every crate of the workspace and the fuzz targets' package is named atomos- and \
             lower-case words",
+    verifies: &[],
     // Each name matched to the one form the owner set (decision 0279's
     // class P).
     class: Class::Positive,
@@ -59,8 +59,8 @@ pub(crate) const WORKSPACE_NAMES: Rule = Rule {
     places: &[ROOT, "crates/", FUZZ],
     reads: Reads::Text,
     check: named,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a member named for another",
             files: &[
                 (
@@ -74,8 +74,13 @@ pub(crate) const WORKSPACE_NAMES: Rule = Rule {
                 ("crates/helper/Cargo.toml", "[package]\nname = \"helper\"\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/helper/Cargo.toml",
+                line: 0,
+                says: "helper is no name of atomos's",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a member's name with an empty word",
             files: &[
                 (ROOT, "[workspace]\nmembers = [\"crates/atomos-a\"]\n"),
@@ -85,8 +90,13 @@ pub(crate) const WORKSPACE_NAMES: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "atomos--a is no name of atomos's",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the fuzz targets named for another",
             files: &[
                 (ROOT, "[workspace]\nmembers = [\"crates/atomos-a\"]\n"),
@@ -97,9 +107,14 @@ pub(crate) const WORKSPACE_NAMES: Rule = Rule {
                 (FUZZ, "[package]\nname = \"fuzz\"\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/Cargo.toml",
+                line: 0,
+                says: "fuzz is no name of atomos's",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "a member and the fuzz targets, each named for atomos",
         files: &[
             (ROOT, "[workspace]\nmembers = [\"crates/*\"]\n"),
@@ -114,5 +129,5 @@ pub(crate) const WORKSPACE_NAMES: Rule = Rule {
             (FUZZ, "[package]\nname = \"atomos-fuzz\"\n"),
         ],
         links: &[],
-    }],
+    }]),
 };

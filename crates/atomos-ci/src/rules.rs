@@ -325,7 +325,7 @@ fn unread(rules: &[Rule], tree: &Tree) -> Vec<String> {
                 .collect();
             format!(
                 "the rule ({}) read no file: none of {} is in the index",
-                rule.cited(),
+                rule.id,
                 places.join(", ")
             )
         })
@@ -342,9 +342,9 @@ fn summary(rules: &[Rule], files: usize, findings: usize) -> Vec<String> {
     lines.extend(rules.iter().map(|rule| {
         format!(
             "        {} ({}): {}",
-            rule.cited(),
+            rule.id,
             rule.class.letter(),
-            rule.holds
+            rule.statement
         )
     }));
     lines
@@ -378,9 +378,9 @@ fn described(base: &Base, history: &History, introduced: &[String], today: Day) 
     for rule in CHANGE_RULES {
         lines.push(format!(
             "        {} ({}): {}",
-            rule.cited(),
+            rule.id,
             rule.class.letter(),
-            rule.holds
+            rule.statement
         ));
     }
     lines.extend(
@@ -800,14 +800,12 @@ mod tests {
             .collect();
         let expected: Vec<String> = atomos_conformance::of(Set::Lint)
             .iter()
-            .map(|rule| format!("the rule ({})", rule.cited()))
+            .map(|rule| format!("the rule ({})", rule.id))
             .collect();
         assert_eq!(named, expected, "{why}");
         assert_eq!(lines.len(), expected.len(), "each rule said: {lines:?}");
         assert!(
-            why.starts_with(
-                "the rule (C-FORM-3, \u{a7}5d rule 24) read no file: none of the tree is in"
-            ),
+            why.starts_with("the rule (C-FORM-3) read no file: none of the tree is in"),
             "{why}"
         );
         // A file where some rules read and others do not: the others fail,
@@ -826,7 +824,7 @@ mod tests {
             .map(|rule| {
                 format!(
                     "  FAIL  the rule ({}) read no file: none of {} is in the index",
-                    rule.cited(),
+                    rule.id,
                     rule.places.join(", ")
                 )
             })
@@ -840,8 +838,8 @@ mod tests {
 
     /// Verifies: REQ-CI-24. Technique: state-transition. Oracle: specification.
     /// The rules pass a conformant index and fail a broken one, each finding a
-    /// line and each rule named with its id, its class and its paragraph
-    /// (decision 0279's form).
+    /// line and each rule named with its id and its class (decision 0279's
+    /// form).
     #[test]
     fn the_rules_pass_a_clean_index_and_fail_a_broken_one() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -871,7 +869,7 @@ mod tests {
         );
         assert!(
             said.contains(
-                "        C-FORM-3, \u{a7}5d rule 24 (P): a derive lists std's traits in std's \
+                "        C-FORM-3 (P): a derive lists std's traits in std's \
                  order, then serde's, then any other crate's by name, then the error derive\n"
             ),
             "{said}"
@@ -1029,7 +1027,7 @@ mod tests {
         };
         let (outcome, said) = judged("breaker.log");
         assert!(matches!(outcome, Outcome::Failed(_)), "{rule}: {said}");
-        assert!(said.contains(&format!("({rule}, ")), "{rule}: {said}");
+        assert!(said.contains(&format!("({rule})")), "{rule}: {said}");
         let shown: Vec<&str> = said
             .lines()
             .skip_while(|line| !line.starts_with("  FIX   "))
@@ -1063,7 +1061,7 @@ mod tests {
             !said
                 .lines()
                 .any(|line| line.contains(&format!("{path}:"))
-                    && line.contains(&format!("({rule}, "))),
+                    && line.contains(&format!("({rule})"))),
             "{rule}: {said}"
         );
         assert!(!said.contains("  FIX   "), "{rule}: {said}");
@@ -1308,7 +1306,7 @@ mod tests {
         let words = atomos_conformance::RULES
             .iter()
             .filter(|rule| rule.id == "C-ESCAPES-1")
-            .flat_map(|rule| rule.passers)
+            .flat_map(|rule| rule.passers.all())
             .flat_map(|case| case.files)
             .find(|(path, _)| *path == atomos_conformance::escapes::LEDGER)
             .map_or("", |(_, text)| text);
@@ -2091,12 +2089,14 @@ mod tests {
     /// makes read every file, whether or not it judges the list too.
     #[test]
     fn the_read_of_a_change_counts_the_paths_its_rules_read() {
+        use atomos_conformance::{Breaker, Case, Cases, Expected, Finding};
+
         // A list the rule judges every file by, and one by one too (as the
         // data places' rule its own): touched, the rule reads every file.
         const LISTED: Rule = Rule {
             id: "C-OURS-1",
-            paragraph: "\u{a7}0",
-            holds: "every file of crates/ is listed",
+            statement: "every file of crates/ is listed",
+            verifies: &[],
             class: Class::Positive,
             set: Set::Lint,
             reach: Reach::File {
@@ -2105,9 +2105,41 @@ mod tests {
             },
             places: &["crates/", "ci/list.tsv"],
             reads: Reads::Text,
-            check: |_| Vec::new(),
-            breakers: &[],
-            passers: &[],
+            check: |tree| {
+                let list = String::from_utf8_lossy(tree.file("ci/list.tsv").unwrap_or_default());
+                tree.under(&["crates/"])
+                    .filter(|(path, _)| !list.lines().any(|line| line == *path))
+                    .map(|(path, _)| Finding {
+                        path: path.to_owned(),
+                        line: 0,
+                        column: 0,
+                        rule: "C-OURS-1",
+                        message: "is not listed in ci/list.tsv".to_owned(),
+                    })
+                    .collect()
+            },
+            breakers: Cases::of(&[Breaker {
+                name: "a file of crates/ the list does not name",
+                files: &[
+                    ("ci/list.tsv", "crates/atomos-a/src/a.rs\n"),
+                    ("crates/atomos-a/src/a.rs", ""),
+                    ("crates/atomos-a/src/b.rs", ""),
+                ],
+                links: &[],
+                expects: Cases::of(&[Expected {
+                    path: "crates/atomos-a/src/b.rs",
+                    line: 0,
+                    says: "is not listed in ci/list.tsv",
+                }]),
+            }]),
+            passers: Cases::of(&[Case {
+                name: "every file of crates/ listed",
+                files: &[
+                    ("ci/list.tsv", "crates/atomos-a/src/a.rs\n"),
+                    ("crates/atomos-a/src/a.rs", ""),
+                ],
+                links: &[],
+            }]),
         };
         let touched = ["crates/atomos-a/src/a.rs", "ci/gtk-macros.tsv", "docs/a.md"]
             .map(str::to_owned)
@@ -2130,7 +2162,12 @@ mod tests {
             super::read_of_the_change(&[LISTED], "B", &touched)
                 .contains("read 1 of the 1 path(s) the change touched against B, and 1 of them")
         );
-        assert_eq!((LISTED.check)(&atomos_conformance::Tree::new()), Vec::new());
+        let breaker = LISTED.breakers.first();
+        assert_eq!(
+            atomos_conformance::unmet(breaker.expects.all(), &(LISTED.check)(&breaker.tree())),
+            (Vec::new(), Vec::new())
+        );
+        assert_eq!((LISTED.check)(&LISTED.passers.first().tree()), Vec::new());
     }
 
     /// State transition over a branch of commits off develop: the first
@@ -2197,7 +2234,7 @@ mod tests {
             .iter()
             .map(ToString::to_string)
             .collect();
-        let by_grows = format!("-- by {grows}, against {grows}^ (C-LISTS-2, \u{a7}10)");
+        let by_grows = format!("-- by {grows}, against {grows}^ (C-LISTS-2)");
         assert!(
             found.iter().any(|finding| finding
                 .starts_with("ci/a.tsv:4:0: b.rs is a breach the list before had not")
@@ -2514,7 +2551,7 @@ mod tests {
         assert_eq!(outcome, Outcome::Passed, "{said:?}");
         assert!(
             said.iter()
-                .any(|line| line.starts_with("        C-LISTS-2, \u{a7}10 (B): ")),
+                .any(|line| line.starts_with("        C-LISTS-2 (B): ")),
             "{said:?}"
         );
         // Develop as committed: the last commit's change, against its

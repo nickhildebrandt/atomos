@@ -37,7 +37,7 @@
 
 use std::collections::BTreeSet;
 
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-ORACLES-1";
@@ -68,8 +68,8 @@ const LOCKED: &str = "# atomos.project.lock: every package the images of this pr
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§7",
-    holds: "every package the oracles' list names is pinned in its lock list",
+    statement: "every package the oracles' list names is pinned in its lock list",
+    verifies: &[],
     // Positive (decision 0279): the list held to the lock, name by name.
     class: Class::Positive,
     set: Set::Lint,
@@ -77,8 +77,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Text,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "foldtrain4's rebase, 2026-12-26: the list names zsh and fish, and the lock \
                    it kept pins neither",
             files: &[
@@ -90,22 +90,58 @@ pub(crate) const RULE: Rule = Rule {
                 (LOCK, LOCKED),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/oracles/packages",
+                    line: 4,
+                    says: "names zsh, which ci/oracles/packages.lock does not pin",
+                },
+                Expected {
+                    path: "ci/oracles/packages",
+                    line: 5,
+                    says: "names fish, which ci/oracles/packages.lock does not pin",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a line that is no package's name, and a package line without its package",
             files: &[
                 (PACKAGES, "unbound\nUnbound Resolver\n"),
                 (LOCK, "package unbound 1 amd64 a 1 u oracles\npackage\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/oracles/packages.lock",
+                    line: 2,
+                    says: "is a package line that names no package",
+                },
+                Expected {
+                    path: "ci/oracles/packages",
+                    line: 2,
+                    says: "names \"Unbound Resolver\", which is no Debian package's name (Debian Policy \u{a7}5.6.1)",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "no list and no lock",
             files: &[],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/oracles/packages",
+                    line: 0,
+                    says: "is no file of the tree",
+                },
+                Expected {
+                    path: "ci/oracles/packages.lock",
+                    line: 0,
+                    says: "is no file of the tree",
+                },
+            ]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "every name pinned, white space round a name, comments and an empty line, and \
                the lock's libraries the list need not name",
         files: &[
@@ -113,7 +149,7 @@ pub(crate) const RULE: Rule = Rule {
             (LOCK, LOCKED),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// A finding of the rule at `line` of the file at `path`.
@@ -222,7 +258,7 @@ mod tests {
 
     /// A finding at `at`, saying `said`, as the rule says it.
     fn said(at: &str, said: &str) -> String {
-        format!("{at}: {said} ({ID}, \u{a7}7)")
+        format!("{at}: {said} ({ID})")
     }
 
     /// Verifies: REQ-CI-6084. Technique: partition (each breaker: names
@@ -266,7 +302,7 @@ mod tests {
                 ),
             ],
         ];
-        for (case, expected) in RULE.breakers.iter().zip(expected) {
+        for (case, expected) in RULE.breakers.all().iter().zip(expected) {
             assert_eq!(found(&case.tree()), expected, "{}", case.name);
         }
     }

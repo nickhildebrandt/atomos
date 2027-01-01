@@ -27,13 +27,12 @@
 
 use crate::listed::Listed;
 use crate::manifests::ROOT;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree, workspace};
+use crate::{
+    Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree, workspace,
+};
 
 /// The rule's id (decision 0279, section 1).
 const ID: &str = "C-DEPS-3";
-
-/// The paragraph.
-const PARAGRAPH: &str = "§5d rule 4";
 
 /// The debts: edges onto a program older than the rule.
 const LIST: &str = "ci/program-libraries.tsv";
@@ -160,10 +159,10 @@ const DEBT: (&str, &str) = (
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: PARAGRAPH,
-    holds: "every crate any of whose targets -- its build, its build script, its tests -- links \
+    statement: "every crate any of whose targets -- its build, its build script, its tests -- links \
             another program's library is one of the workspace's tasks or a debt of \
             ci/program-libraries.tsv, and every row of that list is such an edge",
+    verifies: &[],
     // Positive (decision 0279): what each linker of a program is, against
     // the members and their files.
     class: Class::Positive,
@@ -174,13 +173,18 @@ pub(crate) const RULE: Rule = Rule {
     places: &[ROOT, "crates/", LIST],
     reads: Reads::Text,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a crate that links a program's library in its build",
             files: &[ROOT_OF_THREE, PROGRAM, MAIN, TASK, LINKER, HEADER],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "atomos-a links the library of the program atomos-b (a normal dependency), which only that program's own targets and the workspace's tasks link: move what it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program's library linked by its build script alone",
             files: &[
                 ROOT_OF_THREE,
@@ -194,8 +198,13 @@ pub(crate) const RULE: Rule = Rule {
                 HEADER,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "atomos-a links the library of the program atomos-b (a build dependency), which only that program's own targets and the workspace's tasks link: move what it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program's library linked for a target alone",
             files: &[
                 ROOT_OF_THREE,
@@ -210,8 +219,13 @@ pub(crate) const RULE: Rule = Rule {
                 HEADER,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "atomos-a links the library of the program atomos-b (a normal dependency), which only that program's own targets and the workspace's tasks link: move what it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program's library linked under another name",
             files: &[
                 ROOT_OF_THREE,
@@ -226,8 +240,13 @@ pub(crate) const RULE: Rule = Rule {
                 HEADER,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "atomos-a links the library of the program atomos-b (a normal dependency), which only that program's own targets and the workspace's tasks link: move what it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program's library linked by another crate's tests alone",
             files: &[
                 ROOT_OF_THREE,
@@ -241,8 +260,13 @@ pub(crate) const RULE: Rule = Rule {
                 HEADER,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "atomos-a links the library of the program atomos-b (a development dependency), which only that program's own targets and the workspace's tasks link: move what",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a debt whose edge is gone",
             files: &[
                 ROOT_OF_THREE,
@@ -256,13 +280,23 @@ pub(crate) const RULE: Rule = Rule {
                 DEBT,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/program-libraries.tsv",
+                line: 3,
+                says: "lists atomos-a linking atomos-b, which none of its targets does now: take the row out, the list only shrinks",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the list moved away",
             files: &[ROOT_OF_THREE, PROGRAM, MAIN, TASK],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/program-libraries.tsv",
+                line: 0,
+                says: "is no file of the tree, and the rule reads its exceptions there: restore the list -- its header alone, where nothing is excepted",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program's library linked by another crate's tests for a target alone",
             files: &[
                 ROOT_OF_THREE,
@@ -277,9 +311,14 @@ pub(crate) const RULE: Rule = Rule {
                 HEADER,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "atomos-a links the library of the program atomos-b (a development dependency), which only that program's own targets and the workspace's tasks link: move what",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a program linked by the manual's build and by a debt",
             files: &[ROOT_OF_THREE, PROGRAM, MAIN, TASK, LINKER, DEBT],
@@ -334,7 +373,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 #[cfg(test)]
@@ -343,7 +382,7 @@ mod tests {
 
     /// What the rule says of the breaker `case`, sorted.
     fn said(case: usize) -> Vec<String> {
-        let mut said: Vec<String> = (RULE.check)(&RULE.breakers[case].tree())
+        let mut said: Vec<String> = (RULE.check)(&RULE.breakers.all()[case].tree())
             .iter()
             .map(ToString::to_string)
             .collect();
@@ -367,7 +406,7 @@ mod tests {
                  atomos-b (a normal dependency), which only that program's own targets and the \
                  workspace's tasks link: move what it needs into the interface crate both depend \
                  on, atomos-b-interface, or a test that runs the program into the program's own \
-                 tests (C-DEPS-3, §5d rule 4)"
+                 tests (C-DEPS-3)"
             ]
         );
         assert_eq!(said(1).len(), 1);
@@ -384,8 +423,7 @@ mod tests {
             said(5),
             [
                 "ci/program-libraries.tsv:3:0: lists atomos-a linking atomos-b, which none of \
-                 its targets does now: take the row out, the list only shrinks (C-DEPS-3, §5d \
-                 rule 4)"
+                 its targets does now: take the row out, the list only shrinks (C-DEPS-3)"
             ]
         );
         assert_eq!(said(6).len(), 1);
@@ -402,7 +440,7 @@ mod tests {
     /// leaves its edges unknown, so no debt of it is called gone.
     #[test]
     fn a_manifest_unread_calls_no_debt_gone() {
-        let mut tree = RULE.breakers[5].tree();
+        let mut tree = RULE.breakers.all()[5].tree();
         tree.insert("crates/atomos-a/Cargo.toml", "[package\n");
         assert_eq!((RULE.check)(&tree), []);
     }
@@ -414,7 +452,7 @@ mod tests {
     /// the rule never stops.
     #[test]
     fn a_row_short_of_its_program_is_said_and_stops_nothing() {
-        let mut tree = RULE.passers[0].tree();
+        let mut tree = RULE.passers.all()[0].tree();
         tree.insert(super::LIST, "atomos-a\n");
         let said: Vec<String> = (RULE.check)(&tree)
             .iter()
@@ -444,7 +482,7 @@ mod tests {
     /// itself judged as another crate's is said for the fourth passer.
     #[test]
     fn the_tasks_a_debt_and_a_program_s_own_tests_link_it_and_anyone_a_library() {
-        for passer in RULE.passers {
+        for passer in RULE.passers.all() {
             assert_eq!((RULE.check)(&passer.tree()), [], "{}", passer.name);
         }
     }

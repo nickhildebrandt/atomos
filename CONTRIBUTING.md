@@ -11028,11 +11028,11 @@ Two rules govern them, and the second is the one that gets forgotten:
   failing on a crash -- an allocation past 4 GiB of address space
   (`RLIMIT_AS`) among them -- on an input past 20 s of the processor (the
   kernel's `RLIMIT_CPU`, both set by `prlimit(1)`) or past 120 s of the
-  clock, on a target without a committed corpus and on a corpus of no
-  target. A target past a bound is run on none of its later inputs, and the
-  finding says how many, so that a loop every input drives it into costs
-  the stage one bound rather than one an input. A seed is
-  small: each seed of a target
+  clock (C-FUZZ-12), and on a target without a committed corpus and on a
+  corpus of no target (C-FUZZ-11). A target past a bound is run on none of
+  its later inputs, and the finding says how many, so that a loop every
+  input drives it into costs the stage one bound rather than one an input.
+  A seed is small: each seed of a target
   runs in the instrumented program AFL runs within 250 ms of the processor
   -- user and system time, as the kernel accounts the child, never the
   clock -- and waits no longer than that neither on a processor nor for
@@ -12115,8 +12115,10 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
 ### The trace
 
 4. **Every test names what it verifies, how its inputs were chosen and
-   what decides it**, in its doc comment's first line, in the one trace
-   form every part of atomos uses, `Verifies: <id>`:
+   what decides it**, in a paragraph of its own anywhere in its doc
+   comment -- never joined to the summary or to another paragraph, which
+   rustdoc reads it into (decision 0279 section 1, amended 2026-12-25) --
+   in the one trace form every part of atomos uses, `Verifies: <id>`:
 
    ```rust
    /// Verifies: REQ-VAULT-30. Technique: partition. Oracle: specification.
@@ -13954,7 +13956,7 @@ than after a QEMU boot, and the tiers that run each:
 | `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), the paths of the repository a hand-written page names (C-DOCS-5), every module's page and every runbook's sections (C-DOCS-3) and a module's cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1) and each of its runtime entries whole (C-WARNINGS-3), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, landed, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |
 | `clippy` | clippy, all features, every warning an error; one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6); where the change touches what a build for the sanitizers' targets is made by, what their jobs build checked for both (`sanitizer-targets`, §2); and the driver's job `clippy/refusals`, a pass over the product's code of each crate the owner table refuses a path of its own, with the configuration the table generates for it (§7a rule 17) | feature, release |
-| `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output, the revision every shipped program says, the manual drawn, built, seen in a browser and its website built -- each a job of the driver's own (`atomos_ci::docbuild`, slice CI-6); and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, landed, release |
+| `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output, the revision every shipped program says, the manual drawn, built, seen in a browser and its website built -- each a job of the driver's own (`atomos_ci::docbuild`, slice CI-6); and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` (C-DOCTEST-1) | feature, landed, release |
 | `replay` | every fuzz target built and run once over every input its committed corpus holds: a crash, an input past 20 s of the processor or 120 s of the clock, a target without a corpus and a corpus of no target fail it (§7); the driver's own job, an ordinary test and no fuzzing | feature, landed, release |
 | `models` | every formal model of `models/` proven by ProVerif as written and without each of its guards, each verdict its announcement's (§7 formal models) | release |
 | `affected` | the tests of the crates a block changed, of those built from them as cargo builds them, and of those whose resolved closure the block's lock or workspace manifest changed, their targets over the network among them -- a pinned corpus such a target reads laid first, as in `mechanism` | feature, landed |

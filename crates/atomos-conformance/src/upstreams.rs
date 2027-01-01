@@ -49,7 +49,7 @@ use crate::flat::{Delimiter, Span, Stream, Token};
 use crate::manifests;
 use crate::syntax::{self, is_punct};
 use crate::unsafety::streams;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-ADOPTED-1";
@@ -329,8 +329,8 @@ const EVERY_ROW: (&str, &str) = (
 /// The C-ADOPTED-1 rule.
 pub(crate) const WAYLAND_BACKEND: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}5d rule 47",
-    holds: "the modules of wayland-backend that atomos's Rust names are exactly client, protocol and smallvec: its server half is atomos-wayland-server's own (roadmap M22.5)",
+    statement: "the modules of wayland-backend that atomos's Rust names are exactly client, protocol and smallvec: its server half is atomos-wayland-server's own (roadmap M22.5)",
+    verifies: &[],
     // A table of three rows matched to the tree (decision 0279).
     class: Class::Positive,
     set: Set::Deps,
@@ -340,8 +340,8 @@ pub(crate) const WAYLAND_BACKEND: Rule = Rule {
     places: &[ROOT, "crates/", FUZZ, "fuzz/targets/", OWN],
     reads: Reads::Tokens,
     check: matched,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a crate naming the server half by its path",
             files: &[
                 WORKSPACE,
@@ -353,101 +353,202 @@ pub(crate) const WAYLAND_BACKEND: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-wayland-protocols/src/server.rs",
+                line: 1,
+                says: "names wayland-backend's `rs`: atomos's Rust names of it client, protocol, smallvec alone -- its server half, `rs::server` (re-exported as `server`), is",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate naming the server half by its re-export",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "fn f() { let _ = wayland_backend::server::Backend::<()>::new; }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "names wayland-backend's `server`: atomos's Rust names of it client, protocol, smallvec alone -- its server half, `rs::server` (re-exported as `server`), is",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate naming it in a group",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "use wayland_backend::{protocol::Message, rs::server};\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 1,
+                    says: "names wayland-backend's `rs`: atomos's Rust names of it client, protocol, smallvec alone -- its server half, `rs::server` (re-exported as `server`), is",
+                },
+                Expected {
+                    path: "crates/atomos-conformance/src/upstreams.rs",
+                    line: 0,
+                    says: "lists wayland-backend's `client`, which no Rust of the tree names any longer: the table follows the code (roadmap M22.132)",
+                },
+                Expected {
+                    path: "crates/atomos-conformance/src/upstreams.rs",
+                    line: 0,
+                    says: "lists wayland-backend's `smallvec`, which no Rust of the tree names any longer: the table follows the code (roadmap M22.132)",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a crate naming it in a group within a group",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "use wayland_backend::{protocol::{Argument, Message}, {rs::server::Handle}};\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 1,
+                    says: "names wayland-backend's `rs`: atomos's Rust names of it client, protocol, smallvec alone -- its server half, `rs::server` (re-exported as `server`), is",
+                },
+                Expected {
+                    path: "crates/atomos-conformance/src/upstreams.rs",
+                    line: 0,
+                    says: "lists wayland-backend's `client`, which no Rust of the tree names any longer: the table follows the code (roadmap M22.132)",
+                },
+                Expected {
+                    path: "crates/atomos-conformance/src/upstreams.rs",
+                    line: 0,
+                    says: "lists wayland-backend's `smallvec`, which no Rust of the tree names any longer: the table follows the code (roadmap M22.132)",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a crate taking every module by a glob",
             files: &[("crates/atomos-a/src/lib.rs", "use wayland_backend::*;\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "names wayland-backend through a glob, which hides the modules it reaches: name each by its path, one of client, protocol, smallvec (roadmap M22.5)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate taking every module by a glob in a group",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "use wayland_backend::{protocol, *};\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 1,
+                    says: "names wayland-backend through a glob, which hides the modules it reaches: name each by its path, one of client, protocol, smallvec (roadmap M22.5)",
+                },
+                Expected {
+                    path: "crates/atomos-conformance/src/upstreams.rs",
+                    line: 0,
+                    says: "lists wayland-backend's `client`, which no Rust of the tree names any longer: the table follows the code (roadmap M22.132)",
+                },
+                Expected {
+                    path: "crates/atomos-conformance/src/upstreams.rs",
+                    line: 0,
+                    says: "lists wayland-backend's `smallvec`, which no Rust of the tree names any longer: the table follows the code (roadmap M22.132)",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a crate naming the crate under another name",
             files: &[(
                 "crates/atomos-a/tests/server.rs",
                 "use wayland_backend as backend;\nfn f() { let _ = backend::rs::server::Backend::<()>::new; }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/server.rs",
+                line: 1,
+                says: "names wayland-backend through an alias, which hides the modules it reaches: name each by its path, one of client, protocol, smallvec (roadmap M22.5)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate naming the crate itself under another name in a group",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "use wayland_backend::{self as backend};\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "names wayland-backend through an alias, which hides the modules it reaches: name each by its path, one of client, protocol, smallvec (roadmap M22.5)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate binding the crate under another name",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "extern crate wayland_backend as backend;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "names wayland-backend through an alias, which hides the modules it reaches: name each by its path, one of client, protocol, smallvec (roadmap M22.5)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate naming it by raw identifiers",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "use r#wayland_backend::r#rs::server::Backend;\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "names wayland-backend's `rs`: atomos's Rust names of it client, protocol, smallvec alone -- its server half, `rs::server` (re-exported as `server`), is",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate naming it in a macro's body",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "fn f() { assert!(wayland_backend::rs::server::Backend::<()>::new().is_ok()); }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "names wayland-backend's `rs`: atomos's Rust names of it client, protocol, smallvec alone -- its server half, `rs::server` (re-exported as `server`), is",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a macro naming a module by its metavariable",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "macro_rules! backend {\n    ($half:ident) => {\n        wayland_backend::$half::Backend\n    };\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 3,
+                says: "names wayland-backend through a macro's metavariable, which hides the modules it reaches: name each by its path, one of client, protocol, smallvec (roadmap",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a fuzz target naming it",
             files: &[(
                 "fuzz/targets/serve.rs",
                 "fn main() { let _ = wayland_backend::rs::server::Backend::<()>::new; }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/serve.rs",
+                line: 1,
+                says: "names wayland-backend's `rs`: atomos's Rust names of it client, protocol, smallvec alone -- its server half, `rs::server` (re-exported as `server`), is",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a row of the table that no Rust names any longer",
             files: &[
                 WORKSPACE,
@@ -458,16 +559,26 @@ pub(crate) const WAYLAND_BACKEND: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-conformance/src/upstreams.rs",
+                line: 0,
+                says: "lists wayland-backend's `smallvec`, which no Rust of the tree names any longer: the table follows the code (roadmap M22.132)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate depending on the package under another key",
             files: &[(
                 "crates/atomos-a/Cargo.toml",
                 "[package]\nname = \"atomos-a\"\n\n[dev-dependencies]\nbackend = { package = \"wayland-backend\", version = \"0.3.17\" }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 0,
+                says: "depends on wayland-backend under the key `backend`, by which its Rust would name the crate unseen: depend on it under its own name (roadmap M22.5)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a crate inheriting the package under the workspace's other key",
             files: &[
                 (
@@ -480,30 +591,50 @@ pub(crate) const WAYLAND_BACKEND: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "Cargo.toml",
+                line: 0,
+                says: "depends on wayland-backend under the key `backend`, by which its Rust would name the crate unseen: depend on it under its own name (roadmap M22.5)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the fuzz targets depending on it under another key",
             files: &[(
                 FUZZ,
                 "[package]\nname = \"atomos-fuzz\"\n\n[dependencies]\nbackend = { package = \"wayland-backend\", version = \"0.3.17\" }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/Cargo.toml",
+                line: 0,
+                says: "depends on wayland-backend under the key `backend`, by which its Rust would name the crate unseen: depend on it under its own name (roadmap M22.5)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a manifest that is no TOML",
             files: &[WORKSPACE, ("crates/atomos-a/Cargo.toml", "[package\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 1,
+                says: "crates/atomos-a/Cargo.toml cannot be read: line 1, \"[package\", is no TOML: TOML parse error at line 1, column 9\n  |\n1 | [package\n  |         ^\nunclosed table,",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a Rust file that says the crate's name and no lexer reads",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "fn wayland_backend() { \"open }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 24: cannot parse string into token stream; the compiler refuses it too)",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "every module of the table named, by paths, groups and a group within a group",
             files: &[
@@ -532,7 +663,7 @@ pub(crate) const WAYLAND_BACKEND: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 #[cfg(test)]
@@ -653,7 +784,7 @@ mod tests {
     /// names ([`crate::Rule::places`]).
     #[test]
     fn a_row_no_rust_names_any_longer_is_said_at_the_table_among_the_places() {
-        let case = &super::WAYLAND_BACKEND.passers[0];
+        let case = &super::WAYLAND_BACKEND.passers.all()[0];
         let mut tree = Tree::new();
         for (path, text) in case.files {
             let text = text.replace("client::{Backend, ObjectId}, ", "");
