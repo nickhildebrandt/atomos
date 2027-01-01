@@ -30,11 +30,13 @@
 //! refuses the call: beside an administrators' OpenSSH, whose refusals are
 //! real, the record stays red. The image's units are read as systemd shows
 //! them -- each unit file's, a template's by an instance of its own --
-//! while the unit is broken.
+//! while the unit is broken; of them, those that run a program of the broken
+//! unit's are kept with its window and no other, since a record the unit
+//! could own names one of its programs ([`Held::of`]).
 
 use std::collections::BTreeSet;
 use std::path::Path;
-use std::sync::{Mutex, PoisonError};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use atomos_test_world::refusal::{Enforcer, Refusal, Seen};
@@ -216,31 +218,48 @@ fn of_the_image(systemctl: &str) -> Result<Vec<Unit>, String> {
     Ok(units(&shown.printed))
 }
 
-/// The units a break holds broken, as they stood then, and every unit of
-/// the image.
+/// A unit a break holds broken, as it stood then.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Holding {
-    /// The units broken over.
-    broken: Vec<Unit>,
-    /// Every unit of the image.
-    image: Vec<Unit>,
+pub(crate) struct Held {
+    /// The unit.
+    pub(crate) unit: Unit,
+    /// The other units of the image that run one of its programs.
+    pub(crate) beside: Vec<Unit>,
+}
+
+impl Held {
+    /// `unit` and, of the units of `image`, the others that run one of its
+    /// programs: all [`Window::owns`] asks after, which judges only a
+    /// record that names a program of the unit's. Kept for every break of
+    /// a boot, each unit with its filter's some hundreds of names, the whole
+    /// image took the memory the claims attack (row d16b2c2768).
+    fn of(unit: &Unit, image: &[Unit]) -> Self {
+        Self {
+            unit: unit.clone(),
+            beside: image
+                .iter()
+                .filter(|other| other.name != unit.name && !other.runs.is_disjoint(&unit.runs))
+                .cloned()
+                .collect(),
+        }
+    }
 }
 
 /// What a break holds broken now, read of `places`: none where it laid no
 /// drop-in over a unit, or the units could not be read -- no window
 /// opened, and every refusal of the time stays one.
-pub(crate) fn holding(places: Places<'_>) -> Option<Holding> {
+pub(crate) fn holding(places: Places<'_>) -> Option<Vec<Held>> {
     let over = broken_over(Path::new(places.runtime));
     if over.is_empty() {
         return None;
     }
     let image = of_the_image(places.systemctl).ok()?;
-    let broken: Vec<Unit> = image
+    let broken: Vec<Held> = image
         .iter()
         .filter(|unit| over.contains(&unit.name))
-        .cloned()
+        .map(|unit| Held::of(unit, &image))
         .collect();
-    (!broken.is_empty()).then_some(Holding { broken, image })
+    (!broken.is_empty()).then_some(broken)
 }
 
 /// The kernel's clock now, in milliseconds since the epoch, as it stamps
@@ -254,16 +273,14 @@ pub(crate) fn now() -> u64 {
 }
 
 /// A unit's own break: the claim whose breaker held it, the unit as it
-/// stood broken, the image's units beside it, and when, in milliseconds
-/// since the epoch.
+/// stood broken, the units beside it, and when, in milliseconds since the
+/// epoch.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Window {
     /// The claim whose breaker held it broken.
     pub(crate) claim: String,
-    /// The unit.
-    pub(crate) unit: Unit,
-    /// Every unit of the image.
-    pub(crate) image: Vec<Unit>,
+    /// The unit, and those that run a program of its.
+    pub(crate) held: Held,
     /// As it broke.
     pub(crate) from: u64,
     /// Once it was mended.
@@ -287,11 +304,8 @@ impl Window {
         };
         refusal.enforcer == Enforcer::Seccomp
             && (self.from..=self.to).contains(&at)
-            && refuses(&self.unit)
-            && !self
-                .image
-                .iter()
-                .any(|other| other.name != self.unit.name && refuses(other))
+            && refuses(&self.held.unit)
+            && !self.held.beside.iter().any(refuses)
     }
 
     /// `refusal`, its own, said by the unit and the window, the program and
@@ -305,7 +319,7 @@ impl Window {
             refusal
                 .pid
                 .map_or_else(String::new, |pid| format!(" ({pid})")),
-            self.unit.name,
+            self.held.unit.name,
             self.claim,
             self.from,
             self.to
@@ -313,27 +327,27 @@ impl Window {
     }
 }
 
-/// Every window of this boot's breaking runs.
-static WINDOWS: Mutex<Vec<Window>> = Mutex::new(Vec::new());
+/// Every window of this boot's breaking runs, each shared with whoever
+/// reads them.
+static WINDOWS: Mutex<Vec<Arc<Window>>> = Mutex::new(Vec::new());
 
 /// The windows of `holding`, broken by `claim`'s breaker `from` then and
 /// mended now, kept for the boot.
-pub(crate) fn closed(claim: &str, from: u64, holding: Holding) {
+pub(crate) fn closed(claim: &str, from: u64, holding: Vec<Held>) {
     let to = now();
     let mut windows = WINDOWS.lock().unwrap_or_else(PoisonError::into_inner);
-    for unit in holding.broken {
-        windows.push(Window {
+    windows.extend(holding.into_iter().map(|held| {
+        Arc::new(Window {
             claim: claim.to_owned(),
-            unit,
-            image: holding.image.clone(),
+            held,
             from,
             to,
-        });
-    }
+        })
+    }));
 }
 
 /// Every window kept so far.
-pub(crate) fn kept() -> Vec<Window> {
+pub(crate) fn kept() -> Vec<Arc<Window>> {
     WINDOWS
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
@@ -346,7 +360,7 @@ pub(crate) mod tests {
 
     use atomos_test_world::refusal::{Enforcer, Refusal, Seen, Stamp};
 
-    use super::{Filter, Unit, Window, broken_over, units};
+    use super::{Filter, Held, Places, Unit, Window, broken_over, closed, holding, kept, units};
 
     /// What systemd shows of the backup's endpoint and of a unit that runs
     /// no OpenSSH, filtered as atomos's units are.
@@ -398,12 +412,11 @@ pub(crate) mod tests {
     /// The endpoint's window as QA's keeper broke it: from the break, 254.75
     /// s into the boot, to the mend's end, 255.43 s, by the kernel's clock
     /// -- whose records stand 151.53 s after the boot's time there.
-    pub(crate) fn window(image: Vec<Unit>) -> Window {
+    pub(crate) fn window(image: &[Unit]) -> Window {
         let endpoint = units(SHOWN).remove(0);
         Window {
             claim: "backup:endpoint".to_owned(),
-            unit: endpoint,
-            image,
+            held: Held::of(&endpoint, image),
             from: 1_798_763_406_280,
             to: 1_798_763_406_960,
         }
@@ -446,7 +459,7 @@ pub(crate) mod tests {
     /// counted. Oracle: the coordinator's ruling of 2027-01-01.
     #[test]
     fn a_unit_s_own_refusal_in_its_window_is_counted_and_another_s_stays_red() {
-        let beside_nothing = window(Vec::new());
+        let beside_nothing = window(&[]);
         let auth = "/usr/lib/openssh/sshd-auth";
         let inside = refused(auth, "chroot", (1_798_763_406, 765));
         assert!(beside_nothing.owns(&inside));
@@ -466,11 +479,72 @@ pub(crate) mod tests {
         // A second filtered unit running the program, refusing the call:
         // the record may be its, and stays red.
         let beside_the_administrators =
-            window(vec![units(SHOWN).remove(0), administrators("~chroot")]);
+            window(&[units(SHOWN).remove(0), administrators("~chroot")]);
         assert!(!beside_the_administrators.owns(&inside));
         // One whose filter lets the call through could not have been
         // refused it.
-        assert!(window(vec![administrators("chroot socket")]).owns(&inside));
+        assert!(window(&[administrators("chroot socket")]).owns(&inside));
+    }
+
+    /// Verifies: row d16b2c2768 (a window keeps the units that can take a
+    /// record from its own, and no other of the image). Technique: counting
+    /// -- a `systemctl` that shows an image of 200 units beside the
+    /// endpoint, of which one runs its OpenSSH, and 50 breaks over it.
+    /// Oracle: two units kept a window, and the windows shared with their
+    /// reader, never copied.
+    #[test]
+    fn a_window_keeps_the_units_that_run_its_unit_s_programs_and_no_other() {
+        const BREAKS: usize = 50;
+        let at = tempfile::tempdir().expect("a directory");
+        let mut shown = SHOWN.to_owned();
+        shown.push_str(
+            "\nId=ssh.service\nExecStart={ path=/usr/sbin/sshd ; argv[]=/usr/sbin/sshd -D }\n\
+             SystemCallFilter=~chroot\n",
+        );
+        for number in 1..200 {
+            use std::fmt::Write as _;
+            write!(
+                shown,
+                "\nId=other-{number}.service\nExecStart={{ path=/usr/bin/other-{number} ; }}\n\
+                 SystemCallFilter=~chroot\n"
+            )
+            .expect("a string takes every write");
+        }
+        std::fs::write(at.path().join("shown"), shown).expect("written");
+        let systemctl = at.path().join("systemctl");
+        atomos_testkit::executable::write(
+            &systemctl,
+            format!(
+                "#!/bin/sh\n[ \"$1\" = show ] || exit 0\ncat {}\n",
+                at.path().join("shown").display()
+            ),
+            0o755,
+        );
+        let drop_ins = at.path().join("atomos-backup-endpoint.service.d");
+        std::fs::create_dir(&drop_ins).expect("made");
+        std::fs::write(drop_ins.join("atomos-broken.conf"), "[Service]\n").expect("written");
+        let places = Places {
+            runtime: at.path().to_str().expect("a path in UTF-8"),
+            systemctl: systemctl.to_str().expect("a path in UTF-8"),
+        };
+        let claim = "a window keeps no other unit";
+        for _ in 0..BREAKS {
+            closed(claim, 0, holding(places).expect("the endpoint held"));
+        }
+        let own = || {
+            kept()
+                .into_iter()
+                .filter(|window| window.claim == claim)
+                .collect::<Vec<_>>()
+        };
+        let (windows, again) = (own(), own());
+        assert_eq!(windows.len(), BREAKS);
+        for (window, same) in windows.iter().zip(&again) {
+            assert_eq!(window.held.unit.name, "atomos-backup-endpoint.service");
+            let beside: Vec<&str> = window.held.beside.iter().map(|unit| &*unit.name).collect();
+            assert_eq!(beside, ["ssh.service"]);
+            assert!(std::sync::Arc::ptr_eq(window, same));
+        }
     }
 
     /// Verifies: row d5f9030a48 (the unit a break holds is the one its
