@@ -24,6 +24,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_conformance::dependencies::Licences;
 use serde::Deserialize;
 
 use crate::json::Unparsed;
@@ -342,6 +343,23 @@ pub enum Error {
 /// The bytes are not that answer's form.
 pub fn read(bytes: &[u8]) -> Result<Metadata, atomos_json::Error> {
     atomos_json::from_slice(bytes)
+}
+
+/// The licence each package of `graphs` declares, by its name and its
+/// version, as Cargo read its manifest: the licence column of the page of
+/// the dependency tables, whether the page is written or held to its
+/// writing. A package that declares none, by a licence file alone, is left
+/// out.
+#[must_use]
+pub fn licences<'a>(graphs: impl IntoIterator<Item = &'a Metadata>) -> Licences {
+    graphs
+        .into_iter()
+        .flat_map(|graph| &graph.packages)
+        .filter_map(|package| {
+            let licence = package.license.clone()?;
+            Some(((package.name.clone(), package.version.clone()), licence))
+        })
+        .collect()
 }
 
 /// The members of `bytes`, `cargo metadata --no-deps`'s answer.
