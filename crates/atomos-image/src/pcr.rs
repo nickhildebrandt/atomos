@@ -38,12 +38,15 @@
 //! signature covers the other's phase, so the vault never opens after the
 //! early boot and a person's data never opens in it.
 //!
-//! **The policy** is TPM2's `PolicyPCR` digest of PCR 11 in the SHA-256 bank,
-//! signed -- by `atomos_engine::pcr_policy`, which holds the key, as the
-//! engine signs Authenticode over the ranges this crate names -- with RSA
-//! PKCS #1 v1.5 over SHA-256, the one scheme systemd 257 hands the TPM to
-//! check in `PolicyAuthorize`. The JSON is systemd-measure's, which
-//! `systemd-creds` and the service manager read: the PCR, the key's
+//! **The policy** is TPM2's `PolicyPCR` digest of PCR 11 in the SHA-256
+//! bank, worked out by the one reckoner the machine's TPM objects take too
+//! (`atomos_cryptography::tpm_policy`), signed -- by
+//! `atomos_engine::pcr_policy`, which holds the key, as the engine signs
+//! Authenticode over the ranges this crate names -- with RSA PKCS #1 v1.5
+//! over SHA-256, the one scheme systemd 257 hands the TPM to check in
+//! `PolicyAuthorize`. The JSON is systemd-measure's, which `systemd-creds`
+//! and the service manager read, in the one type the machine reads it by
+//! (`atomos_cryptography::tpm_policy::pcrsig`): the PCR, the key's
 //! fingerprint, the policy and the signature. The digests are OpenSSL's
 //! (§4); what is written here is the structure around them, held to
 //! `systemd-measure` byte for byte, and to a software TPM that opens what is
@@ -51,13 +54,15 @@
 
 use std::collections::BTreeMap;
 
-use atomos_cryptography::digest::{Hashing, Standard, standard};
+use atomos_cryptography::digest::{Standard, standard};
+use atomos_cryptography::tpm_policy::pcrsig::{Measured, MeasuredPolicy};
+use atomos_cryptography::tpm_policy::{self, Pcr};
 
 use crate::uki;
 
 /// The PCR the stub measures the image into, and the signed policy binds:
 /// systemd's `TPM2_PCR_KERNEL_BOOT`.
-pub const KERNEL_BOOT_PCR: u8 = 11;
+pub const KERNEL_BOOT_PCR: u8 = Pcr::KERNEL_BOOT.index();
 
 /// The PCR the stub measures what configures the kernel from outside the
 /// image into -- an add-on's command line, a credential or a configuration
@@ -66,13 +71,13 @@ pub const KERNEL_BOOT_PCR: u8 = 11;
 /// `TPM2_PCR_KERNEL_CONFIG`. An atomos boot measures nothing into it, so a
 /// secret is sealed to its value of noughts: a db-signed add-on with
 /// `rdinit=` on its command line opens nothing.
-pub const KERNEL_CONFIG_PCR: u8 = 12;
+pub const KERNEL_CONFIG_PCR: u8 = Pcr::KERNEL_CONFIG.index();
 
 /// The PCR the Secure Boot state is measured into: the firmware's keys and
 /// the db entry that let the boot loader in. A secret is sealed to its value
 /// beside the signed policy: another db, a Secure Boot switched off, opens
 /// nothing.
-pub const SECURE_BOOT_PCR: u8 = 7;
+pub const SECURE_BOOT_PCR: u8 = Pcr::SECURE_BOOT.index();
 
 /// The systemd whose stub's measurements this follows: its `UnifiedSection`
 /// list and order, which another release may change (258 adds `.efifw`).
@@ -93,56 +98,6 @@ const MAGIC: &str = ".sdmagic";
 
 /// What the magic says before the version.
 const NAMED: &str = "systemd-stub ";
-
-/// `TPM2_CC_PolicyPCR`, as a policy digest names the command.
-const POLICY_PCR: u32 = 0x0000_017F;
-
-/// `TPM_ALG_SHA256`, as the TPM and a firmware's event log name the SHA-256
-/// bank: the bank the policy reads, and the one `atomos-attestation`
-/// replays.
-pub const SHA256_BANK: u16 = 0x000B;
-
-/// `TPM2_CC_PolicyAuthorize`, as a policy digest names the command.
-const POLICY_AUTHORISE: u32 = 0x0000_016A;
-
-/// How many PCRs a selection's bitmap names: the 24 of a PC's TPM (TCG PC
-/// Client Platform TPM Profile), three bytes of eight.
-pub const PCRS: u8 = 24;
-
-/// A PCR a PC's TPM has: one below [`PCRS`], and no other, so that a
-/// selection or a policy of PCRs binds every PCR it is asked to -- a PCR
-/// past the bitmap is refused where it is named ([`Pcr::new`]), never left
-/// out of a policy that would then bind fewer.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Pcr(u8);
-
-impl Pcr {
-    /// [`SECURE_BOOT_PCR`].
-    pub const SECURE_BOOT: Self = Self(SECURE_BOOT_PCR);
-    /// [`KERNEL_BOOT_PCR`].
-    pub const KERNEL_BOOT: Self = Self(KERNEL_BOOT_PCR);
-    /// [`KERNEL_CONFIG_PCR`].
-    pub const KERNEL_CONFIG: Self = Self(KERNEL_CONFIG_PCR);
-
-    /// PCR `index`, or [`Error::Pcr`] where a PC's TPM has no such PCR.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Pcr`] where `index` is [`PCRS`] or above.
-    pub const fn new(index: u8) -> Result<Self, Error> {
-        if index < PCRS {
-            Ok(Self(index))
-        } else {
-            Err(Error::Pcr { index })
-        }
-    }
-
-    /// Its number.
-    #[must_use]
-    pub const fn index(self) -> u8 {
-        self.0
-    }
-}
 
 /// What can go wrong working out or signing an image's policy.
 #[derive(Debug, thiserror::Error)]
@@ -173,15 +128,9 @@ pub enum Error {
         /// What its `.sdmagic` says, or that it has none.
         found: String,
     },
-    /// A PCR no PC's TPM has was named.
-    #[error(
-        "pcr: PCR {index} is none of the {PCRS} a PC's TPM has; a selection or a policy of it \
-         would bind fewer PCRs than it was asked to"
-    )]
-    Pcr {
-        /// The number named.
-        index: u8,
-    },
+    /// `.pcrsig` could not be written: what the one JSON writer said.
+    #[error("pcr: .pcrsig could not be written")]
+    Written(#[source] atomos_json::Error),
 }
 
 /// `pcr` of the SHA-256 bank extended with `digest`: SHA-256 of the old
@@ -315,72 +264,12 @@ pub fn measured(image: &[u8], profile: u32) -> Result<[u8; 32], Error> {
     Ok(pcr)
 }
 
-/// `TPML_PCR_SELECTION` of the SHA-256 bank selecting `pcrs`: one
-/// selection, the bank, three bytes of bitmap, PCR `n` bit `n % 8` of byte
-/// `n / 8` (TPM 2.0 Part 2, 10.6.1): a [`Pcr`] has its bit by
-/// construction.
-#[must_use]
-pub fn selection(pcrs: impl IntoIterator<Item = Pcr>) -> [u8; 10] {
-    let mut selection = [0u8; 10];
-    selection[..4].copy_from_slice(&1u32.to_be_bytes());
-    selection[4..6].copy_from_slice(&SHA256_BANK.to_be_bytes());
-    selection[6] = 3;
-    let bitmap = &mut selection[7..];
-    for Pcr(pcr) in pcrs {
-        bitmap[usize::from(pcr / 8)] |= 1 << (pcr % 8);
-    }
-    selection
-}
-
-/// TPM2's `PolicyPCR` digest after `old`, of the PCRs `values` names holding
-/// their values in the SHA-256 bank: SHA-256 of `old`, the command, the
-/// selection, and the SHA-256 of the values one after the other in the
-/// order of their PCRs (TPM 2.0 Part 3, 23.7), which the map keeps by
-/// construction.
-#[must_use]
-pub fn policy_pcrs(old: &[u8; 32], values: &BTreeMap<Pcr, [u8; 32]>) -> [u8; 32] {
-    let concatenated: Vec<u8> = values.values().flatten().copied().collect();
-    let mut hasher = Hashing::standard(Standard::TpmPolicy);
-    hasher.update(old);
-    hasher.update(&POLICY_PCR.to_be_bytes());
-    hasher.update(&selection(values.keys().copied()));
-    hasher.update(&standard(Standard::TpmPolicy, &concatenated));
-    hasher.finish()
-}
-
 /// TPM2's `PolicyPCR` digest of PCR 11 holding `value` in the SHA-256 bank,
-/// from a policy of noughts: [`policy_pcrs`] of PCR 11 alone.
+/// from a policy of noughts, by the one reckoner of policy digests
+/// ([`tpm_policy::pcr`]).
 #[must_use]
 pub fn policy(value: &[u8; 32]) -> [u8; 32] {
-    policy_pcrs(&[0u8; 32], &BTreeMap::from([(Pcr::KERNEL_BOOT, *value)]))
-}
-
-/// TPM2's `PolicyAuthorize` digest: whatever came before is replaced by
-/// SHA-256 of noughts, the command and the Name of the key that approves,
-/// and that by SHA-256 of itself and the reference the approval is made
-/// under (TPM 2.0 Part 3, 23.16, its `PolicyUpdate`). A policy so
-/// authorised opens by an approval the key signed under that reference
-/// alone: an approval under another reference -- the empty one of a
-/// `.pcrsig` -- makes another digest.
-#[must_use]
-pub fn policy_authorised(name: &[u8], reference: &[u8]) -> [u8; 32] {
-    let first = standard(
-        Standard::TpmPolicy,
-        &[&[0u8; 32][..], &POLICY_AUTHORISE.to_be_bytes(), name].concat(),
-    );
-    standard(Standard::TpmPolicy, &[&first[..], reference].concat())
-}
-
-/// What a key signs to approve `approved` under `reference`, the TPM's
-/// `aHash`: SHA-256 of the policy and the reference (TPM 2.0 Part 3,
-/// 23.16). Under the empty reference it is the SHA-256 of the policy
-/// alone, as systemd-measure signs a `.pcrsig`.
-#[must_use]
-pub fn approval(approved: &[u8; 32], reference: &[u8]) -> [u8; 32] {
-    standard(
-        Standard::TpmPolicy,
-        &[approved.as_slice(), reference].concat(),
-    )
+    tpm_policy::pcr(&[0u8; 32], &BTreeMap::from([(Pcr::KERNEL_BOOT, *value)]))
 }
 
 /// The phase words `systemd-pcrphase` measures into PCR 11 on an atomos
@@ -474,142 +363,45 @@ pub struct Signed {
 /// systemd-measure writes it in short JSON, in the one list of the SHA-256
 /// bank -- what `systemd-measure` signs with one key and then with the
 /// other, joined into one list as `ukify` joins them (its
-/// `combine_signatures`), and written short.
-#[must_use]
-pub fn written(signed: &[Signed]) -> Vec<u8> {
-    let entries: Vec<String> = signed
-        .iter()
-        .map(|signed| {
-            format!(
-                "{{\"pcrs\":[{KERNEL_BOOT_PCR}],\"pkfp\":\"{}\",\"pol\":\"{}\",\"sig\":\"{}\"}}",
-                atomos_hexadecimal::encode(signed.fingerprint),
-                atomos_hexadecimal::encode(signed.policy),
-                atomos_cryptography::base64::encode(&signed.signature)
-            )
-        })
-        .collect();
-    format!("{{\"sha256\":[{}]}}", entries.join(",")).into_bytes()
+/// `combine_signatures`), and written short -- in the one type the machine
+/// reads it by ([`Measured`]), by the one JSON writer (decision 0007).
+///
+/// # Errors
+///
+/// [`Error::Written`] where the JSON writer refuses: never an empty
+/// `.pcrsig`, which would ship an image whose sealed secrets no machine
+/// opens, and nothing to say why.
+pub fn written(signed: &[Signed]) -> Result<Vec<u8>, Error> {
+    let measured = Measured {
+        sha256: signed
+            .iter()
+            .map(|signed| MeasuredPolicy {
+                pcrs: vec![KERNEL_BOOT_PCR],
+                pkfp: atomos_hexadecimal::encode(signed.fingerprint),
+                pol: atomos_hexadecimal::encode(signed.policy),
+                sig: atomos_cryptography::base64::encode(&signed.signature),
+            })
+            .collect(),
+    };
+    atomos_json::to_vec(&measured).map_err(Error::Written)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeMap;
-
     use atomos_cryptography::digest::{Standard, standard};
 
     use super::{
-        Error, PCRS, Pcr, Phase, READY_PATH, Signed, after, approval, extend, of_the_release,
-        policy, policy_authorised, policy_pcrs, selection, stub_version, written,
+        KERNEL_BOOT_PCR, KERNEL_CONFIG_PCR, Phase, READY_PATH, SECURE_BOOT_PCR, Signed, after,
+        extend, of_the_release, policy, stub_version, written,
     };
 
-    /// PCR `index`, one a PC has.
-    fn pcr(index: u8) -> Pcr {
-        Pcr::new(index).expect("a PCR of a PC")
-    }
-
-    /// `bytes` one after the other.
-    fn joined(parts: &[&[u8]]) -> Vec<u8> {
-        parts.concat()
-    }
-
     #[test]
-    fn a_selection_names_each_pcr_by_its_bit_and_a_pcr_a_pc_lacks_is_refused() {
-        // Partition and boundary; oracle: TPM 2.0 Part 2, 10.6.1 -- one
-        // selection, SHA-256 (0x000B), three bytes, PCR n bit n % 8 of byte
-        // n / 8. PCR 0 and PCR 23 are the bitmap's ends; 24 is past them,
-        // and refused where it is named rather than left out of what binds.
+    fn the_pcrs_named_here_are_the_reckoner_s() {
+        // Oracle: the TCG PC Client Platform Firmware Profile's PCR 7 and
+        // systemd's `TPM2_PCR_KERNEL_BOOT` and `TPM2_PCR_KERNEL_CONFIG`.
         assert_eq!(
-            selection([Pcr::SECURE_BOOT, Pcr::KERNEL_BOOT]),
-            [0, 0, 0, 1, 0x00, 0x0b, 3, 0x80, 0x08, 0x00]
-        );
-        assert_eq!(
-            selection([pcr(0), pcr(PCRS - 1)]),
-            [0, 0, 0, 1, 0x00, 0x0b, 3, 0x01, 0x00, 0x80]
-        );
-        assert_eq!(
-            [Pcr::SECURE_BOOT, Pcr::KERNEL_BOOT, Pcr::KERNEL_CONFIG].map(Pcr::index),
-            [7, 11, 12]
-        );
-        for index in [PCRS, 200, u8::MAX] {
-            assert!(
-                matches!(Pcr::new(index), Err(Error::Pcr { index: named }) if named == index),
-                "{index}"
-            );
-        }
-        assert_eq!(
-            atomos_error::said(&Pcr::new(PCRS).expect_err("past the bitmap")),
-            "pcr: PCR 24 is none of the 24 a PC's TPM has; a selection or a policy of it would \
-             bind fewer PCRs than it was asked to"
-        );
-    }
-
-    #[test]
-    fn a_policy_of_several_pcrs_hashes_their_values_in_the_order_of_the_pcrs() {
-        // Oracle: TPM 2.0 Part 3, 23.7, written out byte by byte here; the
-        // swtpm oracle of the hardware harness holds it to a TPM's own
-        // `PolicyGetDigest`. Metamorphic: the order the values are given in
-        // changes nothing, the map orders them by their PCR.
-        let seven = [0x07u8; 32];
-        let eleven = [0x0bu8; 32];
-        let old = [0x5au8; 32];
-        let expected = standard(
-            Standard::TpmPolicy,
-            &joined(&[
-                &old,
-                &0x0000_017Fu32.to_be_bytes(),
-                &[0, 0, 0, 1, 0x00, 0x0b, 3, 0x80, 0x08, 0x00],
-                &standard(Standard::TpmPolicy, &joined(&[&seven, &eleven])),
-            ]),
-        );
-        let forward = BTreeMap::from([(pcr(7), seven), (pcr(11), eleven)]);
-        let backward: BTreeMap<Pcr, [u8; 32]> =
-            [(pcr(11), eleven), (pcr(7), seven)].into_iter().collect();
-        assert_eq!(policy_pcrs(&old, &forward), expected);
-        assert_eq!(policy_pcrs(&old, &backward), expected);
-        // PCR 11 alone from noughts is the signed policy of decision 0065.
-        assert_eq!(
-            policy_pcrs(&[0u8; 32], &BTreeMap::from([(pcr(11), eleven)])),
-            policy(&eleven)
-        );
-    }
-
-    #[test]
-    fn an_authorised_policy_names_the_key_and_the_reference_and_nothing_before_it() {
-        // Oracle: TPM 2.0 Part 3, 23.16 and its PolicyUpdate, written out.
-        // Partition: the empty reference of a `.pcrsig` and a named one give
-        // two digests, so an approval under the one never opens the other.
-        let name = joined(&[&[0x00, 0x0b], &[0x42; 32]]);
-        let first = standard(
-            Standard::TpmPolicy,
-            &joined(&[&[0u8; 32], &0x0000_016Au32.to_be_bytes(), &name]),
-        );
-        assert_eq!(
-            policy_authorised(&name, b""),
-            standard(Standard::TpmPolicy, &joined(&[&first, b""]))
-        );
-        assert_eq!(
-            policy_authorised(&name, b"atomos-floor"),
-            standard(Standard::TpmPolicy, &joined(&[&first, b"atomos-floor"]))
-        );
-        assert_ne!(
-            policy_authorised(&name, b""),
-            policy_authorised(&name, b"atomos-floor")
-        );
-    }
-
-    #[test]
-    fn an_approval_is_the_policy_and_its_reference_hashed() {
-        // Oracle: the TPM's aHash, TPM 2.0 Part 3, 23.16; under the empty
-        // reference the SHA-256 of the policy alone, which systemd-measure
-        // signs.
-        let approved = [0x33u8; 32];
-        assert_eq!(
-            approval(&approved, b""),
-            standard(Standard::TpmPolicy, &approved)
-        );
-        assert_eq!(
-            approval(&approved, b"atomos-floor"),
-            standard(Standard::TpmPolicy, &joined(&[&approved, b"atomos-floor"]))
+            (SECURE_BOOT_PCR, KERNEL_BOOT_PCR, KERNEL_CONFIG_PCR),
+            (7, 11, 12)
         );
     }
 
@@ -701,7 +493,8 @@ mod tests {
         };
         let one = entry(&"ab".repeat(32), &"01".repeat(32), "/wA=");
         assert_eq!(
-            String::from_utf8(written(std::slice::from_ref(&first))).expect("text"),
+            String::from_utf8(written(std::slice::from_ref(&first)).expect("written"))
+                .expect("text"),
             format!("{{\"sha256\":[{one}]}}")
         );
         // Two keys' policies: each key's entry in the order signed, in the
@@ -713,14 +506,15 @@ mod tests {
         };
         let two = entry(&"cd".repeat(32), &"02".repeat(32), "AA==");
         assert_eq!(
-            String::from_utf8(written(&[first.clone(), second.clone()])).expect("text"),
+            String::from_utf8(written(&[first.clone(), second.clone()]).expect("written"))
+                .expect("text"),
             format!("{{\"sha256\":[{one},{two}]}}")
         );
         assert_eq!(
-            String::from_utf8(written(&[second, first])).expect("text"),
+            String::from_utf8(written(&[second, first]).expect("written")).expect("text"),
             format!("{{\"sha256\":[{two},{one}]}}")
         );
-        assert_eq!(written(&[]), b"{\"sha256\":[]}");
+        assert_eq!(written(&[]).expect("written"), b"{\"sha256\":[]}");
     }
 
     /// Verifies: REQ-BOOT-262. Technique: partition. Oracle: reference.

@@ -120,8 +120,9 @@ atomos-http = { workspace = true }
 # The image the acceptance tests boot: its initramfs, squashfs, verity
 # and UKI, as the build writes them; and the UKIs an ESP's tests lay, made
 # by its one writer of a UKI's sections, of which systemd-boot makes an
-# entry (`uki`, roadmap M9.84). §5 permits this edge: atomos-testkit holds
-# the harness, so it may depend on the crates it boots.
+# entry (`uki`, roadmap M9.84); and a test's `.pcrsig` written by the
+# build's one writer of it. §5 permits this edge: atomos-testkit holds the
+# harness, so it may depend on the crates it boots.
 atomos-image = { workspace = true }
 # The words a test image's command line ends in -- the kernel's log let
 # through unlimited among them, which a harness's own line names

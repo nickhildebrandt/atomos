@@ -189,7 +189,7 @@ pub struct Specification {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Algorithm {
     /// The algorithm's identifier: `0x000B` for SHA-256
-    /// ([`atomos_image::pcr::SHA256_BANK`]).
+    /// ([`atomos_cryptography::tpm_policy::SHA256`]).
     pub id: u16,
     /// How many bytes its digests take.
     pub size: u16,

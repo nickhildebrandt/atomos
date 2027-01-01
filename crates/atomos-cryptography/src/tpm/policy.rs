@@ -3,6 +3,8 @@
 //! A policy session walked step by step, a digest signed under it, and a
 //! policy's digest as the TPM works it out in a trial session.
 
+use std::collections::BTreeMap;
+
 use tss_esapi::constants::SessionType;
 use tss_esapi::handles::KeyHandle;
 use tss_esapi::handles::SessionHandle;
@@ -18,6 +20,7 @@ use tss_esapi::structures::{
 
 use super::{Error, KeyPair, Tpm, refused, refused_in_policy};
 use crate::public_key::Curve;
+use crate::tpm_policy::Pcr;
 
 /// An approved policy's authorization: the policy, the reference it is
 /// approved under, and a signature over both by an RSA key outside the TPM,
@@ -41,15 +44,10 @@ pub struct Authorization {
 /// value given, none read from the TPM's state.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Trial {
-    /// `TPM2_PolicyPCR` over `pcrs` in the SHA-256 bank, holding `values`
-    /// in the order of the selection: the explicit `pcrDigest`, their
-    /// SHA-256.
-    Pcrs {
-        /// The PCRs, lowest first.
-        pcrs: Vec<u8>,
-        /// What each holds.
-        values: Vec<[u8; 32]>,
-    },
+    /// `TPM2_PolicyPCR` in the SHA-256 bank over each PCR given, holding
+    /// its value: the explicit `pcrDigest`, the SHA-256 of the values in
+    /// the order of the selection (`crate::tpm_policy::pcr_values`).
+    Pcrs(BTreeMap<Pcr, [u8; 32]>),
     /// `TPM2_PolicyAuthorize` by the RSA-2048 key of `modulus`, under
     /// `reference`, with no ticket: a trial session checks none, and the
     /// TPM takes the key's name as it loads the key.
@@ -154,11 +152,10 @@ fn policy_reference(reference: &[u8]) -> Result<Nonce, Error> {
         .map_err(|_| Error::Unfit("a policy reference of more than 64 bytes".to_owned()))
 }
 
-/// The SHA-256 of `bytes` a policy takes (TPM 2.0 Part 3, section 23:
-/// [`crate::digest::Standard::TpmPolicy`]) as the digest `command` takes.
-fn sha256_digest(bytes: &[u8], command: &'static str) -> Result<Digest, Error> {
-    Digest::try_from(crate::digest::standard(crate::digest::Standard::TpmPolicy, bytes).to_vec())
-        .map_err(|why| refused(command, why))
+/// A SHA-256 digest of the one policy module's (`crate::tpm_policy`) as
+/// the digest `command` takes.
+fn sha256_digest(digest: [u8; 32], command: &'static str) -> Result<Digest, Error> {
+    Digest::try_from(digest.to_vec()).map_err(|why| refused(command, why))
 }
 
 /// The ticket a trial session's `TPM2_PolicyAuthorize` is given: the null
@@ -359,13 +356,9 @@ impl Tpm {
         key: KeyHandle,
         authorization: &Authorization,
     ) -> Result<VerifiedTicket, Error> {
-        // aHash = SHA-256(approvedPolicy || policyRef).
+        // aHash, the one form of the approval (`crate::tpm_policy::approval`).
         let checked = sha256_digest(
-            &[
-                authorization.approved.as_slice(),
-                authorization.reference.as_slice(),
-            ]
-            .concat(),
+            crate::tpm_policy::approval(&authorization.approved, &authorization.reference),
             "TPM2_VerifySignature",
         )?;
         let signature = PublicKeyRsa::try_from(authorization.signature.clone())
@@ -430,8 +423,8 @@ impl Tpm {
     ///
     /// # Errors
     ///
-    /// [`Error::Unfit`] for a PCR beyond 23, a value missing for a PCR, a
-    /// key that is no RSA-2048 key or a reference longer than a digest;
+    /// [`Error::Unfit`] for a key that is no RSA-2048 key or a reference
+    /// longer than a digest;
     /// [`Error::Empty`] where nothing is kept at `parent`;
     /// [`Error::Refused`] where the TPM refused a step.
     pub fn trial(&mut self, parent: u32, steps: &[Trial]) -> Result<[u8; 32], Error> {
@@ -448,16 +441,11 @@ impl Tpm {
         let trial = policy_session(session)?;
         for step in steps {
             match step {
-                Trial::Pcrs { pcrs, values } => {
-                    if pcrs.len() != values.len() {
-                        return Err(Error::Unfit(format!(
-                            "{} values for {} PCRs",
-                            values.len(),
-                            pcrs.len()
-                        )));
-                    }
-                    let held = sha256_digest(&values.concat(), "TPM2_PolicyPCR")?;
-                    self.policy_pcrs(trial, pcrs, held)?;
+                Trial::Pcrs(values) => {
+                    let pcrs: Vec<u8> = values.keys().map(|pcr| pcr.index()).collect();
+                    let held =
+                        sha256_digest(crate::tpm_policy::pcr_values(values), "TPM2_PolicyPCR")?;
+                    self.policy_pcrs(trial, &pcrs, held)?;
                 }
                 Trial::AuthValue => self.auth_value(trial)?,
                 Trial::Authorise { modulus, reference } => {

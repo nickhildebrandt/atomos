@@ -14,7 +14,7 @@ use std::path::{Path, PathBuf};
 use atomos_cryptography::tpm::{Device, Tpm};
 use atomos_keyring::sealed::{Answered, Places, Unopened, Unwrapped, asked, opened, unhanded};
 use atomos_testkit::tpm::{Emulator, PARENTS, PolicyKey as PolicyKeyFile};
-use atomos_tpm::policy::{Moment, PolicyKey, policy_pcr};
+use atomos_tpm::policy::{Moment, PolicyKey, policed};
 use atomos_tpm::vault::{self, Lack};
 
 /// The vault's unlock key the seal keeps: 32 bytes, as it is sealed.
@@ -96,11 +96,8 @@ impl Machine {
         let signature = self.directory.join("tpm2-pcr-signature.json");
         std::fs::write(
             &signature,
-            self.image.signed(
-                &policy_pcr(&[0u8; 32], &[11], &[now]),
-                &key.fingerprint(),
-                &self.directory,
-            ),
+            self.image
+                .signed(&policed(&now), &key.fingerprint(), &self.directory),
         )
         .expect("written");
         Places {

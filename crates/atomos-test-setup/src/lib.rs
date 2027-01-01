@@ -60,6 +60,7 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use atomos_cryptography::tpm::{Device, NvWriter, Tpm};
+use atomos_cryptography::tpm_policy::nv::{NvIndex, Record};
 use atomos_journal::message::test_setup::{
     TEST_SETUP_ESCROWED_NOWHERE, TEST_SETUP_FAILED, TEST_SETUP_FIRMWARE_DEBUG_MODE,
     TEST_SETUP_FIRMWARE_UNJUDGED, TEST_SETUP_FOREIGN_INDEX, TEST_SETUP_INDEX_RESTORED,
@@ -72,7 +73,6 @@ use atomos_journal::{Journal, Priority};
 use atomos_tpm::device::{Installed, Kept, Unjudged, firmware_debug_mode, firmware_log};
 use atomos_tpm::nv::Held;
 use atomos_tpm::policy::{Moment, PolicyKey};
-use atomos_tpm_model::{NvIndex, Record};
 use atomos_vault::{UNLOCK_KEY, UnlockKey};
 
 /// Why nothing was sealed, or sealed nowhere.
@@ -424,7 +424,7 @@ fn provisioned(
     let mut found = Vec::new();
     for index in NvIndex::ALL {
         if tpm
-            .nv_found(index.handle())
+            .nv_found(index)
             .map_err(atomos_tpm::Error::from)?
             .is_some()
         {
@@ -575,14 +575,14 @@ fn restored(device: Device, kept: &Path, journal: &mut dyn Journal) -> Result<()
 }
 
 /// `atomos-test-setup nv foreign <kept>`: another program's index -- of
-/// sixteen bytes, written by its own authorization, as no index of
-/// atomos's is -- defined at the handle of the ledger's anchor where it was
-/// never counted, which the brake's unit reads first, or else of the
-/// record of the count it was begun at beside it, which it reads next;
-/// atomos's index taken away first, and which it was and what it held kept
-/// in `kept`, a line: its handle, and the count it held where written.
-/// Said. A test machine's owner authorization is empty, as Setup's
-/// stand-in sets none.
+/// atomos's attributes and size, under a write policy no index of atomos's
+/// has ([`ANOTHER_S`]), so of another Name -- defined at the handle of the
+/// ledger's anchor where it was never counted, which the brake's unit
+/// reads first, or else of the record of the count it was begun at beside
+/// it, which it reads next; atomos's index taken away first, and which it
+/// was and what it held kept in `kept`, a line: its handle, and the count
+/// it held where written. Said. A test machine's owner authorization is
+/// empty, as Setup's stand-in sets none.
 fn foreign(device: Device, kept: &Path, journal: &mut dyn Journal) -> Result<(), Failure> {
     let (mut tpm, parent, _) = opened(device)?;
     let held = |tpm: &mut Tpm, index| atomos_tpm::nv::held(tpm, &parent, index, &[]);
@@ -607,13 +607,9 @@ fn foreign(device: Device, kept: &Path, journal: &mut dyn Journal) -> Result<(),
         path: kept.to_path_buf(),
         why: atomos_error::said(&why),
     })?;
-    tpm.nv_undefine(
-        parent.handle(),
-        index.handle(),
-        &index.name(&[], written.is_some()),
-    )
-    .map_err(atomos_tpm::Error::from)?;
-    tpm.nv_define(parent.handle(), &another_s(index).marshalled())
+    tpm.nv_undefine(parent.handle(), index, &index.name(&[], written.is_some()))
+        .map_err(atomos_tpm::Error::from)?;
+    tpm.nv_define(parent.handle(), index, &ANOTHER_S)
         .map_err(atomos_tpm::Error::from)?;
     journal.say(
         Priority::Info,
@@ -623,19 +619,11 @@ fn foreign(device: Device, kept: &Path, journal: &mut dyn Journal) -> Result<(),
     Ok(())
 }
 
-/// The index [`foreign`] defines at the handle of `index`: of sixteen
-/// bytes, read and written by its own authorization -- no index of atomos's
-/// is of that shape.
-fn another_s(index: NvIndex) -> atomos_tpm_model::NvPublic {
-    use atomos_tpm_model::{SHA256, attribute};
-    atomos_tpm_model::NvPublic {
-        handle: index.handle(),
-        name_algorithm: SHA256,
-        attributes: attribute::AUTHWRITE | attribute::AUTHREAD | attribute::NO_DA,
-        policy: Vec::new(),
-        size: 16,
-    }
-}
+/// The write policy the index [`foreign`] defines at the handle of an index
+/// of atomos's is defined with: a digest no policy of atomos's is, so that
+/// the index, of atomos's attributes and size, has another Name than any
+/// atomos defines there (TPM 2.0 Part 1, §16).
+const ANOTHER_S: [u8; 32] = [0xa5; 32];
 
 /// `atomos-test-setup nv own <kept>`: the index [`foreign`] set at the
 /// handle `kept` names -- refused unless it is there as it was set, never
@@ -662,14 +650,12 @@ fn own(device: Device, kept: &Path, journal: &mut dyn Journal) -> Result<(), Fai
         _ => return Err(unnamed()),
     };
     let (mut tpm, parent, _) = opened(device)?;
-    let set = another_s(index).name();
-    let found = tpm
-        .nv_found(index.handle())
-        .map_err(atomos_tpm::Error::from)?;
+    let set = index.name(&ANOTHER_S, false);
+    let found = tpm.nv_found(index).map_err(atomos_tpm::Error::from)?;
     if found.as_ref().map(|found| found.name.as_slice()) != Some(set.as_slice()) {
         return Err(Failure::Touched(index));
     }
-    tpm.nv_undefine(parent.handle(), index.handle(), &set)
+    tpm.nv_undefine(parent.handle(), index, &set)
         .map_err(atomos_tpm::Error::from)?;
     atomos_tpm::nv::define(&mut tpm, &parent, index, &[])?;
     if let Some(count) = written {

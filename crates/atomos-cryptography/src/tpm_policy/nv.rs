@@ -4,12 +4,11 @@
 //! table of them as one type ([`NvIndex`]), each index's handle, the
 //! attributes it is defined with, its size, and the Name the TPM gives it
 //! (TPM 2.0 Part 1, §16; Part 2, §13.6) -- what every program that defines,
-//! reads, writes or claims an index holds it to before it acts.
+//! reads, writes or claims an index holds it to before it acts, the TPM's
+//! binding (`crate::tpm`) among them.
 //!
-//! Linking no TPM library, so that the configuration's claims and the
-//! image's facts read the same type as `atomos-tpm`, which acts on the
-//! TPM; one definition of each index, which the compiler holds unique:
-//! a handle given twice is refused as a duplicate discriminant (E0081), the
+//! One definition of each index, which the compiler holds unique: a handle
+//! given twice is refused as a duplicate discriminant (E0081), the
 //! collision of two indices at one handle that a constant per crate hid
 //! once (archreview-r8 R8-1).
 //!
@@ -18,7 +17,7 @@
 //! which no specification hands out; atomos's are `0x01A7xxxx`.
 //!
 //! ```
-//! use atomos_tpm_model::NvIndex;
+//! use atomos_cryptography::tpm_policy::nv::NvIndex;
 //!
 //! // The minimum version's counter, at its handle; the Name the TPM gives
 //! // it once counted: `TPM_ALG_SHA256`, then the digest of its public area.
@@ -27,9 +26,8 @@
 //! assert_eq!(minimum.name(&[], true)[..2], [0x00, 0x0B]);
 //! ```
 
-#![forbid(unsafe_code)]
-
-use atomos_cryptography::digest::{Standard, standard};
+use super::SHA256;
+use crate::digest::{Standard, standard};
 
 /// The bits of `TPMA_NV` (TPM 2.0 Part 2, §13.4) atomos's indices are
 /// defined with, or read for, by their names there.
@@ -74,9 +72,6 @@ pub mod attribute {
     pub const READ_STCLEAR: u32 = 1 << 31;
 }
 
-/// `TPM_ALG_SHA256`: every index's name algorithm.
-pub const SHA256: u16 = 0x000B;
-
 /// Every index's size: eight bytes, most significant first -- a counter's,
 /// and a count's where an ordinary index records one.
 pub const SIZE: u16 = 8;
@@ -86,6 +81,13 @@ const OWNER_FIRST: u32 = 0x0180_0000;
 
 /// The last handle of the owner's range of NV indices.
 const OWNER_LAST: u32 = 0x01BF_FFFF;
+
+/// Whether `handle` is in the owner's range of NV indices, where atomos's
+/// own indices stand: `0x01800000` to `0x01BFFFFF`.
+#[must_use]
+pub fn owners(handle: u32) -> bool {
+    (OWNER_FIRST..=OWNER_LAST).contains(&handle)
+}
 
 /// An NV index of atomos's: decision 0094's table of them, one variant a
 /// handle. Each is defined once, by atomos Setup as it installs the
@@ -145,9 +147,9 @@ pub enum Reserved {
     /// The sealer's state of the moment, the block sealermoment's
     /// (coretech-r61 P3).
     SealerState = 0x01A7_0006,
-    /// The first of the block sealroot's two (coretech-r64).
+    /// The first of the block sealroot's (coretech-r64).
     SealRootFirst = 0x01A7_0007,
-    /// The second of the block sealroot's two (coretech-r64).
+    /// The second of the block sealroot's (coretech-r64).
     SealRootSecond = 0x01A7_0008,
     /// The block sealroot's gate, a counter (the coordinator's reservation
     /// of 2026-12-29 23:04).
@@ -423,13 +425,14 @@ impl NvPublic {
     /// Whether its handle is in the owner's range of NV indices.
     #[must_use]
     pub fn owners(&self) -> bool {
-        (OWNER_FIRST..=OWNER_LAST).contains(&self.handle)
+        owners(self.handle)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Counter, NvIndex, NvPublic, Record, Reserved, SHA256, SIZE, attribute};
+    use super::super::SHA256;
+    use super::{Counter, NvIndex, NvPublic, Record, Reserved, SIZE, attribute};
 
     /// Verifies: REQ-TPM-21. Technique: partition. Oracle: specification.
     #[test]

@@ -10,12 +10,15 @@
 //! owner's authorization and an index of another program's.
 
 use std::cell::RefCell;
+use std::collections::BTreeMap;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tpm::{self as binding, Device, NvWriter, Step, Tpm, Trial};
+use atomos_cryptography::tpm_policy::Pcr;
+use atomos_cryptography::tpm_policy::nv::{Counter, NvIndex, Record};
 use atomos_monotonic::{Clock, Moved, Now};
 use atomos_syscall_process::Errno;
 use atomos_testkit::tpm::{
@@ -26,8 +29,6 @@ use atomos_testkit::tpm::{
 use atomos_tpm::Error;
 use atomos_tpm::nv::{self, Held};
 use atomos_tpm::parent::{self, StorageParent};
-use atomos_tpm::policy::policy_pcr;
-use atomos_tpm_model::{Counter, NvIndex, Record};
 
 /// A TPM of the test's own in `directory`, its storage parent kept as
 /// systemd keeps one and PCR 7 measured as a firmware measures it.
@@ -73,7 +74,7 @@ fn refusal_of<T: std::fmt::Debug>(answered: Result<T, binding::Error>) -> (&'sta
 /// PCR 7 as it is now.
 fn pcr7_policy(tpm: &mut Tpm) -> [u8; 32] {
     let value = tpm.pcrs(&[7]).expect("PCR 7")[0];
-    policy_pcr(&[0u8; 32], &[7], &[value])
+    nv::proven_policy(&value)
 }
 
 /// A clock that only its pauses move, and that keeps each of them: what a
@@ -283,7 +284,7 @@ fn an_index_another_program_defined_at_a_handle_of_atomos_s_is_refused_and_left(
     assert!(matches!(
         tpm.nv_increment(
             parent.handle(),
-            NvIndex::Minimum.handle(),
+            NvIndex::Minimum,
             &NvIndex::Minimum.name(&[], false)
         ),
         Err(binding::Error::Renamed { handle, .. }) if handle == NvIndex::Minimum.handle()
@@ -399,10 +400,7 @@ fn the_record_s_write_policy_worked_out_here_is_the_tpm_s_own() {
     assert_eq!(
         tpm.trial(
             parent.handle(),
-            &[Trial::Pcrs {
-                pcrs: vec![7],
-                values: vec![pcr_7]
-            }]
+            &[Trial::Pcrs(BTreeMap::from([(Pcr::SECURE_BOOT, pcr_7)]))]
         )
         .expect("a trial"),
         nv::proven_policy(&pcr_7),
@@ -489,7 +487,7 @@ fn setup_provisions_every_index_once_and_the_record_is_written_where_pcr_7_holds
     assert!(
         tpm.nv_undefine(
             parent.handle(),
-            NvIndex::Proven.handle(),
+            NvIndex::Proven,
             &NvIndex::Proven.name(&policy, true)
         )
         .is_err(),
@@ -501,12 +499,12 @@ fn setup_provisions_every_index_once_and_the_record_is_written_where_pcr_7_holds
     );
 }
 
-/// Verifies: REQ-TPM-22. Technique: boundary -- a handle of no NV index, a
-/// write longer than any NV buffer, an authorization longer than a digest,
-/// a public area too short, too long or of an unknown hash, and a counter
-/// raised where none is defined. Oracle: specification: the
-/// binding refuses each for what it is before it asks the TPM, and a raise
-/// says the counter missing rather than defining it.
+/// Verifies: REQ-TPM-22. Technique: boundary -- a handle of no NV index or
+/// of atomos's own asked by number, a write longer than any NV buffer, an
+/// authorization longer than a digest, and a counter raised where none is
+/// defined. Oracle: specification: the binding refuses each for what it is
+/// before it asks the TPM, and a raise says the counter missing rather than
+/// defining it.
 #[test]
 #[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
 fn what_no_tpm_takes_is_refused_before_it_is_asked() {
@@ -514,14 +512,20 @@ fn what_no_tpm_takes_is_refused_before_it_is_asked() {
     let emulator = machine(directory.path());
     let (mut tpm, parent) = opened(&emulator);
     assert!(matches!(
-        tpm.nv_found(0x8100_0001),
+        tpm.nv_makers(0x8100_0001),
         Err(binding::Error::Unfit(_))
+    ));
+    // An index of the owner's range is atomos's, named by its `NvIndex`
+    // alone: refused by number before the TPM is asked.
+    assert!(matches!(
+        tpm.nv_makers(NvIndex::Minimum.handle()),
+        Err(binding::Error::Unfit(said)) if said.contains("by their NvIndex alone")
     ));
     let index = NvIndex::AnchorBegun;
     assert!(matches!(
         tpm.nv_write(
             parent.handle(),
-            index.handle(),
+            index,
             &index.name(&[], false),
             &[0; 4096],
             &NvWriter::Own
@@ -529,19 +533,6 @@ fn what_no_tpm_takes_is_refused_before_it_is_asked() {
         Err(binding::Error::Unfit(_))
     ));
     assert!(matches!(tpm.owner(&[0; 65]), Err(binding::Error::Unfit(_))));
-    // A public area that is none: too short, longer than it says, of a
-    // hash no TPM names.
-    let public = NvIndex::Minimum.public(&[], false).marshalled();
-    let mut longer = public.clone();
-    longer.push(0);
-    let mut unnamed = public.clone();
-    unnamed[4..6].copy_from_slice(&[0xff, 0xff]);
-    for bytes in [&public[..5], &longer[..], &unnamed[..]] {
-        assert!(matches!(
-            tpm.nv_define(parent.handle(), bytes),
-            Err(binding::Error::Unmarshalled(_))
-        ));
-    }
     assert!(matches!(
         nv::raised(&mut tpm, &parent, Counter::Minimum, 3),
         Err(Error::Missing(NvIndex::Minimum))
@@ -583,11 +574,11 @@ fn each_nv_command_the_tpm_refuses_is_said_refused_by_its_name() {
     nv::define(&mut tpm, &parent, minimum, &[]).expect("defined");
     nv::define(&mut tpm, &parent, begun, &[]).expect("defined");
     let (command, answer) =
-        refusal_of(tpm.nv_count(parent.handle(), minimum.handle(), &minimum.name(&[], false)));
+        refusal_of(tpm.nv_count(parent.handle(), minimum, &minimum.name(&[], false)));
     assert_eq!(command, "TPM2_NV_Read");
     assert!(answer.contains("used before being initialized"), "{answer}");
     let (command, answer) =
-        refusal_of(tpm.nv_increment(parent.handle(), begun.handle(), &begun.name(&[], false)));
+        refusal_of(tpm.nv_increment(parent.handle(), begun, &begun.name(&[], false)));
     assert_eq!(command, "TPM2_NV_Increment");
     assert!(answer.contains("inconsistent attributes"), "{answer}");
     for refused in [1, 2] {
@@ -597,16 +588,13 @@ fn each_nv_command_the_tpm_refuses_is_said_refused_by_its_name() {
             read += usize::from(code == TPM_CC_NV_READ_PUBLIC);
             (code == TPM_CC_NV_READ_PUBLIC && read == refused).then_some(TPM_RC_FAILURE)
         });
-        let (command, answer) = refusal_of(tpm.nv_found(minimum.handle()));
+        let (command, answer) = refusal_of(tpm.nv_found(minimum));
         assert_eq!(command, "TPM2_NV_ReadPublic", "read {refused} refused");
         assert!(answer.contains("TPM failure"), "{answer}");
         assert_eq!(interposed.asked(TPM_CC_NV_READ_PUBLIC), refused);
     }
     interposed.answering(|_| None);
-    let found = tpm
-        .nv_found(minimum.handle())
-        .expect("read")
-        .expect("found");
+    let found = tpm.nv_found(minimum).expect("read").expect("found");
     assert_eq!(found.name, minimum.name(&[], false));
 }
 
@@ -1015,7 +1003,7 @@ fn a_pcr_7_measured_during_the_record_s_write_is_refused_and_never_followed() {
     assert_eq!(extended_beside(&interposed), 1);
     match tpm.nv_write(
         parent.handle(),
-        NvIndex::Proven.handle(),
+        NvIndex::Proven,
         &NvIndex::Proven.name(&policy, false),
         &5_u64.to_be_bytes(),
         &NvWriter::Policy(&nv::proven_by_the_machine()),
