@@ -50,6 +50,23 @@ impl TemporaryDirectory {
     pub fn keep(mut self) -> PathBuf {
         self.path.take().unwrap_or_default()
     }
+
+    /// The system's temporary directory, `TMPDIR` or `/tmp`: the one way
+    /// to it, which the QEMU tests' workspace takes where `/var/tmp` is
+    /// not there (the owner table's row of `system_place`).
+    #[must_use]
+    pub fn system_place() -> PathBuf {
+        system_temporary_directory()
+    }
+}
+
+/// The system's temporary directory, `TMPDIR` or `/tmp`.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the temporary module's one way to the system's temporary directory (§5d rule 31)"
+)]
+fn system_temporary_directory() -> PathBuf {
+    std::env::temp_dir()
 }
 
 impl Drop for TemporaryDirectory {
@@ -165,6 +182,21 @@ mod tests {
             std::ffi::OsStr::from_bytes(b".replacing-0123456789abcd\xff\xff"),
             ".replacing-"
         ));
+    }
+
+    /// Technique: equivalence partitioning -- the one place there is.
+    /// Oracle: specification -- `std::env::temp_dir`'s, an absolute path,
+    /// and a directory on every machine a test runs on.
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the temporary module's own test of its way to the system's temporary directory \
+                  (§5d rule 31)"
+    )]
+    fn the_system_place_is_the_system_s_temporary_directory() {
+        let place = TemporaryDirectory::system_place();
+        assert!(place.is_absolute(), "{}", place.display());
+        assert!(place.is_dir(), "{}", place.display());
     }
 
     /// Verifies: REQ-FILE-5. Technique: state transition -- kept, then
