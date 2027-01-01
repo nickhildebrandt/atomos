@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `serde_json`: `src/lexical/math.rs`; changed for atomos, without the
 //! large powers' arithmetic and the 32-bit limb.

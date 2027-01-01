@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! What a stream of JSON texts reads as (`Deserializer::into_stream`, taken
 //! in for jq's input, roadmap M24.46): each text in turn, with white space

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! What a machine's status is said in ([decision
 //! 0302](../../../docs/decisions/0302-what-a-machine-says-of-itself.md)):

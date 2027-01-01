@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The accounts a system declares in sysusers.d(5), and the four account
 //! databases they make.

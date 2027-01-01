@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! An MO file read: the inverse of [`crate::Catalogue::mo`], and a reader
 //! of every file `msgfmt` writes for a catalogue in UTF-8 -- GNU gettext's

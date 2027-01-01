@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `serde_json`: `src/iter.rs`; changed for atomos, which counts a
 //! place in characters.

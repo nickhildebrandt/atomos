@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The reader of the form encoding held to the readers servers read forms
 //! with, and its speed measured.

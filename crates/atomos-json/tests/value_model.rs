@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `Value` as serde's data model meets it, both ways: a `Value`, owned
 //! and borrowed, as the deserializer of every type serde knows -- each

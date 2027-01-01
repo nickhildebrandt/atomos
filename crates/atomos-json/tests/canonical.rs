@@ -1,40 +1,28 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
-//! The canonical form held to RFC 8785's own reference data, to the
-//! properties the scheme promises -- one text for one value, and only that
-//! text read back -- and to each refusal of the reader, by its cause and
-//! the byte it names.
+//! The canonical form held to RFC 8785's rules, to the properties the
+//! scheme promises -- one text for one value, and only that text read back
+//! -- and to each refusal of the reader, by its cause and the byte it names.
 //!
-//! The oracle is the test data of the scheme's reference implementations
-//! (<https://github.com/cyberphone/json-canonicalization>, `testdata/` at
-//! commit 32a48195b9b2, Apache-2.0): each input, in `tests/fixtures/rfc8785/`,
-//! and the output the RFC's authors published for it, written below as a
-//! Rust literal whose bytes are held to the published file's SHA-256. Of its
-//! six cases, `structures` and `values` hold numbers with a fraction or an
-//! exponent, which the form as atomos writes it holds none of and the
-//! reader refuses; the other four are taken whole. The inputs are read by
-//! the unchanged `serde_json`, so that the oracle needs nothing of this
-//! crate's reader.
+//! The oracle is the specification: two examples of the subset's own, each
+//! an input spaced and unsorted and the canonical text RFC 8785's rules
+//! give it -- one of member order by UTF-16 code units (section 3.2.3),
+//! across a surrogate pair, a C1 control and a letter above the surrogates,
+//! and one of every escape a string is written with, and the literals
+//! (section 3.2.2). The inputs are read by the unchanged `serde_json`, so
+//! that the oracle needs nothing of this crate's reader.
 //!
 //! Firefox's canonical form, `canonical::to_ascii_string`, the text
-//! Mozilla's content signatures are taken over, is held to the cases of
-//! Firefox's own test of `CanonicalJSON`
-//! (`toolkit/modules/tests/xpcshell/test_CanonicalJSON.js`, mozilla-central
-//! 652e50498933 of 2026-12-27, MPL-2.0: each case's input and the output
-//! asserted there, written below) for every case of its values -- its
-//! numbers with a fraction are none of them --, to the cases of the
+//! Mozilla's content signatures are taken over, is held to the cases of the
 //! serializer Mozilla's server signs the same text by (canonicaljson-rs,
 //! with its full example in `tests/fixtures/canonicaljson-rs/`), and to
-//! RFC 8785's form for every text that is printable ASCII.
+//! RFC 8785's form for every text that is printable ASCII; the cases of
+//! Firefox's own test are held where the signatures are checked,
+//! `atomos-feeds`' `tests/remote_settings.rs`.
 //!
 //! The repository's text is held to ASCII letters (CONTRIBUTING §1), so
-//! what is not ASCII is escaped where it is kept: in the outputs by Rust's
-//! `\u{..}`, whose bytes are the published file's, as its hash shows; in
-//! `french.input.json`, the one input that held letters beyond ASCII, by
-//! JSON's own `\u00e9` and `\u00ea`, the same JSON text -- its published
-//! file's SHA-256 is
-//! `03676a951cd8753ac62589f72eb2105cc782c33425418cfe1d517c111f6e5d5a`, the
-//! escaped file's the pin below.
+//! what is not ASCII is escaped where it is kept: in the inputs by JSON's
+//! own `\u` escapes, and in the outputs by Rust's `\u{..}`.
 
 use std::collections::BTreeMap;
 
@@ -45,36 +33,44 @@ use atomos_testkit::timeout::Timeout;
 use atomos_text_location::Location;
 use proptest::prelude::{Just, Strategy, any, prop, prop_oneof, proptest};
 
-/// Each case of the reference data in the subset: its name, the SHA-256
-/// of its input as kept, the published output and that output's SHA-256.
-const CASES: [(&str, &str, &str, &str); 4] = [
+/// The subset's own examples of RFC 8785's rules: each one's name, its
+/// input, spaced and unsorted, and the canonical text the RFC's rules give
+/// it.
+const CASES: [(&str, &str, &str); 2] = [
     (
-        "arrays",
-        "e503b6d71d1afa595b1c74b1016445c944cd89f90418066b23de1aeda7d17563",
-        "[56,{\"1\":[],\"10\":null,\"d\":true}]",
-        "099601b171cafed97c333f8878d68e7f8c8f795412adb34b2fdcf0e7c7beac42",
+        "names sorted by their UTF-16 code units (section 3.2.3)",
+        concat!(
+            "{\n",
+            "  \"\\ufb01\": \"Ligature fi\",\n",
+            "  \"a\": \"Small A\",\n",
+            "  \"\\u2603\": \"Snowman\",\n",
+            "  \"\\t\": \"Tab\",\n",
+            "  \"\\ud83c\\udf33\": \"Tree\",\n",
+            "  \"Z\": \"Capital Z\",\n",
+            "  \"\\u00e9t\\u00e9\": \"Summer\",\n",
+            "  \"2\": \"Two\",\n",
+            "  \"\\u0085\": \"Next Line\"\n",
+            "}\n",
+        ),
+        concat!(
+            "{\"\\t\":\"Tab\",\"2\":\"Two\",\"Z\":\"Capital Z\",\"a\":\"Small A\",",
+            "\"\u{85}\":\"Next Line\",\"\u{e9}t\u{e9}\":\"Summer\",\"\u{2603}\":\"Snowman\",",
+            "\"\u{1f333}\":\"Tree\",\"\u{fb01}\":\"Ligature fi\"}",
+        ),
     ),
     (
-        "french",
-        "8538ae787be48d0bfed6722741dcf7c832a97ceaa3535cc7b58a9c5803e971e2",
-        "{\"peach\":\"This sorting order\",\"p\u{e9}ch\u{e9}\":\"is wrong according to \
-         French\",\"p\u{ea}che\":\"but canonicalization MUST\",\"sin\":\"ignore locale\"}",
-        "d99d0ebdcb0033cb858cfa830ae46bc0fb3309413b271f1da828c89901a27ed5",
-    ),
-    (
-        "unicode",
-        "4621864e014d4a805a563f55b9ea20aba4a2d2dc09c7394f625496998c00702c",
-        "{\"Unnormalized Unicode\":\"A\u{30a}\"}",
-        "0d99aad92a125196ff887876643fd3206786a84ddce2cee52ba4ad256d2381d3",
-    ),
-    (
-        "weird",
-        "a3a905266bd4a49a969274ea69baa14ee0c4af0ead926d6fa2b7612b4af75387",
-        "{\"\\n\":\"Newline\",\"\\r\":\"Carriage Return\",\"1\":\"One\",\"</script>\":\"Browser \
-         Challenge\",\"\u{80}\":\"Control\u{7f}\",\"\u{f6}\":\"Latin Small Letter O With \
-         Diaeresis\",\"\u{20ac}\":\"Euro Sign\",\"\u{1f602}\":\"Smiley\",\"\u{fb33}\":\"Hebrew \
-         Letter Dalet With Dagesh\"}",
-        "6af595a9aa80110b964b4de3f82a05fa6ae7423005019bacfa2620dddc4e94d1",
+        "every escape of a string, and the literals (section 3.2.2)",
+        concat!(
+            "{\n",
+            "  \"text\": \"\\u00a3\\u0007\\u001F\\u0008\\u000C\\u000a\\u000D\\u0009",
+            "x\\u0079\\u0022\\u005c\\\\\\\"\\/z\",\n",
+            "  \"flags\": [true, null, false]\n",
+            "}\n",
+        ),
+        concat!(
+            "{\"flags\":[true,null,false],",
+            "\"text\":\"\u{a3}\\u0007\\u001f\\b\\f\\n\\r\\txy\\\"\\\\\\\\\\\"/z\"}",
+        ),
     ),
 ];
 
@@ -113,27 +109,6 @@ fn sha256(bytes: &[u8]) -> String {
     atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes))
 }
 
-/// The input of the case `name`, held to its pin.
-fn input(name: &str, pin: &str) -> Vec<u8> {
-    let path = format!(
-        "{}/tests/fixtures/rfc8785/{name}.input.json",
-        env!("CARGO_MANIFEST_DIR")
-    );
-    let bytes = std::fs::read(&path).expect("the fixture is there");
-    assert_eq!(sha256(&bytes), pin, "{path} is not the file pinned");
-    bytes
-}
-
-/// The published output `output`, held to its pin.
-fn output<'a>(name: &str, output: &'a str, pin: &str) -> &'a [u8] {
-    assert_eq!(
-        sha256(output.as_bytes()),
-        pin,
-        "{name}: the output written here is not the one published"
-    );
-    output.as_bytes()
-}
-
 /// The canonical text of `value`, which has one.
 fn written<T: serde::Serialize>(value: &T) -> String {
     canonical::to_string(value).expect("canonical")
@@ -144,36 +119,29 @@ fn read(input: &[u8]) -> Result<Value, Error> {
     canonical::from_slice(input)
 }
 
-/// Verifies: REQ-DOCUMENT-1. Technique: differential. Oracle: reference.
+/// Verifies: REQ-DOCUMENT-1. Technique: differential. Oracle: specification.
 #[test]
-fn every_case_of_the_reference_data_is_written_as_its_published_output() {
-    for (name, input_pin, published, output_pin) in CASES {
-        let input = input(name, input_pin);
-        let output = output(name, published, output_pin);
+fn every_example_is_written_as_its_canonical_text() {
+    for (name, input, canonical_text) in CASES {
+        let value = read_by_another(input.as_bytes());
+        assert_eq!(written(&value), canonical_text, "{name}");
         assert_eq!(
-            written(&read_by_another(&input)).as_bytes(),
-            output,
-            "{name}"
-        );
-        assert_eq!(
-            canonical::to_vec(&read_by_another(&input)).ok().as_deref(),
-            Some(output),
+            canonical::to_vec(&value).ok().as_deref(),
+            Some(canonical_text.as_bytes()),
             "{name}"
         );
     }
 }
 
-/// Verifies: REQ-DOCUMENT-1. Technique: differential. Oracle: reference.
+/// Verifies: REQ-DOCUMENT-1. Technique: differential. Oracle: specification.
 #[test]
-fn every_published_output_is_read_back_and_every_input_refused_for_its_white_space() {
-    for (name, input_pin, published, output_pin) in CASES {
-        let input = input(name, input_pin);
-        let output = output(name, published, output_pin);
-        let read = read(output).expect("the published output is canonical");
-        assert_eq!(read, read_by_another(&input), "{name}");
-        // Each input begins with its bracket and a line end.
+fn every_canonical_text_is_read_back_and_every_input_refused_for_its_white_space() {
+    for (name, input, canonical_text) in CASES {
+        let read = read(canonical_text.as_bytes()).expect("the canonical text is canonical");
+        assert_eq!(read, read_by_another(input.as_bytes()), "{name}");
+        // Each input begins with its brace and a line end.
         assert!(
-            matches!(self::read(&input), Err(Error::Space { at }) if at.offset() == 1),
+            matches!(self::read(input.as_bytes()), Err(Error::Space { at }) if at.offset() == 1),
             "{name}: the input, spaced and unsorted, is JSON but not canonical"
         );
     }
@@ -181,17 +149,19 @@ fn every_published_output_is_read_back_and_every_input_refused_for_its_white_spa
 
 /// Verifies: REQ-DOCUMENT-1. Technique: partition. Oracle: specification.
 #[test]
-fn the_rfc_s_own_example_of_member_order_is_kept() {
+fn the_first_example_s_names_are_sorted_by_their_utf16_code_units() {
     // RFC 8785 3.2.3: the members sorted by their names' UTF-16 code
-    // units, the example's seven names in the order the RFC prints.
+    // units, the first example's nine names in the order its input has.
     let names = [
-        "\u{20ac}",
-        "\r",
-        "\u{fb33}",
-        "1",
-        "\u{1f600}",
-        "\u{80}",
-        "\u{f6}",
+        "\u{fb01}",
+        "a",
+        "\u{2603}",
+        "\t",
+        "\u{1f333}",
+        "Z",
+        "\u{e9}t\u{e9}",
+        "2",
+        "\u{85}",
     ];
     let value = Value::Object(
         names
@@ -201,8 +171,8 @@ fn the_rfc_s_own_example_of_member_order_is_kept() {
     );
     assert_eq!(
         written(&value),
-        "{\"\\r\":null,\"1\":null,\"\u{80}\":null,\"\u{f6}\":null,\"\u{20ac}\":null,\
-         \"\u{1f600}\":null,\"\u{fb33}\":null}"
+        "{\"\\t\":null,\"2\":null,\"Z\":null,\"a\":null,\"\u{85}\":null,\
+         \"\u{e9}t\u{e9}\":null,\"\u{2603}\":null,\"\u{1f333}\":null,\"\u{fb01}\":null}"
     );
 }
 
@@ -708,78 +678,6 @@ fn each_refusal_says_its_cause_and_its_place() {
 /// The canonical text of `value` as Firefox writes it, which has one.
 fn written_ascii<T: serde::Serialize>(value: &T) -> String {
     canonical::to_ascii_string(value).expect("canonical")
-}
-
-/// Verifies: REQ-SIGN-223. Technique: partition, differential. Oracle: reference.
-/// Each case of Firefox's own test of `CanonicalJSON` whose values are the
-/// form's is written as the test asserts.
-#[test]
-fn firefox_s_cases_are_written_as_its_test_asserts() {
-    let cases = [
-        (
-            atomos_json::json!(["one", "two", "three"]),
-            r#"["one","two","three"]"#,
-        ),
-        (
-            atomos_json::json!([{"b": ["two", "three"], "a": ["zero", "one"]}]),
-            r#"[{"a":["zero","one"],"b":["two","three"]}]"#,
-        ),
-        (
-            atomos_json::json!([{"b": {"d": "d", "c": "c"}, "a": {"b": "b", "a": "a"}}]),
-            r#"[{"a":{"a":"a","b":"b"},"b":{"c":"c","d":"d"}}]"#,
-        ),
-        (
-            atomos_json::json!([{"key": "\u{2713}"}]),
-            r#"[{"key":"\u2713"}]"#,
-        ),
-        (
-            atomos_json::json!([{"key": "\u{e9}"}]),
-            r#"[{"key":"\u00e9"}]"#,
-        ),
-        (
-            atomos_json::json!([{"\u{e9}": "check"}]),
-            r#"[{"\u00e9":"check"}]"#,
-        ),
-        (
-            atomos_json::json!([
-                {"foo": "bar", "last_modified": "12345", "id": "1"},
-                {"bar": "baz", "last_modified": "45678", "id": "2"}
-            ]),
-            r#"[{"foo":"bar","id":"1","last_modified":"12345"},{"bar":"baz","id":"2","last_modified":"45678"}]"#,
-        ),
-        (atomos_json::json!({}), "{}"),
-        (atomos_json::json!([]), "[]"),
-        (atomos_json::json!(""), r#""""#),
-        (atomos_json::json!("This\\and this"), r#""This\\and this""#),
-        (atomos_json::json!(0), "0"),
-        (
-            atomos_json::json!([{
-                "a": {
-                    "b": "b",
-                    "a": "a",
-                    "c": {
-                        "b": "b",
-                        "a": "a",
-                        "c": ["b", "a", "c"],
-                        "d": {"b": "b", "a": "a"},
-                        "id": "1",
-                        "e": 1,
-                        "f": [2, 3, 1],
-                        "g": {"2": 2, "3": 3, "1": {"b": "b", "a": "a", "c": "c"}}
-                    }
-                },
-                "id": "1"
-            }]),
-            concat!(
-                r#"[{"a":{"a":"a","b":"b","c":{"a":"a","b":"b","c":["b","a","c"],"#,
-                r#""d":{"a":"a","b":"b"},"e":1,"f":[2,3,1],"g":{"#,
-                r#""1":{"a":"a","b":"b","c":"c"},"2":2,"3":3},"id":"1"}},"id":"1"}]"#
-            ),
-        ),
-    ];
-    for (value, text) in cases {
-        assert_eq!(written_ascii(&value), text, "{value}");
-    }
 }
 
 /// Verifies: REQ-SIGN-223. Technique: differential. Oracle: reference.

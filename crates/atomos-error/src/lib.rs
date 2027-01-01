@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! An error said: whole, as one line, each cause under it once (§5d rule
 //! 39) -- the one way an error becomes text, for a program's last word, a

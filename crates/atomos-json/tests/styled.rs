@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! What the styled writer writes (roadmap M24.46): the serializer's own
 //! text, indented by the caller's text or compact, every character beyond

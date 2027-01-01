@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The adopted reader and writer held to the unchanged `serde_json` 1.0.157
 //! they were adopted from, and to their own round trip. Over generated

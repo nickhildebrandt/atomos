@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! What the ported upstream tests of atomos-json share: a value written as
 //! the text a table gives it, compact and indented, directly and by way of

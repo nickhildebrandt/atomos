@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Defects `serde_json` once had, each held not to come back: a byte beyond
 //! UTF-8 refused at its own column (`serde_json` issue 1083 and

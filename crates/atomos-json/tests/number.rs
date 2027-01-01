@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A JSON `Number` as a program holds it: made from every integer type and
 //! from a float, refused for a float that is not finite; asked whether it

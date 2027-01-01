@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A line of group(5): four fields separated by colons -- the group's
 //! name, its password field (`x` where gshadow(5) holds the password), its

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The form encoding, `application/x-www-form-urlencoded` (the WHATWG URL
 //! Standard, section 5.1): the fields of an HTML form's body and of a
