@@ -97,6 +97,18 @@ pub enum Refusal {
         /// The purpose's word.
         purpose: &'static str,
     },
+    /// A purpose whose keys this signer does not hold: a TLS key in a TPM
+    /// is a usage key, which only an approved act makes. An interim: it
+    /// stands until M18.32's device half makes a device's TLS key a usage
+    /// key under decision 0291's policy (REQ-TPM-35).
+    #[error(
+        "this signer holds no key of the purpose {purpose}: a TLS key in the TPM is a usage key, \
+         made and held under an approved act's policy"
+    )]
+    Unheld {
+        /// The purpose's word.
+        purpose: &'static str,
+    },
 }
 
 impl Machine {
@@ -195,6 +207,11 @@ impl Machine {
             | Request::SignReadyPolicy { .. } => Err(Refusal::NotHeld {
                 purpose: request.operation().purpose().word(),
             }),
+            Request::SignCertificateVerify { .. } | Request::SignCertificateVerify12 { .. } => {
+                Err(Refusal::Unheld {
+                    purpose: request.operation().purpose().word(),
+                })
+            }
         }
     }
 
@@ -620,6 +637,55 @@ mod tests {
                     spki: vec![1, 2],
                     name: vec![3],
                 }
+            );
+        }
+    }
+
+    /// Verifies: REQ-TPM-35. Technique: exhaustive. Oracle: specification.
+    /// The device signer holds no TLS key: each TLS request is refused,
+    /// naming its purpose, before the TPM is asked.
+    #[test]
+    fn a_tls_request_is_refused_naming_its_purpose() {
+        use atomos_cryptography::tls::forwarding::{Role, SignatureDigest, TranscriptHash};
+        let (machine, _root, _held) = machine(true, true);
+        for (request, purpose) in [
+            (
+                Request::SignCertificateVerify {
+                    role: Role::Server,
+                    kept: vec![1],
+                    transcript: TranscriptHash::Sha256([2; 32]),
+                },
+                "tls-server",
+            ),
+            (
+                Request::SignCertificateVerify {
+                    role: Role::Client,
+                    kept: vec![1],
+                    transcript: TranscriptHash::Sha384([2; 48]),
+                },
+                "tls-client",
+            ),
+            (
+                Request::SignCertificateVerify12 {
+                    kept: vec![1],
+                    server: "radius.example".to_owned(),
+                    digest: SignatureDigest::Sha256,
+                    messages: vec![1],
+                },
+                "eap-tls-client",
+            ),
+        ] {
+            let refused = machine.done(&request).expect_err("refused");
+            let said = atomos_error::said(&refused);
+            assert!(
+                matches!(refused, Refusal::Unheld { purpose: named } if named == purpose),
+                "{said}"
+            );
+            assert!(
+                said.starts_with(&format!(
+                    "this signer holds no key of the purpose {purpose}:"
+                )),
+                "{said}"
             );
         }
     }

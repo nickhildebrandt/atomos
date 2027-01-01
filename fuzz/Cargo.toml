@@ -225,10 +225,12 @@ atomos-ecmascript-pattern = { path = "../crates/atomos-ecmascript-pattern" }
 # turns on (`fuzzing-only`, C-CRYPTO-3); TLS's client and server, each
 # handshaking with a peer that is the input (`connect_tls`, `accept_tls`);
 # and the root Mozilla's content signatures are verified to
-# (`read_remote_settings_changeset`); and the SHA-256 an image layout's
-# blobs are named anew by (`read_oci_layout`); and a kept TPM key's halves
+# (`read_remote_settings_changeset`); the SHA-256 an image layout's
+# blobs are named anew by (`read_oci_layout`); a kept TPM key's halves
 # held to what they say before a TPM loads them, through atomos's own
-# binding of the TPM Software Stack (`read_tpm_key`, decision 0422).
+# binding of the TPM Software Stack (`read_tpm_key`, decision 0422); and
+# the check a TLS key's holder makes of what it is asked to sign
+# (`read_signer_request`).
 atomos-cryptography = { path = "../crates/atomos-cryptography", features = ["harness", "tpm"] }
 # A JSON schema as the checker of a bill of materials reads it, and a
 # document held to CycloneDX's schema (`read_json_schema`, decision 0119).
