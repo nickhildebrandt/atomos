@@ -16,7 +16,9 @@ kind = "own"
 
 [dependencies]
 # The socket a caller reads its answer through, each read bounded and no
-# signal ending it (§5d rule 38).
+# signal ending it (§5d rule 38); the forwarding key object's holder, which
+# the client is, and the content a TLS key's holder builds and checks (RFC
+# 8446 section 4.4.3) with the exceptions a machine declares (Q-412).
 atomos-cryptography = { workspace = true }
 atomos-error = { workspace = true }
 # The kernel: a `SOCK_SEQPACKET` socket connected (decision 0125).

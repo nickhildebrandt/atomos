@@ -560,7 +560,12 @@ What each row holds beyond the table:
   through `atomos_foreign::contain` before it can unwind into OpenSSL, and
   hand each call to safe code that `atomos-cryptography`'s QUIC provider
   drives (OS-2 to OS-9; the owner, 2026-12-24, D-20261224-1337: the link
-  attestation, roadmap M4.189). Its hand-written `raw/header_macros.rs`
+  attestation, roadmap M4.189); and the provider of the forwarding key
+  object in `raw/forwarding/`, a key management and a signature of
+  OpenSSL's provider interface in a library context of their own, whose
+  digest-sign hands the whole of what is signed to a holder and pauses
+  OpenSSL's asynchronous job while it answers (OS-13, OS-14; roadmap
+  M5.290). Its hand-written `raw/header_macros.rs`
   is the header probe's first rows.
 - **`atomos-zfs`** (`src/raw/`, ZF-1 to ZF-10): the one place atomos talks
   to OpenZFS's libzfs, `libzfs_core` and libnvpair, which every act on a

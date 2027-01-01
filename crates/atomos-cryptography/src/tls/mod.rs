@@ -57,6 +57,7 @@ pub mod audit;
 mod certified;
 mod device;
 mod exceptions;
+pub mod forwarding;
 #[cfg(feature = "harness")]
 pub mod harness;
 mod mutual;
