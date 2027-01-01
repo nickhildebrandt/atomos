@@ -46,7 +46,7 @@
 
 use atomos_peer::unit::PIPEWIRE;
 
-use super::{Breaker, Check, Expectation, Level, Origin, Outcome, PathKind};
+use super::{Argv, Breaker, Check, Expectation, Level, Origin, Outcome, PathKind, Scripted};
 use crate::media::{
     Brought, CLOCK_DROP_IN, PLUGINS, REALTIME_ASKED_AS_MERGED, REALTIME_ASKED_BY, REALTIME_LIMITED,
     SESSION_PLUGINS, SILENCE_DROP_IN, SOUND_UNITS, SUSPENDED_AFTER, clock_as_merged, framework,
@@ -77,16 +77,14 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
-                argv: [
+                argv: Argv::new([
                     "pw-config",
                     "--no-colors",
                     "--name",
                     "pipewire.conf",
                     "merge",
                     "context.properties",
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                ]),
                 needle: merged,
             },
         })
@@ -134,16 +132,14 @@ fn realtime_asked(origin: &Origin) -> Vec<Expectation> {
                 level: Level::Three,
                 origin: origin.clone(),
                 check: Check::CommandOutputContains {
-                    argv: [
+                    argv: Argv::new([
                         "pw-config",
                         "--no-colors",
                         "--name",
                         name,
                         "merge",
                         "module.rt.args",
-                    ]
-                    .map(str::to_owned)
-                    .to_vec(),
+                    ]),
                     needle: merged.to_owned(),
                 },
             }
@@ -164,6 +160,15 @@ const BROKEN_UNITS: &str = "/run/systemd/system";
 /// taking it away.
 fn realtime_limited(unit: &str, origin: &Origin) -> Expectation {
     let drop_in = format!("{BROKEN_UNITS}/{unit}.d/99-atomos-broken.conf");
+    let (id, argv) = Scripted::MediaSoundRealtimeLimited.sh(
+        unit,
+        format!(
+            "limits=$(systemctl show -p LimitRTPRIO -p LimitRTPRIOSoft {unit}) && for \
+                 limit in LimitRTPRIO=0 LimitRTPRIOSoft=0; do printf '%s\\n' \"$limits\" | \
+                 grep -qx \"$limit\" || {{ echo \"{unit}'s realtime limit is not 0:\" \
+                 $limits; exit 1; }}; done"
+        ),
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -173,21 +178,10 @@ fn realtime_limited(unit: &str, origin: &Origin) -> Expectation {
             mends: format!("rm {drop_in} && systemctl daemon-reload"),
             outcome: Outcome::Otherwise,
         },
-        id: format!("media:sound/realtime_limited/{unit}"),
+        id,
         level: Level::Three,
         origin: origin.clone(),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "limits=$(systemctl show -p LimitRTPRIO -p LimitRTPRIOSoft {unit}) && for \
-                     limit in LimitRTPRIO=0 LimitRTPRIOSoft=0; do printf '%s\\n' \"$limits\" | \
-                     grep -qx \"$limit\" || {{ echo \"{unit}'s realtime limit is not 0:\" \
-                     $limits; exit 1; }}; done"
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 

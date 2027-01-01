@@ -10,7 +10,7 @@
 
 use super::firewall::{nft_ruleset, without_rules};
 use super::networks::{kea_subnet_file, kea_unit};
-use super::{Breaker, Check, Expectation, Level, NameFrom, Origin, quoted};
+use super::{Argv, Breaker, Check, Expectation, Level, NameFrom, Origin, quoted};
 use crate::egress::{self, Signal};
 use crate::filtering::{UNFORWARDED_COUNTED, UNFORWARDED_SET};
 use crate::protocols::{DENIED_OUTWARD, registered};
@@ -105,7 +105,7 @@ fn unforwarded(config: &Config) -> Option<Expectation> {
         level: Level::Two,
         origin: Origin::placed("networks.role", &network.role),
         check: Check::CommandOutputContains {
-            argv: listed("forward"),
+            argv: Argv::new(listed("forward")),
             needle,
         },
     })
@@ -133,7 +133,7 @@ fn redirected(config: &Config, network: &Network) -> Vec<Expectation> {
         level: Level::Two,
         origin: origin.clone(),
         check: Check::CommandOutputContains {
-            argv: listed("redirection"),
+            argv: Argv::new(listed("redirection")),
             needle: format!("update @{set} {{ ip saddr counter"),
         },
     };

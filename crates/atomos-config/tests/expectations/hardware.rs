@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::Check;
+use atomos_config::expectations::{Argv, Check};
 use indoc::indoc;
 
 use super::common::claims::{claims, claims_on};
@@ -164,7 +164,7 @@ fn a_wireless_card_claims_that_a_member_of_netdev_may_not_call_its_supplicant() 
     assert_eq!(
         claim.check,
         Check::CommandRefused {
-            argv: [
+            argv: Argv::new([
                 "setpriv",
                 "--reuid=65534",
                 "--regid=65534",
@@ -180,9 +180,7 @@ fn a_wireless_card_claims_that_a_member_of_netdev_may_not_call_its_supplicant() 
                 "ss",
                 "fi.w1.wpa_supplicant1",
                 "Interfaces",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "Call failed: Access denied".to_owned(),
         }
     );

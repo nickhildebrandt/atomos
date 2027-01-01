@@ -789,9 +789,12 @@ fn the_founding_s_unit_runs_under_its_own_profile_enforced() {
     assert_eq!(
         ordered.check,
         Check::CommandOutputContains {
-            argv: ["systemctl", "show", "--property=After", FOUNDING_UNIT]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: atomos_config::expectations::Argv::new([
+                "systemctl",
+                "show",
+                "--property=After",
+                FOUNDING_UNIT,
+            ]),
             needle: loader,
         }
     );

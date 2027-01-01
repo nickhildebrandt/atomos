@@ -27,8 +27,8 @@
 //! true, the alarm where the clock keeps no time (RFC 8915, RFC 5905).
 
 use super::{
-    Breaker, CertFrom, Check, Expectation, Level, Origin, Outcome, Section, Speaks, Stopped,
-    TlsFrom, dropped_in_sections,
+    Breaker, CertFrom, Check, Expectation, Level, Origin, Outcome, Scripted, Section, Speaks,
+    Stopped, TlsFrom, dropped_in_sections,
 };
 use crate::schema::Config;
 use crate::schema::networks::{Fixed, Served};
@@ -83,16 +83,20 @@ fn served(config: &Config) -> Vec<Expectation> {
                 })
         })
         .collect();
+    let (id, check) = sh(
+        Scripted::TimeServerUnprivileged,
+        capabilities(SERVER_UNIT, NONE_AT_ALL),
+    );
     out.push(Expectation {
         breaker: dropped_in_sections(
             SERVER_UNIT,
             &[(Section::Service, "CapabilityBoundingSet=CAP_NET_RAW\n")],
             Some((SERVER_AGAIN, SERVER_AGAIN)),
         ),
-        id: "time:server_unprivileged".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("time"),
-        check: sh(capabilities(SERVER_UNIT, NONE_AT_ALL)),
+        check,
     });
     out
 }
@@ -267,6 +271,18 @@ const SYNCHRONISER_AGAIN: &str = "systemctl restart atomos-time.service";
 /// networks asked first and answering, and a virtual machine's hypervisor
 /// clock read.
 fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
+    let (kept_id, kept) = sh(
+        Scripted::TimeKept,
+        format!("{}printf '%s\\n' \"$said\"", status()),
+    );
+    let (steerer_id, steerer) = sh(
+        Scripted::TimeSteererAlone,
+        capabilities(STEERER_UNIT, SET_CLOCK_ALONE),
+    );
+    let (synchroniser_id, synchroniser) = sh(
+        Scripted::TimeSynchroniserUnprivileged,
+        capabilities(SYNCHRONISER_UNIT, NONE_AT_ALL),
+    );
     let mut out = vec![
         Expectation {
             // Stopped, and its record taken away with it: the directory
@@ -275,10 +291,10 @@ fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
                 Stopped::units([SYNCHRONISER_UNIT], Outcome::Otherwise)
                     .then(format!("rm -f {STATUS}")),
             ),
-            id: "time:kept".to_owned(),
+            id: kept_id,
             level: Level::Three,
             origin: Origin::defaulted("time"),
-            check: sh(format!("{}printf '%s\\n' \"$said\"", status())),
+            check: kept,
         },
         Expectation {
             breaker: dropped_in_sections(
@@ -289,10 +305,10 @@ fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
                 )],
                 Some((STEERER_AGAIN, STEERER_AGAIN)),
             ),
-            id: "time:steerer_alone".to_owned(),
+            id: steerer_id,
             level: Level::Three,
             origin: Origin::defaulted("time"),
-            check: sh(capabilities(STEERER_UNIT, SET_CLOCK_ALONE)),
+            check: steerer,
         },
         Expectation {
             breaker: dropped_in_sections(
@@ -300,10 +316,10 @@ fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
                 &[(Section::Service, "CapabilityBoundingSet=CAP_NET_RAW\n")],
                 Some((SYNCHRONISER_AGAIN, SYNCHRONISER_AGAIN)),
             ),
-            id: "time:synchroniser_unprivileged".to_owned(),
+            id: synchroniser_id,
             level: Level::Three,
             origin: Origin::defaulted("time"),
-            check: sh(capabilities(SYNCHRONISER_UNIT, NONE_AT_ALL)),
+            check: synchroniser,
         },
     ];
     out.extend(synchronised_by_the_time_service(config));
@@ -333,11 +349,11 @@ pub(super) fn after_the_clock(config: &Config, claim: Check) -> Check {
     }
 }
 
-/// A script `sh -c` runs.
-fn sh(script: String) -> Check {
-    Check::CommandSucceeds {
-        argv: vec!["sh".to_owned(), "-c".to_owned(), script],
-    }
+/// A script `sh -c` runs, the claim of `family`, whose id has no variable
+/// part: its id and its check.
+fn sh(family: Scripted, script: String) -> (String, Check) {
+    let (id, argv) = family.claim("", vec!["sh".to_owned(), "-c".to_owned(), script]);
+    (id, Check::CommandSucceeds { argv })
 }
 
 /// Where anything can set the clock (`settable`): the time service says it
@@ -355,24 +371,36 @@ fn synchronised_by_the_time_service(config: &Config) -> Vec<Expectation> {
     } else {
         "IPAddressDeny=any\n"
     };
+    let (id, check) = sh(
+        Scripted::TimeSynchronised,
+        format!(
+            "{}printf '%s\\n' \"$said\" | grep -qx 'synchronised yes' || \
+             {{ printf '%s\\n' \"$said\"; exit 1; }}",
+            status()
+        ),
+    );
     out.push(Expectation {
         breaker: dropped_in_sections(
             SYNCHRONISER_UNIT,
             &[(Section::Service, cut)],
             Some((SYNCHRONISER_AGAIN, SYNCHRONISER_AGAIN)),
         ),
-        id: "time:synchronised".to_owned(),
+        id,
         level: Level::Four,
         origin: source(config),
-        check: after_the_clock(
-            config,
-            sh(format!(
-                "{}printf '%s\\n' \"$said\" | grep -qx 'synchronised yes' || \
-             {{ printf '%s\\n' \"$said\"; exit 1; }}",
-                status()
-            )),
-        ),
+        check: after_the_clock(config, check),
     });
+    let (id, check) = sh(
+        Scripted::TimeSyncTarget,
+        format!(
+            "for property in 'ActiveState time-sync.target active' \
+             'ActiveState {WAITER_UNIT} active' 'Result {WAITER_UNIT} success'; do \
+             set -- $property; said=$(systemctl show -P \"$1\" \"$2\"); [ \"$said\" = \"$3\" ] || \
+             {{ echo \"$1 of $2 is $said\"; exit 1; }}; done; systemctl show -P Before \
+             {WAITER_UNIT} | tr ' ' '\\n' | grep -qx time-sync.target || \
+             {{ echo '{WAITER_UNIT} is not before time-sync.target'; exit 1; }}"
+        ),
+    );
     out.push(Expectation {
         breaker: dropped_in_sections(
             WAITER_UNIT,
@@ -382,20 +410,10 @@ fn synchronised_by_the_time_service(config: &Config) -> Vec<Expectation> {
                 &format!("systemctl restart {WAITER_UNIT}"),
             )),
         ),
-        id: "time:sync_target".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("time"),
-        check: after_the_clock(
-            config,
-            sh(format!(
-                "for property in 'ActiveState time-sync.target active' \
-             'ActiveState {WAITER_UNIT} active' 'Result {WAITER_UNIT} success'; do \
-             set -- $property; said=$(systemctl show -P \"$1\" \"$2\"); [ \"$said\" = \"$3\" ] || \
-             {{ echo \"$1 of $2 is $said\"; exit 1; }}; done; systemctl show -P Before \
-             {WAITER_UNIT} | tr ' ' '\\n' | grep -qx time-sync.target || \
-             {{ echo '{WAITER_UNIT} is not before time-sync.target'; exit 1; }}"
-            )),
-        ),
+        check: after_the_clock(config, check),
     });
     out.push(synchronised_target(config));
     out
@@ -448,6 +466,15 @@ fn settled() -> String {
 fn synchronised_target(config: &Config) -> Expectation {
     let restarted =
         format!("systemctl stop {SYNCHRONISED_TARGET} && systemctl restart {SYNCHRONISED_PATH}");
+    let (id, check) = sh(
+        Scripted::TimeSynchronisedTarget,
+        format!(
+            "for property in 'ActiveState {SYNCHRONISED_TARGET} active' \
+             'SubState {SYNCHRONISED_PATH} running'; do set -- $property; \
+             said=$(systemctl show -P \"$1\" \"$2\"); [ \"$said\" = \"$3\" ] || \
+             {{ echo \"$1 of $2 is $said\"; exit 1; }}; done"
+        ),
+    );
     Expectation {
         breaker: dropped_in_sections(
             SYNCHRONISED_PATH,
@@ -463,7 +490,7 @@ fn synchronised_target(config: &Config) -> Expectation {
                 ),
             )),
         ),
-        id: "time:synchronised_target".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("time"),
         // The target asked once its own start, where the mark queued it,
@@ -473,12 +500,7 @@ fn synchronised_target(config: &Config) -> Expectation {
             Check::OnceStarted {
                 unit: SYNCHRONISED_TARGET.to_owned(),
                 within: WAITER_AT_MOST,
-                claim: Box::new(sh(format!(
-                    "for property in 'ActiveState {SYNCHRONISED_TARGET} active' \
-                 'SubState {SYNCHRONISED_PATH} running'; do set -- $property; \
-                 said=$(systemctl show -P \"$1\" \"$2\"); [ \"$said\" = \"$3\" ] || \
-                 {{ echo \"$1 of $2 is $said\"; exit 1; }}; done"
-                ))),
+                claim: Box::new(check),
             },
         ),
     }
@@ -488,24 +510,28 @@ fn synchronised_target(config: &Config) -> Expectation {
 /// hypervisor's clock where that is KVM.
 fn hypervisor_read_by_the_time_service(config: &Config) -> Option<Expectation> {
     let origin = guest(config)?;
+    // On KVM alone: elsewhere there is no clock of it to read, which is what
+    // it says there -- not that one is read.
+    let (id, check) = sh(
+        Scripted::TimeHypervisorClock,
+        format!(
+            "[ \"$(systemd-detect-virt --vm)\" != kvm ] && {{ echo 'no hypervisor clock here: \
+             the machine runs on no KVM'; exit 0; }}; {}printf '%s\\n' \
+             \"$said\" | grep -qE '^source hypervisor kvm (agreeing|outvoted|unsynchronised) ' \
+             || {{ printf 'reads no clock of the hypervisor:\\n%s\\n' \"$said\"; exit 1; }}",
+            status()
+        ),
+    );
     Some(Expectation {
         breaker: dropped_in_sections(
             SYNCHRONISER_UNIT,
             &[(Section::Service, "DeviceAllow=\n")],
             Some((SYNCHRONISER_AGAIN, SYNCHRONISER_AGAIN)),
         ),
-        id: "time:hypervisor_clock".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        // On KVM alone: elsewhere there is no clock of it to read, which is
-        // what it says there -- not that one is read.
-        check: sh(format!(
-            "[ \"$(systemd-detect-virt --vm)\" != kvm ] && {{ echo 'no hypervisor clock here: \
-             the machine runs on no KVM'; exit 0; }}; {}printf '%s\\n' \
-             \"$said\" | grep -qE '^source hypervisor kvm (agreeing|outvoted|unsynchronised) ' \
-             || {{ printf 'reads no clock of the hypervisor:\\n%s\\n' \"$said\"; exit 1; }}",
-            status()
-        )),
+        check,
     })
 }
 
@@ -535,6 +561,23 @@ fn routers_asked_first(config: &Config) -> Vec<Expectation> {
         });
         let quoted_clock = super::quoted(clock);
         let denied = "/run/systemd/system.control/atomos-time.service.d/50-IPAddressDeny.conf";
+        let (id, argv) = Scripted::TimeRouterReached.claim(
+            &network.name.value,
+            vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                // The router by its name, `$0`, compared whole, in a state
+                // of a source that answered.
+                format!(
+                    "{}printf '%s\\n' \"$said\" | awk -v name=\"$0\" '$1 == \"source\" && \
+                     $2 == name && ($4 == \"agreeing\" || $4 == \"outvoted\" || $4 == \
+                     \"unsynchronised\") {{ found = 1 }} END {{ exit !found }}' || \
+                     {{ printf '%s\\n' \"$said\"; exit 1; }}",
+                    status()
+                ),
+                clock.to_owned(),
+            ],
+        );
         out.push(Expectation {
             // Its address refused to the synchronising process, by the
             // addresses its name comes to, each of them -- a name nothing
@@ -549,25 +592,10 @@ fn routers_asked_first(config: &Config) -> Vec<Expectation> {
                 mends: format!("rm {denied} && systemctl daemon-reload && {SYNCHRONISER_AGAIN}"),
                 outcome: Outcome::Otherwise,
             },
-            id: format!("time:router_reached/{}", network.name.value),
+            id,
             level: Level::Three,
             origin,
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    // The router by its name, `$0`, compared whole, in a
-                    // state of a source that answered.
-                    format!(
-                        "{}printf '%s\\n' \"$said\" | awk -v name=\"$0\" '$1 == \"source\" && \
-                         $2 == name && ($4 == \"agreeing\" || $4 == \"outvoted\" || $4 == \
-                         \"unsynchronised\") {{ found = 1 }} END {{ exit !found }}' || \
-                         {{ printf '%s\\n' \"$said\"; exit 1; }}",
-                        status()
-                    ),
-                    clock.to_owned(),
-                ],
-            },
+            check: Check::CommandSucceeds { argv },
         });
     }
     out

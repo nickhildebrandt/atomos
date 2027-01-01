@@ -25,7 +25,7 @@
 use std::sync::LazyLock;
 
 use super::{WAITED, waited_at_most};
-use crate::expectations::{Breaker, Check, Expectation, Level, Origin};
+use crate::expectations::{Breaker, Check, Expectation, Level, Origin, Scripted};
 use crate::schema::update::{
     ADMISSION, FALLBACK, FLOOR, FLOOR_TIMEOUT, PROGRAM, REBOOT, TRIAL_REASON, TRIAL_RESTART,
 };
@@ -97,7 +97,7 @@ fn raise_proves_marked_asked(
 /// program and copied into each machine's claim ([`Same::claimed`]).
 struct Same {
     /// The claim's identifier.
-    id: &'static str,
+    id: String,
     /// What breaks it.
     breaker: Breaker,
     /// What it asks of the machine.
@@ -109,7 +109,7 @@ impl Same {
     fn claimed(&self, origin: Origin) -> Expectation {
         Expectation {
             breaker: self.breaker.clone(),
-            id: self.id.to_owned(),
+            id: self.id.clone(),
             level: Level::Two,
             origin,
             check: self.check.clone(),
@@ -118,21 +118,25 @@ impl Same {
 }
 
 /// `updates:raise_proves_marked` ([`raise_proves_marked`]), worked out once.
-static RAISE_PROVES_MARKED: LazyLock<Same> = LazyLock::new(|| Same {
-    id: "updates:raise_proves_marked",
-    breaker: Breaker::Commands {
-        breaks: format!("mount --bind /usr/bin/true {PROGRAM}"),
-        mends: format!("umount {PROGRAM}"),
-        outcome: atomos_test_world::answer::Outcome::Otherwise,
-    },
-    check: Check::CommandSucceeds {
-        argv: raise_proves_marked_asked(
+static RAISE_PROVES_MARKED: LazyLock<Same> = LazyLock::new(|| {
+    let (id, argv) = Scripted::UpdatesRaiseProvesMarked.claim(
+        "",
+        raise_proves_marked_asked(
             (PROGRAM, "mount"),
             "/usr/lib/os-release",
             (atomos_uefi_variables::EFIVARS, "/efi"),
             ("/dev/tpmrm0", atomos_image::floor::DIRECTORY),
         ),
-    },
+    );
+    Same {
+        id,
+        breaker: Breaker::Commands {
+            breaks: format!("mount --bind /usr/bin/true {PROGRAM}"),
+            mends: format!("umount {PROGRAM}"),
+            outcome: atomos_test_world::answer::Outcome::Otherwise,
+        },
+        check: Check::CommandSucceeds { argv },
+    }
 });
 
 /// The claim `updates:raise_proves_marked` ([`raise_proves_marked_asked`]):
@@ -193,23 +197,25 @@ fn floor_passed_asked(pass: &str, os_release: &str, cgroups: &str, seconds: u32)
 /// `updates:floor_passed` ([`floor_passed`]), worked out once.
 static FLOOR_PASSED: LazyLock<Same> = LazyLock::new(|| {
     let pass = atomos_image::floor::PASS;
+    let (id, argv) = Scripted::UpdatesFloorPassed.claim(
+        "",
+        floor_passed_asked(
+            pass,
+            "/usr/lib/os-release",
+            "/sys/fs/cgroup",
+            // The check's own timeout, and half a minute for the claim to
+            // read once more after it.
+            FLOOR_TIMEOUT + 30,
+        ),
+    );
     Same {
-        id: "updates:floor_passed",
+        id,
         breaker: Breaker::Commands {
             breaks: format!("mv {pass} {PASS_KEPT}"),
             mends: format!("mv {PASS_KEPT} {pass}"),
             outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
-        check: Check::CommandSucceeds {
-            // The check's own timeout, and half a minute for the claim to
-            // read once more after it.
-            argv: floor_passed_asked(
-                pass,
-                "/usr/lib/os-release",
-                "/sys/fs/cgroup",
-                FLOOR_TIMEOUT + 30,
-            ),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 });
 
@@ -276,8 +282,18 @@ pub(super) fn trial_restarts_by_its_reason(origin: Origin) -> Expectation {
 /// ([`trial_restarts_by_its_reason`]), worked out once.
 static TRIAL_RESTARTS_BY_ITS_REASON: LazyLock<Same> = LazyLock::new(|| {
     let path = format!("{}.path", TRIAL_RESTART.trim_end_matches(".target"));
+    let (id, argv) = Scripted::UpdatesTrialRestartsByItsReason.claim(
+        "",
+        vec![
+            "timeout".to_owned(),
+            "30".to_owned(),
+            "bash".to_owned(),
+            "-c".to_owned(),
+            trial_restarts_by_its_reason_asked(&path, TRIAL_REASON),
+        ],
+    );
     Same {
-        id: "updates:trial_restarts_by_its_reason",
+        id,
         breaker: super::super::dropped_in_sections(
             &path,
             &[(super::super::Section::Path, "PathExists=/run\n")],
@@ -286,15 +302,7 @@ static TRIAL_RESTARTS_BY_ITS_REASON: LazyLock<Same> = LazyLock::new(|| {
                 &format!("systemctl stop {TRIAL_RESTART}"),
             )),
         ),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "timeout".to_owned(),
-                "30".to_owned(),
-                "bash".to_owned(),
-                "-c".to_owned(),
-                trial_restarts_by_its_reason_asked(&path, TRIAL_REASON),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 });
 
