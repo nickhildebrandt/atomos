@@ -13,7 +13,9 @@ amended says);
 Q-491 (2026-12-16: a project lives in atomos's own project store, not in
 Git; this record's sentence on mail addresses in a Git history pointed
 there, and to the admission register, on 2026-12-31 by the block of
-decision 0445)
+decision 0445);
+putbackremoved (2027-01-01, realuse-r35-2: what the anchor guards, and the
+keys a removal took out kept where it was written)
 
 > **Amended 2026-12-23** (the owner, 2026-12-23 05:55 and 07:45,
 > D-20261223-0745): the diagnostics principal and its program removed. A
@@ -91,6 +93,39 @@ decision 0445)
 > `full`, the alarm and the record of every critical act, and
 > notification -- and the Consequence "the brake's co-signing reads them"
 > are superseded by this note.
+
+> **Amended 2027-01-01** (putbackremoved; realuse-r35-2, lived on
+> develop 2e09ef8e6bc): **the anchor lies in the vault, and a vault put
+> back brings its anchor back with it.** It finds a list changed beside
+> its vault -- an admission, a narrowing or a recovery block put back by
+> hand -- and not the list and the vault put back together, as a removed
+> owner's `git revert` of their removal puts both back: the vault they
+> held before opens with their key again, and the two agree. What finds
+> that is the computer that wrote the removal: every write of the
+> project's vault keeps, beside the vault's copies in the keys directory
+> and in the same write, the fingerprint of each key it takes out of the
+> vault -- an owner removed or left without `full`, a key renewed, the
+> recovery key replaced -- with who held it, in the clear and never
+> sealed to anyone. That record never rotates with the copies; a key
+> leaves it only where a write on that computer seals the vault to the
+> same key again, or `atomos vault accept` gives the key the vault back,
+> its summary naming the key. A vault sealed to a key on the record is
+> refused as put back -- at a build, a test and a publication that
+> builds before anything is opened, at every guarded write before
+> anything is written -- by a revert, a copy laid back or an admission
+> made on another computer, which that computer cannot tell apart --
+> naming the key, its holder and the two ways out, `atomos vault
+> restore` and `atomos vault accept`. `atomos validate` opens no vault
+> and judges nothing of it. **What neither finds:** the removal put back
+> on a computer that never wrote it -- a clone made afterwards, another
+> administrator's -- a vault the removed owner, who holds the vault of
+> before and its key, seals anew to another key of their own, and at the
+> machines, which read the list the image carries. Its lasting end is
+> the project's own store (Q-491), whose writers are the admitted ones
+> (the coordinator, 2027-01-01, on realuse-r35); until it is built, a
+> removed owner's write access to the repository is taken away at once.
+> The sentence "**The anchor keeps every admission.** ... put back by
+> hand, it would grant again" below is read with this note.
 
 ## Context
 
