@@ -809,6 +809,10 @@ msgstr "Postavke ispisa nisu zadržane"
 msgid "Read as %s"
 msgstr ""
 
+#. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
+msgid "Read as %s: this file is not UTF-8."
+msgstr ""
+
 msgid "Recent files are removed from the list. Drafts are kept."
 msgstr ""
 
@@ -888,6 +892,10 @@ msgstr "Dokument je ispisan, ali njegove postavke ispisa nije moguće zadržati:
 msgid "The file is %s, larger than the %s the Text Editor opens"
 msgstr "Datoteka ima %s, više od %s koliko Uređivač teksta otvara"
 
+#. translators: the bar over a file another program renamed within its folder; %s is replaced with the file's new name
+msgid "The file was renamed to “%s” by another program."
+msgstr ""
+
 #. translators: %s is replaced with the name of an encoding, such as “Western European (Windows-1252)”
 msgid "The file, read as %s, holds bytes that cannot be shown as characters, such as a zero byte, so they are shown as their codes, such as \\00, and the file is open read-only and never saved over."
 msgstr ""
@@ -915,6 +923,9 @@ msgstr "Nespremljene promjene dokumenta “%s” nije moguće zadržati: %s"
 
 msgid "There are unsaved documents"
 msgstr "Postoje nespremljeni dokumenti"
+
+msgid "This file holds a zero byte, which no text in UTF-8 or a legacy encoding holds. A text in UTF-16 or UTF-32 without its byte order mark holds such bytes, and opens when that encoding is chosen in the Open dialog."
+msgstr ""
 
 #. translators: %s is replaced with the type of the file as the language names it, such as “PNG image”
 msgid "This file is not text (%s)"

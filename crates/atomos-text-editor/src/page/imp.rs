@@ -68,6 +68,14 @@ pub struct Page {
     /// The box of the text and its map.
     #[template_child]
     pub(super) view_box: TemplateChild<gtk::Box>,
+    /// The changed bar's sentence that the file was changed elsewhere,
+    /// hidden where it was renamed, which `renamed_said` says.
+    #[template_child]
+    pub(super) changed_said: TemplateChild<gtk::Label>,
+    /// The changed bar's sentence that another program renamed the file, and
+    /// to which name, shown only then.
+    #[template_child]
+    pub(super) renamed_said: TemplateChild<gtk::Label>,
     /// What the info bar of a file changed elsewhere says once a save by
     /// hand was refused over the change.
     #[template_child]
