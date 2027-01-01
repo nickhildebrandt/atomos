@@ -30,6 +30,7 @@ use super::{Project, refused};
 use crate::error::Error;
 use crate::schema::at;
 use crate::schema::registry::{Absence, Block, Described, Field, Kind};
+use crate::schema::text::TextField;
 use crate::warnings::{self, Warning};
 
 /// Whom to reach in an emergency: by the duty they hold, never by a
@@ -119,13 +120,13 @@ pub(super) fn check(project: &Project, path: &str) -> Result<(), Error> {
     if let Some(organisation) = &project.organisation {
         text(
             path,
-            "organisation",
+            TextField::Organisation,
             organisation,
             Some(crate::choices::ORGANISATION),
         )?;
     }
     if let Some(title) = &project.title {
-        text(path, "title", title, Some(crate::choices::TITLE))?;
+        text(path, TextField::Title, title, Some(crate::choices::TITLE))?;
     }
     if let Some(language) = &project.language {
         language_tag(path, language)?;
@@ -145,7 +146,7 @@ impl EmergencyContact {
     /// Its duty one line of text, and a way to reach it: a telephone number
     /// as E.164 writes one, a mailbox, or both.
     fn check(&self, path: &str) -> Result<(), Error> {
-        text(path, "emergency_contacts.duty", &self.duty, None)?;
+        text(path, TextField::Duty, &self.duty, None)?;
         if self.phone.is_none() && self.mail.is_none() {
             return Err(refused(
                 path,
@@ -198,21 +199,22 @@ impl EmergencyContact {
     }
 }
 
-/// `written`, the value of `field`: one line of text for a person, neither
+/// `written`, the value of the field of text `field`, read
+/// ([`crate::schema::text::read`]): one line of text for a person, neither
 /// empty nor longer than [`LONGEST_METADATA`], with no control character
 /// and none that turns the direction of the text -- and not `placeholder`,
 /// the text a refusal proposes for a fact only the project knows, which is
 /// no fact.
 fn text(
     path: &str,
-    field: &str,
+    field: TextField,
     written: &Spanned<String>,
     placeholder: Option<&str>,
 ) -> Result<(), Error> {
-    let value = &written.value;
-    let wrong = if placeholder == Some(value.as_str()) {
+    let value = crate::schema::text::read(path, field, written)?;
+    let wrong = if placeholder == Some(value) {
         Some("the placeholder a refusal proposes, left in")
-    } else if atomos_doc_model::Text::new(value.as_str()).is_err() {
+    } else if atomos_doc_model::Text::new(value).is_err() {
         // The model's one predicate of a text with something in it --
         // ECMA-262's white space, U+FEFF among it -- so that what validate
         // takes the release document holds (Q-461).
@@ -234,14 +236,8 @@ fn text(
     Err(refused(
         path,
         at(written),
-        field,
-        (
-            problem,
-            &format!(
-                "one line of text, {LONGEST_METADATA} characters at most, with no control \
-                 character and none that turns its direction"
-            ),
-        ),
+        field.word(),
+        (problem, &field.expected()),
         format!("{value:?}"),
         "write it as the release document is to say it (Q-504): one line, in the project's own \
          words",
