@@ -1285,8 +1285,11 @@ pub enum Secrets {
     /// not there, the newest takes its place whole. Where it lacks an entry
     /// or a compartment the newest holds, and holds what that one lacks --
     /// written apart on another computer -- what it lacks is put into it,
-    /// and what it holds is kept. A copy that is not this project's vault,
-    /// as its file says it now, is refused and put back nowhere.
+    /// and what it holds is kept. Where it is sealed to a key a command on
+    /// this computer took out of it -- an administrator removed, the
+    /// recovery key replaced -- the newest takes its place whole, and where
+    /// none is kept nothing is put back. A copy that is not this project's
+    /// vault, as its file says it now, is refused and put back nowhere.
     ///
     /// The copies are no backup: they lie in the project's folder.
     Restore {
@@ -1300,13 +1303,15 @@ pub enum Secrets {
     },
     /// Keep the vault as it is as the one this computer wrote last.
     ///
-    /// Where the project's vault was put back, or what it lacks deleted,
-    /// on purpose -- or it was taken away to start anew -- it is kept as
-    /// it is, or that there is none, as the vault this computer wrote last,
-    /// and the one written last before is kept as an older copy: the
-    /// other way a vault `atomos vault restore` would put back is settled.
-    /// Opens nothing and asks nothing: no vault is written, and no copy is
-    /// sealed to a key it was not sealed to.
+    /// Where the project's vault was put back, or what it lacks deleted, on
+    /// purpose -- or it was taken away to start anew -- it is kept as it
+    /// is, or that there is none, as the vault this computer wrote last,
+    /// and the one written last before is kept as an older copy: the other
+    /// way a vault `atomos vault restore` would put back is settled. Where
+    /// it is sealed to a key a command on this computer took out of it,
+    /// admitted again on another computer on purpose, that key is given the
+    /// vault back, and named. Opens nothing and asks nothing: no vault is
+    /// written, and no copy is sealed to a key it was not sealed to.
     Accept {
         /// The project.
         #[command(flatten)]
