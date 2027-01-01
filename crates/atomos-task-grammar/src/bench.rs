@@ -14,7 +14,8 @@ use crate::grammar::{BEFORE, CANDIDATE, DONE, FAILED, FOUND, INTO, TASK_EXITS, U
 pub static ROUNDS_FLAG: Flag = Flag::long(
     "rounds",
     "runs a version of each scenario of minutes, or runs a scale of the synthetic project, an \
-     even count from 6 to 50, so that each goes first as often",
+     even count from 6 to 50, so that each goes first as often; a scenario takes more, up to \
+     50, where its wall time's noise asks for them",
 )
 .takes(Argument::new("COUNT", Kind::Number).read_as::<usize>())
 .default("6");
@@ -106,10 +107,12 @@ pub static SCENARIO_VERIFY: Command = Command {
                   --candidate measures the bench's own noise. Everything -- the runs, their \
                   logs, timelines and caches -- goes into the directory --into names, which is \
                   not there yet or is empty: a directory on the machine's large disk. Each \
-                  scenario is judged by its row of the candidate's ci/budgets.tsv; one slower \
-                  is measured again and fails only where it is slower twice, and one not \
-                  compared is written to left-out.tsv with why. Where every scenario is asked, \
-                  the candidate's validate-instructions-reference is counted and judged too.",
+                  scenario's processor time and wall time are each judged by their rows of the \
+                  candidate's ci/budgets.tsv; one slower is measured again and fails only \
+                  where the same time is slower twice, and one not compared, or whose wall \
+                  time is not resolved, is written to left-out.tsv with why. Where every \
+                  scenario is asked, the candidate's validate-instructions-reference is \
+                  counted and judged too.",
     flags: &[
         &BEFORE,
         &CANDIDATE,
@@ -238,5 +241,5 @@ pub static BUILD_SYNTHETIC: Command = Command {
 
 /// What `scenario verify` exits with: 0 nothing slower, 1 something slower or
 /// failed, 3 the command line refused, and 4 (the driver's `LEFT_OUT_STATUS`)
-/// nothing slower with something not compared.
+/// nothing slower with something not compared or a wall time not resolved.
 pub static VERIFY_EXITS: &[&atomos_arguments::Exit] = &[&DONE, &FAILED, &USAGE, &FOUND];
