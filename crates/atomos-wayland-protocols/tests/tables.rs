@@ -19,10 +19,16 @@ use std::path::Path;
 use atomos_wayland_protocols as protocols;
 use atomos_wayland_scanner::tables::{Entry, Null, Table, Wire, expected};
 use atomos_wayland_scanner::{Side, Source, attribution, pins};
-use atomos_wayland_server::bounds::{NAMES_BYTES, VERSIONS};
+use atomos_wayland_server::bounds::VERSIONS;
 use wayland_backend::protocol::{
     ANONYMOUS_INTERFACE, AllowNull, ArgumentType, Interface, MessageDesc, same_interface,
 };
+
+/// The most bytes an interface's name and the name of one of its requests
+/// or events may take together: the longest subject the server's refusals
+/// are held to within the 127 bytes a `wl_display.error` carries (the
+/// tests of `atomos-wayland-server`'s client module).
+const NAMES_BYTES: usize = 55;
 
 /// Each protocol's module and the tables it compiles.
 const COMPILED: &[(&str, &[&Interface])] = &[
@@ -331,9 +337,10 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
 /// Verifies: R22.32. Technique: boundary -- every interface the crate
 /// compiles, and each of its requests and events. Oracle: the server's
 /// bounds its refusals' words are held to within the 127 bytes a
-/// `wl_display.error` carries (`atomos_wayland_server::bounds::NAMES_BYTES`,
-/// `VERSIONS`): no interface's name and one of its messages' take more
-/// bytes together, and none is of a higher version.
+/// `wl_display.error` carries ([`NAMES_BYTES`],
+/// `atomos_wayland_server::bounds::VERSIONS`): no interface's name and one
+/// of its messages' take more bytes together, and none is of a higher
+/// version.
 #[test]
 fn every_interface_s_names_and_version_are_within_what_the_server_s_refusals_are_held_to() {
     for (protocol, interfaces) in COMPILED {

@@ -405,13 +405,6 @@ impl Ignores {
     pub fn refusal(&self) -> Option<&Error> {
         self.refusal.as_ref()
     }
-
-    /// Whether this directory itself is excluded (everything in it
-    /// ignored).
-    #[must_use]
-    pub fn is_excluded(&self) -> bool {
-        self.excluded
-    }
 }
 
 impl Default for Ignores {

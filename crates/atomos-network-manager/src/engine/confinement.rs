@@ -71,15 +71,6 @@ pub const SYSTEM_CALLS: &str = include_str!("../../data/engine-system-calls");
 /// its list's only where its call hands it a line's slots.
 pub const LINE_SYSTEM_CALLS: &str = include_str!("../../data/engine-line-system-calls");
 
-/// Every system call the engine makes from its start -- its program
-/// loaded, its confinement laid, and then its list's -- as its trace shows
-/// them, one name a line: what its unit's filter is held to allow. Traced
-/// on the test's own program in the engine's mode, which connects to its
-/// socket by path where systemd hands the program its connection, so that
-/// `socket` and `connect` stand beside the program's own. Not compiled
-/// into what the engine runs; its unit's oracle reads it.
-pub const START_SYSTEM_CALLS: &str = include_str!("../../data/engine-start-system-calls");
-
 /// Why the engine's list could not be made.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {

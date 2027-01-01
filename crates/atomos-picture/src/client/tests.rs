@@ -432,7 +432,7 @@ fn a_helper_started_again_reads_the_picture_from_its_start_or_says_it_cannot() {
     );
     match started {
         Err(Error::Again(error)) => {
-            assert_eq!(error.raw_os_error(), Some(Errno::SPIPE.raw_os_error()));
+            assert_eq!(error.kind(), std::io::ErrorKind::NotSeekable, "ESPIPE");
         }
         other => panic!("not refused: {:?}", other.map(|_| ())),
     }

@@ -22,16 +22,10 @@ pub struct Errno(i32);
 impl Errno {
     /// `EACCES`: permission denied.
     pub const ACCESS: Self = Self(libc::EACCES);
-    /// `EADDRINUSE`: the address is in use: a socket is bound there already.
-    pub const ADDRINUSE: Self = Self(libc::EADDRINUSE);
-    /// `EADDRNOTAVAIL`: the address is none of this machine's.
-    pub const ADDRNOTAVAIL: Self = Self(libc::EADDRNOTAVAIL);
     /// `EAGAIN`: nothing now; try again.
     pub const AGAIN: Self = Self(libc::EAGAIN);
     /// `EBADF`: not an open descriptor, or not open for this.
     pub const BADF: Self = Self(libc::EBADF);
-    /// `EBADFD`: the descriptor is in a state that does not allow this.
-    pub const BADFD: Self = Self(libc::EBADFD);
     /// `EBUSY`: the resource is in use.
     pub const BUSY: Self = Self(libc::EBUSY);
     /// `ECANCELED`: what was waited for was called off -- a timer's wall
@@ -102,8 +96,6 @@ impl Errno {
     pub const NOENT: Self = Self(libc::ENOENT);
     /// `ENOMEM`: the kernel has no memory for it.
     pub const NOMEM: Self = Self(libc::ENOMEM);
-    /// `ENOMSG`: no message of the kind asked for.
-    pub const NOMSG: Self = Self(libc::ENOMSG);
     /// `ENONET`: the machine is not on the network -- a connection's
     /// network failed before it was accepted.
     pub const NONET: Self = Self(libc::ENONET);
@@ -151,8 +143,6 @@ impl Errno {
     /// `ESHUTDOWN`: the endpoint is shut down -- a USB host controller
     /// that died under a transfer.
     pub const SHUTDOWN: Self = Self(libc::ESHUTDOWN);
-    /// `ESPIPE`: a seek on a pipe or a socket, which have no offset.
-    pub const SPIPE: Self = Self(libc::ESPIPE);
     /// `ESRCH`: no such process.
     pub const SRCH: Self = Self(libc::ESRCH);
     /// `ETIMEDOUT`: what was waited for did not come in time.
@@ -484,16 +474,11 @@ mod tests {
         use linux_raw_sys::errno as kernel;
         for (ours, theirs) in [
             (Errno::ACCESS, kernel::EACCES),
-            (Errno::SPIPE, kernel::ESPIPE),
             (Errno::PROTONOSUPPORT, kernel::EPROTONOSUPPORT),
             (Errno::NOPROTOOPT, kernel::ENOPROTOOPT),
-            (Errno::NOMSG, kernel::ENOMSG),
             (Errno::ISDIR, kernel::EISDIR),
             (Errno::INPROGRESS, kernel::EINPROGRESS),
             (Errno::CONNREFUSED, kernel::ECONNREFUSED),
-            (Errno::BADFD, kernel::EBADFD),
-            (Errno::ADDRNOTAVAIL, kernel::EADDRNOTAVAIL),
-            (Errno::ADDRINUSE, kernel::EADDRINUSE),
             (Errno::AGAIN, kernel::EAGAIN),
             (Errno::BADF, kernel::EBADF),
             (Errno::BUSY, kernel::EBUSY),

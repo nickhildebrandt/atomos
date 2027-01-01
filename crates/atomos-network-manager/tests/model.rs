@@ -227,7 +227,7 @@ fn index(observed: &Observed, name: &str) -> u32 {
 fn a_kernel_that_holds_the_plan_holds_every_link_and_configures_every_network() {
     let observed = held();
     let objects = objects_of(&observed, &leased(), &Enforcement::default());
-    for declared in gateway().into_plan().links {
+    for declared in gateway().links.clone() {
         assert_eq!(
             link(&objects, declared.name.word()).state,
             LinkState::Held,
@@ -303,7 +303,7 @@ fn a_kernel_that_holds_the_plan_holds_every_link_and_configures_every_network() 
             addresses: vec!["203.0.113.10/24".to_owned()],
         }
     );
-    for planned in gateway().into_plan().networks {
+    for planned in gateway().networks.clone() {
         assert!(network(&objects, planned.name.word()).configured);
     }
     assert_eq!(
@@ -684,7 +684,7 @@ fn a_carrier_lost_and_regained_is_a_generation_each_with_the_link_whole() {
 
 #[test]
 fn a_wireless_card_is_said_by_the_plan_s_word() {
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     plan.links.push(Link {
         name: name("wlan0"),
         kind: LinkKind::Wireless {
@@ -711,7 +711,7 @@ fn a_wireless_card_is_said_by_the_plan_s_word() {
 
 #[test]
 fn a_session_s_network_is_configured_once_its_link_is_up_and_addressed() {
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     plan.networks.push(Network {
         name: name("dsl"),
         link: name("dsl"),

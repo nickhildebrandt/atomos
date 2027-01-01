@@ -946,10 +946,7 @@ mod tests {
         assert_eq!(refusal(b"^*"), (Refusal::NothingToRepeat, 0));
         let deep = format!("{}a{}", "(".repeat(251), ")".repeat(251));
         assert_eq!(refusal(deep.as_bytes()).0, Refusal::NestedTooDeeply);
-        assert_eq!(
-            read(b"", Flags::default()).map(|expression| expression.is_anchored()),
-            Ok(false)
-        );
+        assert!(read(b"", Flags::default()).is_ok());
     }
 
     /// Verifies: REQ-PATTERN-6. Technique: syntax. Oracle: specification.

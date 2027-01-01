@@ -64,12 +64,6 @@ impl Expression {
     pub fn hir(&self) -> &Hir {
         &self.hir
     }
-
-    /// Whether a match must begin where a search begins.
-    #[must_use]
-    pub fn is_anchored(&self) -> bool {
-        self.anchored
-    }
 }
 
 /// The bounds of a program: what its compiled automaton and each cache of
@@ -1238,9 +1232,8 @@ mod tests {
 
     /// Verifies: REQ-PATTERN-6. Technique: partition. Oracle: specification.
     #[test]
-    fn the_expression_says_its_form_and_its_anchoring() {
+    fn the_expression_says_its_form() {
         let expression = expression("a", true);
-        assert!(expression.is_anchored());
         assert_eq!(expression.hir().properties().minimum_len(), Some(1));
     }
 }

@@ -294,9 +294,7 @@ fn a_limit_tightens_to_its_ceiling_and_no_further_up() {
     assert_eq!(ceiling.with_sections(2).sections(), 2);
     assert_eq!(ceiling.with_sections(4096).sections(), 4096);
     assert_eq!(ceiling.with_sections(4097).sections(), 4096);
-    assert_eq!(ceiling.with_stream_bytes(1).stream_bytes(), 1);
-    assert_eq!(ceiling.with_stream_bytes(1 << 30).stream_bytes(), 1 << 30);
-    assert_eq!(ceiling.with_stream_bytes(u64::MAX).stream_bytes(), 1 << 30);
+    assert_eq!(ceiling.stream_bytes(), 1 << 30);
     assert_eq!(ceiling.with_stream_ratio(1).stream_ratio(), 1);
     assert_eq!(ceiling.with_stream_ratio(1101).stream_ratio(), 1100);
     assert_eq!(ceiling.with_stream_floor(0).stream_floor(), 0);

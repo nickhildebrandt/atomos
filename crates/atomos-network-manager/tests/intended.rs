@@ -142,7 +142,7 @@ fn a_learnt_network_s_lease_gives_its_address_and_its_way_out() {
 
 #[test]
 fn a_lease_without_a_router_or_place_or_on_a_fixed_network_is_read_as_it_is() {
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     let mut facts = leased();
     // A way out with no place: a table of the network's own, never `main`,
     // asked by a rule after `main`'s and after every learnt network's that
@@ -234,7 +234,7 @@ fn a_lease_without_a_router_or_place_or_on_a_fixed_network_is_read_as_it_is() {
 /// default, and a default by a link of no way out; each way out naming
 /// `congestion`.
 fn ways_out_naming(congestion: Option<CongestionControl>) -> OrderedPlan {
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     for network in &mut plan.networks {
         if network.name == name("iot") {
             network.way_out = Some(WayOut {
@@ -387,7 +387,7 @@ fn a_plan_that_names_none_or_a_contained_machine_keeps_the_kernel_s_default() {
 /// `TunnelVision`, and names BBR as a way out's default does).
 #[test]
 fn a_way_out_of_no_place_of_its_own_names_bbr_in_its_learnt_table() {
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     for network in &mut plan.networks {
         if network.way_out.is_some() {
             network.way_out = Some(WayOut {
@@ -455,7 +455,7 @@ fn a_lease_s_classless_routes_stay_in_its_way_out_s_table() {
 
 #[test]
 fn a_learnt_network_that_is_no_way_out_gets_no_default_but_its_routes() {
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     plan.networks
         .iter_mut()
         .filter(|network| network.name == name("uplink"))
@@ -518,7 +518,7 @@ fn a_learnt_network_that_is_no_way_out_gets_no_default_but_its_routes() {
 /// and the lab's lease route never.
 #[test]
 fn every_network_that_is_no_way_out_is_asked_before_the_one_way_out_whatever_its_name() {
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     for network in &mut plan.networks {
         if network.name == name("iot") {
             network.addressing = Addressing::Learnt;
@@ -632,7 +632,7 @@ fn a_router_off_the_lease_s_network_is_reached_by_a_route_to_it_first() {
 
 #[test]
 fn each_learnt_network_without_a_place_has_a_table_and_a_rule_of_its_own() {
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     for network in &mut plan.networks {
         if network.name == name("lab") || network.name == name("uplink") {
             network.addressing = Addressing::Learnt;
@@ -742,7 +742,7 @@ fn one_route_to_a_destination_stands_the_first() {
 /// address and is no way out, the second learnt network -- table 2,001,
 /// asked at 32,801.
 fn split_tunnel(asked: u32) -> OrderedPlan {
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     for network in &mut plan.networks {
         if network.name == name("vpn") {
             network.way_out = Some(WayOut {
@@ -880,7 +880,7 @@ fn a_lease_s_route_asked_after_another_table_stands_beside_it() {
     );
     // And a table no rule asks takes nothing from anyone, nor is anything
     // of it taken: the uplink's place asked by no rule at all.
-    let mut plan = split_tunnel(33_002).into_plan();
+    let mut plan = (*split_tunnel(33_002)).clone();
     plan.rules.retain(|rule| rule.table != 1001);
     let mut facts = hostile_lease(&["10.20.30.0/24", "10.40.0.0/16"]);
     facts.leases.insert(
@@ -911,7 +911,7 @@ fn a_lease_s_route_asked_after_another_table_stands_beside_it() {
 /// specification (rules asked in order, `outranks`).
 #[test]
 fn every_lease_route_stands_beside_a_tunnel_s_table_asked_before_main() {
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     for network in &mut plan.networks {
         if network.name == name("lab") {
             network.addressing = Addressing::Learnt;
@@ -962,7 +962,7 @@ fn of_two_leases_routes_over_one_subnet_the_one_asked_first_yields() {
     // Two networks that are no way out, each server naming a route over the
     // other's: the uplink's table, asked first, gives way, whichever lease
     // came first -- one network's server never carves up another's.
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     for network in &mut plan.networks {
         if network.name == name("lab") || network.name == name("uplink") {
             network.addressing = Addressing::Learnt;
@@ -1238,7 +1238,7 @@ fn settings_of(
 /// filter and private-VLAN ARP are off on each.
 #[test]
 fn every_intended_link_has_every_ipv4_setting_once_by_its_class() {
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     for link in &mut plan.links {
         if let LinkKind::Wireguard { beside, .. } = &mut link.kind {
             *beside = Some(name("iot"));
@@ -1341,7 +1341,7 @@ fn every_intended_link_has_its_offloads_by_its_class() {
 /// and some of its links undeclared, as a person's cards are. The links
 /// intended are the gateway's, with a person's wired and wireless card.
 fn shaped() -> impl Strategy<Value = (Plan, Vec<IntendedLink>)> {
-    let base = gateway().into_plan();
+    let base = (*gateway()).clone();
     let facts = Facts {
         cards: [
             (name("eth9"), wired_card(true)),

@@ -493,7 +493,6 @@ crates/atomos-replication/src/interval.rs	Duration::from_secs(240)	the interval 
 crates/atomos-replication/src/interval.rs	Duration::from_secs(27)	a transfer's time, which an interval leaves room for
 crates/atomos-replication/src/interval.rs	Duration::from_secs(30)	a transfer's time, which an interval leaves room for
 crates/atomos-replication/src/interval.rs	Duration::from_secs(300)	a recovery point asked, or the interval expected in a site
-crates/atomos-replication/src/interval.rs	Duration::from_secs(327)	the worst loss expected of an interval and a transfer
 crates/atomos-replication/src/interval.rs	Duration::from_secs(3_600)	a recovery point asked
 crates/atomos-replication/src/interval.rs	Duration::from_secs(80)	a recovery point asked, too short for its transfer
 crates/atomos-replication/src/interval.rs	Duration::from_secs(90)	the least recovery point expected of a transfer and the floor

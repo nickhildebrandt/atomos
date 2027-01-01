@@ -208,7 +208,7 @@ fn what_atomos_did_not_make_is_never_touched() {
 fn a_declared_link_keeps_its_index_across_passes_and_restarts() {
     let (mut fake, mut reconciler) = converged();
     let before = fake.indices();
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     plan.addresses
         .retain(|address| address.link.word() != "iot");
     let plan = plan.ordered().expect("an order");
@@ -343,7 +343,7 @@ fn a_wireless_link_is_a_radio_and_a_wired_one_no_radio() {
     // on a radio and on a wired card, a wired link on a radio. The oracle
     // is the plan's word against the kernel's (decision 0245: a card's
     // kind is the kernel's).
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     for (card, last) in [("wlan0", 9), ("wlan1", 10)] {
         plan.links.push(Link {
             name: name(card),
@@ -443,7 +443,7 @@ fn a_card_known_by_its_slot_and_not_there_is_missing_under_no_other_name() {
     // under another, so it is missing, never renamed. Technique: partition
     // by the card's identity (the address's is the test below). Oracle:
     // the decision's words.
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     for link in &mut plan.links {
         if link.name == name("uplink") {
             link.kind = LinkKind::Ethernet {
@@ -957,7 +957,7 @@ fn a_member_leaves_its_master_and_a_tunnel_s_writer_brings_it_up() {
         .iter_mut()
         .filter(|link| link.index == vpn)
         .for_each(|link| link.up = true);
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     plan.links
         .iter_mut()
         .filter(|link| link.name.word() == "lab_port")
@@ -1126,7 +1126,7 @@ fn what_is_gone_already_is_as_good_as_taken_away() {
 #[test]
 fn an_ipv6_address_at_another_length_is_atomos_s_to_replace_and_another_s_to_leave() {
     let (mut fake, mut reconciler) = converged();
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     plan.addresses
         .iter_mut()
         .filter(|address| address.link.word() == "lab")

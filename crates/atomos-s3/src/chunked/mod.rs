@@ -63,14 +63,10 @@ use crate::chunked::chain::Links;
 use crate::chunked::line::SizeLine;
 use crate::signature::{Seed, Streaming};
 
-/// The bytes of a signed chunk held by default: 8 MiB. Every SDK the
-/// survey of Part I §2 read signs chunks of 64 KiB to 1 MiB; eight times
-/// the largest leaves room, and a connection's worst case stays small.
+/// The most bytes of a signed chunk held: 8 MiB. Every SDK the survey of
+/// Part I §2 read signs chunks of 64 KiB to 1 MiB; eight times the
+/// largest leaves room, and a connection's worst case stays small.
 pub const SIGNED_CHUNK: usize = 8 * 1024 * 1024;
-
-/// The most bytes of a signed chunk any configuration holds: 16 MiB, the
-/// top of the range roadmap row M23.1 sets.
-pub const MOST_SIGNED_CHUNK: usize = 16 * 1024 * 1024;
 
 /// What a body may make its decoder hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -84,30 +80,14 @@ pub struct Limits {
 }
 
 impl Limits {
-    /// The limits a body is decoded under unless the service says others:
-    /// signed chunks of [`SIGNED_CHUNK`], and a trailer of 4 KiB and eight
-    /// headers -- a trailer carries a checksum, and S3 knows six.
+    /// The limits a body is decoded under: signed chunks of
+    /// [`SIGNED_CHUNK`], and a trailer of 4 KiB and eight headers -- a
+    /// trailer carries a checksum, and S3 knows six.
     pub const DEFAULT: Self = Self {
         signed_chunk: SIGNED_CHUNK,
         trailer_bytes: 4 * 1024,
         trailer_headers: 8,
     };
-
-    /// These limits with signed chunks of at most `bytes`.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Limit`] where `bytes` is none or more than
-    /// [`MOST_SIGNED_CHUNK`].
-    pub fn with_signed_chunk(self, bytes: usize) -> Result<Self, Error> {
-        if bytes == 0 || bytes > MOST_SIGNED_CHUNK {
-            return Err(Error::Limit { bytes });
-        }
-        Ok(Self {
-            signed_chunk: bytes,
-            ..self
-        })
-    }
 
     /// The most bytes of a signed chunk.
     #[must_use]
@@ -140,12 +120,6 @@ pub enum Error {
     Declaration {
         /// The name.
         name: String,
-    },
-    /// A limit was asked for that no body is decoded under.
-    #[error("a signed chunk may be held up to {MOST_SIGNED_CHUNK} bytes, not {bytes}")]
-    Limit {
-        /// The bytes asked for.
-        bytes: usize,
     },
     /// A size line is not a size in hexadecimal, with a chunk's signature
     /// at most, ended by CRLF.

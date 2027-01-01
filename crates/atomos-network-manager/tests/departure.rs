@@ -1015,7 +1015,7 @@ fn every_object_of_the_plan_is_planned() {
 /// The gateway's intended state with its plan naming BBR on its way out:
 /// the way out's default names it (roadmap M5.26).
 fn with_bbr() -> Intended {
-    let mut plan = gateway().into_plan();
+    let mut plan = (*gateway()).clone();
     for way_out in plan
         .networks
         .iter_mut()

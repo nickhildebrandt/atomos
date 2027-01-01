@@ -414,13 +414,6 @@ impl Datum {
             Self::Activation => "activation",
         }
     }
-
-    /// Whether the kind is named by the program's identifier: every kind but
-    /// the catalogues, whose domain is its name.
-    #[must_use]
-    pub const fn named_by_identifier(self) -> bool {
-        !matches!(self, Self::Catalogue)
-    }
 }
 
 /// A program of atomos's own: one binary target of the workspace, as its
