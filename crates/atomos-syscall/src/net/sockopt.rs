@@ -1769,8 +1769,9 @@ mod tests {
             Some(Ipv4Addr::LOCALHOST)
         );
         assert_eq!(
-            super::set_ip_multicast_if(&sender, ABSENT, Ipv4Addr::UNSPECIFIED),
-            Err(Errno::ADDRNOTAVAIL)
+            super::set_ip_multicast_if(&sender, ABSENT, Ipv4Addr::UNSPECIFIED)
+                .map_err(Errno::raw_os_error),
+            Err(libc::EADDRNOTAVAIL)
         );
         assert_eq!(
             super::set_ip_multicast_if(&sender, u32::MAX, Ipv4Addr::UNSPECIFIED),

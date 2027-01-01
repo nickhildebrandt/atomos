@@ -70,12 +70,6 @@ impl EntityTag {
         &self.opaque
     }
 
-    /// Whether it is weak.
-    #[must_use]
-    pub fn is_weak(&self) -> bool {
-        self.weak
-    }
-
     /// The strong comparison (RFC 9110 section 8.8.3.2): both strong and
     /// the same text.
     #[must_use]
@@ -314,8 +308,8 @@ mod tests {
         }
         let made = EntityTag::strong("d41d8cd98f00b204e9800998ecf8427e").expect("a tag");
         assert_eq!(made.opaque(), "d41d8cd98f00b204e9800998ecf8427e");
-        assert!(!made.is_weak());
-        assert!(tag("x", true).is_weak());
+        assert!(!made.to_string().starts_with("W/"));
+        assert!(tag("x", true).to_string().starts_with("W/"));
     }
 
     // Partition: `*`, one tag, a list with space and empty elements

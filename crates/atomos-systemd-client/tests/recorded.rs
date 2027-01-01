@@ -73,8 +73,9 @@ fn calls_of(recording: &str) -> BTreeMap<String, (Message, Message)> {
         .collect()
 }
 
-/// The manager whose answers and signals were recorded, by its unique
-/// name.
+/// The manager whose answers and signals were recorded on 2026-12-23, by
+/// its unique name; `unit_freezer_state`'s answer is another manager's
+/// (the fixture's header).
 const MANAGER: &str = ":1.309";
 
 /// The body of the message `bytes` are, as its bytes: after its header,
@@ -214,12 +215,6 @@ fn a_unit_asked_for_or_queued_a_job_is_sd_bus_s_call_and_its_refusal_is_read() {
     );
     held(
         &recorded,
-        "restart_unit_absent",
-        manager::restart_unit(Instance::System, ABSENT, Mode::Replace).expect("a call"),
-        no_such_unit("not found"),
-    );
-    held(
-        &recorded,
         "try_restart_unit_absent",
         manager::try_restart_unit(Instance::System, ABSENT, Mode::Fail).expect("a call"),
         no_such_unit("not found"),
@@ -271,11 +266,11 @@ fn a_list_a_subscription_and_properties_are_sd_bus_s_calls_and_read() {
     );
     held(
         &recorded,
-        "unit_active_state",
-        unit::ACTIVE_STATE
+        "unit_freezer_state",
+        unit::FREEZER_STATE
             .of(Instance::System, &UnitPath::of("init.scope"))
             .expect("a call"),
-        |answer| assert_eq!(answer.expect("its state"), ActiveState::Active),
+        |answer| assert_eq!(answer.expect("its state"), "running"),
     );
     held(
         &recorded,
@@ -547,7 +542,6 @@ fn every_method_recorded_is_one_the_client_makes() {
             "get_unit_absent",
             "list_units_by_patterns",
             "owner",
-            "restart_unit_absent",
             "start_transient_unit",
             "start_unit_absent",
             "start_unit_irreversibly_absent",
@@ -555,8 +549,8 @@ fn every_method_recorded_is_one_the_client_makes() {
             "subscribe",
             "thaw_unit_absent",
             "try_restart_unit_absent",
-            "unit_active_state",
             "unit_by_pidfd",
+            "unit_freezer_state",
             "unit_properties",
             "virtualisation",
         ]

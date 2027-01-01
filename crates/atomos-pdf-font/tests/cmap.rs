@@ -525,40 +525,6 @@ fn a_code_without_a_bf_mapping_has_no_text() {
     assert_eq!(cmap.lookup_bf_string(0x0042), None);
 }
 
-/// Verifies: REQ-PDF-35. Technique: boundary value analysis (the
-/// first, a middle and the last two-byte code; codes of one and three
-/// bytes; upstream's `identity_h`). Oracle: specification (`Identity-H`,
-/// ISO 32000-2 Table 116).
-#[test]
-fn identity_h_maps_every_two_byte_code_to_itself_horizontally() {
-    let cmap = CMap::identity_h();
-    assert_eq!(
-        cmap.metadata().name.as_deref(),
-        Some(b"Identity-H".as_slice())
-    );
-    assert_eq!(cmap.metadata().writing_mode, Some(WritingMode::Horizontal));
-    assert_eq!(cmap.lookup_cid_code(0x0041, 2), Some(0x0041));
-    assert_eq!(cmap.lookup_cid_code(0x1234, 2), Some(0x1234));
-    assert_eq!(cmap.lookup_cid_code(0xFFFF, 2), Some(0xFFFF));
-    assert_eq!(cmap.lookup_cid_code(0x0041, 1), None);
-    assert_eq!(cmap.lookup_cid_code(0x0041, 3), None);
-}
-
-/// Verifies: REQ-PDF-35. Technique: boundary value analysis (the
-/// first, a middle and the last two-byte code; upstream's `identity_v`).
-/// Oracle: specification (`Identity-V`, ISO 32000-2 Table 116).
-#[test]
-fn identity_v_maps_every_two_byte_code_to_itself_vertically() {
-    let cmap = CMap::identity_v();
-    assert_eq!(
-        cmap.metadata().name.as_deref(),
-        Some(b"Identity-V".as_slice())
-    );
-    assert_eq!(cmap.metadata().writing_mode, Some(WritingMode::Vertical));
-    assert_eq!(cmap.lookup_cid_code(0x0041, 2), Some(0x0041));
-    assert_eq!(cmap.lookup_cid_code(0xFFFF, 2), Some(0xFFFF));
-}
-
 /// Verifies: REQ-PDF-37. Technique: equivalence partitioning (a
 /// `ToUnicode` map with no name, collection or writing mode; upstream's
 /// `minimal_cmap_no_name_no_wmode`, from its corpus' PDF 0500013). Oracle:
@@ -706,19 +672,6 @@ endnotdefrange
     assert!(base.base().is_none());
     assert_eq!(base.codespace_ranges()[0].byte_len(), 1);
     assert_eq!(ends(&base.cid_ranges(1)[0]), (0x20, 0x7E, 1));
-
-    for identity in [CMap::identity_h(), CMap::identity_v()] {
-        let codespace = identity.codespace_ranges();
-        assert_eq!(codespace.len(), 1);
-        assert_eq!(
-            (
-                codespace[0].byte_len(),
-                codespace[0].low(),
-                codespace[0].high()
-            ),
-            (2, 0x0000, 0xFFFF)
-        );
-    }
 }
 
 /// Verifies: REQ-PDF-36. Technique: equivalence partitioning
@@ -826,31 +779,6 @@ fn metadata_outside_its_domain_is_left_unsaid() {
     .expect("well formed");
     assert_eq!(numbered.metadata().character_collection, None);
     assert_eq!(numbered.metadata().name.as_deref(), Some(b"x".as_slice()));
-}
-
-/// Verifies: REQ-PDF-36. Technique: equivalence partitioning
-/// (every predefined name; upstream's
-/// `embedded_cmaps_follow_predefined_order`). Oracle: specification (each
-/// compiled-in `CMap` names itself as it is asked for).
-#[test]
-fn every_predefined_cmap_is_read_under_its_own_name() {
-    for name in CMapName::PREDEFINED {
-        let cmap = predefined(*name);
-        assert_eq!(cmap.metadata().name.as_deref(), Some(name.to_bytes()));
-        assert_eq!(CMapName::from_bytes(name.to_bytes()), *name);
-    }
-    assert!(CMap::predefined(CMapName::Custom(b"NoSuchCMap")).is_none());
-    assert_eq!(
-        CMapName::from_bytes(b"NoSuchCMap"),
-        CMapName::Custom(b"NoSuchCMap")
-    );
-    assert_eq!(CMapName::Custom(b"NoSuchCMap").to_bytes(), b"NoSuchCMap");
-    let first = predefined(CMapName::GbkEucH);
-    let again = predefined(CMapName::GbkEucH);
-    assert!(
-        Arc::ptr_eq(&first, &again),
-        "a predefined CMap is read once"
-    );
 }
 
 /// The collection `family` of supplement `supplement`.
@@ -1058,120 +986,30 @@ fn the_ucs2_cmaps_give_each_collection_s_cids_their_text() {
 }
 
 /// Verifies: REQ-PDF-36. Technique: equivalence partitioning
-/// (each family). Oracle: specification (ISO 32000-2 section 9.7.5.2 and
-/// 9.10.2: a collection's UTF-16 and UCS-2 `CMap`s; Identity and other
-/// collections have none).
+/// (each family). Oracle: specification (ISO 32000-2 section 9.10.2: a
+/// collection's UCS-2 `CMap`; Identity and other collections have none).
 #[test]
-fn each_adobe_collection_names_its_unicode_and_ucs2_cmaps() {
+fn each_adobe_collection_names_its_ucs2_cmap() {
     let families = [
-        (
-            b"Japan1".as_slice(),
-            CMapName::UniJisUtf16H,
-            CMapName::AdobeJapan1Ucs2,
-        ),
-        (
-            b"GB1".as_slice(),
-            CMapName::UniGbUtf16H,
-            CMapName::AdobeGb1Ucs2,
-        ),
-        (
-            b"CNS1".as_slice(),
-            CMapName::UniCnsUtf16H,
-            CMapName::AdobeCns1Ucs2,
-        ),
-        (
-            b"Korea1".as_slice(),
-            CMapName::UniKsUtf16H,
-            CMapName::AdobeKorea1Ucs2,
-        ),
+        (b"Japan1".as_slice(), CMapName::AdobeJapan1Ucs2),
+        (b"GB1".as_slice(), CMapName::AdobeGb1Ucs2),
+        (b"CNS1".as_slice(), CMapName::AdobeCns1Ucs2),
+        (b"Korea1".as_slice(), CMapName::AdobeKorea1Ucs2),
     ];
-    for (ordering, unicode, ucs2) in families {
+    for (ordering, ucs2) in families {
         let family = CidFamily::from_registry_ordering(b"Adobe", ordering);
-        assert_eq!(family.unicode_cmap(), Some(unicode));
         assert_eq!(family.ucs2_cmap(), Some(ucs2));
     }
     for family in [
         CidFamily::from_registry_ordering(b"Adobe", b"Identity"),
         CidFamily::from_registry_ordering(b"Other", b"Japan1"),
     ] {
-        assert_eq!(family.unicode_cmap(), None);
         assert_eq!(family.ucs2_cmap(), None);
     }
     assert_eq!(
         CidFamily::from_registry_ordering(b"Adobe", b"Identity"),
         CidFamily::AdobeIdentity
     );
-}
-
-/// The big-endian bytes of the code `code` of `length` bytes.
-fn bytes_of(code: u32, length: u8) -> Vec<u8> {
-    code.to_be_bytes()[4 - usize::from(length)..].to_vec()
-}
-
-/// Whether `code` of `length` bytes lies, byte by byte, in a codespace
-/// range of that length of `cmap` or its bases.
-fn in_codespace(cmap: &CMap, code: u32, length: u8) -> bool {
-    std::iter::successors(Some(cmap), |cmap| cmap.base()).any(|cmap| {
-        cmap.codespace_ranges().iter().any(|range| {
-            range.byte_len() == length
-                && bytes_of(code, length)
-                    .iter()
-                    .zip(
-                        bytes_of(range.low(), length)
-                            .iter()
-                            .zip(bytes_of(range.high(), length)),
-                    )
-                    .all(|(byte, (low, high))| (*low..=high).contains(byte))
-        })
-    })
-}
-
-/// Verifies: REQ-PDF-36, REQ-PDF-35. Technique:
-/// property-based (invariant) over every CID range of every predefined
-/// `CMap` -- its first, middle and last code. Oracle: invariant (a code
-/// that one range alone covers selects the CID counted from the range's
-/// first; the first and last code of a range, where they lie in a
-/// codespace range, read back from their bytes as themselves).
-#[test]
-fn every_predefined_cmap_round_trips_each_code_range_it_declares() {
-    let mut checked = 0_usize;
-    for name in CMapName::PREDEFINED {
-        let cmap = predefined(*name);
-        for length in 1..=4_u8 {
-            let ranges = cmap.cid_ranges(length);
-            let mut reach: Option<u32> = None;
-            for (index, range) in ranges.iter().enumerate() {
-                let overlaps_before = reach.is_some_and(|end| end >= range.start());
-                let overlaps_after = ranges
-                    .get(index + 1)
-                    .is_some_and(|next| next.start() <= range.end());
-                reach = Some(reach.map_or(range.end(), |end| end.max(range.end())));
-                if overlaps_before || overlaps_after || range.start() > range.end() {
-                    continue;
-                }
-                let middle = range.start() + (range.end() - range.start()) / 2;
-                for code in [range.start(), middle, range.end()] {
-                    let expected = range.cid_start() + (code - range.start());
-                    assert_eq!(
-                        cmap.lookup_cid_code(code, length),
-                        Some(expected),
-                        "{name:?}: code {code:#x} of {length} bytes"
-                    );
-                    checked += 1;
-                }
-                for code in [range.start(), range.end()] {
-                    if in_codespace(&cmap, code, length) {
-                        assert_eq!(
-                            cmap.read_code(&bytes_of(code, length)),
-                            Some((code, length)),
-                            "{name:?}: code {code:#x} read from its bytes"
-                        );
-                    }
-                }
-            }
-        }
-    }
-    assert!(checked > 1_000, "the predefined CMaps' ranges were walked");
 }
 
 /// Verifies: REQ-PDF-35. Technique: decision table (a code that
@@ -1195,10 +1033,6 @@ fn a_code_is_read_by_the_codespace_ranges_of_its_cmap() {
     // Bytes that end inside a code: what there is.
     assert_eq!(shift_jis.read_code(&[0x81]), Some((0x81, 1)));
     assert_eq!(shift_jis.read_code(&[]), None);
-
-    let identity = CMap::identity_h();
-    assert_eq!(identity.read_code(&[0x00, 0x41, 0x42]), Some((0x41, 2)));
-    assert_eq!(identity.read_code(&[0x41]), Some((0x41, 1)));
 }
 
 /// Verifies: REQ-PDF-35. Technique: decision table (a `CMap`

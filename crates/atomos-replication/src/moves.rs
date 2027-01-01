@@ -725,12 +725,11 @@ pub enum Write {
         generation: Generation,
     },
     /// The volume's first snapshot in the generation it was taken in: the
-    /// list of a home states its generation by its newest snapshot alone
-    /// ([`crate::copies::held_generation`]), and a copy or the hub pulls
-    /// only from a home whose list is at the record's generation
-    /// ([`crate::copies::plan`]). Taken before the target answers, so that
-    /// no record names a home its copies would refuse, however long the
-    /// workload writes nothing.
+    /// list of a home states its generation by its newest snapshot alone,
+    /// and a copy or the hub pulls only from a home whose list is at the
+    /// record's generation ([`crate::copies::plan`]). Taken before the
+    /// target answers, so that no record names a home its copies would
+    /// refuse, however long the workload writes nothing.
     Snapshot,
     /// The move of final snapshot `last` renounced.
     Renounce {

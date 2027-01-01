@@ -173,12 +173,6 @@ fn a_nested_popup_above_a_grabbing_popup_may_grab() {
     let submenu = world.popup(Some(&menu.xdg_surface));
     submenu.xdg_popup.grab(&world.seat, 3);
     world.pump();
-    let popups = &world.server.popups;
-    assert!(
-        popups
-            .iter()
-            .all(atomos_wayland::xdg::PopupSurface::is_grabbing)
-    );
     assert_eq!(world.server.grabs.len(), 2);
     world.assert_served();
 }

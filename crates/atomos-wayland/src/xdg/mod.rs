@@ -683,12 +683,6 @@ impl PopupSurface {
         self.with_state(|state| state.parent.clone())
     }
 
-    /// Whether it asked for an explicit grab.
-    #[must_use]
-    pub fn is_grabbing(&self) -> bool {
-        self.with_state(|state| state.grabbed).unwrap_or(false)
-    }
-
     /// Its positioner, as it was when the popup was made or last placed.
     #[must_use]
     pub fn positioner(&self) -> Option<Positioner> {

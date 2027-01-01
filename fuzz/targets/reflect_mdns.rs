@@ -331,7 +331,7 @@ fn judge(
     now: Instant,
 ) {
     let outcome = if directly {
-        reflector.heard_directly(network, from, datagram, now)
+        reflector.heard_directly_within(network, from, datagram, usize::MAX, now)
     } else {
         reflector.heard(network, from, datagram, now)
     };

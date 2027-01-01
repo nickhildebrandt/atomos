@@ -81,7 +81,7 @@ mod tests {
     /// Verifies: OS-7, REQ-CRYPTO-268. Technique: partition. Oracle: specification.
     #[test]
     fn a_number_s_text_reads_as_the_string_and_prints_quoted() {
-        let number = BigNum::from_dec_str("-4095").expect("a number");
+        let number = BigNum::from_hex_str("-FFF").expect("a number");
         let hex = number.to_hex_str().expect("its hexadecimal text");
         let decimal = number.to_dec_str().expect("its decimal text");
         assert_eq!(&**hex, "-0FFF");
@@ -96,7 +96,8 @@ mod tests {
         /// Verifies: OS-7, REQ-CRYPTO-268. Technique: property, differential. Oracle: reference.
         ///
         /// Pins OS-7 for `Deref`: every number's text, either base, is
-        /// ASCII, and it is the number written in that base.
+        /// ASCII, and it is the number written in that base -- the decimal
+        /// one as the long division of `written_in_decimal` writes it.
         #[test]
         fn every_number_s_text_is_ascii_and_the_number(
             bytes in proptest::collection::vec(any::<u8>(), 0..64),
@@ -109,8 +110,35 @@ mod tests {
             let digits = atomos_hexadecimal::encode_upper(significant);
             let expected = if digits.is_empty() { "0".to_owned() } else { digits };
             prop_assert_eq!(&**hex, expected.as_str());
-            let back = BigNum::from_dec_str(&decimal).expect("the decimal text read back");
-            prop_assert_eq!(back.to_vec(), number.to_vec());
+            let worked_out = written_in_decimal(&bytes);
+            prop_assert_eq!(&**decimal, worked_out.as_str());
         }
+    }
+
+    /// The number of the unsigned big-endian `bytes` written in decimal,
+    /// worked out apart from OpenSSL: each byte multiplies the digits so far
+    /// by 256 and adds itself, the digits kept least significant first.
+    fn written_in_decimal(bytes: &[u8]) -> String {
+        let mut digits: Vec<u32> = Vec::new();
+        for &byte in bytes {
+            let mut carry = u32::from(byte);
+            for digit in &mut digits {
+                let value = *digit * 256 + carry;
+                *digit = value % 10;
+                carry = value / 10;
+            }
+            while carry > 0 {
+                digits.push(carry % 10);
+                carry /= 10;
+            }
+        }
+        if digits.is_empty() {
+            return "0".to_owned();
+        }
+        digits
+            .iter()
+            .rev()
+            .map(|&digit| char::from_digit(digit, 10).expect("a decimal digit"))
+            .collect()
     }
 }

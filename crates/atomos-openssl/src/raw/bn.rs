@@ -17,7 +17,7 @@
 //!
 //! fn main() -> Result<(), ErrorStack> {
 //!     let a = BigNum::from_u32(6)?;
-//!     let b = BigNum::from_dec_str("7")?;
+//!     let b = BigNum::from_u32(7)?;
 //!     let m = BigNum::from_u32(100)?;
 //!     let mut context = BigNumContext::new()?;
 //!     let mut product = BigNum::new()?;
@@ -535,20 +535,10 @@ impl BigNum {
         Ok(number)
     }
 
-    /// `BN_dec2bn()` (`openssl/bn.h`): the number written in decimal in `text`,
-    /// a `-` in front for a negative one.
-    ///
-    /// # Errors
-    ///
-    /// If `text` is not wholly such a number: empty, holding a NUL, or
-    /// with anything but digits after the sign.
-    #[doc(alias = "BN_dec2bn")]
-    pub fn from_dec_str(text: &str) -> Result<BigNum, ErrorStack> {
-        Self::parsed(text, ffi::BN_dec2bn)
-    }
-
     /// `BN_hex2bn()` (`openssl/bn.h`): the number written in hexadecimal in
-    /// `text`, a `-` in front for a negative one.
+    /// `text`, a `-` in front for a negative one. OpenSSL reads the longest
+    /// number at its start and says how many characters that took, so a
+    /// number followed by anything is refused here.
     ///
     /// # Errors
     ///
@@ -556,19 +546,6 @@ impl BigNum {
     /// with anything but hexadecimal digits after the sign.
     #[doc(alias = "BN_hex2bn")]
     pub fn from_hex_str(text: &str) -> Result<BigNum, ErrorStack> {
-        Self::parsed(text, ffi::BN_hex2bn)
-    }
-
-    /// The number `parse` (`BN_dec2bn` or `BN_hex2bn`) reads from the whole
-    /// of `text`: OpenSSL reads the longest number at its start and says
-    /// how many characters that took, so a number followed by anything is
-    /// refused here.
-    fn parsed(
-        text: &str,
-        // SAFETY: OS-1: one of the two functions of this signature the
-        // headers declare; it is called below under its preconditions.
-        parse: unsafe extern "C" fn(*mut *mut ffi::BIGNUM, *const core::ffi::c_char) -> c_int,
-    ) -> Result<BigNum, ErrorStack> {
         crate::init();
         let text = CString::new(text).map_err(|_| {
             ErrorStack::refused(Refusal::InteriorNul("a number's text that holds a NUL"))
@@ -577,7 +554,7 @@ impl BigNum {
         // SAFETY: OS-2: initialised above. OS-7: the text is a C string,
         // ending in its only NUL; OpenSSL writes the number it made to
         // `number`.
-        let read = unsafe { parse(&raw mut number, text.as_ptr()) };
+        let read = unsafe { ffi::BN_hex2bn(&raw mut number, text.as_ptr()) };
         if read <= 0 {
             return Err(ErrorStack::get());
         }
@@ -820,14 +797,14 @@ mod tests {
 
     /// Verifies: REQ-CRYPTO-268, REQ-CRYPTO-275, OS-7. Technique: syntax. Oracle: specification.
     #[test]
-    fn decimal_and_hexadecimal_text_is_read_whole_and_written_back() {
-        let read = BigNum::from_dec_str("-12345").expect("a number");
+    fn hexadecimal_text_is_read_whole_and_written_back_in_either_base() {
+        let read = BigNum::from_hex_str("-3039").expect("a number");
         assert_eq!(&**read.to_dec_str().expect("decimal"), "-12345");
         let read = BigNum::from_hex_str("-99ff").expect("a number");
         assert_eq!(&**read.to_hex_str().expect("hexadecimal"), "-99FF");
-        assert!(BigNum::from_dec_str("").is_err());
-        assert!(BigNum::from_dec_str("x1").is_err());
-        let refused = BigNum::from_dec_str("12ab").expect_err("trailing letters");
+        assert!(BigNum::from_hex_str("").is_err());
+        assert!(BigNum::from_hex_str("x1").is_err());
+        let refused = BigNum::from_hex_str("12xz").expect_err("trailing letters");
         assert_eq!(
             refused.errors()[0].data(),
             Some("a number's text followed by what is no digit")
@@ -884,10 +861,8 @@ mod tests {
 
         /// Verifies: REQ-CRYPTO-268. Technique: property. Oracle: relation.
         #[test]
-        fn a_number_written_in_decimal_reads_back_as_itself(bytes in vec(any::<u8>(), 0..64)) {
+        fn a_number_written_in_hexadecimal_reads_back_as_itself(bytes in vec(any::<u8>(), 0..64)) {
             let number = BigNum::from_slice(&bytes).expect("a number");
-            let decimal = number.to_dec_str().expect("decimal");
-            prop_assert_eq!(&*BigNum::from_dec_str(&decimal).expect("read"), &*number);
             let hexadecimal = number.to_hex_str().expect("hexadecimal");
             prop_assert_eq!(&*BigNum::from_hex_str(&hexadecimal).expect("read"), &*number);
         }

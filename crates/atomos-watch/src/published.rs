@@ -39,7 +39,7 @@ use std::fmt::Write as _;
 use atomos_tsv::{Form, Unwritable};
 use jiff::Timestamp;
 
-use super::items::{Item, Part, Reading, Told, Trigger, Urgency};
+use super::items::{Item, Reading, Told};
 use super::lag::{Lag, Summed};
 
 /// The directory of the job's state the tables are published in.
@@ -416,8 +416,7 @@ pub enum Unreadable {
     /// A line is no row of its form.
     #[error(transparent)]
     Row(#[from] atomos_tsv::Refused),
-    /// A row of the items says a kind, a trigger, a day, an urgency or a
-    /// state of none.
+    /// A row of the sources says a day or a state of none.
     #[error("line {line} says {what} of none")]
     Value {
         /// The line, from one.
@@ -457,61 +456,6 @@ pub fn read<const N: usize>(text: &str, form: &Form<N>) -> Result<Table<N>, Unre
         .map(|row| row.map(|row| (row.line, row.values.map(str::to_owned))))
         .collect::<Result<_, _>>()?;
     Ok(Table { stamp, rows })
-}
-
-/// The items' table `text` holds, each row's words held to the item's: its
-/// kind, its trigger -- one a published table names, never an embargoed
-/// advisory's -- its days, its urgency and its state.
-///
-/// # Errors
-///
-/// [`Unreadable`]: as [`read`], or a row says a word of none.
-pub fn read_items(text: &str) -> Result<Table<11>, Unreadable> {
-    let table = read(text, &ITEM_FORM)?;
-    let published = [
-        Trigger::Version.word(),
-        Trigger::Weakness { embargoed: false }.word(),
-        Trigger::Date {
-            lapses: jiff::civil::Date::MIN,
-        }
-        .word(),
-    ];
-    let urgencies = [Urgency::Routine.word(), Urgency::Urgent.word()];
-    for (line, row) in &table.rows {
-        let wrong = |what| Unreadable::Value { line: *line, what };
-        let [
-            _,
-            _,
-            _,
-            kind,
-            trigger,
-            opened,
-            due,
-            deadline,
-            urgency,
-            state,
-            _,
-        ] = row;
-        if Part::of(kind).is_none() {
-            return Err(wrong("a kind"));
-        }
-        if !published.contains(&trigger.as_str()) {
-            return Err(wrong("a published trigger"));
-        }
-        if [opened, due, deadline]
-            .iter()
-            .any(|day| day.parse::<jiff::civil::Date>().is_err())
-        {
-            return Err(wrong("a day"));
-        }
-        if !urgencies.contains(&urgency.as_str()) {
-            return Err(wrong("an urgency"));
-        }
-        if !ITEM_STATES.contains(&state.as_str()) {
-            return Err(wrong("a state"));
-        }
-    }
-    Ok(table)
 }
 
 /// The sources' table `text` holds, each row's day and state held to its
@@ -561,7 +505,7 @@ mod tests {
 
     use super::{
         ITEM_FORM, Items, KIND_FORM, LAG_FORM, Stamp, Unreadable, items, kinds, lag, read,
-        read_items, read_sources, sources, stale,
+        read_sources, sources, stale,
     };
     use crate::items::{Item, Key, Part, Reading, Told, Trigger, Urgency};
     use crate::lag::{Lag, summed};
@@ -700,7 +644,7 @@ mod tests {
         let sourced = sources(&read_now, &readings, date(2099, 1, 2), &stamp).expect("written");
         atomos_testkit::golden::held(golden("read.tsv"), &sourced);
         assert_eq!(read_sources(&sourced).expect("read").rows.len(), 5);
-        let table = read_items(&written).expect("read");
+        let table = read(&written, &ITEM_FORM).expect("read");
         assert_eq!(table.stamp, stamp);
         assert_eq!(
             table
@@ -721,7 +665,7 @@ mod tests {
         unread.told = Told::ReadOverdue;
         let unread = items(&Items::of(&[unread]), &stamp).expect("written");
         assert_eq!(
-            read_items(&unread)
+            read(&unread, &ITEM_FORM)
                 .expect("read")
                 .rows
                 .iter()
@@ -752,8 +696,7 @@ mod tests {
 
     /// Verifies: REQ-DEP-292.
     /// Technique: breaker -- an embargoed advisory's item is in no row of
-    /// the published table; the same item made public is, and a table that
-    /// names the embargoed trigger is refused as no published one.
+    /// the published table; the same item made public is.
     #[test]
     fn an_embargoed_advisory_is_in_no_published_row() {
         let every = every();
@@ -783,23 +726,12 @@ mod tests {
             public.contains("\tGHSA-embargoed\tsource\tweakness\t"),
             "{public}"
         );
-        let forged = public.replace(
-            "\tGHSA-embargoed\tsource\tweakness\t",
-            "\tGHSA-embargoed\tsource\tembargoed\t",
-        );
-        assert!(matches!(
-            read_items(&forged),
-            Err(Unreadable::Value {
-                what: "a published trigger",
-                ..
-            })
-        ));
     }
 
     /// Verifies: REQ-DEP-292.
     /// Technique: partition -- each way a table cannot be read or written:
-    /// its head not the form's, no moment or two, a row out of form, a
-    /// word of none in each column held, an item whose place is white space.
+    /// its head not the form's, no moment or two, a row out of form, an
+    /// item whose place is white space.
     #[test]
     fn a_table_out_of_its_form_is_refused() {
         let every = every();
@@ -814,28 +746,19 @@ mod tests {
             .filter(|line| !line.starts_with("# written: "))
             .collect::<Vec<_>>()
             .join("\n");
-        assert!(matches!(read_items(&without), Err(Unreadable::Moment(_))));
-        let twice = written.replacen("# kind: data\n", "# kind: data\n# stale after: 1\n", 1);
-        assert!(matches!(read_items(&twice), Err(Unreadable::Moment(_))));
         assert!(matches!(
-            read_items(&format!("{written}one\ttwo\n")),
+            read(&without, &ITEM_FORM),
+            Err(Unreadable::Moment(_))
+        ));
+        let twice = written.replacen("# kind: data\n", "# kind: data\n# stale after: 1\n", 1);
+        assert!(matches!(
+            read(&twice, &ITEM_FORM),
+            Err(Unreadable::Moment(_))
+        ));
+        assert!(matches!(
+            read(&format!("{written}one\ttwo\n"), &ITEM_FORM),
             Err(Unreadable::Row(_))
         ));
-        for (from, to, what) in [
-            ("\tsource\tversion\t", "\tnone\tversion\t", "a kind"),
-            ("\t2099-01-16\t", "\t2099-13-16\t", "a day"),
-            ("\troutine\topen\t", "\tsoon\topen\t", "an urgency"),
-            ("\troutine\topen\t", "\troutine\tclosed\t", "a state"),
-        ] {
-            let wrong = written.replacen(from, to, 1);
-            assert!(
-                matches!(
-                    read_items(&wrong),
-                    Err(Unreadable::Value { what: said, line }) if said == what && line > 5
-                ),
-                "{from} -> {to}"
-            );
-        }
         let mut blank = every.clone();
         blank[0].key.directory = " \t ".to_owned();
         assert!(items(&Items::of(&blank), &stamp).is_err());

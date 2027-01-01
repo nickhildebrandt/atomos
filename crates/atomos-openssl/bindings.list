@@ -86,7 +86,6 @@ BN_bn2binpad
 BN_bn2dec
 BN_bn2hex
 BN_cmp
-BN_dec2bn
 BN_free
 BN_get_flags
 BN_get_rfc2409_prime_1024

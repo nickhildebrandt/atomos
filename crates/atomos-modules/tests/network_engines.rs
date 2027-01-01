@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::network_engines::{DESCRIPTORS, MEMORY, SOCKET, UNIT, unit};
 use atomos_modules::systemd::{self, Service};
-use atomos_network_manager::engine::confinement::{LIMITS, START_SYSTEM_CALLS};
+use atomos_network_manager::engine::confinement::LIMITS;
 use atomos_program_manifest::{Capability, ProgramManifest};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -468,6 +468,12 @@ fn allowed_by(groups: &BTreeMap<String, Vec<String>>, engine: &str) -> BTreeSet<
     }
     allowed.difference(&refused).cloned().collect()
 }
+
+/// Every system call a link's engine makes from its start, as its trace
+/// shows them: the Network Manager's start list, held to the trace by its
+/// own test.
+const START_SYSTEM_CALLS: &str =
+    include_str!("../../atomos-network-manager/data/engine-start-system-calls");
 
 /// The calls of the engine's start list: those its trace shows it making
 /// from its start.

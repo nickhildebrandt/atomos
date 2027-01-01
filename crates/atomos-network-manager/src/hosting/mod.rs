@@ -33,19 +33,19 @@
 //!
 //! **What an engine may cost the reconciler.** It holds no more neighbours
 //! than an engine's table does ([`MOST`]): one more present at once breaks
-//! the interface. A round of the reconciler's loop reads one reply of
-//! each engine ([`Engines::read`]): an engine that sends without pause
-//! waits its turn behind the kernel, the model's callers and the other
-//! links, as a caller of the model waits behind a round's share. And what
-//! a link's engine tells reaches the model at most once every [`PACE`]:
-//! the reconciler keeps what the engine tells now beside what it last
-//! handed the model, and hands over their difference -- each neighbour's
-//! last value, the neighbours gone since -- when the link's last was at
-//! least [`PACE`] ago, [`MOST_A_TRANSACTION`] facts at most. A link whose
-//! neighbours change on every frame -- anyone on it can send such frames
-//! -- so brings one transaction a second, never the model's history's
-//! whole length of neighbours' churn, which would push the network's own
-//! history out of it (CONTRIBUTING §12, a bound on every rate).
+//! the interface. A round of the reconciler's loop reads one reply of each
+//! engine ([`Engines::read`]): an engine that sends without pause waits its
+//! turn behind the kernel, the model's callers and the other links, as a
+//! caller of the model waits behind a round's share. And what a link's
+//! engine tells reaches the model at most once every [`PACE`]: the
+//! reconciler keeps what the engine tells now beside what it last handed
+//! the model, and hands over their difference -- each neighbour's last
+//! value, the neighbours gone since -- when the link's last was at least
+//! [`PACE`] ago, twice [`MOST`] facts at most. A link whose neighbours
+//! change on every frame -- anyone on it can send such frames -- so brings
+//! one transaction a second, never the model's history's whole length of
+//! neighbours' churn, which would push the network's own history out of it
+//! (CONTRIBUTING §12, a bound on every rate).
 //!
 //! **A line's engine.** Each `PPPoE` session of the plan
 //! ([`atomos_network_plan::Plan::sessions`]) is dialled by an engine of its
@@ -134,10 +134,6 @@ pub const LONGEST_REPLY: usize = UNSENT;
 /// `msgFastTx` (IEEE 802.1AB-2016, clause 9.2.5.5), so that no neighbour's
 /// own change waits longer than its next frame would.
 pub const PACE: Duration = Duration::from_secs(1);
-
-/// The most facts one hand-over of a link's neighbours brings: each of the
-/// [`MOST`] the model holds of it gone, and [`MOST`] others present.
-pub const MOST_A_TRANSACTION: usize = 2 * MOST;
 
 /// The sockets a link's engine of its neighbours is served.
 const SLOTS: [Slot; 1] = [Slot::Neighbours];

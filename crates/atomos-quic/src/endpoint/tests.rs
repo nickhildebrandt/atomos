@@ -1843,7 +1843,7 @@ mod endpoint_state {
             endpoint.connect(now, other, remote),
             Err(Unstarted::UnsupportedVersion)
         ));
-        assert_eq!(endpoint.open_connections(), 0);
+        assert_eq!(endpoint.known_connections(), 0);
         assert_eq!(endpoint.known_cids(), 0);
     }
 
@@ -1858,10 +1858,10 @@ mod endpoint_state {
         let (client_handle, _) = pair.connect();
         let drained = || EndpointEvent(EndpointEventInner::Drained);
         assert!(pair.client.handle_event(client_handle, drained()).is_none());
-        assert_eq!(pair.client.open_connections(), 0);
+        assert_eq!(pair.client.known_connections(), 0);
         assert_eq!(pair.client.known_cids(), 0);
         assert!(pair.client.handle_event(client_handle, drained()).is_none());
-        assert_eq!(pair.client.open_connections(), 0);
+        assert_eq!(pair.client.known_connections(), 0);
 
         let now = pair.time;
         let asked = EndpointEvent(EndpointEventInner::NeedIdentifiers(now, 3));
@@ -1982,7 +1982,7 @@ mod endpoint_state {
             .expect_err("the attempt waited too long");
         assert_eq!(refused.cause, Lost::TimedOut);
         assert!(refused.response.is_none());
-        assert_eq!(pair.server.open_connections(), 0);
+        assert_eq!(pair.server.known_connections(), 0);
         assert!(pair.server.endpoint.index.initials.is_empty());
         assert!(pair.server.endpoint.incoming_buffers.is_empty());
     }
@@ -2010,7 +2010,7 @@ mod endpoint_state {
             Lost::TransportError(error) if error.code == TransportErrorCode::PROTOCOL_VIOLATION
         ));
         assert!(refused.response.is_none());
-        assert_eq!(pair.server.open_connections(), 0);
+        assert_eq!(pair.server.known_connections(), 0);
         assert_eq!(pair.server.known_cids(), 0);
         assert!(pair.server.endpoint.index.initials.is_empty());
     }
@@ -2040,7 +2040,7 @@ mod endpoint_state {
         let response = refused.response.expect("a close is sent");
         assert_eq!(response.destination, client);
         assert_eq!(response.size, buffer.len());
-        assert_eq!(pair.server.open_connections(), 0);
+        assert_eq!(pair.server.known_connections(), 0);
         assert_eq!(pair.server.known_cids(), 0);
     }
 
@@ -2079,7 +2079,7 @@ mod endpoint_state {
         let response = refused.response.expect("a close is sent");
         assert_eq!(response.destination, client);
         assert_ne!(buffer, b"");
-        assert_eq!(server.open_connections(), 0);
+        assert_eq!(server.known_connections(), 0);
         assert_eq!(server.known_cids(), 0);
         assert!(server.index.initials.is_empty());
     }
@@ -2166,12 +2166,13 @@ mod endpoint_state {
             refused.to_string(),
             "the attempt answers a Retry already, and a server sends one Retry at most; accept or refuse it"
         );
-        let incoming = refused.into_incoming().expect("the attempt is handed back");
+        let Unretried::Retried(incoming) = refused else {
+            panic!("the attempt that answers a Retry is handed back");
+        };
         let now = pair.time;
         pair.server
-            .try_accept(incoming, now)
+            .try_accept(*incoming, now)
             .expect("the attempt handed back is accepted");
-        assert!(Unretried::Unmade.into_incoming().is_none());
     }
 
     /// Verifies: REQ-QUIC-10. Technique: state-transition. Oracle: specification.

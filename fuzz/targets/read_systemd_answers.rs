@@ -75,7 +75,7 @@ fn exercise(data: &[u8]) {
         5 => answered(manager::owner(), &message),
         6 => answered(manager::virtualisation(SYSTEM), &message),
         7 => answered(unit::described(SYSTEM, &path), &message),
-        8 => answered(unit::ACTIVE_STATE.of(SYSTEM, &path), &message),
+        8 => answered(unit::FREEZER_STATE.of(SYSTEM, &path), &message),
         9 => answered(service::MAIN_PID.of(SYSTEM, &path), &message),
         10 => answered(service::EXEC_MAIN_CODE.of(SYSTEM, &path), &message),
         11 => answered(timer::NEXT_ELAPSE_REALTIME.of(SYSTEM, &path), &message),

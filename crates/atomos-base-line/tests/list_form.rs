@@ -367,16 +367,22 @@ fn a_recipe_provides_the_libraries_it_ships_and_a_replacement_none() {
         ]),
         ["libvte-2.91-gtk4.so.0", "libgtk-4.so.1", "libpam.so.0"]
     );
-    assert_eq!(
-        list.developed_by("zlib1g-dev").map(Package::as_str),
-        Some("zlib")
-    );
-    assert_eq!(
-        list.developed_by("dpkg-dev").map(Package::as_str),
-        Some("dpkg")
-    );
-    assert_eq!(list.developed_by("libgtk-4-dev"), None);
-    assert_eq!(list.developed_by("zlib1g"), None);
+    // A development package is named by its source's entry alone.
+    let developed_by = |package: &str| {
+        list.entries()
+            .iter()
+            .find(|(_, entry)| {
+                entry
+                    .development
+                    .iter()
+                    .any(|named| named.as_str() == package)
+            })
+            .map(|(source, _)| source.as_str())
+    };
+    assert_eq!(developed_by("zlib1g-dev"), Some("zlib"));
+    assert_eq!(developed_by("dpkg-dev"), Some("dpkg"));
+    assert_eq!(developed_by("libgtk-4-dev"), None);
+    assert_eq!(developed_by("zlib1g"), None);
 }
 
 // Requirement: the list is held to the line -- each recipe it names is

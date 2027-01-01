@@ -32,12 +32,6 @@ fn the_hosts_development_packages_are_the_recipe_list_s() {
         .collect();
     let list =
         atomos_base_line::list().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let unlisted: Vec<&str> = packages
-        .iter()
-        .copied()
-        .filter(|package| package.ends_with("-dev") && list.developed_by(package).is_none())
-        .collect();
-    assert_eq!(unlisted, Vec::<&str>::new(), "-dev rows no source names");
     let named: BTreeSet<&str> = list
         .entries()
         .values()
@@ -45,6 +39,12 @@ fn the_hosts_development_packages_are_the_recipe_list_s() {
         .map(atomos_recipe::list::Package::as_str)
         .collect();
     assert_ne!(named.len(), 0);
+    let unlisted: Vec<&str> = packages
+        .iter()
+        .copied()
+        .filter(|package| package.ends_with("-dev") && !named.contains(package))
+        .collect();
+    assert_eq!(unlisted, Vec::<&str>::new(), "-dev rows no source names");
     let no_row: Vec<&str> = named.difference(&packages).copied().collect();
     assert_eq!(no_row, Vec::<&str>::new(), "named packages no row holds");
 }

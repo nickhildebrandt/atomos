@@ -89,8 +89,6 @@ pub mod protocol {
     pub const IPCP: Protocol = Protocol::fixed::<0x8021>();
     /// The IPv6 Control Protocol (RFC 5072).
     pub const IPV6CP: Protocol = Protocol::fixed::<0x8057>();
-    /// The Compression Control Protocol (RFC 1962), which a session refuses.
-    pub const CCP: Protocol = Protocol::fixed::<0x80fd>();
     /// The Link Control Protocol (RFC 1661).
     pub const LCP: Protocol = Protocol::fixed::<0xc021>();
     /// The Password Authentication Protocol (RFC 1334, still its one definition).

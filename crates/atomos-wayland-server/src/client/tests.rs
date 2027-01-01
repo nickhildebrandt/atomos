@@ -15,7 +15,7 @@ use std::sync::Arc;
 use wayland_backend::protocol::Argument;
 
 use super::{ClientState, ERROR_BYTES, Misnamed, Next, Wrong, subject, told as told_of};
-use crate::bounds::{EXHAUSTED, NAMES_BYTES, VERSIONS};
+use crate::bounds::{EXHAUSTED, VERSIONS};
 use crate::core::{DISPLAY_GET_REGISTRY, DISPLAY_SYNC, WL_REGISTRY_INTERFACE};
 use crate::display::tests::IDS;
 use crate::registry::{Registry, Unbindable};
@@ -24,6 +24,13 @@ use crate::{ClientId, ObjectId};
 
 /// The words a misread ends a client with, after the request.
 const MISREAD: &str = "the compositor read it other than its own table says";
+
+/// The most bytes an interface's name and the name of one of its requests
+/// or events take together in any protocol the compositor serves -- 55 for
+/// `wp_single_pixel_buffer_manager_v1` and `create_u32_rgba_buffer`, which
+/// the tables' test of `atomos-wayland-protocols` holds every interface it
+/// compiles to.
+const NAMES_BYTES: usize = 55;
 
 /// A client of no display, and its peer's end.
 fn client() -> (ClientState<()>, UnixStream) {

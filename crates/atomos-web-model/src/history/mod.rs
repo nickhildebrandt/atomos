@@ -445,23 +445,6 @@ impl Index {
             .collect()
     }
 
-    /// The pages last visited within `span`, the latest first.
-    #[must_use]
-    pub fn visited_within(&self, span: Span) -> Vec<&Page> {
-        let mut pages: Vec<&Page> = self
-            .pages
-            .iter()
-            .filter(|page| span.holds(page.last))
-            .collect();
-        pages.sort_by(|left, right| {
-            right
-                .last
-                .cmp(&left.last)
-                .then(left.address.text().cmp(right.address.text()))
-        });
-        pages
-    }
-
     /// The index with every visit within `span` gone.
     #[must_use]
     pub fn cleared(&self, span: Span) -> Self {

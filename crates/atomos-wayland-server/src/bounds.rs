@@ -51,18 +51,14 @@ pub const OUTGOING_DESCRIPTORS: usize = 64;
 /// are read.
 pub const INCOMING_BYTES: usize = crate::wire::LONGEST;
 
-/// The most bytes an interface's name and the name of one of its requests
-/// or events take together in any protocol the compositor serves -- 55 for
-/// `wp_single_pixel_buffer_manager_v1` and `create_u32_rgba_buffer`. With
-/// it, a ten-digit id and [`VERSIONS`], each of the server's refusals stays
-/// within the 127 bytes of words a `wl_display.error` carries (the client
-/// module's tests); the tables' test of `atomos-wayland-protocols` holds
-/// every interface it compiles to it, and to [`VERSIONS`].
-pub const NAMES_BYTES: usize = 55;
-
 /// The highest version of an interface of any protocol the compositor
-/// serves, as a bound of two digits, which the refusals' words are held to
-/// as [`NAMES_BYTES`] says.
+/// serves, as a bound of two digits: with it, the longest names of an
+/// interface and one of its messages in any protocol served (55 bytes, for
+/// `wp_single_pixel_buffer_manager_v1` and `create_u32_rgba_buffer`) and a
+/// ten-digit id, each of the server's refusals stays within the 127 bytes
+/// of words a `wl_display.error` carries (the client module's tests); the
+/// tables' test of `atomos-wayland-protocols` holds every interface it
+/// compiles to both.
 pub const VERSIONS: u32 = 99;
 
 /// Reads of a client's socket one dispatch of it makes

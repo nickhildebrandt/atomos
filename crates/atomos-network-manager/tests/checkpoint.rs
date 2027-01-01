@@ -38,7 +38,7 @@ use atomos_network_manager::wifi::security::Proven;
 use atomos_network_manager::wifi::station;
 
 use common::persons::{directory_written, wired_dock, wireless_cafe, wireless_home};
-use common::{CARDS, Fake, WALL, asked, gateway, lineage, name};
+use common::{CARDS, Fake, WALL, asked, gateway, joined_on, lineage, name};
 
 /// The time a test's checkpoints wait to be confirmed, on the model's
 /// clock: nothing waits for it.
@@ -372,11 +372,7 @@ fn a_change_is_held_to_what_was_asked_before_it_and_not_yet_made() {
     );
     bench.advance(None);
     assert_eq!(
-        bench
-            .transactions
-            .admitted()
-            .profiles
-            .joined_on(&name("wlp9")),
+        joined_on(&bench.transactions.admitted().profiles, &name("wlp9")),
         Some(&wireless_cafe())
     );
 }
@@ -537,7 +533,7 @@ fn a_radio_left_while_associated_is_joined_by_no_wired_profile() {
     let advanced = bench.advance(Some(CauseKind::Kernel));
     assert_eq!(advanced.told, [] as [String; 0]);
     let layer = &bench.transactions.admitted().profiles;
-    assert_eq!(layer.joined_on(&name("wlp2s0")), None);
+    assert_eq!(joined_on(layer, &name("wlp2s0")), None);
     assert_eq!(
         bench.transactions.admitted().facts.cards[&name("wlp2s0")],
         Card {
@@ -692,11 +688,7 @@ fn a_card_with_a_carrier_is_brought_up_and_joined_by_itself() {
     let advanced = bench.advance(None);
     assert_eq!(advanced.stored, [Stored::Keep(wired_dock("enx0"))]);
     assert_eq!(
-        bench
-            .transactions
-            .admitted()
-            .profiles
-            .joined_on(&name("enx0")),
+        joined_on(&bench.transactions.admitted().profiles, &name("enx0")),
         Some(&wired_dock("enx0"))
     );
 }
@@ -727,7 +719,7 @@ fn a_restart_keeps_the_joins_and_rolls_back_an_open_checkpoint() {
     };
     let (layer, rolled) = restarted(&kept(&bench), &bench.directory);
     assert_eq!(rolled, None);
-    assert_eq!(layer.joined_on(&name("wlp2s0")), Some(&wireless_home()));
+    assert_eq!(joined_on(&layer, &name("wlp2s0")), Some(&wireless_home()));
     // Under a checkpoint the join is left and a profile kept: a restart
     // within its time rolls both back.
     let number = bench
@@ -742,7 +734,7 @@ fn a_restart_keeps_the_joins_and_rolls_back_an_open_checkpoint() {
     bench.advance(None);
     let (layer, rolled) = restarted(&kept(&bench), &bench.directory);
     assert_eq!(rolled, Some(number));
-    assert_eq!(layer.joined_on(&name("wlp2s0")), Some(&wireless_home()));
+    assert_eq!(joined_on(&layer, &name("wlp2s0")), Some(&wireless_home()));
     assert!(!layer.profiles().contains_key(&wireless_cafe().key()));
     assert_eq!(kept(&bench).profiles.checkpoints, 1);
 }
@@ -790,7 +782,7 @@ fn a_restart_between_a_confirmation_s_writes_and_its_model_rolls_back_the_joins_
     assert_eq!(advanced.stored, [Stored::Keep(wireless_cafe())]);
     let mut layer = Layer::new(true, bench.directory.values().cloned());
     assert_eq!(layer.take_up(&kept_open.profiles, &gateway()), Some(number));
-    assert_eq!(layer.joined_on(&name("wlp2s0")), Some(&wireless_home()));
+    assert_eq!(joined_on(&layer, &name("wlp2s0")), Some(&wireless_home()));
     assert!(layer.profiles().contains_key(&wireless_cafe().key()));
 }
 

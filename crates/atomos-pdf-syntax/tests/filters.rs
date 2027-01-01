@@ -1298,8 +1298,9 @@ fn a_codec_refused_by_the_budget_stops_the_chain() {
 
 /// Verifies: REQ-PDF-5. Technique: boundary. Oracle: specification.
 /// An image of 4 KiB from 4 encoded bytes, far past the ratio a filter's
-/// output is held to, within the most bytes one stream decodes to and one
-/// byte past them: an image's planes are bound by the stream's most bytes
+/// output is held to, within the most bytes one stream decodes to, and one
+/// of a byte past them, refused by its reservation before the codec
+/// allocates it: an image's planes are bound by the stream's most bytes
 /// and the document's budget, not by the ratio to its encoded bytes.
 #[test]
 fn an_image_is_held_to_the_stream_s_most_bytes_not_to_its_ratio() {
@@ -1311,9 +1312,11 @@ fn an_image_is_held_to_the_stream_s_most_bytes_not_to_its_ratio() {
     assert_eq!(decoded.reserved(), 4096);
     assert_eq!(codes, []);
 
-    let limits = Limits::DEFAULT.with_stream_bytes(4095);
-    let context = Context::new(Budget::new(BudgetLimits::UNLIMITED), limits);
-    let (decoded, codes) = decode_with(&context, "/Filter /DCT", b"jpeg", Some(&reverser));
+    let context = Context::new(Budget::new(BudgetLimits::UNLIMITED), Limits::DEFAULT);
+    let past = Widening {
+        to: usize::try_from(Limits::DEFAULT.stream_bytes() + 1).expect("a size of memory"),
+    };
+    let (decoded, codes) = decode_with(&context, "/Filter /DCT", b"jpeg", Some(&past));
     assert!(decoded.is_exhausted());
     assert_eq!(codes, [Code::BudgetExhausted]);
 }

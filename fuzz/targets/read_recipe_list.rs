@@ -12,7 +12,7 @@
 //!   that names it; the source that provides it where a plan or a
 //!   module's recipe names it -- unbuilt for a plan, never for a module --,
 //!   and none for a replacement, whose library is awaited, unbuilt and not
-//!   lacking; for every development package its entry's source;
+//!   lacking; and no development package is named by two entries;
 //! - a module's library is laid by the module its recipe is registered
 //!   with, and lacking on an image exactly where that module is not on
 //!   it; a plan's and a replacement's are laid by no module and lack on no
@@ -44,6 +44,7 @@ fn exercise(data: &[u8], (recipes, modules): &(Vec<atomos_recipe::Recipe>, Vec<M
     };
     // No name Debian Policy allows, so no entry's: an upper-case letter.
     assert_eq!(read.unlisted(["Unlisted"]), ["Unlisted"]);
+    let mut developers = std::collections::BTreeSet::new();
     for (source, entry) in read.entries() {
         assert!(read.unlisted([source.as_str()]).is_empty());
         let takes_away = matches!(
@@ -121,7 +122,7 @@ fn exercise(data: &[u8], (recipes, modules): &(Vec<atomos_recipe::Recipe>, Vec<M
             assert!(read.no_longer_asked(example.as_str(), []).contains(&source));
         }
         for package in &entry.development {
-            assert_eq!(read.developed_by(package.as_str()), Some(source));
+            assert!(developers.insert(package), "one source's: {package:?}");
         }
     }
 }

@@ -32,9 +32,9 @@ fn exercise(data: &[u8]) {
         bytes: BYTES,
         work: 100_000,
     });
-    let limits = Limits::DEFAULT.with_stream_bytes(4 << 20);
     {
-        let Ok(document) = Document::read(data.to_vec(), Context::new(budget.clone(), limits))
+        let Ok(document) =
+            Document::read(data.to_vec(), Context::new(budget.clone(), Limits::DEFAULT))
         else {
             assert_eq!(budget.drawn(Resource::Bytes), 0, "a refusal holds no bytes");
             return;

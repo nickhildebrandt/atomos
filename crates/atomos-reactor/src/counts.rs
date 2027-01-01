@@ -77,21 +77,6 @@ impl Snapshot {
     pub const fn severed(&self, cause: Cause) -> u64 {
         self.severed[cause.place()]
     }
-
-    /// The events a turn handed out, on the average: `0` before any turn.
-    #[must_use]
-    pub fn events_per_turn(&self) -> f64 {
-        if self.turns == 0 {
-            return 0.0;
-        }
-        // Counts this large are far past any run's.
-        #[expect(
-            clippy::cast_precision_loss,
-            reason = "a ratio of counts, exact to 2^53"
-        )]
-        let ratio = self.events as f64 / self.turns as f64;
-        ratio
-    }
 }
 
 impl Counts {
@@ -223,7 +208,6 @@ mod tests {
     #[test]
     fn a_thread_s_counts_are_read_as_it_wrote_them() {
         let counts = Counts::default();
-        assert_eq!(counts.read().events_per_turn().to_bits(), 0.0_f64.to_bits());
         counts.accepted();
         counts.accepted();
         counts.closed();
@@ -261,6 +245,5 @@ mod tests {
             }
         );
         assert_eq!(counts.read().severed(Cause::Read), 2);
-        assert_eq!(counts.read().events_per_turn().to_bits(), 2.0_f64.to_bits());
     }
 }

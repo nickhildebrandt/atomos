@@ -241,12 +241,6 @@ impl Layer {
         self.made.contains(key)
     }
 
-    /// The profile joined on `link`, where one is.
-    #[must_use]
-    pub fn joined_on(&self, link: &InterfaceName) -> Option<&Profile> {
-        self.joined.get(link).and_then(|key| self.profiles.get(key))
-    }
-
     /// The profiles the directory keeps: every one but those made for a
     /// card.
     pub fn kept(&self) -> impl Iterator<Item = &Profile> {

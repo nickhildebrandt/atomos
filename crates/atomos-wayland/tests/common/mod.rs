@@ -315,12 +315,7 @@ impl<S: Served> World<S> {
     /// A display with the compositor `S`, and a client with every global
     /// bound at the version the crate serves.
     pub(crate) fn served() -> Self {
-        Self::served_with(S::made, None)
-    }
-
-    /// [`World::served`], the compositor made by `made`.
-    pub(crate) fn served_by(made: impl FnOnce(&DisplayHandle) -> S) -> Self {
-        Self::served_with(made, None)
+        Self::served_with(None)
     }
 
     /// [`World::served`], every client -- the first and each neighbour --
@@ -329,21 +324,21 @@ impl<S: Served> World<S> {
     /// budget, and the ending of each said ([`World::take_dropped`]). Why a
     /// client was ended is read from its connection: `kept` stays empty.
     pub(crate) fn through_clients() -> Self {
-        Self::served_with(S::made, Some(Admitted::Clients))
+        Self::served_with(Some(Admitted::Clients))
     }
 
     /// A display with the compositor `S`, and a client of `access` -- a
     /// shell role's, a sandbox's -- with every public global bound. Why it
     /// is ended is read from its connection: `kept` stays empty.
     pub(crate) fn served_as(access: Access) -> Self {
-        Self::served_with(S::made, Some(Admitted::As(access)))
+        Self::served_with(Some(Admitted::As(access)))
     }
 
-    /// The compositor made by `made`, and the client taken in as `admitted`
-    /// says, else by the display with `kept`.
-    fn served_with(made: impl FnOnce(&DisplayHandle) -> S, admitted: Option<Admitted>) -> Self {
+    /// The compositor `S`, and the client taken in as `admitted` says, else
+    /// by the display with `kept`.
+    fn served_with(admitted: Option<Admitted>) -> Self {
         let mut display = Display::<S>::new(atomos_wayland::quota::IDS).expect("a display");
-        let mut server = made(&display.handle());
+        let mut server = S::made(&display.handle());
         let (theirs, ours) = UnixStream::pair().expect("a socket pair");
         let kept = Arc::new(Kept::default());
         let mut clients = None;
