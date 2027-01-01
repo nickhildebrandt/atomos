@@ -211,7 +211,9 @@ pub fn unit() -> Service {
             NETWORK_MANAGER_UNIT.trim_end_matches(".service"),
             "Drive the machine's links, addresses and routes towards its network plan",
         )
-        .program(&atomos_programs::NETWORK_MANAGER, &[])
+        // The reconciler by its command's word: its tree takes `reconcile`
+        // or `engine` and refuses no word at all (M3.222).
+        .program(&atomos_programs::NETWORK_MANAGER, &["reconcile"])
         .reaching(Network::KernelAndUnix)
     };
     let mut service = Service::declared(program).in_layer(Layer::Network);
