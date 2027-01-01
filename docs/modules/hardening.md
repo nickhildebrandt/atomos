@@ -109,7 +109,7 @@ writable layer's share (`atomos.upper_size=50%`, [memory](memory.md)):
 | Word | Why | Claimed |
 | --- | --- | --- |
 | `lockdown=integrity`, `module.sig_enforce=1` | Only a signed module loads: what replaced locking module loading ([below](#hardening), §12, Q-064) | both |
-| `module_blacklist=dccp,dccp_diag,…,vivid` | And of the signed ones, none [the blocklist](#the-blocklist) names: the kernel refuses each by its name, however it is asked to load it | yes |
+| `module_blacklist=dccp,dccp_diag,…,hid_picolcd` | And of the signed ones, none [the blocklist](#the-blocklist) names: the kernel refuses each by its name, however it is asked to load it | yes |
 | `init_on_alloc=1`, `init_on_free=1` | Memory is wiped as it is handed out and as it is given back: what a freed page held is not there for whoever is given it next. The first is Debian's default | both |
 | `slab_nomerge` | Every kind of the kernel's objects in a cache of its own: an overflow in one cannot reach another that only happened to be the same size. Debian's kernel merged 124 caches into others | yes |
 | `page_alloc.shuffle=1` | Free pages handed out in an order nobody can predict | yes |
@@ -273,7 +273,7 @@ is refused alike, and no program runs for it. kmod's
 refusal (`modprobe.d(5)`) and stopped nothing that did not ask `modprobe`.
 
 Every module that depends on a blocked one is named in its own right, so each
-is refused by its own name. The word is some 690 bytes of the line; the whole
+is refused by its own name. The word is some 820 bytes of the line; the whole
 line, a test image's longest and atomos Setup's profile included, stays under
 the 2,047 bytes an x86-64 kernel takes (`COMMAND_LINE_SIZE`,
 `arch/x86/include/asm/setup.h`, held by `deliver`'s tests).
@@ -292,6 +292,8 @@ M4.144).
 | Old and exotic filesystems | `cramfs`, `freevxfs`, `jffs2`, `hfs`, `hfsplus`, `gfs2`, and `adfs`, `affs`, `befs`, `bfs`, `efs`, `hpfs`, `minix`, `nilfs2`, `omfs`, `qnx4`, `qnx6`, `romfs`, `sysv`, `ufs` |
 | A test driver | `vivid`, a virtual video device that has been the way in for more than one privilege escalation |
 | The iSCSI initiator | `scsi_transport_iscsi`, `libiscsi`, `libiscsi_tcp`, `iscsi_tcp`, and the adapters that offload it: `libcxgbi`, `cxgb3i`, `cxgb4i`, `bnx2i`, `qedi`, `be2iscsi`, `qla4xxx`, `ib_iser`. No atomos machine attaches iSCSI storage, and a disk an iSCSI target announces hands udev words that systemd before 261 passes on unchecked to start units as root -- the workaround of GHSA-m8q3-73v4-wvg7 ([decision 0337](../decisions/0337-what-a-machine-takes-from-outside-its-image.md)) |
+| NVIDIA's graphics drivers | `nouveau`, `nova_core`, `nova`, the TV encoders `ch7006` and `sil164`, `typec_nvidia`, `i2c-nvidia-gpu`, `nvidiafb`, `rivafb`: atomos 1.0 supports no NVIDIA graphics ([decision 0407](../decisions/0407-no-nvidia-graphics-in-atomos-1-0.md)) |
+| The HID bridges of makers' boards | `hid-cp2112`, `hid-ft260`, `hid-mcp2221`, `hid-picolcd`: a USB device that gives one's IDs would get an I2C bus, GPIO lines, an ADC or a framebuffer, and a HID interface is admitted at a locked machine ([decision 0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md)); no supported machine has one (D-20261229-2346-2) |
 
 The names are the Debian kernel's own. The full list is
 `atomos_config::expectations::blocklist::BLOCKED`, in the crate
@@ -1162,7 +1164,7 @@ Not taken, each with its reason:
 | `hardening:kernel/kfence` | L2 | `/sys/module/kfence/parameters/sample_interval` is `100` | KFENCE samples. The one word a running machine can change, so the one with a breaker: sampling stopped, and started again |
 | `hardening:kernel/kfence_deferrable` | L2 | `/sys/module/kfence/parameters/deferrable` is `Y` | KFENCE takes its sample while the processor is awake anyway, and wakes no idle one for it. Set at boot alone, so not broken on a running machine |
 | `hardening:modules/blocked` | L2 | `/sys/module/kernel/parameters/module_blacklist` (root's alone to read) is the whole list, each name as Kbuild spells it | The kernel refuses every blocked module by its name. Set as it boots alone, so not broken on a running machine; the testkit's guest boots without the word and loads the module (below) |
-| `hardening:not_shipped/protocols`, `/firewire`, `/filesystems`, `/test_drivers`, `/iscsi` | L2 | No file of `dccp`, `firewire-core`, `hfsplus`, `vivid` or `iscsi_tcp` in the running kernel's tree, and `modprobe --config=/dev/null --show-depends` says each is not found | Each category is not shipped ([kernel](kernel.md#no-module-that-is-blocked-and-none-that-needs-one)) |
+| `hardening:not_shipped/protocols`, `/firewire`, `/filesystems`, `/test_drivers`, `/iscsi`, `/nvidia`, `/hid_bridges` | L2 | No file of `dccp`, `firewire-core`, `hfsplus`, `vivid`, `iscsi_tcp`, `nouveau` or `hid-cp2112` in the running kernel's tree, and `modprobe --config=/dev/null --show-depends` says each is not found | Each category is not shipped ([kernel](kernel.md#no-module-that-is-blocked-and-none-that-needs-one)) |
 | `hardening:modules/needs_met` | L2 | Every module of the running kernel's tree finds each module its `.modinfo` names, in the tree or built in | Leaving the blocked modules out broke nothing |
 | `hardening:filesystems/udf_read_only` | L3 | The daemon writes an image laid out as Windows' installation media are -- UDF 1.02 behind an ISO 9660 bridge, its partition read-only, `autorun.inf` and a `sources/install.wim` of 5 GiB less 8 KiB, sparse -- to the directory the claim names, `/run`, and `mount --read-write -t udf -o loop` it: refused as write-protected. `mount --read-only`: mounted as `udf`, `ro` in `mountinfo`, the ISO 9660 note not shown, `autorun.inf` as written, `install.wim` of its size, nought at its start and its last block past 4 GiB as written. Unmounted -- every mount left there undone, the kernel's table read for it -- and the files taken away. Broken by a `blacklist udf` line in `modprobe.d`, which the mount's request for the alias `fs-udf` meets with no module and no program run, and the driver taken out | The kernel loads UDF, mounts it read-only and refuses a read-only medium read and written |
 | `hardening:filesystems/udisks_udf_read_only` | L2 | `/etc/udisks2/mount_options.conf` is the module's text, whole -- `[defaults]` without `rw`, UDF's `ro`, UDF's lists under every other signature, the writable lists -- so a line allowing `rw` again anywhere in it fails the claim | udisks is told to mount UDF read-only and to refuse `rw`, on every machine whose `packages` name `udisks2` -- claimed there, at that line, and on no other; what udisks does with it is measurement 0153's and the module's test's |
