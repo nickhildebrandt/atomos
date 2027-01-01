@@ -1292,7 +1292,7 @@ Description=Write a version an administrator pushes into slot a
 OnSuccess=atomos-update-restart.service
 Requires=atomos-update-brake-clock.service
 Wants=atomos-update-hardware.service
-After=boot-complete.target systemd-bless-boot.service atomos-update-floor.service atomos-update-raise.service atomos-update-hardware.service atomos-update-brake-clock.service
+After=boot-complete.target systemd-bless-boot.service atomos-update-floor.service atomos-update-raise.service atomos-update-hardware.service atomos-update-brake-clock.service atomos-update-standing.service
 
 [Service]
 Type=oneshot
@@ -1384,7 +1384,7 @@ Description=Write a version an administrator pushes into slot b
 OnSuccess=atomos-update-restart.service
 Requires=atomos-update-brake-clock.service
 Wants=atomos-update-hardware.service
-After=boot-complete.target systemd-bless-boot.service atomos-update-floor.service atomos-update-raise.service atomos-update-hardware.service atomos-update-brake-clock.service
+After=boot-complete.target systemd-bless-boot.service atomos-update-floor.service atomos-update-raise.service atomos-update-hardware.service atomos-update-brake-clock.service atomos-update-standing.service
 
 [Service]
 Type=oneshot

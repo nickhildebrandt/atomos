@@ -15,13 +15,15 @@ use std::path::PathBuf;
 use atomos_fat::medium::{Medium, Source};
 use atomos_image::disk;
 use atomos_image::entries;
+use atomos_revocation::standing;
+use atomos_revocation::standing::PATH as TABLE;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
-use atomos_update::esp;
 use atomos_update::judged::Refusal;
 use atomos_update::machine::SlotName;
 use atomos_update::manifest::{Held, Part};
 use atomos_update::prefix::{Begun, Prefix};
 use atomos_update::written::{self, CLEARED, Error, Newest, TakenUp};
+use atomos_update::{braked, esp};
 use atomos_vault::administrator::PrivateKey;
 
 use common::{BEFORE, Handing, Machine, NEWER, RUNNING, Update};
@@ -605,6 +607,81 @@ fn an_unsigned_manifest_is_refused_and_nothing_is_written() {
         atomos_error::said(&error)
     );
     assert!(atomos_error::said(&error).contains("carries no signature"));
+}
+
+/// The machine's table of standing: one device that stands, a person's key
+/// `[0x70; 32]` locked by its digest, and the administrator's key `locked`,
+/// where one is given, locked by the act `[0xac; 32]`.
+fn table_locking(locked: Option<&PrivateKey>) -> Vec<u8> {
+    let digest = |key: &PrivateKey| {
+        atomos_cryptography::digest::standard(
+            atomos_cryptography::digest::Standard::OpenSshFingerprint,
+            &key.public().expect("public").blob(),
+        )
+    };
+    let mut keys = vec![standing::Locked {
+        digest: [0x70; 32],
+        act: [1; 32],
+    }];
+    keys.extend(locked.map(|key| standing::Locked {
+        digest: digest(key),
+        act: [0xac; 32],
+    }));
+    let row = standing::Row {
+        subject: [3; 32],
+        kind: standing::Kind::Device,
+        role: standing::Role::Endpoint,
+        public: standing::Public::Unnamed,
+    };
+    standing::Table::new(
+        atomos_cryptography::tls::revocation::Moment(1),
+        &[row],
+        &keys,
+    )
+    .expect("a table")
+    .write()
+}
+
+/// Verifies: REQ-UPDATE-282. Technique: state-transition. Oracle:
+/// specification (0379 item 9 as amended on 2026-12-31: no act of a key
+/// the register holds suspended, removed or locked counts, read from the
+/// machine's one table of standing; brakeadmins' rule 4: a suspended key
+/// signs nothing).
+///
+/// A version whose manifest the administrator signed is refused by the
+/// brake before a byte is written once the machine's table locks that key,
+/// naming the act that locked it; a table that does not read refuses it
+/// too, as whether the signer stands is not known; and a table that locks
+/// only other keys lets it be written. A brake that read no table would
+/// write it.
+#[test]
+fn a_version_signed_by_a_locked_key_is_refused_and_nothing_is_written() {
+    let error = refused(Left::AsItWas, |machine| {
+        machine.write(TABLE, table_locking(Some(&machine.key)));
+        Handing::of(Update::of(NEWER, &machine.key).served(machine))
+    });
+    assert!(
+        matches!(&error, Error::Braked(braked::Error::SignerLocked { act, .. }) if act == &"ac".repeat(32)),
+        "{}",
+        atomos_error::said(&error)
+    );
+    let error = refused(Left::AsItWas, |machine| {
+        let mut broken = table_locking(Some(&machine.key));
+        broken.pop();
+        machine.write(TABLE, broken);
+        Handing::of(Update::of(NEWER, &machine.key).served(machine))
+    });
+    assert!(
+        matches!(error, Error::Braked(braked::Error::Standing(_))),
+        "{}",
+        atomos_error::said(&error)
+    );
+    let machine = Machine::new(Some(BEFORE));
+    machine.write(TABLE, table_locking(None));
+    let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine));
+    let written = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect("written");
+    assert_eq!(written.version, NEWER);
 }
 
 #[test]
