@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The one reader of a credential: a secret systemd hands a service as a
 //! file in the directory `$CREDENTIALS_DIRECTORY` names (systemd.exec(5),

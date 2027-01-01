@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A secret in memory, the one way: the box every secret of atomos's own is
 //! held in ([`SecretBox`], decision 0156), the key every seal and derivation
