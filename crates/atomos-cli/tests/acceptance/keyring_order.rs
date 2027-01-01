@@ -5,9 +5,9 @@
 //! ([`order_asked_laid`]) says in the machine's journal, once it is up, what
 //! systemd's verifier finds of the keyring's unit -- its unit and every
 //! unit it names loaded, and its start's job made, which an ordering cycle
-//! fails --, what `systemd-analyze critical-chain` answers of it -- a test
-//! image's boot never finishes, which it refuses ([`super::boot_phases`])
-//! --, the units
+//! fails --, what `systemd-analyze critical-chain` answers of it -- which
+//! it refuses while the boot is under way ([`super::boot_phases`]) --, the
+//! units
 //! ordered after the keyring, the units `local-fs.target` is ordered after
 //! and those it wants, and every unit's stamps. Read here ([`ordered`]), from
 //! the journal the machine hands out as it writes it, by the unit's name --

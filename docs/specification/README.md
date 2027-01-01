@@ -2286,6 +2286,7 @@ not the decision tables or the mutants.
 | crates/atomos-modules/src/systemd/presets.rs | critical | Q-398 | the image's preset: every unit atomos starts decided once under the module that asked, every other disabled; a unit left enabled runs a package's service unhardened |
 | crates/atomos-modules/src/systemd/sealing.rs | critical | REQ-BOOT-121 | the barrier on `systemd-pcrphase-sysinit.service` |
 | crates/atomos-modules/src/systemd/targets.rs | critical | REQ-BOOT-99 | the one writer of the target's directives |
+| crates/atomos-modules/src/systemd/tested.rs | critical | M3.259; REQ-TESTIMAGE-16 | the test's own units and drop-ins rendered: a wall lifted without its reason, or a grant beyond what was measured, confines a test's checker otherwise than its case says |
 | crates/atomos-modules/src/systemfile.rs | critical | CONTRIBUTING §5a; CONTRIBUTING §12b; REQ-PERM-38; REQ-PERM-278; REQ-RESOURCE-55; REQ-RESOURCE-62 | the one place a file in /etc is written, with its owner and mode; a fault ships a configuration file with wrong rights |
 | crates/atomos-modules/src/telemetry.rs | critical | M7.5; REQ-CRYPTO-225; REQ-IDENTITY-45; REQ-OBSERVE-155 | ships the journal to the project's receiver by atomos-node; it implements critical requirements |
 | crates/atomos-modules/src/threats.rs | critical | [0089](../decisions/0089-dns-threat-feeds.md); REQ-FIREWALL-107; REQ-FIREWALL-111; REQ-FIREWALL-115; REQ-FIREWALL-116 | writes the loader's unit and privileges and the countries' floor |
