@@ -19,6 +19,8 @@ kind = "own"
 # contract's order (DAS-100, DAS-900): the derivation and the vocabulary
 # the configuration and the module kit share.
 atomos-database-terms = { workspace = true }
+# A refused migration's, name's and document's errors (§5d rule 22).
+atomos-error = { workspace = true }
 # A document's JSON, written and read (decision 0007, roadmap M3.104):
 # atomos's one JSON, whose numbers read back as the very numbers written,
 # which a document is held to, and whose faults are said by their category.
@@ -33,12 +35,8 @@ atomos-pooler = { workspace = true }
 diesel = { workspace = true }
 # A document's type described to its JSON.
 serde = { workspace = true }
-# A refused migration's, name's and document's errors (§5d rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# A refusal said with every cause in the tests (§5d rule 39).
-atomos-error = { workspace = true }
 # The oracles' PostgreSQL and its connection, and the properties'
 # configuration (§5d rules 30 and 33).
 atomos-testkit = { workspace = true }

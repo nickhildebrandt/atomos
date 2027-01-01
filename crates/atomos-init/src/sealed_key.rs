@@ -34,17 +34,19 @@ pub enum Handed {
     Refused(Refusal),
 }
 
-/// Why what came of the sealed secret could not be left in the new root.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file could not be written.
-    #[error("writing {}: {why}", path.display())]
-    Unwritten {
-        /// The file.
-        path: PathBuf,
-        /// What the kernel said.
-        why: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why what came of the sealed secret could not be left in the new root.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file could not be written.
+        #[error("writing {}: {why}", path.display())]
+        Unwritten {
+            /// The file.
+            path: PathBuf,
+            /// What the kernel said.
+            why: std::io::Error,
+        },
+    }
 }
 
 /// The secret `kept` seals on the ESP mounted at `esp`, held to the image's

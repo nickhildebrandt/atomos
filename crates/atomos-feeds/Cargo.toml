@@ -107,7 +107,6 @@ atomos-version = { workspace = true }
 # The calendar a month of DB-IP's and a STIX timestamp are counted in:
 # atomos's one time home (decision 0107, amended 2026-12-25).
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A database packed with gzip, as DB-IP packs it, by the one encoder

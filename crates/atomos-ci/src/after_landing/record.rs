@@ -174,70 +174,72 @@ impl RunRow {
     }
 }
 
-/// Why the record could not be read or written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A table could not be read.
-    #[error("{} could not be read", path.display())]
-    Read {
-        /// The table.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A table's header declares other columns than its reader's form.
-    #[error("{} is no table of its reader's form", path.display())]
-    Form {
-        /// The table.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        why: Undeclared,
-    },
-    /// A line of a table is no row of its form.
-    #[error("{} holds a line that is no row: the duty's to mend", path.display())]
-    Refused {
-        /// The table.
-        path: PathBuf,
-        /// The line, and why.
-        #[source]
-        refused: Refused,
-    },
-    /// A column of a row does not read.
-    #[error(
-        "{} line {line}: the column `{column}` holds {value:?}, which does not read: the duty's to \
-         mend",
-        path.display()
-    )]
-    Field {
-        /// The table.
-        path: PathBuf,
-        /// The line, counting from one.
-        line: usize,
-        /// The column.
-        column: &'static str,
-        /// What it holds.
-        value: String,
-    },
-    /// A row cannot be written in its table's form.
-    #[error("a row of {} cannot be written", path.display())]
-    Unwritable {
-        /// The table.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        why: Unwritable,
-    },
-    /// A table could not be written.
-    #[error("{} could not be written", path.display())]
-    Written {
-        /// The table.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the record could not be read or written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A table could not be read.
+        #[error("{} could not be read", path.display())]
+        Read {
+            /// The table.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A table's header declares other columns than its reader's form.
+        #[error("{} is no table of its reader's form", path.display())]
+        Form {
+            /// The table.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            why: Undeclared,
+        },
+        /// A line of a table is no row of its form.
+        #[error("{} holds a line that is no row: the duty's to mend", path.display())]
+        Refused {
+            /// The table.
+            path: PathBuf,
+            /// The line, and why.
+            #[source]
+            refused: Refused,
+        },
+        /// A column of a row does not read.
+        #[error(
+            "{} line {line}: the column `{column}` holds {value:?}, which does not read: the duty's to \
+             mend",
+            path.display()
+        )]
+        Field {
+            /// The table.
+            path: PathBuf,
+            /// The line, counting from one.
+            line: usize,
+            /// The column.
+            column: &'static str,
+            /// What it holds.
+            value: String,
+        },
+        /// A row cannot be written in its table's form.
+        #[error("a row of {} cannot be written", path.display())]
+        Unwritable {
+            /// The table.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            why: Unwritable,
+        },
+        /// A table could not be written.
+        #[error("{} could not be written", path.display())]
+        Written {
+            /// The table.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// The header of a table of `form`: its kind and its columns.

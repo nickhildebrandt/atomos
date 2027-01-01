@@ -106,67 +106,71 @@ pub struct Record {
     pub descriptors: Vec<OwnedFd>,
 }
 
-/// Why a record was not sent or received.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The kernel refused the call: [`Errno::AGAIN`] where the socket does
-    /// not wait, `EPIPE` where the peer is gone.
-    #[error("the channel's socket failed")]
-    Kernel(#[source] Errno),
-    /// The descriptor handed over is no `SOCK_SEQPACKET` socket.
-    #[error("the descriptor is no SOCK_SEQPACKET socket")]
-    NotRecords,
-    /// The descriptor is no socket at all.
-    #[error("the descriptor is no socket")]
-    NotSocket,
-    /// The channel's bound on descriptors is past what the kernel carries.
-    #[error("a bound of {0} descriptors, more than the kernel carries with one record")]
-    Bounds(usize),
-    /// A record to send or one received that breaks the channel's bounds.
-    #[error("a record that breaks the channel's bounds: {0}")]
-    Breach(Breach),
+atomos_error::error! {
+    /// Why a record was not sent or received.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The kernel refused the call: [`Errno::AGAIN`] where the socket does
+        /// not wait, `EPIPE` where the peer is gone.
+        #[error("the channel's socket failed")]
+        Kernel(#[source] Errno),
+        /// The descriptor handed over is no `SOCK_SEQPACKET` socket.
+        #[error("the descriptor is no SOCK_SEQPACKET socket")]
+        NotRecords,
+        /// The descriptor is no socket at all.
+        #[error("the descriptor is no socket")]
+        NotSocket,
+        /// The channel's bound on descriptors is past what the kernel carries.
+        #[error("a bound of {0} descriptors, more than the kernel carries with one record")]
+        Bounds(usize),
+        /// A record to send or one received that breaks the channel's bounds.
+        #[error("a record that breaks the channel's bounds: {0}")]
+        Breach(Breach),
+    }
 }
 
-/// How a record or a message breaks the channel, whatever its protocol.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Breach {
-    /// A record longer than its bound, or a message than its kind's
-    /// longest: as many bytes as the kernel said came.
-    #[error("a message of {length} bytes came, longer than the {longest} its kind may be")]
-    Oversized {
-        /// Its length.
-        length: usize,
-        /// The longest it may be.
-        longest: usize,
-    },
-    /// No bytes, from a peer still there.
-    #[error("an empty record came from a peer still there")]
-    Empty,
-    /// More descriptors than the channel's bound.
-    #[error("a record came with {0} descriptors, more than the channel carries")]
-    TooManyDescriptors(usize),
-    /// A record whose descriptors the kernel cut: more than the receiver
-    /// may hold, which the kernel closed.
-    #[error("a message came with more descriptors than the receiver may hold")]
-    Truncated,
-    /// A message with another count of descriptors than its kind carries.
-    #[error("a message came with {came} descriptors, where its kind carries {expected}")]
-    Descriptors {
-        /// How many came.
-        came: usize,
-        /// How many its kind carries.
-        expected: usize,
-    },
-    /// A descriptor of another kind of file than its message's kind says.
-    #[error("a message's descriptor {index} is a {found}, where its kind carries a {expected}")]
-    Kind {
-        /// Which, counted from nought.
-        index: usize,
-        /// What it is.
-        found: Kind,
-        /// What its message's kind says.
-        expected: Kind,
-    },
+atomos_error::error! {
+    /// How a record or a message breaks the channel, whatever its protocol.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Breach {
+        /// A record longer than its bound, or a message than its kind's
+        /// longest: as many bytes as the kernel said came.
+        #[error("a message of {length} bytes came, longer than the {longest} its kind may be")]
+        Oversized {
+            /// Its length.
+            length: usize,
+            /// The longest it may be.
+            longest: usize,
+        },
+        /// No bytes, from a peer still there.
+        #[error("an empty record came from a peer still there")]
+        Empty,
+        /// More descriptors than the channel's bound.
+        #[error("a record came with {0} descriptors, more than the channel carries")]
+        TooManyDescriptors(usize),
+        /// A record whose descriptors the kernel cut: more than the receiver
+        /// may hold, which the kernel closed.
+        #[error("a message came with more descriptors than the receiver may hold")]
+        Truncated,
+        /// A message with another count of descriptors than its kind carries.
+        #[error("a message came with {came} descriptors, where its kind carries {expected}")]
+        Descriptors {
+            /// How many came.
+            came: usize,
+            /// How many its kind carries.
+            expected: usize,
+        },
+        /// A descriptor of another kind of file than its message's kind says.
+        #[error("a message's descriptor {index} is a {found}, where its kind carries a {expected}")]
+        Kind {
+            /// Which, counted from nought.
+            index: usize,
+            /// What it is.
+            found: Kind,
+            /// What its message's kind says.
+            expected: Kind,
+        },
+    }
 }
 
 /// A kind of file, as a breach says it.
@@ -214,19 +218,28 @@ pub trait Messages {
     fn descriptors(message: &Self::Message<'_>) -> &'static [FileType];
 }
 
-/// Why a message was not received: the channel's failure, a breach of the
-/// channel, or a message that does not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Fault<M> {
-    /// The channel failed: what the kernel answered.
-    #[error("the channel failed")]
-    Channel(#[source] Errno),
-    /// The message breaks the channel.
-    #[error("{0}")]
-    Breach(Breach),
-    /// The message does not read.
-    #[error("a message does not read")]
-    Malformed(#[source] M),
+atomos_error::error! {
+    /// Why a message was not received: the channel's failure, a breach of the
+    /// channel, or a message that does not read.
+    #[derive(Debug)]
+    pub enum Fault<M> {
+        /// The channel failed: what the kernel answered.
+        Channel(#[source] Errno),
+        /// The message breaks the channel.
+        Breach(Breach),
+        /// The message does not read.
+        Malformed(#[source] M),
+    }
+}
+
+impl<M> fmt::Display for Fault<M> {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Channel(..) => formatter.write_str("the channel failed"),
+            Self::Breach(breach) => write!(formatter, "{breach}"),
+            Self::Malformed(..) => formatter.write_str("a message does not read"),
+        }
+    }
 }
 
 /// A message received and held to its kind, the descriptors that came
@@ -1053,9 +1066,11 @@ mod tests {
     /// or one whose first byte is past two, does not read.
     struct Counted;
 
-    #[derive(Debug, PartialEq, Eq, thiserror::Error)]
-    #[error("no counted message")]
-    struct Uncounted;
+    atomos_error::error! {
+        #[error("no counted message")]
+        #[derive(Debug, PartialEq, Eq)]
+        struct Uncounted;
+    }
 
     /// The files a counted message carries: none, one or two.
     const FILES: [&[FileType]; 3] = [

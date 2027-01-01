@@ -103,31 +103,33 @@ impl Default for Devices {
     }
 }
 
-/// Why the cameras could not be listed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// `GStreamer` has no such device provider: its plugin is missing.
-    #[error("GStreamer has no device provider {provider}")]
-    Missing {
-        /// The provider's factory.
-        provider: &'static str,
-    },
-    /// The provider takes no `PipeWire` remote: it would reach the
-    /// session's graph past the portal (the rulebook, R22.22).
-    #[error("the device provider {provider} takes no PipeWire remote from the portal")]
-    Unportaled {
-        /// The provider's factory.
-        provider: &'static str,
-    },
-    /// The provider could not start: it reached no `PipeWire`.
-    #[error("the device provider {provider} could not start")]
-    Unstarted {
-        /// The provider's factory.
-        provider: &'static str,
-        /// Why.
-        #[source]
-        source: glib::BoolError,
-    },
+atomos_error::error! {
+    /// Why the cameras could not be listed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// `GStreamer` has no such device provider: its plugin is missing.
+        #[error("GStreamer has no device provider {provider}")]
+        Missing {
+            /// The provider's factory.
+            provider: &'static str,
+        },
+        /// The provider takes no `PipeWire` remote: it would reach the
+        /// session's graph past the portal (the rulebook, R22.22).
+        #[error("the device provider {provider} takes no PipeWire remote from the portal")]
+        Unportaled {
+            /// The provider's factory.
+            provider: &'static str,
+        },
+        /// The provider could not start: it reached no `PipeWire`.
+        #[error("the device provider {provider} could not start")]
+        Unstarted {
+            /// The provider's factory.
+            provider: &'static str,
+            /// Why.
+            #[source]
+            source: glib::BoolError,
+        },
+    }
 }
 
 /// What a camera's stream is, as `PipeWire` types its media (`media.type`):
@@ -140,17 +142,19 @@ pub const MEDIA_CATEGORY: &str = "Capture";
 /// What a camera's stream is for (`media.role`): a camera's.
 pub const MEDIA_ROLE: &str = "Camera";
 
-/// A camera's source that cannot say what its stream is: it lacks a
-/// property `pipewiresrc` has.
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "the camera's source, a {source_type}, takes no {property}, which PipeWire's source takes: its stream cannot say that it is a camera's video capture, by which PipeWire's session manager finds it the camera; the system's GStreamer plugin of PipeWire is to be mended, which nothing in the Camera can do"
-)]
-pub struct Undeclared {
-    /// The source's type, as `GObject` names it.
-    pub source_type: String,
-    /// The property it lacks.
-    pub property: &'static str,
+atomos_error::error! {
+    /// A camera's source that cannot say what its stream is: it lacks a
+    /// property `pipewiresrc` has.
+    #[error(
+        "the camera's source, a {source_type}, takes no {property}, which PipeWire's source takes: its stream cannot say that it is a camera's video capture, by which PipeWire's session manager finds it the camera; the system's GStreamer plugin of PipeWire is to be mended, which nothing in the Camera can do"
+    )]
+    #[derive(Debug)]
+    pub struct Undeclared {
+        /// The source's type, as `GObject` names it.
+        pub source_type: String,
+        /// The property it lacks.
+        pub property: &'static str,
+    }
 }
 
 /// The properties a camera's stream carries to `PipeWire`: a video

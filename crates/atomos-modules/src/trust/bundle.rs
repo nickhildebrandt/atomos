@@ -61,28 +61,30 @@ pub struct Bundle {
     pub links: BTreeMap<String, String>,
 }
 
-/// Why no bundle is made of the roots given.
-#[derive(Debug, thiserror::Error)]
-pub enum Unbundled {
-    /// A root lies where the program does not read one, or in a file whose
-    /// name does not end in `.crt`.
-    #[error(
-        "{path} is no root's file: a root lies under {DISTRIBUTED} or {LOCAL}, in a file whose \
-         name ends in {ENDING}"
-    )]
-    Elsewhere {
-        /// Its path.
-        path: String,
-    },
-    /// A root's file is not one certificate.
-    #[error("{path} is no root")]
-    NotARoot {
-        /// Its path.
-        path: String,
-        /// Why.
-        #[source]
-        why: Unhashable,
-    },
+atomos_error::error! {
+    /// Why no bundle is made of the roots given.
+    #[derive(Debug)]
+    pub enum Unbundled {
+        /// A root lies where the program does not read one, or in a file whose
+        /// name does not end in `.crt`.
+        #[error(
+            "{path} is no root's file: a root lies under {DISTRIBUTED} or {LOCAL}, in a file whose \
+             name ends in {ENDING}"
+        )]
+        Elsewhere {
+            /// Its path.
+            path: String,
+        },
+        /// A root's file is not one certificate.
+        #[error("{path} is no root")]
+        NotARoot {
+            /// Its path.
+            path: String,
+            /// Why.
+            #[source]
+            why: Unhashable,
+        },
+    }
 }
 
 /// Where a root lies: among the distribution's or the machine's own, which

@@ -91,81 +91,83 @@ impl From<Status> for State {
     }
 }
 
-/// Why a recording failed: never by the recording's path, which is below
-/// the person's home, nor by `GStreamer`'s details, which name the file --
-/// a person's content, which no journal entry holds (CONTRIBUTING §12d).
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// `GStreamer` could not start.
-    #[error("GStreamer could not start")]
-    Started(#[source] glib::Error),
-    /// The recordings directory could not be made.
-    #[error("the recordings directory could not be made")]
-    Directory {
-        /// What the file system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The recording's file could not be made.
-    #[error("the recording's file could not be created")]
-    File {
-        /// What the file system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Every name a new recording is offered is taken, or the translation
-    /// of "Recording %d" makes none.
-    #[error("no name is free for a new recording")]
-    Unnamed,
-    /// The thread that made the file panicked.
-    #[error("the thread that made the recording's file panicked")]
-    Panicked,
-    /// An element could not be made: its plugin is missing.
-    #[error("GStreamer could not make the element {element}")]
-    Element {
-        /// The element's factory.
-        element: &'static str,
-        /// What `GStreamer` said.
-        #[source]
-        source: glib::BoolError,
-    },
-    /// An encoder has no setting of the name and type the profile gives.
-    #[error("the encoder {element} takes no setting {name} of the value {value:?}")]
-    Setting {
-        /// The encoder's factory.
-        element: &'static str,
-        /// The setting's name.
-        name: &'static str,
-        /// The value the profile gives it.
-        value: Value,
-    },
-    /// The pipeline's elements could not be added or linked.
-    #[error("the recording's pipeline could not be built")]
-    Pipeline {
-        /// What `GStreamer` said.
-        #[from]
-        source: glib::BoolError,
-    },
-    /// The pipeline refused to change its state.
-    #[error("the recording's pipeline could not change its state")]
-    State {
-        /// What `GStreamer` said.
-        #[source]
-        source: gstreamer::StateChangeError,
-    },
-    /// The pipeline failed while it recorded.
-    #[error("the recording's pipeline failed")]
-    Stream {
-        /// What `GStreamer` said.
-        #[source]
-        source: glib::Error,
-    },
-    /// A plugin the profile needs is missing.
-    #[error("a GStreamer plugin is missing: {description}")]
-    Plugin {
-        /// What `GStreamer` says is missing.
-        description: String,
-    },
+atomos_error::error! {
+    /// Why a recording failed: never by the recording's path, which is below
+    /// the person's home, nor by `GStreamer`'s details, which name the file --
+    /// a person's content, which no journal entry holds (CONTRIBUTING §12d).
+    #[derive(Debug)]
+    pub enum Error {
+        /// `GStreamer` could not start.
+        #[error("GStreamer could not start")]
+        Started(#[source] glib::Error),
+        /// The recordings directory could not be made.
+        #[error("the recordings directory could not be made")]
+        Directory {
+            /// What the file system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The recording's file could not be made.
+        #[error("the recording's file could not be created")]
+        File {
+            /// What the file system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Every name a new recording is offered is taken, or the translation
+        /// of "Recording %d" makes none.
+        #[error("no name is free for a new recording")]
+        Unnamed,
+        /// The thread that made the file panicked.
+        #[error("the thread that made the recording's file panicked")]
+        Panicked,
+        /// An element could not be made: its plugin is missing.
+        #[error("GStreamer could not make the element {element}")]
+        Element {
+            /// The element's factory.
+            element: &'static str,
+            /// What `GStreamer` said.
+            #[source]
+            source: glib::BoolError,
+        },
+        /// An encoder has no setting of the name and type the profile gives.
+        #[error("the encoder {element} takes no setting {name} of the value {value:?}")]
+        Setting {
+            /// The encoder's factory.
+            element: &'static str,
+            /// The setting's name.
+            name: &'static str,
+            /// The value the profile gives it.
+            value: Value,
+        },
+        /// The pipeline's elements could not be added or linked.
+        #[error("the recording's pipeline could not be built")]
+        Pipeline {
+            /// What `GStreamer` said.
+            #[from]
+            source: glib::BoolError,
+        },
+        /// The pipeline refused to change its state.
+        #[error("the recording's pipeline could not change its state")]
+        State {
+            /// What `GStreamer` said.
+            #[source]
+            source: gstreamer::StateChangeError,
+        },
+        /// The pipeline failed while it recorded.
+        #[error("the recording's pipeline failed")]
+        Stream {
+            /// What `GStreamer` said.
+            #[source]
+            source: glib::Error,
+        },
+        /// A plugin the profile needs is missing.
+        #[error("a GStreamer plugin is missing: {description}")]
+        Plugin {
+            /// What `GStreamer` says is missing.
+            description: String,
+        },
+    }
 }
 
 /// A recording that was kept: its file and its peaks.

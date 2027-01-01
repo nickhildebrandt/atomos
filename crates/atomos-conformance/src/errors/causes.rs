@@ -5,15 +5,19 @@
 //! does both makes a printed chain repeat its innermost cause once per
 //! layer above it.
 //!
-//! In every Rust file of the tree, its tests' too, no `thiserror` message
-//! -- the `#[error("...")]` of a struct, or of an enum's variant -- prints
-//! a field the error also returns as `source()`: one marked `#[source]` or
-//! `#[from]`, or named `source`. A message prints a field by its name or
-//! its index in a placeholder of its literal, `{source}`, `{0:?}` -- an
-//! escaped `{{` is no placeholder -- unless a named argument after the
-//! literal, `source = ...`, takes the name; or as an argument after the
-//! literal, `.source`, `.0`. `#[error(transparent)]` prints nothing of its
-//! own, and an `#[error]` on an enum itself is no variant's message.
+//! In every Rust file of the tree, its tests' too, no message of an error
+//! type `atomos_error::error!` declares (§5d rule 22) -- the
+//! `#[error("...")]` of a struct, or of an enum's variant -- prints a field
+//! the error also returns as `source()`: one marked `#[source]` or
+//! `#[from]`. A message prints a field by its name or its index in a
+//! placeholder of its literal, `{source}`, `{0:?}` -- an escaped `{{` is no
+//! placeholder -- unless a named argument after the literal, `source =
+//! ...`, takes the name; or as an argument after the literal: a named
+//! field by its name bare, `source`, `source.kind()`, which the macro binds,
+//! and a tuple's field by its index, `.0`. `#[error(transparent)]` prints
+//! nothing of its own, and an `#[error]` on an enum itself is no variant's
+//! message. The syntax tree holds the type the macro declares as its item
+//! (`crate::syntax`).
 //!
 //! It ports `check_error_causes`, whose Python found `#[error(` in the
 //! text with its comments blanked and its literals masked, and read the
@@ -25,7 +29,8 @@
 //! the Python passed over without reading its fields, and a message in a
 //! macro's tokens it read. An argument after the literal is read from its
 //! tokens as the Python read the text: a dot right before a name, and not
-//! right after a name, a literal, a dot or a closing `)` or `]`.
+//! right after a name, a literal, a dot or a closing `)` or `]`; and,
+//! since the macro binds a named field by its name, a name bare.
 
 use std::collections::BTreeSet;
 
@@ -43,14 +48,11 @@ const ID: &str = "C-ERROR-6";
 /// check it ports read.
 const PLACES: &[&str] = &[""];
 
-/// The name of the field thiserror returns as `source()` without a mark.
-const SOURCE: &str = "source";
-
 /// §6, an error says its cause once.
 pub(crate) const CAUSES: Rule = Rule {
     id: ID,
     paragraph: "\u{a7}6 causes",
-    holds: "no thiserror message prints a field its error also returns as source()",
+    holds: "no error type's message prints a field its error also returns as source()",
     // Positive (decision 0279): every error's message and fields, read
     // from the syntax tree, against the paragraph's form: the cause once.
     class: Class::Positive,
@@ -67,19 +69,20 @@ pub(crate) const CAUSES: Rule = Rule {
             name: "a struct that prints its source by name",
             files: &[(
                 "crates/atomos-image/src/disk.rs",
-                "#[derive(Debug, thiserror::Error)]\n#[error(\"{path}: {source}\")]\n\
-                 pub struct Unreadable { path: String, source: std::io::Error }\n",
+                "atomos_error::error! {\n#[error(\"{path}: {source}\")]\n#[derive(Debug)]\n\
+                 pub struct Unreadable { path: String, #[source] source: std::io::Error }\n}\n",
             )],
             links: &[],
         },
         Case {
-            name: "variants that print a #[from] by index and a #[source] by an argument",
+            name: "variants that print a #[from] by index and #[source]s by arguments",
             files: &[(
                 "crates/atomos-dyndns/src/update.rs",
-                "#[derive(Debug, thiserror::Error)]\npub enum Error {\n    \
+                "atomos_error::error! {\n#[derive(Debug)]\npub enum Error {\n    \
                  #[error(\"the server: {0}\")]\n    Unreachable(#[from] std::io::Error),\n    \
-                 #[error(\"{}: {}\", .server, .cause)]\n    \
-                 Refused { server: String, #[source] cause: Refusal },\n}\n",
+                 #[error(\"{}: {}\", server, cause.kind())]\n    \
+                 Refused { server: String, #[source] cause: Refusal },\n    \
+                 #[error(\"{}\", .0)]\n    Closed(#[source] Refusal),\n}\n}\n",
             )],
             links: &[],
         },
@@ -87,7 +90,8 @@ pub(crate) const CAUSES: Rule = Rule {
             name: "a message in a fuzz target",
             files: &[(
                 "fuzz/targets/read_x.rs",
-                "#[derive(Debug, thiserror::Error)]\n#[error(\"{0:?}\")]\nstruct Broken(#[source] Inner);\n",
+                "atomos_error::error! {\n#[error(\"{0:?}\")]\n#[derive(Debug)]\n\
+                 struct Broken(#[source] Inner);\n}\n",
             )],
             links: &[],
         },
@@ -103,26 +107,30 @@ pub(crate) const CAUSES: Rule = Rule {
         },
     ],
     passers: &[Case {
-        name: "a cause said once, escaped braces, shadowed names and no message",
+        name: "a cause said once, escaped braces, shadowed names, reached and called names and no message",
         files: &[
             (
                 "crates/atomos-image/src/disk.rs",
-                "#[derive(Debug, thiserror::Error)]\npub enum Error {\n    \
+                "atomos_error::error! {\n#[derive(Debug)]\npub enum Error {\n    \
                  #[error(\"{path} cannot be read\")]\n    \
-                 Unreadable { path: String, source: std::io::Error },\n    \
+                 Unreadable { path: String, #[source] source: std::io::Error },\n    \
                  #[error(\"{{source}} {source}\", source = \"x\")]\n    \
                  Escaped { #[source] source: std::io::Error },\n    \
                  #[error(transparent)]\n    Io(#[from] std::io::Error),\n    \
                  #[error(\"{0}\")]\n    Said(String),\n    \
-                 #[error(\"{}\", self.source)]\n    Owned { source: Inner },\n    \
-                 #[error(\"{}\", f(a).source)]\n    Called { source: Inner },\n    \
-                 #[error(fmt = said)]\n    Formatted { source: Inner },\n    \
-                 #[error(\"{source}\")]\n    Unit,\n}\n\
-                 #[derive(Debug, thiserror::Error)]\n#[error(\"{}\", .0)]\nstruct Plain(u8);\n\
-                 #[error(\"{source}\")]\nenum Whole { A { source: Inner } }\n\
-                 #[error[\"{source}\"]]\nstruct Bracketed { source: Inner }\n\
-                 #[error = \"{source}\"]\nstruct Named { source: Inner }\n\
-                 #[error(b\"{source}\")]\nstruct Bytes { source: Inner }\n",
+                 #[error(\"{}\", self.source)]\n    Owned { #[source] source: Inner },\n    \
+                 #[error(\"{}\", f(a).source)]\n    Called { #[source] source: Inner },\n    \
+                 #[error(\"{} {}\", source(), source!(), x::source, path == other)]\n    \
+                 Named { path: u8, other: u8, #[source] source: Inner },\n    \
+                 #[error(\"{}\", path.display())]\n    \
+                 Missing { path: PathBuf, #[source] cause: Inner },\n    \
+                 #[error(fmt = said)]\n    Formatted { #[source] source: Inner },\n    \
+                 #[error(\"{source}\")]\n    Unit,\n}\n}\n\
+                 atomos_error::error! {\n#[error(\"{}\", .0)]\n#[derive(Debug)]\nstruct Plain(u8);\n}\n\
+                 #[error(\"{source}\")]\nenum Whole { A { #[source] source: Inner } }\n\
+                 #[error[\"{source}\"]]\nstruct Bracketed { #[source] source: Inner }\n\
+                 #[error = \"{source}\"]\nstruct Named { #[source] source: Inner }\n\
+                 #[error(b\"{source}\")]\nstruct Bytes { #[source] source: Inner }\n",
             ),
             (
                 "docs/x.md",
@@ -204,7 +212,7 @@ impl<'ast> Visit<'ast> for Said {
 
 /// The fields of `fields` the error returns as `source()`, each by its
 /// name, or its index where it has none: one marked `#[source]` or
-/// `#[from]`, or named `source`.
+/// `#[from]`.
 fn returned(fields: &syn::Fields) -> BTreeSet<String> {
     fields
         .iter()
@@ -221,14 +229,15 @@ fn returned(fields: &syn::Fields) -> BTreeSet<String> {
                     .first()
                     .is_some_and(|first| first.ident == "source" || first.ident == "from")
             });
-            (marked || label == SOURCE).then_some(label)
+            marked.then_some(label)
         })
         .collect()
 }
 
 /// The fields a message, the tokens of its `#[error(...)]`, prints: each
-/// placeholder of its literal no named argument takes, and each argument
-/// written `.name`. None where its first token is no string literal.
+/// placeholder of its literal no named argument takes, each argument
+/// written `.name` and each name bare. None where its first token is no
+/// string literal.
 fn printed(tokens: &[TokenTree]) -> BTreeSet<String> {
     let Some((TokenTree::Literal(first), rest)) = tokens.split_first() else {
         return BTreeSet::new();
@@ -242,6 +251,7 @@ fn printed(tokens: &[TokenTree]) -> BTreeSet<String> {
         .filter(|name| !named.contains(name))
         .collect();
     printed.extend(dotted(rest));
+    printed.extend(bare(rest));
     printed
 }
 
@@ -402,6 +412,40 @@ fn dotted(rest: &[TokenTree]) -> BTreeSet<String> {
     names
 }
 
+/// The names the arguments `rest` give bare, as `atomos_error::error!`
+/// binds a named field: a name -- no keyword, no literal -- neither reached
+/// into nor along a path, right after a `.` or a `:`, nor called or a path's
+/// segment, right before a `(`, a `!` or a `:`, nor an argument's own name,
+/// right before a `=` that is no `==` or `=>`.
+fn bare(rest: &[TokenTree]) -> BTreeSet<String> {
+    let mut all = Vec::new();
+    pieces(rest, &mut all);
+    let mut names = BTreeSet::new();
+    for (at, piece) in all.iter().enumerate() {
+        let Kind::Word(word) = &piece.kind else {
+            continue;
+        };
+        let Ok(name) = syn::parse_str::<syn::Ident>(word) else {
+            continue;
+        };
+        let mark = |at: Option<usize>| match at.and_then(|at| all.get(at)) {
+            Some(Piece {
+                kind: Kind::Mark(mark),
+                ..
+            }) => Some(*mark),
+            _ => None,
+        };
+        let reached = matches!(mark(at.checked_sub(1)), Some('.' | ':'));
+        let called = matches!(mark(Some(at + 1)), Some('(' | '!' | ':'));
+        let argument =
+            mark(Some(at + 1)) == Some('=') && !matches!(mark(Some(at + 2)), Some('=' | '>'));
+        if !reached && !called && !argument {
+            names.insert(unraw(&name));
+        }
+    }
+    names
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
@@ -430,7 +474,7 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-42. Technique: partition (each breaker: a struct,
-    /// two variants, a fuzz target). Oracle: specification --
+    /// three variants, a fuzz target). Oracle: specification --
     /// `check_error_causes`' failure and action, one message, at the
     /// attribute's place.
     #[test]
@@ -464,8 +508,9 @@ mod tests {
         assert_eq!(
             heads,
             [
-                "crates/atomos-dyndns/src/update.rs:3:5: Unreachable prints {0}",
-                "crates/atomos-dyndns/src/update.rs:5:5: Refused prints {cause}",
+                "crates/atomos-dyndns/src/update.rs:4:5: Unreachable prints {0}",
+                "crates/atomos-dyndns/src/update.rs:6:5: Refused prints {cause}",
+                "crates/atomos-dyndns/src/update.rs:8:5: Closed prints {0}",
             ]
         );
         assert!(said(2)[0].starts_with("fuzz/targets/read_x.rs:2:1: Broken prints {0}"));
@@ -476,9 +521,10 @@ mod tests {
     /// Verifies: REQ-CI-42. Technique: partition (each form a message
     /// prints a field in, and its near forms). Oracle: specification -- the
     /// Python's `printed`: placeholders less the named arguments, and the
-    /// arguments `.name` not reached through a value.
+    /// arguments `.name` not reached through a value; and the names bare
+    /// the macro binds, not reached, called or named.
     #[test]
-    fn a_message_prints_its_placeholders_and_its_dotted_arguments() {
+    fn a_message_prints_its_placeholders_its_dotted_and_its_bare_arguments() {
         for (attribute, said) in [
             ("\"{a} {b:?} {c:>8} {0}\"", &["0", "a", "b", "c"][..]),
             ("\"{{a}} {{{b}}} {:?} {} {a.b}\"", &["b"]),
@@ -486,13 +532,17 @@ mod tests {
             ("\"{a:\"", &[]),
             ("\"{\"", &[]),
             ("\"{a}\", a = 1", &[]),
-            ("\"{a}\", a == 1, b => 2", &["a"]),
+            ("\"{a}\", a == 1, b => 2", &["a", "b"]),
             (
                 "r#\"{a}\"#, .b, .0, (.c), [.d], {.e}",
                 &["0", "a", "b", "c", "d", "e"],
             ),
-            ("\"\", x.a, f().b, v[0].c, ..d, \"s\".e, .0.1", &["0"]),
-            ("\"\", x .a, . b", &["a"]),
+            (
+                "\"\", x.a, f().b, v[0].c, ..d, \"s\".e, .0.1",
+                &["0", "v", "x"],
+            ),
+            ("\"\", x .a, . b", &["a", "x"]),
+            ("\"\", r#type, self, g!(h), i::j, k: l", &["h", "type"]),
             ("\"\", .\"s\"", &[]),
             ("transparent", &[]),
             ("fmt = said", &[]),
@@ -538,10 +588,11 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-42. Technique: partition (a field returned by each
-    /// mark, by its name, and none). Oracle: specification -- thiserror's
-    /// `source()`: `#[source]`, `#[from]`, or the name `source`.
+    /// mark, and none: a field named `source` without one). Oracle:
+    /// specification -- `atomos_error::error!`'s `source()`: `#[source]`
+    /// or `#[from]`.
     #[test]
-    fn a_field_is_returned_by_its_mark_or_its_name() {
+    fn a_field_is_returned_by_its_mark_alone() {
         let text = "#[error(\"{a} {b} {c} {d} {source} {r}\")]\nstruct S { #[source] a: X, \
                     #[from] b: X, #[serde(default)] c: X, d: X, source: X, #[source] r#r: X }\n\
                     #[error(\"{0} {1}\")]\nstruct T(#[from] X, X);\n";
@@ -553,7 +604,7 @@ mod tests {
         assert_eq!(
             heads,
             [
-                "crates/a/src/lib.rs:1:1: S prints {a}, {b}, {r}, {source}",
+                "crates/a/src/lib.rs:1:1: S prints {a}, {b}, {r}",
                 "crates/a/src/lib.rs:3:1: T prints {0}"
             ]
         );

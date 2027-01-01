@@ -12,8 +12,6 @@ use std::collections::hash_map;
 use std::fmt;
 use std::mem;
 
-use thiserror::Error;
-
 use super::state::StreamRecv;
 use super::{ClosedStream, Retransmits, ShouldTransmit, StreamId, StreamsState};
 use crate::connection::assembler::{Assembler, Chunk, IllegalOrderedRead};
@@ -473,35 +471,39 @@ enum ChunksState {
     Finalised,
 }
 
-/// Why a read of a stream gave no data.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Error)]
-pub enum Unread {
-    /// No more data is currently available on this stream.
-    ///
-    /// Where more arrives, a `StreamEvent::Readable` says so, and the read
-    /// may be tried again.
-    #[error("no data of the stream has arrived to read yet")]
-    Blocked,
-    /// The peer abandoned the stream, with an application's error code.
-    #[error("the peer reset the stream with application error code {0}")]
-    Reset(VarInt),
+atomos_error::error! {
+    /// Why a read of a stream gave no data.
+    #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum Unread {
+        /// No more data is currently available on this stream.
+        ///
+        /// Where more arrives, a `StreamEvent::Readable` says so, and the read
+        /// may be tried again.
+        #[error("no data of the stream has arrived to read yet")]
+        Blocked,
+        /// The peer abandoned the stream, with an application's error code.
+        #[error("the peer reset the stream with application error code {0}")]
+        Reset(VarInt),
+    }
 }
 
-/// Why the reads of a stream could not start.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Error)]
-pub enum Unreadable {
-    /// The stream has not been opened, or was stopped, finished or reset
-    /// already.
-    #[error(
-        "the stream is not open for reading: never opened, or stopped, finished or reset already"
-    )]
-    ClosedStream,
-    /// An ordered read was asked of a stream read unordered before.
-    ///
-    /// An unordered read leaves gaps in what has been read, which an ordered
-    /// read cannot cross.
-    #[error("an ordered read cannot follow an unordered one on the same stream")]
-    IllegalOrderedRead,
+atomos_error::error! {
+    /// Why the reads of a stream could not start.
+    #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum Unreadable {
+        /// The stream has not been opened, or was stopped, finished or reset
+        /// already.
+        #[error(
+            "the stream is not open for reading: never opened, or stopped, finished or reset already"
+        )]
+        ClosedStream,
+        /// An ordered read was asked of a stream read unordered before.
+        ///
+        /// An unordered read leaves gaps in what has been read, which an ordered
+        /// read cannot cross.
+        #[error("an ordered read cannot follow an unordered one on the same stream")]
+        IllegalOrderedRead,
+    }
 }
 
 impl From<IllegalOrderedRead> for Unreadable {

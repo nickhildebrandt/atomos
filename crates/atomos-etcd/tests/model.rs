@@ -434,12 +434,14 @@ struct Broken {
     what: String,
 }
 
-/// What a drawn seed's run found.
-#[derive(Debug, thiserror::Error)]
-#[error("property {}: {} at tick {}, under {scenario:?}", broken.property, broken.what, broken.tick)]
-struct Found {
-    broken: Broken,
-    scenario: Box<Scenario>,
+atomos_error::error! {
+    /// What a drawn seed's run found.
+    #[error("property {}: {} at tick {}, under {scenario:?}", broken.property, broken.what, broken.tick)]
+    #[derive(Debug)]
+    struct Found {
+        broken: Broken,
+        scenario: Box<Scenario>,
+    }
 }
 
 /// The turn's value for `member`, as `atomos_etcd::turn` writes it.

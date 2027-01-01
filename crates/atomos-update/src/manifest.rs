@@ -380,36 +380,38 @@ impl<'a> Signed<'a> {
     }
 }
 
-/// Why a manifest does not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// No signed statement of the one form: past its bounds, unsigned, its
-    /// signatures unread or not written in their one way -- each refused
-    /// before a signature is checked, and none naming a line of what nobody
-    /// vouched for -- or, once a signature held, its lines not the form's.
-    #[error("the manifest is no signed statement of the one form")]
-    Form(#[source] atomos_statement::Error),
-    /// A line that is not the one expected there.
-    #[error("line {line} of the manifest is not {expected}")]
-    Line {
-        /// Its number, from one.
-        line: usize,
-        /// What was expected there.
-        expected: String,
-    },
-    /// The requirements' lines, which do not read.
-    #[error("line {line} of the manifest is not what the version needs of a machine's hardware")]
-    Requirements {
-        /// Its number, from one.
-        line: usize,
-        /// Why.
-        #[source]
-        source: atomos_hardware::requirements::Error,
-    },
-    /// The administrators it declares, which do not read as a list: a line
-    /// refused, named by its number in the manifest.
-    #[error("the administrators the version carries, as the manifest declares them")]
-    Administrators(#[source] Box<administrators::Error>),
+atomos_error::error! {
+    /// Why a manifest does not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// No signed statement of the one form: past its bounds, unsigned, its
+        /// signatures unread or not written in their one way -- each refused
+        /// before a signature is checked, and none naming a line of what nobody
+        /// vouched for -- or, once a signature held, its lines not the form's.
+        #[error("the manifest is no signed statement of the one form")]
+        Form(#[source] atomos_statement::Error),
+        /// A line that is not the one expected there.
+        #[error("line {line} of the manifest is not {expected}")]
+        Line {
+            /// Its number, from one.
+            line: usize,
+            /// What was expected there.
+            expected: String,
+        },
+        /// The requirements' lines, which do not read.
+        #[error("line {line} of the manifest is not what the version needs of a machine's hardware")]
+        Requirements {
+            /// Its number, from one.
+            line: usize,
+            /// Why.
+            #[source]
+            source: atomos_hardware::requirements::Error,
+        },
+        /// The administrators it declares, which do not read as a list: a line
+        /// refused, named by its number in the manifest.
+        #[error("the administrators the version carries, as the manifest declares them")]
+        Administrators(#[source] Box<administrators::Error>),
+    }
 }
 
 /// What the version needs of a machine's hardware, as `lines` say it at

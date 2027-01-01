@@ -157,39 +157,41 @@ pub struct Move {
     step: Step,
 }
 
-/// Why a move cannot be asked.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unasked {
-    /// The target's name was empty.
-    #[error("a move names its target by a machine's name, never by an empty one")]
-    Unnamed,
-    /// The source and the target were one machine.
-    #[error("a move takes a volume set from its home to another machine, not to {0} itself")]
-    Itself(String),
-    /// The set held no volume.
-    #[error("a move takes a volume set of one volume at least")]
-    Empty,
-    /// The volumes' records named more than one home.
-    #[error(
-        "a move takes a set whose records name one home: the record of {volume} names {home}, not {first}"
-    )]
-    Homes {
-        /// The volume whose record named another home.
-        volume: String,
-        /// The home it named.
-        home: String,
-        /// The home the set's first volume named.
-        first: String,
-    },
-    /// A volume's name was empty, or named twice.
-    #[error("each volume of a move is named once, by a name")]
-    Volume,
-    /// A volume had as many homes as a site counts.
-    #[error("{volume} had as many homes as a site counts, and takes no further one")]
-    Exhausted {
-        /// The volume.
-        volume: String,
-    },
+atomos_error::error! {
+    /// Why a move cannot be asked.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unasked {
+        /// The target's name was empty.
+        #[error("a move names its target by a machine's name, never by an empty one")]
+        Unnamed,
+        /// The source and the target were one machine.
+        #[error("a move takes a volume set from its home to another machine, not to {0} itself")]
+        Itself(String),
+        /// The set held no volume.
+        #[error("a move takes a volume set of one volume at least")]
+        Empty,
+        /// The volumes' records named more than one home.
+        #[error(
+            "a move takes a set whose records name one home: the record of {volume} names {home}, not {first}"
+        )]
+        Homes {
+            /// The volume whose record named another home.
+            volume: String,
+            /// The home it named.
+            home: String,
+            /// The home the set's first volume named.
+            first: String,
+        },
+        /// A volume's name was empty, or named twice.
+        #[error("each volume of a move is named once, by a name")]
+        Volume,
+        /// A volume had as many homes as a site counts.
+        #[error("{volume} had as many homes as a site counts, and takes no further one")]
+        Exhausted {
+            /// The volume.
+            volume: String,
+        },
+    }
 }
 
 /// What the executor does now: one machine to ask, and what.

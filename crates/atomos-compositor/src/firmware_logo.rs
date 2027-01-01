@@ -46,64 +46,66 @@ pub const LARGEST_SIDE: u32 = 7680;
 /// "Boot screen components", the logo's guidance).
 pub const CENTRE_HEIGHT: f64 = 0.382;
 
-/// Why the firmware's logo could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A file of the table could not be read.
-    #[error("{file} could not be read: {reason}")]
-    Unread {
-        /// The file.
-        file: String,
-        /// Why, as the system said it.
-        reason: String,
-    },
-    /// A number of the table is not one.
-    #[error("{file} holds {held:?}, not a number")]
-    NotANumber {
-        /// The file.
-        file: &'static str,
-        /// What it holds.
-        held: String,
-    },
-    /// The table names a kind of image other than a bitmap, the only one
-    /// ACPI defines.
-    #[error("the BGRT's image is of type {0}, and ACPI defines only 0, a bitmap")]
-    NotABitmap(u64),
-    /// The firmware drew the logo rotated, for a screen mounted so: it is
-    /// not drawn, rather than drawn turned.
-    #[error("the firmware drew its logo turned by {0} degrees")]
-    Rotated(u32),
-    /// The file is longer than any logo.
-    #[error("the bitmap holds more than a logo's {LARGEST_FILE} bytes: {0} were read")]
-    TooLarge(usize),
-    /// The file ends before what its headers say it holds.
-    #[error("the bitmap ends at byte {0}, before what its headers say it holds")]
-    Truncated(usize),
-    /// The file does not start as a Windows bitmap.
-    #[error("the file is no Windows bitmap: it does not start with \"BM\"")]
-    NoSignature,
-    /// A header of a size no Windows bitmap has.
-    #[error("a bitmap header of {0} bytes, which no supported bitmap has")]
-    Header(u32),
-    /// A side of no pixels, or of more than [`LARGEST_SIDE`].
-    #[error("a bitmap of {width}x{height} pixels, outside 1 to {LARGEST_SIDE} a side")]
-    Size {
-        /// Its width, as the header says it.
-        width: i64,
-        /// Its height, as the header says it.
-        height: i64,
-    },
-    /// A pixel format the firmware's decoder does not draw either.
-    #[error(
-        "a bitmap of {bits} bits a pixel and compression {compression}; only 24 or 32 bits, \
-         uncompressed or in the standard bit fields, are drawn"
-    )]
-    Format {
-        /// Bits a pixel.
-        bits: u16,
-        /// The compression's number.
-        compression: u32,
-    },
+atomos_error::error! {
+    /// Why the firmware's logo could not be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A file of the table could not be read.
+        #[error("{file} could not be read: {reason}")]
+        Unread {
+            /// The file.
+            file: String,
+            /// Why, as the system said it.
+            reason: String,
+        },
+        /// A number of the table is not one.
+        #[error("{file} holds {held:?}, not a number")]
+        NotANumber {
+            /// The file.
+            file: &'static str,
+            /// What it holds.
+            held: String,
+        },
+        /// The table names a kind of image other than a bitmap, the only one
+        /// ACPI defines.
+        #[error("the BGRT's image is of type {0}, and ACPI defines only 0, a bitmap")]
+        NotABitmap(u64),
+        /// The firmware drew the logo rotated, for a screen mounted so: it is
+        /// not drawn, rather than drawn turned.
+        #[error("the firmware drew its logo turned by {0} degrees")]
+        Rotated(u32),
+        /// The file is longer than any logo.
+        #[error("the bitmap holds more than a logo's {LARGEST_FILE} bytes: {0} were read")]
+        TooLarge(usize),
+        /// The file ends before what its headers say it holds.
+        #[error("the bitmap ends at byte {0}, before what its headers say it holds")]
+        Truncated(usize),
+        /// The file does not start as a Windows bitmap.
+        #[error("the file is no Windows bitmap: it does not start with \"BM\"")]
+        NoSignature,
+        /// A header of a size no Windows bitmap has.
+        #[error("a bitmap header of {0} bytes, which no supported bitmap has")]
+        Header(u32),
+        /// A side of no pixels, or of more than [`LARGEST_SIDE`].
+        #[error("a bitmap of {width}x{height} pixels, outside 1 to {LARGEST_SIDE} a side")]
+        Size {
+            /// Its width, as the header says it.
+            width: i64,
+            /// Its height, as the header says it.
+            height: i64,
+        },
+        /// A pixel format the firmware's decoder does not draw either.
+        #[error(
+            "a bitmap of {bits} bits a pixel and compression {compression}; only 24 or 32 bits, \
+             uncompressed or in the standard bit fields, are drawn"
+        )]
+        Format {
+            /// Bits a pixel.
+            bits: u16,
+            /// The compression's number.
+            compression: u32,
+        },
+    }
 }
 
 /// A decoded image: its size, and its pixels from the top left, row by

@@ -246,42 +246,44 @@ impl Journal {
     }
 }
 
-/// What makes bytes no journal ([`Error::Journal`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Bytes that are no UTF-8.
-    #[error("it is not text")]
-    NotText,
-    /// No line break at its end: written in part.
-    #[error("it does not end with a line break")]
-    Unended,
-    /// Another first line than a journal's.
-    #[error("it does not begin with {HEADER:?}, the journal's first line")]
-    Unheaded,
-    /// A first line alone.
-    #[error("it names no file")]
-    Empty,
-    /// A line of another number of fields than four.
-    #[error("a line of four fields was expected")]
-    Fields,
-    /// A path that is not hexadecimal.
-    #[error("a path is not hexadecimal")]
-    PathEncoding,
-    /// A path that is not an absolute one of a file, or steps up.
-    #[error("a path is not an absolute path of a file")]
-    PathForm,
-    /// A name that is not hexadecimal.
-    #[error("a name is not hexadecimal")]
-    NameEncoding,
-    /// A name the editor does not give a new text.
-    #[error("a name is not one the editor writes beside a file")]
-    NameForm,
-    /// A new text named without one to write, or none named for one.
-    #[error("a new text is named where none is written, or not named where one is")]
-    Unpaired,
-    /// A digest that is not SHA-256's, in hexadecimal.
-    #[error("a digest is not one of SHA-256")]
-    Digest,
+atomos_error::error! {
+    /// What makes bytes no journal ([`Error::Journal`]).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Bytes that are no UTF-8.
+        #[error("it is not text")]
+        NotText,
+        /// No line break at its end: written in part.
+        #[error("it does not end with a line break")]
+        Unended,
+        /// Another first line than a journal's.
+        #[error("it does not begin with {HEADER:?}, the journal's first line")]
+        Unheaded,
+        /// A first line alone.
+        #[error("it names no file")]
+        Empty,
+        /// A line of another number of fields than four.
+        #[error("a line of four fields was expected")]
+        Fields,
+        /// A path that is not hexadecimal.
+        #[error("a path is not hexadecimal")]
+        PathEncoding,
+        /// A path that is not an absolute one of a file, or steps up.
+        #[error("a path is not an absolute path of a file")]
+        PathForm,
+        /// A name that is not hexadecimal.
+        #[error("a name is not hexadecimal")]
+        NameEncoding,
+        /// A name the editor does not give a new text.
+        #[error("a name is not one the editor writes beside a file")]
+        NameForm,
+        /// A new text named without one to write, or none named for one.
+        #[error("a new text is named where none is written, or not named where one is")]
+        Unpaired,
+        /// A digest that is not SHA-256's, in hexadecimal.
+        #[error("a digest is not one of SHA-256")]
+        Digest,
+    }
 }
 
 /// The file a line of a journal records.

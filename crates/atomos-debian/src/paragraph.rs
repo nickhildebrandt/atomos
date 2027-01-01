@@ -22,37 +22,39 @@
 use std::borrow::Cow;
 use std::fmt::Write as _;
 
-/// Why a text is not a control file's paragraphs.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line that starts neither with white space nor with a field.
-    #[error("line {line}: neither a field nor a continuation line: there is no colon")]
-    NoColon {
-        /// The line, counted from one.
-        line: usize,
-    },
-    /// A field whose name Policy does not allow.
-    #[error("line {line}: {name:?} is not a field's name as Debian Policy 5.1 allows one")]
-    Name {
-        /// The line, counted from one.
-        line: usize,
-        /// The name, as written.
-        name: String,
-    },
-    /// A continuation line with no field above it in its paragraph.
-    #[error("line {line}: a continuation line that no field of its paragraph comes before")]
-    Continuation {
-        /// The line, counted from one.
-        line: usize,
-    },
-    /// A field written a second time in one paragraph.
-    #[error("line {line}: {name} a second time in one paragraph")]
-    Repeated {
-        /// The line, counted from one.
-        line: usize,
-        /// The field, as the second time writes it.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why a text is not a control file's paragraphs.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line that starts neither with white space nor with a field.
+        #[error("line {line}: neither a field nor a continuation line: there is no colon")]
+        NoColon {
+            /// The line, counted from one.
+            line: usize,
+        },
+        /// A field whose name Policy does not allow.
+        #[error("line {line}: {name:?} is not a field's name as Debian Policy 5.1 allows one")]
+        Name {
+            /// The line, counted from one.
+            line: usize,
+            /// The name, as written.
+            name: String,
+        },
+        /// A continuation line with no field above it in its paragraph.
+        #[error("line {line}: a continuation line that no field of its paragraph comes before")]
+        Continuation {
+            /// The line, counted from one.
+            line: usize,
+        },
+        /// A field written a second time in one paragraph.
+        #[error("line {line}: {name} a second time in one paragraph")]
+        Repeated {
+            /// The line, counted from one.
+            line: usize,
+            /// The field, as the second time writes it.
+            name: String,
+        },
+    }
 }
 
 /// One paragraph: its fields, in the order they are written.
@@ -272,39 +274,41 @@ fn allowed(name: &str) -> bool {
             .all(|byte| byte.is_ascii_graphic() && byte != b':')
 }
 
-/// Why a field could not be written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unwritable {
-    /// A name Policy does not allow.
-    #[error("{name:?} is not a field's name as Debian Policy 5.1 allows one")]
-    Name {
-        /// The name.
-        name: String,
-    },
-    /// A field written a second time.
-    #[error("{name} a second time in one paragraph")]
-    Repeated {
-        /// The name.
-        name: String,
-    },
-    /// A value that would not read back as itself: a line break in it, or
-    /// white space at either end, which a reader takes away.
-    #[error("{name}: {value:?} does not read back as itself as a field's line")]
-    Line {
-        /// The field.
-        name: String,
-        /// The value.
-        value: String,
-    },
-    /// A continuation line that is blank, which would end the paragraph,
-    /// or holds a line break.
-    #[error("{name}: {line:?} is no continuation line: blank, or more than one line")]
-    Continuation {
-        /// The field.
-        name: String,
-        /// The line.
-        line: String,
-    },
+atomos_error::error! {
+    /// Why a field could not be written.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unwritable {
+        /// A name Policy does not allow.
+        #[error("{name:?} is not a field's name as Debian Policy 5.1 allows one")]
+        Name {
+            /// The name.
+            name: String,
+        },
+        /// A field written a second time.
+        #[error("{name} a second time in one paragraph")]
+        Repeated {
+            /// The name.
+            name: String,
+        },
+        /// A value that would not read back as itself: a line break in it, or
+        /// white space at either end, which a reader takes away.
+        #[error("{name}: {value:?} does not read back as itself as a field's line")]
+        Line {
+            /// The field.
+            name: String,
+            /// The value.
+            value: String,
+        },
+        /// A continuation line that is blank, which would end the paragraph,
+        /// or holds a line break.
+        #[error("{name}: {line:?} is no continuation line: blank, or more than one line")]
+        Continuation {
+            /// The field.
+            name: String,
+            /// The line.
+            line: String,
+        },
+    }
 }
 
 /// A paragraph written a field at a time, each one held to read back as

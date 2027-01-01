@@ -731,34 +731,36 @@ fn jobs_judged(run: &Read, opening: &Opening, verdict: &mut Verdict) {
     }
 }
 
-/// Why no run's events were found where the verdict was pointed.
-#[derive(Debug, thiserror::Error)]
-pub enum Unfound {
-    /// A directory or file that could not be read.
-    #[error("{}", path.display())]
-    Unread {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A directory that holds no run's events, nor a run that does.
-    #[error("{}: no run's events are there", .0.display())]
-    Eventless(PathBuf),
-    /// A directory of several runs, none named.
-    #[error(
-        "{}: holds {} runs' events; name the run: {}",
-        place.display(),
-        runs.len(),
-        runs.iter().map(|run| run.display().to_string()).collect::<Vec<_>>().join(", ")
-    )]
-    Several {
-        /// The directory.
-        place: PathBuf,
-        /// Its runs.
-        runs: Vec<PathBuf>,
-    },
+atomos_error::error! {
+    /// Why no run's events were found where the verdict was pointed.
+    #[derive(Debug)]
+    pub enum Unfound {
+        /// A directory or file that could not be read.
+        #[error("{}", path.display())]
+        Unread {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A directory that holds no run's events, nor a run that does.
+        #[error("{}: no run's events are there", .0.display())]
+        Eventless(PathBuf),
+        /// A directory of several runs, none named.
+        #[error(
+            "{}: holds {} runs' events; name the run: {}",
+            place.display(),
+            runs.len(),
+            runs.iter().map(|run| run.display().to_string()).collect::<Vec<_>>().join(", ")
+        )]
+        Several {
+            /// The directory.
+            place: PathBuf,
+            /// Its runs.
+            runs: Vec<PathBuf>,
+        },
+    }
 }
 
 /// The events of the run at `place`, and the images its tests entered

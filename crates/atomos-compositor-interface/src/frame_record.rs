@@ -151,34 +151,36 @@ pub const FIELD: &str = "ATOMOS_FRAME_RECORDS";
 /// its [`FIELD`].
 pub const MESSAGE: &str = "frames' records";
 
-/// Why the records do not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A line is no record.
-    #[error("line {line} of the frame records is no record")]
-    Malformed {
-        /// The line, counting from one.
-        line: usize,
-        /// What is wrong with it.
-        #[source]
-        source: atomos_json::Error,
-    },
-    /// A line of the journal is no entry as `journalctl --output=json`
-    /// writes one.
-    #[error("line {line} of the journal is no entry")]
-    Entry {
-        /// The line, counting from one.
-        line: usize,
-        /// What is wrong with it.
-        #[source]
-        source: atomos_json::Error,
-    },
-    /// An entry's [`FIELD`] is no text.
-    #[error("the frame records of line {line} of the journal are no text")]
-    Unreadable {
-        /// The line, counting from one.
-        line: usize,
-    },
+atomos_error::error! {
+    /// Why the records do not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A line is no record.
+        #[error("line {line} of the frame records is no record")]
+        Malformed {
+            /// The line, counting from one.
+            line: usize,
+            /// What is wrong with it.
+            #[source]
+            source: atomos_json::Error,
+        },
+        /// A line of the journal is no entry as `journalctl --output=json`
+        /// writes one.
+        #[error("line {line} of the journal is no entry")]
+        Entry {
+            /// The line, counting from one.
+            line: usize,
+            /// What is wrong with it.
+            #[source]
+            source: atomos_json::Error,
+        },
+        /// An entry's [`FIELD`] is no text.
+        #[error("the frame records of line {line} of the journal are no text")]
+        Unreadable {
+            /// The line, counting from one.
+            line: usize,
+        },
+    }
 }
 
 /// Read the records in `journal`, as `journalctl --output=json --all`

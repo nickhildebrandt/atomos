@@ -177,100 +177,104 @@ pub struct Animation {
     pub duration_ns: i64,
 }
 
-/// Why a run does not count.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Invalidity {
-    /// The trace lost events.
-    #[error("the trace lost {0} events")]
-    Lost(u64),
-    /// The start mark is not in it: overwritten, or not the harness's
-    /// recording.
-    #[error("the recording's start is not in the trace: it was overwritten")]
-    Unstarted,
-    /// The stop mark is not in it.
-    #[error("the recording's stop is not in the trace")]
-    Unstopped,
-    /// The vblank handlers ran too late.
-    #[error(
-        "the vblank handlers ran {p99_ns} ns late at the 99th percentile, above {HANDLER_MOST_NS} ns"
-    )]
-    HandlersLate {
-        /// Their 99th percentile.
-        p99_ns: i64,
-    },
-    /// Blanks inside the animation are missing.
-    #[error("{0} blanks inside the animation are not in the trace: the vblank interrupt was off")]
-    BlanksMissing(u32),
-    /// Atomic commits' returns are missing.
-    #[error("{0} atomic commits' returns are not in the trace")]
-    Unreturned(u64),
-    /// An input the harness timed by the blanks came off the phase it was
-    /// timed for, by the blank before it: near a blank a client that lays
-    /// out once a frame may take two inputs for one frame, or one too late
-    /// for the next, which says nothing of it -- the harness's own timing,
-    /// judged by its caller.
-    #[error("input {step} came {phase_ns} ns after its blank, off the phase it was timed for")]
-    InputOffPhase {
-        /// The input, counted from one.
-        step: u32,
-        /// How long after the blank before it it came.
-        phase_ns: i64,
-    },
+atomos_error::error! {
+    /// Why a run does not count.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Invalidity {
+        /// The trace lost events.
+        #[error("the trace lost {0} events")]
+        Lost(u64),
+        /// The start mark is not in it: overwritten, or not the harness's
+        /// recording.
+        #[error("the recording's start is not in the trace: it was overwritten")]
+        Unstarted,
+        /// The stop mark is not in it.
+        #[error("the recording's stop is not in the trace")]
+        Unstopped,
+        /// The vblank handlers ran too late.
+        #[error(
+            "the vblank handlers ran {p99_ns} ns late at the 99th percentile, above {HANDLER_MOST_NS} ns"
+        )]
+        HandlersLate {
+            /// Their 99th percentile.
+            p99_ns: i64,
+        },
+        /// Blanks inside the animation are missing.
+        #[error("{0} blanks inside the animation are not in the trace: the vblank interrupt was off")]
+        BlanksMissing(u32),
+        /// Atomic commits' returns are missing.
+        #[error("{0} atomic commits' returns are not in the trace")]
+        Unreturned(u64),
+        /// An input the harness timed by the blanks came off the phase it was
+        /// timed for, by the blank before it: near a blank a client that lays
+        /// out once a frame may take two inputs for one frame, or one too late
+        /// for the next, which says nothing of it -- the harness's own timing,
+        /// judged by its caller.
+        #[error("input {step} came {phase_ns} ns after its blank, off the phase it was timed for")]
+        InputOffPhase {
+            /// The input, counted from one.
+            step: u32,
+            /// How long after the blank before it it came.
+            phase_ns: i64,
+        },
+    }
 }
 
-/// Why a run's scene failed.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unmet {
-    /// The trace holds no output, or several.
-    #[error("{0}")]
-    Output(Refused),
-    /// No trigger was marked.
-    #[error("no trigger is marked in the trace")]
-    Untriggered,
-    /// More than one was.
-    #[error("{0} triggers are marked in the trace, and a run has one")]
-    Triggers(usize),
-    /// The trigger produced no new frame within the duration.
-    #[error("the trigger {0} produced no new frame within the animation's duration")]
-    NoFrame(String),
-    /// The recording stopped before the animation's end: no blank of the
-    /// trace is as late.
-    #[error(
-        "the recording holds no blank at or after the animation's end, {end_ns} ns: it stopped too early"
-    )]
-    Unfinished {
-        /// The end: the trigger's time and the duration.
-        end_ns: i64,
-    },
-    /// The primary plane is unknown.
-    #[error(
-        "no plane changed its framebuffer more often than every other: which is primary is unknown"
-    )]
-    PrimaryUnknown,
-    /// The blanks do not keep the mode's refresh.
-    #[error(
-        "the blanks come every {measured_ns} ns, and the mode's refresh is every {expected_ns} ns"
-    )]
-    Refresh {
-        /// What the blanks keep.
-        measured_ns: i64,
-        /// What the mode is.
-        expected_ns: i64,
-    },
-    /// The animation's frames span too few blanks for its duration:
-    /// animations are off, or its frames stopped early.
-    #[error(
-        "the animation's frames spanned {spanned} blanks, and its duration asks at least {least}: \
-         animations are off, or its frames stopped early, {dropped} of its blanks without one"
-    )]
-    Short {
-        /// The blanks its frames spanned.
-        spanned: u32,
-        /// What eight tenths of its refreshes are.
-        least: i64,
-        /// Its blanks without a new frame.
-        dropped: u32,
-    },
+atomos_error::error! {
+    /// Why a run's scene failed.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unmet {
+        /// The trace holds no output, or several.
+        #[error("{0}")]
+        Output(Refused),
+        /// No trigger was marked.
+        #[error("no trigger is marked in the trace")]
+        Untriggered,
+        /// More than one was.
+        #[error("{0} triggers are marked in the trace, and a run has one")]
+        Triggers(usize),
+        /// The trigger produced no new frame within the duration.
+        #[error("the trigger {0} produced no new frame within the animation's duration")]
+        NoFrame(String),
+        /// The recording stopped before the animation's end: no blank of the
+        /// trace is as late.
+        #[error(
+            "the recording holds no blank at or after the animation's end, {end_ns} ns: it stopped too early"
+        )]
+        Unfinished {
+            /// The end: the trigger's time and the duration.
+            end_ns: i64,
+        },
+        /// The primary plane is unknown.
+        #[error(
+            "no plane changed its framebuffer more often than every other: which is primary is unknown"
+        )]
+        PrimaryUnknown,
+        /// The blanks do not keep the mode's refresh.
+        #[error(
+            "the blanks come every {measured_ns} ns, and the mode's refresh is every {expected_ns} ns"
+        )]
+        Refresh {
+            /// What the blanks keep.
+            measured_ns: i64,
+            /// What the mode is.
+            expected_ns: i64,
+        },
+        /// The animation's frames span too few blanks for its duration:
+        /// animations are off, or its frames stopped early.
+        #[error(
+            "the animation's frames spanned {spanned} blanks, and its duration asks at least {least}: \
+             animations are off, or its frames stopped early, {dropped} of its blanks without one"
+        )]
+        Short {
+            /// The blanks its frames spanned.
+            spanned: u32,
+            /// What eight tenths of its refreshes are.
+            least: i64,
+            /// Its blanks without a new frame.
+            dropped: u32,
+        },
+    }
 }
 
 /// A stretch of idle: what was flipped between the start and the stop.

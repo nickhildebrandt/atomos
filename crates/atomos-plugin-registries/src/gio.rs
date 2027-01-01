@@ -25,39 +25,41 @@ pub struct Module {
     pub extension_points: Vec<String>,
 }
 
-/// Why a text is no cache GIO reads as it is written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line without `:` after a module's file, which GIO passes by (C3,
-    /// C4).
-    #[error("line {0} names no module before a ':'")]
-    NoModule(usize),
-    /// A line's module is no `lib*.so` file GIO loads, or is written with
-    /// blanks, so that GIO never matches it (C5, C12).
-    #[error("line {line}: {file:?} is no module GIO loads")]
-    NotAModule {
-        /// The line, from 1.
-        line: usize,
-        /// The module as written.
-        file: String,
-    },
-    /// An extension point that is empty, has blanks or a control
-    /// character, which GIO registers as written (C8).
-    #[error("line {line}: {point:?} is no extension point's name")]
-    Point {
-        /// The line, from 1.
-        line: usize,
-        /// The name as written.
-        point: String,
-    },
-    /// A module listed twice, of which GIO takes the last (C6).
-    #[error("line {line}: {file} is listed twice")]
-    Twice {
-        /// The line, from 1.
-        line: usize,
-        /// The module.
-        file: String,
-    },
+atomos_error::error! {
+    /// Why a text is no cache GIO reads as it is written.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line without `:` after a module's file, which GIO passes by (C3,
+        /// C4).
+        #[error("line {0} names no module before a ':'")]
+        NoModule(usize),
+        /// A line's module is no `lib*.so` file GIO loads, or is written with
+        /// blanks, so that GIO never matches it (C5, C12).
+        #[error("line {line}: {file:?} is no module GIO loads")]
+        NotAModule {
+            /// The line, from 1.
+            line: usize,
+            /// The module as written.
+            file: String,
+        },
+        /// An extension point that is empty, has blanks or a control
+        /// character, which GIO registers as written (C8).
+        #[error("line {line}: {point:?} is no extension point's name")]
+        Point {
+            /// The line, from 1.
+            line: usize,
+            /// The name as written.
+            point: String,
+        },
+        /// A module listed twice, of which GIO takes the last (C6).
+        #[error("line {line}: {file} is listed twice")]
+        Twice {
+            /// The line, from 1.
+            line: usize,
+            /// The module.
+            file: String,
+        },
+    }
 }
 
 /// Whether GIO's scan takes the file named `file` in a module directory

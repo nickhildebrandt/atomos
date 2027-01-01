@@ -43,80 +43,82 @@ const KIND: Kind = Kind::Fat32;
 /// sector size FAT32 has.
 const TABLE_PIECE: usize = 1 << 20;
 
-/// Why the ESP could not be written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Not FAT32.
-    #[error("the EFI System Partition is not FAT32, the one filesystem atomos writes into")]
-    NotFat32,
-    /// A name atomos does not write on an ESP.
-    #[error(
-        "{name:?} is no name atomos writes on an ESP: one to 255 of letters, digits, `.`, `_`, \
-         `+` and `-`, neither beginning nor ending with a dot"
-    )]
-    Name {
-        /// The name.
-        name: String,
-    },
-    /// A name of more than one entry -- a long name beside its alias -- to
-    /// be taken away or renamed, which one write does not do.
-    #[error(
-        "{name:?} is written in more than one entry, and only a name of one -- an \
-         eight-and-three name in capitals -- is taken away or renamed in one write"
-    )]
-    Long {
-        /// The name.
-        name: String,
-    },
-    /// A file where a directory has to be.
-    #[error("{name:?} on the EFI System Partition is a file, where atomos needs a directory")]
-    NotADirectory {
-        /// Its name.
-        name: String,
-    },
-    /// Too little free room.
-    #[error(
-        "the EFI System Partition has {free} free clusters of {cluster} bytes, and what atomos \
-         writes on it needs {needs}"
-    )]
-    Full {
-        /// The clusters needed.
-        needs: usize,
-        /// The clusters free.
-        free: usize,
-        /// How large a cluster is, in bytes.
-        cluster: u64,
-    },
-    /// No file where one is to be put in place.
-    #[error("there is no {path} on the EFI System Partition to put in place")]
-    Missing {
-        /// Where it was looked for.
-        path: String,
-    },
-    /// A file of four gibibytes or more, which FAT cannot hold.
-    #[error("a file of four gibibytes or more, which FAT cannot hold")]
-    TooLarge,
-    /// A file whose directory entry says it is larger than the most a
-    /// reader takes of it.
-    #[error(
-        "a file on the EFI System Partition is {size} bytes by its directory entry, more than \
-         the {most} read of it; nothing of it is read"
-    )]
-    Larger {
-        /// The size its directory entry says.
-        size: u32,
-        /// The most the reader takes.
-        most: u32,
-    },
-    /// A volume whose own numbers or chains do not hold.
-    #[error("the EFI System Partition is damaged: {why}; nothing is written to it")]
-    Damaged {
-        /// What does not hold.
-        why: &'static str,
-    },
-    /// The disk could not be read or written.
-    #[error("the EFI System Partition could not be read or written")]
-    Io(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the ESP could not be written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Not FAT32.
+        #[error("the EFI System Partition is not FAT32, the one filesystem atomos writes into")]
+        NotFat32,
+        /// A name atomos does not write on an ESP.
+        #[error(
+            "{name:?} is no name atomos writes on an ESP: one to 255 of letters, digits, `.`, `_`, \
+             `+` and `-`, neither beginning nor ending with a dot"
+        )]
+        Name {
+            /// The name.
+            name: String,
+        },
+        /// A name of more than one entry -- a long name beside its alias -- to
+        /// be taken away or renamed, which one write does not do.
+        #[error(
+            "{name:?} is written in more than one entry, and only a name of one -- an \
+             eight-and-three name in capitals -- is taken away or renamed in one write"
+        )]
+        Long {
+            /// The name.
+            name: String,
+        },
+        /// A file where a directory has to be.
+        #[error("{name:?} on the EFI System Partition is a file, where atomos needs a directory")]
+        NotADirectory {
+            /// Its name.
+            name: String,
+        },
+        /// Too little free room.
+        #[error(
+            "the EFI System Partition has {free} free clusters of {cluster} bytes, and what atomos \
+             writes on it needs {needs}"
+        )]
+        Full {
+            /// The clusters needed.
+            needs: usize,
+            /// The clusters free.
+            free: usize,
+            /// How large a cluster is, in bytes.
+            cluster: u64,
+        },
+        /// No file where one is to be put in place.
+        #[error("there is no {path} on the EFI System Partition to put in place")]
+        Missing {
+            /// Where it was looked for.
+            path: String,
+        },
+        /// A file of four gibibytes or more, which FAT cannot hold.
+        #[error("a file of four gibibytes or more, which FAT cannot hold")]
+        TooLarge,
+        /// A file whose directory entry says it is larger than the most a
+        /// reader takes of it.
+        #[error(
+            "a file on the EFI System Partition is {size} bytes by its directory entry, more than \
+             the {most} read of it; nothing of it is read"
+        )]
+        Larger {
+            /// The size its directory entry says.
+            size: u32,
+            /// The most the reader takes.
+            most: u32,
+        },
+        /// A volume whose own numbers or chains do not hold.
+        #[error("the EFI System Partition is damaged: {why}; nothing is written to it")]
+        Damaged {
+            /// What does not hold.
+            why: &'static str,
+        },
+        /// The disk could not be read or written.
+        #[error("the EFI System Partition could not be read or written")]
+        Io(#[source] std::io::Error),
+    }
 }
 
 /// An ESP on a disk, opened to have files put on it.

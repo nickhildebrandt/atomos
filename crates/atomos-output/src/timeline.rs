@@ -107,12 +107,14 @@ struct Written {
     broken: bool,
 }
 
-/// Why the timeline could not be written on.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A write into its file failed: the device full, the file gone.
-    #[error("the timeline could not be written on")]
-    Unwritten(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the timeline could not be written on.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A write into its file failed: the device full, the file gone.
+        #[error("the timeline could not be written on")]
+        Unwritten(#[source] std::io::Error),
+    }
 }
 
 impl Timeline {

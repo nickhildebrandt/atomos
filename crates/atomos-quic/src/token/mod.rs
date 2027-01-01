@@ -49,11 +49,13 @@ pub(crate) struct RetryToken {
     pub(crate) issued: Duration,
 }
 
-/// A Retry token that could not be sealed: no nonce, or a cipher that
-/// refused.
-#[derive(Debug, thiserror::Error)]
-#[error("the Retry token could not be sealed")]
-pub(crate) struct Unsealed(#[from] seal::Error);
+atomos_error::error! {
+    /// A Retry token that could not be sealed: no nonce, or a cipher that
+    /// refused.
+    #[error("the Retry token could not be sealed")]
+    #[derive(Debug)]
+    pub(crate) struct Unsealed(#[from] seal::Error);
+}
 
 impl RetryToken {
     /// The token sealed under `key`.

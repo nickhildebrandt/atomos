@@ -77,35 +77,37 @@ impl EndHolder {
     }
 }
 
-/// Why the other end of a connection is held by no account the kernel
-/// says.
-#[derive(Debug, thiserror::Error)]
-pub enum Unheld {
-    /// The ends are not both of this machine: not both on the loopback,
-    /// nor one address, or of two families.
-    #[error("{local} and {remote} are not both of this machine")]
-    Foreign {
-        /// The other end's address.
-        local: SocketAddr,
-        /// The asker's.
-        remote: SocketAddr,
-    },
-    /// The kernel holds no socket of these ends: not there yet, or gone.
-    #[error("the kernel holds no socket of these ends")]
-    Absent,
-    /// The kernel said more than one socket of these ends.
-    #[error("the kernel said {0} sockets of these ends, not one")]
-    Several(usize),
-    /// The socket is in another state than established.
-    #[error("the socket of these ends is {0}, not ESTABLISHED")]
-    Unestablished(&'static str),
-    /// No file holds the socket: a connection its listener's process has
-    /// not accepted yet.
-    #[error("nobody has accepted the connection yet")]
-    Unaccepted,
-    /// The kernel could not be asked, or its answer could not be read.
-    #[error("the kernel's sockets could not be asked whose the other end is")]
-    Unread(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the other end of a connection is held by no account the kernel
+    /// says.
+    #[derive(Debug)]
+    pub enum Unheld {
+        /// The ends are not both of this machine: not both on the loopback,
+        /// nor one address, or of two families.
+        #[error("{local} and {remote} are not both of this machine")]
+        Foreign {
+            /// The other end's address.
+            local: SocketAddr,
+            /// The asker's.
+            remote: SocketAddr,
+        },
+        /// The kernel holds no socket of these ends: not there yet, or gone.
+        #[error("the kernel holds no socket of these ends")]
+        Absent,
+        /// The kernel said more than one socket of these ends.
+        #[error("the kernel said {0} sockets of these ends, not one")]
+        Several(usize),
+        /// The socket is in another state than established.
+        #[error("the socket of these ends is {0}, not ESTABLISHED")]
+        Unestablished(&'static str),
+        /// No file holds the socket: a connection its listener's process has
+        /// not accepted yet.
+        #[error("nobody has accepted the connection yet")]
+        Unaccepted,
+        /// The kernel could not be asked, or its answer could not be read.
+        #[error("the kernel's sockets could not be asked whose the other end is")]
+        Unread(#[source] std::io::Error),
+    }
 }
 
 /// Who answers for the kernel's sockets.

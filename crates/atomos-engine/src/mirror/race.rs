@@ -129,45 +129,47 @@ impl Setting {
     }
 }
 
-/// Why a build machine's word on its mirrors does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A word that is not `<archive>=<address>`.
-    #[error(
-        "{VARIABLE}: `{word}` is no `<archive>=<address>`: `debian=http://mirror.example/debian`"
-    )]
-    Unpaired {
-        /// The word, as it may be shown.
-        word: String,
-    },
-    /// An archive atomos does not install from.
-    #[error("{VARIABLE}: `{archive}` is none of Debian's archives atomos installs from: {}", ARCHIVES.join(", "))]
-    Archive {
-        /// The archive named, as it may be shown.
-        archive: String,
-    },
-    /// An address that is not one a mirror is reached at.
-    #[error(
-        "{VARIABLE}: `{address}` is no mirror's address: `http://` or `https://`, a host, and \
-         the path the archive is under, with no credentials, query or fragment"
-    )]
-    Address {
-        /// The address named, as it may be shown.
-        address: String,
-    },
-    /// The security archive, which comes from Debian directly.
-    #[error(
-        "{VARIABLE}: `{SECURITY}` is taken from Debian directly, never from a mirror: security \
-         updates wait on nobody's copy (D-20261221-0750); a build machine behind a firewall \
-         reaches Debian through its proxy (`http_proxy`)"
-    )]
-    Security,
-    /// One archive named twice.
-    #[error("{VARIABLE}: the archive `{archive}` is named twice")]
-    Twice {
-        /// The archive.
-        archive: String,
-    },
+atomos_error::error! {
+    /// Why a build machine's word on its mirrors does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A word that is not `<archive>=<address>`.
+        #[error(
+            "{VARIABLE}: `{word}` is no `<archive>=<address>`: `debian=http://mirror.example/debian`"
+        )]
+        Unpaired {
+            /// The word, as it may be shown.
+            word: String,
+        },
+        /// An archive atomos does not install from.
+        #[error("{VARIABLE}: `{archive}` is none of Debian's archives atomos installs from: {}", ARCHIVES.join(", "))]
+        Archive {
+            /// The archive named, as it may be shown.
+            archive: String,
+        },
+        /// An address that is not one a mirror is reached at.
+        #[error(
+            "{VARIABLE}: `{address}` is no mirror's address: `http://` or `https://`, a host, and \
+             the path the archive is under, with no credentials, query or fragment"
+        )]
+        Address {
+            /// The address named, as it may be shown.
+            address: String,
+        },
+        /// The security archive, which comes from Debian directly.
+        #[error(
+            "{VARIABLE}: `{SECURITY}` is taken from Debian directly, never from a mirror: security \
+             updates wait on nobody's copy (D-20261221-0750); a build machine behind a firewall \
+             reaches Debian through its proxy (`http_proxy`)"
+        )]
+        Security,
+        /// One archive named twice.
+        #[error("{VARIABLE}: the archive `{archive}` is named twice")]
+        Twice {
+            /// The archive.
+            archive: String,
+        },
+    }
 }
 
 /// The archive a build machine may not name a mirror of: its security

@@ -104,17 +104,19 @@ pub struct Profile {
     pub contents: String,
 }
 
-/// The settings and the configuration name the machine differently.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the settings call the machine {settings} and the configuration calls it {configured}: a \
-     machine has one name -- write the same in both, or leave `hostname` out"
-)]
-pub struct TwoNames {
-    /// What the settings say.
-    pub settings: String,
-    /// What the configuration says.
-    pub configured: String,
+atomos_error::error! {
+    /// The settings and the configuration name the machine differently.
+    #[error(
+        "the settings call the machine {settings} and the configuration calls it {configured}: a \
+         machine has one name -- write the same in both, or leave `hostname` out"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct TwoNames {
+        /// What the settings say.
+        pub settings: String,
+        /// What the configuration says.
+        pub configured: String,
+    }
 }
 
 impl Machine {

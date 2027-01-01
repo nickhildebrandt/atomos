@@ -61,29 +61,33 @@ const SALT_FIELD: u16 = 32;
 /// The superblock's signature.
 const SIGNATURE: &[u8; 8] = b"verity\0\0";
 
-/// What could not be made into a verity partition.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// An image that is not a whole number of blocks.
-    #[error(
-        "the image is {bytes} bytes, which is no whole number of {BLOCK}-byte blocks: dm-verity \
-         reads it a block at a time"
-    )]
-    Unaligned {
-        /// How long it is.
-        bytes: u64,
-    },
-    /// An image of nothing.
-    #[error("the image is empty, and there is nothing to hold to a hash")]
-    Empty,
+atomos_error::error! {
+    /// What could not be made into a verity partition.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// An image that is not a whole number of blocks.
+        #[error(
+            "the image is {bytes} bytes, which is no whole number of {BLOCK}-byte blocks: dm-verity \
+             reads it a block at a time"
+        )]
+        Unaligned {
+            /// How long it is.
+            bytes: u64,
+        },
+        /// An image of nothing.
+        #[error("the image is empty, and there is nothing to hold to a hash")]
+        Empty,
+    }
 }
 
-/// Where a check found the image is not what its tree says.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("block {block} of the image is not the block its hash tree holds it to")]
-pub struct Mismatch {
-    /// The first block of the image that differs.
-    pub block: u64,
+atomos_error::error! {
+    /// Where a check found the image is not what its tree says.
+    #[error("block {block} of the image is not the block its hash tree holds it to")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Mismatch {
+        /// The first block of the image that differs.
+        pub block: u64,
+    }
 }
 
 /// What a verity partition holds the image to: what the kernel is told, on the

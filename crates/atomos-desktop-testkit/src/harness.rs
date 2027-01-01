@@ -166,82 +166,84 @@ impl Test {
     }
 }
 
-/// What went wrong running the tests, other than a test failing.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The display could not be started.
-    #[error("the headless display could not be started")]
-    Display(#[from] display::Error),
-    /// The display could not be ended whole.
-    #[error("the headless display could not be ended")]
-    End(#[source] display::Error),
-    /// The test binary could not be found to start again.
-    #[error("the test binary could not be found to start it again")]
-    Binary(#[source] io::Error),
-    /// The child could not be started.
-    #[error("the test binary could not be started again on the display")]
-    Start(#[source] io::Error),
-    /// Whether the child had ended could not be asked.
-    #[error("whether the tests' process has ended could not be asked")]
-    Wait(#[source] io::Error),
-    /// The child did not end in time, and was killed.
-    #[error("the tests did not end within {waited:?}, and were stopped {moment}")]
-    Late {
-        /// How long they ran.
-        waited: Duration,
-        /// Which test was running.
-        moment: Moment,
-    },
-    /// The child did not end in time, was sent `SIGKILL`, and had not
-    /// ended within [`Timeout::Start`] after it: held in the kernel, and
-    /// left unreaped.
-    #[error(
-        "the tests did not end within {waited:?}, were sent SIGKILL {moment}, and had not \
-         ended {after:?} after it; their threads: {threads}"
-    )]
-    Unended {
-        /// How long they ran before the signal.
-        waited: Duration,
-        /// Which test was running.
-        moment: Moment,
-        /// How long their end was waited for after the signal.
-        after: Duration,
-        /// Their threads as the kernel said them then: each one's ID,
-        /// name, state and the kernel's wait it was in.
-        threads: String,
-    },
-    /// The child ended by a signal.
-    #[error("the tests' process ended by {status} {moment}")]
-    Signalled {
-        /// How it ended.
-        status: ExitStatus,
-        /// Which test was running.
-        moment: Moment,
-    },
-    /// Tests failed, each said on a line of its own as `FAILED: <name>`:
-    /// the line the gate's summary names a test of a target without
-    /// libtest's harness by, said as the run's error, since the harness
-    /// prints nothing of its own (§6b).
-    /// How the run ended, where it did not end by itself, comes first, a
-    /// line each: a cause after the last name would be read as part of it.
-    #[error("{}", failed_lines(failed, ended))]
-    Failed {
-        /// The tests that failed, the one the process ended in among them.
-        failed: Vec<String>,
-        /// How the run ended, where it did not end by itself: the tests'
-        /// process late or ended by a signal, and the display not ended.
-        ended: Vec<Error>,
-    },
-    /// The record of the tests could not be made or read.
-    #[error("the record of the tests could not be made or read")]
-    Record(#[source] io::Error),
-    /// GTK could not be started in the child.
-    #[error("GTK could not be started on the headless display")]
-    Gtk(#[source] gtk::glib::BoolError),
-    /// The look's references were asked for wrongly, or the appearance
-    /// they are recorded in could not be set.
-    #[error("the look's references cannot be recorded as asked")]
-    Reference(#[source] reference::Error),
+atomos_error::error! {
+    /// What went wrong running the tests, other than a test failing.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The display could not be started.
+        #[error("the headless display could not be started")]
+        Display(#[from] display::Error),
+        /// The display could not be ended whole.
+        #[error("the headless display could not be ended")]
+        End(#[source] display::Error),
+        /// The test binary could not be found to start again.
+        #[error("the test binary could not be found to start it again")]
+        Binary(#[source] io::Error),
+        /// The child could not be started.
+        #[error("the test binary could not be started again on the display")]
+        Start(#[source] io::Error),
+        /// Whether the child had ended could not be asked.
+        #[error("whether the tests' process has ended could not be asked")]
+        Wait(#[source] io::Error),
+        /// The child did not end in time, and was killed.
+        #[error("the tests did not end within {waited:?}, and were stopped {moment}")]
+        Late {
+            /// How long they ran.
+            waited: Duration,
+            /// Which test was running.
+            moment: Moment,
+        },
+        /// The child did not end in time, was sent `SIGKILL`, and had not
+        /// ended within [`Timeout::Start`] after it: held in the kernel, and
+        /// left unreaped.
+        #[error(
+            "the tests did not end within {waited:?}, were sent SIGKILL {moment}, and had not \
+             ended {after:?} after it; their threads: {threads}"
+        )]
+        Unended {
+            /// How long they ran before the signal.
+            waited: Duration,
+            /// Which test was running.
+            moment: Moment,
+            /// How long their end was waited for after the signal.
+            after: Duration,
+            /// Their threads as the kernel said them then: each one's ID,
+            /// name, state and the kernel's wait it was in.
+            threads: String,
+        },
+        /// The child ended by a signal.
+        #[error("the tests' process ended by {status} {moment}")]
+        Signalled {
+            /// How it ended.
+            status: ExitStatus,
+            /// Which test was running.
+            moment: Moment,
+        },
+        /// Tests failed, each said on a line of its own as `FAILED: <name>`:
+        /// the line the gate's summary names a test of a target without
+        /// libtest's harness by, said as the run's error, since the harness
+        /// prints nothing of its own (§6b).
+        /// How the run ended, where it did not end by itself, comes first, a
+        /// line each: a cause after the last name would be read as part of it.
+        #[error("{}", failed_lines(failed, ended))]
+        Failed {
+            /// The tests that failed, the one the process ended in among them.
+            failed: Vec<String>,
+            /// How the run ended, where it did not end by itself: the tests'
+            /// process late or ended by a signal, and the display not ended.
+            ended: Vec<Error>,
+        },
+        /// The record of the tests could not be made or read.
+        #[error("the record of the tests could not be made or read")]
+        Record(#[source] io::Error),
+        /// GTK could not be started in the child.
+        #[error("GTK could not be started on the headless display")]
+        Gtk(#[source] gtk::glib::BoolError),
+        /// The look's references were asked for wrongly, or the appearance
+        /// they are recorded in could not be set.
+        #[error("the look's references cannot be recorded as asked")]
+        Reference(#[source] reference::Error),
+    }
 }
 
 /// The buttons of a window's title bar, as GTK's `gtk-decoration-layout`

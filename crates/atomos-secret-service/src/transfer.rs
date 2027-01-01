@@ -66,18 +66,20 @@ impl std::fmt::Display for Peer {
     }
 }
 
-/// Why a session was not opened, or a secret not passed through one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// An algorithm the provider does not speak there.
-    #[error("{0}")]
-    NotSupported(String),
-    /// Arguments that are not the algorithm's.
-    #[error("{0}")]
-    InvalidArgs(String),
-    /// A secret whose parameters are not the session's algorithm's.
-    #[error("{0}")]
-    Failed(String),
+atomos_error::error! {
+    /// Why a session was not opened, or a secret not passed through one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// An algorithm the provider does not speak there.
+        #[error("{0}")]
+        NotSupported(String),
+        /// Arguments that are not the algorithm's.
+        #[error("{0}")]
+        InvalidArgs(String),
+        /// A secret whose parameters are not the session's algorithm's.
+        #[error("{0}")]
+        Failed(String),
+    }
 }
 
 /// What could not be done, said with its causes.

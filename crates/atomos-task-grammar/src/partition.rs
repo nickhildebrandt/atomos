@@ -139,13 +139,15 @@ pub struct Part {
     count: usize,
 }
 
-/// A part that is none.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "a part is <index>/<count>, the index from 1 to the count and the count from 1 to \
-     {MOST_PARTS}: not {0:?}"
-)]
-pub struct Unparted(pub String);
+atomos_error::error! {
+    /// A part that is none.
+    #[error(
+        "a part is <index>/<count>, the index from 1 to the count and the count from 1 to \
+         {MOST_PARTS}: not {0:?}"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unparted(pub String);
+}
 
 impl Part {
     /// Part `index` of `count`.

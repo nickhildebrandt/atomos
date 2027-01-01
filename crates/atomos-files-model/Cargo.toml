@@ -84,7 +84,6 @@ atomos-uri = { workspace = true }
 # The local time a redo, an undo or a version restored puts a file in the
 # trash at.
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # How long a test waits for a listing read on a thread of its own: the

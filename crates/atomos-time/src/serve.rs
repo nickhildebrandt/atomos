@@ -140,85 +140,92 @@ const LONGEST_DATAGRAM: usize = 4096;
 /// Nanoseconds in a second.
 const NANOSECONDS: i64 = 1_000_000_000;
 
-/// Why the server does not start.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// systemd handed it no socket.
-    #[error("it is started by its sockets alone, and systemd handed it none")]
-    Unhanded,
-    /// The sockets systemd handed could not be taken.
-    #[error("the sockets systemd handed could not be taken")]
-    Untaken(#[source] atomos_syscall::io::Inheritance),
-    /// A socket that is neither a datagram nor a stream socket of IP.
-    #[error("a socket systemd handed is no datagram or stream socket of IPv4 or IPv6")]
-    Kind,
-    /// What the kernel said of a socket handed.
-    #[error("a socket systemd handed")]
-    Socket(#[source] Errno),
-    /// Its certificate or key, systemd's credentials, could not be read.
-    #[error("its certificate and key are systemd's credentials")]
-    Credential(#[from] credential::Error),
-    /// No TLS server could be made of them.
-    #[error("no NTS key exchange's server could be made of its certificate and key")]
-    Tls(#[source] tls::Error),
-    /// No master key of the cookies could be made.
-    #[error(transparent)]
-    Keys(#[from] cookie::Error),
+atomos_error::error! {
+    /// Why the server does not start.
+    #[derive(Debug)]
+    pub enum Error {
+        /// systemd handed it no socket.
+        #[error("it is started by its sockets alone, and systemd handed it none")]
+        Unhanded,
+        /// The sockets systemd handed could not be taken.
+        #[error("the sockets systemd handed could not be taken")]
+        Untaken(#[source] atomos_syscall::io::Inheritance),
+        /// A socket that is neither a datagram nor a stream socket of IP.
+        #[error("a socket systemd handed is no datagram or stream socket of IPv4 or IPv6")]
+        Kind,
+        /// What the kernel said of a socket handed.
+        #[error("a socket systemd handed")]
+        Socket(#[source] Errno),
+        /// Its certificate or key, systemd's credentials, could not be read.
+        #[error("its certificate and key are systemd's credentials")]
+        Credential(#[from] credential::Error),
+        /// No TLS server could be made of them.
+        #[error("no NTS key exchange's server could be made of its certificate and key")]
+        Tls(#[source] tls::Error),
+        /// No master key of the cookies could be made.
+        #[error(transparent)]
+        Keys(#[from] cookie::Error),
+    }
 }
 
-/// Why a socket's thread ended, and with it the server, for systemd to
-/// start again (`Restart=on-failure`).
-#[derive(Debug, thiserror::Error)]
-pub enum Ended {
-    /// A datagram could not be received.
-    #[error("a datagram could not be received")]
-    Received(#[source] Errno),
-    /// The datagram socket was shut down: it says no sender any more.
-    #[error("the socket was shut down")]
-    Shut,
-    /// A connection could not be accepted.
-    #[error("a connection could not be accepted")]
-    Accepted(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why a socket's thread ended, and with it the server, for systemd to
+    /// start again (`Restart=on-failure`).
+    #[derive(Debug)]
+    pub enum Ended {
+        /// A datagram could not be received.
+        #[error("a datagram could not be received")]
+        Received(#[source] Errno),
+        /// The datagram socket was shut down: it says no sender any more.
+        #[error("the socket was shut down")]
+        Shut,
+        /// A connection could not be accepted.
+        #[error("a connection could not be accepted")]
+        Accepted(#[source] std::io::Error),
+    }
 }
 
-/// Why a key exchange came to no keys.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// TLS came to nothing: the handshake, or no `ntske/1` asked.
-    #[error(transparent)]
-    Tls(#[from] tls::Error),
-    /// The request could not be read, or the answer sent.
-    #[error("the connection failed")]
-    Carried(#[from] std::io::Error),
-    /// The client closed before its request ended.
-    #[error("the client closed before its request ended")]
-    Closed,
-    /// The request is none this server answers with keys: told the Error
-    /// record of `code`.
-    #[error("refused with error {code}")]
-    Request {
-        /// The Error record's code the client was told.
-        code: u16,
-        /// Why.
-        source: served::Error,
-    },
-    /// The session's keys or cookies could not be made.
-    #[error("no keys or cookies could be made")]
-    Keys(#[source] cookie::Error),
-    /// The answer could not be written: a record longer than its length
-    /// says.
-    #[error("the answer could not be written")]
-    Unwritten(#[source] key_exchange::Error),
-    /// The request asked for nothing this server has -- no protocol it
-    /// speaks, or no algorithm -- and was told so in `answer`, an answer of
-    /// no keys (RFC 8915 sections 4.1.2 and 4.1.5).
-    #[error("{why}: answered without keys")]
-    Unagreed {
-        /// The answer the client was told.
-        answer: Vec<u8>,
-        /// What it asked for that this server has not.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// Why a key exchange came to no keys.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// TLS came to nothing: the handshake, or no `ntske/1` asked.
+        #[error(transparent)]
+        Tls(#[from] tls::Error),
+        /// The request could not be read, or the answer sent.
+        #[error("the connection failed")]
+        Carried(#[from] std::io::Error),
+        /// The client closed before its request ended.
+        #[error("the client closed before its request ended")]
+        Closed,
+        /// The request is none this server answers with keys: told the Error
+        /// record of `code`.
+        #[error("refused with error {code}")]
+        Request {
+            /// The Error record's code the client was told.
+            code: u16,
+            /// Why.
+            #[source]
+            source: served::Error,
+        },
+        /// The session's keys or cookies could not be made.
+        #[error("no keys or cookies could be made")]
+        Keys(#[source] cookie::Error),
+        /// The answer could not be written: a record longer than its length
+        /// says.
+        #[error("the answer could not be written")]
+        Unwritten(#[source] key_exchange::Error),
+        /// The request asked for nothing this server has -- no protocol it
+        /// speaks, or no algorithm -- and was told so in `answer`, an answer of
+        /// no keys (RFC 8915 sections 4.1.2 and 4.1.5).
+        #[error("{why}: answered without keys")]
+        Unagreed {
+            /// The answer the client was told.
+            answer: Vec<u8>,
+            /// What it asked for that this server has not.
+            why: &'static str,
+        },
+    }
 }
 
 impl Refused {
@@ -1094,15 +1101,17 @@ struct Active {
     of: HashMap<IpAddr, usize>,
 }
 
-/// Why a key exchange found no slot.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-enum Crowded {
-    /// [`CONNECTIONS`] run already.
-    #[error("{CONNECTIONS} run already")]
-    All,
-    /// [`PER_PEER`] of its address run already.
-    #[error("{PER_PEER} from {0} run already")]
-    Peer(IpAddr),
+atomos_error::error! {
+    /// Why a key exchange found no slot.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    enum Crowded {
+        /// [`CONNECTIONS`] run already.
+        #[error("{CONNECTIONS} run already")]
+        All,
+        /// [`PER_PEER`] of its address run already.
+        #[error("{PER_PEER} from {0} run already")]
+        Peer(IpAddr),
+    }
 }
 
 /// One of the key exchanges at once, given back as it ends.

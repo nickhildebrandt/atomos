@@ -57,48 +57,50 @@ use crate::wifi::address::{self, Address, Custody};
 use crate::wifi::card::{self, Card};
 use crate::wifi::station::{Command, Network, Profile, Report, Station};
 
-/// Why a card's driver failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// `wpa_supplicant`, or the bus to it, failed.
-    #[error("wpa_supplicant failed the card")]
-    Supplicant(#[from] supplicant::Error),
-    /// The card's address could not be read or set.
-    #[error("the card's address failed")]
-    Card(#[from] card::Error),
-    /// The address of a network could not be derived.
-    #[error("the address of a network could not be derived")]
-    Address(#[from] Underived),
-    /// No random address could be drawn.
-    #[error("no random address could be drawn")]
-    Random(#[from] Unavailable),
-    /// The card says no permanent address to derive a network's from.
-    #[error("the card {card} says no permanent address")]
-    NoPermanentAddress {
-        /// The card's name.
-        card: String,
-    },
-    /// The card refused the address it is to hold, twice: it would scan or
-    /// join under its permanent address, or a network's elsewhere, so it is
-    /// left unused.
-    #[error("the card {card} cannot keep its address private, so it is left unused")]
-    NotPrivate {
-        /// The card's name.
-        card: String,
-        /// The refusal.
-        #[source]
-        source: card::Error,
-    },
-    /// The boot clock could not be read.
-    #[error("the boot clock could not be read")]
-    Clock(#[source] io::Error),
-    /// The card was left unused ([`Error::NotPrivate`]): its driver does
-    /// nothing more.
-    #[error("the card {card} was left unused, as its address cannot be kept private")]
-    Unused {
-        /// The card's name.
-        card: String,
-    },
+atomos_error::error! {
+    /// Why a card's driver failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// `wpa_supplicant`, or the bus to it, failed.
+        #[error("wpa_supplicant failed the card")]
+        Supplicant(#[from] supplicant::Error),
+        /// The card's address could not be read or set.
+        #[error("the card's address failed")]
+        Card(#[from] card::Error),
+        /// The address of a network could not be derived.
+        #[error("the address of a network could not be derived")]
+        Address(#[from] Underived),
+        /// No random address could be drawn.
+        #[error("no random address could be drawn")]
+        Random(#[from] Unavailable),
+        /// The card says no permanent address to derive a network's from.
+        #[error("the card {card} says no permanent address")]
+        NoPermanentAddress {
+            /// The card's name.
+            card: String,
+        },
+        /// The card refused the address it is to hold, twice: it would scan or
+        /// join under its permanent address, or a network's elsewhere, so it is
+        /// left unused.
+        #[error("the card {card} cannot keep its address private, so it is left unused")]
+        NotPrivate {
+            /// The card's name.
+            card: String,
+            /// The refusal.
+            #[source]
+            source: card::Error,
+        },
+        /// The boot clock could not be read.
+        #[error("the boot clock could not be read")]
+        Clock(#[source] io::Error),
+        /// The card was left unused ([`Error::NotPrivate`]): its driver does
+        /// nothing more.
+        #[error("the card {card} was left unused, as its address cannot be kept private")]
+        Unused {
+            /// The card's name.
+            card: String,
+        },
+    }
 }
 
 /// A card's station, on `wpa_supplicant`'s bus.

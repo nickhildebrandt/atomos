@@ -40,43 +40,45 @@ pub struct PlacedPlane {
     pub length: u64,
 }
 
-/// Why a DMA-BUF's planes do not hold the buffer they describe.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Misplaced {
-    /// A linear buffer of a format whose planes are not known here.
-    #[error("the format {fourcc:#010x} has no plane layout known for a linear buffer")]
-    Unknown {
-        /// The DRM format.
-        fourcc: u32,
-    },
-    /// The format has another number of planes.
-    #[error("{given} planes, where the format has {planes}")]
-    Planes {
-        /// The planes given.
-        given: usize,
-        /// The planes the format has.
-        planes: usize,
-    },
-    /// A plane's stride is shorter than its row.
-    #[error("plane {plane}'s stride of {stride} bytes is shorter than its row of {row}")]
-    StrideShort {
-        /// The plane.
-        plane: usize,
-        /// Its stride.
-        stride: u32,
-        /// The bytes of its row.
-        row: u64,
-    },
-    /// A plane's last byte lies past the end of its DMA-BUF.
-    #[error("plane {plane} ends at byte {end}, past its DMA-BUF's {length}")]
-    Outside {
-        /// The plane.
-        plane: usize,
-        /// Where its last row ends.
-        end: u64,
-        /// The bytes its DMA-BUF holds.
-        length: u64,
-    },
+atomos_error::error! {
+    /// Why a DMA-BUF's planes do not hold the buffer they describe.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Misplaced {
+        /// A linear buffer of a format whose planes are not known here.
+        #[error("the format {fourcc:#010x} has no plane layout known for a linear buffer")]
+        Unknown {
+            /// The DRM format.
+            fourcc: u32,
+        },
+        /// The format has another number of planes.
+        #[error("{given} planes, where the format has {planes}")]
+        Planes {
+            /// The planes given.
+            given: usize,
+            /// The planes the format has.
+            planes: usize,
+        },
+        /// A plane's stride is shorter than its row.
+        #[error("plane {plane}'s stride of {stride} bytes is shorter than its row of {row}")]
+        StrideShort {
+            /// The plane.
+            plane: usize,
+            /// Its stride.
+            stride: u32,
+            /// The bytes of its row.
+            row: u64,
+        },
+        /// A plane's last byte lies past the end of its DMA-BUF.
+        #[error("plane {plane} ends at byte {end}, past its DMA-BUF's {length}")]
+        Outside {
+            /// The plane.
+            plane: usize,
+            /// Where its last row ends.
+            end: u64,
+            /// The bytes its DMA-BUF holds.
+            length: u64,
+        },
+    }
 }
 
 /// A plane of a format: the bytes of a block of pixels, the block's width,

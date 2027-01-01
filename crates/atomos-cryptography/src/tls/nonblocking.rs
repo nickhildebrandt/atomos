@@ -104,48 +104,50 @@ pub enum Want {
     Write,
 }
 
-/// Why a session cannot go on.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// OpenSSL would not make the server, the client's configuration, the
-    /// session or a ticket's key; or the policy refused what it was given
-    /// before OpenSSL was asked -- a protocol's name ALPN's list cannot
-    /// carry, a ticket's lifetime past a day.
-    #[error("OpenSSL's TLS: {why}")]
-    Unmade {
-        /// What OpenSSL said.
-        why: crate::Refused,
-    },
-    /// The handshake failed: the peer offered no version, group, suite or
-    /// protocol of ours, spoke no TLS, or -- a client's -- the server's
-    /// certificate was refused.
-    #[error("the TLS handshake failed: {why}")]
-    Unmet {
-        /// The certificate's verdict where that refused it; the older offer
-        /// refused, whom it was and the exception that would let it in,
-        /// where the handshake says one ([`super::Error::Unoffered`]); else
-        /// OpenSSL's.
-        why: String,
-    },
-    /// The peer broke the protocol, or an alert of its ended the session.
-    #[error("the TLS session was refused: {why}")]
-    Refused {
-        /// What OpenSSL said.
-        why: String,
-    },
-    /// The socket ended without the peer's `close_notify`: what was read
-    /// may be cut short anywhere (RFC 9846 section 6.1).
-    #[error("the TLS connection ended without the peer's close_notify")]
-    Truncated,
-    /// The socket failed under the session.
-    #[error("the socket under the TLS session failed")]
-    Socket(#[source] std::io::Error),
-    /// The revocation check refused the server, as a blocking client's
-    /// does: [`super::Error::Revoked`], naming the host, the certificate,
-    /// who said it is revoked and as of when; or [`super::Error::Unjudged`],
-    /// a chain that could not be asked of the list.
-    #[error(transparent)]
-    Revocation(super::Error),
+atomos_error::error! {
+    /// Why a session cannot go on.
+    #[derive(Debug)]
+    pub enum Error {
+        /// OpenSSL would not make the server, the client's configuration, the
+        /// session or a ticket's key; or the policy refused what it was given
+        /// before OpenSSL was asked -- a protocol's name ALPN's list cannot
+        /// carry, a ticket's lifetime past a day.
+        #[error("OpenSSL's TLS: {why}")]
+        Unmade {
+            /// What OpenSSL said.
+            why: crate::Refused,
+        },
+        /// The handshake failed: the peer offered no version, group, suite or
+        /// protocol of ours, spoke no TLS, or -- a client's -- the server's
+        /// certificate was refused.
+        #[error("the TLS handshake failed: {why}")]
+        Unmet {
+            /// The certificate's verdict where that refused it; the older offer
+            /// refused, whom it was and the exception that would let it in,
+            /// where the handshake says one ([`super::Error::Unoffered`]); else
+            /// OpenSSL's.
+            why: String,
+        },
+        /// The peer broke the protocol, or an alert of its ended the session.
+        #[error("the TLS session was refused: {why}")]
+        Refused {
+            /// What OpenSSL said.
+            why: String,
+        },
+        /// The socket ended without the peer's `close_notify`: what was read
+        /// may be cut short anywhere (RFC 9846 section 6.1).
+        #[error("the TLS connection ended without the peer's close_notify")]
+        Truncated,
+        /// The socket failed under the session.
+        #[error("the socket under the TLS session failed")]
+        Socket(#[source] std::io::Error),
+        /// The revocation check refused the server, as a blocking client's
+        /// does: [`super::Error::Revoked`], naming the host, the certificate,
+        /// who said it is revoked and as of when; or [`super::Error::Unjudged`],
+        /// a chain that could not be asked of the list.
+        #[error(transparent)]
+        Revocation(super::Error),
+    }
 }
 
 /// A server of many connections over sockets that do not wait: what

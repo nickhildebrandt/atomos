@@ -40,97 +40,99 @@
 
 #![forbid(unsafe_code)]
 
-/// Why bytes are no protocol buffer a reader takes. Each says where, as the
-/// message it is in and the byte it begins at, counted from 0 at the start
-/// of the whole input.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The input ends inside a field.
-    #[error("{within} ends inside {inside} begun at byte {at}")]
-    Truncated {
-        /// The message the field is in.
-        within: &'static str,
-        /// Where the cut part begins.
-        at: usize,
-        /// What it is: a varint, eight fixed bytes, four fixed bytes.
-        inside: &'static str,
-    },
-    /// A varint is longer than ten bytes or 64 bits.
-    #[error("{within} has a varint at byte {at} longer than ten bytes or 64 bits")]
-    Overlong {
-        /// The message the varint is in.
-        within: &'static str,
-        /// Where it begins.
-        at: usize,
-    },
-    /// A length reaches past the end of the message it is in.
-    #[error("{within} has a length of {length} bytes at byte {at}, where {remaining} remain")]
-    Beyond {
-        /// The message the length is in.
-        within: &'static str,
-        /// Where the length begins.
-        at: usize,
-        /// The length it says.
-        length: u64,
-        /// The bytes left in the message after it.
-        remaining: usize,
-    },
-    /// A field's number is 0 or above 2^29 - 1, which protobuf does not
-    /// allow.
-    #[error("{within} has field number {number} at byte {at}, outside 1 to 536870911")]
-    FieldNumber {
-        /// The message the field is in.
-        within: &'static str,
-        /// Where its key begins.
-        at: usize,
-        /// The number.
-        number: u64,
-    },
-    /// A field is a group's start or end (wire types 3 and 4), which proto3
-    /// does not write.
-    #[error(
-        "{within} has a group at byte {at} (wire type {wire_type}), which proto3 does not write"
-    )]
-    Group {
-        /// The message the field is in.
-        within: &'static str,
-        /// Where its key begins.
-        at: usize,
-        /// 3 or 4.
-        wire_type: u64,
-    },
-    /// A field's wire type is 6 or 7, which protobuf does not define.
-    #[error("{within} has wire type {wire_type} at byte {at}, which protobuf does not define")]
-    UndefinedWireType {
-        /// The message the field is in.
-        within: &'static str,
-        /// Where its key begins.
-        at: usize,
-        /// 6 or 7.
-        wire_type: u64,
-    },
-    /// A known field has a wire type its schema does not give it.
-    #[error("{within} has field {number} at byte {at} as {found}, where its schema has {expected}")]
-    Mistyped {
-        /// The message the field is in.
-        within: &'static str,
-        /// Where its key begins.
-        at: usize,
-        /// The field's number.
-        number: u32,
-        /// What it is on the wire.
-        found: &'static str,
-        /// What its schema says it is.
-        expected: &'static str,
-    },
-    /// A string field's bytes are not UTF-8.
-    #[error("{within} is not UTF-8 from byte {at}")]
-    NotUtf8 {
-        /// The field.
-        within: &'static str,
-        /// Where its first byte that is not UTF-8 is.
-        at: usize,
-    },
+atomos_error::error! {
+    /// Why bytes are no protocol buffer a reader takes. Each says where, as the
+    /// message it is in and the byte it begins at, counted from 0 at the start
+    /// of the whole input.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The input ends inside a field.
+        #[error("{within} ends inside {inside} begun at byte {at}")]
+        Truncated {
+            /// The message the field is in.
+            within: &'static str,
+            /// Where the cut part begins.
+            at: usize,
+            /// What it is: a varint, eight fixed bytes, four fixed bytes.
+            inside: &'static str,
+        },
+        /// A varint is longer than ten bytes or 64 bits.
+        #[error("{within} has a varint at byte {at} longer than ten bytes or 64 bits")]
+        Overlong {
+            /// The message the varint is in.
+            within: &'static str,
+            /// Where it begins.
+            at: usize,
+        },
+        /// A length reaches past the end of the message it is in.
+        #[error("{within} has a length of {length} bytes at byte {at}, where {remaining} remain")]
+        Beyond {
+            /// The message the length is in.
+            within: &'static str,
+            /// Where the length begins.
+            at: usize,
+            /// The length it says.
+            length: u64,
+            /// The bytes left in the message after it.
+            remaining: usize,
+        },
+        /// A field's number is 0 or above 2^29 - 1, which protobuf does not
+        /// allow.
+        #[error("{within} has field number {number} at byte {at}, outside 1 to 536870911")]
+        FieldNumber {
+            /// The message the field is in.
+            within: &'static str,
+            /// Where its key begins.
+            at: usize,
+            /// The number.
+            number: u64,
+        },
+        /// A field is a group's start or end (wire types 3 and 4), which proto3
+        /// does not write.
+        #[error(
+            "{within} has a group at byte {at} (wire type {wire_type}), which proto3 does not write"
+        )]
+        Group {
+            /// The message the field is in.
+            within: &'static str,
+            /// Where its key begins.
+            at: usize,
+            /// 3 or 4.
+            wire_type: u64,
+        },
+        /// A field's wire type is 6 or 7, which protobuf does not define.
+        #[error("{within} has wire type {wire_type} at byte {at}, which protobuf does not define")]
+        UndefinedWireType {
+            /// The message the field is in.
+            within: &'static str,
+            /// Where its key begins.
+            at: usize,
+            /// 6 or 7.
+            wire_type: u64,
+        },
+        /// A known field has a wire type its schema does not give it.
+        #[error("{within} has field {number} at byte {at} as {found}, where its schema has {expected}")]
+        Mistyped {
+            /// The message the field is in.
+            within: &'static str,
+            /// Where its key begins.
+            at: usize,
+            /// The field's number.
+            number: u32,
+            /// What it is on the wire.
+            found: &'static str,
+            /// What its schema says it is.
+            expected: &'static str,
+        },
+        /// A string field's bytes are not UTF-8.
+        #[error("{within} is not UTF-8 from byte {at}")]
+        NotUtf8 {
+            /// The field.
+            within: &'static str,
+            /// Where its first byte that is not UTF-8 is.
+            at: usize,
+        },
+    }
 }
 
 /// A varint's wire type.

@@ -36,13 +36,15 @@ const _: () = assert!(mac::LENGTH == SIGNATURE);
 /// What `SigV4` puts before the secret access key, the chain's first key.
 const PREFIX: &str = "AWS4";
 
-/// OpenSSL would not make or use a key: no answer about the signature at
-/// all, which a request is refused for.
-#[derive(Debug, thiserror::Error)]
-pub enum Unkeyed {
-    /// OpenSSL refused.
-    #[error("the signing key could not be made or used")]
-    Refused(#[source] mac::Refused),
+atomos_error::error! {
+    /// OpenSSL would not make or use a key: no answer about the signature at
+    /// all, which a request is refused for.
+    #[derive(Debug)]
+    pub enum Unkeyed {
+        /// OpenSSL refused.
+        #[error("the signing key could not be made or used")]
+        Refused(#[source] mac::Refused),
+    }
 }
 
 /// The key a scope's signatures are made with: HMAC-SHA-256 of
@@ -112,10 +114,12 @@ pub struct Signature {
     bytes: [u8; SIGNATURE],
 }
 
-/// The text is not 64 lower-case hexadecimal digits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a signature is 64 lower-case hexadecimal digits")]
-pub struct Unwritten;
+atomos_error::error! {
+    /// The text is not 64 lower-case hexadecimal digits.
+    #[error("a signature is 64 lower-case hexadecimal digits")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unwritten;
+}
 
 impl Signature {
     /// The signature `text` writes: exactly 64 digits `0-9a-f`, as `SigV4`

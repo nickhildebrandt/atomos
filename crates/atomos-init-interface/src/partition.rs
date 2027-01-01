@@ -36,31 +36,33 @@ pub struct Partition {
     pub length: u64,
 }
 
-/// Why no partition is found.
-#[derive(Debug, thiserror::Error)]
-pub enum Unfound {
-    /// The kernel shows no partition of the device number: the path is on
-    /// no partition's file system.
-    #[error("{} is no partition's", .path.display())]
-    NoPartition {
-        /// What was read.
-        path: PathBuf,
-        /// What the file system said.
-        #[source]
-        why: std::io::Error,
-    },
-    /// What the kernel shows of it does not read.
-    #[error("{} does not read as the kernel writes it", .path.display())]
-    Unreadable {
-        /// What was read.
-        path: PathBuf,
-    },
-    /// The disk could not be read: what it said.
-    #[error("its disk could not be read")]
-    Disk(#[from] std::io::Error),
-    /// The disk holds no GPT, or none with an entry of its number.
-    #[error("its disk holds no GPT with an entry numbered {0}")]
-    NoEntry(u32),
+atomos_error::error! {
+    /// Why no partition is found.
+    #[derive(Debug)]
+    pub enum Unfound {
+        /// The kernel shows no partition of the device number: the path is on
+        /// no partition's file system.
+        #[error("{} is no partition's", path.display())]
+        NoPartition {
+            /// What was read.
+            path: PathBuf,
+            /// What the file system said.
+            #[source]
+            why: std::io::Error,
+        },
+        /// What the kernel shows of it does not read.
+        #[error("{} does not read as the kernel writes it", path.display())]
+        Unreadable {
+            /// What was read.
+            path: PathBuf,
+        },
+        /// The disk could not be read: what it said.
+        #[error("its disk could not be read")]
+        Disk(#[from] std::io::Error),
+        /// The disk holds no GPT, or none with an entry of its number.
+        #[error("its disk holds no GPT with an entry numbered {0}")]
+        NoEntry(u32),
+    }
 }
 
 /// The partition whose device number is `dev`, as the kernel shows it

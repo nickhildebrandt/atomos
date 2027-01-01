@@ -82,47 +82,49 @@ pub struct Differences {
     pub each: Vec<Difference>,
 }
 
-/// Why a release is not held to its second holder.
-#[derive(Debug, thiserror::Error)]
-pub enum Unheld {
-    /// The description is not the holder's signed word for its archive.
-    #[error("the holder's description is not its signed word for the archive")]
-    Described(#[source] crate::release::Unverified),
-    /// The archive fetched is not the one the description names.
-    #[error("{url} has the SHA-256 {found}, and the holder's description names {pinned}")]
-    Archive {
-        /// Where it was fetched.
-        url: String,
-        /// Its SHA-256.
-        found: Sha256,
-        /// What the description and the recipe name.
-        pinned: Sha256,
-    },
-    /// An archive that does not read as a release does.
-    #[error("{name} does not read")]
-    Unread {
-        /// Which: the release's or the holder's.
-        name: String,
-        /// Why.
-        #[source]
-        source: content::Error,
-    },
-    /// A path the file of differences cannot write: one with a tab or a
-    /// line's end.
-    #[error("{0:?} cannot be named in a file of differences: a tab or a line's end in a path")]
-    Unwritable(String),
-    /// The line's file of differences is not what the two archives make.
-    #[error(
-        "the line's file of differences {file} is not what the release and its holder's archive \
-         make{}: the measurement of the nearest holders writes it anew, read before it is taken",
-        said(departing)
-    )]
-    Departs {
-        /// The line's file.
-        file: String,
-        /// The first lines that part: the file's, then the archives'.
-        departing: Vec<(Option<String>, Option<String>)>,
-    },
+atomos_error::error! {
+    /// Why a release is not held to its second holder.
+    #[derive(Debug)]
+    pub enum Unheld {
+        /// The description is not the holder's signed word for its archive.
+        #[error("the holder's description is not its signed word for the archive")]
+        Described(#[source] crate::release::Unverified),
+        /// The archive fetched is not the one the description names.
+        #[error("{url} has the SHA-256 {found}, and the holder's description names {pinned}")]
+        Archive {
+            /// Where it was fetched.
+            url: String,
+            /// Its SHA-256.
+            found: Sha256,
+            /// What the description and the recipe name.
+            pinned: Sha256,
+        },
+        /// An archive that does not read as a release does.
+        #[error("{name} does not read")]
+        Unread {
+            /// Which: the release's or the holder's.
+            name: String,
+            /// Why.
+            #[source]
+            source: content::Error,
+        },
+        /// A path the file of differences cannot write: one with a tab or a
+        /// line's end.
+        #[error("{0:?} cannot be named in a file of differences: a tab or a line's end in a path")]
+        Unwritable(String),
+        /// The line's file of differences is not what the two archives make.
+        #[error(
+            "the line's file of differences {file} is not what the release and its holder's archive \
+             make{}: the measurement of the nearest holders writes it anew, read before it is taken",
+            said(departing)
+        )]
+        Departs {
+            /// The line's file.
+            file: String,
+            /// The first lines that part: the file's, then the archives'.
+            departing: Vec<(Option<String>, Option<String>)>,
+        },
+    }
 }
 
 /// The first parting lines, said.

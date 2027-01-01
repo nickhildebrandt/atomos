@@ -72,30 +72,32 @@ pub enum Trial {
     Renamed,
 }
 
-/// Why a boot's state is not known: the file systemd-boot counts the try in
-/// is no version's entry under a count.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The file lies outside [`ENTRIES`], where the versions' entries are:
-    /// an entry of no version atomos wrote.
-    #[error(
-        "the boot loader counts this boot's try in {file}, which is not in /{ENTRIES} where the \
-         versions' entries are: the boot's state as a version on trial is not known"
-    )]
-    Elsewhere {
-        /// The file, as `LoaderBootCountPath` names it.
-        file: String,
-    },
-    /// The file's name carries no count systemd-boot reads, which
-    /// `systemd-bless-boot` refuses too.
-    #[error(
-        "the boot loader counts this boot's try in {file}, whose name carries no count \
-         systemd-boot reads: the boot's state as a version on trial is not known"
-    )]
-    Countless {
-        /// The file, as `LoaderBootCountPath` names it.
-        file: String,
-    },
+atomos_error::error! {
+    /// Why a boot's state is not known: the file systemd-boot counts the try in
+    /// is no version's entry under a count.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The file lies outside [`ENTRIES`], where the versions' entries are:
+        /// an entry of no version atomos wrote.
+        #[error(
+            "the boot loader counts this boot's try in {file}, which is not in /{ENTRIES} where the \
+             versions' entries are: the boot's state as a version on trial is not known"
+        )]
+        Elsewhere {
+            /// The file, as `LoaderBootCountPath` names it.
+            file: String,
+        },
+        /// The file's name carries no count systemd-boot reads, which
+        /// `systemd-bless-boot` refuses too.
+        #[error(
+            "the boot loader counts this boot's try in {file}, whose name carries no count \
+             systemd-boot reads: the boot's state as a version on trial is not known"
+        )]
+        Countless {
+            /// The file, as `LoaderBootCountPath` names it.
+            file: String,
+        },
+    }
 }
 
 impl Trial {

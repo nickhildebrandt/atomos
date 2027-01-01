@@ -38,12 +38,14 @@ pub struct Allowed {
     rows: Vec<(String, String)>,
 }
 
-/// What is wrong with a list: each wrong row, by its line.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{LIST} is no list a skip is judged by: {}", .wrong.join("; "))]
-pub struct Unreadable {
-    /// What is wrong, a sentence a row, each naming its line.
-    pub wrong: Vec<String>,
+atomos_error::error! {
+    /// What is wrong with a list: each wrong row, by its line.
+    #[error("{LIST} is no list a skip is judged by: {}", wrong.join("; "))]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unreadable {
+        /// What is wrong, a sentence a row, each naming its line.
+        pub wrong: Vec<String>,
+    }
 }
 
 /// The columns the list declares: a row's pattern and why; a debt's or a

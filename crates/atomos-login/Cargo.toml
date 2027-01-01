@@ -97,7 +97,6 @@ atomos-varlink = { workspace = true }
 atomos-version = { workspace = true }
 # The interface's types as its parameters, JSON (the Varlink specification).
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # What the program is linked against (decision 0039), and the categories

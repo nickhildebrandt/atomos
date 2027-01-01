@@ -15,19 +15,21 @@ pub enum Suite {
     HpkeMlkem1024P384,
 }
 
-/// A suite not on the list: its three identifiers, as a wrap named them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "a collection's key is wrapped by HPKE with KEM 0x0051, KDF 0x0002 and AEAD 0x0002 alone, \
-     and this wrap names KEM {kem:#06x}, KDF {kdf:#06x} and AEAD {aead:#06x}"
-)]
-pub struct Unlisted {
-    /// The KEM's identifier named.
-    pub kem: u16,
-    /// The KDF's.
-    pub kdf: u16,
-    /// The AEAD's.
-    pub aead: u16,
+atomos_error::error! {
+    /// A suite not on the list: its three identifiers, as a wrap named them.
+    #[error(
+        "a collection's key is wrapped by HPKE with KEM 0x0051, KDF 0x0002 and AEAD 0x0002 alone, \
+         and this wrap names KEM {kem:#06x}, KDF {kdf:#06x} and AEAD {aead:#06x}"
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unlisted {
+        /// The KEM's identifier named.
+        pub kem: u16,
+        /// The KDF's.
+        pub kdf: u16,
+        /// The AEAD's.
+        pub aead: u16,
+    }
 }
 
 impl Suite {

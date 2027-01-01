@@ -19,45 +19,47 @@ use std::io;
 
 pub use write::{Header, Stored, Writer};
 
-/// Why a ZIP archive could not be written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The archive an entry is copied from could not be read.
-    #[error("the ZIP archive could not be read")]
-    Read(#[from] io::Error),
-    /// The archive an entry is copied from ends before the entry's bytes.
-    #[error("the ZIP archive's {0} is cut short or out of it")]
-    Short(&'static str),
-    /// The archive could not be written.
-    #[error("the ZIP archive could not be written")]
-    Write(#[source] io::Error),
-    /// An entry's data could not be read while it was written.
-    #[error("the data of the ZIP archive's entry `{name}` could not be read")]
-    Data {
-        /// The entry.
-        name: String,
-        /// Why.
-        #[source]
-        source: io::Error,
-    },
-    /// An entry's data that ended before its size, or went past it.
-    #[error(
-        "the data of the ZIP archive's entry `{name}` is not the {size} bytes it was said to be"
-    )]
-    Size {
-        /// The entry.
-        name: String,
-        /// The size said.
-        size: u64,
-    },
-    /// An entry a writer cannot hold.
-    #[error("the ZIP archive's entry `{name}` {why}")]
-    Unwritable {
-        /// The entry.
-        name: String,
-        /// Why.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// Why a ZIP archive could not be written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The archive an entry is copied from could not be read.
+        #[error("the ZIP archive could not be read")]
+        Read(#[from] io::Error),
+        /// The archive an entry is copied from ends before the entry's bytes.
+        #[error("the ZIP archive's {0} is cut short or out of it")]
+        Short(&'static str),
+        /// The archive could not be written.
+        #[error("the ZIP archive could not be written")]
+        Write(#[source] io::Error),
+        /// An entry's data could not be read while it was written.
+        #[error("the data of the ZIP archive's entry `{name}` could not be read")]
+        Data {
+            /// The entry.
+            name: String,
+            /// Why.
+            #[source]
+            source: io::Error,
+        },
+        /// An entry's data that ended before its size, or went past it.
+        #[error(
+            "the data of the ZIP archive's entry `{name}` is not the {size} bytes it was said to be"
+        )]
+        Size {
+            /// The entry.
+            name: String,
+            /// The size said.
+            size: u64,
+        },
+        /// An entry a writer cannot hold.
+        #[error("the ZIP archive's entry `{name}` {why}")]
+        Unwritable {
+            /// The entry.
+            name: String,
+            /// Why.
+            why: &'static str,
+        },
+    }
 }
 
 /// How an entry's data is compressed (APPNOTE 4.4.5).

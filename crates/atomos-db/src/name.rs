@@ -257,41 +257,43 @@ impl fmt::Display for Word {
     }
 }
 
-/// A name refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unnamed {
-    /// Not a workload's name short enough for a database.
-    #[error(
-        "{name:?} is no workload's name an application's is: lower-case ASCII letters, digits \
-         and hyphens, beginning with a letter and not ending with a hyphen, at most {longest} \
-         bytes"
-    )]
-    NotWorkload {
-        /// The name refused.
-        name: String,
-        /// The most bytes it may have.
-        longest: usize,
-    },
-    /// Not an identifier PostgreSQL keeps whole.
-    #[error(
-        "{name:?} is no name atomos writes into SQL: lower-case ASCII letters, digits and \
-         underscores, beginning with a letter, at most {longest} bytes"
-    )]
-    NotIdentifier {
-        /// The name refused.
-        name: String,
-        /// The most bytes it may have.
-        longest: usize,
-    },
-    /// A key word PostgreSQL reserves, or a name of its own.
-    #[error(
-        "{name:?} is no name atomos writes into SQL: PostgreSQL reserves it, as a key word, as \
-         the schema every database has or by the prefix pg_"
-    )]
-    Reserved {
-        /// The name refused.
-        name: String,
-    },
+atomos_error::error! {
+    /// A name refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unnamed {
+        /// Not a workload's name short enough for a database.
+        #[error(
+            "{name:?} is no workload's name an application's is: lower-case ASCII letters, digits \
+             and hyphens, beginning with a letter and not ending with a hyphen, at most {longest} \
+             bytes"
+        )]
+        NotWorkload {
+            /// The name refused.
+            name: String,
+            /// The most bytes it may have.
+            longest: usize,
+        },
+        /// Not an identifier PostgreSQL keeps whole.
+        #[error(
+            "{name:?} is no name atomos writes into SQL: lower-case ASCII letters, digits and \
+             underscores, beginning with a letter, at most {longest} bytes"
+        )]
+        NotIdentifier {
+            /// The name refused.
+            name: String,
+            /// The most bytes it may have.
+            longest: usize,
+        },
+        /// A key word PostgreSQL reserves, or a name of its own.
+        #[error(
+            "{name:?} is no name atomos writes into SQL: PostgreSQL reserves it, as a key word, as \
+             the schema every database has or by the prefix pg_"
+        )]
+        Reserved {
+            /// The name refused.
+            name: String,
+        },
+    }
 }
 
 /// `name`, held to be none of PostgreSQL's own.

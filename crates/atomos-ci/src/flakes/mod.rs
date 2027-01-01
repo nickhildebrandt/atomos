@@ -199,174 +199,176 @@ const ASKED_WITHIN: Duration = Duration::from_mins(2);
 /// How long the tests' build may take.
 pub const BUILT_WITHIN: Duration = Duration::from_hours(2);
 
-/// Why the stage could not run.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// What a pass its budget cut did not reach could not be said as its
-    /// note ([`crate::inputs::NOTE`]).
-    #[error("what the rounds did not reach could not be said as the job's note")]
-    Unnoted(#[source] std::io::Error),
-    /// The change has no base to compare with.
-    #[error("the change has no base to compare with")]
-    Baseless(#[from] crate::base::Baseless),
-    /// What changed since the base could not be said.
-    #[error("what changed since the base could not be said")]
-    Changed(#[source] crate::repository::Error),
-    /// The crates the change touches could not be read, as the working
-    /// tree holds them or as the base did.
-    #[error("the tests of the change and of its base could not be read")]
-    Tests(#[source] crate::repository::Error),
-    /// Git could not be asked.
-    #[error("git {arguments} could not be asked")]
-    Git {
-        /// What it was asked.
-        arguments: String,
-        /// Why.
-        #[source]
-        source: crate::process::Error,
-    },
-    /// Git refused what it was asked.
-    #[error("git {arguments} ended with status {status}: {said}")]
-    Refused {
-        /// What it was asked.
-        arguments: String,
-        /// Its status.
-        status: i32,
-        /// What it said on its errors.
-        said: String,
-    },
-    /// A file or directory could not be read.
-    #[error("{} could not be read", path.display())]
-    Read {
-        /// The file or directory.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The directory of the run's logs, or a file of the run's, could not
-    /// be made.
-    #[error("{} could not be made", path.display())]
-    Made {
-        /// The directory or file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A test program could not be asked for its tests.
-    #[error("{} could not be asked for its tests", program.display())]
-    Listing {
-        /// The program.
-        program: PathBuf,
-        /// Why.
-        #[source]
-        source: crate::process::Error,
-    },
-    /// A test program asked for its tests failed.
-    #[error("{} ended with status {status} asked for its tests", program.display())]
-    Unlisted {
-        /// The program.
-        program: PathBuf,
-        /// Its status.
-        status: i32,
-    },
-    /// A word of `ATOMOS_FLAKES_ROWS` names no row.
-    #[error(transparent)]
-    Row(#[from] conditions::NoRow),
-    /// `ATOMOS_FLAKES_ROUNDS` names no count.
-    #[error("ATOMOS_FLAKES_ROUNDS is {asked:?}, no count of rounds")]
-    Rounds {
-        /// What it says.
-        asked: String,
-    },
-    /// A word of `ATOMOS_FLAKES_PROGRAMS` names no program.
-    #[error("ATOMOS_FLAKES_PROGRAMS names {word:?}, no program: <crate> <kind>/<name>")]
-    Programs {
-        /// The word.
-        word: String,
-    },
-    /// A program `ATOMOS_FLAKES_PROGRAMS` names is not built in the scope.
-    #[error("ATOMOS_FLAKES_PROGRAMS names {krate} {target}, which the scope does not build")]
-    Unnamed {
-        /// Its crate.
-        krate: String,
-        /// Its target.
-        target: String,
-    },
-    /// What a test program is handed could not be said.
-    #[error("what a test program is handed")]
-    Unplaced(#[from] crate::admission::Unplaced),
-    /// The kept count is out of its form.
-    #[error(transparent)]
-    Record(#[from] record::Unformed),
-    /// The kept count could not be written.
-    #[error("the flakes stage's kept count {} could not be written", path.display())]
-    Kept {
-        /// Its file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// cargo could not be started to build the tests.
-    #[error("the tests could not be built")]
-    Build(#[source] crate::process::Error),
-    /// cargo failed to build the tests.
-    #[error("the tests could not be built: cargo ended with status {status}")]
-    Unbuilt {
-        /// cargo's status.
-        status: i32,
-    },
-    /// The machine-bound list is out of its form.
-    #[error(transparent)]
-    Bound(#[from] bound::Unformed),
-    /// The starved row's groups could not be laid.
-    #[error("the starved row's control groups could not be laid")]
-    Groups(#[from] groups::Error),
-    /// The driver's own program could not be found.
-    #[error("the driver's own program could not be found")]
-    Own(#[source] std::io::Error),
-    /// The rounds could not go on.
-    #[error("the rounds could not go on")]
-    Ran(#[from] rounds::Error),
-    /// The driver started the job to draw on the run's jobserver, and the
-    /// environment names none.
-    #[error(
-        "started by the driver to draw on the run's jobserver, and none of {} names one",
-        atomos_syscall_process::jobserver::VARIABLES.join(", ")
-    )]
-    Unpooled,
-    /// What the driver handed in `ATOMOS_CI_JOBSERVER` is not its word.
-    #[error("ATOMOS_CI_JOBSERVER is {0:?}, not environment")]
-    Drawn(String),
-    /// A place a row's temporary directory lies on is not there, or is no
-    /// file system of its kind.
-    #[error(
-        "{} is {found}, not {}: the flakes stage's rows take a temporary directory on it \
-         (lay it with: sudo bash ci/host-setup.sh xfsprogs flakes-file-systems)",
-        directory.display(),
-        place.word()
-    )]
-    Place {
-        /// The place.
-        place: conditions::Place,
-        /// Where it was looked for.
-        directory: PathBuf,
-        /// What it is instead.
-        found: String,
-    },
-    /// The run's temporary directory on a place could not be made.
-    #[error("a temporary directory of the run's own could not be made in {}", directory.display())]
-    Temporary {
-        /// The place.
-        place: conditions::Place,
-        /// Where.
-        directory: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the stage could not run.
+    #[derive(Debug)]
+    pub enum Error {
+        /// What a pass its budget cut did not reach could not be said as its
+        /// note ([`crate::inputs::NOTE`]).
+        #[error("what the rounds did not reach could not be said as the job's note")]
+        Unnoted(#[source] std::io::Error),
+        /// The change has no base to compare with.
+        #[error("the change has no base to compare with")]
+        Baseless(#[from] crate::base::Baseless),
+        /// What changed since the base could not be said.
+        #[error("what changed since the base could not be said")]
+        Changed(#[source] crate::repository::Error),
+        /// The crates the change touches could not be read, as the working
+        /// tree holds them or as the base did.
+        #[error("the tests of the change and of its base could not be read")]
+        Tests(#[source] crate::repository::Error),
+        /// Git could not be asked.
+        #[error("git {arguments} could not be asked")]
+        Git {
+            /// What it was asked.
+            arguments: String,
+            /// Why.
+            #[source]
+            source: crate::process::Error,
+        },
+        /// Git refused what it was asked.
+        #[error("git {arguments} ended with status {status}: {said}")]
+        Refused {
+            /// What it was asked.
+            arguments: String,
+            /// Its status.
+            status: i32,
+            /// What it said on its errors.
+            said: String,
+        },
+        /// A file or directory could not be read.
+        #[error("{} could not be read", path.display())]
+        Read {
+            /// The file or directory.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The directory of the run's logs, or a file of the run's, could not
+        /// be made.
+        #[error("{} could not be made", path.display())]
+        Made {
+            /// The directory or file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A test program could not be asked for its tests.
+        #[error("{} could not be asked for its tests", program.display())]
+        Listing {
+            /// The program.
+            program: PathBuf,
+            /// Why.
+            #[source]
+            source: crate::process::Error,
+        },
+        /// A test program asked for its tests failed.
+        #[error("{} ended with status {status} asked for its tests", program.display())]
+        Unlisted {
+            /// The program.
+            program: PathBuf,
+            /// Its status.
+            status: i32,
+        },
+        /// A word of `ATOMOS_FLAKES_ROWS` names no row.
+        #[error(transparent)]
+        Row(#[from] conditions::NoRow),
+        /// `ATOMOS_FLAKES_ROUNDS` names no count.
+        #[error("ATOMOS_FLAKES_ROUNDS is {asked:?}, no count of rounds")]
+        Rounds {
+            /// What it says.
+            asked: String,
+        },
+        /// A word of `ATOMOS_FLAKES_PROGRAMS` names no program.
+        #[error("ATOMOS_FLAKES_PROGRAMS names {word:?}, no program: <crate> <kind>/<name>")]
+        Programs {
+            /// The word.
+            word: String,
+        },
+        /// A program `ATOMOS_FLAKES_PROGRAMS` names is not built in the scope.
+        #[error("ATOMOS_FLAKES_PROGRAMS names {krate} {target}, which the scope does not build")]
+        Unnamed {
+            /// Its crate.
+            krate: String,
+            /// Its target.
+            target: String,
+        },
+        /// What a test program is handed could not be said.
+        #[error("what a test program is handed")]
+        Unplaced(#[from] crate::admission::Unplaced),
+        /// The kept count is out of its form.
+        #[error(transparent)]
+        Record(#[from] record::Unformed),
+        /// The kept count could not be written.
+        #[error("the flakes stage's kept count {} could not be written", path.display())]
+        Kept {
+            /// Its file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// cargo could not be started to build the tests.
+        #[error("the tests could not be built")]
+        Build(#[source] crate::process::Error),
+        /// cargo failed to build the tests.
+        #[error("the tests could not be built: cargo ended with status {status}")]
+        Unbuilt {
+            /// cargo's status.
+            status: i32,
+        },
+        /// The machine-bound list is out of its form.
+        #[error(transparent)]
+        Bound(#[from] bound::Unformed),
+        /// The starved row's groups could not be laid.
+        #[error("the starved row's control groups could not be laid")]
+        Groups(#[from] groups::Error),
+        /// The driver's own program could not be found.
+        #[error("the driver's own program could not be found")]
+        Own(#[source] std::io::Error),
+        /// The rounds could not go on.
+        #[error("the rounds could not go on")]
+        Ran(#[from] rounds::Error),
+        /// The driver started the job to draw on the run's jobserver, and the
+        /// environment names none.
+        #[error(
+            "started by the driver to draw on the run's jobserver, and none of {} names one",
+            atomos_syscall_process::jobserver::VARIABLES.join(", ")
+        )]
+        Unpooled,
+        /// What the driver handed in `ATOMOS_CI_JOBSERVER` is not its word.
+        #[error("ATOMOS_CI_JOBSERVER is {0:?}, not environment")]
+        Drawn(String),
+        /// A place a row's temporary directory lies on is not there, or is no
+        /// file system of its kind.
+        #[error(
+            "{} is {found}, not {}: the flakes stage's rows take a temporary directory on it \
+             (lay it with: sudo bash ci/host-setup.sh xfsprogs flakes-file-systems)",
+            directory.display(),
+            place.word()
+        )]
+        Place {
+            /// The place.
+            place: conditions::Place,
+            /// Where it was looked for.
+            directory: PathBuf,
+            /// What it is instead.
+            found: String,
+        },
+        /// The run's temporary directory on a place could not be made.
+        #[error("a temporary directory of the run's own could not be made in {}", directory.display())]
+        Temporary {
+            /// The place.
+            place: conditions::Place,
+            /// Where.
+            directory: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// What the stage repeats.

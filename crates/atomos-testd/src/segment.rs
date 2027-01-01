@@ -103,36 +103,38 @@ pub const PSH: u8 = tcp::PSH;
 /// The flag a segment acknowledges by.
 pub const ACK: u8 = tcp::ACK;
 
-/// Why what was read is no whole TCP segment inside an IPv4 packet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Fewer bytes than the headers it says it has.
-    #[error("{length} bytes, fewer than the headers they say they hold")]
-    Truncated {
-        /// How many there were.
-        length: usize,
-    },
-    /// A header shorter than its protocol's least, 20 bytes.
-    #[error("a header of {length} bytes, shorter than 20")]
-    ShortHeader {
-        /// How long it says it is.
-        length: usize,
-    },
-    /// Not IPv4.
-    #[error("an IP packet of version {version}, not 4")]
-    NotIpv4 {
-        /// The version it says.
-        version: u8,
-    },
-    /// Another protocol than TCP.
-    #[error("an IPv4 packet of protocol {protocol}, not TCP's 6")]
-    NotTcp {
-        /// The protocol it says.
-        protocol: u8,
-    },
-    /// A fragment of a packet, which holds no whole segment.
-    #[error("a fragment of an IPv4 packet, which holds no whole segment")]
-    Fragment,
+atomos_error::error! {
+    /// Why what was read is no whole TCP segment inside an IPv4 packet.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Fewer bytes than the headers it says it has.
+        #[error("{length} bytes, fewer than the headers they say they hold")]
+        Truncated {
+            /// How many there were.
+            length: usize,
+        },
+        /// A header shorter than its protocol's least, 20 bytes.
+        #[error("a header of {length} bytes, shorter than 20")]
+        ShortHeader {
+            /// How long it says it is.
+            length: usize,
+        },
+        /// Not IPv4.
+        #[error("an IP packet of version {version}, not 4")]
+        NotIpv4 {
+            /// The version it says.
+            version: u8,
+        },
+        /// Another protocol than TCP.
+        #[error("an IPv4 packet of protocol {protocol}, not TCP's 6")]
+        NotTcp {
+            /// The protocol it says.
+            protocol: u8,
+        },
+        /// A fragment of a packet, which holds no whole segment.
+        #[error("a fragment of an IPv4 packet, which holds no whole segment")]
+        Fragment,
+    }
 }
 
 /// A TCP segment as it arrived: from whom, to whom, its sequence and

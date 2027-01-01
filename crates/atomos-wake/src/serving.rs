@@ -449,15 +449,17 @@ fn boot_time() -> Duration {
     })
 }
 
-/// Why a connection is not taken.
-#[derive(Debug, thiserror::Error)]
-enum Refused {
-    /// The bounds admit no other connection now.
-    #[error(transparent)]
-    Crowded(#[from] Crowded),
-    /// The process that connected may not ask.
-    #[error(transparent)]
-    Refusal(#[from] Refusal),
+atomos_error::error! {
+    /// Why a connection is not taken.
+    #[derive(Debug)]
+    enum Refused {
+        /// The bounds admit no other connection now.
+        #[error(transparent)]
+        Crowded(#[from] Crowded),
+        /// The process that connected may not ask.
+        #[error(transparent)]
+        Refusal(#[from] Refusal),
+    }
 }
 
 /// Says `text` to the journal at `priority`: the one place the broker

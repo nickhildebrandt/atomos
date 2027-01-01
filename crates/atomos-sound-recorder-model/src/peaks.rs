@@ -65,21 +65,23 @@ pub struct Origin {
     pub modified: i64,
 }
 
-/// Why bytes are no cache file.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, thiserror::Error)]
-pub enum Error {
-    /// They do not begin with [`MAGIC`].
-    #[error("the file is no waveform cache: it does not begin with \"atomos-waveform\"")]
-    Magic,
-    /// They end before the header or the peaks it counts.
-    #[error("the waveform cache ends early")]
-    Truncated,
-    /// They go on after the peaks.
-    #[error("the waveform cache goes on after its peaks")]
-    Trailing,
-    /// They count more peaks than [`LONGEST`].
-    #[error("the waveform cache counts {0} peaks, more than {LONGEST}")]
-    Long(usize),
+atomos_error::error! {
+    /// Why bytes are no cache file.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum Error {
+        /// They do not begin with [`MAGIC`].
+        #[error("the file is no waveform cache: it does not begin with \"atomos-waveform\"")]
+        Magic,
+        /// They end before the header or the peaks it counts.
+        #[error("the waveform cache ends early")]
+        Truncated,
+        /// They go on after the peaks.
+        #[error("the waveform cache goes on after its peaks")]
+        Trailing,
+        /// They count more peaks than [`LONGEST`].
+        #[error("the waveform cache counts {0} peaks, more than {LONGEST}")]
+        Long(usize),
+    }
 }
 
 /// A waveform and the file it was made from.

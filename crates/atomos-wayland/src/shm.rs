@@ -215,31 +215,33 @@ impl BufferData {
     }
 }
 
-/// Why a buffer's geometry was refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// The width or height is not positive.
-    #[error("a buffer of {0:?} is empty")]
-    Empty(Size<Buffer>),
-    /// The offset is negative.
-    #[error("the offset {0} lies before the pool")]
-    Offset(i32),
-    /// A row's bytes do not fit into the stride.
-    #[error("a stride of {stride} holds no row of {width} pixels")]
-    Stride {
-        /// The stride the client named.
-        stride: i32,
-        /// The width.
-        width: i32,
-    },
-    /// The last row ends past the pool.
-    #[error("the buffer ends at byte {end}, past the pool's {pool}")]
-    Outside {
-        /// Where its last byte ends.
-        end: u64,
-        /// The pool's size.
-        pool: u64,
-    },
+atomos_error::error! {
+    /// Why a buffer's geometry was refused.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// The width or height is not positive.
+        #[error("a buffer of {0:?} is empty")]
+        Empty(Size<Buffer>),
+        /// The offset is negative.
+        #[error("the offset {0} lies before the pool")]
+        Offset(i32),
+        /// A row's bytes do not fit into the stride.
+        #[error("a stride of {stride} holds no row of {width} pixels")]
+        Stride {
+            /// The stride the client named.
+            stride: i32,
+            /// The width.
+            width: i32,
+        },
+        /// The last row ends past the pool.
+        #[error("the buffer ends at byte {end}, past the pool's {pool}")]
+        Outside {
+            /// Where its last byte ends.
+            end: u64,
+            /// The pool's size.
+            pool: u64,
+        },
+    }
 }
 
 /// Checks a buffer's geometry against its pool's size: positive sizes, a
@@ -275,26 +277,28 @@ pub fn check(
     Ok((start, step))
 }
 
-/// Why a buffer's pixels could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unreadable {
-    /// The buffer is no shared-memory buffer of this crate's.
-    #[error("the buffer is not a shared-memory buffer")]
-    Foreign,
-    /// The rectangle lies outside the buffer.
-    #[error("{asked:?} lies outside the buffer of {size:?}")]
-    Outside {
-        /// What was asked.
-        asked: Rectangle<Buffer>,
-        /// The buffer's size.
-        size: Size<Buffer>,
-    },
-    /// The file ended before the rows asked for: its client shrank it.
-    #[error("the pool's file ends before byte {0}; its client shrank it")]
-    Truncated(u64),
-    /// The file could not be read.
-    #[error("the pool's file could not be read")]
-    Read(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why a buffer's pixels could not be read.
+    #[derive(Debug)]
+    pub enum Unreadable {
+        /// The buffer is no shared-memory buffer of this crate's.
+        #[error("the buffer is not a shared-memory buffer")]
+        Foreign,
+        /// The rectangle lies outside the buffer.
+        #[error("{asked:?} lies outside the buffer of {size:?}")]
+        Outside {
+            /// What was asked.
+            asked: Rectangle<Buffer>,
+            /// The buffer's size.
+            size: Size<Buffer>,
+        },
+        /// The file ended before the rows asked for: its client shrank it.
+        #[error("the pool's file ends before byte {0}; its client shrank it")]
+        Truncated(u64),
+        /// The file could not be read.
+        #[error("the pool's file could not be read")]
+        Read(#[source] std::io::Error),
+    }
 }
 
 /// The rows of `buffer` that hold `area` (the whole buffer where `None`),
@@ -565,32 +569,34 @@ fn length(file: &File) -> Result<u64, std::io::Error> {
     file.metadata().map(|metadata| metadata.len())
 }
 
-/// Why a pool's file does not hold the pool.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Unheld {
-    /// The file is shorter than the pool.
-    #[error("a pool of {size} bytes in a file of {length}")]
-    Short {
-        /// The pool's size.
-        size: u64,
-        /// The file's length.
-        length: u64,
-    },
-    /// The file's length, kind or file system could not be learnt.
-    #[error("the pool's file could not be asked what it is")]
-    Unmeasured(#[source] std::io::Error),
-    /// The file is no memory a client shares: its seals cannot be read,
-    /// which the kernel answers for shmem and hugetlbfs files alone.
-    #[error(
-        "the pool's file is not shared memory: only a memfd or a regular file of tmpfs or hugetlbfs is taken"
-    )]
-    NotMemory(#[source] std::io::Error),
-    /// The file lies on another file system than tmpfs or hugetlbfs.
-    #[error("the pool's file lies on a file system of magic {0:#x}, not tmpfs or hugetlbfs")]
-    FileSystem(i128),
-    /// The file is no regular file: a FIFO or a device on tmpfs.
-    #[error("the pool's file is a {0:?}, not a regular file")]
-    NotRegular(FileType),
+atomos_error::error! {
+    /// Why a pool's file does not hold the pool.
+    #[derive(Debug)]
+    pub(crate) enum Unheld {
+        /// The file is shorter than the pool.
+        #[error("a pool of {size} bytes in a file of {length}")]
+        Short {
+            /// The pool's size.
+            size: u64,
+            /// The file's length.
+            length: u64,
+        },
+        /// The file's length, kind or file system could not be learnt.
+        #[error("the pool's file could not be asked what it is")]
+        Unmeasured(#[source] std::io::Error),
+        /// The file is no memory a client shares: its seals cannot be read,
+        /// which the kernel answers for shmem and hugetlbfs files alone.
+        #[error(
+            "the pool's file is not shared memory: only a memfd or a regular file of tmpfs or hugetlbfs is taken"
+        )]
+        NotMemory(#[source] std::io::Error),
+        /// The file lies on another file system than tmpfs or hugetlbfs.
+        #[error("the pool's file lies on a file system of magic {0:#x}, not tmpfs or hugetlbfs")]
+        FileSystem(i128),
+        /// The file is no regular file: a FIFO or a device on tmpfs.
+        #[error("the pool's file is a {0:?}, not a regular file")]
+        NotRegular(FileType),
+    }
 }
 
 /// Whether a file of `length`, as its metadata answered, holds a pool of

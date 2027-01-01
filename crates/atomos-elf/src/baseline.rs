@@ -183,118 +183,122 @@ pub struct Baseline {
     libraries: BTreeMap<String, Library>,
 }
 
-/// A line of one of glibc's lists that is none of its forms.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "data/glibc-2.40/{file}:{line}: the line is not `VERSION SYMBOL F` or `VERSION SYMBOL D SIZE`"
-)]
-pub struct Unlike {
-    /// The list's file.
-    pub file: String,
-    /// The line, from 1.
-    pub line: usize,
+atomos_error::error! {
+    /// A line of one of glibc's lists that is none of its forms.
+    #[error(
+        "data/glibc-2.40/{file}:{line}: the line is not `VERSION SYMBOL F` or `VERSION SYMBOL D SIZE`"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unlike {
+        /// The list's file.
+        pub file: String,
+        /// The line, from 1.
+        pub line: usize,
+    }
 }
 
-/// A way an object of the tree departs from the baseline: each a sentence
-/// that names the object.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Departure {
-    /// It is no object the reader reads.
-    #[error("{path} is no object the loader reads")]
-    Unreadable {
-        /// The object.
-        path: String,
-        /// Why not.
-        #[source]
-        why: Error,
-    },
-    /// The tree carries two libraries of one name.
-    #[error("{path} and {other} both call themselves {library}: the tree carries a name once")]
-    Twice {
-        /// The library found second.
-        path: String,
-        /// The one found first.
-        other: String,
-        /// The name.
-        library: String,
-    },
-    /// A program names another interpreter than x86-64's.
-    #[error("{path} names the interpreter {interpreter}, not {INTERPRETER}")]
-    Interpreter {
-        /// The program.
-        path: String,
-        /// The interpreter it names.
-        interpreter: String,
-    },
-    /// It says where to look for libraries by `DT_RUNPATH`.
-    #[error(
-        "{path} says where to look for libraries by DT_RUNPATH ({runpath}), beside which the \
-         loader passes over the program's DT_RPATH: a library of the host's would be taken for one \
-         the tree carries"
-    )]
-    Runpath {
-        /// The object.
-        path: String,
-        /// Its directories, as written, joined by `:`.
-        runpath: String,
-    },
-    /// It needs a library that is neither glibc's nor carried.
-    #[error("{path} needs {library}, which is neither glibc's nor carried beside it")]
-    Library {
-        /// The object.
-        path: String,
-        /// The library.
-        library: String,
-    },
-    /// It requires glibc's inside.
-    #[error(
-        "{path} requires {PRIVATE} of {library}, glibc's inside, which differs from one build of \
-         glibc to the next"
-    )]
-    Private {
-        /// The object.
-        path: String,
-        /// The library.
-        library: String,
-    },
-    /// It requires a version the library does not define.
-    #[error("{path} requires {version} of {library}, which {library} does not define{}", at_baseline(*.library_is_glibc))]
-    Version {
-        /// The object.
-        path: String,
-        /// The library.
-        library: String,
-        /// The version.
-        version: String,
-        /// Whether the library is glibc's, whose baseline is meant.
-        library_is_glibc: bool,
-    },
-    /// It takes a symbol at a version nothing in the loader's scope defines
-    /// it at.
-    #[error("{path} takes {symbol}@{version}, required of {library}, which no library it loads defines{}", at_baseline(*.library_is_glibc))]
-    Symbol {
-        /// The object.
-        path: String,
-        /// The library the version is required of.
-        library: String,
-        /// The symbol.
-        symbol: String,
-        /// The version.
-        version: String,
-        /// Whether the library is glibc's, whose baseline is meant.
-        library_is_glibc: bool,
-    },
-    /// It takes a symbol without a version that nothing defines.
-    #[error(
-        "{path} takes {symbol}, which no object of the tree and no library of glibc's it loads \
-         defines"
-    )]
-    Unversioned {
-        /// The object.
-        path: String,
-        /// The symbol.
-        symbol: String,
-    },
+atomos_error::error! {
+    /// A way an object of the tree departs from the baseline: each a sentence
+    /// that names the object.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Departure {
+        /// It is no object the reader reads.
+        #[error("{path} is no object the loader reads")]
+        Unreadable {
+            /// The object.
+            path: String,
+            /// Why not.
+            #[source]
+            why: Error,
+        },
+        /// The tree carries two libraries of one name.
+        #[error("{path} and {other} both call themselves {library}: the tree carries a name once")]
+        Twice {
+            /// The library found second.
+            path: String,
+            /// The one found first.
+            other: String,
+            /// The name.
+            library: String,
+        },
+        /// A program names another interpreter than x86-64's.
+        #[error("{path} names the interpreter {interpreter}, not {INTERPRETER}")]
+        Interpreter {
+            /// The program.
+            path: String,
+            /// The interpreter it names.
+            interpreter: String,
+        },
+        /// It says where to look for libraries by `DT_RUNPATH`.
+        #[error(
+            "{path} says where to look for libraries by DT_RUNPATH ({runpath}), beside which the \
+             loader passes over the program's DT_RPATH: a library of the host's would be taken for one \
+             the tree carries"
+        )]
+        Runpath {
+            /// The object.
+            path: String,
+            /// Its directories, as written, joined by `:`.
+            runpath: String,
+        },
+        /// It needs a library that is neither glibc's nor carried.
+        #[error("{path} needs {library}, which is neither glibc's nor carried beside it")]
+        Library {
+            /// The object.
+            path: String,
+            /// The library.
+            library: String,
+        },
+        /// It requires glibc's inside.
+        #[error(
+            "{path} requires {PRIVATE} of {library}, glibc's inside, which differs from one build of \
+             glibc to the next"
+        )]
+        Private {
+            /// The object.
+            path: String,
+            /// The library.
+            library: String,
+        },
+        /// It requires a version the library does not define.
+        #[error("{path} requires {version} of {library}, which {library} does not define{}", at_baseline(*library_is_glibc))]
+        Version {
+            /// The object.
+            path: String,
+            /// The library.
+            library: String,
+            /// The version.
+            version: String,
+            /// Whether the library is glibc's, whose baseline is meant.
+            library_is_glibc: bool,
+        },
+        /// It takes a symbol at a version nothing in the loader's scope defines
+        /// it at.
+        #[error("{path} takes {symbol}@{version}, required of {library}, which no library it loads defines{}", at_baseline(*library_is_glibc))]
+        Symbol {
+            /// The object.
+            path: String,
+            /// The library the version is required of.
+            library: String,
+            /// The symbol.
+            symbol: String,
+            /// The version.
+            version: String,
+            /// Whether the library is glibc's, whose baseline is meant.
+            library_is_glibc: bool,
+        },
+        /// It takes a symbol without a version that nothing defines.
+        #[error(
+            "{path} takes {symbol}, which no object of the tree and no library of glibc's it loads \
+             defines"
+        )]
+        Unversioned {
+            /// The object.
+            path: String,
+            /// The symbol.
+            symbol: String,
+        },
+    }
 }
 
 /// Where a departure is from glibc: the release it is held to.

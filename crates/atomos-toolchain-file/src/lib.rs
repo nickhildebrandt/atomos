@@ -85,75 +85,77 @@ const PROFILES: [&str; 3] = ["minimal", "default", "complete"];
 /// shorter than this.
 const LONGEST_RELEASE: usize = 32;
 
-/// Why a `rust-toolchain.toml` is refused: each but the last says its line,
-/// counting from one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A line that is none of those this reader knows.
-    #[error(
-        "line {line}, {text:?}, is no setting of a toolchain file atomos reads: only [toolchain] \
-         and its channel, components, targets and profile, each once and as the repository \
-         writes it; anything else -- a path to a toolchain, a setting rustup learns later -- \
-         could run programs nobody read"
-    )]
-    Unread {
-        /// The line.
-        line: usize,
-        /// What it says.
-        text: String,
-    },
-    /// A channel that is no release by its whole version.
-    #[error(
-        "line {line}: the channel {channel:?} is no release of Rust's by its whole version, such \
-         as 1.100.1: a channel moves under the pin (§2), and any other name is a toolchain a \
-         machine links to any directory"
-    )]
-    Unreleased {
-        /// The line.
-        line: usize,
-        /// The channel it names.
-        channel: String,
-    },
-    /// A component rustup does not install from a stable release for the
-    /// GNU target.
-    #[error(
-        "line {line}: {component:?} is no component rustup installs from a stable release for \
-         x86_64-unknown-linux-gnu"
-    )]
-    Component {
-        /// The line.
-        line: usize,
-        /// The component it names.
-        component: String,
-    },
-    /// A target other than the one atomos builds for.
-    #[error(
-        "line {line}: {target:?} is not x86_64-unknown-linux-gnu, the one target atomos builds for (§3)"
-    )]
-    Target {
-        /// The line.
-        line: usize,
-        /// The target it names.
-        target: String,
-    },
-    /// A profile rustup does not have.
-    #[error("line {line}: {profile:?} is none of rustup's profiles: minimal, default, complete")]
-    Profile {
-        /// The line.
-        line: usize,
-        /// The profile it names.
-        profile: String,
-    },
-    /// The table or a setting said a second time.
-    #[error("line {0} says again what an earlier line said")]
-    Twice(usize),
-    /// A file that names no release, under which rustup would run whatever
-    /// toolchain the machine takes by default.
-    #[error(
-        "it names no release of Rust's: [toolchain] and channel = \"<release>\" are the lines it \
-         must hold, or rustup runs whichever toolchain the machine takes by default"
-    )]
-    Unnamed,
+atomos_error::error! {
+    /// Why a `rust-toolchain.toml` is refused: each but the last says its line,
+    /// counting from one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A line that is none of those this reader knows.
+        #[error(
+            "line {line}, {text:?}, is no setting of a toolchain file atomos reads: only [toolchain] \
+             and its channel, components, targets and profile, each once and as the repository \
+             writes it; anything else -- a path to a toolchain, a setting rustup learns later -- \
+             could run programs nobody read"
+        )]
+        Unread {
+            /// The line.
+            line: usize,
+            /// What it says.
+            text: String,
+        },
+        /// A channel that is no release by its whole version.
+        #[error(
+            "line {line}: the channel {channel:?} is no release of Rust's by its whole version, such \
+             as 1.100.1: a channel moves under the pin (§2), and any other name is a toolchain a \
+             machine links to any directory"
+        )]
+        Unreleased {
+            /// The line.
+            line: usize,
+            /// The channel it names.
+            channel: String,
+        },
+        /// A component rustup does not install from a stable release for the
+        /// GNU target.
+        #[error(
+            "line {line}: {component:?} is no component rustup installs from a stable release for \
+             x86_64-unknown-linux-gnu"
+        )]
+        Component {
+            /// The line.
+            line: usize,
+            /// The component it names.
+            component: String,
+        },
+        /// A target other than the one atomos builds for.
+        #[error(
+            "line {line}: {target:?} is not x86_64-unknown-linux-gnu, the one target atomos builds for (§3)"
+        )]
+        Target {
+            /// The line.
+            line: usize,
+            /// The target it names.
+            target: String,
+        },
+        /// A profile rustup does not have.
+        #[error("line {line}: {profile:?} is none of rustup's profiles: minimal, default, complete")]
+        Profile {
+            /// The line.
+            line: usize,
+            /// The profile it names.
+            profile: String,
+        },
+        /// The table or a setting said a second time.
+        #[error("line {0} says again what an earlier line said")]
+        Twice(usize),
+        /// A file that names no release, under which rustup would run whatever
+        /// toolchain the machine takes by default.
+        #[error(
+            "it names no release of Rust's: [toolchain] and channel = \"<release>\" are the lines it \
+             must hold, or rustup runs whichever toolchain the machine takes by default"
+        )]
+        Unnamed,
+    }
 }
 
 /// What a `rust-toolchain.toml` pins: the release, and what rustup installs

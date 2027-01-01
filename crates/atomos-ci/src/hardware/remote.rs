@@ -119,14 +119,16 @@ pub struct Identity {
     pub image: Option<String>,
 }
 
-/// Why what the machine said is no identity.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the machine's boot and command line are not what {BOOT} and {COMMAND_LINE} hold: {said:?}"
-)]
-pub struct Unidentified {
-    /// What it said.
-    pub said: String,
+atomos_error::error! {
+    /// Why what the machine said is no identity.
+    #[error(
+        "the machine's boot and command line are not what {BOOT} and {COMMAND_LINE} hold: {said:?}"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unidentified {
+        /// What it said.
+        pub said: String,
+    }
 }
 
 /// The machine's identity from what `cat` of [`BOOT`] and [`COMMAND_LINE`]

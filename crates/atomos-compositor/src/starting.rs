@@ -93,24 +93,26 @@ pub const MANAGER_COMES: Duration = Duration::from_secs(90);
 pub const NESTED: &str = "not the session's display server, nested in it: the person's \
                           graphical session is not started by it";
 
-/// Why the session's start could not be asked.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus failed.
-    #[error("the session's bus failed")]
-    Bus(#[from] connection::Error),
-    /// The manager refused, or could not be asked.
-    #[error("the person's service manager refused it")]
-    Manager(#[from] atomos_systemd_client::Error),
-    /// The manager did not come onto the bus within `bound`, the wait's.
-    #[error(
-        "the person's service manager did not come onto the session's bus within {} s",
-        .bound.as_secs_f64()
-    )]
-    NoManager {
-        /// The longest the start waited for the manager.
-        bound: Duration,
-    },
+atomos_error::error! {
+    /// Why the session's start could not be asked.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus failed.
+        #[error("the session's bus failed")]
+        Bus(#[from] connection::Error),
+        /// The manager refused, or could not be asked.
+        #[error("the person's service manager refused it")]
+        Manager(#[from] atomos_systemd_client::Error),
+        /// The manager did not come onto the bus within `bound`, the wait's.
+        #[error(
+            "the person's service manager did not come onto the session's bus within {} s",
+            bound.as_secs_f64()
+        )]
+        NoManager {
+            /// The longest the start waited for the manager.
+            bound: Duration,
+        },
+    }
 }
 
 /// How a start ended that was not refused.

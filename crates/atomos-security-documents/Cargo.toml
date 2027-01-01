@@ -33,7 +33,6 @@ atomos-uri = { workspace = true }
 # fraction of a second, as every reader of a feed takes it (decision 0147).
 jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # Every CycloneDX document of the reader's tests held to CycloneDX's own

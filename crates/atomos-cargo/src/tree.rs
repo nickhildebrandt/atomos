@@ -22,14 +22,16 @@ pub struct Row {
     pub features: String,
 }
 
-/// A line of the answer that is no crate and its features.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}, {text:?}, is no package and its features")]
-pub struct Unrowed {
-    /// Which line, counting from one.
-    pub line: usize,
-    /// What it says.
-    pub text: String,
+atomos_error::error! {
+    /// A line of the answer that is no crate and its features.
+    #[error("line {line}, {text:?}, is no package and its features")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unrowed {
+        /// Which line, counting from one.
+        pub line: usize,
+        /// What it says.
+        pub text: String,
+    }
 }
 
 /// The answer, read: each line but the empty ones, in its order -- the

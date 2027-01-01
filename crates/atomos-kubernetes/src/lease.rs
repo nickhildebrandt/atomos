@@ -18,42 +18,44 @@ pub const GROUP: &str = "/apis/coordination.k8s.io/v1";
 /// The most a Lease's `int32` members may say.
 const MOST: u32 = i32::MAX.unsigned_abs();
 
-/// Why an object is no Lease this client takes, or a Lease cannot be
-/// written as asked.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is an object of another kind.
-    #[error("the object {name} is a {kind}, no Lease")]
-    OtherKind {
-        /// Its name.
-        name: Name,
-        /// Its kind.
-        kind: String,
-    },
-    /// It is in no namespace, which every Lease is.
-    #[error("the Lease {name} is in no namespace")]
-    Unplaced {
-        /// Its name.
-        name: Name,
-    },
-    /// Its `spec` or a member of it is of another type, or out of its
-    /// range.
-    #[error("the Lease {name}'s {member} is no {expected}")]
-    Malformed {
-        /// Its name.
-        name: Name,
-        /// The member, as a path of names.
-        member: &'static str,
-        /// What it would be.
-        expected: &'static str,
-    },
-    /// Its holder changed as often as an `int32` counts: one more change
-    /// cannot be written.
-    #[error("the Lease {name}'s leaseTransitions can count no further change of holder")]
-    Exhausted {
-        /// Its name.
-        name: Name,
-    },
+atomos_error::error! {
+    /// Why an object is no Lease this client takes, or a Lease cannot be
+    /// written as asked.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is an object of another kind.
+        #[error("the object {name} is a {kind}, no Lease")]
+        OtherKind {
+            /// Its name.
+            name: Name,
+            /// Its kind.
+            kind: String,
+        },
+        /// It is in no namespace, which every Lease is.
+        #[error("the Lease {name} is in no namespace")]
+        Unplaced {
+            /// Its name.
+            name: Name,
+        },
+        /// Its `spec` or a member of it is of another type, or out of its
+        /// range.
+        #[error("the Lease {name}'s {member} is no {expected}")]
+        Malformed {
+            /// Its name.
+            name: Name,
+            /// The member, as a path of names.
+            member: &'static str,
+            /// What it would be.
+            expected: &'static str,
+        },
+        /// Its holder changed as often as an `int32` counts: one more change
+        /// cannot be written.
+        #[error("the Lease {name}'s leaseTransitions can count no further change of holder")]
+        Exhausted {
+            /// Its name.
+            name: Name,
+        },
+    }
 }
 
 /// How long a Lease lasts once renewed, its `leaseDurationSeconds`: whole

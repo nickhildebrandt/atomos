@@ -44,19 +44,21 @@ pub struct SignedHeaders {
     names: Vec<String>,
 }
 
-/// The list is not as `SigV4` writes it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unlisted {
-    /// No name, an empty name, or a byte no header name holds in lower
-    /// case.
-    #[error("signed headers are lower-case header names apart by ';'")]
-    Name,
-    /// A name not after the one before it: out of order, or given twice.
-    #[error("signed headers are in ascending order, each once")]
-    Order,
-    /// More than 64 names.
-    #[error("a signature covers at most 64 headers")]
-    Many,
+atomos_error::error! {
+    /// The list is not as `SigV4` writes it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unlisted {
+        /// No name, an empty name, or a byte no header name holds in lower
+        /// case.
+        #[error("signed headers are lower-case header names apart by ';'")]
+        Name,
+        /// A name not after the one before it: out of order, or given twice.
+        #[error("signed headers are in ascending order, each once")]
+        Order,
+        /// More than 64 names.
+        #[error("a signature covers at most 64 headers")]
+        Many,
+    }
 }
 
 impl SignedHeaders {

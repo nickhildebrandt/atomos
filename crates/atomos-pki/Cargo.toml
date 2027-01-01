@@ -33,7 +33,6 @@ atomos-namespace = { workspace = true }
 # Every key an authority holds while it issues, in the one box: wiped when
 # it goes and never printed (decision 0156).
 atomos-secret = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a

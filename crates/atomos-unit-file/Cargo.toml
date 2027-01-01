@@ -15,14 +15,12 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # Where a refusal is: the line and the column of the one place type every
 # reader of a text format names (C-REFUSALS-1): a leaf.
 atomos-text-location = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# A refusal said whole, as a program reports it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51), and the pinned systemd the oracle asks.
 atomos-testkit = { workspace = true }

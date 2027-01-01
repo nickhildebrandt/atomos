@@ -107,18 +107,20 @@ pub const PATIENCE: Duration = REPLY_TIMEOUT;
 /// How long one wait for a message lasts before the next.
 const IDLE: Duration = Duration::from_secs(3600);
 
-/// Why the portal stopped answering.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The connection failed.
-    #[error("the session's bus failed")]
-    Connection(#[from] connection::Error),
-    /// An answer made no message.
-    #[error("an answer made no message")]
-    Message(#[from] message::Error),
-    /// Values made no array.
-    #[error("an answer's values made no array")]
-    Value(#[from] value::Error),
+atomos_error::error! {
+    /// Why the portal stopped answering.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The connection failed.
+        #[error("the session's bus failed")]
+        Connection(#[from] connection::Error),
+        /// An answer made no message.
+        #[error("an answer made no message")]
+        Message(#[from] message::Error),
+        /// Values made no array.
+        #[error("an answer's values made no array")]
+        Value(#[from] value::Error),
+    }
 }
 
 /// Where the portal reads and writes the person's files.

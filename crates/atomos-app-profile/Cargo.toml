@@ -19,6 +19,7 @@ kind = "own"
 # the bus, its unit's -- which a profile holds and is read for (decision
 # 0239): a leaf on nothing.
 atomos-app-id = { workspace = true }
+atomos-error = { workspace = true }
 # The place a refusal names, its line and column, in the one place type of
 # every text format atomos reads (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
@@ -27,11 +28,8 @@ atomos-text-location = { workspace = true }
 atomos-yaml = { workspace = true }
 # The interface the profile's types are read through, atomos-yaml's.
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# A refusal said whole, as a program reports it (§5d rule 39).
-atomos-error = { workspace = true }
 # The property tests' one configuration, which keeps their failing cases
 # beside them (§5d rule 51), and the one reading of ATOMOS_BLESS (§5d rule
 # 32).

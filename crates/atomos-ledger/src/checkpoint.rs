@@ -82,43 +82,45 @@ impl Checkpoint {
     }
 }
 
-/// Why a text is no checkpoint, or a note no checkpoint a reader trusts.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The note does not read.
-    #[error("the checkpoint is no signed note")]
-    Note(#[source] note::Error),
-    /// A line is not what tlog-checkpoint writes there.
-    #[error("the checkpoint's line {line:?} is not its {what}")]
-    Line {
-        /// The line.
-        line: String,
-        /// What it should be.
-        what: &'static str,
-    },
-    /// An extension line atomos does not write.
-    #[error("the checkpoint's extension line {line:?} is not one atomos writes")]
-    Extension {
-        /// The line.
-        line: String,
-    },
-    /// A trusted key's signature does not verify.
-    #[error("the signature of {name} over the checkpoint does not verify")]
-    Forged {
-        /// The key's name.
-        name: String,
-    },
-    /// No trusted key signed it.
-    #[error("no key the reader trusts signed the checkpoint")]
-    Untrusted,
-    /// It is another log's.
-    #[error("the checkpoint is of the log {found}, not of {expected}")]
-    Origin {
-        /// Its origin.
-        found: String,
-        /// The one expected.
-        expected: String,
-    },
+atomos_error::error! {
+    /// Why a text is no checkpoint, or a note no checkpoint a reader trusts.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The note does not read.
+        #[error("the checkpoint is no signed note")]
+        Note(#[source] note::Error),
+        /// A line is not what tlog-checkpoint writes there.
+        #[error("the checkpoint's line {line:?} is not its {what}")]
+        Line {
+            /// The line.
+            line: String,
+            /// What it should be.
+            what: &'static str,
+        },
+        /// An extension line atomos does not write.
+        #[error("the checkpoint's extension line {line:?} is not one atomos writes")]
+        Extension {
+            /// The line.
+            line: String,
+        },
+        /// A trusted key's signature does not verify.
+        #[error("the signature of {name} over the checkpoint does not verify")]
+        Forged {
+            /// The key's name.
+            name: String,
+        },
+        /// No trusted key signed it.
+        #[error("no key the reader trusts signed the checkpoint")]
+        Untrusted,
+        /// It is another log's.
+        #[error("the checkpoint is of the log {found}, not of {expected}")]
+        Origin {
+            /// Its origin.
+            found: String,
+            /// The one expected.
+            expected: String,
+        },
+    }
 }
 
 /// The checkpoint a note's `text` is: three lines, and the extension lines

@@ -262,91 +262,92 @@ impl Said {
     }
 }
 
-/// Why the Camera was not followed, its captures not taken back or the
-/// display's trace not judged.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The journal could not be read or waited for.
-    #[error(transparent)]
-    Unheard(#[from] journal_reader::Error),
-    /// The journal was waited for before it was listened to.
-    #[error("the journal was not listened to")]
-    Unlistened,
-    /// A key was not pressed, or the display's trace not taken.
-    #[error(transparent)]
-    Undriven(#[from] injection::Error),
-    /// A folder of the Camera's lies outside the person's home.
-    #[error(
-        "the Camera's folder {} is outside the person's home: no capture is taken back there",
-        .0.display()
-    )]
-    Outside(PathBuf),
-    /// A folder of the Camera's could not be listed.
-    #[error("the Camera's folder {} is not read", folder.display())]
-    Unlisted {
-        /// The folder.
-        folder: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A path to remove names no file in a folder.
-    #[error("{} names no file in a folder", .0.display())]
-    Nameless(PathBuf),
-    /// A path to remove is no capture in the person's home.
-    #[error("{} is no capture in the person's home: it is not removed", .0.display())]
-    NoCapture(PathBuf),
-    /// A capture's folder was not reached beneath the machine's root
-    /// without a symbolic link, or not read.
-    #[error("{} was not removed: its folder was not {what}", path.display())]
-    Unreached {
-        /// The capture.
-        path: PathBuf,
-        /// What was not done to its folder.
-        what: &'static str,
-        /// What the kernel answered.
-        #[source]
-        source: Errno,
-    },
-    /// A capture's folder is another user's.
-    #[error("{} was not removed: its folder is user {owner}'s, not the person's", path.display())]
-    Foreign {
-        /// The capture.
-        path: PathBuf,
-        /// The folder's owner.
-        owner: u32,
-    },
-    /// A capture's name was not taken away.
-    #[error("{} was not removed", path.display())]
-    Unremoved {
-        /// The capture.
-        path: PathBuf,
-        /// What the kernel answered.
-        #[source]
-        source: Errno,
-    },
-    /// The display's trace does not read.
-    #[error(transparent)]
-    Unparsed(#[from] trace::Error),
-    /// The display's trace makes no one output's frames.
-    #[error(transparent)]
-    Unframed(#[from] frames::Refused),
-    /// The display's trace lost events.
-    #[error("the trace lost events: {kept} of {written} kept, {losses} losses said")]
-    Lost {
-        /// The events kept.
-        kept: u64,
-        /// The events written.
-        written: u64,
-        /// The lines that said events were lost.
-        losses: u64,
-    },
-    /// The display's trace holds atomic commits without their return.
-    #[error("the trace holds no return of {0} atomic commits")]
-    Unreturned(u64),
-    /// The display's trace holds no two blanks to time a refresh by.
-    #[error("the trace holds no two blanks one refresh apart")]
-    Unrefreshed,
+atomos_error::error! {
+    /// Why the Camera was not followed, its captures not taken back or the
+    /// display's trace not judged.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The journal could not be read or waited for.
+        #[error(transparent)]
+        Unheard(#[from] journal_reader::Error),
+        /// The journal was waited for before it was listened to.
+        #[error("the journal was not listened to")]
+        Unlistened,
+        /// A key was not pressed, or the display's trace not taken.
+        #[error(transparent)]
+        Undriven(#[from] injection::Error),
+        /// A folder of the Camera's lies outside the person's home.
+        #[error(
+            "the Camera's folder {} is outside the person's home: no capture is taken back there", .0.display()
+        )]
+        Outside(PathBuf),
+        /// A folder of the Camera's could not be listed.
+        #[error("the Camera's folder {} is not read", folder.display())]
+        Unlisted {
+            /// The folder.
+            folder: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A path to remove names no file in a folder.
+        #[error("{} names no file in a folder", .0.display())]
+        Nameless(PathBuf),
+        /// A path to remove is no capture in the person's home.
+        #[error("{} is no capture in the person's home: it is not removed", .0.display())]
+        NoCapture(PathBuf),
+        /// A capture's folder was not reached beneath the machine's root
+        /// without a symbolic link, or not read.
+        #[error("{} was not removed: its folder was not {what}", path.display())]
+        Unreached {
+            /// The capture.
+            path: PathBuf,
+            /// What was not done to its folder.
+            what: &'static str,
+            /// What the kernel answered.
+            #[source]
+            source: Errno,
+        },
+        /// A capture's folder is another user's.
+        #[error("{} was not removed: its folder is user {owner}'s, not the person's", path.display())]
+        Foreign {
+            /// The capture.
+            path: PathBuf,
+            /// The folder's owner.
+            owner: u32,
+        },
+        /// A capture's name was not taken away.
+        #[error("{} was not removed", path.display())]
+        Unremoved {
+            /// The capture.
+            path: PathBuf,
+            /// What the kernel answered.
+            #[source]
+            source: Errno,
+        },
+        /// The display's trace does not read.
+        #[error(transparent)]
+        Unparsed(#[from] trace::Error),
+        /// The display's trace makes no one output's frames.
+        #[error(transparent)]
+        Unframed(#[from] frames::Refused),
+        /// The display's trace lost events.
+        #[error("the trace lost events: {kept} of {written} kept, {losses} losses said")]
+        Lost {
+            /// The events kept.
+            kept: u64,
+            /// The events written.
+            written: u64,
+            /// The lines that said events were lost.
+            losses: u64,
+        },
+        /// The display's trace holds atomic commits without their return.
+        #[error("the trace holds no return of {0} atomic commits")]
+        Unreturned(u64),
+        /// The display's trace holds no two blanks to time a refresh by.
+        #[error("the trace holds no two blanks one refresh apart")]
+        Unrefreshed,
+    }
 }
 
 /// What the claim asks of the machine beside the keyboard and the

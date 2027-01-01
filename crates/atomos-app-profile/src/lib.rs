@@ -152,17 +152,19 @@ struct Document {
     network: NetworkSection,
 }
 
-/// An app profile refused, and where: the file's place, the line and the
-/// column, and why -- as every refusal of a text names its place.
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
-#[error("{place}: {at}: {why}")]
-pub struct Error {
-    /// The file's place ([`place`] of the app it was read for).
-    pub place: String,
-    /// Where in it.
-    pub at: Location,
-    /// Why.
-    pub why: Kind,
+atomos_error::error! {
+    /// An app profile refused, and where: the file's place, the line and the
+    /// column, and why -- as every refusal of a text names its place.
+    #[error("{place}: {at}: {why}")]
+    #[derive(Debug, Clone, PartialEq)]
+    pub struct Error {
+        /// The file's place ([`place`] of the app it was read for).
+        pub place: String,
+        /// Where in it.
+        pub at: Location,
+        /// Why.
+        pub why: Kind,
+    }
 }
 
 /// Why an app profile was refused.
@@ -257,35 +259,37 @@ pub fn read(text: &str, asked: &AppId) -> Result<AppProfile, Error> {
     })
 }
 
-/// No profile had for an app from an image: none laid at its place, one
-/// that cannot be read, or one the reader refuses.
-#[derive(Debug, thiserror::Error)]
-pub enum Unloaded {
-    /// No file at the app's place: an app the image does not carry, or one
-    /// it lays no profile for -- which nothing runs, as an app runs by its
-    /// own profile alone.
-    #[error(
-        "{place}: no profile of the app {app} is laid there: an app runs by its own profile \
-         alone, which the image lays for every app it carries"
-    )]
-    Absent {
-        /// The place looked at ([`place`] of the app).
-        place: String,
-        /// The app it was looked for.
-        app: AppId,
-    },
-    /// A file there that cannot be read as text.
-    #[error("{place}: the app profile cannot be read")]
-    Unreadable {
-        /// The place ([`place`] of the app).
-        place: String,
-        /// What the system said.
-        #[source]
-        why: io::Error,
-    },
-    /// A file there that the reader refuses ([`read`]).
-    #[error(transparent)]
-    Refused(Error),
+atomos_error::error! {
+    /// No profile had for an app from an image: none laid at its place, one
+    /// that cannot be read, or one the reader refuses.
+    #[derive(Debug)]
+    pub enum Unloaded {
+        /// No file at the app's place: an app the image does not carry, or one
+        /// it lays no profile for -- which nothing runs, as an app runs by its
+        /// own profile alone.
+        #[error(
+            "{place}: no profile of the app {app} is laid there: an app runs by its own profile \
+             alone, which the image lays for every app it carries"
+        )]
+        Absent {
+            /// The place looked at ([`place`] of the app).
+            place: String,
+            /// The app it was looked for.
+            app: AppId,
+        },
+        /// A file there that cannot be read as text.
+        #[error("{place}: the app profile cannot be read")]
+        Unreadable {
+            /// The place ([`place`] of the app).
+            place: String,
+            /// What the system said.
+            #[source]
+            why: io::Error,
+        },
+        /// A file there that the reader refuses ([`read`]).
+        #[error(transparent)]
+        Refused(Error),
+    }
 }
 
 /// The profile of the app `asked` as the image under `root` holds it at

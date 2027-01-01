@@ -18,11 +18,9 @@ kind = "own"
 # The names a command carries, held to RFC 1035's bounds by the one name
 # type (decision 0271).
 atomos-dns = { workspace = true }
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The pinned Unbound and unbound-control laid over the machine's for the
 # differential oracle (decision 0077).
 atomos-testkit = { workspace = true }

@@ -73,38 +73,40 @@ const VERSION: u32 = 1;
 /// `wl_surface.damage_buffer`.
 const COMPOSITOR_VERSION: u32 = 4;
 
-/// Why the socket could not be reached or spoken on.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// No socket is named: [`DISPLAY`] unset or empty.
-    #[error("{DISPLAY} names no socket of the compositor's")]
-    Unnamed,
-    /// A name of a socket without the directory it is in.
-    #[error("{DISPLAY}={0:?} is a name in {RUNTIME}, which is unset or no absolute path")]
-    NoRuntime(String),
-    /// The compositor's socket could not be connected to.
-    #[error("the compositor's socket {0} could not be connected to")]
-    Reached(String, #[source] std::io::Error),
-    /// The socket could not be made a connection.
-    #[error("the compositor's socket could not be connected")]
-    Connect(#[source] wayland_client::ConnectError),
-    /// The connection could not be made or went wrong.
-    #[error("the compositor's connection failed")]
-    Connection(#[source] wayland_client::backend::WaylandError),
-    /// The compositor ended the connection, or broke the protocol.
-    #[error("the compositor's connection ended")]
-    Ended(#[source] wayland_client::DispatchError),
-    /// A group of events broke the protocol's bounds.
-    #[error("the compositor broke the protocol")]
-    Broken(#[source] atomos_shell_model::desktop::Error),
-    /// The registry's first answer named no `atomos_desktop_shell_v1`: the
-    /// compositor granted the process no role, as it grants one only to a
-    /// component's own unit.
-    #[error(
-        "the compositor granted this process no role of the desktop shell's: it grants one to \
-         a component's own unit alone"
-    )]
-    Ungranted,
+atomos_error::error! {
+    /// Why the socket could not be reached or spoken on.
+    #[derive(Debug)]
+    pub enum Error {
+        /// No socket is named: [`DISPLAY`] unset or empty.
+        #[error("{DISPLAY} names no socket of the compositor's")]
+        Unnamed,
+        /// A name of a socket without the directory it is in.
+        #[error("{DISPLAY}={0:?} is a name in {RUNTIME}, which is unset or no absolute path")]
+        NoRuntime(String),
+        /// The compositor's socket could not be connected to.
+        #[error("the compositor's socket {0} could not be connected to")]
+        Reached(String, #[source] std::io::Error),
+        /// The socket could not be made a connection.
+        #[error("the compositor's socket could not be connected")]
+        Connect(#[source] wayland_client::ConnectError),
+        /// The connection could not be made or went wrong.
+        #[error("the compositor's connection failed")]
+        Connection(#[source] wayland_client::backend::WaylandError),
+        /// The compositor ended the connection, or broke the protocol.
+        #[error("the compositor's connection ended")]
+        Ended(#[source] wayland_client::DispatchError),
+        /// A group of events broke the protocol's bounds.
+        #[error("the compositor broke the protocol")]
+        Broken(#[source] atomos_shell_model::desktop::Error),
+        /// The registry's first answer named no `atomos_desktop_shell_v1`: the
+        /// compositor granted the process no role, as it grants one only to a
+        /// component's own unit.
+        #[error(
+            "the compositor granted this process no role of the desktop shell's: it grants one to \
+             a component's own unit alone"
+        )]
+        Ungranted,
+    }
 }
 
 /// The path of the compositor's socket, as libwayland finds it

@@ -39,159 +39,163 @@ pub struct Skipped {
     pub why: Passed,
 }
 
-/// Why a signed entry was passed over.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Passed {
-    /// The batch's entries do not read: a suite not on the list among
-    /// them.
-    #[error("the batch's entries do not read")]
-    Malformed(#[source] Malformed),
-    /// The roster does not let its author do it.
-    #[error("the roster does not let its author write a {act:?} entry")]
-    Role {
-        /// What the entry does.
-        act: Act,
-    },
-    /// A generation that is neither the newest nor the one after it.
-    #[error("generation {generation} does not follow the collection's newest")]
-    Generation {
-        /// The generation it names.
-        generation: Generation,
-    },
-    /// A generation's key this device opened is not the one it commits to,
-    /// or its wrap to this device does not open: this device's alone, as
-    /// the keys it holds are, where every other judgement is every
-    /// device's.
-    #[error("generation {generation}'s key does not hold")]
-    Key {
-        /// The generation.
-        generation: Generation,
-        /// Why.
-        #[source]
-        why: key::Unopened,
-    },
-    /// A record sealed under another generation than the newest.
-    #[error("record {record} is sealed under a generation that is not the newest")]
-    Stale {
-        /// The record.
-        record: RecordId,
-    },
-    /// A pruning statement that would take away what still stands: a live
-    /// record, or a key a live record is sealed under, below its minimum.
-    #[error("a statement would prune below {minimum} what still stands")]
-    Pruning {
-        /// The minimum it states.
-        minimum: u64,
-    },
+atomos_error::error! {
+    /// Why a signed entry was passed over.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Passed {
+        /// The batch's entries do not read: a suite not on the list among
+        /// them.
+        #[error("the batch's entries do not read")]
+        Malformed(#[source] Malformed),
+        /// The roster does not let its author do it.
+        #[error("the roster does not let its author write a {act:?} entry")]
+        Role {
+            /// What the entry does.
+            act: Act,
+        },
+        /// A generation that is neither the newest nor the one after it.
+        #[error("generation {generation} does not follow the collection's newest")]
+        Generation {
+            /// The generation it names.
+            generation: Generation,
+        },
+        /// A generation's key this device opened is not the one it commits to,
+        /// or its wrap to this device does not open: this device's alone, as
+        /// the keys it holds are, where every other judgement is every
+        /// device's.
+        #[error("generation {generation}'s key does not hold")]
+        Key {
+            /// The generation.
+            generation: Generation,
+            /// Why.
+            #[source]
+            why: key::Unopened,
+        },
+        /// A record sealed under another generation than the newest.
+        #[error("record {record} is sealed under a generation that is not the newest")]
+        Stale {
+            /// The record.
+            record: RecordId,
+        },
+        /// A pruning statement that would take away what still stands: a live
+        /// record, or a key a live record is sealed under, below its minimum.
+        #[error("a statement would prune below {minimum} what still stands")]
+        Pruning {
+            /// The minimum it states.
+            minimum: u64,
+        },
+    }
 }
 
-/// The log or a batch is not what the roster's devices wrote: the server,
-/// or whoever changed what it keeps, did it. Nothing of it is taken, and it
-/// is said on every device as an attack (passwordmanagerdesign §4.4).
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// The collection's log does not hold: its head is no checkpoint of a
-    /// device of the roster, or what it covers does not hash to it.
-    #[error("the collection's log does not hold")]
-    Log(#[source] atomos_ledger::log::Error),
-    /// The log is shorter than the checkpoint this device holds of it.
-    #[error(
-        "the collection's log holds {shown} batches, and this device verified {held}: a log put \
-         back is refused"
-    )]
-    Rollback {
-        /// How many this device verified.
-        held: u64,
-        /// How many the log shown holds.
-        shown: u64,
-    },
-    /// The log does not extend the checkpoint this device holds: two
-    /// histories after one head, each signed by a device -- the two signed
-    /// notes are the proof.
-    #[error("the collection's log does not extend the {held} batches this device verified: a fork")]
-    Fork {
-        /// How many this device verified.
-        held: u64,
-        /// The checkpoint this device holds, as a signed note.
-        kept: String,
-        /// The checkpoint shown, as a signed note.
-        shown: String,
-    },
-    /// A batch that does not read.
-    #[error("batch {index} of the collection is no batch")]
-    Malformed {
-        /// Its place.
-        index: u64,
-        /// Why.
-        #[source]
-        why: Malformed,
-    },
-    /// A batch of another collection or reach, or that names another place.
-    #[error("batch {index} is written for another collection, reach or place")]
-    Misplaced {
-        /// Its place.
-        index: u64,
-    },
-    /// A batch whose author the roster does not know.
-    #[error("batch {index} names {author}, which the roster does not know")]
-    Unknown {
-        /// Its place.
-        index: u64,
-        /// The author it names.
-        author: DeviceId,
-    },
-    /// A batch its author's key did not sign.
-    #[error("batch {index} is not signed by its author's key")]
-    Forged {
-        /// Its place.
-        index: u64,
-    },
-    /// A batch whose author saw a log that is not this one's beginning.
-    #[error("batch {index}'s author saw another log than the one it stands in")]
-    Moved {
-        /// Its place.
-        index: u64,
-    },
-    /// The log is pruned to a minimum no device's statement names.
-    #[error("the collection's log is pruned below {minimum}, which no statement names")]
-    Unstated {
-        /// The minimum its head names.
-        minimum: u64,
-    },
-    /// Another collection of the person's, as this device holds it, is not
-    /// the one a device of the roster saw of it at a size it holds: the
-    /// server shows the two devices two histories of it (review H4, the
-    /// person's own collection).
-    #[error(
-        "the collection {collection} this device holds is not the one {author} saw at {size} \
-         batches: a fork"
-    )]
-    Forked {
-        /// The other collection.
-        collection: CollectionId,
-        /// The device whose batch named its head.
-        author: DeviceId,
-        /// The size of the head it named.
-        size: u64,
-    },
-    /// Another collection of the person's, as this device holds it, is
-    /// shorter than a device of the roster saw it: what this device was
-    /// shown of it is behind, and it opens that collection again -- a server
-    /// that keeps showing it so withholds it.
-    #[error(
-        "the collection {collection} this device holds has {shown} batches, and {author} saw \
-         {seen}: what it was shown is behind"
-    )]
-    Behind {
-        /// The other collection.
-        collection: CollectionId,
-        /// The device whose batch named its head.
-        author: DeviceId,
-        /// How many batches that device saw.
-        seen: u64,
-        /// How many this device holds.
-        shown: u64,
-    },
+atomos_error::error! {
+    /// The log or a batch is not what the roster's devices wrote: the server,
+    /// or whoever changed what it keeps, did it. Nothing of it is taken, and it
+    /// is said on every device as an attack (passwordmanagerdesign §4.4).
+    #[derive(Debug)]
+    pub enum Refused {
+        /// The collection's log does not hold: its head is no checkpoint of a
+        /// device of the roster, or what it covers does not hash to it.
+        #[error("the collection's log does not hold")]
+        Log(#[source] atomos_ledger::log::Error),
+        /// The log is shorter than the checkpoint this device holds of it.
+        #[error(
+            "the collection's log holds {shown} batches, and this device verified {held}: a log put \
+             back is refused"
+        )]
+        Rollback {
+            /// How many this device verified.
+            held: u64,
+            /// How many the log shown holds.
+            shown: u64,
+        },
+        /// The log does not extend the checkpoint this device holds: two
+        /// histories after one head, each signed by a device -- the two signed
+        /// notes are the proof.
+        #[error("the collection's log does not extend the {held} batches this device verified: a fork")]
+        Fork {
+            /// How many this device verified.
+            held: u64,
+            /// The checkpoint this device holds, as a signed note.
+            kept: String,
+            /// The checkpoint shown, as a signed note.
+            shown: String,
+        },
+        /// A batch that does not read.
+        #[error("batch {index} of the collection is no batch")]
+        Malformed {
+            /// Its place.
+            index: u64,
+            /// Why.
+            #[source]
+            why: Malformed,
+        },
+        /// A batch of another collection or reach, or that names another place.
+        #[error("batch {index} is written for another collection, reach or place")]
+        Misplaced {
+            /// Its place.
+            index: u64,
+        },
+        /// A batch whose author the roster does not know.
+        #[error("batch {index} names {author}, which the roster does not know")]
+        Unknown {
+            /// Its place.
+            index: u64,
+            /// The author it names.
+            author: DeviceId,
+        },
+        /// A batch its author's key did not sign.
+        #[error("batch {index} is not signed by its author's key")]
+        Forged {
+            /// Its place.
+            index: u64,
+        },
+        /// A batch whose author saw a log that is not this one's beginning.
+        #[error("batch {index}'s author saw another log than the one it stands in")]
+        Moved {
+            /// Its place.
+            index: u64,
+        },
+        /// The log is pruned to a minimum no device's statement names.
+        #[error("the collection's log is pruned below {minimum}, which no statement names")]
+        Unstated {
+            /// The minimum its head names.
+            minimum: u64,
+        },
+        /// Another collection of the person's, as this device holds it, is not
+        /// the one a device of the roster saw of it at a size it holds: the
+        /// server shows the two devices two histories of it (review H4, the
+        /// person's own collection).
+        #[error(
+            "the collection {collection} this device holds is not the one {author} saw at {size} \
+             batches: a fork"
+        )]
+        Forked {
+            /// The other collection.
+            collection: CollectionId,
+            /// The device whose batch named its head.
+            author: DeviceId,
+            /// The size of the head it named.
+            size: u64,
+        },
+        /// Another collection of the person's, as this device holds it, is
+        /// shorter than a device of the roster saw it: what this device was
+        /// shown of it is behind, and it opens that collection again -- a server
+        /// that keeps showing it so withholds it.
+        #[error(
+            "the collection {collection} this device holds has {shown} batches, and {author} saw \
+             {seen}: what it was shown is behind"
+        )]
+        Behind {
+            /// The other collection.
+            collection: CollectionId,
+            /// The device whose batch named its head.
+            author: DeviceId,
+            /// How many batches that device saw.
+            seen: u64,
+            /// How many this device holds.
+            shown: u64,
+        },
+    }
 }
 
 /// A collection's state: its records, its keys' generations, what was

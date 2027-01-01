@@ -113,58 +113,60 @@ pub fn size_for_scale(scale: u32) -> u32 {
     }
 }
 
-/// A thumbnail that could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The size asked for is outside 1 to [`MAXIMUM_SIZE`].
-    #[error("a thumbnail of {size} pixels was asked for; its longest side is 1 to 1024")]
-    Size {
-        /// The size.
-        size: u32,
-    },
-    /// The image could not be opened, is no regular file, or is longer than
-    /// the thumbnailer reads.
-    #[error("the image could not be handed to the thumbnailer")]
-    File(#[source] launch::Input),
-    /// The channel could not be made, written or read.
-    #[error("the thumbnailer's channel failed")]
-    Channel(#[source] io::Error),
-    /// The thumbnailer could not be started.
-    #[error("the thumbnailer could not be started")]
-    Start(#[source] launch::Error),
-    /// The thumbnailer had not answered by the deadline, and was ended.
-    #[error("the thumbnailer had not answered within {within:?}, and was ended")]
-    Deadline {
-        /// The time it was given.
-        within: Duration,
-    },
-    /// The thumbnailer ended before its answer was whole: a limit or its
-    /// filter ended it, or it crashed.
-    #[error("the thumbnailer ended before it answered: {}", launch::Ending(*.status))]
-    Ended {
-        /// How it ended.
-        status: ChildStatus,
-    },
-    /// The thumbnailer could not be waited for or ended.
-    #[error("the thumbnailer could not be waited for or ended")]
-    Ending(#[source] launch::Error),
-    /// The answer does not read.
-    #[error("the thumbnailer's answer does not read")]
-    Answer(#[source] Malformed),
-    /// The thumbnailer made no thumbnail.
-    #[error("the thumbnailer made no thumbnail: {refusal}")]
-    Refused {
-        /// Why.
-        refusal: Refusal,
-    },
-    /// The thumbnail's asker had gone ([`Stop::stop`]): no thumbnailer was
-    /// started for it.
-    #[error("the thumbnail's asker had gone: no thumbnailer was started")]
-    Stopped,
-    /// The thumbnailer could not be noted to be ended with its asker: no
-    /// descriptor was left to name it by.
-    #[error("the thumbnailer could not be noted to be ended with its asker")]
-    Noted(#[source] io::Error),
+atomos_error::error! {
+    /// A thumbnail that could not be made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The size asked for is outside 1 to [`MAXIMUM_SIZE`].
+        #[error("a thumbnail of {size} pixels was asked for; its longest side is 1 to 1024")]
+        Size {
+            /// The size.
+            size: u32,
+        },
+        /// The image could not be opened, is no regular file, or is longer than
+        /// the thumbnailer reads.
+        #[error("the image could not be handed to the thumbnailer")]
+        File(#[source] launch::Input),
+        /// The channel could not be made, written or read.
+        #[error("the thumbnailer's channel failed")]
+        Channel(#[source] io::Error),
+        /// The thumbnailer could not be started.
+        #[error("the thumbnailer could not be started")]
+        Start(#[source] launch::Error),
+        /// The thumbnailer had not answered by the deadline, and was ended.
+        #[error("the thumbnailer had not answered within {within:?}, and was ended")]
+        Deadline {
+            /// The time it was given.
+            within: Duration,
+        },
+        /// The thumbnailer ended before its answer was whole: a limit or its
+        /// filter ended it, or it crashed.
+        #[error("the thumbnailer ended before it answered: {}", launch::Ending(*status))]
+        Ended {
+            /// How it ended.
+            status: ChildStatus,
+        },
+        /// The thumbnailer could not be waited for or ended.
+        #[error("the thumbnailer could not be waited for or ended")]
+        Ending(#[source] launch::Error),
+        /// The answer does not read.
+        #[error("the thumbnailer's answer does not read")]
+        Answer(#[source] Malformed),
+        /// The thumbnailer made no thumbnail.
+        #[error("the thumbnailer made no thumbnail: {refusal}")]
+        Refused {
+            /// Why.
+            refusal: Refusal,
+        },
+        /// The thumbnail's asker had gone ([`Stop::stop`]): no thumbnailer was
+        /// started for it.
+        #[error("the thumbnail's asker had gone: no thumbnailer was started")]
+        Stopped,
+        /// The thumbnailer could not be noted to be ended with its asker: no
+        /// descriptor was left to name it by.
+        #[error("the thumbnailer could not be noted to be ended with its asker")]
+        Noted(#[source] io::Error),
+    }
 }
 
 /// What ends the thumbnails being made for one asker -- a window -- as the

@@ -173,36 +173,38 @@ impl Bound {
 /// What ends a build whose own process is stuck past a stage's limit.
 pub type Ends<'a> = dyn Fn(&Overran) + Sync + 'a;
 
-/// A stage that went past its limit, what was running when it did, and
-/// what it had spent.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{what} exceeded {}{}: {}; {spent}",
-    limited(*.limit, *.counted, *.stretched),
-    besides(*.waited),
-    ended(.running)
-)]
-pub struct Overran {
-    /// The stage, as [`Bound::what`] names it.
-    pub what: String,
-    /// The limit it went past: its own, or for a stage held to processor
-    /// time that hung, [`STRETCH`] times it on the clock.
-    pub limit: Limit,
-    /// What its waits for the build's files were credited besides
-    /// ([`atomos_oci::fetch::Waited::credited`]).
-    pub waited: Duration,
-    /// What that limit counts.
-    pub counted: Counted,
-    /// For a stage held to processor time that met its bound on the
-    /// clock, its limit of processor time.
-    pub stretched: Option<Limit>,
-    /// What was running.
-    pub running: Running,
-    /// What it had spent when its limit was met.
-    pub spent: Spent,
-    /// Every thread of the build's process as it was then: its state, and
-    /// where it waited.
-    pub threads: Vec<Thread>,
+atomos_error::error! {
+    /// A stage that went past its limit, what was running when it did, and
+    /// what it had spent.
+    #[error(
+        "{what} exceeded {}{}: {}; {spent}",
+        limited(*limit, *counted, *stretched),
+        besides(*waited),
+        ended(running)
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Overran {
+        /// The stage, as [`Bound::what`] names it.
+        pub what: String,
+        /// The limit it went past: its own, or for a stage held to processor
+        /// time that hung, [`STRETCH`] times it on the clock.
+        pub limit: Limit,
+        /// What its waits for the build's files were credited besides
+        /// ([`atomos_oci::fetch::Waited::credited`]).
+        pub waited: Duration,
+        /// What that limit counts.
+        pub counted: Counted,
+        /// For a stage held to processor time that met its bound on the
+        /// clock, its limit of processor time.
+        pub stretched: Option<Limit>,
+        /// What was running.
+        pub running: Running,
+        /// What it had spent when its limit was met.
+        pub spent: Spent,
+        /// Every thread of the build's process as it was then: its state, and
+        /// where it waited.
+        pub threads: Vec<Thread>,
+    }
 }
 
 /// The limit gone past, as a report says it: with what it counted, and

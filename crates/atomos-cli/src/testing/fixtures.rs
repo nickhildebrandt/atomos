@@ -14,9 +14,9 @@
 //! without its project has no source to read: each such file is said not
 //! handed, and the daemon fails its test, saying why.
 
-use anyhow::{Context as _, Error, bail};
 use atomos_config::expectations::wire::Fixture;
 use atomos_config::inputs::TestSource;
+use atomos_error::{Context as _, Error};
 use atomos_modulekit::sources::{self, Source};
 
 /// The daemon a test image is made with, the files its tests place, as read
@@ -207,12 +207,11 @@ fn one(fixture: &Fixture, sources: &[TestSource]) -> Result<Laid, Error> {
         .iter()
         .find(|source| source.claim == fixture.claim && source.to == fixture.to)
     else {
-        bail!(
+        return Err(Error::message(format!(
             "{}: the image places {}, which its configuration names no source for: an image \
              built from another configuration than the one read",
-            fixture.claim,
-            fixture.to
-        );
+            fixture.claim, fixture.to
+        )));
     };
     let source = sources::Sources::new(&at.directory)
         .read(&at.from)
@@ -227,12 +226,10 @@ fn one(fixture: &Fixture, sources: &[TestSource]) -> Result<Laid, Error> {
         executable,
     } = source
     else {
-        bail!(
+        return Err(Error::message(format!(
             "{}: {} is no regular file, and a test places one file at {}",
-            fixture.claim,
-            at.from,
-            fixture.to
-        );
+            fixture.claim, at.from, fixture.to
+        )));
     };
     Ok(Laid {
         claim: fixture.claim.clone(),

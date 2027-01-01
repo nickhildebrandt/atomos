@@ -59,63 +59,65 @@ pub enum Handed {
     Nothing,
 }
 
-/// Why the policy was not handed on: never a reason to stop the boot, said
-/// as a warning -- nothing sealed to the policy opens then, and that says
-/// itself where it is asked.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The signature is there and its key is not.
-    #[error(
-        "{signature} is there and {key} is not; the stub lays the key wherever it lays the signature"
-    )]
-    Unkeyed {
-        /// The signature.
-        signature: PathBuf,
-        /// Its key, missing.
-        key: PathBuf,
-    },
-    /// A signature is there at atomos Setup's start, whose profile the stub
-    /// hands the key alone.
-    #[error(
-        "{signature} is there at atomos Setup's start, whose profile the stub hands no signature: \
-         an archive the image does not carry laid it, and nothing of the policy is handed on"
-    )]
-    SignedAtSetup {
-        /// The signature.
-        signature: PathBuf,
-    },
-    /// The signature and its key are there and the `ready` phase's key is
-    /// not: no image the build signed, which lays it wherever it signs.
-    #[error(
-        "{signature} is there and {ready} is not; the build lays the `ready` phase's key wherever \
-         it signs the policy"
-    )]
-    Unready {
-        /// The signature.
-        signature: PathBuf,
-        /// The `ready` phase's key, missing.
-        ready: PathBuf,
-    },
-    /// The key is there and its signature is not, and the start is the
-    /// system's, which the stub hands both.
-    #[error(
-        "{key} is there and {signature} is not, at a start of the system's, which the stub hands \
-         both; only atomos Setup's is handed the key alone"
-    )]
-    Unsigned {
-        /// The key.
-        key: PathBuf,
-        /// Its signature, missing.
-        signature: PathBuf,
-    },
-    /// A file that could not be read, or written.
-    #[error("{path}: {why}")]
-    Copied {
-        /// The file.
-        path: PathBuf,
-        /// What the kernel said.
-        why: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the policy was not handed on: never a reason to stop the boot, said
+    /// as a warning -- nothing sealed to the policy opens then, and that says
+    /// itself where it is asked.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The signature is there and its key is not.
+        #[error(
+            "{signature} is there and {key} is not; the stub lays the key wherever it lays the signature", signature = signature.display(), key = key.display()
+        )]
+        Unkeyed {
+            /// The signature.
+            signature: PathBuf,
+            /// Its key, missing.
+            key: PathBuf,
+        },
+        /// A signature is there at atomos Setup's start, whose profile the stub
+        /// hands the key alone.
+        #[error(
+            "{signature} is there at atomos Setup's start, whose profile the stub hands no signature: \
+             an archive the image does not carry laid it, and nothing of the policy is handed on", signature = signature.display()
+        )]
+        SignedAtSetup {
+            /// The signature.
+            signature: PathBuf,
+        },
+        /// The signature and its key are there and the `ready` phase's key is
+        /// not: no image the build signed, which lays it wherever it signs.
+        #[error(
+            "{signature} is there and {ready} is not; the build lays the `ready` phase's key wherever \
+             it signs the policy", signature = signature.display(), ready = ready.display()
+        )]
+        Unready {
+            /// The signature.
+            signature: PathBuf,
+            /// The `ready` phase's key, missing.
+            ready: PathBuf,
+        },
+        /// The key is there and its signature is not, and the start is the
+        /// system's, which the stub hands both.
+        #[error(
+            "{key} is there and {signature} is not, at a start of the system's, which the stub hands \
+             both; only atomos Setup's is handed the key alone", key = key.display(), signature = signature.display()
+        )]
+        Unsigned {
+            /// The key.
+            key: PathBuf,
+            /// Its signature, missing.
+            signature: PathBuf,
+        },
+        /// A file that could not be read, or written.
+        #[error("{path}: {why}", path = path.display())]
+        Copied {
+            /// The file.
+            path: PathBuf,
+            /// What the kernel said.
+            why: std::io::Error,
+        },
+    }
 }
 
 /// What of the policy is in `from` -- and the `ready` phase's key at

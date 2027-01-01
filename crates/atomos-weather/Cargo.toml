@@ -48,6 +48,9 @@ adw = { workspace = true }
 # The application's skeleton, translations, settings, about and shortcuts
 # dialogs every app of the atomos Desktop is built on.
 atomos-desktop-kit = { workspace = true }
+# Its errors, declared by atomos-error's macro (§5d rule 22), and said
+# whole in a test (§5d rule 39).
+atomos-error = { workspace = true }
 # The forecast service's interface: its socket and its calls, by the one
 # definition the service serves (§5d rule 4).
 atomos-forecasts-interface = { workspace = true }
@@ -85,7 +88,6 @@ gtk = { workspace = true }
 # The instants and zones the engine is handed the time in, and the system's
 # zone the welcome page offers a city of (decision 0107).
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The object path an app's name makes, which the provider test holds the
@@ -94,9 +96,6 @@ atomos-activation = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
-# What a test says of a failure, with every cause under it (§5d rule
-# 39).
-atomos-error = { workspace = true }
 # The desktop's smallest size (R23.7), which the window is held to.
 atomos-layout = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).

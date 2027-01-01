@@ -207,43 +207,45 @@ impl Security {
     }
 }
 
-/// Why a network is not joined as a profile asks.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unjoinable {
-    /// Its security is one atomos refuses.
-    #[error("its security is refused ({})", .0.word())]
-    Weak(Weakness),
-    /// It is an enterprise network.
-    #[error("it authenticates by IEEE 802.1X, which comes with roadmap M21.13")]
-    Enterprise,
-    /// It is joined by SAE alone -- the plan declares it, or it was
-    /// joined by SAE before -- and offers no SAE.
-    #[error(
-        "it is joined by WPA3-Personal (SAE) alone -- the plan declares it, or it was joined so \
-         before -- and it offers no SAE"
-    )]
-    NoSae,
-    /// The plan declares it, and its SAE is not by hash-to-element.
-    #[error("the plan declares it, its SAE is by hash-to-element alone, and it offers none")]
-    NoHashToElement,
-    /// It asks a passphrase, and the profile holds none.
-    #[error("it asks for a passphrase, and none is known")]
-    NeedsPassphrase,
-    /// It asks none, and the profile holds one: a twin of the profile's
-    /// network, never joined.
-    #[error(
-        "it asks for no passphrase, and its profile holds one: it is not the network the profile was made for"
-    )]
-    Unprotected,
-    /// The block could not be made: the passphrase cannot be used.
-    #[error("its network block could not be made")]
-    Block(#[source] network::Error),
-    /// No access point of it is in range.
-    #[error("no access point of it is in range")]
-    Absent,
-    /// `wpa_supplicant` did not join it in time.
-    #[error("it was not joined within a minute of being asked")]
-    Unanswered,
+atomos_error::error! {
+    /// Why a network is not joined as a profile asks.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unjoinable {
+        /// Its security is one atomos refuses.
+        #[error("its security is refused ({})", .0.word())]
+        Weak(Weakness),
+        /// It is an enterprise network.
+        #[error("it authenticates by IEEE 802.1X, which comes with roadmap M21.13")]
+        Enterprise,
+        /// It is joined by SAE alone -- the plan declares it, or it was
+        /// joined by SAE before -- and offers no SAE.
+        #[error(
+            "it is joined by WPA3-Personal (SAE) alone -- the plan declares it, or it was joined so \
+             before -- and it offers no SAE"
+        )]
+        NoSae,
+        /// The plan declares it, and its SAE is not by hash-to-element.
+        #[error("the plan declares it, its SAE is by hash-to-element alone, and it offers none")]
+        NoHashToElement,
+        /// It asks a passphrase, and the profile holds none.
+        #[error("it asks for a passphrase, and none is known")]
+        NeedsPassphrase,
+        /// It asks none, and the profile holds one: a twin of the profile's
+        /// network, never joined.
+        #[error(
+            "it asks for no passphrase, and its profile holds one: it is not the network the profile was made for"
+        )]
+        Unprotected,
+        /// The block could not be made: the passphrase cannot be used.
+        #[error("its network block could not be made")]
+        Block(#[source] network::Error),
+        /// No access point of it is in range.
+        #[error("no access point of it is in range")]
+        Absent,
+        /// `wpa_supplicant` did not join it in time.
+        #[error("it was not joined within a minute of being asked")]
+        Unanswered,
+    }
 }
 
 /// What joining a network proved of it, each more than the one before,

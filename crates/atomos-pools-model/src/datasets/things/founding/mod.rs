@@ -243,21 +243,23 @@ const ANSWERED_WITHIN: Duration = Duration::from_secs(30);
 /// The longest answer read: a word, or why the record says nothing.
 const LONGEST: u64 = 4096;
 
-/// Why the act did not answer.
-#[derive(Debug, thiserror::Error)]
-pub enum Unanswered {
-    /// Its socket could not be reached, written or read in time.
-    #[error("the record's act at {socket} was not reached")]
-    Unreached {
-        /// Its socket.
-        socket: String,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// It said nothing, or nothing it says.
-    #[error("the record's act answered {0:?}, which is no answer of its")]
-    Unread(String),
+atomos_error::error! {
+    /// Why the act did not answer.
+    #[derive(Debug)]
+    pub enum Unanswered {
+        /// Its socket could not be reached, written or read in time.
+        #[error("the record's act at {socket} was not reached")]
+        Unreached {
+            /// Its socket.
+            socket: String,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// It said nothing, or nothing it says.
+        #[error("the record's act answered {0:?}, which is no answer of its")]
+        Unread(String),
+    }
 }
 
 /// `question` asked of the act at `socket` -- [`SOCKET`], or a test's --

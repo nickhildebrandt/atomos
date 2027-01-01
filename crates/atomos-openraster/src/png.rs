@@ -90,55 +90,57 @@ impl Header {
     }
 }
 
-/// Why a PNG's framing was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Its chunks, refused by the one reader of a PNG's framing: no
-    /// signature, a chunk cut short, too long, of a type that is not four
-    /// letters or not the CRC-32 it carries.
-    #[error(transparent)]
-    Framing(#[from] atomos_png::Error),
-    /// No header first, or a header that is no header.
-    #[error("has no header of its own first: {why}")]
-    Header {
-        /// What is wrong with it.
-        why: &'static str,
-    },
-    /// A chunk where it may not be.
-    #[error("has a chunk `{kind}` out of its place: {why}")]
-    Order {
-        /// The chunk's type.
-        kind: String,
-        /// Where it may be.
-        why: &'static str,
-    },
-    /// A critical chunk the format does not define.
-    #[error("has a chunk `{kind}` a decoder must understand, which PNG does not define")]
-    Critical {
-        /// The chunk's type.
-        kind: String,
-    },
-    /// A palette missing, malformed, or where none may be.
-    #[error("has a palette that {why}")]
-    Palette {
-        /// What is wrong with it.
-        why: &'static str,
-    },
-    /// No image data.
-    #[error("has no image data")]
-    Empty,
-    /// An animation.
-    #[error("is animated, and a layer is one picture")]
-    Animated,
-    /// Bytes after its end.
-    #[error("goes on after its end, at byte {at}")]
-    Trailing {
-        /// Where the bytes after the end begin.
-        at: usize,
-    },
-    /// No end.
-    #[error("has no end")]
-    Unended,
+atomos_error::error! {
+    /// Why a PNG's framing was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Its chunks, refused by the one reader of a PNG's framing: no
+        /// signature, a chunk cut short, too long, of a type that is not four
+        /// letters or not the CRC-32 it carries.
+        #[error(transparent)]
+        Framing(#[from] atomos_png::Error),
+        /// No header first, or a header that is no header.
+        #[error("has no header of its own first: {why}")]
+        Header {
+            /// What is wrong with it.
+            why: &'static str,
+        },
+        /// A chunk where it may not be.
+        #[error("has a chunk `{kind}` out of its place: {why}")]
+        Order {
+            /// The chunk's type.
+            kind: String,
+            /// Where it may be.
+            why: &'static str,
+        },
+        /// A critical chunk the format does not define.
+        #[error("has a chunk `{kind}` a decoder must understand, which PNG does not define")]
+        Critical {
+            /// The chunk's type.
+            kind: String,
+        },
+        /// A palette missing, malformed, or where none may be.
+        #[error("has a palette that {why}")]
+        Palette {
+            /// What is wrong with it.
+            why: &'static str,
+        },
+        /// No image data.
+        #[error("has no image data")]
+        Empty,
+        /// An animation.
+        #[error("is animated, and a layer is one picture")]
+        Animated,
+        /// Bytes after its end.
+        #[error("goes on after its end, at byte {at}")]
+        Trailing {
+            /// Where the bytes after the end begin.
+            at: usize,
+        },
+        /// No end.
+        #[error("has no end")]
+        Unended,
+    }
 }
 
 /// The walk's refusal `error` of a PNG `length` bytes long, as this reader

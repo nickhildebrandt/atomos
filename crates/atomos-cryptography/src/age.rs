@@ -34,19 +34,21 @@ pub const TAG: usize = 16;
 /// The one nonce a wrapping key encrypts with: each key encrypts once.
 const NONCE: [u8; 12] = [0; 12];
 
-/// Why nothing was wrapped to a key.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The key is not an Ed25519 key, the one kind a stanza is for.
-    #[error("the key is not an Ed25519 key")]
-    NotEd25519,
-    /// The key's bytes are no point of the curve: the neutral point, or a
-    /// `y` the field's prime or above, which has no X25519 counterpart.
-    #[error("the key's bytes are no point of the curve")]
-    NoPoint,
-    /// OpenSSL refused.
-    #[error(transparent)]
-    Refused(#[from] Refused),
+atomos_error::error! {
+    /// Why nothing was wrapped to a key.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The key is not an Ed25519 key, the one kind a stanza is for.
+        #[error("the key is not an Ed25519 key")]
+        NotEd25519,
+        /// The key's bytes are no point of the curve: the neutral point, or a
+        /// `y` the field's prime or above, which has no X25519 counterpart.
+        #[error("the key's bytes are no point of the curve")]
+        NoPoint,
+        /// OpenSSL refused.
+        #[error(transparent)]
+        Refused(#[from] Refused),
+    }
 }
 
 /// A plaintext wrapped to one key.

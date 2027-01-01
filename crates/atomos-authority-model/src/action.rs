@@ -76,13 +76,15 @@ impl std::str::FromStr for Implicit {
     }
 }
 
-/// A word that is no implicit authorisation's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "no implicit authorisation is called so: no, yes, auth_self, auth_self_keep, auth_admin and \
-     auth_admin_keep are"
-)]
-pub struct Unknown;
+atomos_error::error! {
+    /// A word that is no implicit authorisation's.
+    #[error(
+        "no implicit authorisation is called so: no, yes, auth_self, auth_self_keep, auth_admin and \
+         auth_admin_keep are"
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unknown;
+}
 
 /// Where the subject stands, as polkit tells its implicit authorisations
 /// apart.

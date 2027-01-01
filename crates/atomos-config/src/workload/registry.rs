@@ -89,16 +89,18 @@ impl EntryKind {
     }
 }
 
-/// A derivation a kind left unsaid.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the {kind} kind's {derivation} says nothing: {why}")]
-pub struct Unstated {
-    /// The kind.
-    pub kind: &'static str,
-    /// The derivation.
-    pub derivation: &'static str,
-    /// What is missing.
-    pub why: &'static str,
+atomos_error::error! {
+    /// A derivation a kind left unsaid.
+    #[error("the {kind} kind's {derivation} says nothing: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unstated {
+        /// The kind.
+        pub kind: &'static str,
+        /// The derivation.
+        pub derivation: &'static str,
+        /// What is missing.
+        pub why: &'static str,
+    }
 }
 
 /// The fewest words a reason for an absence takes: a reason says why.

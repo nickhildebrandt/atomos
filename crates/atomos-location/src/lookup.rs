@@ -55,27 +55,29 @@ pub enum Answer {
     NotFound,
 }
 
-/// An answer that does not follow the protocol, or an error the service
-/// said.
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
-pub enum Error {
-    /// Not JSON, or not an object.
-    #[error("the answer is not a JSON object")]
-    NotAnObject,
-    /// An object with neither a position nor an error.
-    #[error("the answer has neither a location and an accuracy nor an error")]
-    Incomplete,
-    /// A position that is no place.
-    #[error("the answer's position is no place on the Earth")]
-    NoPlace(#[source] position::Error),
-    /// An error the service said, other than "not found".
-    #[error("the service refused with {code}: {message}")]
-    Refused {
-        /// Its code, the HTTP status it names.
-        code: u64,
-        /// Its message, made safe for the journal.
-        message: String,
-    },
+atomos_error::error! {
+    /// An answer that does not follow the protocol, or an error the service
+    /// said.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum Error {
+        /// Not JSON, or not an object.
+        #[error("the answer is not a JSON object")]
+        NotAnObject,
+        /// An object with neither a position nor an error.
+        #[error("the answer has neither a location and an accuracy nor an error")]
+        Incomplete,
+        /// A position that is no place.
+        #[error("the answer's position is no place on the Earth")]
+        NoPlace(#[source] position::Error),
+        /// An error the service said, other than "not found".
+        #[error("the service refused with {code}: {message}")]
+        Refused {
+            /// Its code, the HTTP status it names.
+            code: u64,
+            /// Its message, made safe for the journal.
+            message: String,
+        },
+    }
 }
 
 /// The request's body for `query`.

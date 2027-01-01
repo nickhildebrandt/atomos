@@ -49,33 +49,35 @@ pub const LONGEST: usize = 64 * 1024;
 /// reply that does not come within it is a daemon that hangs.
 pub const REPLY_WITHIN: Duration = Duration::from_secs(60);
 
-/// Why the daemon could not be reached, or the connection was lost.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Nothing listens at the socket's path, or the connection was refused.
-    #[error("the login daemon could not be reached at {path}")]
-    Unreachable {
-        /// Where it was asked.
-        path: PathBuf,
-        /// What the kernel answered.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The connection failed, or the daemon ended it.
-    #[error("the login daemon's connection failed")]
-    Connection(#[source] atomos_varlink::connection::Error),
-    /// A call came where a reply was awaited.
-    #[error("the login daemon sent a call")]
-    Called,
-    /// A message beside the reply awaited, which no call asked for.
-    #[error("the login daemon sent more replies than calls were made")]
-    Unasked,
-    /// A reply that says more follow, which no call of the client's asks.
-    #[error("the login daemon said more replies follow, which nothing asked")]
-    Continues,
-    /// No reply came in time.
-    #[error("the login daemon did not answer within {0:?}")]
-    Late(Duration),
+atomos_error::error! {
+    /// Why the daemon could not be reached, or the connection was lost.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Nothing listens at the socket's path, or the connection was refused.
+        #[error("the login daemon could not be reached at {path}", path = path.display())]
+        Unreachable {
+            /// Where it was asked.
+            path: PathBuf,
+            /// What the kernel answered.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The connection failed, or the daemon ended it.
+        #[error("the login daemon's connection failed")]
+        Connection(#[source] atomos_varlink::connection::Error),
+        /// A call came where a reply was awaited.
+        #[error("the login daemon sent a call")]
+        Called,
+        /// A message beside the reply awaited, which no call asked for.
+        #[error("the login daemon sent more replies than calls were made")]
+        Unasked,
+        /// A reply that says more follow, which no call of the client's asks.
+        #[error("the login daemon said more replies follow, which nothing asked")]
+        Continues,
+        /// No reply came in time.
+        #[error("the login daemon did not answer within {0:?}")]
+        Late(Duration),
+    }
 }
 
 /// What the connection hears.

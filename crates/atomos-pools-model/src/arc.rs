@@ -65,41 +65,43 @@ impl std::fmt::Display for Arc {
     }
 }
 
-/// Why the ARC's most was not written: OpenZFS keeps its own, which the
-/// claim `storage:arc` finds.
-#[derive(Debug, thiserror::Error)]
-pub enum Unlimited {
-    /// The share could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The share file holds no share.
-    #[error("{} holds no share", path.display())]
-    Unshared {
-        /// The file.
-        path: PathBuf,
-        /// What it holds instead.
-        #[source]
-        source: Unshared,
-    },
-    /// The parameter could not be written: the module not loaded, or a
-    /// most OpenZFS refuses.
-    #[error("{} could not be written", path.display())]
-    Unwritten {
-        /// The parameter.
-        path: PathBuf,
-        /// What the kernel said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The kernel did not say how much memory the machine has.
-    #[error("the memory the machine has is not known")]
-    Memory(#[source] atomos_syscall_process::Errno),
+atomos_error::error! {
+    /// Why the ARC's most was not written: OpenZFS keeps its own, which the
+    /// claim `storage:arc` finds.
+    #[derive(Debug)]
+    pub enum Unlimited {
+        /// The share could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The share file holds no share.
+        #[error("{} holds no share", path.display())]
+        Unshared {
+            /// The file.
+            path: PathBuf,
+            /// What it holds instead.
+            #[source]
+            source: Unshared,
+        },
+        /// The parameter could not be written: the module not loaded, or a
+        /// most OpenZFS refuses.
+        #[error("{} could not be written", path.display())]
+        Unwritten {
+            /// The parameter.
+            path: PathBuf,
+            /// What the kernel said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The kernel did not say how much memory the machine has.
+        #[error("the memory the machine has is not known")]
+        Memory(#[source] atomos_syscall_process::Errno),
+    }
 }
 
 /// [`limited`] for the memory the machine has, as the kernel counts it:

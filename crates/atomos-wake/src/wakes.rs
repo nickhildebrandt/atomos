@@ -65,18 +65,20 @@ pub enum Effect {
     Close(Connection),
 }
 
-/// Why a connection is not taken.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Crowded {
-    /// The person connected too often this minute.
-    #[error("user {uid} connected more than {CONNECTIONS_A_MINUTE} times in a minute")]
-    TooOften {
-        /// The person's user.
-        uid: u32,
-    },
-    /// The broker holds as many connections as it holds.
-    #[error("the broker holds {CONNECTIONS} connections already")]
-    Full,
+atomos_error::error! {
+    /// Why a connection is not taken.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Crowded {
+        /// The person connected too often this minute.
+        #[error("user {uid} connected more than {CONNECTIONS_A_MINUTE} times in a minute")]
+        TooOften {
+            /// The person's user.
+            uid: u32,
+        },
+        /// The broker holds as many connections as it holds.
+        #[error("the broker holds {CONNECTIONS} connections already")]
+        Full,
+    }
 }
 
 /// A connection taken.

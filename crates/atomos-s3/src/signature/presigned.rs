@@ -56,33 +56,35 @@ pub struct Presigned {
     pub signature: Signature,
 }
 
-/// How a presigned URL's parameters are not `SigV4`'s.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A parameter is missing.
-    #[error("{0} is missing")]
-    Missing(&'static str),
-    /// A parameter is given more than once.
-    #[error("{0} is given more than once")]
-    Repeated(&'static str),
-    /// The algorithm is not `AWS4-HMAC-SHA256`.
-    #[error("X-Amz-Algorithm is AWS4-HMAC-SHA256, not {0:?}")]
-    Algorithm(String),
-    /// The credential is not `SigV4`'s.
-    #[error("X-Amz-Credential is not SigV4's")]
-    Credential(#[source] credential::Malformed),
-    /// The date is not `SigV4`'s.
-    #[error("X-Amz-Date is not SigV4's")]
-    Date(#[source] date::Malformed),
-    /// The validity is no number of seconds from 1 to 604800.
-    #[error("X-Amz-Expires is a number of seconds from 1 to 604800")]
-    Validity,
-    /// The signed headers are not `SigV4`'s.
-    #[error("X-Amz-SignedHeaders is not SigV4's")]
-    SignedHeaders(#[source] Unlisted),
-    /// The signature is not `SigV4`'s.
-    #[error("X-Amz-Signature is not SigV4's")]
-    Signature(#[source] Unwritten),
+atomos_error::error! {
+    /// How a presigned URL's parameters are not `SigV4`'s.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A parameter is missing.
+        #[error("{0} is missing")]
+        Missing(&'static str),
+        /// A parameter is given more than once.
+        #[error("{0} is given more than once")]
+        Repeated(&'static str),
+        /// The algorithm is not `AWS4-HMAC-SHA256`.
+        #[error("X-Amz-Algorithm is AWS4-HMAC-SHA256, not {0:?}")]
+        Algorithm(String),
+        /// The credential is not `SigV4`'s.
+        #[error("X-Amz-Credential is not SigV4's")]
+        Credential(#[source] credential::Malformed),
+        /// The date is not `SigV4`'s.
+        #[error("X-Amz-Date is not SigV4's")]
+        Date(#[source] date::Malformed),
+        /// The validity is no number of seconds from 1 to 604800.
+        #[error("X-Amz-Expires is a number of seconds from 1 to 604800")]
+        Validity,
+        /// The signed headers are not `SigV4`'s.
+        #[error("X-Amz-SignedHeaders is not SigV4's")]
+        SignedHeaders(#[source] Unlisted),
+        /// The signature is not `SigV4`'s.
+        #[error("X-Amz-Signature is not SigV4's")]
+        Signature(#[source] Unwritten),
+    }
 }
 
 impl Presigned {

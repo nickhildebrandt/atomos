@@ -27,23 +27,25 @@ use crate::raw::bio::{MemBio, MemBioSlice};
 use crate::raw::sys as ffi;
 use crate::raw::util;
 
-/// Why a text gave no block of the label asked for.
-#[derive(Debug, Clone, thiserror::Error)]
-pub enum Undecoded {
-    /// No block OpenSSL reads: no first line, no last line of the same
-    /// label, or base64 OpenSSL does not read.
-    #[error("no PEM block")]
-    Unread(#[source] ErrorStack),
-    /// A block of another label, whose bytes were not read.
-    #[error("a PEM block labelled {label:?}, not the label asked for")]
-    Label {
-        /// Its label.
-        label: String,
-    },
-    /// A block with RFC 1421's header lines (`Proc-Type`, `DEK-Info`),
-    /// which no block RFC 7468 describes has; its bytes were not read.
-    #[error("a PEM block with header lines")]
-    Header,
+atomos_error::error! {
+    /// Why a text gave no block of the label asked for.
+    #[derive(Debug, Clone)]
+    pub enum Undecoded {
+        /// No block OpenSSL reads: no first line, no last line of the same
+        /// label, or base64 OpenSSL does not read.
+        #[error("no PEM block")]
+        Unread(#[source] ErrorStack),
+        /// A block of another label, whose bytes were not read.
+        #[error("a PEM block labelled {label:?}, not the label asked for")]
+        Label {
+            /// Its label.
+            label: String,
+        },
+        /// A block with RFC 1421's header lines (`Proc-Type`, `DEK-Info`),
+        /// which no block RFC 7468 describes has; its bytes were not read.
+        #[error("a PEM block with header lines")]
+        Header,
+    }
 }
 
 /// The label, the header and the bytes `PEM_read_bio` allocates for its

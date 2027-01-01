@@ -87,10 +87,12 @@ pub struct Payload<'a> {
     total: u16,
 }
 
-/// A payload longer than a datagram carries, by its length.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a payload of {0} bytes, where an IPv4 UDP datagram carries {LARGEST_PAYLOAD} at most")]
-pub struct Oversized(pub usize);
+atomos_error::error! {
+    /// A payload longer than a datagram carries, by its length.
+    #[error("a payload of {0} bytes, where an IPv4 UDP datagram carries {LARGEST_PAYLOAD} at most")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Oversized(pub usize);
+}
 
 impl<'a> Payload<'a> {
     /// `bytes`, where a datagram carries them.
@@ -113,30 +115,32 @@ impl<'a> Payload<'a> {
     }
 }
 
-/// Why bytes are no IPv4 UDP datagram a stack would deliver.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Shorter than its headers, or than its length says.
-    #[error("{0} bytes are shorter than the IPv4 and UDP headers and the length they say")]
-    Short(usize),
-    /// Not IPv4, or a header length below the least.
-    #[error("not an IPv4 header of 20 bytes or more")]
-    Version,
-    /// The header's checksum does not hold.
-    #[error("the IPv4 header's checksum does not hold")]
-    HeaderChecksum,
-    /// A fragment.
-    #[error("a fragment, which DHCP's messages never are")]
-    Fragment,
-    /// Not UDP.
-    #[error("protocol {0}, not UDP (17)")]
-    Protocol(u8),
-    /// UDP's length disagrees with the packet's.
-    #[error("UDP's length disagrees with the IPv4 packet's")]
-    Length,
-    /// UDP's checksum does not hold.
-    #[error("UDP's checksum does not hold")]
-    Checksum,
+atomos_error::error! {
+    /// Why bytes are no IPv4 UDP datagram a stack would deliver.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Shorter than its headers, or than its length says.
+        #[error("{0} bytes are shorter than the IPv4 and UDP headers and the length they say")]
+        Short(usize),
+        /// Not IPv4, or a header length below the least.
+        #[error("not an IPv4 header of 20 bytes or more")]
+        Version,
+        /// The header's checksum does not hold.
+        #[error("the IPv4 header's checksum does not hold")]
+        HeaderChecksum,
+        /// A fragment.
+        #[error("a fragment, which DHCP's messages never are")]
+        Fragment,
+        /// Not UDP.
+        #[error("protocol {0}, not UDP (17)")]
+        Protocol(u8),
+        /// UDP's length disagrees with the packet's.
+        #[error("UDP's length disagrees with the IPv4 packet's")]
+        Length,
+        /// UDP's checksum does not hold.
+        #[error("UDP's checksum does not hold")]
+        Checksum,
+    }
 }
 
 /// The datagram `input` holds, from its IPv4 header on, its UDP checksum

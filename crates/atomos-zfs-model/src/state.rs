@@ -320,18 +320,20 @@ pub enum Scanned {
     ErrorScrub,
 }
 
-/// Why a configuration is not a pool's this reading understands.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Incomplete {
-    /// A value the reading needs is not in it, or not of its type.
-    #[error("the pool's configuration holds no {0} of the type libzfs gives it")]
-    Missing(&'static str),
-    /// A vdev's stats are shorter than `vdev_stat_t`'s fields read.
-    #[error("a vdev's stats hold {0} numbers, fewer than vdev_stat_t's that are read")]
-    Stats(usize),
-    /// The scan's stats are shorter than `pool_scan_stat_t`'s first nine.
-    #[error("the pool's scan stats hold {0} numbers, fewer than pool_scan_stat_t's nine on disk")]
-    ScanStats(usize),
+atomos_error::error! {
+    /// Why a configuration is not a pool's this reading understands.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Incomplete {
+        /// A value the reading needs is not in it, or not of its type.
+        #[error("the pool's configuration holds no {0} of the type libzfs gives it")]
+        Missing(&'static str),
+        /// A vdev's stats are shorter than `vdev_stat_t`'s fields read.
+        #[error("a vdev's stats hold {0} numbers, fewer than vdev_stat_t's that are read")]
+        Stats(usize),
+        /// The scan's stats are shorter than `pool_scan_stat_t`'s first nine.
+        #[error("the pool's scan stats hold {0} numbers, fewer than pool_scan_stat_t's nine on disk")]
+        ScanStats(usize),
+    }
 }
 
 /// The state of the pool whose configuration `config` is, as

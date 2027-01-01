@@ -74,108 +74,112 @@ pub struct Options<'a> {
     pub most_message: u64,
 }
 
-/// Why the rules make no model.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{what} at {at}")]
-pub struct Unmodelled {
-    /// Where.
-    pub at: Location,
-    /// What.
-    pub what: Gap,
+atomos_error::error! {
+    /// Why the rules make no model.
+    #[error("{what} at {at}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unmodelled {
+        /// Where.
+        pub at: Location,
+        /// What.
+        pub what: Gap,
+    }
 }
 
-/// What keeps the rules from making a model.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Gap {
-    /// Two rules of one name.
-    #[error("a second rule named {0}")]
-    Twice(String),
-    /// A name no rule and no type of the prelude has.
-    #[error("{0}, which no rule defines")]
-    Undefined(String),
-    /// A rule that names itself, through others or at once.
-    #[error("{0}, which is defined through itself")]
-    Recursive(String),
-    /// A string without a bound on its length.
-    #[error("a string without .size")]
-    UnboundedString,
-    /// An integer without a range.
-    #[error("an integer without a range")]
-    UnboundedInteger,
-    /// A list without an upper bound.
-    #[error("a list without an upper bound on its count")]
-    UnboundedList,
-    /// An integer outside what CBOR's 64-bit integers and Chromium's
-    /// `cbor::Value`, which holds `int64_t`, both hold.
-    #[error("an integer outside -2^63..2^63-1")]
-    OutOfRange,
-    /// A member without a name, in a record.
-    #[error("a member without a name")]
-    Unnamed,
-    /// Two members of one name in a record, or two values of one name or
-    /// of one number in an enumeration.
-    #[error("{0} twice")]
-    Repeated(String),
-    /// A choice whose alternatives are not each a record of a kind of its
-    /// own, nor one type and `null`.
-    #[error("a choice of other than records each of a kind of its own, or of a type and null")]
-    Choice,
-    /// A kind that is no unsigned integer, or one given twice in a choice.
-    #[error("the kind {0}, which is negative or given twice")]
-    Kind(i128),
-    /// A construct the model takes nowhere: a control's argument that is no
-    /// integer or range, an `.le` on a string, a list or an optional
-    /// directly inside another, an array where a list of one member is
-    /// meant.
-    #[error("{0}")]
-    Shape(&'static str),
-    /// A name the generated code cannot carry: not `kebab-case` of words
-    /// each begun with a letter ([`crate::naming::is_plain`]), or one that
-    /// is a keyword of Rust or C++ or a name the generated code itself
-    /// defines, said as the code says it, or a type's whose last word is
-    /// `error`, which names a module's own error alone.
-    #[error("the name {0}, which is no plain kebab-case or is reserved in the generated code")]
-    Name(String),
-    /// A message nested deeper, at its most, than Chromium's reader and
-    /// writer of CBOR take by default ([`MOST_DEPTH`]).
-    #[error("{name} nests {depth} arrays deep, more than the {MOST_DEPTH} Chromium's CBOR takes")]
-    TooDeep {
-        /// The message.
-        name: String,
-        /// Its deepest nesting.
-        depth: u8,
-    },
-    /// A name resolved through more than [`MOST_THROUGH`] others.
-    #[error("{0}, resolved through more than {MOST_THROUGH} names")]
-    Chain(String),
-    /// A rule the options name as a secret that is no text string: a secret
-    /// is held as text alone, and named where it is the text itself, never
-    /// an optional or a list of it.
-    #[error("{0}, named as a secret, is no text string")]
-    Confidential(String),
-    /// A rule the options name as public that is no text or byte string,
-    /// or that names a secret.
-    #[error("{0}, named as public, is no text or byte string, or is a secret")]
-    Public(String),
-    /// A message that may name more descriptors than one `sendmsg(2)`
-    /// carries ([`crate::MOST_DESCRIPTORS`] and one).
-    #[error("{name} may name {most} descriptors, more than the {} one message carries", u64::from(crate::MOST_DESCRIPTORS) + 1)]
-    TooManyDescriptors {
-        /// The message.
-        name: String,
-        /// Its most descriptors.
-        most: u64,
-    },
-    /// A message longer, at its most, than the options allow.
-    #[error("{name} may take {most} bytes encoded, more than the {bound} a message may")]
-    TooLong {
-        /// The message.
-        name: String,
-        /// Its most bytes.
-        most: u64,
-        /// The bound.
-        bound: u64,
-    },
+atomos_error::error! {
+    /// What keeps the rules from making a model.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Gap {
+        /// Two rules of one name.
+        #[error("a second rule named {0}")]
+        Twice(String),
+        /// A name no rule and no type of the prelude has.
+        #[error("{0}, which no rule defines")]
+        Undefined(String),
+        /// A rule that names itself, through others or at once.
+        #[error("{0}, which is defined through itself")]
+        Recursive(String),
+        /// A string without a bound on its length.
+        #[error("a string without .size")]
+        UnboundedString,
+        /// An integer without a range.
+        #[error("an integer without a range")]
+        UnboundedInteger,
+        /// A list without an upper bound.
+        #[error("a list without an upper bound on its count")]
+        UnboundedList,
+        /// An integer outside what CBOR's 64-bit integers and Chromium's
+        /// `cbor::Value`, which holds `int64_t`, both hold.
+        #[error("an integer outside -2^63..2^63-1")]
+        OutOfRange,
+        /// A member without a name, in a record.
+        #[error("a member without a name")]
+        Unnamed,
+        /// Two members of one name in a record, or two values of one name or
+        /// of one number in an enumeration.
+        #[error("{0} twice")]
+        Repeated(String),
+        /// A choice whose alternatives are not each a record of a kind of its
+        /// own, nor one type and `null`.
+        #[error("a choice of other than records each of a kind of its own, or of a type and null")]
+        Choice,
+        /// A kind that is no unsigned integer, or one given twice in a choice.
+        #[error("the kind {0}, which is negative or given twice")]
+        Kind(i128),
+        /// A construct the model takes nowhere: a control's argument that is no
+        /// integer or range, an `.le` on a string, a list or an optional
+        /// directly inside another, an array where a list of one member is
+        /// meant.
+        #[error("{0}")]
+        Shape(&'static str),
+        /// A name the generated code cannot carry: not `kebab-case` of words
+        /// each begun with a letter ([`crate::naming::is_plain`]), or one that
+        /// is a keyword of Rust or C++ or a name the generated code itself
+        /// defines, said as the code says it, or a type's whose last word is
+        /// `error`, which names a module's own error alone.
+        #[error("the name {0}, which is no plain kebab-case or is reserved in the generated code")]
+        Name(String),
+        /// A message nested deeper, at its most, than Chromium's reader and
+        /// writer of CBOR take by default ([`MOST_DEPTH`]).
+        #[error("{name} nests {depth} arrays deep, more than the {MOST_DEPTH} Chromium's CBOR takes")]
+        TooDeep {
+            /// The message.
+            name: String,
+            /// Its deepest nesting.
+            depth: u8,
+        },
+        /// A name resolved through more than [`MOST_THROUGH`] others.
+        #[error("{0}, resolved through more than {MOST_THROUGH} names")]
+        Chain(String),
+        /// A rule the options name as a secret that is no text string: a secret
+        /// is held as text alone, and named where it is the text itself, never
+        /// an optional or a list of it.
+        #[error("{0}, named as a secret, is no text string")]
+        Confidential(String),
+        /// A rule the options name as public that is no text or byte string,
+        /// or that names a secret.
+        #[error("{0}, named as public, is no text or byte string, or is a secret")]
+        Public(String),
+        /// A message that may name more descriptors than one `sendmsg(2)`
+        /// carries ([`crate::MOST_DESCRIPTORS`] and one).
+        #[error("{name} may name {most} descriptors, more than the {} one message carries", u64::from(crate::MOST_DESCRIPTORS) + 1)]
+        TooManyDescriptors {
+            /// The message.
+            name: String,
+            /// Its most descriptors.
+            most: u64,
+        },
+        /// A message longer, at its most, than the options allow.
+        #[error("{name} may take {most} bytes encoded, more than the {bound} a message may")]
+        TooLong {
+            /// The message.
+            name: String,
+            /// Its most bytes.
+            most: u64,
+            /// The bound.
+            bound: u64,
+        },
+    }
 }
 
 /// The definitions of a schema, by name, in the order the schema has them.

@@ -404,43 +404,45 @@ fn measured() {
     }
 }
 
-/// Why a measured image's share could not be mounted, or the first start's
-/// record not carried onto it.
 #[cfg(coverage)]
-#[derive(Debug, thiserror::Error)]
-enum Unshared {
-    /// The initramfs's tree of modules could not be read.
-    #[error("the initramfs's modules")]
-    Modules(#[source] machine_id::Error),
-    /// A driver of the share did not load.
-    #[error("the {name} driver")]
-    Driver {
-        /// The driver.
-        name: &'static str,
-        /// What the kernel said.
-        #[source]
-        why: machine_id::Unloaded,
-    },
-    /// The share's device was not made in its time.
-    #[error(
-        "{} was not made within {} s of its drivers' load",
-        atomos_init::measurement::DEVICE,
-        atomos_init::measurement::PATIENCE.as_secs()
-    )]
-    Unmade,
-    /// A file or a directory could not be made, read or opened to every
-    /// process, or the device's making not watched.
-    #[error("{}", path.display())]
-    Place {
-        /// The file or directory.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        why: std::io::Error,
-    },
-    /// The share's device could not be mounted.
-    #[error("mounting {}", atomos_init::measurement::DEVICE)]
-    Mount(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why a measured image's share could not be mounted, or the first start's
+    /// record not carried onto it.
+    #[derive(Debug)]
+    enum Unshared {
+        /// The initramfs's tree of modules could not be read.
+        #[error("the initramfs's modules")]
+        Modules(#[source] machine_id::Error),
+        /// A driver of the share did not load.
+        #[error("the {name} driver")]
+        Driver {
+            /// The driver.
+            name: &'static str,
+            /// What the kernel said.
+            #[source]
+            why: machine_id::Unloaded,
+        },
+        /// The share's device was not made in its time.
+        #[error(
+            "{} was not made within {} s of its drivers' load",
+            atomos_init::measurement::DEVICE,
+            atomos_init::measurement::PATIENCE.as_secs()
+        )]
+        Unmade,
+        /// A file or a directory could not be made, read or opened to every
+        /// process, or the device's making not watched.
+        #[error("{}", path.display())]
+        Place {
+            /// The file or directory.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            why: std::io::Error,
+        },
+        /// The share's device could not be mounted.
+        #[error("mounting {}", atomos_init::measurement::DEVICE)]
+        Mount(#[source] std::io::Error),
+    }
 }
 
 /// The share's drivers loaded from the initramfs's tree, its device waited
@@ -1259,47 +1261,49 @@ fn writable_layer_shown() -> Result<(), Unshown> {
     })
 }
 
-/// Why the writable layer is not shown ([`writable_layer_shown`]): never a
-/// reason to stop the boot, and said as a warning.
-#[derive(Debug, thiserror::Error)]
-enum Unshown {
-    /// Its file system's top, which could not be made root's alone.
-    #[error("it could not be made root's alone: {why}")]
-    Unguarded {
-        /// What the kernel said.
-        why: std::io::Error,
-    },
-    /// Its place on `/run`, which could not be made.
-    #[error("its place could not be made: {why}")]
-    Unplaced {
-        /// What the kernel said.
-        why: std::io::Error,
-    },
-    /// The mount, which could not be moved onto `/run`.
-    #[error("it could not be moved onto /run: {why}")]
-    Unmoved {
-        /// What the kernel said.
-        why: std::io::Error,
-    },
-    /// The mount, which could not be made read-only, and was taken out of
-    /// the tree again.
-    #[error("it could not be made read-only, and is shown nowhere: {why}")]
-    Writable {
-        /// What the kernel said.
-        why: std::io::Error,
-    },
-    /// The mount, which could neither be made read-only nor be taken out
-    /// of the tree again: writable at its place.
-    #[error(
-        "it could not be made read-only ({why}), and stays writable, as unmounting it \
-         failed: {left}"
-    )]
-    LeftWritable {
-        /// What the kernel said of the remount.
-        why: std::io::Error,
-        /// What it said of the unmount.
-        left: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the writable layer is not shown ([`writable_layer_shown`]): never a
+    /// reason to stop the boot, and said as a warning.
+    #[derive(Debug)]
+    enum Unshown {
+        /// Its file system's top, which could not be made root's alone.
+        #[error("it could not be made root's alone: {why}")]
+        Unguarded {
+            /// What the kernel said.
+            why: std::io::Error,
+        },
+        /// Its place on `/run`, which could not be made.
+        #[error("its place could not be made: {why}")]
+        Unplaced {
+            /// What the kernel said.
+            why: std::io::Error,
+        },
+        /// The mount, which could not be moved onto `/run`.
+        #[error("it could not be moved onto /run: {why}")]
+        Unmoved {
+            /// What the kernel said.
+            why: std::io::Error,
+        },
+        /// The mount, which could not be made read-only, and was taken out of
+        /// the tree again.
+        #[error("it could not be made read-only, and is shown nowhere: {why}")]
+        Writable {
+            /// What the kernel said.
+            why: std::io::Error,
+        },
+        /// The mount, which could neither be made read-only nor be taken out
+        /// of the tree again: writable at its place.
+        #[error(
+            "it could not be made read-only ({why}), and stays writable, as unmounting it \
+             failed: {left}"
+        )]
+        LeftWritable {
+            /// What the kernel said of the remount.
+            why: std::io::Error,
+            /// What it said of the unmount.
+            left: std::io::Error,
+        },
+    }
 }
 
 /// `/run` in the new root, mounted as systemd mounts it -- which it then

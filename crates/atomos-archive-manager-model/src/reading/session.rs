@@ -64,19 +64,21 @@ impl Reader {
     }
 }
 
-/// How an archive reader's answers break its protocol: never what the
-/// archive is, which the reader answers as a [`crate::protocol::Failure`].
-#[derive(Debug, thiserror::Error)]
-pub enum Breach {
-    /// Its answers do not read.
-    #[error("its answers do not read")]
-    Malformed(#[from] Malformed),
-    /// Its answer reads, and is not one it may give then.
-    #[error("it answered out of turn: {said}")]
-    OutOfTurn {
-        /// What was wrong with it.
-        said: &'static str,
-    },
+atomos_error::error! {
+    /// How an archive reader's answers break its protocol: never what the
+    /// archive is, which the reader answers as a [`crate::protocol::Failure`].
+    #[derive(Debug)]
+    pub enum Breach {
+        /// Its answers do not read.
+        #[error("its answers do not read")]
+        Malformed(#[from] Malformed),
+        /// Its answer reads, and is not one it may give then.
+        #[error("it answered out of turn: {said}")]
+        OutOfTurn {
+            /// What was wrong with it.
+            said: &'static str,
+        },
+    }
 }
 
 /// Why an archive reader failed the engine, the helper itself: it could

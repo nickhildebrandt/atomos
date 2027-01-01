@@ -70,19 +70,20 @@ pub struct Opened {
     pub spans: Spans,
 }
 
-/// Why the driver typed nothing: the session would not have taken a
-/// person's search.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The session stayed locked: its keys go to the lock screen.
-    #[error("the session is locked, so nothing is typed: its keys would go to the lock screen")]
-    Locked,
-    /// The overview was not told open with its search focused.
-    #[error(
-        "the overview was not told open with its search focused, so nothing is typed: it was {}",
-        overview_said(*.0)
-    )]
-    NoSearch(Option<Overview>),
+atomos_error::error! {
+    /// Why the driver typed nothing: the session would not have taken a
+    /// person's search.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The session stayed locked: its keys go to the lock screen.
+        #[error("the session is locked, so nothing is typed: its keys would go to the lock screen")]
+        Locked,
+        /// The overview was not told open with its search focused.
+        #[error(
+            "the overview was not told open with its search focused, so nothing is typed: it was {}", overview_said(*.0)
+        )]
+        NoSearch(Option<Overview>),
+    }
 }
 
 /// What the overview was, said.
@@ -101,25 +102,27 @@ fn overview_said(overview: Option<Overview>) -> &'static str {
     }
 }
 
-/// Why an app was not opened.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The driver refused to type.
-    #[error("the app was not opened")]
-    Refused(#[from] Refusal),
-    /// The app's name has a character the keyboard has no key for.
-    #[error("the app's name cannot be typed")]
-    Untypable(#[from] Untypable),
-    /// A key was not sent.
-    #[error("a key was not typed")]
-    Injector(#[from] input::Error),
-    /// The observation failed, or did not tell what was waited for.
-    #[error("the compositor's observation did not tell the app opened")]
-    Observation(#[from] observer::Error),
-    /// The compositor presented on another clock than the monotonic one,
-    /// which no span is read against.
-    #[error("the compositor presented on clock {0}, not on the monotonic one")]
-    Clock(i32),
+atomos_error::error! {
+    /// Why an app was not opened.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The driver refused to type.
+        #[error("the app was not opened")]
+        Refused(#[from] Refusal),
+        /// The app's name has a character the keyboard has no key for.
+        #[error("the app's name cannot be typed")]
+        Untypable(#[from] Untypable),
+        /// A key was not sent.
+        #[error("a key was not typed")]
+        Injector(#[from] input::Error),
+        /// The observation failed, or did not tell what was waited for.
+        #[error("the compositor's observation did not tell the app opened")]
+        Observation(#[from] observer::Error),
+        /// The compositor presented on another clock than the monotonic one,
+        /// which no span is read against.
+        #[error("the compositor presented on clock {0}, not on the monotonic one")]
+        Clock(i32),
+    }
 }
 
 /// `app` opened by its name typed into the overview, as a person does, on

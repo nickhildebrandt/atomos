@@ -42,132 +42,138 @@ use atomos_oci::digest::Digest;
 use crate::store::{Cache, Downloaded, Retention, Undownloaded, Unstored};
 use crate::upstream::{Fetch, Unfetched};
 
-/// Why an index could not be had.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It could not be fetched.
-    #[error(transparent)]
-    Unfetched(#[from] Unfetched),
-    /// What was fetched is not the file the release file names.
-    #[error("{path} is not the file its release file names")]
-    NotNamed {
-        /// Its path below the archives' root.
-        path: String,
-    },
-    /// Its release file says it is larger unpacked than an index is.
-    #[error("{dists}/{path} is {size} bytes unpacked, past what an index is")]
-    TooLarge {
-        /// Its release file's directory.
-        dists: String,
-        /// Its path under that.
-        path: String,
-        /// Its size unpacked.
-        size: u64,
-    },
-    /// It does not unpack.
-    #[error("{path} does not unpack")]
-    Unpacking {
-        /// Its path below the archives' root.
-        path: String,
-        /// What unpacking it said.
-        #[source]
-        why: atomos_archive_decoder::Error,
-    },
-    /// It unpacks to other bytes than the release file names.
-    #[error("{path} unpacks to something other than the index its release file names")]
-    UnpacksOtherwise {
-        /// Its path below the archives' root.
-        path: String,
-    },
-    /// It unpacks, and is not an index.
-    #[error("{dists}/{path}: {why}")]
-    NotAnIndex {
-        /// Its release file's directory.
-        dists: String,
-        /// Its path under that.
-        path: String,
-        /// What is wrong with it.
-        why: Malformed,
-    },
-    /// What the store kept of an index is not what an index is kept as.
-    #[error(transparent)]
-    Kept(#[from] Malformed),
+atomos_error::error! {
+    /// Why an index could not be had.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It could not be fetched.
+        #[error(transparent)]
+        Unfetched(#[from] Unfetched),
+        /// What was fetched is not the file the release file names.
+        #[error("{path} is not the file its release file names")]
+        NotNamed {
+            /// Its path below the archives' root.
+            path: String,
+        },
+        /// Its release file says it is larger unpacked than an index is.
+        #[error("{dists}/{path} is {size} bytes unpacked, past what an index is")]
+        TooLarge {
+            /// Its release file's directory.
+            dists: String,
+            /// Its path under that.
+            path: String,
+            /// Its size unpacked.
+            size: u64,
+        },
+        /// It does not unpack.
+        #[error("{path} does not unpack")]
+        Unpacking {
+            /// Its path below the archives' root.
+            path: String,
+            /// What unpacking it said.
+            #[source]
+            why: atomos_archive_decoder::Error,
+        },
+        /// It unpacks to other bytes than the release file names.
+        #[error("{path} unpacks to something other than the index its release file names")]
+        UnpacksOtherwise {
+            /// Its path below the archives' root.
+            path: String,
+        },
+        /// It unpacks, and is not an index.
+        #[error("{dists}/{path}: {why}")]
+        NotAnIndex {
+            /// Its release file's directory.
+            dists: String,
+            /// Its path under that.
+            path: String,
+            /// What is wrong with it.
+            why: Malformed,
+        },
+        /// What the store kept of an index is not what an index is kept as.
+        #[error(transparent)]
+        Kept(#[from] Malformed),
+    }
 }
 
-/// What is wrong with an index, or with what was kept of one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// An index that is not UTF-8.
-    #[error("an index that is not UTF-8")]
-    NotUtf8,
-    /// A package of the index that does not read.
-    #[error("a package of the index does not read")]
-    Package(#[source] atomos_debian::packages::Error),
-    /// A field of relationships that does not read.
-    #[error("{name}: its {field} does not read")]
-    Relations {
-        /// The package.
-        name: String,
-        /// The field.
-        field: &'static str,
-        /// Why it does not, boxed so that the error stays a few words wide.
-        #[source]
-        why: Box<relation::Error>,
-    },
-    /// A `Provides` that does not read.
-    #[error("{name}: its Provides does not read")]
-    Provides {
-        /// The package.
-        name: String,
-        /// Why it does not, boxed so that the error stays a few words wide.
-        #[source]
-        why: Box<provides::Error>,
-    },
-    /// A `Source` that does not read: one a kept table's row holds, which
-    /// [`derived`] never writes ([`Entry::relationships`]).
-    #[error("{name}: its Source does not read")]
-    Source {
-        /// The package.
-        name: String,
-        /// Why it does not, boxed so that the error stays a few words wide.
-        #[source]
-        why: Box<atomos_debian::source::Error>,
-    },
-    /// A fact the table keeps between tabs that holds white space.
-    #[error("{name}: a field that is not one value")]
-    NotOneValue {
-        /// The package.
-        name: String,
-    },
-    /// A package whose facts the kept table cannot hold as a row.
-    #[error("{name}: no row of the kept table")]
-    Unwritable {
-        /// The package.
-        name: String,
-        /// Why it is none.
-        #[source]
-        why: atomos_tsv::Unwritable,
-    },
-    /// What was kept is not text.
-    #[error("a kept index that is not text")]
-    KeptNotText,
-    /// What was kept is not a table of packages.
-    #[error("a kept index that is not one")]
-    KeptNotATable,
+atomos_error::error! {
+    /// What is wrong with an index, or with what was kept of one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// An index that is not UTF-8.
+        #[error("an index that is not UTF-8")]
+        NotUtf8,
+        /// A package of the index that does not read.
+        #[error("a package of the index does not read")]
+        Package(#[source] atomos_debian::packages::Error),
+        /// A field of relationships that does not read.
+        #[error("{name}: its {field} does not read")]
+        Relations {
+            /// The package.
+            name: String,
+            /// The field.
+            field: &'static str,
+            /// Why it does not, boxed so that the error stays a few words wide.
+            #[source]
+            why: Box<relation::Error>,
+        },
+        /// A `Provides` that does not read.
+        #[error("{name}: its Provides does not read")]
+        Provides {
+            /// The package.
+            name: String,
+            /// Why it does not, boxed so that the error stays a few words wide.
+            #[source]
+            why: Box<provides::Error>,
+        },
+        /// A `Source` that does not read: one a kept table's row holds, which
+        /// [`derived`] never writes ([`Entry::relationships`]).
+        #[error("{name}: its Source does not read")]
+        Source {
+            /// The package.
+            name: String,
+            /// Why it does not, boxed so that the error stays a few words wide.
+            #[source]
+            why: Box<atomos_debian::source::Error>,
+        },
+        /// A fact the table keeps between tabs that holds white space.
+        #[error("{name}: a field that is not one value")]
+        NotOneValue {
+            /// The package.
+            name: String,
+        },
+        /// A package whose facts the kept table cannot hold as a row.
+        #[error("{name}: no row of the kept table")]
+        Unwritable {
+            /// The package.
+            name: String,
+            /// Why it is none.
+            #[source]
+            why: atomos_tsv::Unwritable,
+        },
+        /// What was kept is not text.
+        #[error("a kept index that is not text")]
+        KeptNotText,
+        /// What was kept is not a table of packages.
+        #[error("a kept index that is not one")]
+        KeptNotATable,
+    }
 }
 
-/// A row of a kept table whose relationships or source do not read, found
-/// where they were first asked for ([`Entry::relationships`]): no table
-/// [`derived`] makes, whatever its seal says -- said with the index it was
-/// kept for.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the table kept of {table} is not one this build reads: {why}")]
-pub struct Unread {
-    /// The index the table was kept for, `<dists>/<path>`; the archive's
-    /// root for a table [`Catalogue::of`] was given.
-    pub table: String,
-    /// What of the row does not read.
-    pub why: Malformed,
+atomos_error::error! {
+    /// A row of a kept table whose relationships or source do not read, found
+    /// where they were first asked for ([`Entry::relationships`]): no table
+    /// [`derived`] makes, whatever its seal says -- said with the index it was
+    /// kept for.
+    #[error("the table kept of {table} is not one this build reads: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// The index the table was kept for, `<dists>/<path>`; the archive's
+        /// root for a table [`Catalogue::of`] was given.
+        pub table: String,
+        /// What of the row does not read.
+        pub why: Malformed,
+    }
 }
 
 /// One package index a verified release file names.

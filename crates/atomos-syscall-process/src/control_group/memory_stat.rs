@@ -14,12 +14,14 @@
 //! foo counter"), so neither is counted. The kernel's
 //! `Documentation/admin-guide/cgroup-v2.rst`, "memory.stat".
 
-/// Why a text is no `memory.stat` this reader can take: one of the keys it
-/// reads is missing or no count of bytes. The kernel never writes it so,
-/// and a test or a fuzzer may.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("it says no `{0}` as one count of bytes")]
-pub struct Error(&'static str);
+atomos_error::error! {
+    /// Why a text is no `memory.stat` this reader can take: one of the keys it
+    /// reads is missing or no count of bytes. The kernel never writes it so,
+    /// and a test or a fuzzer may.
+    #[error("it says no `{0}` as one count of bytes")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error(&'static str);
+}
 
 /// What `text` says the kernel can take back at once, in bytes:
 /// `active_file`, `inactive_file` and `slab_reclaimable` together.

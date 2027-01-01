@@ -94,60 +94,62 @@ pub const MAXIMUM_PATTERNS: usize = 16 * 1024;
 /// any path is not one a tree needs.
 pub const MAXIMUM_PATTERN_LENGTH: usize = 4096;
 
-/// What a file is not.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The file is longer than [`MAXIMUM_FILE_LENGTH`].
-    #[error("the file is {length} bytes long, longer than the {maximum} a .gitignore file may be")]
-    TooLong {
-        /// Its length.
-        length: usize,
-        /// The longest it may be.
-        maximum: usize,
-    },
-    /// A pattern is longer than [`MAXIMUM_PATTERN_LENGTH`].
-    #[error(
-        "line {line} holds a pattern of {length} bytes, longer than the {maximum} a pattern may be"
-    )]
-    PatternTooLong {
-        /// The line, from 1.
-        line: usize,
-        /// The pattern's length.
-        length: usize,
-        /// The longest it may be.
-        maximum: usize,
-    },
-    /// The file holds more patterns than [`MAXIMUM_PATTERNS`].
-    #[error("line {line} holds a pattern beyond the {maximum} a file may hold")]
-    TooManyPatterns {
-        /// The line, from 1.
-        line: usize,
-        /// The most a file may hold.
-        maximum: usize,
-    },
-    /// A directory's file would make the rules in force there, its own and
-    /// every file's above it, longer than [`MAXIMUM_FILE_LENGTH`] bytes of
-    /// patterns.
-    #[error(
-        "the rules in force would hold {length} bytes of patterns, more than the {maximum} they may hold"
-    )]
-    InForceTooLong {
-        /// The bytes of patterns they would hold.
-        length: usize,
-        /// The most they may hold.
-        maximum: usize,
-    },
-    /// A directory's file would make the rules in force there hold more
-    /// patterns than [`MAXIMUM_PATTERNS`].
-    #[error(
-        "the rules in force would hold {patterns} patterns, more than the {maximum} they may hold"
-    )]
-    InForceTooManyPatterns {
-        /// The patterns they would hold.
-        patterns: usize,
-        /// The most they may hold.
-        maximum: usize,
-    },
+atomos_error::error! {
+    /// What a file is not.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The file is longer than [`MAXIMUM_FILE_LENGTH`].
+        #[error("the file is {length} bytes long, longer than the {maximum} a .gitignore file may be")]
+        TooLong {
+            /// Its length.
+            length: usize,
+            /// The longest it may be.
+            maximum: usize,
+        },
+        /// A pattern is longer than [`MAXIMUM_PATTERN_LENGTH`].
+        #[error(
+            "line {line} holds a pattern of {length} bytes, longer than the {maximum} a pattern may be"
+        )]
+        PatternTooLong {
+            /// The line, from 1.
+            line: usize,
+            /// The pattern's length.
+            length: usize,
+            /// The longest it may be.
+            maximum: usize,
+        },
+        /// The file holds more patterns than [`MAXIMUM_PATTERNS`].
+        #[error("line {line} holds a pattern beyond the {maximum} a file may hold")]
+        TooManyPatterns {
+            /// The line, from 1.
+            line: usize,
+            /// The most a file may hold.
+            maximum: usize,
+        },
+        /// A directory's file would make the rules in force there, its own and
+        /// every file's above it, longer than [`MAXIMUM_FILE_LENGTH`] bytes of
+        /// patterns.
+        #[error(
+            "the rules in force would hold {length} bytes of patterns, more than the {maximum} they may hold"
+        )]
+        InForceTooLong {
+            /// The bytes of patterns they would hold.
+            length: usize,
+            /// The most they may hold.
+            maximum: usize,
+        },
+        /// A directory's file would make the rules in force there hold more
+        /// patterns than [`MAXIMUM_PATTERNS`].
+        #[error(
+            "the rules in force would hold {patterns} patterns, more than the {maximum} they may hold"
+        )]
+        InForceTooManyPatterns {
+            /// The patterns they would hold.
+            patterns: usize,
+            /// The most they may hold.
+            maximum: usize,
+        },
+    }
 }
 
 /// One `.gitignore` file read: its patterns in order, shared by every

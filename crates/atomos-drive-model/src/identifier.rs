@@ -18,12 +18,14 @@ use std::str::FromStr;
 
 use atomos_ledger::hash::{self, Hash};
 
-/// Why a text is none of this module's values.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the text is no {holds} as an entry writes one")]
-pub struct Unread {
-    /// What it should have been.
-    pub holds: &'static str,
+atomos_error::error! {
+    /// Why a text is none of this module's values.
+    #[error("the text is no {holds} as an entry writes one")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// What it should have been.
+        pub holds: &'static str,
+    }
 }
 
 /// `text` read as 32 lower-case hexadecimal digits, the one way a number

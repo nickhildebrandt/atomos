@@ -133,34 +133,36 @@ impl fmt::Display for Collection {
     }
 }
 
-/// Why a URL is no TAXII 2.1 collection's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No URI (RFC 3986), as atomos-uri's one reader of URI references
-    /// refused it, said without the text it stands in: a collection's URL
-    /// a person pasted may carry an account, a host or a port quoted may
-    /// be its password cut off before its `@` ([`atomos_uri::Unquoted`]).
-    #[error("it is no URI")]
-    Uri(#[source] atomos_uri::Unquoted),
-    /// Not HTTPS.
-    #[error("it is not of HTTPS, which TAXII 2.1 is spoken over alone")]
-    Scheme,
-    /// A user named before its host: the collection's credentials are the
-    /// vault's ([`CREDENTIAL`]), never its URL's.
-    #[error("it names a user before its host, where only the vault holds the credentials")]
-    User,
-    /// No host atomos can reach.
-    #[error("its host is no name and no IPv4 address")]
-    Host,
-    /// The port 0, which no server is reached at.
-    #[error("its port is 0, which no server is reached at")]
-    Port,
-    /// No path of an API root's collection.
-    #[error(
-        "its path is no API root's collection: `/<api root>/collections/<UUID>/`, the UUID in \
-         lower case, and nothing after it"
-    )]
-    Path,
+atomos_error::error! {
+    /// Why a URL is no TAXII 2.1 collection's.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No URI (RFC 3986), as atomos-uri's one reader of URI references
+        /// refused it, said without the text it stands in: a collection's URL
+        /// a person pasted may carry an account, a host or a port quoted may
+        /// be its password cut off before its `@` ([`atomos_uri::Unquoted`]).
+        #[error("it is no URI")]
+        Uri(#[source] atomos_uri::Unquoted),
+        /// Not HTTPS.
+        #[error("it is not of HTTPS, which TAXII 2.1 is spoken over alone")]
+        Scheme,
+        /// A user named before its host: the collection's credentials are the
+        /// vault's ([`CREDENTIAL`]), never its URL's.
+        #[error("it names a user before its host, where only the vault holds the credentials")]
+        User,
+        /// No host atomos can reach.
+        #[error("its host is no name and no IPv4 address")]
+        Host,
+        /// The port 0, which no server is reached at.
+        #[error("its port is 0, which no server is reached at")]
+        Port,
+        /// No path of an API root's collection.
+        #[error(
+            "its path is no API root's collection: `/<api root>/collections/<UUID>/`, the UUID in \
+             lower case, and nothing after it"
+        )]
+        Path,
+    }
 }
 
 /// The longest URL taken: a host of 253 characters, a port, an API root's
@@ -237,14 +239,16 @@ fn uuid(text: &str) -> bool {
 /// The longest credentials taken.
 const LONGEST_CREDENTIALS: usize = 1024;
 
-/// Why a text is no credentials of HTTP Basic. It never holds the text,
-/// which is a secret.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the collection's credentials are `<user>:<password>` (RFC 7617), of 3 to 1024 characters \
-     and no control character, and the ones given are not"
-)]
-pub struct NoCredentials;
+atomos_error::error! {
+    /// Why a text is no credentials of HTTP Basic. It never holds the text,
+    /// which is a secret.
+    #[error(
+        "the collection's credentials are `<user>:<password>` (RFC 7617), of 3 to 1024 characters \
+         and no control character, and the ones given are not"
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct NoCredentials;
+}
 
 /// `text`, the collection's credentials, the white space around them taken
 /// away and checked: a user, a colon and a password, as RFC 7617 writes

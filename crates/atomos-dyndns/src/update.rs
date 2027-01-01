@@ -45,76 +45,81 @@ const NEEDED: &str = "the zone's primary takes updates over DNS over TLS (RFC 78
                       certificate for the name or the address it is asked by -- BIND's `tls` and \
                       `listen-on port 853 tls`";
 
-/// What went wrong.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The server could not be reached, or stopped answering.
-    #[error("{server}")]
-    Unreachable {
-        /// Where.
-        server: String,
-        /// What the system said.
-        source: std::io::Error,
-    },
-    /// Nothing listens on the server's port: no DNS over TLS there.
-    #[error("{server} refused the connection: {NEEDED}")]
-    Closed {
-        /// Where.
-        server: String,
-        /// What the system said.
-        source: std::io::Error,
-    },
-    /// No TLS came about with the server: it speaks none on the port, or
-    /// its certificate does not prove the name or address it is asked by to
-    /// the machine's trust store. A connection that fails inside the
-    /// handshake -- a bound passed, a reset -- is [`Error::Unreachable`],
-    /// never this: nothing is wrong with the server's TLS for all it says.
-    #[error("{server} held no TLS that proves it: {NEEDED}")]
-    Untrusted {
-        /// Where.
-        server: String,
-        /// Why the handshake failed.
-        source: tls::Error,
-    },
-    /// What came back is not a DNS message, or a name given is none a
-    /// message carries.
-    #[error("a DNS message or name that is not one")]
-    Malformed(#[from] atomos_dns::Error),
-    /// The root where a domain or a zone is named: no record is kept there.
-    #[error("the root where a domain or zone is named")]
-    Root,
-    /// What came back answers another question.
-    #[error("an answer to another question")]
-    Stranger,
-    /// The update could not be signed.
-    #[error("the update could not be signed")]
-    Unsigned(#[from] Unsigned),
-    /// An answer nobody can say the server signed.
-    #[error(transparent)]
-    Unbelieved(#[from] Unbelieved),
-    /// The server says no: nothing mends that but somebody changing the key,
-    /// the zone or the server.
-    #[error("the server refused: {0}")]
-    Refused(&'static str),
-    /// The server says the domain is not in the zone the update named
-    /// (NOTZONE): a zone learned before and changed since, or a domain
-    /// that is in none of the server's.
-    #[error("the server refused: {NOT_ZONE}")]
-    NotZone,
-    /// An error code this client has no answer for: one RFC 2136 section
-    /// 2.2 gives a prerequisite, which this client never sends (NXDOMAIN,
-    /// YXDOMAIN, YXRRSET, NXRRSET), or one it does not give an update at
-    /// all. What it means for the update is not known here, so it is no
-    /// reason to stop.
-    #[error("the server answered with an error this client does not know (RCODE {0})")]
-    Unknown(u8),
-    /// The server failed in itself (SERVFAIL), which it may not the next
-    /// time.
-    #[error("the server failed to make the update (SERVFAIL)")]
-    Failed,
-    /// The server names no zone for the domain.
-    #[error("the server names no zone that {0} is in")]
-    NoZone(String),
+atomos_error::error! {
+    /// What went wrong.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The server could not be reached, or stopped answering.
+        #[error("{server}")]
+        Unreachable {
+            /// Where.
+            server: String,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Nothing listens on the server's port: no DNS over TLS there.
+        #[error("{server} refused the connection: {NEEDED}")]
+        Closed {
+            /// Where.
+            server: String,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// No TLS came about with the server: it speaks none on the port, or
+        /// its certificate does not prove the name or address it is asked by to
+        /// the machine's trust store. A connection that fails inside the
+        /// handshake -- a bound passed, a reset -- is [`Error::Unreachable`],
+        /// never this: nothing is wrong with the server's TLS for all it says.
+        #[error("{server} held no TLS that proves it: {NEEDED}")]
+        Untrusted {
+            /// Where.
+            server: String,
+            /// Why the handshake failed.
+            #[source]
+            source: tls::Error,
+        },
+        /// What came back is not a DNS message, or a name given is none a
+        /// message carries.
+        #[error("a DNS message or name that is not one")]
+        Malformed(#[from] atomos_dns::Error),
+        /// The root where a domain or a zone is named: no record is kept there.
+        #[error("the root where a domain or zone is named")]
+        Root,
+        /// What came back answers another question.
+        #[error("an answer to another question")]
+        Stranger,
+        /// The update could not be signed.
+        #[error("the update could not be signed")]
+        Unsigned(#[from] Unsigned),
+        /// An answer nobody can say the server signed.
+        #[error(transparent)]
+        Unbelieved(#[from] Unbelieved),
+        /// The server says no: nothing mends that but somebody changing the key,
+        /// the zone or the server.
+        #[error("the server refused: {0}")]
+        Refused(&'static str),
+        /// The server says the domain is not in the zone the update named
+        /// (NOTZONE): a zone learned before and changed since, or a domain
+        /// that is in none of the server's.
+        #[error("the server refused: {NOT_ZONE}")]
+        NotZone,
+        /// An error code this client has no answer for: one RFC 2136 section
+        /// 2.2 gives a prerequisite, which this client never sends (NXDOMAIN,
+        /// YXDOMAIN, YXRRSET, NXRRSET), or one it does not give an update at
+        /// all. What it means for the update is not known here, so it is no
+        /// reason to stop.
+        #[error("the server answered with an error this client does not know (RCODE {0})")]
+        Unknown(u8),
+        /// The server failed in itself (SERVFAIL), which it may not the next
+        /// time.
+        #[error("the server failed to make the update (SERVFAIL)")]
+        Failed,
+        /// The server names no zone for the domain.
+        #[error("the server names no zone that {0} is in")]
+        NoZone(String),
+    }
 }
 
 /// What the server's NOTZONE says.
@@ -130,10 +135,12 @@ pub struct Server {
     pub port: u16,
 }
 
-/// A server written with what is no port after its colon.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a server is a name or an address, and a port from 1 to 65535 after a colon")]
-pub struct Portless;
+atomos_error::error! {
+    /// A server written with what is no port after its colon.
+    #[error("a server is a name or an address, and a port from 1 to 65535 after a colon")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Portless;
+}
 
 impl FromStr for Server {
     type Err = Portless;

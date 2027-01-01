@@ -11,15 +11,17 @@
 //! read, so a service learns a process's unit without seeing another
 //! user's `/proc` (`ProtectProc=invisible` kept).
 
-/// Why a list of processes does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line that is no process ID.
-    #[error("the line {line:?} of the group's processes is no process ID")]
-    Malformed {
-        /// The line, its first characters.
-        line: String,
-    },
+atomos_error::error! {
+    /// Why a list of processes does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line that is no process ID.
+        #[error("the line {line:?} of the group's processes is no process ID")]
+        Malformed {
+            /// The line, its first characters.
+            line: String,
+        },
+    }
 }
 
 /// The characters of a line an error repeats at most.

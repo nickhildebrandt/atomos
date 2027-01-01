@@ -55,6 +55,23 @@ fn one(claims: &[Claimed<&'static str>], core: &Core) -> (Outcome, &'static str,
 /// Verifies: REQ-RESOURCE-44. Technique: decision table, the module's
 /// table's rows before a precedence: one value shared, dormancy, a bounded
 /// claim. Oracle: specification (decision 0276 points 3 and 6; CD-F2).
+/// Roadmap M3.404 (composequiet's report, 2026-12-30): a claim's `Debug`
+/// says that it holds a value, never the value, a resource's canonical
+/// text. The oracle is the text it writes.
+#[test]
+fn a_claim_s_debug_withholds_its_value() {
+    let mut held = claimed(
+        "a",
+        Party::Person,
+        "sysctl:net.ipv4.ip_forward",
+        Liveness::AtBoot,
+    );
+    held.value = Some("a passphrase".to_owned());
+    let said = format!("{held:?}");
+    assert!(said.contains("value: Some(\"withheld\")"), "{said}");
+    assert!(!said.contains("a passphrase"), "{said}");
+}
+
 #[test]
 fn where_two_holders_meet_sharing_dormancy_and_a_bound_decide_first() {
     use Liveness::{Dormant, Present, Running};

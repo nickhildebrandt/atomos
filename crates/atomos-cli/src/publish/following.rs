@@ -13,8 +13,8 @@
 
 use std::path::Path;
 
-use anyhow::Error;
 use atomos_brake::class::Class;
+use atomos_error::Error;
 use atomos_output::Output;
 use atomos_terminal_text::Foreign;
 use atomos_update::published::Published;
@@ -60,12 +60,12 @@ pub(super) fn took_last(
             )
         },
     );
-    anyhow::bail!(
+    Err(Error::message(format!(
         "{machine} took {version} ({}), and says the publication it took last is {says}: \
          another came since, and nothing more is done here -- read the machine again, compare \
          what was published with your project, then publish",
         atomos_hexadecimal::encode(statement)
-    )
+    )))
 }
 
 /// The statement of the manifest the hop to `version`, written by a run
@@ -84,12 +84,12 @@ pub(super) fn written_under(
 ) -> Result<[u8; 32], Error> {
     match report.published.as_ref() {
         Some(last) if last.version == version => Ok(last.statement),
-        last => anyhow::bail!(
+        last => Err(Error::message(format!(
             "{machine} has {version} written, and says the publication it took last is {}: \
              nothing more is done here -- read the machine again, compare what was published \
              with your project, then publish",
             last.map_or_else(|| "none".to_owned(), Published::said)
-        ),
+        ))),
     }
 }
 
@@ -115,9 +115,10 @@ pub(super) fn read_since(
     (last, following): (Option<&Published>, Option<&[u8; 32]>),
     output: &Output,
 ) -> Result<(), Error> {
-    if let Some(following) = following {
-        anyhow::ensure!(
-            last.is_some_and(|last| &last.statement == following),
+    if let Some(following) = following
+        && last.is_none_or(|last| &last.statement != following)
+    {
+        return Err(Error::message(format!(
             "`--following` names the publication {}, and {machine} {}: nothing is built or \
              pushed -- read the machine again, compare what was published with this project, \
              then publish",
@@ -130,7 +131,7 @@ pub(super) fn read_since(
                     atomos_hexadecimal::encode(last.statement)
                 )
             )
-        );
+        )));
     }
     let Some(last) = last else {
         return Ok(());
@@ -144,18 +145,19 @@ pub(super) fn read_since(
         return Ok(());
     }
     let statement = atomos_hexadecimal::encode(last.statement);
-    anyhow::ensure!(
-        following.is_some(),
-        "{} to {machine} ({statement}), and this project's record of what was published to it, \
+    if following.is_none() {
+        return Err(Error::message(format!(
+            "{} to {machine} ({statement}), and this project's record of what was published to it, \
          {}, does not hold it: another publication for {machine} came since this project was \
          read, and nothing is built or pushed -- read the project again where its \
          administrators share it, whose record holds each publication they made, compare what \
          {} published with it, then publish; where the record is lost or was never shared, \
          compare, then publish with `--following {statement}`, which replaces it",
-        last.said(),
-        crate::brake::record_at(project, machine).display(),
-        last.by
-    );
+            last.said(),
+            crate::brake::record_at(project, machine).display(),
+            last.by
+        )));
+    }
     output.alert(&format!(
         "{} to {machine} ({statement}) is replaced by this publication, as `--following` \
          acknowledges: this project's record of what was published to it does not hold it",
@@ -173,11 +175,11 @@ pub(super) fn read_since(
 pub(super) fn following(text: Option<&str>) -> Result<Option<[u8; 32]>, Error> {
     text.map(|text| {
         atomos_update::published::statement(text).ok_or_else(|| {
-            anyhow::anyhow!(
+            Error::message(format!(
                 "`--following` takes the SHA-256 a refusal names -- 64 lowercase hexadecimal \
                  digits -- and was given {}",
                 Foreign::new(text.as_bytes()).quoted()
-            )
+            ))
         })
     })
     .transpose()
@@ -188,9 +190,9 @@ mod tests {
     use std::cell::RefCell;
     use std::path::Path;
 
-    use anyhow::Error;
     use atomos_brake::class::Class;
     use atomos_brake::ledger::Outcome;
+    use atomos_error::Error;
     use atomos_monotonic::Moved;
     use atomos_output::Output;
     use atomos_update::published::Published;

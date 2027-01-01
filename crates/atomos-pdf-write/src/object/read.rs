@@ -15,21 +15,23 @@ use atomos_pdf_syntax::object::{self as syntax, MaybeReference, ObjectIdentifier
 
 use super::{Dictionary, Indirect, Name, Object, Real, Reference, Stream, String};
 
-/// Why an object could not be taken from a document.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// The document has no such object, or its reader could not read it
-    /// (said among the document's diagnostics).
-    #[error("object {0} could not be read")]
-    Missing(Reference),
-    /// The object refers to one by a generation outside 0 to 65535, which
-    /// section 7.3.10 does not allow.
-    #[error("object {0} refers to an object of a generation outside 0 to 65535")]
-    Generation(Reference),
-    /// The object holds a stream inside an array or a dictionary, which
-    /// section 7.3.8 does not allow.
-    #[error("object {0} holds a stream that is not an indirect object")]
-    NestedStream(Reference),
+atomos_error::error! {
+    /// Why an object could not be taken from a document.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unread {
+        /// The document has no such object, or its reader could not read it
+        /// (said among the document's diagnostics).
+        #[error("object {0} could not be read")]
+        Missing(Reference),
+        /// The object refers to one by a generation outside 0 to 65535, which
+        /// section 7.3.10 does not allow.
+        #[error("object {0} refers to an object of a generation outside 0 to 65535")]
+        Generation(Reference),
+        /// The object holds a stream inside an array or a dictionary, which
+        /// section 7.3.8 does not allow.
+        #[error("object {0} holds a stream that is not an indirect object")]
+        NestedStream(Reference),
+    }
 }
 
 /// Object `reference` of the document `cross_reference` reads, taken

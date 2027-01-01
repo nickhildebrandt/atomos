@@ -16,98 +16,100 @@
 
 use atomos_budget::Stop;
 
-/// Why an image could not be read or decoded.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The data end before what they promise: inside their signature, a
-    /// box, the main header or a marker segment of it, or before the
-    /// first tile-part's data. A codestream cut after that decodes as far
-    /// as its data go, and its decode says it is not complete.
-    Truncated(&'static str),
-    /// The data start neither with a JP2 signature box nor with a
-    /// codestream's SOC and SIZ markers.
-    NoSignature,
-    /// The JP2 file's second box is no file type box (T.800 I.5.2).
-    NoFileType,
-    /// A box of the JP2 file says what cannot be.
-    BrokenBox,
-    /// The JP2 file, read to its end, holds no header box or no
-    /// contiguous codestream box.
-    NoCodestream,
-    /// The colour specification names an enumerated colour space this
-    /// decoder does not convert (T.801 Table M.25).
-    UnsupportedColourSpace,
-    /// A component of more than 31 bits (T.800 Table A.11 allows 38): a
-    /// coefficient is held in 32 bits, one of them its sign, as `OpenJPEG`
-    /// holds it.
-    UnsupportedPrecision,
-    /// Where a marker was due, the bytes are no marker.
-    NoMarker,
-    /// A marker that T.800 Annex A does not define stands in a header.
-    UnknownMarker,
-    /// A marker other than the one T.800 Annex A requires stands there.
-    MarkerExpected(&'static str),
-    /// The main header lacks a marker T.800 Table A.2 requires.
-    MarkerMissing(&'static str),
-    /// A marker segment says what cannot be.
-    BrokenMarker(&'static str),
-    /// A tile-part's SOT names a tile the image does not have.
-    TileIndexBeyond,
-    /// The SIZ marker places the tiles where they do not cover the image.
-    TileOffsetsInvalid,
-    /// The SIZ marker's grid has more tiles than a tile-part can name:
-    /// 65,535, Isot's indices 0 to 65,534 (T.800 A.4.2).
-    TooManyTiles,
-    /// A tile-part header holds a PPT marker although the main header
-    /// holds PPM markers (T.800 A.7.4).
-    PpmBesidePpt,
-    /// The SIZ marker states an image, tile or offset of no size.
-    DimensionsInvalid,
-    /// The image has more colour channels than a colour space's count of
-    /// a byte names.
-    TooManyChannels,
-    /// A component's size, coding style or quantisation is invalid.
-    ComponentInvalid,
-    /// A quantisation marker gives no step size at all.
-    NoStepSizes,
-    /// A quantisation marker gives fewer step sizes than the
-    /// decomposition levels need (T.800 A.6.4).
-    TooFewStepSizes,
-    /// A derived quantisation's exponent falls below zero (T.800 E.1.1.1).
-    ExponentInvalid,
-    /// A code-block uses more than 31 bit-planes (T.800 equation E-2, less
-    /// its zero bit-planes): a coefficient's magnitude has 31 bits beside
-    /// its sign. A sub-band may state more where its code-blocks use
-    /// fewer.
-    TooManyBitplanes,
-    /// A packet header gives a code-block's codeword segment a length of
-    /// more than 32 bits: Lblock, or Lblock and the logarithm of the
-    /// segment's passes (T.800 B.10.7.1). A length is read into a `u32`,
-    /// and a tile-part of Psot's 32 bits holds no longer segment.
-    TooManyLengthBits,
-    /// The packet headers add more than 255 coding passes to a code-block
-    /// in sum (T.800 Table B.4 lets a packet add 164): its count is held
-    /// in a byte, and 31 bit-planes take 91.
-    TooManyCodingPasses,
-    /// A sub-band's guard bits, exponent and region shift give no bit-plane.
-    BitplaneCountInvalid,
-    /// A precinct's size leaves no room for a code-block (T.800 B.6).
-    PrecinctInvalid,
-    /// A progression order's precincts could not be laid out.
-    ProgressionInvalid,
-    /// A palette's component mapping names a component or a column that
-    /// is not there (T.800 I.5.3.5).
-    PaletteUnresolvable,
-    /// The multiple component transformation applies to components of
-    /// unlike wavelets or sizes (T.800 G.2).
-    ComponentTransformImpossible,
-    /// An sYCC or YCCK image has fewer than three components.
-    YcbcrUnconvertible,
-    /// A `CIELab` image has fewer than three components or one of fewer
-    /// than four bits.
-    LabUnconvertible,
-    /// The budget refused the bytes or the work, or the request is stale.
-    Stopped(#[from] Stop),
+atomos_error::error! {
+    /// Why an image could not be read or decoded.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The data end before what they promise: inside their signature, a
+        /// box, the main header or a marker segment of it, or before the
+        /// first tile-part's data. A codestream cut after that decodes as far
+        /// as its data go, and its decode says it is not complete.
+        Truncated(&'static str),
+        /// The data start neither with a JP2 signature box nor with a
+        /// codestream's SOC and SIZ markers.
+        NoSignature,
+        /// The JP2 file's second box is no file type box (T.800 I.5.2).
+        NoFileType,
+        /// A box of the JP2 file says what cannot be.
+        BrokenBox,
+        /// The JP2 file, read to its end, holds no header box or no
+        /// contiguous codestream box.
+        NoCodestream,
+        /// The colour specification names an enumerated colour space this
+        /// decoder does not convert (T.801 Table M.25).
+        UnsupportedColourSpace,
+        /// A component of more than 31 bits (T.800 Table A.11 allows 38): a
+        /// coefficient is held in 32 bits, one of them its sign, as `OpenJPEG`
+        /// holds it.
+        UnsupportedPrecision,
+        /// Where a marker was due, the bytes are no marker.
+        NoMarker,
+        /// A marker that T.800 Annex A does not define stands in a header.
+        UnknownMarker,
+        /// A marker other than the one T.800 Annex A requires stands there.
+        MarkerExpected(&'static str),
+        /// The main header lacks a marker T.800 Table A.2 requires.
+        MarkerMissing(&'static str),
+        /// A marker segment says what cannot be.
+        BrokenMarker(&'static str),
+        /// A tile-part's SOT names a tile the image does not have.
+        TileIndexBeyond,
+        /// The SIZ marker places the tiles where they do not cover the image.
+        TileOffsetsInvalid,
+        /// The SIZ marker's grid has more tiles than a tile-part can name:
+        /// 65,535, Isot's indices 0 to 65,534 (T.800 A.4.2).
+        TooManyTiles,
+        /// A tile-part header holds a PPT marker although the main header
+        /// holds PPM markers (T.800 A.7.4).
+        PpmBesidePpt,
+        /// The SIZ marker states an image, tile or offset of no size.
+        DimensionsInvalid,
+        /// The image has more colour channels than a colour space's count of
+        /// a byte names.
+        TooManyChannels,
+        /// A component's size, coding style or quantisation is invalid.
+        ComponentInvalid,
+        /// A quantisation marker gives no step size at all.
+        NoStepSizes,
+        /// A quantisation marker gives fewer step sizes than the
+        /// decomposition levels need (T.800 A.6.4).
+        TooFewStepSizes,
+        /// A derived quantisation's exponent falls below zero (T.800 E.1.1.1).
+        ExponentInvalid,
+        /// A code-block uses more than 31 bit-planes (T.800 equation E-2, less
+        /// its zero bit-planes): a coefficient's magnitude has 31 bits beside
+        /// its sign. A sub-band may state more where its code-blocks use
+        /// fewer.
+        TooManyBitplanes,
+        /// A packet header gives a code-block's codeword segment a length of
+        /// more than 32 bits: Lblock, or Lblock and the logarithm of the
+        /// segment's passes (T.800 B.10.7.1). A length is read into a `u32`,
+        /// and a tile-part of Psot's 32 bits holds no longer segment.
+        TooManyLengthBits,
+        /// The packet headers add more than 255 coding passes to a code-block
+        /// in sum (T.800 Table B.4 lets a packet add 164): its count is held
+        /// in a byte, and 31 bit-planes take 91.
+        TooManyCodingPasses,
+        /// A sub-band's guard bits, exponent and region shift give no bit-plane.
+        BitplaneCountInvalid,
+        /// A precinct's size leaves no room for a code-block (T.800 B.6).
+        PrecinctInvalid,
+        /// A progression order's precincts could not be laid out.
+        ProgressionInvalid,
+        /// A palette's component mapping names a component or a column that
+        /// is not there (T.800 I.5.3.5).
+        PaletteUnresolvable,
+        /// The multiple component transformation applies to components of
+        /// unlike wavelets or sizes (T.800 G.2).
+        ComponentTransformImpossible,
+        /// An sYCC or YCCK image has fewer than three components.
+        YcbcrUnconvertible,
+        /// A `CIELab` image has fewer than three components or one of fewer
+        /// than four bits.
+        LabUnconvertible,
+        /// The budget refused the bytes or the work, or the request is stale.
+        Stopped(#[from] Stop),
+    }
 }
 
 impl Error {

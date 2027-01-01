@@ -21,6 +21,7 @@ atomos-accounts = { workspace = true }
 # An app's ID and its unit's names by systemd's convention, which a unit a
 # process runs in is read as an app's by (decision 0239).
 atomos-app-id = { workspace = true }
+atomos-error = { workspace = true }
 # The kernel's sockets' diagnostics framed and read by the one netlink
 # layer (decisions 0121, 0312): who holds the other end of a TCP
 # connection of this machine's (coretech-r66 E-2).
@@ -31,11 +32,8 @@ atomos-syscall = { workspace = true }
 # The error number a call fails with, a process's id (decision 0200), and
 # the unit's memory.peak by the one reader of a group's memory (control_group).
 atomos-syscall-process = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# A refusal said whole, as a service reports it (§5d rule 39).
-atomos-error = { workspace = true }
 # Every wait of a test bounded by its category (§7, §5d rule 35).
 atomos-testkit = { workspace = true }
 # The readers of a control group, a descriptor's information and logind's

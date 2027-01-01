@@ -514,14 +514,16 @@ impl Write for Room<'_> {
     }
 }
 
-/// A file that would take more room than the destination had for it.
-#[derive(Debug, thiserror::Error)]
-#[error("{needed} bytes would be written where {available} are free")]
-struct NoRoom {
-    /// The bytes it would have reached, at least.
-    needed: u64,
-    /// The bytes free for it.
-    available: u64,
+atomos_error::error! {
+    /// A file that would take more room than the destination had for it.
+    #[error("{needed} bytes would be written where {available} are free")]
+    #[derive(Debug)]
+    struct NoRoom {
+        /// The bytes it would have reached, at least.
+        needed: u64,
+        /// The bytes free for it.
+        available: u64,
+    }
 }
 
 /// The error of a name in the destination that could not be written: no

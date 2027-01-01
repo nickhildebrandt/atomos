@@ -22,7 +22,7 @@ use std::io::Write as _;
 use std::path::Path;
 use std::time::SystemTime;
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_json::{Map, Value, json};
 
 use super::{Entry, Fault, Record, ctrf, milliseconds};

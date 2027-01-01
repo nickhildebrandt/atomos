@@ -93,49 +93,50 @@ pub struct Listed {
     pub bytes: u64,
 }
 
-/// Why the way's files could not be listed.
-#[derive(Debug, thiserror::Error)]
-pub enum Unlisted {
-    /// A program of the way is not in the image.
-    #[error("{0}, which the way to sleep runs, is not in the image")]
-    Missing(String),
-    /// A program of the way cannot be started from what the image holds.
-    #[error("{program}, which the way to sleep runs, cannot be started from the image")]
-    Unloadable {
-        /// The program.
-        program: String,
-        /// What the loader would not find.
-        #[source]
-        why: atomos_elf::Unmet,
-    },
-    /// A path the way reads goes round the image's links.
-    #[error("{path}, which the way to sleep reads, goes round the image's links")]
-    Unresolvable {
-        /// The path.
-        path: String,
-        /// Where the walk went round.
-        #[source]
-        why: Unresolvable,
-    },
-    /// The files are more than the bound the program is held to.
-    #[error(
-        "the way to sleep and back reads {bytes} bytes, more than the {bound} atomos-resident may \
-         hold; the largest: {largest}"
-    )]
-    Unbounded {
-        /// The bytes of the files together, each in whole pages.
-        bytes: u64,
-        /// The bound.
-        bound: u64,
-        /// The three largest files, with their sizes.
-        largest: String,
-    },
-    /// The list could not be laid in the image.
-    #[error(
-        "the list of the way to sleep's files could not be laid at {}",
-        list::PATH
-    )]
-    Laid(#[source] Box<atomos_modulekit::rootfs::Error>),
+atomos_error::error! {
+    /// Why the way's files could not be listed.
+    #[derive(Debug)]
+    pub enum Unlisted {
+        /// A program of the way is not in the image.
+        #[error("{0}, which the way to sleep runs, is not in the image")]
+        Missing(String),
+        /// A program of the way cannot be started from what the image holds.
+        #[error("{program}, which the way to sleep runs, cannot be started from the image")]
+        Unloadable {
+            /// The program.
+            program: String,
+            /// What the loader would not find.
+            #[source]
+            why: atomos_elf::Unmet,
+        },
+        /// A path the way reads goes round the image's links.
+        #[error("{path}, which the way to sleep reads, goes round the image's links")]
+        Unresolvable {
+            /// The path.
+            path: String,
+            /// Where the walk went round.
+            #[source]
+            why: Unresolvable,
+        },
+        /// The files are more than the bound the program is held to.
+        #[error(
+            "the way to sleep and back reads {bytes} bytes, more than the {bound} atomos-resident may \
+             hold; the largest: {largest}"
+        )]
+        Unbounded {
+            /// The bytes of the files together, each in whole pages.
+            bytes: u64,
+            /// The bound.
+            bound: u64,
+            /// The three largest files, with their sizes.
+            largest: String,
+        },
+        /// The list could not be laid in the image.
+        #[error(
+            "the list of the way to sleep's files could not be laid at {}", list::PATH
+        )]
+        Laid(#[source] Box<atomos_modulekit::rootfs::Error>),
+    }
 }
 
 /// What the way to sleep and back reads in `rootfs`, held to [`list::BOUND`].

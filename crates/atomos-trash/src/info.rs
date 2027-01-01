@@ -55,49 +55,51 @@ pub struct Info {
     pub deleted: DateTime,
 }
 
-/// Why a text is no information file.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Longer than [`Info::LONGEST`] bytes.
-    #[error("it is {length} bytes long, more than an information file holds")]
-    TooLong {
-        /// How long.
-        length: usize,
-    },
-    /// It is no key file.
-    #[error("it is no key file")]
-    KeyFile(#[source] keyfile::Error),
-    /// Its first group is not `[Trash Info]`, or it has none.
-    #[error("it does not begin with the group [Trash Info]")]
-    Header,
-    /// A key it must have is missing.
-    #[error("its key {key} is missing")]
-    Missing {
-        /// The key.
-        key: &'static str,
-    },
-    /// A key is there twice.
-    #[error("its key {key} is there twice")]
-    Repeated {
-        /// The key.
-        key: &'static str,
-    },
-    /// Its `Path` is empty, holds a nought, an escape no key file has, or
-    /// a `%` not followed by two hexadecimal digits.
-    #[error("its Path is no percent-encoded path")]
-    Path,
-    /// Its `Path` decodes to [`PATH_MAX`] bytes or more: no path the
-    /// kernel takes, and longer than [`Info::text`] writes within
-    /// [`Info::LONGEST`].
-    #[error("its Path is {length} bytes long, more than a path holds")]
-    PathTooLong {
-        /// How long, decoded.
-        length: usize,
-    },
-    /// Its `DeletionDate` holds an escape no key file has, or is no date
-    /// and time `YYYY-MM-DDThh:mm:ss`.
-    #[error("its DeletionDate is no date and time YYYY-MM-DDThh:mm:ss")]
-    Date,
+atomos_error::error! {
+    /// Why a text is no information file.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Longer than [`Info::LONGEST`] bytes.
+        #[error("it is {length} bytes long, more than an information file holds")]
+        TooLong {
+            /// How long.
+            length: usize,
+        },
+        /// It is no key file.
+        #[error("it is no key file")]
+        KeyFile(#[source] keyfile::Error),
+        /// Its first group is not `[Trash Info]`, or it has none.
+        #[error("it does not begin with the group [Trash Info]")]
+        Header,
+        /// A key it must have is missing.
+        #[error("its key {key} is missing")]
+        Missing {
+            /// The key.
+            key: &'static str,
+        },
+        /// A key is there twice.
+        #[error("its key {key} is there twice")]
+        Repeated {
+            /// The key.
+            key: &'static str,
+        },
+        /// Its `Path` is empty, holds a nought, an escape no key file has, or
+        /// a `%` not followed by two hexadecimal digits.
+        #[error("its Path is no percent-encoded path")]
+        Path,
+        /// Its `Path` decodes to [`PATH_MAX`] bytes or more: no path the
+        /// kernel takes, and longer than [`Info::text`] writes within
+        /// [`Info::LONGEST`].
+        #[error("its Path is {length} bytes long, more than a path holds")]
+        PathTooLong {
+            /// How long, decoded.
+            length: usize,
+        },
+        /// Its `DeletionDate` holds an escape no key file has, or is no date
+        /// and time `YYYY-MM-DDThh:mm:ss`.
+        #[error("its DeletionDate is no date and time YYYY-MM-DDThh:mm:ss")]
+        Date,
+    }
 }
 
 impl Info {

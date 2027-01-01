@@ -77,85 +77,89 @@ impl Bound {
     }
 }
 
-/// Why an answer's body was not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The body is longer than its bound allows.
-    #[error("the answer of {at} is longer than the {most} {} it may be", bytes(*most))]
-    Oversized {
-        /// The host and port the answer came from.
-        at: String,
-        /// The most the bound allows.
-        most: u64,
-    },
-    /// The body had not arrived whole when its time was over -- its
-    /// bound's, or the whole request's: the time, and how much came.
-    #[error("{0}")]
-    Late(Late),
-    /// The body ended before the end its framing says, or, over TLS, its
-    /// connection ended without TLS's closure before it was whole
-    /// ([`crate::Incomplete`]).
-    #[error("the answer of {at} was cut short: {came}")]
-    CutShort {
-        /// The host and port the answer came from.
-        at: String,
-        /// How much of it came.
-        came: Came,
-    },
-    /// Nothing of the body came for as long as the client allows a peer
-    /// to stand still ([`crate::Connect::still`]): how long, and how much
-    /// of it came before.
-    #[error("nothing of the answer of {at} came for {}: {came}", Interval(still.after))]
-    Stalled {
-        /// The host and port the answer came from.
-        at: String,
-        /// How long nothing came.
-        still: StoodStill,
-        /// How much of it came.
-        came: Came,
-    },
-    /// The connection failed as the body was read, or the body's framing
-    /// broke: said as every failure of the one client is, without anything
-    /// the request carried. Never [`crate::Failure::Late`], which is
-    /// [`Unread::Late`], with how much came.
-    #[error(transparent)]
-    Broken(crate::Failure),
-    /// What took the body's bytes as they were read failed -- the memory
-    /// to hold them refused --, beneath: no failure of the answer's.
-    #[error("the answer's body could not be taken")]
-    Untaken(#[source] io::Error),
-    /// The body is coded as its request did not take it: in a coding atomos
-    /// does not decode, coded twice over, or said in a `Content-Encoding`
-    /// that is no list of codings.
-    #[error("the answer is coded as it was not asked for")]
-    Coding(#[source] coding::Error),
-    /// The body's coding does not decode: its stream is damaged, or names
-    /// more memory than RFC 9659 lets a decoder be asked for.
-    #[error("the answer's coded body does not decode")]
-    Undecodable(#[source] io::Error),
+atomos_error::error! {
+    /// Why an answer's body was not read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The body is longer than its bound allows.
+        #[error("the answer of {at} is longer than the {most} {} it may be", bytes(*most))]
+        Oversized {
+            /// The host and port the answer came from.
+            at: String,
+            /// The most the bound allows.
+            most: u64,
+        },
+        /// The body had not arrived whole when its time was over -- its
+        /// bound's, or the whole request's: the time, and how much came.
+        #[error("{0}")]
+        Late(Late),
+        /// The body ended before the end its framing says, or, over TLS, its
+        /// connection ended without TLS's closure before it was whole
+        /// ([`crate::Incomplete`]).
+        #[error("the answer of {at} was cut short: {came}")]
+        CutShort {
+            /// The host and port the answer came from.
+            at: String,
+            /// How much of it came.
+            came: Came,
+        },
+        /// Nothing of the body came for as long as the client allows a peer
+        /// to stand still ([`crate::Connect::still`]): how long, and how much
+        /// of it came before.
+        #[error("nothing of the answer of {at} came for {}: {came}", Interval(still.after))]
+        Stalled {
+            /// The host and port the answer came from.
+            at: String,
+            /// How long nothing came.
+            still: StoodStill,
+            /// How much of it came.
+            came: Came,
+        },
+        /// The connection failed as the body was read, or the body's framing
+        /// broke: said as every failure of the one client is, without anything
+        /// the request carried. Never [`crate::Failure::Late`], which is
+        /// [`Unread::Late`], with how much came.
+        #[error(transparent)]
+        Broken(crate::Failure),
+        /// What took the body's bytes as they were read failed -- the memory
+        /// to hold them refused --, beneath: no failure of the answer's.
+        #[error("the answer's body could not be taken")]
+        Untaken(#[source] io::Error),
+        /// The body is coded as its request did not take it: in a coding atomos
+        /// does not decode, coded twice over, or said in a `Content-Encoding`
+        /// that is no list of codings.
+        #[error("the answer is coded as it was not asked for")]
+        Coding(#[source] coding::Error),
+        /// The body's coding does not decode: its stream is damaged, or names
+        /// more memory than RFC 9659 lets a decoder be asked for.
+        #[error("the answer's coded body does not decode")]
+        Undecodable(#[source] io::Error),
+    }
 }
 
-/// Why a request came to no success: no answer, an answer whose body was
-/// not read whole, or one of a status that is no success -- what a client
-/// of an API judges an answer by ([`succeeded`]).
-#[derive(Debug, thiserror::Error)]
-pub enum Unsucceeded {
-    /// No answer came within the request's bound: whether the request was
-    /// acted on is not known.
-    #[error(transparent)]
-    Unanswered(crate::Failure),
-    /// An answer came, and its body was not read whole within its bound.
-    #[error(transparent)]
-    Unread(Unread),
-    /// The answer's status is no success, and its body was read whole: the
-    /// server's word on why, in the form its API writes.
-    #[error("the answer's status is {status}")]
-    Unsuccessful {
-        /// The status.
-        status: u16,
-        /// The body it came with.
-        body: Vec<u8>,
-    },
+atomos_error::error! {
+    /// Why a request came to no success: no answer, an answer whose body was
+    /// not read whole, or one of a status that is no success -- what a client
+    /// of an API judges an answer by ([`succeeded`]).
+    #[derive(Debug)]
+    pub enum Unsucceeded {
+        /// No answer came within the request's bound: whether the request was
+        /// acted on is not known.
+        #[error(transparent)]
+        Unanswered(crate::Failure),
+        /// An answer came, and its body was not read whole within its bound.
+        #[error(transparent)]
+        Unread(Unread),
+        /// The answer's status is no success, and its body was read whole: the
+        /// server's word on why, in the form its API writes.
+        #[error("the answer's status is {status}")]
+        Unsuccessful {
+            /// The status.
+            status: u16,
+            /// The body it came with.
+            body: Vec<u8>,
+        },
+    }
 }
 
 /// What a request `made` came to, judged by its status: the body of a

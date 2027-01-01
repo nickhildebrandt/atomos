@@ -138,111 +138,113 @@ pub struct Seed {
     pub signature: Signature,
 }
 
-/// Why a request is refused before anything of it is served.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// `Authorization` given more than once.
-    #[error("the Authorization header is given more than once")]
-    RepeatedAuthorization,
-    /// A header, or a part of the query, given more than once where it is
-    /// read as one: `Host`, `x-amz-date`, `x-amz-content-sha256`.
-    #[error("{0} is given more than once")]
-    RepeatedHeader(&'static str),
-    /// Both an `Authorization` header and a presigned URL's query.
-    #[error("only one way of signing is allowed: an Authorization header or a presigned URL")]
-    TwoWays,
-    /// `SigV2`, in a header or a query.
-    #[error("Signature Version 2 is not served; sign with SigV4")]
-    SignatureVersion2,
-    /// A POST policy's form upload.
-    #[error("POST policy uploads are not served")]
-    PostPolicy,
-    /// An algorithm other than `AWS4-HMAC-SHA256`: `SigV4a`'s ECDSA.
-    #[error("no signing algorithm but AWS4-HMAC-SHA256 is served")]
-    Algorithm,
-    /// A session token, which atomos never issues.
-    #[error("session tokens are not issued here")]
-    SessionToken,
-    /// The `Authorization` header is not `SigV4`'s.
-    #[error("the Authorization header is malformed")]
-    Authorization(#[source] AuthorizationMalformed),
-    /// The `Authorization` header is not text.
-    #[error("the Authorization header is not text")]
-    AuthorizationText,
-    /// The presigned URL's parameters are not `SigV4`'s.
-    #[error("the presigned URL's parameters are malformed")]
-    Presigned(#[source] PresignedMalformed),
-    /// The query does not read: a byte RFC 3986 does not take in one, a
-    /// `%` not followed by two hexadecimal digits, or a name or a value
-    /// that decodes to no UTF-8.
-    #[error("the request's query is not percent-encoded UTF-8")]
-    Query(#[source] atomos_uri::Error),
-    /// The path holds a `%` not followed by two hexadecimal digits.
-    #[error("the request's path is not percent-encoded")]
-    Path(#[source] atomos_uri::percent::Error),
-    /// A request's target in another form than the origin form,
-    /// `/path?query` (RFC 9112 section 3.2): an absolute form's authority
-    /// would stand beside `Host`, which is the one signed, and the
-    /// authority and asterisk forms ask no object.
-    #[error("a request's target is its path and query, never an absolute URI")]
-    AbsoluteTarget,
-    /// `x-amz-decoded-content-length` is missing from an `aws-chunked`
-    /// request, or is no number of bytes.
-    #[error("an aws-chunked request says its length decoded in x-amz-decoded-content-length")]
-    DecodedLength,
-    /// `x-amz-trailer` is no list of header names, or is given for a body
-    /// that has no trailer.
-    #[error("x-amz-trailer names the headers of an aws-chunked body's trailer, and nothing else")]
-    Trailers,
-    /// `x-amz-date` is missing.
-    #[error("a signed request carries its time in x-amz-date")]
-    MissingDate,
-    /// `x-amz-date` is not `SigV4`'s.
-    #[error("x-amz-date is malformed")]
-    Date(#[source] DateMalformed),
-    /// The scope's day is not the request's.
-    #[error("the credential's day is not the day of the request's time")]
-    Day,
-    /// The scope names another region.
-    #[error("the credential's region is {0:?}; this service is in us-east-1")]
-    Region(String),
-    /// The scope names another service.
-    #[error("the credential's service is {0:?}, not s3")]
-    Service(String),
-    /// The request's time is more than [`SKEW`] from the service's clock.
-    #[error("the request's time is more than fifteen minutes from the service's")]
-    Skewed,
-    /// The presigned URL's validity is over.
-    #[error("the presigned URL has expired")]
-    Expired,
-    /// `x-amz-content-sha256` is missing from a request signed in its
-    /// header.
-    #[error("a request signed in its Authorization header carries x-amz-content-sha256")]
-    MissingContentSha256,
-    /// `x-amz-content-sha256` is not `SigV4`'s.
-    #[error("x-amz-content-sha256 is malformed")]
-    ContentSha256(#[source] ContentSha256Malformed),
-    /// A streaming body this request cannot carry: `SigV4a`'s, any behind a
-    /// presigned URL, a signed one without a signature.
-    #[error("this streaming body is not served for this request")]
-    Streaming,
-    /// A header the request carries that the signature must cover and
-    /// does not: `Host` and every `x-amz-*` header.
-    #[error("the header {0} is not signed")]
-    Unsigned(String),
-    /// A header the signature covers that the request does not carry, or
-    /// carries as no text.
-    #[error("the signed header {0} is missing or not text")]
-    SignedHeader(String),
-    /// No key of this ID is held.
-    #[error("no access key of this ID is held")]
-    UnknownAccessKey,
-    /// The signature is not the request's.
-    #[error("the signature does not match")]
-    Mismatch,
-    /// The key could not be made or used.
-    #[error("the signature could not be computed")]
-    Unkeyed(#[source] Unkeyed),
+atomos_error::error! {
+    /// Why a request is refused before anything of it is served.
+    #[derive(Debug)]
+    pub enum Error {
+        /// `Authorization` given more than once.
+        #[error("the Authorization header is given more than once")]
+        RepeatedAuthorization,
+        /// A header, or a part of the query, given more than once where it is
+        /// read as one: `Host`, `x-amz-date`, `x-amz-content-sha256`.
+        #[error("{0} is given more than once")]
+        RepeatedHeader(&'static str),
+        /// Both an `Authorization` header and a presigned URL's query.
+        #[error("only one way of signing is allowed: an Authorization header or a presigned URL")]
+        TwoWays,
+        /// `SigV2`, in a header or a query.
+        #[error("Signature Version 2 is not served; sign with SigV4")]
+        SignatureVersion2,
+        /// A POST policy's form upload.
+        #[error("POST policy uploads are not served")]
+        PostPolicy,
+        /// An algorithm other than `AWS4-HMAC-SHA256`: `SigV4a`'s ECDSA.
+        #[error("no signing algorithm but AWS4-HMAC-SHA256 is served")]
+        Algorithm,
+        /// A session token, which atomos never issues.
+        #[error("session tokens are not issued here")]
+        SessionToken,
+        /// The `Authorization` header is not `SigV4`'s.
+        #[error("the Authorization header is malformed")]
+        Authorization(#[source] AuthorizationMalformed),
+        /// The `Authorization` header is not text.
+        #[error("the Authorization header is not text")]
+        AuthorizationText,
+        /// The presigned URL's parameters are not `SigV4`'s.
+        #[error("the presigned URL's parameters are malformed")]
+        Presigned(#[source] PresignedMalformed),
+        /// The query does not read: a byte RFC 3986 does not take in one, a
+        /// `%` not followed by two hexadecimal digits, or a name or a value
+        /// that decodes to no UTF-8.
+        #[error("the request's query is not percent-encoded UTF-8")]
+        Query(#[source] atomos_uri::Error),
+        /// The path holds a `%` not followed by two hexadecimal digits.
+        #[error("the request's path is not percent-encoded")]
+        Path(#[source] atomos_uri::percent::Error),
+        /// A request's target in another form than the origin form,
+        /// `/path?query` (RFC 9112 section 3.2): an absolute form's authority
+        /// would stand beside `Host`, which is the one signed, and the
+        /// authority and asterisk forms ask no object.
+        #[error("a request's target is its path and query, never an absolute URI")]
+        AbsoluteTarget,
+        /// `x-amz-decoded-content-length` is missing from an `aws-chunked`
+        /// request, or is no number of bytes.
+        #[error("an aws-chunked request says its length decoded in x-amz-decoded-content-length")]
+        DecodedLength,
+        /// `x-amz-trailer` is no list of header names, or is given for a body
+        /// that has no trailer.
+        #[error("x-amz-trailer names the headers of an aws-chunked body's trailer, and nothing else")]
+        Trailers,
+        /// `x-amz-date` is missing.
+        #[error("a signed request carries its time in x-amz-date")]
+        MissingDate,
+        /// `x-amz-date` is not `SigV4`'s.
+        #[error("x-amz-date is malformed")]
+        Date(#[source] DateMalformed),
+        /// The scope's day is not the request's.
+        #[error("the credential's day is not the day of the request's time")]
+        Day,
+        /// The scope names another region.
+        #[error("the credential's region is {0:?}; this service is in us-east-1")]
+        Region(String),
+        /// The scope names another service.
+        #[error("the credential's service is {0:?}, not s3")]
+        Service(String),
+        /// The request's time is more than [`SKEW`] from the service's clock.
+        #[error("the request's time is more than fifteen minutes from the service's")]
+        Skewed,
+        /// The presigned URL's validity is over.
+        #[error("the presigned URL has expired")]
+        Expired,
+        /// `x-amz-content-sha256` is missing from a request signed in its
+        /// header.
+        #[error("a request signed in its Authorization header carries x-amz-content-sha256")]
+        MissingContentSha256,
+        /// `x-amz-content-sha256` is not `SigV4`'s.
+        #[error("x-amz-content-sha256 is malformed")]
+        ContentSha256(#[source] ContentSha256Malformed),
+        /// A streaming body this request cannot carry: `SigV4a`'s, any behind a
+        /// presigned URL, a signed one without a signature.
+        #[error("this streaming body is not served for this request")]
+        Streaming,
+        /// A header the request carries that the signature must cover and
+        /// does not: `Host` and every `x-amz-*` header.
+        #[error("the header {0} is not signed")]
+        Unsigned(String),
+        /// A header the signature covers that the request does not carry, or
+        /// carries as no text.
+        #[error("the signed header {0} is missing or not text")]
+        SignedHeader(String),
+        /// No key of this ID is held.
+        #[error("no access key of this ID is held")]
+        UnknownAccessKey,
+        /// The signature is not the request's.
+        #[error("the signature does not match")]
+        Mismatch,
+        /// The key could not be made or used.
+        #[error("the signature could not be computed")]
+        Unkeyed(#[source] Unkeyed),
+    }
 }
 
 impl Error {

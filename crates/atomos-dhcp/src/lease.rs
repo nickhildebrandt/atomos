@@ -102,31 +102,33 @@ pub struct Route {
     pub router: Option<Ipv4Addr>,
 }
 
-/// Why an option a lease carries is not taken, as its [`LeftOut`] says it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-enum Unfit {
-    /// Its bytes are none of its type.
-    #[error("{}", .0.reason)]
-    Malformed(option::Error),
-    /// A search list that cannot be read.
-    #[error("a search list that cannot be read")]
-    Search(#[source] search::Error),
-    /// Addresses, none of them a host's unicast one.
-    #[error("no unicast address a host may hold")]
-    NoUnicast,
-    /// An MTU outside what the card carries.
-    #[error("{mtu} is outside {floor} to the card's {most}")]
-    Mtu {
-        /// The MTU said.
-        mtu: u16,
-        /// The least the link takes.
-        floor: u16,
-        /// The most the card carries.
-        most: u16,
-    },
-    /// A public suffix as the domain or a search domain.
-    #[error("{0} is a public suffix")]
-    PublicSuffix(DomainName),
+atomos_error::error! {
+    /// Why an option a lease carries is not taken, as its [`LeftOut`] says it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum Unfit {
+        /// Its bytes are none of its type.
+        #[error("{}", .0.reason)]
+        Malformed(option::Error),
+        /// A search list that cannot be read.
+        #[error("a search list that cannot be read")]
+        Search(#[source] search::Error),
+        /// Addresses, none of them a host's unicast one.
+        #[error("no unicast address a host may hold")]
+        NoUnicast,
+        /// An MTU outside what the card carries.
+        #[error("{mtu} is outside {floor} to the card's {most}")]
+        Mtu {
+            /// The MTU said.
+            mtu: u16,
+            /// The least the link takes.
+            floor: u16,
+            /// The most the card carries.
+            most: u16,
+        },
+        /// A public suffix as the domain or a search domain.
+        #[error("{0} is a public suffix")]
+        PublicSuffix(DomainName),
+    }
 }
 
 /// When a lease is to be renewed, rebound and given up, on the clock the
@@ -192,34 +194,36 @@ pub struct Lease {
     pub left_out: Vec<LeftOut>,
 }
 
-/// Why a server's message gives no lease.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The address is none a host may hold.
-    #[error("{0} is no unicast address a host may hold")]
-    Address(Ipv4Addr),
-    /// The address is its network's own or its broadcast address.
-    #[error("{address} is the network's own or its broadcast address on a /{length}")]
-    Edge {
-        /// The address.
-        address: Ipv4Addr,
-        /// Its prefix's length.
-        length: u8,
-    },
-    /// No server identifier, or a malformed one.
-    #[error("the server's identifier (option 54) is missing or malformed")]
-    Server,
-    /// A server identifier that is no host's unicast address: renewals and
-    /// the release would go there -- to this machine itself where it is
-    /// loopback or the unspecified address, on a router to its own server.
-    #[error("the server's identifier {0} (option 54) is no host's unicast address")]
-    ServerAddress(Ipv4Addr),
-    /// No lease time, or a malformed one.
-    #[error("the lease's time (option 51) is missing or malformed")]
-    Time,
-    /// A malformed mask, or one outside /8 to /32.
-    #[error("the subnet mask (option 1) is malformed or outside /8 to /32")]
-    Mask,
+atomos_error::error! {
+    /// Why a server's message gives no lease.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The address is none a host may hold.
+        #[error("{0} is no unicast address a host may hold")]
+        Address(Ipv4Addr),
+        /// The address is its network's own or its broadcast address.
+        #[error("{address} is the network's own or its broadcast address on a /{length}")]
+        Edge {
+            /// The address.
+            address: Ipv4Addr,
+            /// Its prefix's length.
+            length: u8,
+        },
+        /// No server identifier, or a malformed one.
+        #[error("the server's identifier (option 54) is missing or malformed")]
+        Server,
+        /// A server identifier that is no host's unicast address: renewals and
+        /// the release would go there -- to this machine itself where it is
+        /// loopback or the unspecified address, on a router to its own server.
+        #[error("the server's identifier {0} (option 54) is no host's unicast address")]
+        ServerAddress(Ipv4Addr),
+        /// No lease time, or a malformed one.
+        #[error("the lease's time (option 51) is missing or malformed")]
+        Time,
+        /// A malformed mask, or one outside /8 to /32.
+        #[error("the subnet mask (option 1) is malformed or outside /8 to /32")]
+        Mask,
+    }
 }
 
 impl Lease {

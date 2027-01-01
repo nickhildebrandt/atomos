@@ -45,39 +45,44 @@ pub const FILE: &str = "/var/lib/systemd/timesync/clock";
 /// systemd-timesyncd's `SaveIntervalSec=` default, a minute.
 pub const SAVED_EVERY: Duration = Duration::from_secs(60);
 
-/// Why the time saved could not be read or saved.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file could not be looked at.
-    #[error("{path} could not be read")]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        source: std::io::Error,
-    },
-    /// The path names no file: a directory, a link, a device.
-    #[error("{path} is no file")]
-    NoFile {
-        /// The path.
-        path: PathBuf,
-    },
-    /// The file could not be made or its time set.
-    #[error("{path} could not be written")]
-    Unwritten {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        source: std::io::Error,
-    },
-    /// The time lies outside the image's dates, and is not saved.
-    #[error("the time {at} is not saved")]
-    Unbounded {
-        /// The time.
-        at: Moment,
-        /// Which of the dates it lies beyond.
-        source: Refusal,
-    },
+atomos_error::error! {
+    /// Why the time saved could not be read or saved.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file could not be looked at.
+        #[error("{path} could not be read", path = path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The path names no file: a directory, a link, a device.
+        #[error("{path} is no file", path = path.display())]
+        NoFile {
+            /// The path.
+            path: PathBuf,
+        },
+        /// The file could not be made or its time set.
+        #[error("{path} could not be written", path = path.display())]
+        Unwritten {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The time lies outside the image's dates, and is not saved.
+        #[error("the time {at} is not saved")]
+        Unbounded {
+            /// The time.
+            at: Moment,
+            /// Which of the dates it lies beyond.
+            #[source]
+            source: Refusal,
+        },
+    }
 }
 
 /// The time saved at `path`: none where there is no file.
