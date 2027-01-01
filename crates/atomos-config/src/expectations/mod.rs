@@ -87,6 +87,7 @@ pub use desktop::{
     CONTROL_GROUP_FILE_SYSTEM, CONTROL_GROUP_HIERARCHY, DESKTOP_COMMAND_LINE,
     FAVOURED_DYNAMIC_MODIFICATIONS, FAVOURED_MOUNT_OPTION, UNMAPPED_CONSOLES,
 };
+pub use dns::{Lookup, Resolver};
 pub use engines::{ENGINE_UNIT, engines};
 pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
 pub use firewall::BACKEND_AFTER_RULESET;
@@ -892,6 +893,10 @@ pub enum Check {
     /// serves: what a name comes to is what the resolver passes on, which
     /// its configuration only says it should.
     Resolves(NameFrom),
+    /// A name asked as a program of this machine asks it -- of the resolver
+    /// it is told, or of one over TLS (RFC 7858) -- answered with an address
+    /// [`Lookup`] names, read by the test daemon itself ([`Resolver`]).
+    ResolvedHere(Lookup),
     /// A page, asked from a network as a browser there asks it, of this
     /// machine's address on another or the same, is answered with a status
     /// -- holding a text, where it says -- or is answered otherwise
