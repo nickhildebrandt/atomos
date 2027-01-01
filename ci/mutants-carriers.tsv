@@ -1,0 +1,47 @@
+# The roadmap rows that close the surviving mutants of ci/mutants-survived.tsv
+# (decision 0259 section 6; roadmap M0.10; archreview-r41 R41-3): a row a
+# crate and integrity level of the survivors' rows -- the level the
+# specification's README records for each row's file by path (CONTRIBUTING
+# 7a rule 10) -- naming the open roadmap row whose work closes them. The
+# lists' rule C-LISTS-1 holds every crate and level of the survivors to its
+# row here, each carrier to an open row of the roadmap, and every row here
+# to survivors it carries: a carrier is never marked built while its
+# survivors stand, and the row goes with the last of them.
+# kind: data
+# columns:	crate	level	carrier	why
+# subjects:	crate: crate
+atomos-acme	critical	M0.744	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-acme	major	M0.746	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-archive-read	critical	M0.748	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-archive-read	major	M0.750	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-attestation	critical	M0.751	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-cache	major	M0.739	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-cli	critical	M0.723	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-cli	major	M0.724	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-config	critical	M0.725	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-config	major	M0.726	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-dyndns	critical	M0.733	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-dyndns	major	M0.734	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-engine	critical	M0.717	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-engine	major	M0.718	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-image	critical	M0.719	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-init	critical	M0.714	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-jinja	major	M3.235	atomos-jinja held to atomos's standard (06-jinjastandard) closes its survivors with the rest of its tests
+atomos-keyring	critical	M0.715	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-modulekit	critical	M0.727	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-modulekit	major	M0.728	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-modules	critical	M0.729	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-modules	major	M0.730	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-mounts	major	M0.740	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-output	major	M0.735	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-qemu	major	M0.738	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-quic	critical	M0.757	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-release-index	critical	M0.752	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-release-index	major	M0.753	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-settings	critical	M0.731	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-testd	critical	M0.721	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-testd	major	M0.722	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-testkit	major	M0.736	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-testkit	minor	M0.737	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-tui	critical	M0.732	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)
+atomos-update	critical	M0.754	its survivors closed by tests whose oracle is the requirement, or excluded with their proof of equivalence (survivors, 2026-12-31)

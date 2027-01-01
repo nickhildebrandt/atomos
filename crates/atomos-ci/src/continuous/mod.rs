@@ -57,6 +57,7 @@ pub mod sanitizer_record;
 pub mod tables;
 pub mod watch;
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -67,8 +68,10 @@ use atomos_output::Output;
 use jiff::Timestamp;
 
 use self::campaigns::{Campaign, Ended};
-use self::import::{Judge, Landed, Repository};
+use self::import::{Closed, Judge, Landed, Repository};
 use self::programs::Programs;
+use self::results::Snapshot;
+use self::runs::Tried;
 use self::tables::Second;
 use crate::model::Stage;
 use crate::process::Program;
@@ -437,6 +440,100 @@ fn checked_out(root: &Path) -> Result<(String, Vec<Landed>), Failure> {
     Ok((head, line))
 }
 
+/// The rows a commit took off the survivors' table that the parts of
+/// `snapshot` found surviving again ([`Closed`]), by the table's history in
+/// the checkout at `root`: each part's revision asked whether it holds the
+/// commit (`git merge-base --is-ancestor`), a revision Git does not know
+/// holding none. Git is asked nothing where every survivor found is a row.
+///
+/// # Errors
+///
+/// Git could not be asked.
+fn closings(
+    root: &Path,
+    snapshot: &Snapshot,
+    repository: &Repository,
+) -> Result<BTreeMap<(String, String), Closed>, Failure> {
+    let missed = import::missed_off_the_table(snapshot, repository);
+    if missed.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    let git = |arguments: &[&str]| {
+        Program::new("git")
+            .args(arguments)
+            .current_dir(root)
+            .output(Duration::from_secs(60))
+            .map_err(Failure::Git)
+    };
+    let history = git(&[
+        "log",
+        "--format=%x00%H",
+        "-p",
+        "-U0",
+        "--no-renames",
+        "HEAD",
+        "--",
+        tables::survivors::PATH,
+    ])?;
+    let wanted: BTreeSet<(String, String)> = missed.keys().cloned().collect();
+    let taken = import::taken_off(&String::from_utf8_lossy(&history.output), &wanted);
+    let mut holds: BTreeMap<(String, String), bool> = BTreeMap::new();
+    let mut closed = BTreeMap::new();
+    for (key, commit) in taken {
+        let mut lacking = BTreeSet::new();
+        for revision in missed.get(&key).into_iter().flatten() {
+            let pair = (commit.clone(), revision.clone());
+            let held = if let Some(held) = holds.get(&pair) {
+                *held
+            } else {
+                let held = git(&["merge-base", "--is-ancestor", &commit, revision])?
+                    .exit
+                    .success();
+                holds.insert(pair, held);
+                held
+            };
+            if !held {
+                lacking.insert(revision.clone());
+            }
+        }
+        closed.insert(key, Closed { commit, lacking });
+    }
+    Ok(closed)
+}
+
+/// The revisions of `snapshot`'s scoped runs that `HEAD` of the checkout at
+/// `root` does not hold (`git merge-base --is-ancestor <revision> HEAD`), a
+/// revision Git does not know among them: a scoped run counts only where
+/// the checkout holds the code it tested ([`Repository::unheld`]).
+///
+/// # Errors
+///
+/// Git could not be asked.
+fn unheld(root: &Path, snapshot: &Snapshot) -> Result<BTreeSet<String>, Failure> {
+    let scoped: BTreeSet<&str> = snapshot
+        .runs
+        .iter()
+        .filter_map(|run| match &run.name.tried {
+            Tried::Scoped { revision } => Some(revision.as_str()),
+            Tried::Shard { .. } | Tried::Part { .. } | Tried::Changed { .. } => None,
+        })
+        .collect();
+    let mut unheld = BTreeSet::new();
+    for revision in scoped {
+        let held = Program::new("git")
+            .args(["merge-base", "--is-ancestor", revision, "HEAD"])
+            .current_dir(root)
+            .output(Duration::from_secs(60))
+            .map_err(Failure::Git)?
+            .exit
+            .success();
+        if !held {
+            unheld.insert(revision.to_owned());
+        }
+    }
+    Ok(unheld)
+}
+
 /// The survivors' table of the checkout at `root` with its rows of code
 /// that is gone struck ([`import::strike`]), each file's said.
 ///
@@ -446,7 +543,7 @@ fn checked_out(root: &Path) -> Result<(String, Vec<Landed>), Failure> {
 /// written.
 pub fn struck(root: &Path, output: &Output) -> Result<ExitCode, Failure> {
     let repository = Repository::read(root, String::new(), &std::collections::BTreeSet::new())?;
-    let (rows, said) = import::strike(&repository);
+    let (rows, said) = import::strike(&repository, import::day_of(Timestamp::now()));
     import::write_survivors(root, &rows)?;
     for line in &said {
         output.note(line);
@@ -509,6 +606,8 @@ pub fn run_import(
     let snapshot = results::read(results).map_err(import::Error::from)?;
     let mut repository = Repository::read(root, revision, &import::named(&snapshot))?;
     repository.line = line;
+    repository.unheld = unheld(root, &snapshot)?;
+    repository.closed = closings(root, &snapshot, &repository)?;
     let plan = import::plan(&snapshot, &repository, judge, import::day_of(now))?;
     import::apply(root, &plan)?;
     for line in &plan.said {
@@ -534,6 +633,7 @@ pub fn run_import(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::{BTreeMap, BTreeSet};
     use std::path::{Path, PathBuf};
     use std::process::ExitCode;
 
@@ -542,8 +642,9 @@ mod tests {
     use jiff::Timestamp;
 
     use super::{
-        Command, DONE, FOUND, Failure, Misused, checked_out, imported, is_input_name, is_name,
-        is_revision, read_command, recorded, struck,
+        Closed, Command, DONE, FOUND, Failure, Misused, Repository, checked_out, closings,
+        imported, is_input_name, is_name, is_revision, read_command, recorded, results, struck,
+        unheld,
     };
     use crate::continuous::campaigns::{self, Campaign, Ended};
     use crate::continuous::claims;
@@ -622,6 +723,181 @@ esac
 
     fn words(line: &str) -> Vec<String> {
         line.split(' ').map(str::to_owned).collect()
+    }
+
+    /// Verifies: REQ-CI-440. Technique: decision table over a real Git
+    /// history -- three rows of the survivors' table, a commit that takes
+    /// one off, then a commit that takes the other two off; a part at the
+    /// revision before both commits, one at the first, and one at a
+    /// revision the repository lacks find all three surviving again
+    /// (decision 2 (b) of the survivors block's review; its second review,
+    /// finding 3). Oracle: Git's ancestry (`git merge-base --is-ancestor`)
+    /// and the import's documented rule: each row is closed to the parts
+    /// whose revision lacks the commit that took it off, the one Git does
+    /// not know holding none. The first commit's row and the later
+    /// commit's two differ at the part of the first commit's revision, so
+    /// an answer kept for a revision alone, not for its commit too, gives
+    /// one of them the other's; the later commit's two rows ask the same
+    /// pairs, so the second takes the answers kept for the first.
+    #[test]
+    fn a_row_taken_off_is_closed_to_the_parts_whose_revision_lacks_the_commit() {
+        let checkout = tempfile::tempdir().expect("a directory");
+        let root = checkout.path();
+        atomos_testkit::repository::made(root, &[]);
+        let commit = |message: &str| {
+            git(root, &["add", "."]);
+            git(
+                root,
+                &[
+                    "-c",
+                    "user.name=atomos",
+                    "-c",
+                    "user.email=",
+                    "commit",
+                    "-q",
+                    "-m",
+                    message,
+                ],
+            );
+            git(root, &["rev-parse", "--short=8", "HEAD"])
+        };
+        let path = "crates/a/src/x.rs";
+        // The first commit's row, and the later commit's two.
+        let (first, later) = (
+            "replace * with / in f",
+            ["replace + with - in f", "replace - with + in f"],
+        );
+        let row = |mutation: &str, line: u32| {
+            format!("{path}\t{mutation}\t1\t{line}:1\t2026-12-01\t0349a0d1\n")
+        };
+        put(
+            root,
+            "ci/mutants-survived.tsv",
+            &format!(
+                "# the header\n{}{}{}",
+                row(first, 1),
+                row(later[0], 2),
+                row(later[1], 3)
+            ),
+        );
+        let before = commit("the rows");
+        put(
+            root,
+            "ci/mutants-survived.tsv",
+            &format!("# the header\n{}{}", row(later[0], 2), row(later[1], 3)),
+        );
+        let taken_first = commit("the first row taken off");
+        let first_commit = git(root, &["rev-parse", "HEAD"]);
+        put(root, "ci/mutants-survived.tsv", "# the header\n");
+        commit("the later rows taken off");
+        let later_commit = git(root, &["rev-parse", "HEAD"]);
+        let results_directory = tempfile::tempdir().expect("a directory");
+        // A well-formed revision the repository lacks: one not yet fetched.
+        let unknown = "0f0f0f0f".to_owned();
+        for (part, revision) in [
+            ("atomos-a.0of3", &before),
+            ("atomos-a.1of3", &taken_first),
+            ("atomos-a.2of3", &unknown),
+        ] {
+            let run = format!("mutants/{part}-{revision}-20261231T0606");
+            put(
+                results_directory.path(),
+                &format!("{run}/outcomes.json"),
+                r#"{"outcomes":[{"scenario":"Baseline","summary":"Success"}],"end_time":"2026-12-31T07:00:00Z"}"#,
+            );
+            put(
+                results_directory.path(),
+                &format!("{run}/missed.txt"),
+                &format!(
+                    "{path}:1:1: {first}\n{path}:2:1: {}\n{path}:3:1: {}\n",
+                    later[0], later[1]
+                ),
+            );
+            put(results_directory.path(), &format!("{run}/caught.txt"), "");
+        }
+        let snapshot = results::read(results_directory.path()).expect("read");
+        let closed = closings(root, &snapshot, &Repository::default()).expect("git asked");
+        let key = |mutation: &str| (path.to_owned(), mutation.to_owned());
+        let by_later = Closed {
+            commit: later_commit,
+            lacking: BTreeSet::from([before.clone(), taken_first, unknown.clone()]),
+        };
+        assert_eq!(
+            closed,
+            BTreeMap::from([
+                (
+                    key(first),
+                    Closed {
+                        commit: first_commit,
+                        lacking: BTreeSet::from([before, unknown]),
+                    }
+                ),
+                (key(later[0]), by_later.clone()),
+                (key(later[1]), by_later),
+            ])
+        );
+    }
+
+    /// Verifies: REQ-CI-440. Technique: decision table over a real Git
+    /// history -- scoped runs at a commit `HEAD` holds, at a commit of tests
+    /// `HEAD` lacks (a block's, dropped), and at a revision the repository
+    /// does not know (decision 1 (a) of the survivors block's second
+    /// review). Oracle: Git's ancestry (`git merge-base --is-ancestor`) and
+    /// the import's documented rule: the revisions `HEAD` does not hold,
+    /// the unknown one among them, are those whose scoped runs count for
+    /// nothing; a crate's part at an unknown revision is no scoped run and
+    /// is never asked of.
+    #[test]
+    fn a_scoped_run_counts_only_at_a_revision_head_holds() {
+        let checkout = tempfile::tempdir().expect("a directory");
+        let root = checkout.path();
+        committed(root);
+        let base = git(root, &["rev-parse", "--short=8", "HEAD"]);
+        put(root, "crates/a/src/x.rs", "fn f() {}\n");
+        git(root, &["add", "."]);
+        git(
+            root,
+            &[
+                "-c",
+                "user.name=atomos",
+                "-c",
+                "user.email=",
+                "commit",
+                "-q",
+                "-m",
+                "a block's tests",
+            ],
+        );
+        let tests = git(root, &["rev-parse", "--short=8", "HEAD"]);
+        // The block dropped: `HEAD` back on the base, its commit kept.
+        git(root, &["reset", "-q", "--hard", &base]);
+        let unknown = "0f0f0f0f";
+        let results_directory = tempfile::tempdir().expect("a directory");
+        for run in [
+            format!("scoped-{base}-20261231T0606"),
+            format!("scoped-{tests}-20261231T0606"),
+            format!("scoped-{unknown}-20261231T0606"),
+            // A part's run, at a revision no one knows: never asked of.
+            "atomos-a.0of1-0e0e0e0e-20261231T0606".to_owned(),
+        ] {
+            put(
+                results_directory.path(),
+                &format!("mutants/{run}/outcomes.json"),
+                r#"{"outcomes":[{"scenario":"Baseline","summary":"Success"}],"end_time":"2026-12-31T07:00:00Z"}"#,
+            );
+            for list in ["missed.txt", "caught.txt"] {
+                put(
+                    results_directory.path(),
+                    &format!("mutants/{run}/{list}"),
+                    "",
+                );
+            }
+        }
+        let snapshot = results::read(results_directory.path()).expect("read");
+        assert_eq!(
+            unheld(root, &snapshot).expect("git asked"),
+            BTreeSet::from([tests, unknown.to_owned()])
+        );
     }
 
     /// Verifies: REQ-CI-328. Technique: inspection of the one place the

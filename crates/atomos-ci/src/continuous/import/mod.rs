@@ -176,11 +176,108 @@ pub struct Repository {
     /// with when it was committed -- what tells a campaign of the newest
     /// programs from one of programs the line replaced (`stale`).
     pub line: Vec<Landed>,
+    /// Each mutation a part of the results found surviving that the table
+    /// once held and a commit took off it ([`Closed`]): read from Git by the
+    /// import that has the checkout's repository (`run_import`).
+    pub closed: BTreeMap<(String, String), Closed>,
+    /// The revisions of the results' scoped runs that `HEAD` does not hold,
+    /// or that Git does not know: read from Git by the import that has the
+    /// checkout's repository (`run_import`). A scoped run at such a revision
+    /// tested code the checkout lacks -- a block's tests that never landed
+    /// -- and counts for nothing: it closes no row and finds none (decision
+    /// 1 (a) of the survivors block's second review).
+    pub unheld: BTreeSet<String>,
     /// `ci/mutation-scores.tsv`.
     pub scores: Vec<Score>,
     /// The workspace's crates, by their packages' names, as the commit
     /// holds their manifests: the only crates a mutation score is of.
     pub packages: BTreeSet<String>,
+}
+
+/// A mutation the survivors' table held, taken off it by a commit: a part's
+/// survivor of it enters again only where the part's revision holds that
+/// commit -- a part run at code without the test that closed the row,
+/// though it ended later, has not tested the code the table speaks of
+/// (decision 2 (b) of the survivors block's review, 2026-12-31).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Closed {
+    /// The newest commit that took the row off the table.
+    pub commit: String,
+    /// The revisions of the results' parts that found it surviving and do
+    /// not hold `commit`, or that Git does not know.
+    pub lacking: BTreeSet<String>,
+}
+
+/// The mutations the results' parts found surviving that the table does
+/// not hold, each with the revisions of the parts that found it: those a
+/// commit may have taken off the table ([`Closed`]).
+#[must_use]
+pub fn missed_off_the_table(
+    snapshot: &Snapshot,
+    repository: &Repository,
+) -> BTreeMap<(String, String), BTreeSet<String>> {
+    let held: BTreeSet<(&str, &str)> = repository
+        .survivors
+        .iter()
+        .map(|row| (row.path.as_str(), row.mutation.as_str()))
+        .collect();
+    let mut missed: BTreeMap<(String, String), BTreeSet<String>> = BTreeMap::new();
+    for part in newest_tested(&snapshot.runs, &repository.unheld).into_values() {
+        for mutant in part.missed {
+            let key = key(mutant);
+            if !held.contains(&(key.0.as_str(), key.1.as_str())) {
+                missed
+                    .entry(key)
+                    .or_default()
+                    .insert(part.revision.to_owned());
+            }
+        }
+    }
+    missed
+}
+
+/// The commit that last took each of `wanted` off the survivors' table, by
+/// the table's history as `git log --format=%x00%H -p -U0 --no-renames --
+/// ci/mutants-survived.tsv` says it, newest first: the newest commit whose
+/// change removes a row of it and adds none. A mutation no commit took off
+/// -- never a row -- is none of them.
+#[must_use]
+pub fn taken_off(
+    said: &str,
+    wanted: &BTreeSet<(String, String)>,
+) -> BTreeMap<(String, String), String> {
+    let mut taken: BTreeMap<(String, String), String> = BTreeMap::new();
+    for entry in said.split('\0').skip(1) {
+        let mut lines = entry.lines();
+        let Some(commit) = lines.next().map(str::trim) else {
+            continue;
+        };
+        let (mut removed, mut added) = (BTreeSet::new(), BTreeSet::new());
+        for line in lines {
+            if line.starts_with("--- ") || line.starts_with("+++ ") {
+                continue;
+            }
+            let (side, row) = if let Some(row) = line.strip_prefix('-') {
+                (&mut removed, row)
+            } else if let Some(row) = line.strip_prefix('+') {
+                (&mut added, row)
+            } else {
+                continue;
+            };
+            let mut cells = row.split('\t');
+            if let (Some(path), Some(mutation)) = (cells.next(), cells.next())
+                && !path.starts_with('#')
+            {
+                side.insert((path.to_owned(), mutation.to_owned()));
+            }
+        }
+        for key in removed.difference(&added) {
+            if wanted.contains(key) && !taken.contains_key(key) {
+                taken.insert(key.clone(), commit.to_owned());
+            }
+        }
+    }
+    taken
 }
 
 /// A commit of `develop`'s line, and when it was committed.
@@ -384,7 +481,7 @@ pub fn plan(
     crashes(snapshot, judge, &mut judged)?;
     seeds(snapshot, judge, &mut judged)?;
     untried(snapshot, repository, &rows, &mut plan);
-    survivors(snapshot, repository, &mut plan);
+    survivors(snapshot, repository, today, &mut plan);
     sanitizer_rows(snapshot, repository, &mut plan);
     plan.jobs = vec![
         fuzzing(&snapshot.campaigns, &repository.line),
@@ -903,14 +1000,34 @@ struct Tested<'a> {
     all: &'a [Mutant],
     /// Those that survived.
     missed: &'a [Mutant],
+    /// Those whose tests ran past their time: tested, never caught.
+    timeout: &'a [Mutant],
+    /// Whether it is a block's scoped run ([`Tried::Scoped`]), which tested
+    /// every mutant of each file it names.
+    scoped: bool,
+}
+
+impl Tested<'_> {
+    /// The files a scoped run tested whole: each file a mutant it tested is
+    /// of; none for a part of a crate's or the workspace's mutants, which
+    /// tests a share of a file's.
+    fn whole(&self) -> BTreeSet<&str> {
+        if self.scoped {
+            self.all.iter().map(|mutant| mutant.path.as_str()).collect()
+        } else {
+            BTreeSet::new()
+        }
+    }
 }
 
 /// The newest run of each part whose baseline passed: a shard of the
 /// workspace's mutants, or a part of one crate's, each known by what it
-/// tried. A crate's parts are those of its newest run's cut: a part of an
-/// older cut -- the crate's mutants cut into more or fewer parts since --
-/// tested mutants the newer cut's parts test again.
-fn newest_tested(runs: &[Run]) -> BTreeMap<String, Tested<'_>> {
+/// tried; and every scoped run at a revision `HEAD` holds -- none of
+/// `unheld` --, each a part of its own. A crate's parts are
+/// those of its newest run's cut: a part of an older cut -- the crate's
+/// mutants cut into more or fewer parts since -- tested mutants the newer
+/// cut's parts test again.
+fn newest_tested<'a>(runs: &'a [Run], unheld: &BTreeSet<String>) -> BTreeMap<String, Tested<'a>> {
     // Each crate's newest cut, by the runs' order of their start.
     let mut cuts: BTreeMap<&str, usize> = BTreeMap::new();
     for run in runs {
@@ -925,16 +1042,24 @@ fn newest_tested(runs: &[Run]) -> BTreeMap<String, Tested<'_>> {
         {
             continue;
         }
-        let (part, revision) = match &run.name.tried {
+        let (part, revision, scoped) = match &run.name.tried {
             Tried::Shard { revision, .. } | Tried::Part { revision, .. } => {
-                (run.name.said(), revision)
+                (run.name.said(), revision, false)
             }
-            Tried::Changed { .. } => continue,
+            // Each scoped run a part of its own, known by its revision and
+            // its time, as its directory is.
+            Tried::Scoped { revision } if !unheld.contains(revision) => {
+                (format!("{} of {revision}", run.name.said()), revision, true)
+            }
+            // A scoped run at a revision `HEAD` lacks tested code the
+            // checkout does not hold: no part.
+            Tried::Scoped { .. } | Tried::Changed { .. } => continue,
         };
         if let Outcome::Tested {
             ended,
             tested,
             missed,
+            timeout,
         } = &run.outcome
         {
             // In order of their start: a later run of a part replaces it.
@@ -945,6 +1070,8 @@ fn newest_tested(runs: &[Run]) -> BTreeMap<String, Tested<'_>> {
                     ended: *ended,
                     all: tested,
                     missed,
+                    timeout,
+                    scoped,
                 },
             );
         }
@@ -952,26 +1079,52 @@ fn newest_tested(runs: &[Run]) -> BTreeMap<String, Tested<'_>> {
     newest
 }
 
-/// The survivors: each mutation judged by the parts that tested it, each
-/// part's newest run counting the instances it tested, over the table's
-/// rows.
-fn survivors(snapshot: &Snapshot, repository: &Repository, plan: &mut Plan) {
-    let mut parts: Vec<Tested<'_>> = newest_tested(&snapshot.runs).into_values().collect();
-    parts.sort_by_key(|part| part.ended);
-    let judged: BTreeSet<(String, String)> = parts
-        .iter()
-        .flat_map(|part| part.all.iter().map(key))
-        .collect();
+/// The survivors the parts found, in the order of their end: a scoped
+/// run's verdict on the files it tested whole replaces what the parts
+/// before it found there, but for the mutants it ran past their time. A
+/// survivor is seen on `today`, the day it would enter. A part's survivor
+/// of a row a commit took off the table counts only where the part's
+/// revision holds that commit ([`Closed`]); one where it does not is said.
+fn found_by(
+    parts: &[Tested<'_>],
+    closed: &BTreeMap<(String, String), Closed>,
+    today: Date,
+    said: &mut Vec<String>,
+) -> BTreeMap<(String, String), Survivor> {
     let mut found: BTreeMap<(String, String), Survivor> = BTreeMap::new();
-    for part in &parts {
+    let mut kept_off: BTreeSet<((String, String), &str)> = BTreeSet::new();
+    for part in parts {
+        let tested: BTreeSet<String> = part
+            .whole()
+            .into_iter()
+            .map(|path| field(path, MUTATION))
+            .collect();
+        let ran_out: BTreeSet<(String, String)> = part.timeout.iter().map(key).collect();
+        found.retain(|found, _| !tested.contains(&found.0) || ran_out.contains(found));
         for mutant in part.missed {
             let key = key(mutant);
+            if let Some(off) = closed.get(&key)
+                && off.lacking.contains(part.revision)
+            {
+                if kept_off.insert((key.clone(), part.revision)) {
+                    said.push(format!(
+                        "{}: `{}` in {}, found at {}, a revision without {}, which took its row \
+                         off: no row",
+                        survivors::PATH,
+                        key.1,
+                        key.0,
+                        part.revision,
+                        off.commit
+                    ));
+                }
+                continue;
+            }
             let row = found.entry(key.clone()).or_insert_with(|| Survivor {
                 path: key.0,
                 mutation: key.1,
                 count: 0,
                 at: Vec::new(),
-                seen: day_of(part.ended),
+                seen: today,
                 revision: part.revision.to_owned(),
             });
             // In order of their end: the newest part's revision.
@@ -980,17 +1133,118 @@ fn survivors(snapshot: &Snapshot, repository: &Repository, plan: &mut Plan) {
             row.at.push((mutant.line, mutant.column));
         }
     }
-    // When the runs at each revision last ended, and when the part run
-    // longest ago ended: a row found at a revision every part has run
-    // since, which no part tested, is of a mutation no part has any more.
+    found
+}
+
+/// When the runs at each revision last ended, and when the part run
+/// longest ago ended -- a scoped run is no part: it runs once, and is never
+/// run again.
+fn clock<'a>(
+    snapshot: &'a Snapshot,
+    parts: &[Tested<'_>],
+) -> (BTreeMap<&'a str, Timestamp>, Option<Timestamp>) {
+    // A row found at a revision every part has run since, which no part
+    // tested, is of a mutation no part has any more.
     let mut last_at: BTreeMap<&str, Timestamp> = BTreeMap::new();
     for run in &snapshot.runs {
-        if let Outcome::Tested { ended, .. } = run.outcome {
+        if let Outcome::Tested { ended, .. } = run.outcome
+            && !matches!(run.name.tried, Tried::Scoped { .. })
+        {
             let last = last_at.entry(run.name.revision()).or_insert(ended);
             *last = (*last).max(ended);
         }
     }
-    let oldest = parts.first().map(|part| part.ended);
+    let oldest = parts
+        .iter()
+        .find(|part| !part.scoped)
+        .map(|part| part.ended);
+    (last_at, oldest)
+}
+
+/// Whether `row` was written before a run that `ended` then: it entered on
+/// that day or before, and every run at its revision that tested mutants
+/// and is no scoped run (a shard, a crate's part, or a run of the changed
+/// code alone; never one whose baseline failed: [`clock`]) had ended by
+/// then, or no such run is at it. Its revision is that of the newest part
+/// that found it. A run of another file, or of another crate, at the same
+/// revision (as above: no scoped run) holds the row too: it stays until
+/// that revision's runs are all done before a scoped run, or a later scoped
+/// run decides. A scoped run closes only such a row: one a part found after
+/// it -- a shard's new survivor, or a row of the base the code's change
+/// made survive again, which the shard's newer run no longer holds as the
+/// code moves -- was never before it, whatever day it entered (the
+/// survivors block's reviews, finding 1 of each).
+fn written_before(row: &Survivor, ended: Timestamp, last_at: &BTreeMap<&str, Timestamp>) -> bool {
+    row.seen <= day_of(ended)
+        && last_at
+            .get(row.revision.as_str())
+            .is_none_or(|last| *last <= ended)
+}
+
+/// Each scoped run of `runs` at a revision `HEAD` does not hold (`unheld`),
+/// said: it counts for nothing.
+fn said_unheld(runs: &[Run], unheld: &BTreeSet<String>, said: &mut Vec<String>) {
+    for run in runs {
+        if let Tried::Scoped { revision } = &run.name.tried
+            && unheld.contains(revision)
+        {
+            said.push(format!(
+                "{}: {} of {revision}, a revision `HEAD` does not hold, closes no row and finds \
+                 none",
+                survivors::PATH,
+                run.name.said()
+            ));
+        }
+    }
+}
+
+/// The survivors: each mutation judged by the parts that tested it, each
+/// part's newest run counting the instances it tested, over the table's
+/// rows. A scoped run's verdict on the files it tested whole replaces every
+/// run's that ended before it: a row of such a file written before it
+/// ended ([`written_before`]) that it did not find surviving goes, its
+/// mutant killed or its code gone (archreview-r48's addendum to
+/// 02-survivors). A scoped run counts only at a revision `HEAD` holds: the
+/// commit of a block's tests once it landed, or code it measured. One at a
+/// revision `HEAD` lacks ([`Repository::unheld`]) counts for nothing, and
+/// is said. A survivor of a row a commit took off the table enters
+/// again only from a part whose revision holds that commit ([`Closed`]). A
+/// row the table did not hold enters as a find, seen on `today`, the day
+/// it entered: what the lists' rule C-LISTS-2 tells a find by from a row
+/// put back.
+fn survivors(snapshot: &Snapshot, repository: &Repository, today: Date, plan: &mut Plan) {
+    said_unheld(&snapshot.runs, &repository.unheld, &mut plan.said);
+    let mut parts: Vec<Tested<'_>> = newest_tested(&snapshot.runs, &repository.unheld)
+        .into_values()
+        .collect();
+    parts.sort_by_key(|part| part.ended);
+    // A mutant whose tests ran past their time is judged by no part: it
+    // keeps its row (M0.133 counts it, never as caught).
+    let timed_out: BTreeSet<(String, String)> = parts
+        .iter()
+        .flat_map(|part| part.timeout.iter().map(key))
+        .collect();
+    let judged: BTreeSet<(String, String)> = parts
+        .iter()
+        .flat_map(|part| part.all.iter().map(key))
+        .filter(|key| !timed_out.contains(key))
+        .collect();
+    // Each scoped run's files tested whole, and when it ended.
+    let scoped: Vec<(BTreeSet<String>, Timestamp)> = parts
+        .iter()
+        .filter(|part| part.scoped)
+        .map(|part| {
+            (
+                part.whole()
+                    .into_iter()
+                    .map(|path| field(path, MUTATION))
+                    .collect(),
+                part.ended,
+            )
+        })
+        .collect();
+    let found = found_by(&parts, &repository.closed, today, &mut plan.said);
+    let (last_at, oldest) = clock(snapshot, &parts);
     let mut rows = Vec::new();
     let mut before: BTreeMap<(String, String), Date> = BTreeMap::new();
     // The survivors of code that is gone, by their file and why: said once
@@ -999,7 +1253,21 @@ fn survivors(snapshot: &Snapshot, repository: &Repository, plan: &mut Plan) {
     for row in &repository.survivors {
         let key = (row.path.clone(), row.mutation.clone());
         before.insert(key.clone(), row.seen);
-        if judged.contains(&key) {
+        let closed = !timed_out.contains(&key)
+            && scoped.iter().any(|(files, ended)| {
+                files.contains(&row.path) && written_before(row, *ended, &last_at)
+            });
+        if judged.contains(&key) || closed {
+            if closed && !found.contains_key(&key) {
+                plan.said.push(format!(
+                    "{}: `{}` in {}, found at {}, survives no scoped run of its file: the row \
+                     goes",
+                    survivors::PATH,
+                    row.mutation,
+                    row.path,
+                    row.revision
+                ));
+            }
             continue;
         }
         if let Some(why) = gone(repository, &row.path, &row.mutation) {
@@ -1026,7 +1294,7 @@ fn survivors(snapshot: &Snapshot, repository: &Repository, plan: &mut Plan) {
         }
         row.at.sort_unstable();
         if let Some(seen) = before.get(&key) {
-            row.seen = row.seen.min(*seen);
+            row.seen = *seen;
         }
         rows.push(row);
     }
@@ -1063,10 +1331,11 @@ fn survivors(snapshot: &Snapshot, repository: &Repository, plan: &mut Plan) {
 /// said once a file; every other row stays as it was. What the commit that
 /// takes code away runs, so that the lists' rule C-LISTS-3 finds no row of
 /// it (CONTRIBUTING §10).
+/// No run is read, so no find enters: `today` is the day one would.
 #[must_use]
-pub fn strike(repository: &Repository) -> (Vec<Survivor>, Vec<String>) {
+pub fn strike(repository: &Repository, today: Date) -> (Vec<Survivor>, Vec<String>) {
     let mut plan = Plan::default();
-    survivors(&Snapshot::default(), repository, &mut plan);
+    survivors(&Snapshot::default(), repository, today, &mut plan);
     (plan.survivors, plan.said)
 }
 
@@ -1241,11 +1510,17 @@ fn ended(run: &Run) -> Timestamp {
     }
 }
 
-/// The mutation job's state, from its runs.
+/// The mutation job's state, from its runs: a block's scoped run is the
+/// block's proof, no run of the job.
 fn mutation(runs: &[Run]) -> State {
-    let newest = runs.iter().max_by_key(|run| ended(run));
+    let runs: Vec<&Run> = runs
+        .iter()
+        .filter(|run| !matches!(run.name.tried, Tried::Scoped { .. }))
+        .collect();
+    let newest = runs.iter().copied().max_by_key(|run| ended(run));
     let good = runs
         .iter()
+        .copied()
         // A run is good where it tested a mutant: one whose baseline passed
         // and that tested none did nothing (the owner, 2026-12-23: a run
         // that tests nothing fails loudly).
@@ -1690,6 +1965,9 @@ impl Repository {
             // The files alone: the line is Git's, read by the import that
             // has the checkout's repository (`run_import`).
             line: Vec::new(),
+            // Git's too, read with the line (`run_import`).
+            closed: BTreeMap::new(),
+            unheld: BTreeSet::new(),
             scores: table(root, scores::PATH, scores::read)?,
             packages,
         })

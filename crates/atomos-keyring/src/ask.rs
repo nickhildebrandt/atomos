@@ -274,6 +274,39 @@ pub(crate) mod tests {
         playing.join().expect("the keyring");
     }
 
+    /// Verifies: REQ-VAULT-360. Technique: boundary-value analysis, three
+    /// values about the longest answer, 4,096 bytes (`+` and what follows).
+    /// Oracle: the requirement -- an answer of 4,095 or 4,096 bytes is taken,
+    /// one of 4,097 refused and the question asked on, so that the next
+    /// answer is the one taken.
+    #[test]
+    fn an_answer_is_taken_up_to_4096_bytes_and_a_longer_one_asked_past() {
+        let answer = |length: usize| {
+            let mut bytes = vec![b'a'; length];
+            bytes[0] = b'+';
+            bytes
+        };
+        for (length, taken) in [(4_095, 4_094), (4_096, 4_095)] {
+            let questions = Scratch::new(&format!("longest-{length}"));
+            let playing = agent(questions.path().to_path_buf(), vec![answer(length)]);
+            let Answer::Given(passphrase) = ask(questions.path(), "x").expect("asked") else {
+                panic!("withdrawn");
+            };
+            assert_eq!(passphrase.expose_secret().len(), taken, "{length}");
+            playing.join().expect("the keyring");
+        }
+        let questions = Scratch::new("longest-past");
+        let playing = agent(
+            questions.path().to_path_buf(),
+            vec![answer(4_097), b"+short\0".to_vec()],
+        );
+        let Answer::Given(passphrase) = ask(questions.path(), "x").expect("asked") else {
+            panic!("withdrawn");
+        };
+        assert_eq!(passphrase.expose_secret(), "short");
+        playing.join().expect("the keyring");
+    }
+
     #[test]
     fn a_message_stays_one_line() {
         assert_eq!(one_line("one\ntwo\r\nthree"), "one two  three");

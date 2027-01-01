@@ -200,8 +200,178 @@ const MACHINES: (&str, &str) = (
     "# kind: data\n# columns:\tpath\t#lines\twhy\ncrates/a/src/x.rs\t3\tgranted: Q-708\twhy\n",
 );
 
+/// The specification's table of levels of the cases: crate `a` major, its
+/// module `k.rs` critical, crate `b` levelled nowhere.
+const LEVELS: (&str, &str) = (
+    "docs/specification/README.md",
+    "| Path | Level | Requirements | Why |\n|---|---|---|---|\n\
+     | crates/a/ | major | case | the case's crate |\n\
+     | crates/a/src/k.rs | critical | case | the case's critical module |\n",
+);
+
+/// The survivors' table in its own header's form (`mutants` a column, no
+/// figure): crate `a`'s survivors at both its levels, the newest seen
+/// 2026-12-13.
+const SURVIVED: (&str, &str) = (
+    "ci/mutants-survived.tsv",
+    "# The mutants no test told from the code.\n# kind: exceptions\n\
+     # columns:\tpath\tmutation\tmutants\tat\tseen\trevision\n\
+     # subjects:\tpath: path\tmutation: mutation in path\n\
+     crates/a/src/k.rs\treplace < with <= in f\t1\t3:4\t2026-12-13\td3e45266\n\
+     crates/a/src/x.rs\treplace + with - in g\t2\t3:4 9:1\t2026-12-09\td3e45266\n",
+);
+
+/// The carriers of [`SURVIVED`]: each crate and level on an open row.
+const CARRIERS: (&str, &str) = (
+    "ci/mutants-carriers.tsv",
+    "# kind: data\n# columns:\tcrate\tlevel\tcarrier\twhy\n\
+     a\tcritical\tM0.8\tthe case's critical survivors\n\
+     a\tmajor\tM0.18\tthe case's major survivors\n",
+);
+
 /// The breakers of [`super::ROWS`].
 pub(super) const ROWS_BREAKERS: &[Pair] = &[
+    Pair {
+        name: "a survivor said to have entered on a day still to come",
+        says: "says `replace + with - in g` in crates/a/src/x.rs entered on 2099-01-01, a day still to come",
+        base: &[],
+        tree: &[
+            LEVELS,
+            ROADMAP,
+            CARRIERS,
+            (
+                "ci/mutants-survived.tsv",
+                "# kind: exceptions\n# columns:\tpath\tmutation\tmutants\tat\tseen\trevision\n\
+                 # subjects:\tpath: path\tmutation: mutation in path\n\
+                 crates/a/src/k.rs\treplace < with <= in f\t1\t3:4\t2026-12-13\td3e45266\n\
+                 crates/a/src/x.rs\treplace + with - in g\t2\t3:4 9:1\t2099-01-01\td3e45266\n",
+            ),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a crate and level of the survivors that no row carries",
+        says: "holds the 1 survivor(s) of a at level major, and ci/mutants-carriers.tsv names no roadmap row that carries them",
+        base: &[],
+        tree: &[
+            LEVELS,
+            SURVIVED,
+            ROADMAP,
+            (
+                "ci/mutants-carriers.tsv",
+                "# kind: data\n# columns:\tcrate\tlevel\tcarrier\twhy\n\
+                 a\tcritical\tM0.8\tthe case's critical survivors\n",
+            ),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a carrier built while its survivors stand",
+        says: "the 1 survivor(s) of a at level critical outlived M0.7, which ends it and is built (90 %)",
+        base: &[],
+        tree: &[
+            LEVELS,
+            SURVIVED,
+            ROADMAP,
+            (
+                "ci/mutants-carriers.tsv",
+                "# kind: data\n# columns:\tcrate\tlevel\tcarrier\twhy\n\
+                 a\tcritical\tM0.7\tthe case's critical survivors\n\
+                 a\tmajor\tM0.18\tthe case's major survivors\n",
+            ),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a carrier the roadmap dropped",
+        says: "the 1 survivor(s) of a at level major is ended by M0.16, which the roadmap dropped",
+        base: &[],
+        tree: &[
+            LEVELS,
+            SURVIVED,
+            ROADMAP,
+            (
+                "ci/mutants-carriers.tsv",
+                "# kind: data\n# columns:\tcrate\tlevel\tcarrier\twhy\n\
+                 a\tcritical\tM0.8\tthe case's critical survivors\n\
+                 a\tmajor\tM0.16\tthe case's major survivors\n",
+            ),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a carrier of a crate and level with no survivor",
+        says: "names M0.8 the carrier of b's survivors at level minor, and ci/mutants-survived.tsv holds none: take the row off",
+        base: &[],
+        tree: &[
+            LEVELS,
+            SURVIVED,
+            ROADMAP,
+            (
+                "ci/mutants-carriers.tsv",
+                "# kind: data\n# columns:\tcrate\tlevel\tcarrier\twhy\n\
+                 a\tcritical\tM0.8\tthe case's critical survivors\n\
+                 a\tmajor\tM0.18\tthe case's major survivors\n\
+                 b\tminor\tM0.8\tnone left\n",
+            ),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a carrier at a level that is none, and a crate and level carried twice",
+        says: "names the level grave, which is none of critical, major and minor",
+        base: &[],
+        tree: &[
+            LEVELS,
+            SURVIVED,
+            ROADMAP,
+            (
+                "ci/mutants-carriers.tsv",
+                "# kind: data\n# columns:\tcrate\tlevel\tcarrier\twhy\n\
+                 a\tcritical\tM0.8\tthe case's critical survivors\n\
+                 a\tmajor\tM0.18\tthe case's major survivors\n\
+                 a\tgrave\tM0.8\tno level\n",
+            ),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a crate and level carried twice",
+        says: "names a second carrier of a at level major: keep one row",
+        base: &[],
+        tree: &[
+            LEVELS,
+            SURVIVED,
+            ROADMAP,
+            (
+                "ci/mutants-carriers.tsv",
+                "# kind: data\n# columns:\tcrate\tlevel\tcarrier\twhy\n\
+                 a\tcritical\tM0.8\tthe case's critical survivors\n\
+                 a\tmajor\tM0.18\tthe case's major survivors\n\
+                 a\tmajor\tM0.8\tagain\n",
+            ),
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a survivor of a file no level holds",
+        says: "names crates/b/src/y.rs, which no row of the specification's table of levels holds",
+        base: &[],
+        tree: &[
+            LEVELS,
+            ROADMAP,
+            CARRIERS,
+            (
+                "ci/mutants-survived.tsv",
+                "# kind: exceptions\n# columns:\tpath\tmutation\tmutants\tat\tseen\trevision\n\
+                 # subjects:\tpath: path\tmutation: mutation in path\n\
+                 crates/a/src/k.rs\treplace < with <= in f\t1\t3:4\t2026-12-13\td3e45266\n\
+                 crates/a/src/x.rs\treplace + with - in g\t2\t3:4 9:1\t2026-12-09\td3e45266\n\
+                 crates/b/src/y.rs\tdelete ! in h\t1\t2:2\t2026-12-09\td3e45266\n",
+            ),
+        ],
+        today: TODAY,
+    },
     Pair {
         name: "a quarantine one day past its seven days",
         says: "a stands until 2026-12-30, more than 7 days after 2026-12-22",
@@ -689,6 +859,13 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
 /// The passers of [`super::ROWS`].
 pub(super) const ROWS_PASSERS: &[Pair] = &[
     Pair {
+        name: "every crate and level of the survivors carried by an open row, once",
+        says: "",
+        base: &[],
+        tree: &[LEVELS, SURVIVED, CARRIERS, ROADMAP],
+        today: TODAY,
+    },
+    Pair {
         name: "the registers' lists, each row a debt on an open row of the roadmap",
         says: "",
         base: &[],
@@ -757,11 +934,10 @@ pub(super) const ROWS_PASSERS: &[Pair] = &[
         says: "",
         base: &[],
         tree: &[
-            (
-                "ci/mutants-survived.tsv",
-                "# kind: exceptions\n# columns:\tpath\tmutation\t#mutants\tat\tseen\trevision\n\
-                 crates/a/src/x.rs\treplace + with -\t2\t3:4\t2026-12-22\tabc\n",
-            ),
+            LEVELS,
+            SURVIVED,
+            CARRIERS,
+            ROADMAP,
             (
                 "ci/fuzz-crashes.tsv",
                 "# kind: exceptions\n# columns:\ttarget\tinput\tseen\trevision\tsays\n\
@@ -1668,18 +1844,29 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         today: TODAY,
     },
     Pair {
-        name: "a written list's survivors risen in a crate",
-        says: "raises the mutants of crates/a from 2 to 3 against the tree before",
-        base: &[(
-            "ci/mutants-survived.tsv",
-            "# kind: exceptions\n# columns:\tpath\tmutation\t#mutants\tat\tseen\trevision\n\
-             crates/a/src/x.rs\treplace + with -\t2\t3:4\t2026-12-22\tabc\n",
-        )],
+        name: "a row put back, seen before the newest day of the base",
+        says: "puts back `delete ! in g` in crates/a/src/x.rs, a row the tree before lacked, seen before its newest day, 2026-12-13",
+        base: &[SURVIVED],
         tree: &[(
             "ci/mutants-survived.tsv",
-            "# kind: exceptions\n# columns:\tpath\tmutation\t#mutants\tat\tseen\trevision\n\
-             crates/a/src/x.rs\treplace + with -\t2\t3:4\t2026-12-22\tabc\n\
-             crates/a/src/y.rs\tdelete !\t1\t9:1\t2026-12-22\tdef\n",
+            "# kind: exceptions\n# columns:\tpath\tmutation\tmutants\tat\tseen\trevision\n\
+             # subjects:\tpath: path\tmutation: mutation in path\n\
+             crates/a/src/k.rs\treplace < with <= in f\t1\t3:4\t2026-12-13\td3e45266\n\
+             crates/a/src/x.rs\treplace + with - in g\t2\t3:4 9:1\t2026-12-09\td3e45266\n\
+             crates/a/src/x.rs\tdelete ! in g\t1\t5:1\t2026-12-12\td3e45266\n",
+        )],
+        today: TODAY,
+    },
+    Pair {
+        name: "a row of the base swapped for one put back, the count the same",
+        says: "puts back `delete ! in g` in crates/a/src/x.rs, a row the tree before lacked, seen before its newest day, 2026-12-13",
+        base: &[SURVIVED],
+        tree: &[(
+            "ci/mutants-survived.tsv",
+            "# kind: exceptions\n# columns:\tpath\tmutation\tmutants\tat\tseen\trevision\n\
+             # subjects:\tpath: path\tmutation: mutation in path\n\
+             crates/a/src/k.rs\treplace < with <= in f\t1\t3:4\t2026-12-13\td3e45266\n\
+             crates/a/src/x.rs\tdelete ! in g\t1\t5:1\t2026-12-12\td3e45266\n",
         )],
         today: TODAY,
     },
@@ -1851,6 +2038,32 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
 
 /// The passers of [`super::BASE`].
 pub(super) const BASE_PASSERS: &[Pair] = &[
+    Pair {
+        name: "a crate's survivors fallen: a row the base held leaves",
+        says: "",
+        base: &[SURVIVED],
+        tree: &[(
+            "ci/mutants-survived.tsv",
+            "# kind: exceptions\n# columns:\tpath\tmutation\tmutants\tat\tseen\trevision\n\
+             # subjects:\tpath: path\tmutation: mutation in path\n\
+             crates/a/src/x.rs\treplace + with - in g\t2\t3:4 9:1\t2026-12-09\td3e45266\n",
+        )],
+        today: TODAY,
+    },
+    Pair {
+        name: "a find enters with its day, and a row's count rises, which is no figure",
+        says: "",
+        base: &[SURVIVED],
+        tree: &[(
+            "ci/mutants-survived.tsv",
+            "# kind: exceptions\n# columns:\tpath\tmutation\tmutants\tat\tseen\trevision\n\
+             # subjects:\tpath: path\tmutation: mutation in path\n\
+             crates/a/src/k.rs\treplace < with <= in f\t2\t3:4 7:7\t2026-12-13\td2e9486d\n\
+             crates/a/src/x.rs\treplace + with - in g\t2\t3:4 9:1\t2026-12-09\td3e45266\n\
+             crates/a/src/x.rs\tdelete ! in g\t1\t5:1\t2026-12-22\td2e9486d\n",
+        )],
+        today: TODAY,
+    },
     Pair {
         name: "a debt of the registry paid: its columns gone, its file marked",
         says: "",

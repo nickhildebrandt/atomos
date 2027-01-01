@@ -3431,6 +3431,7 @@ layout is defined (`crates/atomos-ci/src/continuous/results.rs`):
 | `sanitizers.tsv` | a line a sanitizer's run that ended: `<YYYY-MM-DDTHH:MM:SSZ>`, the revision, `address` or `thread`, the run's directory, `completed` (every unit run and its finds written) or `failed`, a tab between -- written by the job (`crates/atomos-ci/src/continuous/sanitizer_record.rs`) |
 | `sanitizers/<address\|thread>-<revision>-<YYYYMMDDTHHMM>/` | a sanitizer's run: a directory a unit -- a crate, `fuzz/<target>`, `planted` -- holding the runtime's reports, and `finds.tsv`, its judged reports in the form of `ci/sanitizer-finds.tsv`, the one file of the run the import reads |
 | `mutants/<crate>.<part>of<parts>-<revision>-<YYYYMMDDTHHMM>/` | a part of one crate's mutants, the continuous job's, the same files and its `run.log` |
+| `mutants/scoped-<revision>-<YYYYMMDDTHHMM>/` | a block's scoped run, `cargo mutants --file <path>...` at its tree on a build VM, every mutant of each file it names: the proof that the block's tests close their rows (roadmap M0.10), the same files; no run of the mutation job. Its revision is the commit its tree is: a block commits its tests first (a commit of its measurement checkout, never its branch's), and the import counts the run only where the checkout's `HEAD` holds that commit. It is laid only in the results directory of that measurement checkout and imported there (`cargo xtask continuous import <dir>`), never copied into the hosts' results: no other checkout's `HEAD` holds its commit, so there it would count for nothing |
 
 What is not of this layout is passed over and said. No file of the results
 is read through a link: the tables are mirrored in public, and a link
@@ -3530,22 +3531,52 @@ another matter, as the directory is the import's own.
   and 12.7 s for the 1,245 without them -- about a minute a gate.
 - *Survivors.* Each part's newest run whose baseline passed counts the
   instances of each mutation -- its file and its text, as cargo-mutants
-  writes it -- that it tested, and a mutation's row sums the parts'
-  counts. The code moves among the parts as it grows: an instance may count
-  twice, in a part that ran before it moved and in one that ran after, until
-  the first runs again; how many of a listed mutation survive is therefore
-  no find and no figure -- no sum of it is held to fall -- and a mutation
-  the table did not list is one: a new row is the find, and each row a
-  task. A mutation a part
-  tested and none found surviving goes. A row no part tested stays -- it
-  may sit in a part not yet run again -- until every part has run since the
-  revision it was found at: then no part holds the mutation, and the row
-  goes. A survivor of code that is gone is no row, whichever run found it:
-  its file is no longer the checkout's, or no longer names the function the
-  mutation was made in, as cargo-mutants names it (`in Store::get`, or the
-  function a body replacement replaces) -- runs at older revisions find
-  such code. A run of the changed code alone is no part: what it tested,
-  its part's next run tests again.
+  writes it -- that it tested, and a mutation's row sums the parts' counts.
+  The code moves among the parts as it grows: an instance may count twice,
+  in a part that ran before it moved and in one that ran after, until the
+  first runs again; how many of a listed mutation survive is therefore no
+  find and no figure -- no sum of it is held to fall -- and a mutation the
+  table did not list is one: a new row is the find, and each row a task. A
+  mutation a part tested and none found surviving goes. A row no part
+  tested stays -- it may sit in a part not yet run again -- until every
+  part has run since the revision it was found at: then no part holds the
+  mutation, and the row goes. A survivor of code that is gone is no row,
+  whichever run found it: its file is no longer the checkout's, or no
+  longer names the function the mutation was made in, as cargo-mutants
+  names it (`in Store::get`, or the function a body replacement replaces)
+  -- runs at older revisions find such code. A run of the changed code
+  alone is no part: what it tested, its part's next run tests again. A
+  block's scoped run tested every mutant of the files it names: in the
+  order of the runs' end, its verdict on those files replaces every earlier
+  run's, so that a row of such a file written before it ended (entered on
+  its day or before, at a revision whose runs in the results that tested
+  mutants, scoped runs left out, had all ended by then) that it did not
+  find surviving goes, its mutant killed or its code gone, in the commit
+  that brings the killing test, each said; a row a part found after it
+  stays until a run tests it. A run of another file or crate at the row's
+  revision, no scoped run (a run of the changed code alone among them),
+  that ended after the scoped run holds the row too, until that revision's
+  runs end before a scoped run or a later one decides: the row leaves with
+  the killing test's commit only where the hosts' runs at its revision were
+  done. Another block's scoped run at the same revision holds nothing. A
+  scoped run counts only where the checkout's `HEAD` holds its revision
+  (`git merge-base --is-ancestor`, asked by the import): one at a commit of
+  tests that never landed, or at a revision Git does not know, closes no
+  row and finds none, and the import says so. A scoped run is laid only in
+  its measurement checkout's results and imported there, never in the
+  hosts' results, where it would count nowhere and be said at every import.
+  A mutant whose tests ran past their time (`timeout.txt`) is caught by no
+  run: its row stays (roadmap M0.133). A scoped run is no part either: it
+  never moves the clock by which a row no part finds any more goes. A row a
+  commit took off the table -- by a scoped run, or any other way -- enters
+  again only from a part whose revision holds that commit (`git merge-base
+  --is-ancestor`, read from the table's history by the import): a part run
+  at code without the closing test, though it ended later, finds no row,
+  and the import says so. A row new to the table is seen on the day the
+  import writes it, the day it entered: the lists' rules tell a find by it
+  from a row put back (CONTRIBUTING §10, "Lists of data and lists of
+  exceptions"), and each crate and level of the rows has its carrier in
+  `ci/mutants-carriers.tsv`.
 - *The sanitizers' reports.* Each sanitizer's newest run that ran every
   unit and wrote its `finds.tsv` says that sanitizer's rows: a report the
   table did not list is a find where its culprit is in Rust's code --
@@ -3636,7 +3667,8 @@ its provenance are written as too. Read from the clock, it is
 
 | Table | Columns |
 | --- | --- |
-| `ci/mutants-survived.tsv` | `path`, `mutation` (as cargo-mutants names it), `mutants` (how many instances the parts' newest runs found surviving; no figure), `at` (each `<line>:<column>`, a space between, at `revision`), `seen` (`YYYY-MM-DD`, the first day), `revision` |
+| `ci/mutants-survived.tsv` | `path`, `mutation` (as cargo-mutants names it), `mutants` (how many instances the parts' newest runs found surviving; no figure), `at` (each `<line>:<column>`, a space between, at `revision`), `seen` (`YYYY-MM-DD`, the day it entered the table), `revision` |
+| `ci/mutants-carriers.tsv` | `crate` (a package of the workspace), `level` (`critical`, `major` or `minor`, §7a rule 10), `carrier` (the open roadmap row whose work closes the crate's survivors at that level), `why`; written by hand, a row a crate and level of `ci/mutants-survived.tsv` (C-LISTS-1) |
 | `ci/fuzz-crashes.tsv` | `target`, `input` (its file among the router's results, `crashes/<target>/<input>` or `corpus/<target>/<input>`), `seen` (`YYYY-MM-DD`), `revision` (where it was last tried), `says` (the panic -- its place and message -- the hang, or why the corpus cannot hold the input and which test is to hold it; at most 200 characters) |
 | `ci/continuous-jobs.tsv` | `job` (`fuzzing`, `mutation`, `sanitizers`), `good` (`YYYY-MM-DDTHH:MM:SSZ` or `-`), `revision` (or `-`), `done` (or `-`), `newest` (`YYYY-MM-DDTHH:MM:SSZ` or `-`), `why` |
 | `ci/mutation-scores.tsv` | `crate`, `score` (per cent to two places, at most `100.00`), `caught`, `missed`, `timeout`, `unviable`, `revision` (of the pass's newest part), `ended` (`YYYY-MM-DDTHH:MM:SSZ`) |

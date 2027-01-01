@@ -858,16 +858,17 @@ pub(crate) fn slot_holding(
     let mut kernel = Kernel::listening()?;
     let deadline = Instant::now() + PATIENCE;
     let mut loaded = BTreeSet::new();
-    let mut searched = Search::under(Path::new("/sys"), modules.families());
+    let machine = Path::new(MACHINE);
+    let mut searched = Search::under(&machine.join("sys"), modules.families());
     let waited = arrival::awaited(&mut kernel, deadline, || {
         // USB storage the kernel holds (decision 0310) is admitted to be
         // looked through, before the drivers its interfaces need are
         // looked for.
         say_each(searched.admit());
-        load_storage_drivers(modules, &mut loaded)?;
+        load_storage_drivers(machine, modules, &mut loaded)?;
         let mut found = Vec::new();
-        for disk in disks() {
-            let Some((entries, size)) = entries_on(&disk) else {
+        for disk in disks(machine) {
+            let Some((entries, size)) = entries_on(machine, &disk) else {
                 continue;
             };
             let started_from =
@@ -875,7 +876,8 @@ pub(crate) fn slot_holding(
             // A size no usize holds is none an entry has: no slot.
             let size = usize::try_from(size).unwrap_or_default();
             for (system, verity) in atomos_init::verity::slots(&entries, size) {
-                let (Some(system), Some(verity)) = (node(&disk, system), node(&disk, verity))
+                let (Some(system), Some(verity)) =
+                    (node(machine, &disk, system), node(machine, &disk, verity))
                 else {
                     continue;
                 };
@@ -957,8 +959,12 @@ fn found<T, P>(waited: Waited<T, P>, what: &str, device: impl Fn(&T) -> &Path) -
 /// buses a disk can be behind, loaded once: a driver loaded makes more
 /// devices appear -- a USB controller its sticks, a stick its disk -- which
 /// the kernel announces.
-fn load_storage_drivers(modules: &Modules, loaded: &mut BTreeSet<String>) -> Result<(), Error> {
-    for modalias in modaliases() {
+fn load_storage_drivers(
+    machine: &Path,
+    modules: &Modules,
+    loaded: &mut BTreeSet<String>,
+) -> Result<(), Error> {
+    for modalias in modaliases(machine) {
         if !esp::holds_storage(&modalias) {
             continue;
         }
@@ -992,10 +998,15 @@ fn tops(root: &atomos_init::verity::Root, verity: &Path) -> Result<bool, Error> 
     Ok(root.tops(&digest))
 }
 
-/// The disks the kernel shows, by name: not its loop, RAM and compressed
-/// RAM devices, nor the device-mapper's.
-fn disks() -> Vec<String> {
-    let Ok(listed) = std::fs::read_dir("/sys/block") else {
+/// The root of the machine PID 1 runs on, under which the kernel shows its
+/// devices (`sys/`) and their nodes (`dev/`): the readers of the disks take
+/// it, so that a test's directory stands in for it.
+pub(crate) const MACHINE: &str = "/";
+
+/// The disks the kernel of `machine` shows, by name: not its loop, RAM and
+/// compressed RAM devices, nor the device-mapper's.
+fn disks(machine: &Path) -> Vec<String> {
+    let Ok(listed) = std::fs::read_dir(machine.join("sys/block")) else {
         return Vec::new();
     };
     listed
@@ -1009,15 +1020,15 @@ fn disks() -> Vec<String> {
         .collect()
 }
 
-/// The device of the partition numbered `number` of `disk`: a directory of
-/// the disk's own, with its number in it -- `vda1`, `nvme0n1p1`,
-/// `mmcblk0p1` -- whatever the naming.
-fn node(disk: &str, number: u32) -> Option<PathBuf> {
-    let children = std::fs::read_dir(Path::new("/sys/block").join(disk)).ok()?;
+/// The device of the partition numbered `number` of `disk` of `machine`: a
+/// directory of the disk's own, with its number in it -- `vda1`,
+/// `nvme0n1p1`, `mmcblk0p1` -- whatever the naming.
+fn node(machine: &Path, disk: &str, number: u32) -> Option<PathBuf> {
+    let children = std::fs::read_dir(machine.join("sys/block").join(disk)).ok()?;
     children.flatten().find_map(|child| {
         std::fs::read_to_string(child.path().join("partition"))
             .is_ok_and(|partition| partition.trim() == number.to_string())
-            .then(|| Path::new("/dev").join(child.file_name()))
+            .then(|| machine.join("dev").join(child.file_name()))
     })
 }
 
@@ -1028,9 +1039,12 @@ pub(crate) fn find(modules: &Modules, wanted: [u8; 16]) -> Result<PathBuf, Error
     let mut kernel = Kernel::listening()?;
     let deadline = Instant::now() + PATIENCE;
     let mut loaded = BTreeSet::new();
+    let machine = Path::new(MACHINE);
     let outcome = arrival::awaited(&mut kernel, deadline, || {
-        load_storage_drivers(modules, &mut loaded)?;
-        Ok::<_, Error>(partition_with(wanted).map_or(ControlFlow::Continue(()), ControlFlow::Break))
+        load_storage_drivers(machine, modules, &mut loaded)?;
+        Ok::<_, Error>(
+            partition_with(machine, wanted).map_or(ControlFlow::Continue(()), ControlFlow::Break),
+        )
     })?;
     found(
         outcome,
@@ -1040,11 +1054,13 @@ pub(crate) fn find(modules: &Modules, wanted: [u8; 16]) -> Result<PathBuf, Error
     .map_err(|()| Error::NoPartition)
 }
 
-/// The modalias of every device on the buses a disk can be behind.
-fn modaliases() -> Vec<String> {
+/// The modalias of every device of `machine` on the buses a disk can be
+/// behind.
+fn modaliases(machine: &Path) -> Vec<String> {
     let mut found = Vec::new();
     for bus in ["pci", "virtio", "usb", "scsi", "mmc"] {
-        let Ok(devices) = std::fs::read_dir(Path::new("/sys/bus").join(bus).join("devices")) else {
+        let Ok(devices) = std::fs::read_dir(machine.join("sys/bus").join(bus).join("devices"))
+        else {
             continue;
         };
         for device in devices.flatten() {
@@ -1056,11 +1072,16 @@ fn modaliases() -> Vec<String> {
     found
 }
 
-/// The partition with this GUID on any disk the kernel shows, as its device.
-fn partition_with(wanted: [u8; 16]) -> Option<PathBuf> {
-    disks().into_iter().find_map(|disk| {
-        let (entries, size) = entries_on(&disk)?;
-        node(&disk, esp::partition_number(&entries, size, wanted)?)
+/// The partition with this GUID on any disk the kernel of `machine` shows,
+/// as its device.
+fn partition_with(machine: &Path, wanted: [u8; 16]) -> Option<PathBuf> {
+    disks(machine).into_iter().find_map(|disk| {
+        let (entries, size) = entries_on(machine, &disk)?;
+        node(
+            machine,
+            &disk,
+            esp::partition_number(&entries, size, wanted)?,
+        )
     })
 }
 
@@ -1068,13 +1089,18 @@ fn partition_with(wanted: [u8; 16]) -> Option<PathBuf> {
 /// each is. The logical block is read here, not by `atomos-hardware`'s
 /// `sysfs::sector_size`: PID 1 links none of the hardware reader, and a
 /// block it misreads finds no table, which is all this asks.
-fn entries_on(disk: &str) -> Option<(Vec<u8>, u32)> {
-    let block: u64 = std::fs::read_to_string(format!("/sys/block/{disk}/queue/logical_block_size"))
-        .ok()?
-        .trim()
-        .parse()
-        .ok()?;
-    let mut device = std::fs::File::open(Path::new("/dev").join(disk)).ok()?;
+fn entries_on(machine: &Path, disk: &str) -> Option<(Vec<u8>, u32)> {
+    let block: u64 = std::fs::read_to_string(
+        machine
+            .join("sys/block")
+            .join(disk)
+            .join("queue/logical_block_size"),
+    )
+    .ok()?
+    .trim()
+    .parse()
+    .ok()?;
+    let mut device = std::fs::File::open(machine.join("dev").join(disk)).ok()?;
     let mut header = vec![0u8; usize::try_from(block).ok()?];
     device.seek(SeekFrom::Start(block)).ok()?;
     device.read_exact(&mut header).ok()?;
@@ -1200,8 +1226,8 @@ mod tests {
     use atomos_fat::medium::{Medium, Source};
 
     use super::{
-        Error, Kernel, Modules, Priority, each_forgotten, esp, made, read_or_make, read_variable,
-        repairs,
+        Error, Kernel, Modules, Priority, disks, each_forgotten, entries_on, esp, made, modaliases,
+        node, partition_with, read_or_make, read_variable, repairs,
     };
 
     /// The size of the ESP the tests make.
@@ -2010,5 +2036,127 @@ mod tests {
         std::io::Write::write_all(&mut writer, b"x").expect("written");
         let failed = Kernel::over(pipe.into()).heard(deadline);
         assert!(matches!(failed, Err(Error::Unheard { .. })), "{failed:?}");
+    }
+
+    /// A machine's root of a test's own, as PID 1 reads its disks: the
+    /// kernel's disks `vda` -- a GPT of four entries of 128 bytes on blocks
+    /// of 512, the second partition's unique GUID `wanted` -- and `loop0`,
+    /// `ram0`, `zram0` and `dm-0`; the partitions `vda1` and `vda2` as the
+    /// kernel numbers them; and a device on two buses of five, each with its
+    /// modalias.
+    fn a_machine(wanted: [u8; 16]) -> tempfile::TempDir {
+        let machine = tempfile::Builder::new()
+            .prefix("atomos-init-machine-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let put = |path: &str, bytes: &[u8]| {
+            let path = machine.path().join(path);
+            std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
+            std::fs::write(path, bytes).expect("written");
+        };
+        for disk in ["loop0", "ram0", "zram0", "dm-0"] {
+            put(
+                &format!("sys/block/{disk}/queue/logical_block_size"),
+                b"512\n",
+            );
+        }
+        put("sys/block/vda/queue/logical_block_size", b"512\n");
+        put("sys/block/vda/vda1/partition", b"1\n");
+        put("sys/block/vda/vda2/partition", b"2\n");
+        let mut disk = vec![0u8; 512 * 3];
+        disk[512..520].copy_from_slice(b"EFI PART");
+        disk[512 + 72..512 + 80].copy_from_slice(&2_u64.to_le_bytes());
+        disk[512 + 80..512 + 84].copy_from_slice(&4_u32.to_le_bytes());
+        disk[512 + 84..512 + 88].copy_from_slice(&128_u32.to_le_bytes());
+        disk[1024 + 128 + 16..1024 + 128 + 32].copy_from_slice(&wanted);
+        put("dev/vda", &disk);
+        put(
+            "sys/bus/pci/devices/0000:00:04.0/modalias",
+            b"pci:v00001AF4d00001001\n",
+        );
+        put(
+            "sys/bus/virtio/devices/virtio1/modalias",
+            b"virtio:d00000002v00001AF4\n",
+        );
+        put("sys/bus/virtio/devices/virtio2/vendor", b"0x1af4\n");
+        machine
+    }
+
+    /// Verifies: REQ-BOOT-51. Technique: equivalence partitioning of the
+    /// kernel's block devices -- a disk, and each kind that is none: loop,
+    /// RAM, compressed RAM, the device-mapper's -- and of a disk's
+    /// partitions by number: the first, the second, one past the last.
+    /// Oracle: sysfs(5) and the kernel's block layer, written out by hand
+    /// in the test's machine: a disk is a directory of `/sys/block`, a
+    /// partition a directory of its disk's holding its number in
+    /// `partition`, and its node the same name under `/dev`.
+    #[test]
+    fn the_disks_are_the_kernel_s_and_a_partition_is_found_by_its_number() {
+        let machine = a_machine([7; 16]);
+        assert_eq!(disks(machine.path()), ["vda"]);
+        assert_eq!(
+            node(machine.path(), "vda", 2),
+            Some(machine.path().join("dev/vda2"))
+        );
+        assert_eq!(
+            node(machine.path(), "vda", 1),
+            Some(machine.path().join("dev/vda1"))
+        );
+        assert_eq!(node(machine.path(), "vda", 3), None);
+        assert_eq!(node(machine.path(), "vdb", 1), None);
+        let none = tempfile::Builder::new()
+            .prefix("atomos-init-no-machine-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        assert_eq!(disks(none.path()), Vec::<String>::new());
+        assert_eq!(modaliases(none.path()), Vec::<String>::new());
+    }
+
+    /// Verifies: REQ-BOOT-51. Technique: example-based over a GPT written
+    /// byte by byte, and partitioning of the GUID looked for: on the disk,
+    /// on none; and of the disk's block size: a number, a word that is none.
+    /// Oracle: UEFI 2.10 section 5.3 (the GPT header at the second block,
+    /// its entries where it says, the unique GUID at bytes 16 to 32 of an
+    /// entry), the partition's number counted from one, the kernel's
+    /// Documentation/ABI/stable/sysfs-block (`queue/logical_block_size`,
+    /// the logical block's size in bytes, a decimal number), and
+    /// `entries_on`'s documented rule: a block it misreads finds no
+    /// table.
+    #[test]
+    fn the_partition_a_guid_names_is_read_off_the_disk_s_own_table() {
+        let wanted = [7; 16];
+        let machine = a_machine(wanted);
+        let (entries, size) = entries_on(machine.path(), "vda").expect("a table");
+        assert_eq!(size, 128);
+        assert_eq!(entries.len(), 512);
+        assert_eq!(&entries[128 + 16..128 + 32], &wanted[..]);
+        assert!(entries[..128].iter().all(|byte| *byte == 0));
+        assert_eq!(entries_on(machine.path(), "loop0"), None);
+        assert_eq!(
+            partition_with(machine.path(), wanted),
+            Some(machine.path().join("dev/vda2"))
+        );
+        assert_eq!(partition_with(machine.path(), [8; 16]), None);
+        std::fs::write(
+            machine
+                .path()
+                .join("sys/block/vda/queue/logical_block_size"),
+            "none\n",
+        )
+        .expect("written");
+        assert_eq!(entries_on(machine.path(), "vda"), None);
+    }
+
+    /// Verifies: REQ-BOOT-51. Technique: equivalence partitioning of the
+    /// buses -- one with a device that says its modalias, one with a device
+    /// that says it and one that does not, and three absent. Oracle:
+    /// sysfs(5): each device's `modalias` file, its line without the end.
+    #[test]
+    fn the_modaliases_are_each_device_s_on_the_buses_a_disk_sits_behind() {
+        let machine = a_machine([7; 16]);
+        assert_eq!(
+            modaliases(machine.path()),
+            ["pci:v00001AF4d00001001", "virtio:d00000002v00001AF4"]
+        );
     }
 }

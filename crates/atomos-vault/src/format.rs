@@ -709,6 +709,24 @@ mod tests {
         assert!(usable_name(&long).is_err());
     }
 
+    /// Verifies: REQ-VAULT-15. Technique: three-value boundary of a name's
+    /// length. Oracle: the refusal's own words -- "a name is 1 to 64
+    /// characters" -- so 63 and 64 are names, and 65 is longer than one.
+    #[test]
+    fn a_name_is_at_most_64_characters_long() {
+        for length in [63, 64] {
+            assert!(usable_name(&"a".repeat(length)).is_ok(), "{length}");
+        }
+        let Err(error) = usable_name(&"a".repeat(65)) else {
+            panic!("65 characters are no name");
+        };
+        assert!(
+            error.to_string().contains("longer than a name"),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+
     mod properties {
         //! The reader against text nobody wrote (§7: every parser boundary): it
         //! reads or it refuses, and what was written is what is read.

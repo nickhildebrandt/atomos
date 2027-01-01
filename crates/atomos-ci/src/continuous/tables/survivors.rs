@@ -4,15 +4,19 @@
 //! row per file and mutation ([`crate::continuous::mutants::Mutant::key`]).
 //! A row says how many mutants of that kind survived in the file, where
 //! they stood when the run that found them ran -- `<line>:<column>`, a
-//! space between two -- the day the first of them was seen, and the
+//! space between two -- the day the row entered the table, and the
 //! revision of that run, which the places are true at.
 //!
 //! It has no figure a rule sums (the coordinator, 2026-12-22): each part
 //! of the mutants runs at its own revision as the code moves among the
-//! parts, so that a count may rise with no new survivor. A row new to the
-//! table is the import's find, and each row a task of its crate
-//! (CONTRIBUTING §7, "A mutant that survives is a missing test"; roadmap
-//! M0.10).
+//! parts, so that a count may rise with no new survivor. What holds it
+//! instead is the lists' rules (CONTRIBUTING §10; decision 0259 §6;
+//! archreview-r41 R41-3): a crate's rows the tree before held only leave,
+//! a row new to the table entering as the import's find, seen on the day it
+//! enters; and each crate and integrity level of the rows is carried by an
+//! open roadmap row, named once in `ci/mutants-carriers.tsv`, so that no
+//! carrier is marked built while its rows stand (CONTRIBUTING §7, "A mutant
+//! that survives is a missing test"; roadmap M0.10).
 
 use jiff::civil::Date;
 
@@ -28,13 +32,15 @@ pub const HEADER: &str = "\
 # test\"), a row per file and mutation: the file; the mutation, as
 # cargo-mutants names it; how many of it survived; where they stood, each
 # <line>:<column>, at the revision of the run that found them; the day the
-# first was seen; and that revision. Written by `cargo xtask continuous
-# import` alone, from each part's newest run whose baseline passed: a
-# mutant no newer run tested keeps its row. Each row is a task of its
-# crate (roadmap M0.10): a test that tells the mutant from the code, or an
-# entry in .cargo/mutants.toml saying why no test can. A row new to the
-# table is a find; the counts are no figure, as the parts of the mutants
-# run at their own revisions and the code moves among them.
+# row entered; and that revision. Written by `cargo xtask continuous
+# import` alone, from each part's newest run whose baseline passed and each
+# block's scoped run: a mutant no newer run tested keeps its row. Each row
+# is a task of the roadmap row ci/mutants-carriers.tsv names for its crate
+# and integrity level: a test that tells the mutant from the code, or an
+# entry in .cargo/mutants.toml saying why no test can. The rows the tree
+# before held only leave; a row new to the table is a find, seen the day
+# it enters (C-LISTS-2). The counts are no figure, as the parts of the
+# mutants run at their own revisions and the code moves among them.
 # kind: exceptions
 # columns:\tpath\tmutation\tmutants\tat\tseen\trevision
 # subjects:\tpath: path\tmutation: mutation in path
@@ -51,7 +57,7 @@ pub struct Survivor {
     pub count: u32,
     /// Where each stood, line and column, at `revision`.
     pub at: Vec<(u32, u32)>,
-    /// The day the first was seen.
+    /// The day the row entered the table.
     pub seen: Date,
     /// The revision of the run that found them.
     pub revision: String,

@@ -10,11 +10,12 @@ use std::path::{Path, PathBuf};
 use proptest::prelude::*;
 
 use super::{
-    Error, Held, Judge, Landed, Plan, Repository, Selection, Verdict, apply, holdable, line,
-    packages, plan, stale, strike, write_survivors,
+    Closed, Error, Held, Judge, Landed, Plan, Repository, Selection, Verdict, apply, holdable,
+    line, missed_off_the_table, packages, plan, stale, strike, taken_off, write_survivors,
 };
 use crate::continuous::campaigns::{Campaign, Ended};
 use crate::continuous::results::{self, SanitizerRun, Snapshot, Unjudged};
+use crate::continuous::runs;
 use crate::continuous::sanitizer_record::Recorded;
 use crate::continuous::tables::Second;
 use crate::continuous::tables::crashes::{self, Crash};
@@ -803,7 +804,11 @@ fn each_part_s_newest_tested_run_decides_its_survivors() {
         ]
     );
     assert_eq!(plan.survivors[0].at, [(3, 1), (9, 2)]);
-    assert_eq!(plan.survivors[0].seen, day("2026-12-12"));
+    assert_eq!(
+        plan.survivors[0].seen,
+        day("2026-12-22"),
+        "new: the day it entered, the import's"
+    );
     assert_eq!(
         plan.survivors[1].seen,
         day("2026-12-02"),
@@ -911,7 +916,7 @@ fn a_mutation_s_instances_are_counted_by_each_part_that_tested_them() {
     assert_eq!(plan.survivors[0].count, 3);
     assert_eq!(plan.survivors[0].at, [(2, 1), (5, 1), (8, 1)]);
     assert_eq!(plan.survivors[0].revision, "0349a0d1");
-    assert_eq!(plan.survivors[0].seen, day("2026-12-09"));
+    assert_eq!(plan.survivors[0].seen, day("2026-12-22"));
 
     // Part 0 runs at part 1's revision: its run counts for it.
     run(
@@ -940,6 +945,496 @@ fn a_mutation_s_instances_are_counted_by_each_part_that_tested_them() {
     let plan = planned(&snapshot, &repository);
     assert_eq!(plan.survivors.len(), 1);
     assert_eq!(plan.survivors[0].at, [(12, 1)]);
+}
+
+/// The results of [`a_scoped_run_decides_the_rows_of_the_files_it_tested_whole`]
+/// written under `root`: a crate's two parts and a block's scoped run
+/// between them; and the table they are imported over.
+fn a_scoped_run_among_parts(root: &Path) -> Repository {
+    run(
+        root,
+        "atomos-a.1of2-0349a0d1-20261212T0606",
+        "Success",
+        "2026-12-12T07:00:00Z",
+        "crates/a/src/x.rs:3:1: replace * with / in f\n",
+        "",
+    );
+    run(
+        root,
+        "scoped-d2e9486d-20261231T0406",
+        "Success",
+        "2026-12-31T05:00:00Z",
+        "crates/a/src/x.rs:7:1: replace == with != in f\n",
+        "crates/a/src/x.rs:3:1: replace * with / in f\ncrates/a/src/x.rs:1:1: replace + with - in f\n",
+    );
+    // A mutant whose tests ran past their time is caught by nobody: its
+    // row stays (M0.133).
+    put(
+        root,
+        "mutants/scoped-d2e9486d-20261231T0406/timeout.txt",
+        b"crates/a/src/x.rs:9:1: replace / with * in f\n",
+    );
+    run(
+        root,
+        "atomos-a.0of2-d2e9486d-20261231T0606",
+        "Success",
+        "2026-12-31T07:00:00Z",
+        "crates/a/src/x.rs:5:1: replace - with + in f\n",
+        "",
+    );
+    Repository {
+        survivors: vec![
+            survivor(
+                "crates/a/src/x.rs",
+                "replace + with - in f",
+                1,
+                "2026-12-01",
+            ),
+            survivor(
+                "crates/a/src/x.rs",
+                "replace < with <= in f",
+                1,
+                "2026-12-01",
+            ),
+            survivor(
+                "crates/a/src/x.rs",
+                "replace / with * in f",
+                1,
+                "2026-12-01",
+            ),
+            survivor(
+                "crates/b/src/y.rs",
+                "replace a with b in g",
+                1,
+                "2026-12-02",
+            ),
+        ],
+        sources: sources(&[
+            ("crates/a/src/x.rs", Some("fn f() {}")),
+            ("crates/b/src/y.rs", Some("fn g() {}")),
+        ]),
+        ..Repository::default()
+    }
+}
+
+/// Verifies: REQ-CI-440. Technique: state transitions of a row under a
+/// block's scoped run (`scoped-<revision>-<time>`, archreview-r48's
+/// addendum to 02-survivors) among a crate's parts, in the order of their
+/// end -- a row the scoped run caught goes; a row of a file it tested whole
+/// that it never made (its code gone) goes; an older part's survivor it
+/// caught goes; a survivor it found is a find; a part that ended after it
+/// and found one keeps it; a row whose mutant ran past its time stays; a
+/// row of a file it did not test stays -- and the
+/// mutation job's state, which a block's run is no run of. Oracle: the
+/// import's rule in survivors' documentation: the newest verdict on a file
+/// tested whole decides each of its rows.
+#[test]
+fn a_scoped_run_decides_the_rows_of_the_files_it_tested_whole() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path();
+    let repository = a_scoped_run_among_parts(root);
+    let snapshot = results::read(root).expect("read");
+    let plan = plan(
+        &snapshot,
+        &repository,
+        &mut Stand::default(),
+        day("2026-12-31"),
+    )
+    .expect("planned");
+    let rows: Vec<(&str, &str, String)> = plan
+        .survivors
+        .iter()
+        .map(|row| {
+            (
+                row.path.as_str(),
+                row.mutation.as_str(),
+                row.seen.to_string(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        rows,
+        [
+            (
+                "crates/a/src/x.rs",
+                "replace - with + in f",
+                "2026-12-31".to_owned()
+            ),
+            (
+                "crates/a/src/x.rs",
+                "replace / with * in f",
+                "2026-12-01".to_owned()
+            ),
+            (
+                "crates/a/src/x.rs",
+                "replace == with != in f",
+                "2026-12-31".to_owned()
+            ),
+            (
+                "crates/b/src/y.rs",
+                "replace a with b in g",
+                "2026-12-02".to_owned()
+            ),
+        ]
+    );
+    // Each row a scoped run closes is said, as every row that goes is.
+    for mutation in ["replace + with - in f", "replace < with <= in f"] {
+        assert!(
+            plan.said.contains(&format!(
+                "ci/mutants-survived.tsv: `{mutation}` in crates/a/src/x.rs, found at 0349a0d1, \
+                 survives no scoped run of its file: the row goes"
+            )),
+            "{mutation}: {:?}",
+            plan.said
+        );
+    }
+    let mutation = plan
+        .jobs
+        .iter()
+        .find(|state| state.job == Job::Mutation)
+        .expect("the mutation job's state");
+    assert_eq!(
+        mutation.good.as_ref().map(|good| good.done.as_str()),
+        Some("atomos-a part 0/2: 1 mutant(s) tested, 1 survived")
+    );
+    let scoped = runs::read("scoped-d2e9486d-20261231T0406").expect("a scoped run's name");
+    assert_eq!(scoped.revision(), "d2e9486d");
+    assert_eq!(scoped.said(), "the files scoped at 2026-12-31T04:06:00Z");
+}
+
+/// A row of the table at `revision`, as [`survivor`] makes one.
+fn survivor_at(path: &str, mutation: &str, seen: &str, revision: &str) -> Survivor {
+    Survivor {
+        revision: revision.to_owned(),
+        ..survivor(path, mutation, 1, seen)
+    }
+}
+
+/// The rows a plan keeps, each by its mutation.
+fn kept(plan: &Plan) -> Vec<&str> {
+    plan.survivors
+        .iter()
+        .map(|row| row.mutation.as_str())
+        .collect()
+}
+
+/// Verifies: REQ-CI-440. Technique: equivalence classes of a row of a file
+/// a scoped run tested whole, by when it was written against the run's end
+/// -- entered days before; entered days before at a revision whose only
+/// part, of another file, ended after it: held by that part; entered on
+/// its day at a revision no part ran at; entered on its day at a revision
+/// whose part ended after it; entered days after, a shard's find the
+/// shard's newer run no longer holds (the survivors block's reviews,
+/// finding 1 of each).
+/// Oracle: the rule in survivors' documentation -- a scoped run closes
+/// only the rows written before it ended; a row found after it keeps its
+/// row until a run tests it.
+#[test]
+fn a_scoped_run_closes_only_the_rows_written_before_it_ended() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path();
+    run(
+        root,
+        "scoped-d2e9486d-20261220T0406",
+        "Success",
+        "2026-12-20T05:00:00Z",
+        "",
+        "crates/a/src/x.rs:1:1: replace + with - in f\n",
+    );
+    // A part of another file, which tells when its revision's runs ended.
+    run(
+        root,
+        "atomos-a.0of1-5e5e5e5e-20261220T0606",
+        "Success",
+        "2026-12-20T07:00:00Z",
+        "",
+        "crates/a/src/y.rs:1:1: replace a with b in g\n",
+    );
+    let x = "crates/a/src/x.rs";
+    let repository = Repository {
+        survivors: vec![
+            survivor_at(x, "replace < with <= in f", "2026-12-10", "0349a0d1"),
+            // A row of the base at a revision whose only part, of y.rs
+            // alone, ended after the scoped run of x.rs: a part of another
+            // file at the row's revision holds it (the survivors block's
+            // second and third reviews, finding 1).
+            survivor_at(x, "replace - with + in f", "2026-12-10", "5e5e5e5e"),
+            survivor_at(x, "replace * with / in f", "2026-12-20", "0349a0d1"),
+            survivor_at(x, "replace == with != in f", "2026-12-20", "5e5e5e5e"),
+            survivor_at(x, "replace > with < in f", "2026-12-28", "5e5e5e5e"),
+        ],
+        sources: sources(&[
+            (x, Some("fn f() {}")),
+            ("crates/a/src/y.rs", Some("fn g() {}")),
+        ]),
+        ..Repository::default()
+    };
+    let snapshot = results::read(root).expect("read");
+    let plan = plan(
+        &snapshot,
+        &repository,
+        &mut Stand::default(),
+        day("2026-12-31"),
+    )
+    .expect("planned");
+    assert_eq!(
+        kept(&plan),
+        [
+            "replace - with + in f",
+            "replace == with != in f",
+            "replace > with < in f"
+        ]
+    );
+    for gone in ["replace < with <= in f", "replace * with / in f"] {
+        assert!(
+            plan.said
+                .iter()
+                .any(|line| line.contains(&format!("`{gone}`"))
+                    && line.ends_with("survives no scoped run of its file: the row goes")),
+            "{gone}: {:?}",
+            plan.said
+        );
+    }
+}
+
+/// Verifies: REQ-CI-440. Technique: decision table of a scoped run by its
+/// revision -- one `HEAD` holds, one it lacks (a block's tests, never
+/// landed: decision 1 (a) of the survivors block's second review) -- over
+/// a row whose mutant it caught and a survivor the table lacks. Oracle: the
+/// rule in survivors' documentation -- a scoped run at a revision `HEAD`
+/// holds closes the row and brings its find; one at a revision `HEAD`
+/// lacks closes nothing, finds nothing, and is said.
+#[test]
+fn a_scoped_run_at_a_revision_head_lacks_closes_nothing() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path();
+    let x = "crates/a/src/x.rs";
+    let (caught, missed) = ("replace < with <= in f", "replace / with * in f");
+    run(
+        root,
+        "scoped-0c0c0c0c-20261220T0406",
+        "Success",
+        "2026-12-20T05:00:00Z",
+        &format!("{x}:1:1: {missed}\n"),
+        &format!("{x}:2:1: {caught}\n"),
+    );
+    let snapshot = results::read(root).expect("read");
+    let held = Repository {
+        survivors: vec![survivor_at(x, caught, "2026-12-10", "0349a0d1")],
+        sources: sources(&[(x, Some("fn f() {}"))]),
+        ..Repository::default()
+    };
+    let lacked = Repository {
+        unheld: BTreeSet::from(["0c0c0c0c".to_owned()]),
+        ..held.clone()
+    };
+    let at = |repository: &Repository| {
+        plan(
+            &snapshot,
+            repository,
+            &mut Stand::default(),
+            day("2026-12-31"),
+        )
+        .expect("planned")
+    };
+    let closing = at(&held);
+    assert_eq!(kept(&closing), [missed]);
+    let lacking = at(&lacked);
+    assert_eq!(kept(&lacking), [caught]);
+    assert!(
+        lacking.said.iter().any(|line| line
+            == "ci/mutants-survived.tsv: the files scoped at 2026-12-20T04:06:00Z of 0c0c0c0c, \
+                a revision `HEAD` does not hold, closes no row and finds none"),
+        "{:?}",
+        lacking.said
+    );
+}
+
+/// Verifies: REQ-CI-440. Technique: decision table of a part's survivor of
+/// a row a commit took off the table -- the part's revision without that
+/// commit, though the part ended after it; the part's revision holding it
+/// (decision 2 (b) of the survivors block's review). Oracle: the rule in
+/// survivors' documentation -- a survivor of code without the closing test
+/// enters no row and is said; one of code with it is a find.
+#[test]
+fn a_part_without_the_commit_that_closed_a_row_opens_it_not_again() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path();
+    let (older, newer) = ("replace + with - in f", "replace - with + in f");
+    run(
+        root,
+        "atomos-a.0of2-0a0a0a0a-20261231T0606",
+        "Success",
+        "2027-01-02T07:00:00Z",
+        &format!("crates/a/src/x.rs:1:1: {older}\n"),
+        "",
+    );
+    run(
+        root,
+        "atomos-a.1of2-0b0b0b0b-20261231T0606",
+        "Success",
+        "2027-01-02T07:00:00Z",
+        &format!("crates/a/src/x.rs:2:1: {newer}\n"),
+        "",
+    );
+    let snapshot = results::read(root).expect("read");
+    let mut repository = Repository {
+        sources: sources(&[("crates/a/src/x.rs", Some("fn f() {}"))]),
+        ..Repository::default()
+    };
+    let key = |mutation: &str| ("crates/a/src/x.rs".to_owned(), mutation.to_owned());
+    assert_eq!(
+        missed_off_the_table(&snapshot, &repository),
+        BTreeMap::from([
+            (key(older), BTreeSet::from(["0a0a0a0a".to_owned()])),
+            (key(newer), BTreeSet::from(["0b0b0b0b".to_owned()])),
+        ])
+    );
+    let closed = |lacking: &[&str]| Closed {
+        commit: "c1c1c1c1".to_owned(),
+        lacking: lacking
+            .iter()
+            .map(|revision| (*revision).to_owned())
+            .collect(),
+    };
+    repository.closed = BTreeMap::from([
+        (key(older), closed(&["0a0a0a0a"])),
+        (key(newer), closed(&[])),
+    ]);
+    let plan = plan(
+        &snapshot,
+        &repository,
+        &mut Stand::default(),
+        day("2027-01-02"),
+    )
+    .expect("planned");
+    assert_eq!(kept(&plan), [newer]);
+    assert!(
+        plan.said.contains(&format!(
+            "ci/mutants-survived.tsv: `{older}` in crates/a/src/x.rs, found at 0a0a0a0a, a \
+             revision without c1c1c1c1, which took its row off: no row"
+        )),
+        "{:?}",
+        plan.said
+    );
+    assert_eq!(plan.found.len(), 1, "{:?}", plan.found);
+}
+
+/// Verifies: REQ-CI-440. Technique: equivalence classes of a row in the
+/// table's history, newest first -- taken off and never put back; changed
+/// in place, then taken off by an older commit; a header line; a row never
+/// taken off. Oracle: Git's patch format (`-` a line removed, `+` one
+/// added): the newest commit that removes the row and adds none took it off.
+#[test]
+fn the_commit_that_took_a_row_off_is_read_from_the_table_s_history() {
+    let row = |sign: char, mutation: &str, count: u32| {
+        format!("{sign}crates/a/src/x.rs\t{mutation}\t{count}\t1:1\t2026-12-01\t0349a0d1\n")
+    };
+    let header = "--- a/ci/mutants-survived.tsv\n+++ b/ci/mutants-survived.tsv\n@@ -3 +3 @@\n";
+    let said = format!(
+        "\0c3\n\n{header}{}-# the header\n+# the header anew\n\0c2\n\n{header}{}{}\0c1\n\n{header}{}",
+        row('-', "replace + with - in f", 2),
+        row('-', "replace + with - in f", 1),
+        row('+', "replace + with - in f", 2),
+        row('-', "replace - with + in f", 1),
+    );
+    let key = |mutation: &str| ("crates/a/src/x.rs".to_owned(), mutation.to_owned());
+    let wanted = BTreeSet::from([
+        key("replace + with - in f"),
+        key("replace - with + in f"),
+        key("replace * with / in f"),
+    ]);
+    assert_eq!(
+        taken_off(&said, &wanted),
+        BTreeMap::from([
+            (key("replace + with - in f"), "c3".to_owned()),
+            (key("replace - with + in f"), "c1".to_owned()),
+        ])
+    );
+}
+
+/// Verifies: REQ-CI-440. Technique: equivalence classes of the history's
+/// entries the reading passes over -- an entry with no commit's name; a
+/// row removed that no one asked after; a row an older commit removed
+/// again after a newer one took it off. Oracle: the documented rule -- the
+/// newest commit that removes a wanted row and adds none took it off, and
+/// an older removal of it changes nothing.
+#[test]
+fn the_history_s_empty_entries_unwanted_rows_and_older_removals_change_nothing() {
+    let row =
+        |mutation: &str| format!("-crates/a/src/x.rs\t{mutation}\t1\t1:1\t2026-12-01\t0349a0d1\n");
+    let header = "--- a/ci/mutants-survived.tsv\n+++ b/ci/mutants-survived.tsv\n@@ -3 +3 @@\n";
+    let (wanted_row, unwanted_row) = ("replace + with - in f", "replace / with * in f");
+    let said = format!(
+        "\0\0c2\n\n{header}{}{}\0c1\n\n{header}{}",
+        row(wanted_row),
+        row(unwanted_row),
+        row(wanted_row),
+    );
+    let key = |mutation: &str| ("crates/a/src/x.rs".to_owned(), mutation.to_owned());
+    assert_eq!(
+        taken_off(&said, &BTreeSet::from([key(wanted_row)])),
+        BTreeMap::from([(key(wanted_row), "c2".to_owned())])
+    );
+}
+
+/// Verifies: REQ-CI-440. Technique: equivalence classes of a part's
+/// survivor -- one the table holds; one it lacks, found by two parts at
+/// the same revision without the commit that took its row off. Oracle:
+/// the documented rules -- a survivor the table holds is no row a commit
+/// may have taken off; a survivor kept off is said once for its revision,
+/// however many parts there found it.
+#[test]
+fn a_held_survivor_is_not_missed_and_one_kept_off_is_said_once_a_revision() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let root = directory.path();
+    let x = "crates/a/src/x.rs";
+    let (held, off) = ("replace * with / in f", "replace + with - in f");
+    for part in ["atomos-a.0of2", "atomos-a.1of2"] {
+        run(
+            root,
+            &format!("{part}-0a0a0a0a-20261231T0606"),
+            "Success",
+            "2027-01-02T07:00:00Z",
+            &format!("{x}:1:1: {held}\n{x}:2:1: {off}\n"),
+            "",
+        );
+    }
+    let snapshot = results::read(root).expect("read");
+    let key = |mutation: &str| (x.to_owned(), mutation.to_owned());
+    let mut repository = Repository {
+        survivors: vec![survivor_at(x, held, "2026-12-10", "0a0a0a0a")],
+        sources: sources(&[(x, Some("fn f() {}"))]),
+        ..Repository::default()
+    };
+    assert_eq!(
+        missed_off_the_table(&snapshot, &repository),
+        BTreeMap::from([(key(off), BTreeSet::from(["0a0a0a0a".to_owned()]))])
+    );
+    repository.closed = BTreeMap::from([(
+        key(off),
+        Closed {
+            commit: "c1c1c1c1".to_owned(),
+            lacking: BTreeSet::from(["0a0a0a0a".to_owned()]),
+        },
+    )]);
+    let plan = plan(
+        &snapshot,
+        &repository,
+        &mut Stand::default(),
+        day("2027-01-02"),
+    )
+    .expect("planned");
+    assert_eq!(kept(&plan), [held]);
+    assert_eq!(
+        plan.said
+            .iter()
+            .filter(|line| line.contains(&format!("`{off}`")))
+            .count(),
+        1,
+        "{:?}",
+        plan.said
+    );
 }
 
 /// Requirement (archreview r6, R6-1: a job's state said positively):
@@ -1935,7 +2430,7 @@ proptest! {
                 revision: "d3e45266".to_owned(),
             });
         }
-        let (left, said) = strike(&repository);
+        let (left, said) = strike(&repository, "2026-12-31".parse().expect("a day"));
         prop_assert_eq!(left.len() + gone, repository.survivors.len());
         prop_assert_eq!(said.len(), files.len());
         let kept: Vec<String> = repository

@@ -417,6 +417,37 @@ mod tests {
 
     use std::path::Path;
 
+    /// Verifies: REQ-BOOT-182. Technique: state transition of the socket
+    /// waited on, nothing to read then something. Oracle: poll(2)'s
+    /// `POLLIN` -- readable once a byte waits, not before, and asked for no
+    /// longer than nothing.
+    #[test]
+    fn a_socket_is_readable_once_something_waits_on_it() {
+        use std::io::Write as _;
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        assert!(!super::readable(&reader, std::time::Duration::ZERO).expect("polled"));
+        writer.write_all(b"x").expect("written");
+        assert!(super::readable(&reader, std::time::Duration::ZERO).expect("polled"));
+    }
+
+    /// Verifies: REQ-BOOT-229. Technique: state transition of the
+    /// console's other end, open then closed. Oracle: poll(2)'s `POLLHUP`,
+    /// which it answers unasked once the other end is gone -- Enter is
+    /// waited for on the console while it is there, and no longer.
+    #[test]
+    fn a_console_whose_other_end_is_gone_is_hung_up() {
+        let (reader, writer) = std::io::pipe().expect("a pipe");
+        assert!(!super::hung_up(&reader).expect("polled"));
+        drop(writer);
+        assert!(super::hung_up(&reader).expect("polled"));
+        // A descriptor in error (`POLLERR`) is ended too: a pipe's writing
+        // end whose reader is gone.
+        let (reader, writer) = std::io::pipe().expect("a pipe");
+        assert!(!super::hung_up(&writer).expect("polled"));
+        drop(reader);
+        assert!(super::hung_up(&writer).expect("polled"));
+    }
+
     #[test]
     fn the_consoles_are_mapped_only_through_a_framebuffer_device() {
         // No framebuffer: nothing to map, and nothing to say.
