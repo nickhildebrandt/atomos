@@ -1606,6 +1606,30 @@ pub(crate) fn checked(
     checked_with(place, route, reading, NOT_RUNNING)
 }
 
+/// The table of standing compiled from the project's admission register
+/// into `config`, of a machine of a project as `read` gathered it, which
+/// its machines' images carry (decision 0379 item 15, as amended on
+/// 2026-12-31): compiled as every command that reads the configuration
+/// reads it, so that what is checked and planned is what is built -- entry
+/// by entry, each entry the register refused said. Whether the register
+/// was begun as the names the project's vault keeps in the clear tell it:
+/// `atomos build` asks the opened vault again where they cannot tell
+/// ([`crate::register::untold`]).
+fn standing_of(
+    config: &mut atomos_config::schema::Config,
+    read: &Gathered<'_>,
+    route: &Route,
+) -> Result<(), Error> {
+    if let (Gathered::Machine(project, ..), Some(published)) = (read, config.published.as_mut()) {
+        published.standing = crate::register::standing(
+            project.file(),
+            crate::vault::begun::Sight::Unopened,
+            route.output(),
+        )?;
+    }
+    Ok(())
+}
+
 /// [`checked`], a file of no project's resolved as `commands` says, and a
 /// machine of a project as its project was ([`located_with`]): for a
 /// build, `commands` its grant.
@@ -1697,6 +1721,8 @@ pub(crate) fn checked_with(
         };
         Ok::<_, anyhow::Error>((secrets, unused))
     })?;
+    let mut config = config;
+    standing_of(&mut config, &read, route)?;
     // What the record of a build of it names: every variable filled, of
     // every file read -- a file of no project's by its own name.
     let recorded = match read {

@@ -300,6 +300,55 @@ fn machine_vault_held(
     crate::vault::witnessed_as_kept(project, name, asking)
 }
 
+/// The table of standing of the machine's project in `read`, read again
+/// from the project's vault opened with the administrator's key, asked for
+/// by `asking`, its seal checked, where the names the vault keeps in the
+/// clear cannot tell whether the register was begun
+/// ([`crate::register::untold`]): reading the configuration took none
+/// there, and an image is never built without the table of a register the
+/// vault proves begun, nor beside a vault whose seal does not hold
+/// (simpler-r82-1), where the administrator's key is here to open it. A
+/// build without it -- an automatic update -- says what cannot be told and
+/// carries no table, as it carries no SSH host certificate. Said on
+/// `output` as reading says it.
+///
+/// # Errors
+///
+/// A key that is not there or does not open the vault, a vault whose seal
+/// does not hold, and as [`crate::register::standing`]: [`crate::register::Lost`]
+/// among them.
+fn standing_told(
+    place: &Place,
+    read: &mut Read,
+    (output, asking): (&Output, &crate::vault::Asking),
+) -> Result<(), Error> {
+    let Place::Machine { project, .. } = place else {
+        return Ok(());
+    };
+    let Some(published) = read.config.published.as_mut() else {
+        return Ok(());
+    };
+    if !crate::register::untold(project.file())? {
+        return Ok(());
+    }
+    // A build with no administrator's key here -- an automatic update --
+    // opens no vault, as it certifies no SSH host key: what the names cannot
+    // tell is said, and the image carries no table, the machine keeping the
+    // one it has.
+    if !crate::vault::key_file()?.is_file() {
+        output.note(&crate::register::unasked(project.file()));
+        return Ok(());
+    }
+    let key = crate::vault::administrator_key(asking)?;
+    let opened = crate::vault::begun::opened(project.file(), &key)?;
+    published.standing = crate::register::standing(
+        project.file(),
+        crate::vault::begun::Sight::of(opened.as_ref()),
+        output,
+    )?;
+    Ok(())
+}
+
 /// How the machine's vault opens, where it opens at boot -- and, for a
 /// machine of a project, the vault of its own it carries, made from the
 /// project's, whose passphrase is asked before anything takes minutes.
@@ -502,6 +551,10 @@ fn ready(
     // kept, stops the build here, as does a vault left beside the machine's
     // keys.
     machine_vault_held(place, &read.config, &kept_in, asking)?;
+    // The table of standing read again from the opened vault where the
+    // names it keeps in the clear could not tell whether the register was
+    // begun.
+    standing_told(place, &mut read, (output, asking))?;
     // What the project derives and its vault lacks, made before anything of
     // it is read from beside the project: the root the machine trusts, the
     // key the other end of a link is configured with (M3.5).

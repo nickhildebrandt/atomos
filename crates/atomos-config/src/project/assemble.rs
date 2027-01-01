@@ -291,6 +291,9 @@ fn published(project: &Project, project_path: &str) -> Option<crate::schema::upd
         // A member of the cluster that runs the workloads is told them as
         // the cluster is (`cluster::clustered`).
         entries: atomos_brake::kept::Kept::default(),
+        // Kept in the project's store, beside its file, and laid by the
+        // command line that reads it (`Published::register`).
+        standing: None,
     })
 }
 

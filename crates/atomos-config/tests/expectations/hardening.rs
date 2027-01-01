@@ -2410,6 +2410,7 @@ fn the_restart_s_wait_runs_under_its_profile_enforced_where_versions_are_signed(
         administrators: Vec::new(),
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
+        standing: None,
     });
     assert_eq!(
         enforced_on(&signed),
