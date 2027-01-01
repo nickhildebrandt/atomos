@@ -9,7 +9,7 @@
 //! document's own, which is not read.
 
 use crate::characters::{holds, name_length};
-use crate::error::{Construct, Invalid, Malformed};
+use crate::error::{Construct, Malformed, Refused, Unread};
 
 /// The most digits after its leading zeros a character's number is read
 /// to: U+10FFFF is seven decimal digits and six hexadecimal ones; a longer
@@ -22,12 +22,12 @@ const MOST_DIGITS: usize = 8;
 ///
 /// # Errors
 ///
-/// [`Invalid::Syntax`] for an `&` that begins no reference, or one the
-/// text ends inside,
-/// [`Invalid::Character`] for a number that names no character XML holds,
-/// [`Invalid::Entity`] for an entity of the document's own.
-pub fn reference(text: &str) -> Result<(char, usize), Invalid> {
-    let malformed = || Invalid::Syntax(Malformed::Written(Construct::Reference));
+/// [`Malformed::Written`] for an `&` that begins no reference,
+/// [`Malformed::Unclosed`] for one the text ends inside,
+/// [`Malformed::Character`] for a number that names no character XML
+/// holds, [`Unread::Entity`] for an entity of the document's own.
+pub fn reference(text: &str) -> Result<(char, usize), Refused> {
+    let malformed = || Refused::Malformed(Malformed::Written(Construct::Reference));
     let body = text.get(1..).unwrap_or_default();
     let Some(end) = memchr::memchr(b';', body.as_bytes()) else {
         // Where the text ends in what a reference may hold, it ends inside one.
@@ -37,7 +37,7 @@ pub fn reference(text: &str) -> Result<(char, usize), Invalid> {
                 number.bytes().all(|byte| byte.is_ascii_alphanumeric())
             });
         return Err(if open {
-            Invalid::Syntax(Malformed::Unclosed(Construct::Reference))
+            Refused::Malformed(Malformed::Unclosed(Construct::Reference))
         } else {
             malformed()
         });
@@ -45,13 +45,12 @@ pub fn reference(text: &str) -> Result<(char, usize), Invalid> {
     let name = &body[..end];
     let character = match name.strip_prefix('#') {
         Some(number) => numbered(number).ok_or_else(malformed)?,
-        None if !name.is_empty() && name_length(name) == name.len() => {
-            predefined(name).ok_or_else(|| Invalid::Entity(crate::read::abridged(name)))?
-        }
+        None if !name.is_empty() && name_length(name) == name.len() => predefined(name)
+            .ok_or_else(|| Refused::Unread(Unread::Entity(crate::read::abridged(name))))?,
         None => return Err(malformed()),
     };
     if !holds(character) {
-        return Err(Invalid::Character);
+        return Err(Refused::Malformed(Malformed::Character));
     }
     // The `&`, the name and the `;`.
     Ok((character, end + 2))
@@ -95,7 +94,7 @@ fn predefined(name: &str) -> Option<char> {
 #[cfg(test)]
 mod tests {
     use super::{numbered, predefined, reference};
-    use crate::error::{Construct, Invalid, Malformed};
+    use crate::error::{Construct, Malformed, Refused, Unread};
 
     #[test]
     fn the_five_predefined_entities_stand_for_their_characters() {
@@ -134,7 +133,7 @@ mod tests {
             assert!(
                 matches!(
                     reference(malformed),
-                    Err(Invalid::Syntax(Malformed::Written(Construct::Reference)))
+                    Err(Refused::Malformed(Malformed::Written(Construct::Reference)))
                 ),
                 "{malformed:?}"
             );
@@ -143,17 +142,24 @@ mod tests {
             assert!(
                 matches!(
                     reference(unclosed),
-                    Err(Invalid::Syntax(Malformed::Unclosed(Construct::Reference)))
+                    Err(Refused::Malformed(Malformed::Unclosed(
+                        Construct::Reference
+                    )))
                 ),
                 "{unclosed:?}"
             );
         }
         for unheld in ["&#0;", "&#xFFFE;", "&#xD800;", "&#1;"] {
             assert!(
-                matches!(reference(unheld), Err(Invalid::Character)),
+                matches!(
+                    reference(unheld),
+                    Err(Refused::Malformed(Malformed::Character))
+                ),
                 "{unheld:?}"
             );
         }
-        assert!(matches!(reference("&nbsp;"), Err(Invalid::Entity(name)) if name == "nbsp"));
+        assert!(
+            matches!(reference("&nbsp;"), Err(Refused::Unread(Unread::Entity(name))) if name == "nbsp")
+        );
     }
 }

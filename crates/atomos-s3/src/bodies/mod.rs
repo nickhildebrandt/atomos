@@ -61,8 +61,9 @@ impl Spaces for Space {
 /// Why a body cannot be read.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// Not XML the reader reads within the body's bounds.
-    #[error("the body is no XML the reader takes")]
+    /// XML refused by its reader, no well-formed XML or none read within
+    /// the body's bounds; the reader says where and why.
+    #[error("in the body")]
     Xml(#[source] atomos_xml::Error),
     /// A root element other than the body's.
     #[error("the body's root element is not <{expected}>")]
@@ -149,6 +150,8 @@ const fn bounds(bytes: usize, elements: usize) -> Bounds {
         attributes: 8,
         declarations: 8,
         text: bytes,
+        namespaces: 8,
+        definitions: 0,
     }
 }
 
@@ -279,7 +282,10 @@ mod tests {
         assert!(matches!(foreign, Error::Root { .. }));
         let broken = document(b"<Delete>", &bounds, "Delete").expect_err("not XML");
         assert!(matches!(broken, Error::Xml(_)));
-        assert_eq!(broken.to_string(), "the body is no XML the reader takes");
+        assert_eq!(
+            atomos_error::said(&broken),
+            "in the body: line 1, column 9: the document has no root element, or leaves one open"
+        );
 
         let read = document(b"<Delete>text<Quiet/></Delete>", &bounds, "Delete").expect("XML");
         let refused = judged(&read, "Delete", &["Quiet"], &[]).expect_err("text");

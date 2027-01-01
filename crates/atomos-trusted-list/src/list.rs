@@ -43,6 +43,8 @@ pub const BOUNDS: Bounds = Bounds {
     attributes: 32,
     declarations: 64,
     text: 1 << 20,
+    namespaces: 64,
+    definitions: 0,
 };
 
 /// TS 119 612's namespace.
@@ -224,8 +226,8 @@ pub struct Unverified {
 /// Why a list is refused.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// No XML the reader takes.
-    #[error("the list is no XML atomos reads")]
+    /// What atomos's XML reader refuses; it says where and why.
+    #[error("in the list")]
     Xml(#[from] atomos_xml::Error),
     /// No trusted list.
     #[error("the document is no trusted list of ETSI TS 119 612")]

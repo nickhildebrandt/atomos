@@ -9392,9 +9392,9 @@ foreign macro writes into its expansion.
     wayland-backend's server half and wayland-server (roadmap M22.5) and
     `atomos-event-loop` calloop (decision 0149). A type reachable from
     the error of a public function a member calls is called by that
-    member in this sense: `atomos-xml`'s `Malformed` and `Construct`,
-    which its `read` returns inside `Invalid::Syntax` for a caller to
-    match on (the coordinator's ruling of 2026-12-28). A member's own
+    member in this sense: `atomos-xml`'s `Malformed`, `Unread` and
+    `Construct`, which its `read` returns inside `Refused` for a caller
+    to match on (the coordinator's ruling of 2026-12-28). A member's own
     integration tests and fuzz targets count as callers where they test the
     crate's own boundary from outside -- `atomos-wayland-server`'s
     `Handle::destroy_object` called by `atomos-wayland`'s tests, its

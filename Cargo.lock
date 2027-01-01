@@ -7181,6 +7181,7 @@ dependencies = [
  "atomos-archive-read",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-terminal-text",
  "atomos-testkit",
  "atomos-text-location",
  "memchr",

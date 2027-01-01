@@ -316,8 +316,10 @@ pub fn layers<C>(nodes: &[Node<C>]) -> Vec<&Layer<C>> {
 /// Why a layer stack was refused.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// No XML the reader takes.
-    #[error("the layer stack is no XML the reader takes")]
+    /// No well-formed XML, or none the reader takes within the limits:
+    /// said as the reader says it, the place and then the reason, the
+    /// project saying once that it is its layer stack.
+    #[error(transparent)]
     Xml(#[from] atomos_xml::Error),
     /// No `<image>` holding one `<stack>`.
     #[error("the layer stack's root is no `<image>` holding one `<stack>`")]
@@ -387,6 +389,8 @@ pub fn read(input: &[u8], limits: &Limits) -> Result<(Stack<Files>, Vec<Notice>)
             // No element of a stack has text but the whitespace that
             // indents it, which the document's own bound holds.
             text: limits.document_bytes,
+            namespaces: DECLARATIONS,
+            definitions: 0,
         },
     )?;
     if !root.is(Space::None, "image") {
@@ -1125,7 +1129,7 @@ mod tests {
         assert!(layer("atomos:Exposure=\"1\"").contains("is no parameter's name"));
         // A local name beginning with a digit is no qualified name, so the
         // XML reader refuses it before it could be a parameter's.
-        assert!(layer("atomos:9a=\"1\"").contains("`atomos:9a` is no qualified name"));
+        assert!(layer("atomos:9a=\"1\"").contains("\"atomos:9a\" is no qualified name"));
         assert!(
             layer(&format!("atomos:{}=\"1\"", "a".repeat(65))).contains("is no parameter's name")
         );
@@ -1196,7 +1200,10 @@ mod tests {
         assert!(
             refused("<image version=\"1\" w=\"1\" h=\"-1\"><stack/></image>").contains("h=\"-1\"")
         );
-        assert!(refused("<image").starts_with("the layer stack is no XML the reader takes: "));
+        assert_eq!(
+            refused("<image"),
+            "line 1, column 1: a start tag is not closed before the document ends"
+        );
     }
 
     #[test]
@@ -1218,7 +1225,7 @@ mod tests {
         assert!(matches!(
             read(deep.as_bytes(), &limits),
             Err(Error::Xml(atomos_xml::Error {
-                why: atomos_xml::Invalid::Deep { limit: 4 },
+                why: atomos_xml::Refused::Unread(atomos_xml::Unread::Depth { limit: 4 }),
                 ..
             }))
         ));
@@ -1229,7 +1236,7 @@ mod tests {
         assert!(matches!(
             read(three.as_bytes(), &larger),
             Err(Error::Xml(atomos_xml::Error {
-                why: atomos_xml::Invalid::Large { limit: 10 },
+                why: atomos_xml::Refused::Unread(atomos_xml::Unread::Bytes { limit: 10 }),
                 ..
             }))
         ));

@@ -115,7 +115,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-manual-pictures` | the manual's pictures as `manual/pictures.yaml` lists them and `manual/pictures.lock` pins them, read by one definition, by which C-PICTURES-1 holds each source's bytes to its pin (amendment of 2026-12-30, block picturerule) | `atomos-cryptography`, `atomos-hexadecimal`, `atomos-yaml`; `serde`, `thiserror` |
 | `atomos-yaml` | atomos's own YAML reader ([decision 0126](0126-atomos-yaml.md)), by which `atomos-manual-pictures` reads the list of the manual's pictures | `atomos-quantity-notation`, `atomos-text-location`; `serde`, `thiserror` |
 | `atomos-unit-file` | systemd's unit files read and written once, by whose reader the hardening rules find a unit's sections in a string of the product's code (amendment of 2026-12-28, roadmap M3.340) | `atomos-text-location`; `thiserror` |
-| `atomos-xml` | the one XML reader, by which the repository's rules read the XML files they hold, the settings' and the search's | `atomos-text-location`; `memchr`, `thiserror` |
+| `atomos-xml` | the one XML reader, by which the repository's rules read the XML files they hold, the settings' and the search's | `atomos-terminal-text`, `atomos-text-location`; `memchr`, `thiserror` |
 | `atomos-yaml` | atomos's own YAML reader ([decision 0126](0126-atomos-yaml.md)), by which `atomos-synthetic` reads the machines of the schema's reference it grows by desks for the bench's count (amendment of 2026-12-31) | `atomos-quantity-notation`, `atomos-text-location`; `serde`, `thiserror` |
 | `atomos-concordance` | what an image carries and the one concordance of images ([decision 0318](0318-one-build-for-every-image.md)): a run's images entered into its directory, read back, by which the verdict over a stage's parts holds every part's images to one build of what they share (amendment of 2026-12-29) | `atomos-error`, `atomos-gettext`, `atomos-json`; `serde`, `thiserror` |
 | `atomos-compositor-interface` | the compositor's frame records ([decision 0225](0225-the-fluidity-harness.md)), which the fluidity harness reads, and its observation's events and Varlink names (amendment of 2026-12-28, block sessionroad) | `atomos-json`, `atomos-namespace`; `serde`, `thiserror` |
@@ -1611,3 +1611,13 @@ recipe with that refusal, and no test ran (QA's open-reds row
   from the pipe is out of it until it is written back, and a program
   ended by `SIGKILL` writes nothing. The run goes on with as many fewer
   tokens (measured by the test of the server, 2027-01-01).
+
+## Amendment of 2027-01-01: a refusal of XML shows the document's names as another's text (M3.419, block xmlrefusals)
+
+atomos-xml's refusals show every name and text of the document they quote
+in the one quoted form of another's text, escaped and between double
+quotes (CONTRIBUTING §6b), so that a document's control characters never
+reach a terminal or a journal through them. The reader links that form's
+crate, `atomos-terminal-text`, which the driver linked already through
+`atomos-output`: a leaf of no dependency, so that nothing more is built or
+linked than before.
