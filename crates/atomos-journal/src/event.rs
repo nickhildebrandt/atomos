@@ -41,7 +41,7 @@
 //! line is said at one of four priorities -- an error, a notice,
 //! information, what a fault needs ([`error`], [`notice`], [`info`],
 //! [`debug`]) -- and a span at one of two ([`Span::info`],
-//! [`Span::debug`]); never as a warning, which is an entry of the
+//! [`Span::debug`]), the one form of a span, [`crate::span`]'s; never as a warning, which is an entry of the
 //! catalogue, said at the end (decision 0042, §6a), and for which there is
 //! no function and no word of the macros.
 //!
@@ -55,11 +55,11 @@ use std::marker::PhantomData;
 use std::panic::Location;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
-use std::time::Instant;
 
 use crate::Priority;
 use crate::entry::{Entry, FieldName, Place};
 use crate::field::{Field, Technical};
+use crate::span::Span;
 
 /// What a listener that hears every line answers [`Listener::hears`] with,
 /// and what a test compares a debug line's priority with: debug, the least
@@ -86,100 +86,6 @@ pub trait Listener: std::any::Any + Send + Sync {
     /// `span`, ended: dropped where it was begun, or on the thread it was
     /// handed to.
     fn ended(&self, span: &Span);
-}
-
-/// A span: a piece of work, timed from when it is begun to when it is
-/// dropped, by its name and the module that does it, told to the listener
-/// that heard it begin ([`span!`](crate::span!)).
-pub struct Span {
-    /// What the work is: `resolve`, `sign`, `recipe`.
-    name: &'static str,
-    /// The module that does it.
-    module: &'static str,
-    /// How much it matters.
-    priority: Priority,
-    /// When it began.
-    started: Instant,
-    /// The listener that heard it begin, which hears it end.
-    listener: Option<Arc<dyn Listener>>,
-}
-
-impl Span {
-    /// The span `name` of `module`, at the priority of information, begun
-    /// now: told to the listener of this thread where it hears it. What
-    /// [`span!`](crate::span!) writes for `Info`.
-    #[must_use = "a span ends where it is dropped"]
-    pub fn info(name: &'static str, module: &'static str) -> Self {
-        Self::begin(Priority::Info, name, module)
-    }
-
-    /// [`Span::info`], at the priority of what only whoever looks for a
-    /// fault needs.
-    #[must_use = "a span ends where it is dropped"]
-    pub fn debug(name: &'static str, module: &'static str) -> Self {
-        Self::begin(crate::DEBUG, name, module)
-    }
-
-    /// The span `name` of `module`, at `priority`, begun now.
-    fn begin(priority: Priority, name: &'static str, module: &'static str) -> Self {
-        let mut span = Self {
-            name,
-            module,
-            priority,
-            started: Instant::now(),
-            listener: None,
-        };
-        if heard(priority)
-            && let Some(listener) = listener()
-        {
-            listener.begun(&span);
-            span.listener = Some(listener);
-        }
-        span
-    }
-
-    /// What the work is.
-    #[must_use]
-    pub fn name(&self) -> &'static str {
-        self.name
-    }
-
-    /// The module that does it.
-    #[must_use]
-    pub fn module(&self) -> &'static str {
-        self.module
-    }
-
-    /// How much it matters.
-    #[must_use]
-    pub fn priority(&self) -> Priority {
-        self.priority
-    }
-
-    /// When it began.
-    #[must_use]
-    pub fn started(&self) -> Instant {
-        self.started
-    }
-}
-
-impl Drop for Span {
-    fn drop(&mut self) {
-        if let Some(listener) = self.listener.take() {
-            listener.ended(self);
-        }
-    }
-}
-
-impl std::fmt::Debug for Span {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("Span")
-            .field("name", &self.name)
-            .field("module", &self.module)
-            .field("priority", &self.priority)
-            .finish_non_exhaustive()
-    }
 }
 
 /// The process's listener, where one was set.
@@ -234,8 +140,9 @@ fn hearing(listener: &dyn Listener) -> u8 {
     listener.hears().level() + 1
 }
 
-/// The listener of this thread: its own, or the process's.
-fn listener() -> Option<Arc<dyn Listener>> {
+/// The listener of this thread: its own, or the process's: the one a span
+/// begun on it tells ([`Span`]).
+pub(crate) fn listener() -> Option<Arc<dyn Listener>> {
     own().or_else(|| PROCESS.get().cloned())
 }
 
@@ -590,7 +497,7 @@ macro_rules! event {
 
 /// Begins a span of the build side's work, named by a literal, at a
 /// priority named by its word, `Info` or `Debug`
-/// ([`event::Span`](crate::event::Span)): it ends where it is dropped.
+/// ([`span::Span`](crate::span::Span)): it ends where it is dropped.
 ///
 /// ```
 /// let _signing = atomos_journal::span!(Info, "sign");
@@ -598,10 +505,10 @@ macro_rules! event {
 #[macro_export]
 macro_rules! span {
     (Info, $name:literal) => {
-        $crate::event::Span::info($name, ::std::module_path!())
+        $crate::span::Span::info($name, ::std::module_path!())
     };
     (Debug, $name:literal) => {
-        $crate::event::Span::debug($name, ::std::module_path!())
+        $crate::span::Span::debug($name, ::std::module_path!())
     };
 }
 
