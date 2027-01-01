@@ -9,13 +9,15 @@
 //!   ([`cover`]).
 //! - **A scope** ([`Scope`]) is what a block of addresses is for, from
 //!   IANA's special-purpose address registries (RFC 6890) and address
-//!   space registries, held as data ([`BLOCKS`]) and tested against dated
-//!   copies of them. An address is what its most specific block says
-//!   ([`block`], [`scope`], [`globally_reachable`]); a set of addresses a
-//!   program keeps is the blocks of the scopes or the reach it names
-//!   ([`blocks`]); and two rules every reader shares are said once: which
-//!   address may number a host ([`assignable`]) and which needs its zone
-//!   to be reached ([`zoned`]).
+//!   space registries, held as data ([`BLOCKS`]) and tested against
+//!   dated copies of them. An address is what its most specific block
+//!   says ([`block`], [`scope`], [`globally_reachable`]); a set of
+//!   addresses a program keeps is the blocks of the scopes or the reach
+//!   it names ([`blocks`]), the networks of somebody's own by their
+//!   name ([`private_blocks`], and the widest route a lease may make,
+//!   [`WIDEST_LEASE_ROUTE`]); and two rules every reader shares are
+//!   said once: which address may number a host ([`assignable`]) and
+//!   which needs its zone to be reached ([`zoned`]).
 //!
 //! A leaf with no input or output, so that the configuration, the
 //! firewall, the resolver, the DHCP and PPPoE clients, the Network
@@ -51,6 +53,7 @@ mod table;
 pub use prefix::{Error, Family, Prefix, cover, ipv4_mask, mask, number};
 pub use scope::{
     Block, IPV4_MAPPED, IPV6_LINK_LOCAL, IPV6_SITE_LOCAL, LOCAL_NETWORK, Reach, Registry, Scope,
-    assignable, block, blocks, globally_reachable, scope, zoned,
+    WIDEST_LEASE_ROUTE, assignable, block, blocks, globally_reachable, private_blocks, scope,
+    zoned,
 };
 pub use table::BLOCKS;

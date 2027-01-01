@@ -12,7 +12,7 @@ use atomos_settings::{
 
 use common::machines::{
     AWKWARD_SSIDS, LAPTOP, PHONE, bonded, declared, dialled, fixed, joined, joining, linked,
-    settings, slotted, tunnelled, uplink, wlan,
+    settings, sided, sided_settings, slotted, tunnelled, uplink, wlan,
 };
 
 /// Where the profiles go.
@@ -204,6 +204,7 @@ fn a_binding_that_does_not_fit_the_image_is_refused() {
         resolvers: Vec::new(),
         wlan: None,
         joined: None,
+        range: None,
     });
     assert_eq!(
         profiles(&more, &settings("gw01")),
@@ -937,6 +938,40 @@ fn uuid_of(profile: &File) -> &str {
         .expect("a uuid")
 }
 
+/// The files of every shape of machine the profiles are made for, each
+/// keyfile among them one NetworkManager is to read as written.
+fn every_shape_s_files() -> Vec<File> {
+    let mut files = profiles(&declared(), &settings("gw01")).expect("bound");
+    files.extend(profiles(&declared(), &bonded("gw01")).expect("bound"));
+    files.extend(profiles(&declared(), &slotted("gw01")).expect("bound"));
+    for how in ["untagged", "tagged", "bonded"] {
+        files.extend(profiles(&uplink(Authentication::Chap), &dialled(how)).expect("bound"));
+    }
+    files.extend(
+        profiles(&uplink(Authentication::ChapAndPap), &dialled("untagged")).expect("bound"),
+    );
+    for (ssid, _) in AWKWARD_SSIDS {
+        files.extend(profiles(&joining(ssid), &settings("gw01")).expect("bound"));
+    }
+    files.extend(profiles(&tunnelled(), &settings("gw01")).expect("bound"));
+    files.extend(profiles(&joined(), &settings("gw01")).expect("bound"));
+    files.extend(profiles(&linked(), &settings("gw01")).expect("bound"));
+    files.extend(profiles(&fixed(), &settings("gw01")).expect("bound"));
+    // Side networks learnt by DHCP, their leases' tables and rules (finding
+    // acts-r5-1): beside one way out, and beside a way out in its place.
+    files.extend(profiles(&sided(), &sided_settings(&[])).expect("bound"));
+    let mut placed = sided();
+    placed[2].place = Some(Place {
+        metric: 100,
+        table: 1001,
+        neighbours: 33_001,
+        marked: 34_001,
+        in_its_place: 35_001,
+    });
+    files.extend(profiles(&placed, &sided_settings(&[])).expect("bound"));
+    files
+}
+
 /// What NetworkManager makes of a keyfile: its own, as `nmcli --offline`
 /// writes it back -- every key and value of ours has to be in it, so that a
 /// value it dropped or changed is one this test does not let through.
@@ -960,22 +995,7 @@ fn nmcli_reads_every_profile_as_written() {
         .duration()
         .as_secs()
         .to_string();
-    let mut files = profiles(&declared(), &settings("gw01")).expect("bound");
-    files.extend(profiles(&declared(), &bonded("gw01")).expect("bound"));
-    files.extend(profiles(&declared(), &slotted("gw01")).expect("bound"));
-    for how in ["untagged", "tagged", "bonded"] {
-        files.extend(profiles(&uplink(Authentication::Chap), &dialled(how)).expect("bound"));
-    }
-    files.extend(
-        profiles(&uplink(Authentication::ChapAndPap), &dialled("untagged")).expect("bound"),
-    );
-    for (ssid, _) in AWKWARD_SSIDS {
-        files.extend(profiles(&joining(ssid), &settings("gw01")).expect("bound"));
-    }
-    files.extend(profiles(&tunnelled(), &settings("gw01")).expect("bound"));
-    files.extend(profiles(&joined(), &settings("gw01")).expect("bound"));
-    files.extend(profiles(&linked(), &settings("gw01")).expect("bound"));
-    files.extend(profiles(&fixed(), &settings("gw01")).expect("bound"));
+    let files = every_shape_s_files();
     for profile in files
         .iter()
         .filter(|file| file.path.ends_with(".nmconnection"))

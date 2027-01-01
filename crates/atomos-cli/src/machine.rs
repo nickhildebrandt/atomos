@@ -17,7 +17,7 @@
 use anyhow::Context as _;
 use atomos_config::error::{Anchor, Contradiction, Error, Location};
 use atomos_config::machine::{Bonded, Machine, Profile, Subsystem};
-use atomos_config::schema::networks::{Addressing, Carried, Role};
+use atomos_config::schema::networks::{Addressing, Carried};
 use atomos_config::schema::{Config, at};
 use atomos_gettext::Message;
 use atomos_settings::{Address, Bond, Declared, Mode, Peer, Settings, Tunnel, Wiring, Wlan};
@@ -690,8 +690,9 @@ fn declared(config: &Config) -> Vec<Declared> {
                 (None, Addressing::Fixed(address)) => Address::Manual(address.to_string()),
             },
             vlan: network.vlan.as_ref().map(|vlan| vlan.value),
-            // A network this machine runs is never its way out.
-            way_out: network.role.value == Role::Consumer && network.reaches_internet().is_some(),
+            // The internet behind it (Q-330), which no network this machine
+            // runs has.
+            way_out: network.is_way_out(),
             // Its place among several ways out (Q-272).
             place: place(network),
             gateway: network
@@ -708,6 +709,7 @@ fn declared(config: &Config) -> Vec<Declared> {
                 entry: wifi.passphrase.value.entry().to_owned(),
             }),
             joined: beside(config, &carried, network),
+            range: network.range.as_ref().map(|range| range.value.clone()),
         })
         .chain(config.links.iter().map(|link| linked(&carried, link)))
         .collect()
@@ -757,6 +759,7 @@ fn linked(carried: &[Carried], link: &atomos_config::project::LinkEnd) -> Declar
         resolvers: Vec::new(),
         wlan: None,
         joined: None,
+        range: None,
     }
 }
 
@@ -2036,6 +2039,29 @@ mod tests {
         );
         assert!(said.contains("desk02"), "{said}");
         assert!(class.machine.is_none());
+    }
+
+    /// Verifies: REQ-NET-875. Technique: partition. Oracle: specification.
+    /// A side network numbered from public space says its range, which its
+    /// lease's table answers for (finding acts-r5-1); the way out, learning
+    /// its address, says none.
+    #[test]
+    fn a_side_network_learnt_by_dhcp_is_declared_with_its_range() {
+        let side = on(
+            "networks:\n  - name: home\n    internet: outbound\n  - name: storage\n    internet: \
+             none\n    range: 192.0.2.0/24\n",
+            "desk",
+            "networks:\n  - network: home\n  - network: storage\n    address: dhcp\n",
+        )
+        .expect("it assembles");
+        let declared = super::declared(&side);
+        assert_eq!(
+            declared
+                .iter()
+                .map(|network| (network.way_out, network.range.as_deref()))
+                .collect::<Vec<_>>(),
+            [(true, None), (false, Some("192.0.2.0/24"))]
+        );
     }
 
     #[test]

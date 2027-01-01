@@ -496,6 +496,7 @@ fn declared_network(name: &str, session: bool) -> Declared {
         resolvers: Vec::new(),
         wlan: None,
         joined: None,
+        range: None,
     }
 }
 
