@@ -65,11 +65,12 @@ use atomos_cargo_workspace::origin::{self, Kind};
 use atomos_conformance::Tree;
 use atomos_conformance::dependencies;
 use atomos_conformance::manifests::toml_of;
+use atomos_syscall_process::supervision;
 
 use self::licences::Policy;
 use self::metadata::Metadata;
 use crate::generate::{self, Compared};
-use crate::process::{self, Program};
+use crate::process::Program;
 use crate::run::Outcome;
 use crate::snapshot::{Current, NotCurrent};
 use crate::touched;
@@ -498,9 +499,9 @@ impl Said {
 
     /// Written to `log` as [`Said::outcome`] writes it, and after it
     /// `asked`, the program ended as the job was asked to end
-    /// ([`process::Error::asked`]): the job is cancelled, what it found
+    /// ([`supervision::Error::asked`]): the job is cancelled, what it found
     /// before stands in its log, and the program ended is no finding.
-    fn cancelled(self, mut log: File, asked: &process::Error) -> Outcome {
+    fn cancelled(self, mut log: File, asked: &supervision::Error) -> Outcome {
         self.written(&mut log);
         let _ = writeln!(log, "        {}", atomos_error::said(asked));
         Outcome::Cancelled
@@ -1083,7 +1084,7 @@ const TOOL: Duration = Duration::from_secs(600);
 
 /// `program`, run to its deadline, what it said written to
 /// `log`: passed where it ended with 0, cancelled where it was ended as the
-/// job was asked to end ([`process::Error::asked`]), failed with `what`
+/// job was asked to end ([`supervision::Error::asked`]), failed with `what`
 /// otherwise.
 fn tool(program: &Program, mut log: File, what: &str) -> Outcome {
     match program.output(TOOL) {

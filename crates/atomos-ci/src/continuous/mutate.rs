@@ -54,7 +54,6 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use atomos_conformance::coverage::CORE;
@@ -797,7 +796,7 @@ pub fn run_part(
             atomos_syscall_process::jobserver::Server::new_in(&kept, 1)
                 .map_err(Failure::Jobserver)?,
         ),
-        stop: Arc::new(AtomicBool::new(false)),
+        stop: Arc::new(atomos_syscall_process::supervision::Stop::new()),
     };
     let scope = Scope::Part {
         package: package.to_owned(),

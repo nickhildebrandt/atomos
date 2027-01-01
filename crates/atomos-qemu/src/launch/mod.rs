@@ -63,7 +63,10 @@
 //! word for at most that long. A wait for several machines counts each
 //! one's own, begun on its QEMU, of those still waited for alone: a busy
 //! neighbour that has said its word never lengthens the wait for one that
-//! is silent.
+//! is silent. A TPM's manufacture is run to its end by atomos's one runner
+//! (`atomos_syscall_process::supervision`, decision 0200), held to the same
+//! patience; QEMU and `swtpm` are started by the runner's command and run
+//! beside their caller until the machine stops.
 //!
 //! ## A line to the machine
 //!
@@ -81,13 +84,14 @@ use std::ops::ControlFlow;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, ExitStatus, Stdio};
+use std::process::{Child, ExitStatus, Stdio};
 use std::sync::{Condvar, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::process::{PidfdFlags, pidfd_of_child};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::supervision::{Clock, Environment, Program, Streams, Waited};
 
 use crate::directory::{Directory, Unaddressed};
 use crate::machine::{self, Identity, Machine, Port, QEMU, Serial, TESTD_PORT, Written};
@@ -166,6 +170,10 @@ pub trait Waiting {
     ///
     /// [`Spent`] once it is: how, in the caller's measure.
     fn rest(&mut self) -> Result<Duration, Spent>;
+
+    /// The patience itself, as a person is told it: the bound a program
+    /// waited for by the one runner is said to have run past.
+    fn within(&self) -> Duration;
 }
 
 /// How a wait's patience was spent, in the measure the caller gave it --
@@ -209,6 +217,36 @@ impl Waiting for Deadline {
         at.checked_duration_since(Instant::now())
             .filter(|rest| !rest.is_zero())
             .ok_or_else(|| Spent(Box::new(Overdue(self.patience))))
+    }
+
+    fn within(&self) -> Duration {
+        self.patience
+    }
+}
+
+/// A launch's wait as the one runner holds a program to it
+/// ([`Clock`]): the rest its patience gives before each
+/// moment, and how the patience was spent once it was -- one bound, the
+/// caller's, whatever its measure.
+struct Held {
+    waiting: Box<dyn Waiting>,
+    /// How the patience was spent, once the runner was told it was.
+    spent: Option<Spent>,
+}
+
+impl Clock for Held {
+    fn rest(&mut self) -> Option<Duration> {
+        match self.waiting.rest() {
+            Ok(rest) => Some(rest),
+            Err(spent) => {
+                self.spent = Some(spent);
+                None
+            }
+        }
+    }
+
+    fn within(&self) -> Duration {
+        self.waiting.within()
     }
 }
 
@@ -271,9 +309,19 @@ pub enum Error {
         state: PathBuf,
         /// The TPM's log.
         log: PathBuf,
-        /// How the patience was spent.
+        /// How the patience was spent: none where the runner ended it for
+        /// a stop or a cap, which a launch never gives it.
         #[source]
-        spent: Spent,
+        spent: Option<Spent>,
+    },
+    /// This process noted a signal while a program of the machine's ran
+    /// to its end, and the one runner ended it (`supervision::Waited`).
+    #[error("{program} was ended, as the launch was asked to end by signal {signal}")]
+    Interrupted {
+        /// The program, by its absolute path.
+        program: &'static str,
+        /// The signal's number.
+        signal: i32,
     },
     /// A program's end could not be waited for, or asked.
     #[error("the end of a program could not be waited for")]
@@ -806,7 +854,10 @@ pub fn launch(
 /// QEMU as `described` is started: in its directory, which every socket it
 /// is told is named in, told what the description says, with `environment`
 /// alone, nothing on its standard input or output, and what it says on its
-/// standard error going to `errors`.
+/// standard error going to `errors` -- the one runner's command, its
+/// streams laid here: QEMU runs beside its caller, waited for by
+/// [`Launched::watch`] and stopped by [`Launched::stopped`], never run to
+/// an end by the runner.
 ///
 /// # Errors
 ///
@@ -820,11 +871,10 @@ fn hypervisor(
     environment: impl IntoIterator<Item = (OsString, OsString)>,
     errors: File,
 ) -> Result<Child, Error> {
-    Command::new(QEMU)
+    Program::new(QEMU, Environment::only(environment))
         .args(described.arguments()?)
         .current_dir(&described.directory)
-        .env_clear()
-        .envs(environment)
+        .command()
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(errors)
@@ -890,28 +940,36 @@ fn manufacture(tpm: &Tpm, life: Life, patience: &dyn Patience) -> Result<(), Err
     }
     .map_err(unmade(&tpm.log()))?;
     let began = Instant::now();
-    let mut setup = Command::new(SWTPM_SETUP)
+    let mut setup = Program::new(SWTPM_SETUP, Environment::only(MANUFACTURING_ENVIRONMENT))
         .args(tpm.manufacture())
         .current_dir(tpm.directory())
-        .env_clear()
-        .envs(MANUFACTURING_ENVIRONMENT)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(log)
-        .spawn()
+        .start(Streams::Into(log), |_| {})
         .map_err(unstarted(SWTPM_SETUP))?;
-    let ended = descriptor(&setup).and_then(|process| ended(&process, setup.id(), patience));
-    if !matches!(ended, Ok(Ok(()))) {
-        stopped(&mut setup);
-    }
-    if let Err(spent) = ended.map_err(Error::Unwaited)? {
-        return Err(Error::Unended {
-            state: tpm.state(),
-            log: tpm.log(),
-            spent,
-        });
-    }
-    let status = setup.wait().map_err(Error::Unwaited)?;
+    // The runner's one wait -- its end heard on its pidfd -- held to the
+    // caller's patience, and its group ended at the bound.
+    let process = setup
+        .id()
+        .map_or(0, |pid| pid.as_raw_nonzero().get().cast_unsigned());
+    let mut held = Held {
+        waiting: patience.begun(process),
+        spent: None,
+    };
+    let status = match setup.wait(&mut held, None).map_err(Error::Unwaited)? {
+        Waited::Exited(exit) => ExitStatus::from(exit),
+        Waited::Interrupted(signal) => {
+            return Err(Error::Interrupted {
+                program: SWTPM_SETUP,
+                signal,
+            });
+        }
+        Waited::Overran | Waited::Stopped | Waited::Excess => {
+            return Err(Error::Unended {
+                state: tpm.state(),
+                log: tpm.log(),
+                spent: held.spent,
+            });
+        }
+    };
     if !status.success() {
         return Err(Error::Unmanufactured {
             state: tpm.state(),
@@ -988,11 +1046,11 @@ fn emulator(tpm: &Tpm, commands: Commands) -> Result<Child, Error> {
         Commands::Recorded => tpm.recording().to_vec(),
         Commands::Unrecorded => Vec::new(),
     };
-    Command::new(SWTPM)
+    Program::new(SWTPM, Environment::Only(Vec::new()))
         .args(tpm.emulator())
         .args(recording)
         .current_dir(tpm.directory())
-        .env_clear()
+        .command()
         .stdin(Stdio::from(OwnedFd::from(listening)))
         .stdout(Stdio::null())
         .stderr(log)
@@ -1011,38 +1069,6 @@ fn stopped(program: &mut Child) {
 /// reuses its ID later.
 fn descriptor(program: &Child) -> Result<OwnedFd, std::io::Error> {
     Ok(pidfd_of_child(program, PidfdFlags::empty())?)
-}
-
-/// Whether the process `pid`, heard on its descriptor `process`, ended
-/// within `patience` -- reaped already or not: how the patience was spent
-/// where it did not.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a wait of its own over poll(2), standing when the row came, granted until 05-programpolls takes it onto `poll_until`, by 2027-03-26 (ci/owners.tsv, decision 0149)"
-)]
-fn ended(
-    process: &OwnedFd,
-    pid: u32,
-    patience: &dyn Patience,
-) -> Result<Result<(), Spent>, std::io::Error> {
-    let mut waiting = patience.begun(pid);
-    loop {
-        let rest = match waiting.rest() {
-            Ok(rest) => rest,
-            Err(spent) => return Ok(Err(spent)),
-        };
-        // Ready to read once it ended (`pidfd_open(2)`): one `poll(2)`,
-        // bounded by what is left of the patience -- asked again with what
-        // is left where a signal's handler cut it short, which `poll` is
-        // never restarted after (`signal(7)`).
-        let mut asked = [PollFd::new(process, PollFlags::IN)];
-        match poll(&mut asked, Some(&Timespec::from(rest))).map_err(std::io::Error::from) {
-            Ok(0) => {}
-            Ok(_) => return Ok(Ok(())),
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-            Err(error) => return Err(error),
-        }
-    }
 }
 
 impl Launched {

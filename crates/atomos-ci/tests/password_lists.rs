@@ -9,7 +9,6 @@
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use atomos_ci::machine::Machine;
@@ -18,6 +17,7 @@ use atomos_ci::password_lists::{self, BOUNDS, Bounds};
 use atomos_ci::plan::{self, Asked, GIB, Job, PASSWORD_LISTS, Tests, Work};
 use atomos_ci::replay::Setting;
 use atomos_ci::run::Outcome;
+use atomos_syscall_process::supervision::Stop;
 use atomos_task_grammar::model::Tier;
 
 /// The source the fixture's record pins, and its SHA-256.
@@ -154,7 +154,13 @@ impl Lists {
                 )
                 .expect("a jobserver"),
             ),
-            stop: Arc::new(AtomicBool::new(stop)),
+            stop: {
+                let stopped = Stop::new();
+                if stop {
+                    stopped.set();
+                }
+                Arc::new(stopped)
+            },
         }
     }
 
@@ -299,7 +305,7 @@ fn a_job_asked_to_end_while_its_test_runs_ends_the_test() {
         let (ended, stop) = (ended.clone(), Arc::clone(&setting.stop));
         move || {
             let mut reader = std::fs::File::open(ended).expect("opened");
-            stop.store(true, Ordering::SeqCst);
+            stop.set();
             let mut text = String::new();
             std::io::Read::read_to_string(&mut reader, &mut text).expect("read");
             text

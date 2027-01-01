@@ -38,10 +38,10 @@ use std::fs::File;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use atomos_conformance::owners::{self, CLIPPY, CONFIGURATION_VARIABLE, Product, TABLE};
+use atomos_syscall_process::supervision::Stop;
 
 use crate::process::Program;
 use crate::repository;
@@ -90,7 +90,7 @@ pub fn places(root: &Path) -> PathBuf {
 /// The job as the driver runs it on the repository at `root`: [`run`], each
 /// set of crates in its place of [`places`], by cargo itself.
 #[must_use]
-pub fn job(root: &Path, log: File, stop: &Arc<AtomicBool>) -> Outcome {
+pub fn job(root: &Path, log: File, stop: &Arc<Stop>) -> Outcome {
     run(root, &places(root), &Program::cargo(), log, stop)
 }
 
@@ -103,7 +103,7 @@ pub fn run(
     directory: &Path,
     cargo: &Program,
     mut log: File,
-    stop: &Arc<AtomicBool>,
+    stop: &Arc<Stop>,
 ) -> Outcome {
     let products = match read(root) {
         Ok(products) => products,
@@ -282,7 +282,8 @@ fn failed(log: &mut File, why: &str) -> Outcome {
 mod tests {
     use std::path::Path;
     use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
+
+    use atomos_syscall_process::supervision::Stop;
 
     use super::{BUILD, PLACES, arguments, place, run};
     use crate::process::Program;
@@ -354,7 +355,7 @@ mod tests {
             &root.path().join(run_in),
             &Program::new(cargo),
             std::fs::File::create(&log).expect("the log"),
-            &Arc::new(AtomicBool::new(false)),
+            &Arc::new(Stop::new()),
         );
         (
             std::fs::read_to_string(&log).expect("the log"),
@@ -465,7 +466,7 @@ mod tests {
             &bare.path().join("run"),
             &Program::new("/bin/true"),
             std::fs::File::create(&log).expect("the log"),
-            &Arc::new(AtomicBool::new(false)),
+            &Arc::new(Stop::new()),
         );
         assert!(
             matches!(&outcome, Outcome::Failed(why) if why.starts_with("the products' refusals: the index could not be read: ")),

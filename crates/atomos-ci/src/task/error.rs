@@ -6,7 +6,9 @@
 
 use std::path::PathBuf;
 
-use crate::{base, history, inputs, machine, oracle_tools, process, times, tools};
+use atomos_syscall_process::supervision;
+
+use crate::{base, history, inputs, machine, oracle_tools, times, tools};
 
 /// Why a run could not start, or not go on.
 #[derive(Debug, thiserror::Error)]
@@ -43,7 +45,7 @@ pub enum Error {
     /// A program of the run's own could not be started or waited for: the
     /// revision's statement.
     #[error(transparent)]
-    Program(#[from] process::Error),
+    Program(#[from] supervision::Error),
     /// A directory or file of the run could not be made.
     #[error("{} could not be made", path.display())]
     Unmade {
@@ -170,7 +172,7 @@ impl Error {
     pub(super) fn signal(&self) -> Option<i32> {
         match self {
             Self::Interrupted(signal)
-            | Self::Program(process::Error::Interrupted { signal, .. }) => Some(*signal),
+            | Self::Program(supervision::Error::Interrupted { signal, .. }) => Some(*signal),
             _ => None,
         }
     }

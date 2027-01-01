@@ -75,6 +75,7 @@ use std::time::{Duration, Instant};
 
 use atomos_arguments::{Flag, Invocation};
 use atomos_output::Output;
+use atomos_syscall_process::supervision::{self, Said};
 use atomos_task_grammar::hardware::{
     APP, ARCHIVE, App, CYCLES, Claim, Destination, HARNESS, HOST, KNOWN_HOSTS, MACHINE_RESTART,
     MACHINE_SHOW, REASON, RESTORE, ROLLBACK_FLAG, Restorable, SAMPLES, SECONDS, TREND, Topic,
@@ -83,7 +84,6 @@ use atomos_task_grammar::hardware::{
 use self::record::{Measure, Record, Row, Unit, Verdict};
 use self::remote::{CONNECT, HOST_KEY_REFUSED, Identity, Remote, UNREACHED};
 use crate::continuous::tables::Second;
-use crate::process::{self, Said};
 use crate::task::grammar::{DRY_RUN, WITHIN};
 use crate::task::{self, Misread};
 
@@ -680,7 +680,7 @@ pub enum Fault {
     },
     /// A program could not be started, or ran past its time.
     #[error(transparent)]
-    Program(#[from] process::Error),
+    Program(#[from] supervision::Error),
     /// The claim's unit did not end within its time.
     #[error("{unit} did not end within {} s; it was stopped where the machine still answered", within.as_secs())]
     Overdue {
@@ -839,7 +839,7 @@ fn held_to_the_mark(
 const fn lost(fault: &Fault) -> bool {
     matches!(
         fault,
-        Fault::Unreachable { .. } | Fault::Program(process::Error::Overran { .. })
+        Fault::Unreachable { .. } | Fault::Program(supervision::Error::Overran { .. })
     )
 }
 
@@ -1368,7 +1368,7 @@ const fn joined(verdict: Verdict, judged: Verdict) -> Verdict {
 /// (REQ-CI-785): an answer that came past its time, however soon its look
 /// began, is not back within it -- a close case, a machine back just
 /// before its time but heard only after it, goes against the claim, as a
-/// program's end does ([`crate::process::Started::overran`]).
+/// program's end does ([`atomos_syscall_process::supervision::Started::overran`]).
 fn returned(
     reboot: &Reboot,
     before: &Identity,
