@@ -56,6 +56,7 @@ profile "atomos-time" {
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
   # What its trace recorded it reading, executing and connecting to.
+  "/usr/local/share/ca-certificates/**" r,
   "/usr/share/ca-certificates/**" r,
   /etc/ssl/certs/ r,
   /etc/ssl/certs/ca-certificates.crt r,
@@ -105,6 +106,7 @@ profile "atomos-time-serve" {
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
   # What its trace recorded it reading, executing and connecting to.
+  "/usr/local/share/ca-certificates/**" r,
   /etc/ssl/openssl.cnf r,
   /run/atomos-time/status r,
 }
