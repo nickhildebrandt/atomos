@@ -205,8 +205,8 @@ msgid "Save _Automatically"
 msgstr "Gem _automatisk"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr "Gem dokumenter, der har en fil, to sekunder efter hver ændring, og når vinduet mister fokus"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
+msgstr "Gem dokumenter, der har en fil, to sekunder efter at skrivningen stopper, og når vinduet mister fokus. Kladder bevarer alligevel hver ændring inden for to sekunder"
 
 msgid "_Restore Session"
 msgstr "_Gendan session"
@@ -1361,8 +1361,8 @@ msgid "Save Automatically"
 msgstr "Gem automatisk"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr "Hvorvidt et dokument, der har en fil, gemmes i den, når dets kladde skrives efter den sidste ændring (auto-save-delay), og når dets vindue mister fokus. Kladder bevares under alle omstændigheder."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
+msgstr "Hvorvidt et dokument, der har en fil, gemmes i den, når auto-save-delay er gået siden dets sidste ændring, og når dets vindue mister fokus. Kladder bevares under alle omstændigheder, og hver skrives inden for auto-save-delay efter en ændring."
 
 # Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"

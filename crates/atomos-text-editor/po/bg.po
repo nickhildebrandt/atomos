@@ -205,8 +205,8 @@ msgid "Save _Automatically"
 msgstr "_Автоматично запазване"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr "Запазване на документите, които имат файл, две секунди след всяка промяна и когато прозорецът загуби фокуса"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
+msgstr "Запазване на документите, които имат файл, две секунди след спиране на писането и когато прозорецът загуби фокуса. Черновите и без това пазят всяка промяна в рамките на две секунди"
 
 msgid "_Restore Session"
 msgstr "_Възстановяване на сесията"
@@ -1363,8 +1363,8 @@ msgid "Save Automatically"
 msgstr "Автоматично запазване"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr "Дали документ, който има файл, да се запазва в него, когато черновата му се запише след последната промяна („auto-save-delay“) и когато прозорецът му загуби фокуса. Черновите се пазят и в двата случая."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
+msgstr "Дали документ, който има файл, да се запазва в него, когато от последната му промяна изтече „auto-save-delay“ и когато прозорецът му загуби фокуса. Черновите се пазят и в двата случая, като всяка се записва в рамките на „auto-save-delay“ след промяна."
 
 # Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"

@@ -205,8 +205,8 @@ msgid "Save _Automatically"
 msgstr "Lagre _automatisk"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr "Lagre filer som finnes på disk, to sekunder etter hver endring og når vinduet mister fokus"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
+msgstr "Lagre filer som finnes på disk, to sekunder etter at du slutter å skrive og når vinduet mister fokus. Utkast tar uansett vare på hver endring innen to sekunder"
 
 msgid "_Restore Session"
 msgstr "_Gjenopprett økt"
@@ -1361,8 +1361,8 @@ msgid "Save Automatically"
 msgstr "Lagre automatisk"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr "Om en fil som finnes på disk, lagres dit når utkastet skrives etter siste endring (auto-save-delay) og når vinduet mister fokus. Utkast beholdes uansett."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
+msgstr "Om en fil som finnes på disk, lagres dit når auto-save-delay har gått siden siste endring og når vinduet mister fokus. Utkast beholdes uansett, og hvert utkast skrives innen auto-save-delay etter en endring."
 
 # Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"

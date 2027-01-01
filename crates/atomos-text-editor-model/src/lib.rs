@@ -14,7 +14,8 @@
 //!   bytes are text, which encoding they are read in, and what an encoding
 //!   cannot hold of a text;
 //! - what is kept between runs: the [`session`]'s windows and pages, its
-//!   drafts and its recent documents;
+//!   drafts and its recent documents, and when a document's text is kept
+//!   -- its draft, and its save by itself ([`keeping`]);
 //! - what a person names on the command line -- its tree and the launch it
 //!   asks ([`command_line`]), and the files, standard input and positions
 //!   its operands name ([`arguments`]) -- and in the go-to-line bar
@@ -43,6 +44,7 @@ pub mod editing;
 pub mod editorconfig;
 pub mod encoding;
 pub mod gitignore;
+pub mod keeping;
 pub mod modeline;
 pub mod path;
 pub mod position;

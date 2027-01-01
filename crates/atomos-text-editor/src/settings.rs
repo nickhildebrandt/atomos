@@ -153,10 +153,13 @@ where
     class.value_by_nick(nick)?.to_value(&class).get::<T>().ok()
 }
 
-/// How long a document's text rests after an edit before its draft is
-/// written and, where `autosave` is on, before it saves itself to its file:
-/// `auto-save-delay`, in seconds, at least one. One pause for both, so that
-/// the file is never written before its draft is due.
+/// The delay a document's draft is written after, counted from the first
+/// edit no draft holds, later ones moving it not (R22.13) -- and, where
+/// `autosave` is on, the pause after its last edit before it saves itself
+/// to its file: `auto-save-delay`, in seconds, at least one, two by default
+/// ([`atomos_text_editor_model::keeping`]). One delay for both, so that a
+/// save after a pause never comes before the draft of its last edit is
+/// due.
 #[must_use]
 pub fn auto_save_delay(settings: &gio::Settings) -> std::time::Duration {
     let seconds = gio::prelude::SettingsExt::uint(settings, keys::AUTO_SAVE_DELAY).max(1);

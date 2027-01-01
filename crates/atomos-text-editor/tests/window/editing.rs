@@ -665,12 +665,13 @@ fn pause() -> Duration {
 }
 
 /// Requirement: M12.22, with "Save Automatically" on a document that has a
-/// file is saved a pause after its last edit, the pause its drafts wait
-/// (`auto-save-delay`, review finding 6 of 2026-12-22); a page closed with
+/// file is saved a pause after its last edit, each edit starting the pause
+/// again, the delay its drafts are written within (`auto-save-delay`,
+/// review finding 6 of 2026-12-22; `keeping`); a page closed with
 /// a save due saves nothing. Technique: state-based testing on the main
 /// loop, a lower bound on the wait (§5d rule 45: load only lengthens it),
-/// the pause set to 4 s -- above the tests' own, the default's 3 s and the
-/// 2 s the pause was once fixed at, so that only the setting explains it. Oracle: the bytes of the file read
+/// the pause set to 4 s -- above the tests' own and the default's 2 s, so
+/// that only the setting explains it. Oracle: the bytes of the file read
 /// back, written no earlier than the pause after the last edit; the
 /// document no longer modified; no save begun after the close.
 fn autosaved() {
@@ -687,7 +688,9 @@ fn autosaved() {
     let path = scratch.path().join("saved.txt");
     document.place_cursor(&document.end_iter());
     document.insert_at_cursor("\ntwo");
-    // A second edit starts the pause again.
+    // A second edit half a pause later starts the pause again: the save
+    // comes a pause after it, not after the first.
+    ran_for(pause / 2);
     let edited = Instant::now();
     document.insert_at_cursor(" ");
     until("the document saving itself", || {

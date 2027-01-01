@@ -214,8 +214,8 @@ msgid "Save _Automatically"
 msgstr "Saglabāt _automātiski"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr "Saglabāt dokumentus, kuriem ir datne, divas sekundes pēc katras izmaiņas un kad logs zaudē fokusu"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
+msgstr "Saglabāt dokumentus, kuriem ir datne, divas sekundes pēc rakstīšanas beigām un tad, kad logs zaudē fokusu. Katra izmaiņa tik un tā nonāk melnrakstā divu sekunžu laikā"
 
 msgid "_Restore Session"
 msgstr "_Atjaunot sesiju"
@@ -1394,8 +1394,8 @@ msgid "Save Automatically"
 msgstr "Saglabāt automātiski"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr "Vai dokuments, kuram ir datne, tiek tajā saglabāts, kad tā melnraksts tiek ierakstīts pēc pēdējās izmaiņas (auto-save-delay) un kad tā logs zaudē fokusu. Melnraksti tiek saglabāti jebkurā gadījumā."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
+msgstr "Vai dokuments, kuram ir datne, tiek tajā saglabāts, kad kopš tā pēdējās izmaiņas ir pagājis auto-save-delay, un tad, kad tā logs zaudē fokusu. Melnraksti tiek glabāti jebkurā gadījumā, un katrs tiek ierakstīts auto-save-delay laikā pēc izmaiņas."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Hidden Files"
