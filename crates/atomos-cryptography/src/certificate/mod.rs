@@ -78,6 +78,7 @@ use crate::digest::{Sha2, SignatureFormat, Standard};
 use crate::key::{PrivateKey, PublicKey, certificate_digest};
 use crate::policy::FOREIGN_SIGNATURES;
 
+pub use issuer::Issuer;
 pub use request::{RequestedExtension, SigningRequest};
 
 /// How many seconds a day has: what OpenSSL counts a time's distance in,
@@ -374,6 +375,10 @@ impl Certificate {
 
     /// Whether `key` is the private half of the key this certifies.
     #[must_use]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+    )]
     pub fn certifies(&self, key: &PrivateKey) -> bool {
         self.x509
             .public_key()
@@ -923,17 +928,29 @@ pub struct Request<'a> {
     pub permitted: Option<&'a str>,
 }
 
-/// Who signs a certificate.
-#[derive(Debug, Clone, Copy)]
-pub enum Issuer<'a> {
-    /// The subject's own key: a root, signed by itself.
-    Itself(&'a PrivateKey),
-    /// An authority, by its certificate and its key.
-    Authority(&'a Certificate, &'a PrivateKey),
-    /// A key with no certificate of its own, by the name it is known by --
-    /// the issuer's common name -- and its private half: an
-    /// administrator's, whom a machine knows by the key its image lists.
-    Named(&'a str, &'a PrivateKey),
+/// [`Issuer`], in a module of its own so that the lift of
+/// `clippy::disallowed_types` stands on the enum's derived impls too, which
+/// name its keys' type again (`Clone`'s assertions), and on nothing else.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
+mod issuer {
+    use super::Certificate;
+    use crate::key::PrivateKey;
+
+    /// Who signs a certificate.
+    #[derive(Debug, Clone, Copy)]
+    pub enum Issuer<'a> {
+        /// The subject's own key: a root, signed by itself.
+        Itself(&'a PrivateKey),
+        /// An authority, by its certificate and its key.
+        Authority(&'a Certificate, &'a PrivateKey),
+        /// A key with no certificate of its own, by the name it is known by
+        /// -- the issuer's common name -- and its private half: an
+        /// administrator's, whom a machine knows by the key its image lists.
+        Named(&'a str, &'a PrivateKey),
+    }
 }
 
 /// A certificate, version 3, for `subject_key` as `request` says, signed
@@ -1283,6 +1300,10 @@ fn verified(
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 #[expect(
     clippy::disallowed_methods,
     reason = "the encoder's own tests, below every profile (decision 0346)"

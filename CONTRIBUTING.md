@@ -2666,7 +2666,8 @@ can test.
 | `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged, and admitted by one typed rule each service gives as data -- the one way every service names and judges who connected -- and the users a process runs as, read from its status; the account that holds the other end of a TCP connection of this machine's, by the kernel's sockets' diagnostics; and what the unit a program runs in held at most, which it says as it ends |
 | `atomos-tpm` | atomos's own objects in a machine's TPM 2.0 (roadmap M18.4, decision 0065 as amended 2026-12-23): the storage key at `0x81000001` taken as it is, never made; the moment's policy worked out once -- `PolicyPCR` over PCR 11 as `.pcrsig` signs it, `PolicyAuthorize` by `.pcrpkey`, `PolicyPCR` over PCR 7 and 12 by value --, held equal to `systemd-creds`'; and the journal's anchor key under it, made, checked and signing; the endorsement key and its certificate, the attestation key, credential activation, Certify and Quote, and the device's usage keys under their two approvals; over `atomos-cryptography`'s module `tpm`, the one binding |
 | `atomos-machine-record` | The ESP's machine record (decision 0304 §3, roadmap M7.61): two copies on every ESP outside its FAT tree, in the reserved sectors and beyond the volume, each a generation of typed, bounded entries -- the machine's files and the intent of the ESP's content -- under a checksum, the vault's tag and an anchor in the TPM; which copy counts before the vault opens and after it; one reader and writer, linking no cryptography, so that PID 1 reads it |
-| `atomos-signer` | The device signer's protocol, pure and linking no TPM (roadmap M4.69): its versioned, bounded records of a request and an answer, the typed operations of a purpose -- never "sign these bytes" --, the message it signs built behind a prefix of its own, the image's admissions of a unit to an operation, and a caller's client |
+| `atomos-signer` | The signers' one protocol, pure and linking no TPM (roadmap M4.69, M15.155): its versioned, bounded records of a request and an answer, the typed operations of a purpose -- never "sign these bytes" --, the message it signs built behind a prefix of its own, the image's admissions of a unit to an operation, a caller's client, and a build's session with the signer beside it |
+| `atomos-build-signer` | The signer that answers a build (roadmap M15.155, decision 0056 as amended 2026-12-30): the keys a build never holds -- the project's Secure Boot db key, which also signs kernel modules on an administrator's computer, and a machine's PCR policy key -- made, read and held to what a firmware and a TPM take, each request of atomos-signer's protocol answered by the key it names, the signature built from the typed fields it carries, and no engine crate linking it |
 | `atomos-device-signer` | The one program of an image that uses a key in the TPM (roadmap M4.69), so that no networked process opens `/dev/tpmrm0`: socket-activated before `sysinit.target`, without a network, as its own user in the group `tss`; each caller judged by its pidfd and unit against the image's admissions, its typed operation done, and who asked for what said to the journal |
 | `atomos-permissions` | The one permission model of atomos (decision 0274): which app, service, unit or command of a person's may have a sensitive resource -- by the person's consent, asked once and remembered, or by the project's grant in the signed image, never of a person's privacy --, in one vocabulary, one table format, one decision on the verdict every asker shares and one access history |
 | `atomos-access` | What every asker of atomos shares (decision 0297): whether the person is present to be asked, one ordered verdict whose every error is a refusal, and the access record each decision writes to the journal -- facts handed in, no input or output |
@@ -3950,11 +3951,16 @@ inherited from the workspace, each by the crate it is:
   `atomos-version`. It runs on a test
   machine alone, laid by `atomos test` in the test's layer where the TPM
   opens the vault; no crate depends on it.
-- `atomos-signer` depends on `atomos-cryptography` and `atomos-syscall`
-  alone: the device signer's protocol, its admissions and a caller's
-  client, linking no TPM, so that `atomos-modules` writes the admissions
-  as the signer reads them and a caller asks it by the same records,
-  neither depending on the signer's program (§5d rule 4).
+- `atomos-signer` depends on `atomos-cryptography`, `atomos-error` and
+  `atomos-syscall` alone: the signers' one protocol, the device signer's
+  admissions and a caller's client, linking no TPM, so that
+  `atomos-modules` writes the admissions as the signer reads them and a
+  caller asks it by the same records, neither depending on the signer's
+  program (§5d rule 4). `atomos-engine` depends on it for a build's
+  requests and holds no key; `atomos-build-signer`, which holds a build's
+  keys and answers those requests, is linked by `atomos-cli` alone, which
+  starts it beside a build as a process of its own (roadmap M15.155), and
+  by no engine crate.
   `atomos-device-signer` depends on it, on `atomos-tpm`, on `atomos-peer`,
   by which it judges a caller (decision 0216), on `atomos-init-interface`,
   which says where PID 1 hands on the image's PCR policy and the PCR it is

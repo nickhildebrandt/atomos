@@ -252,7 +252,7 @@ fn a_build_whose_db_key_is_not_its_certificate_s_is_refused_before_it_builds() {
     );
     common::signing_keys(&at.join("atomos.project.keys/gw"));
     let (_, another) =
-        atomos_engine::secure_boot::made_for_a_project("another").expect("another key");
+        atomos_build_signer::secure_boot::made_for_a_project("another").expect("another key");
     std::fs::write(at.join("atomos.project.keys/secure-boot-db.crt"), another).expect("written");
     let programs = common::stand_ins(
         &at,
@@ -277,10 +277,13 @@ fn a_build_whose_db_key_is_not_its_certificate_s_is_refused_before_it_builds() {
         ],
     );
     assert_eq!(code, Some(1), "{said}");
+    // The signer beside the build opened them, and refuses the build its
+    // certificate, saying why (roadmap M15.155).
     assert!(
         said.contains(
-            "error: the Secure Boot db key in ./atomos.project.keys: secure boot: the db key is \
-             not the key of the db certificate beside it"
+            "the signer refused secure-boot-db.certificate: the Secure Boot db key in \
+             ./atomos.project.keys: secure boot: the db key is not the key of the db certificate \
+             beside it"
         ),
         "{said}"
     );

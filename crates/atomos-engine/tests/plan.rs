@@ -50,7 +50,7 @@ impl Legacy for Users {
                 .with("name", &user.name.value)
                 .with("shell", user.login_shell());
                 // The machine's host key, where the build made one first.
-                match generated.public("host") {
+                match generated.public("ssh-host") {
                     Some(key) => step.with("host", key),
                     None => step,
                 }
@@ -142,7 +142,7 @@ fn what_the_build_generated_is_what_its_steps_are_planned_from() {
     // A host key the build made before it planned reaches the steps that say
     // it, and their keys: another key is another build.
     let generated =
-        |key: &str| Auxiliary::generating(Generated::of([("host".to_owned(), key.to_owned())]));
+        |key: &str| Auxiliary::generating(Generated::of([("ssh-host".to_owned(), key.to_owned())]));
     let planned = |aux: &Auxiliary| {
         plan::derive(&common::config(TWO_USERS), &with_users(1), aux).expect("a plan")
     };
@@ -159,7 +159,7 @@ fn what_the_build_generated_is_what_its_steps_are_planned_from() {
 }
 
 /// Verifies: REQ-BUILD-727. Technique: scenario -- two builds that each make
-/// the machine's key, and one handed the key the first made. Oracle:
+/// the machine's key, and one whose signer kept the key the first made. Oracle:
 /// decision 0013 (generated key material is made afresh unless the
 /// operator gave it, its private half reaches the operator alone, its
 /// public half the modules) and the primitivesplan study's §4.2 (generated
@@ -175,7 +175,7 @@ fn generated_material_has_no_key_and_only_its_public_half_keys_a_step() {
     use atomos_modulekit::declare::{Fact, Facts};
 
     let wanted = [Want {
-        name: "host".to_owned(),
+        name: "ssh-host".to_owned(),
         comment: "root@gw".to_owned(),
         kind: KeyKind::AccountSsh,
     }];
@@ -187,13 +187,21 @@ fn generated_material_has_no_key_and_only_its_public_half_keys_a_step() {
         )
         .expect("a plan")
     };
-    let made = Material::produced(&wanted, &Given::new()).expect("a key");
+    // The signer beside the build, which keeps what it makes where the
+    // test reads it back.
+    let kept_by = std::sync::Arc::new(atomos_build_signer::ssh::InMemory::default());
+    let keys = atomos_build_signer::Keys::of_a_test_run()
+        .expect("keys of the run's own")
+        .keeping(Ok(Box::new(Shared(std::sync::Arc::clone(&kept_by)))));
+    let signing = common::signing_by(keys);
+    let made = Material::produced(&wanted, &Given::new(), &signing).expect("a key");
     let one = planned(&made);
     assert_eq!(one.steps.len(), 2, "a step for each user");
 
-    // Made afresh, so another build plans other keys: no step of one is
-    // served from what the other kept.
-    let afresh = Material::produced(&wanted, &Given::new()).expect("a key");
+    // Made afresh by another build's signer, so another build plans other
+    // keys: no step of one is served from what the other kept.
+    let afresh =
+        Material::produced(&wanted, &Given::new(), &common::a_signer_of_its_own()).expect("a key");
     let other = planned(&afresh);
     assert!(
         one.steps
@@ -201,37 +209,60 @@ fn generated_material_has_no_key_and_only_its_public_half_keys_a_step() {
             .all(|step| other.steps.iter().all(|kept| kept.key != step.key))
     );
 
-    // Its private half is in no step, so in no key and in nothing kept.
+    // Its private half is the signer's: in no step, so in no key and in
+    // nothing kept, and never the build's.
     let (_, pair) = made.pairs().next().expect("one pair");
+    assert_eq!(pair.private(), None);
+    let private = atomos_build_signer::ssh::Keeper::kept(kept_by.as_ref(), "ssh-host")
+        .expect("read")
+        .expect("kept by the signer");
+    let private = private.expose_secret();
     assert!(
-        one.steps.iter().all(|step| {
-            !String::from_utf8_lossy(&step.step.canonical()).contains(pair.private())
-        })
+        one.steps
+            .iter()
+            .all(|step| { !String::from_utf8_lossy(&step.step.canonical()).contains(private) })
     );
 
-    // Handed in by the operator, it is the same key, and the same plan.
-    let mut given = Given::new();
-    given.insert(
-        "host".to_owned(),
-        atomos_secret::SecretString::from(pair.private()),
-    );
-    let kept = Material::produced(&wanted, &given).expect("the key handed in");
+    // Kept by its signer, it is the same key, and the same plan.
+    let kept = Material::produced(&wanted, &Given::new(), &signing).expect("the key kept");
     assert_eq!(planned(&kept), one);
 
     // What a content key takes of it: the facts a module read, the public
     // half alone -- another for each fresh build, the same for the key
-    // handed in, and never the private half.
-    let read: std::collections::BTreeSet<Fact> =
-        [Fact::Generated("host".to_owned())].into_iter().collect();
+    // kept, and never the private half.
+    let read: std::collections::BTreeSet<Fact> = [Fact::Generated("ssh-host".to_owned())]
+        .into_iter()
+        .collect();
     let facts = |material: &Material| Facts::new(material.generated()).values(&read);
     let made_facts = facts(&made);
     assert_ne!(made_facts, facts(&afresh));
     assert_eq!(made_facts, facts(&kept));
     assert_eq!(made_facts.values().flatten().count(), 1, "the public half");
-    let private = pair.private().as_bytes();
+    let private = private.as_bytes();
     assert!(made_facts.values().flatten().all(|value| {
         !value.is_empty() && !value.windows(private.len()).any(|window| window == private)
     }));
+}
+
+/// A keeper the test shares with the signer it hands it to.
+#[derive(Debug)]
+struct Shared(std::sync::Arc<atomos_build_signer::ssh::InMemory>);
+
+impl atomos_build_signer::ssh::Keeper for Shared {
+    fn kept(
+        &self,
+        name: &str,
+    ) -> Result<Option<atomos_secret::SecretString>, atomos_build_signer::ssh::Error> {
+        self.0.kept(name)
+    }
+
+    fn keep(
+        &self,
+        name: &str,
+        pair: &atomos_build_signer::ssh::Pair,
+    ) -> Result<(), atomos_build_signer::ssh::Error> {
+        self.0.keep(name, pair)
+    }
 }
 
 #[test]
@@ -428,7 +459,7 @@ fn answers_derived_with_another_registry_name_the_module_nobody_asked() {
 /// Answers planned against one material are never keyed as of another.
 #[test]
 fn answers_derived_with_other_generated_material_are_refused() {
-    let key = |key: &str| Generated::of([("host".to_owned(), key.to_owned())]);
+    let key = |key: &str| Generated::of([("ssh-host".to_owned(), key.to_owned())]);
     let config = common::config(TWO_USERS);
     let registry = with_users(1);
     let one = common::answers(&config, &registry, &key("ssh-ed25519 AAAAone")).expect("asked");

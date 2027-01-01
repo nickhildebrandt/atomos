@@ -185,11 +185,15 @@ fn assembled_for_real(
         SENTINEL,
     )
     .map_err(|error| atomos_error::said(&error))?;
-    let signer = atomos_engine::secure_boot::Signer::of_a_test_run()
-        .map_err(|error| atomos_error::said(&error))?;
+    let signing = atomos_engine::signing::Signing::new(
+        atomos_build_signer::Keys::of_a_test_run()
+            .map_err(|error| atomos_error::said(&error))?
+            .on_a_thread()
+            .map_err(|error| atomos_error::said(&error))?,
+    );
     atomos_engine::build::assemble(
         (&config.clone().into(), &registry, &sources),
-        (&sandbox, &signer),
+        (&sandbox, &signing),
         &cache,
         &atomos_engine::material::Given::new(),
         &atomos_engine::progress::Silent,

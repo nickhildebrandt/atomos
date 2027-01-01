@@ -54,9 +54,21 @@ pub const SEED: usize = 32;
 
 /// A private key, OpenSSL's from the moment it is made or read, never
 /// copied out and never printed: OpenSSL wipes it when it goes.
-#[derive(Clone)]
 pub struct PrivateKey {
     pub(crate) key: PKey<Private>,
+}
+
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
+impl Clone for PrivateKey {
+    /// The same key, OpenSSL's count of it raised: nothing copied out.
+    fn clone(&self) -> Self {
+        Self {
+            key: self.key.clone(),
+        }
+    }
 }
 
 /// A public key.
@@ -149,6 +161,10 @@ pub(crate) fn certificate_digest(kind: Kind) -> MessageDigest {
 pub(crate) const UNMADE: &str = "a kind of key derived from another, or made by a program that holds it, is not made by \
      atomos's generators";
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 impl PrivateKey {
     /// A key nobody has seen, of the kind of the register `kind` is
     /// ([`crate::policy::keys`]): of the algorithm its purpose's row of the
@@ -312,6 +328,10 @@ impl PrivateKey {
     }
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 impl std::fmt::Debug for PrivateKey {
     /// The kind, and nothing of the key.
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -688,6 +708,10 @@ impl PublicKey {
 
     /// Whether this is the public half of `private`.
     #[must_use]
+    #[expect(
+        clippy::disallowed_types,
+        reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+    )]
     pub fn is_public_half_of(&self, private: &PrivateKey) -> bool {
         self.key.public_eq(&private.key)
     }
@@ -731,6 +755,10 @@ pub fn x25519_public(private: &[u8; 32]) -> Result<[u8; 32], Refused> {
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 pub(crate) mod tests {
     use std::path::Path;
 
@@ -771,6 +799,21 @@ pub(crate) mod tests {
         openssl(directory, &arguments);
         let pem = std::fs::read(directory.join("foreign.pem")).expect("written");
         PrivateKey::read_pem(&pem).expect("read")
+    }
+
+    /// Verifies: REQ-BUILD-785. Technique: example. Oracle: relation
+    /// (Ed25519 is deterministic). A key cloned is the same key, its
+    /// signature the same bytes, OpenSSL's count of it raised: nothing
+    /// copied out of it.
+    #[test]
+    fn a_key_cloned_is_the_same_key() {
+        let key = PrivateKey::generated(Kind::Ed25519).expect("made");
+        let cloned = key.clone();
+        assert!(key.public().expect("public").is_public_half_of(&cloned));
+        assert_eq!(
+            cloned.sign(b"a message").expect("signed"),
+            key.sign(b"a message").expect("signed")
+        );
     }
 
     #[test]

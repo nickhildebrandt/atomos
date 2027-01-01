@@ -270,6 +270,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-build-signer"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-elf",
+ "atomos-error",
+ "atomos-image",
+ "atomos-pki",
+ "atomos-secret",
+ "atomos-signer",
+ "atomos-syscall",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-bus"
 version = "0.1.0"
 dependencies = [
@@ -1091,6 +1106,7 @@ dependencies = [
  "atomos-secret",
  "atomos-secret-patterns",
  "atomos-security-documents",
+ "atomos-signer",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",
@@ -1430,6 +1446,7 @@ dependencies = [
  "atomos-bluetooth",
  "atomos-brake",
  "atomos-budget",
+ "atomos-build-signer",
  "atomos-bus",
  "atomos-bus-policy",
  "atomos-cache",
@@ -1891,6 +1908,7 @@ dependencies = [
  "atomos-fat",
  "atomos-fnmatch",
  "atomos-hexadecimal",
+ "atomos-image-names",
  "atomos-init",
  "atomos-json",
  "atomos-namespace",
@@ -3848,6 +3866,7 @@ name = "atomos-signer"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-syscall",
  "thiserror",
 ]

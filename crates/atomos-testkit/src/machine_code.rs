@@ -39,6 +39,29 @@ pub fn program_of_64_bits(code: &[u8]) -> Vec<u8> {
     file
 }
 
+/// A relocatable object of x86-64 as small as one is -- its header, no
+/// section, and `body` after it --: what a kernel module is to a signer
+/// that holds what it signs to an unsigned ELF relocatable object of the
+/// machine's (`atomos_elf::relocatable`), each `body` another module.
+#[must_use]
+pub fn object_of_64_bits(body: &[u8]) -> Vec<u8> {
+    let mut file = Vec::new();
+    file.extend_from_slice(b"\x7fELF\x02\x01\x01\0\0\0\0\0\0\0\0\0");
+    file.extend_from_slice(&1_u16.to_le_bytes()); // relocatable
+    file.extend_from_slice(&0x3e_u16.to_le_bytes()); // x86-64
+    file.extend_from_slice(&1_u32.to_le_bytes());
+    // No start, no program headers, no section headers, no flags.
+    for word in [0_u64, 0, 0] {
+        file.extend_from_slice(&word.to_le_bytes());
+    }
+    file.extend_from_slice(&0_u32.to_le_bytes());
+    for half in [64_u16, 0, 0, 64, 0, 0] {
+        file.extend_from_slice(&half.to_le_bytes());
+    }
+    file.extend_from_slice(body);
+    file
+}
+
 /// A program of 32-bit x86, `code` at its start: what the kernel runs
 /// through its IA-32 emulation, its calls those of another architecture.
 ///
@@ -125,7 +148,7 @@ pub fn pausing() -> Vec<u8> {
 
 #[cfg(test)]
 mod tests {
-    use super::{UNSUPPORTED, calling, program_of_64_bits};
+    use super::{UNSUPPORTED, calling, object_of_64_bits, program_of_64_bits};
 
     /// Verifies: REQ-PERM-189 (the program its breakers run). Technique:
     /// partition -- a call's number and each of its arguments. Oracle: the Intel SDM's encodings of `mov r32,
@@ -148,5 +171,19 @@ mod tests {
         assert_eq!(program.len(), program_of_64_bits(code).len());
         // ENOSYS, 38 in asm-generic/errno.h.
         assert_eq!(UNSUPPORTED, 38);
+    }
+
+    /// Verifies: REQ-BUILD-785 (the module a signer's test hands it).
+    /// Technique: example. Oracle: the one reader of ELF's, which takes it
+    /// as a relocatable object of x86-64 (`EM_X86_64`, 62) of no section.
+    #[test]
+    fn an_object_is_relocatable_for_x86_64_and_carries_its_body() {
+        let object = object_of_64_bits(b"a module");
+        assert_eq!(
+            atomos_elf::relocatable(&object, 62).map(|sections| sections.len()),
+            Ok(0)
+        );
+        assert!(object.ends_with(b"a module"));
+        assert_eq!(object.len(), 64 + 8);
     }
 }

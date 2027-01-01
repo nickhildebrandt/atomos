@@ -14,6 +14,8 @@
 //! Nothing here installs a package, so nothing reaches a network: a whole
 //! build from the test archive is `tests/offline.rs`.
 
+mod common;
+
 use std::io::Cursor;
 
 use atomos_config::schema::Config;
@@ -140,10 +142,7 @@ fn a_directory_made_for_a_link_that_names_nothing_is_said_by_the_build() {
     .expect("one module");
     let built = build::assemble(
         (&config.clone().into(), &registry, &Sources::new(".")),
-        (
-            &Refusing,
-            &atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key of the run's own"),
-        ),
+        (&Refusing, common::signing()),
         &Cache::none(),
         &material::Given::new(),
         &atomos_engine::progress::Silent,
@@ -174,10 +173,7 @@ fn a_configuration_becomes_a_filesystem_of_what_its_steps_wrote() {
 
     let built = build::assemble(
         (&config.clone().into(), &registry, &Sources::new(".")),
-        (
-            &Refusing,
-            &atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key of the run's own"),
-        ),
+        (&Refusing, common::signing()),
         &Cache::none(),
         // Nothing handed in: this configuration asks for no generated material,
         // so there is nothing for an earlier build to have left behind.
@@ -252,10 +248,7 @@ fn what_the_sandbox_left_beside_it_is_said_with_the_build_s_warnings() {
     .expect("one module");
     let built = build::assemble(
         (&config.clone().into(), &registry, &Sources::new(".")),
-        (
-            &LeavingOne,
-            &atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key of the run's own"),
-        ),
+        (&LeavingOne, common::signing()),
         &Cache::none(),
         &material::Given::new(),
         &atomos_engine::progress::Silent,
@@ -293,11 +286,7 @@ fn two_builds_of_one_configuration_pack_to_the_same_bytes() {
         .expect("one module");
         let built = build::assemble(
             (&config.clone().into(), &registry, &Sources::new(".")),
-            (
-                &Refusing,
-                &atomos_engine::secure_boot::Signer::of_a_test_run()
-                    .expect("a key of the run's own"),
-            ),
+            (&Refusing, common::signing()),
             &Cache::none(),
             &material::Given::new(),
             &atomos_engine::progress::Silent,

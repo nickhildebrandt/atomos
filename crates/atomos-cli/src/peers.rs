@@ -83,7 +83,7 @@ pub(crate) fn write(
             .ok_or_else(missing)?;
         let private = material
             .pairs()
-            .find_map(|(made, pair)| (made == name).then(|| pair.private()))
+            .find_map(|(made, pair)| (made == name).then(|| pair.private()).flatten())
             .ok_or_else(missing)?;
         let server = servers.get(&device.network).ok_or_else(missing)?;
         let contents = atomos_engine::peers::file(config, access, peer, private, server)
@@ -130,7 +130,9 @@ mod tests {
     #[test]
     fn a_device_the_build_made_a_key_for_is_given_its_file_and_its_operator_alone() {
         let mut config = gateway();
-        let made = Material::produced(&Material::wanted(&config), &Given::new()).expect("made");
+        let signing = crate::signer::of_a_run().expect("the run's signer");
+        let made =
+            Material::produced(&Material::wanted(&config), &Given::new(), &signing).expect("made");
         let name = named_for_a_peer("office", "branch-office");
         let (_, pair) = made
             .pairs()
@@ -161,7 +163,10 @@ mod tests {
         let file = directory.join("wireguard/branch-office/office.conf");
         assert_eq!(written, std::slice::from_ref(&file));
         let contents = std::fs::read_to_string(&file).expect("the file");
-        assert!(contents.contains(pair.private()), "{contents}");
+        assert!(
+            contents.contains(pair.private().expect("a peer's, the build's")),
+            "{contents}"
+        );
         assert!(contents.contains(server), "{contents}");
         assert_eq!(
             std::fs::metadata(&file)

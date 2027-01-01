@@ -41,6 +41,11 @@
 //! a compartment of a vault holds, when each is issued, and from when. It
 //! keeps nothing: the keys are the vault's, and the vault keeps them.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
+
 use std::time::SystemTime;
 
 use atomos_cryptography::certificate::{self, Certificate, Issuer};

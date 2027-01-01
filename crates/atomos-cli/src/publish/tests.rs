@@ -636,7 +636,7 @@ impl Project {
             .collect();
         let written = atomos_image::verity::write(&system, [7; 32]).expect("held");
         let keys = self.project_keys();
-        let db = atomos_engine::secure_boot::Signer::new(
+        let db = atomos_build_signer::secure_boot::DbKey::new(
             &std::fs::read_to_string(keys.join("secure-boot-db.key")).expect("the key"),
             &std::fs::read_to_string(keys.join("secure-boot-db.crt")).expect("its certificate"),
         )

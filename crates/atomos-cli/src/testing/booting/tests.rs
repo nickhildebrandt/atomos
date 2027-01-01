@@ -771,9 +771,9 @@ fn a_boot_is_held_to_the_main_world_s_record_only_where_its_machines_are_the_mai
     let prober = super::super::building::Prober {
         system: probers.system.expect("its system beside it"),
         uki: probers.image.uki,
-        enrolled: crate::testing::enrolling::enrolled(Some(&keys), "the prober").expect("enrolled"),
+        enrolled: crate::testing::enrolling::tests::enrolled_on_a_thread(&keys, "the prober"),
     };
-    let own = crate::testing::enrolling::enrolled(Some(&keys), "gw").expect("enrolled");
+    let own = crate::testing::enrolling::tests::enrolled_on_a_thread(&keys, "gw");
     let unbroken = std::collections::BTreeMap::new();
     let boot = super::Boot {
         path: &path,
@@ -1297,8 +1297,7 @@ fn a_neighbour_that_opens_its_vault_at_boot_with_no_passphrase_beside_it_never_s
     carried.vault = Some(atomos_config::schema::vault::Unlock::Tpm);
     let keys = tempfile::tempdir().expect("a keys directory");
     crate::testing::enrolling::tests::a_db_key(keys.path());
-    let enrolled =
-        || super::super::enrolling::enrolled(Some(keys.path()), "keeper").expect("enrolled");
+    let enrolled = || crate::testing::enrolling::tests::enrolled_on_a_thread(keys.path(), "keeper");
     let neighbours = [super::super::Neighbour {
         name: "keeper".to_owned(),
         carried,
@@ -1442,8 +1441,7 @@ fn a_boot_reserves_the_memory_of_all_its_machines_in_one_request() {
     neighbour.memory = atomos_qemu::machine::mebibytes(2048);
     let keys = tempfile::tempdir().expect("a keys directory");
     crate::testing::enrolling::tests::a_db_key(keys.path());
-    let enrolled =
-        || super::super::enrolling::enrolled(Some(keys.path()), "keeper").expect("enrolled");
+    let enrolled = || crate::testing::enrolling::tests::enrolled_on_a_thread(keys.path(), "keeper");
     let neighbours = [super::super::Neighbour {
         name: "keeper".to_owned(),
         carried: neighbour,

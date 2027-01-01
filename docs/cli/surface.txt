@@ -11,6 +11,12 @@ atomos __sandbox  hidden
     <WORK>
     [COMMAND]...
 
+atomos __sign  hidden
+    --project-keys <PROJECT_KEYS>
+    --machine-keys <MACHINE_KEYS>
+    --test-run
+    [MADE_BY]
+
 atomos admin
 
 atomos admin add

@@ -156,6 +156,95 @@ fn a_build_without_the_machine_s_pcr_policy_keys_is_refused_and_makes_none() {
     );
 }
 
+/// Verifies: REQ-BUILD-785. Technique: scenario, fault injection. Oracle:
+/// specification (roadmap M15.155: `atomos build` starts the signer beside
+/// it, which alone opens the db key and the PCR policy key; the
+/// enginesigning review's finding 6).
+/// `atomos build` asks the signer it starts for each key, and reads none:
+/// a key that is not there is the signer's refusal, naming the request it
+/// refused -- never a read of the build's own -- first the db key's
+/// certificate, then the PCR policy key's public half.
+#[test]
+fn atomos_build_asks_the_signer_it_starts_for_each_key() {
+    let at = Workspace::new("keys-asked");
+    std::fs::write(
+        at.join("atomos.project.yaml"),
+        "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nmachines:\n  - \
+         name: gw\n    instances: one\n",
+    )
+    .expect("a project");
+    std::fs::write(
+        at.join("gw.atomos.yaml"),
+        "users:\n  - name: nick\n    service: false\n",
+    )
+    .expect("a machine");
+    atomos_config::recommended::write(&at).expect("its choices written");
+    let programs = common::stand_ins(
+        &at,
+        &[
+            "atomos-init",
+            "atomos-time",
+            "atomos-setup",
+            "atomos-power",
+            "atomos-node-health",
+            "atomos-resident",
+        ],
+    );
+    let keys = at.join("atomos.project.keys/gw");
+    common::signing_keys(&keys);
+    let build = || {
+        run(
+            &at,
+            &[
+                "build",
+                "gw.atomos.yaml",
+                "--programs",
+                programs.as_str(),
+                "--cache",
+                "cache",
+            ],
+            &[],
+        )
+    };
+    let db = at.join("atomos.project.keys/secure-boot-db.key");
+    let kept = std::fs::read(&db).expect("the db key");
+    std::fs::remove_file(&db).expect("lost");
+    let (ok, said) = build();
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("the signer refused secure-boot-db.certificate: ")
+            && said.contains("secure-boot-db.key is not: half of a Secure Boot db key pair"),
+        "{said}"
+    );
+    std::fs::write(&db, kept).expect("put back");
+    std::fs::set_permissions(
+        &db,
+        <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o600),
+    )
+    .expect("the builder's alone");
+    // Either PCR policy key lost: the signer holds neither, and says which
+    // is not there.
+    for file in ["pcr-policy.key", "pcr-policy-ready.key"] {
+        let policy = keys.join(file);
+        let kept = std::fs::read(&policy).expect("the policy key");
+        std::fs::remove_file(&policy).expect("lost");
+        let (ok, said) = build();
+        assert!(!ok, "{said}");
+        assert!(
+            said.contains(&format!(
+                "the signer refused pcr-policy.public: no PCR policy key `{file}` in "
+            )),
+            "{said}"
+        );
+        std::fs::write(&policy, kept).expect("put back");
+        std::fs::set_permissions(
+            &policy,
+            <std::fs::Permissions as std::os::unix::fs::PermissionsExt>::from_mode(0o600),
+        )
+        .expect("the builder's alone");
+    }
+}
+
 #[test]
 fn a_project_begun_by_no_init_is_refused_with_the_command_that_makes_its_db_key() {
     // Decision 0063, Q-405: a project has one Secure Boot db key, for all its
@@ -255,4 +344,98 @@ fn a_project_begun_by_no_init_is_refused_with_the_command_that_makes_its_db_key(
         said.contains("no PCR policy key `pcr-policy.key` in office/atomos.project.keys/desk: "),
         "{said}"
     );
+}
+
+/// Verifies: REQ-BUILD-785. Technique: scenario, fault injection. Oracle:
+/// specification (the keys directory's own certificate and policy key) and
+/// the kernel's module format.
+/// The signer beside a build (roadmap M15.155): this program started as a
+/// build starts it, `atomos __sign`, answers from the keys it opened
+/// itself -- the db certificate in the project's keys directory, the PCR
+/// policy keys' public halves in the machine's -- and signs a module handed
+/// to it whole, sealed, by the db key, which checks and hashes the module
+/// itself. Started without the machine's keys, it refuses what those keys
+/// make, saying so. That the build's own process opens no key file is held
+/// by the rows of `ci/owners.tsv` that keep `material::secure_boot` and
+/// `material::pcr_policy_keys` to the signer and the key commands.
+#[test]
+fn the_signer_beside_a_build_answers_from_the_keys_it_alone_opened() {
+    use atomos_engine::signing::{Error, Signing};
+
+    let at = Workspace::new("keys-signer-beside");
+    let project = at.join("atomos.project.keys");
+    let keys = project.join("gw");
+    common::signing_keys(&keys);
+    let program = std::path::Path::new(env!("CARGO_BIN_EXE_atomos"));
+    let arguments = [
+        "--project-keys".as_ref(),
+        project.as_os_str(),
+        "--machine-keys".as_ref(),
+        keys.as_os_str(),
+        "--".as_ref(),
+        "atomos key create secure-boot-db".as_ref(),
+    ];
+    let signing = Signing::beside(program, &arguments, &[]).expect("started");
+
+    let certificate = atomos_cryptography::certificate::Certificate::read_pem(
+        std::fs::read_to_string(project.join("secure-boot-db.crt"))
+            .expect("laid")
+            .as_bytes(),
+    )
+    .expect("a certificate");
+    assert_eq!(
+        signing.db().expect("the db certificate").certificate(),
+        certificate.der().expect("DER").as_slice()
+    );
+    let policy = atomos_build_signer::pcr_policy::PolicyKey::new(
+        &std::fs::read_to_string(keys.join("pcr-policy.key")).expect("laid"),
+    )
+    .expect("a policy key");
+    assert_eq!(
+        signing
+            .policy()
+            .expect("the policy key's public half")
+            .pem(),
+        policy.public_pem().expect("public").as_slice()
+    );
+    // And the `ready` phase's key, beside it, under a purpose of its own.
+    let ready = atomos_build_signer::pcr_policy::PolicyKey::new(
+        &std::fs::read_to_string(keys.join("pcr-policy-ready.key")).expect("laid"),
+    )
+    .expect("a policy key");
+    assert_eq!(
+        signing
+            .ready_policy()
+            .expect("the `ready` phase's key's public half")
+            .pem(),
+        ready.public_pem().expect("public").as_slice()
+    );
+    // The module itself handed, sealed, to the process beside the build,
+    // which checked and hashed it there.
+    let module = atomos_testkit::machine_code::object_of_64_bits(b"a module");
+    let signed = signing.module(&module).expect("signed");
+    assert!(signed.starts_with(&module));
+    assert!(signed.ends_with(b"~Module signature appended~\n"));
+    drop(signing);
+
+    // Without the machine's keys: what the policy key makes is refused,
+    // saying why, and the db key still answers.
+    let signing = Signing::beside(program, &arguments[..2], &[]).expect("started");
+    let refused = signing.policy().expect_err("no policy key");
+    assert!(
+        matches!(&refused, Error::Refused { why, .. } if why.contains("PCR policy key")),
+        "{refused:?}"
+    );
+    assert!(signing.db().is_ok());
+    drop(signing);
+
+    // Without the project's keys: what the db key makes is refused, saying
+    // why, and the policy key still answers.
+    let signing = Signing::beside(program, &arguments[2..], &[]).expect("started");
+    let refused = signing.db().map(|_| ()).expect_err("no db key");
+    assert!(
+        matches!(&refused, Error::Refused { why, .. } if why.contains("Secure Boot db key")),
+        "{refused:?}"
+    );
+    assert!(signing.policy().is_ok());
 }

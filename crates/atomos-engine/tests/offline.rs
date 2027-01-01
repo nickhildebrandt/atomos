@@ -586,6 +586,7 @@ fn built_beside(
     let material = material::Material::produced(
         &material::Material::wanted(&config),
         &material::Given::new(),
+        common::signing(),
     )
     .expect("nothing to make");
     let fetcher = asked.fetcher.unwrap_or_else(|| {
@@ -629,8 +630,7 @@ fn built_beside(
             builder: &builder(),
             version: asked.version,
             progress: &watching,
-            signer: common::db_signer(),
-            policy: common::policy_keys(),
+            signing: common::signing(),
             ends: None,
             accounting: &accounting,
             beside,

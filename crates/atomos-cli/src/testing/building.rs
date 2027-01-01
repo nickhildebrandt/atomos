@@ -274,13 +274,25 @@ fn another_prober(lock: &Path, inputs: &BuiltFrom) -> Result<(), Error> {
 /// The prober whose system is `system`, started from its test image
 /// `fitted` signed by a key of the run's own, on firmware that enrolls that
 /// key's certificate beside the db certificate of its own `keys` -- as any
-/// machine whose keys are named is tested (`super::enrolling`).
+/// machine whose keys are named is tested (`super::enrolling`) -- that key
+/// held by the signer of the run it starts
+/// ([`super::enrolling::the_run_s_signer`]).
 fn under_its_own(
     system: atomos_image::disk::OwnedSystem,
     fitted: &[u8],
     keys: &Path,
 ) -> Result<Prober, Error> {
-    let enrolled = super::enrolling::enrolled(Some(keys), "the prober")?;
+    under_its_own_by(system, fitted, keys, super::enrolling::the_run_s_signer()?)
+}
+
+/// [`under_its_own`], the run's key held by `signing`.
+fn under_its_own_by(
+    system: atomos_image::disk::OwnedSystem,
+    fitted: &[u8],
+    keys: &Path,
+    signing: atomos_engine::signing::Signing,
+) -> Result<Prober, Error> {
+    let enrolled = super::enrolling::enrolled(Some(keys), "the prober", signing)?;
     Ok(Prober {
         system,
         uki: enrolled.signed(fitted)?,
@@ -924,6 +936,10 @@ fn kept_for_a_test(root: &Path, image: &Path, name: &str) -> Result<Option<Vec<u
 }
 
 #[cfg(test)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the db key or the PCR policy key opened by the signer beside the build, the key commands or a test of them, never by the build's own process (roadmap M15.155)"
+)]
 pub(super) mod tests {
     use std::path::Path;
 
@@ -1589,7 +1605,7 @@ pub(super) mod tests {
         assert_eq!(mode(&keys), 0o700, "the builder's alone");
         let (key, certificate) =
             crate::material::secure_boot(&keys, String::new).expect("a db key");
-        atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
+        atomos_build_signer::secure_boot::DbKey::new(key.expose_secret(), &certificate)
             .expect("one a build signs with");
         // Named for what it is, the word atomos once.
         let named = atomos_cryptography::certificate::Certificate::read_pem(certificate.as_bytes())
@@ -1666,7 +1682,13 @@ pub(super) mod tests {
     pub(crate) fn a_prober(at: &Path) -> super::Prober {
         let keys = super::own_keys(&at.join("prober").join("prober.atomos.yaml")).expect("made");
         let image = crate::testing::enrolling::tests::an_image();
-        super::under_its_own(a_prober_s_system(at), &image, &keys).expect("enrolled")
+        super::under_its_own_by(
+            a_prober_s_system(at),
+            &image,
+            &keys,
+            crate::testing::enrolling::tests::a_run_s_signer(),
+        )
+        .expect("enrolled")
     }
 
     #[test]
@@ -1685,7 +1707,13 @@ pub(super) mod tests {
         let keys = super::own_keys(&config).expect("made");
         let image = crate::testing::enrolling::tests::an_image();
         let system = || a_prober_s_system(temporary.path());
-        let prober = super::under_its_own(system(), &image, &keys).expect("enrolled");
+        let prober = super::under_its_own_by(
+            system(),
+            &image,
+            &keys,
+            crate::testing::enrolling::tests::a_run_s_signer(),
+        )
+        .expect("enrolled");
         assert_eq!(prober.system.loader, b"MZ, systemd-boot");
         assert!(prober.uki.len() > image.len(), "a signature hangs from it");
         let (_, certificate) = crate::material::secure_boot(&keys, String::new).expect("a db key");
@@ -1709,14 +1737,42 @@ pub(super) mod tests {
         // What is no image is refused as the run's key refuses it.
         let said = format!(
             "{:#}",
-            super::under_its_own(system(), b"MZ", &keys)
-                .err()
-                .expect("no image")
+            super::under_its_own_by(
+                system(),
+                b"MZ",
+                &keys,
+                crate::testing::enrolling::tests::a_run_s_signer()
+            )
+            .err()
+            .expect("no image")
         );
         assert!(
             said.starts_with("giving the image the test made the run's own PCR policy"),
             "{said}"
         );
+    }
+
+    /// Verifies: REQ-BUILD-785. Technique: error guessing (the signer of a
+    /// run on a thread of the run's process, as `atomos test` asked it
+    /// before the coordinator's ruling 2 (a) on the enginesigning review).
+    /// Oracle: specification. The prober is enrolled under the signer its
+    /// run starts beside it, `atomos __sign --test-run`: from a unit test,
+    /// whose program is no signer, the run's key is left unasked and the
+    /// prober is not started -- one on a thread would have answered it.
+    #[test]
+    fn the_prober_is_enrolled_under_a_signer_beside_the_run() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-prober-signer-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let config = temporary.path().join("prober").join("prober.atomos.yaml");
+        let keys = super::own_keys(&config).expect("made");
+        let image = crate::testing::enrolling::tests::an_image();
+        let refused = super::under_its_own(a_prober_s_system(temporary.path()), &image, &keys)
+            .map(drop)
+            .expect_err("no signer answers in a unit test");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(said.contains("the signer could not be asked for"), "{said}");
     }
 
     #[test]

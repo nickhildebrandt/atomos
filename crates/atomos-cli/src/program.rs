@@ -76,7 +76,9 @@ fn begun(cli: &Cli, output: &Output) -> Result<(), Error> {
     // standard error is how it speaks to the build that started it -- a
     // notice, or why it failed -- and that build logs it. Nor does it write
     // the timeline, which is the command's that started it.
-    if !matches!(cli.command, Command::Sandbox { .. }) {
+    // Nor does the signer beside a build, which takes what the build handed
+    // it on its one thread.
+    if !matches!(cli.command, Command::Sandbox { .. } | Command::Signer(_)) {
         timed(output)?;
         crate::events::listen(output);
     }
@@ -136,7 +138,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
     // 0097) -- but for what only a build or the shell runs.
     if !matches!(
         cli.command,
-        Command::Sandbox { .. } | Command::Completion { .. }
+        Command::Sandbox { .. } | Command::Signer(_) | Command::Completion { .. }
     ) {
         brake::alerts_first(output);
     }
@@ -207,6 +209,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
         Command::Sandbox { work, command } => {
             atomos_engine::sandbox::inside(work, command).context("inside the build sandbox")
         }
+        Command::Signer(arguments) => crate::signer::serve(arguments),
         Command::Cache { what } => cache::command(what, output),
         Command::Journal { what } => {
             return journal::command(what, &vault::Asking::new(yes), output);

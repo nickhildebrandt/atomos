@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Verifies: REQ-TPM-7, REQ-TPM-9, REQ-TPM-31, REQ-TPM-32. Technique: property. Oracle: relation.
-//! What the device signer reads (§7: every parser boundary, roadmap M4.69),
-//! the first byte choosing:
+//! Verifies: REQ-TPM-7, REQ-TPM-9, REQ-TPM-31, REQ-TPM-32, REQ-BUILD-785. Technique: property. Oracle: relation.
+//! What the device signer and the signer beside a build read (§7: every
+//! parser boundary, roadmap M4.69 and M15.155), the first byte choosing:
 //!
 //! - `0`: the rest as a request on its socket, through
 //!   `protocol::Request::read`: a request read is the record it reads from
@@ -14,8 +14,9 @@
 //!   `admission::Admissions::read`: a list read is the text it reads from
 //!   when written again.
 //!
-//! A request comes from any process that connects; an answer from the
-//! signer; the admissions from the image.
+//! A request comes from any process that connects, or from the build a
+//! signer answers; an answer from the signer; the admissions from the
+//! image.
 //!
 //! Checksums: none.
 

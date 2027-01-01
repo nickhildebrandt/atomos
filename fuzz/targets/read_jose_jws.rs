@@ -16,15 +16,18 @@
 use std::sync::OnceLock;
 
 use atomos_cryptography::jose::{Jwk, Jws};
-use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::policy::SignatureScheme;
 use atomos_cryptography::policy::keys::KeyKind;
 
 /// One key for the process: a key the input cannot have signed with.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn key() -> &'static Jwk {
     static KEY: OnceLock<Jwk> = OnceLock::new();
     KEY.get_or_init(|| {
-        let der = PrivateKey::made(KeyKind::FuzzTarget)
+        let der = atomos_cryptography::key::PrivateKey::made(KeyKind::FuzzTarget)
             .and_then(|key| key.public())
             .and_then(|public| public.der())
             .expect("a key");

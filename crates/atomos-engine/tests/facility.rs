@@ -7,6 +7,8 @@
 //! `keyserver.ubuntu.com` serve them); a result kept and found again; and a
 //! module signed with the db key, which every build has (Q-405).
 
+mod common;
+
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
 use std::time::{Duration, SystemTime};
@@ -142,6 +144,10 @@ fn with_dpkg_holding(installed: &[(&str, &str, &str)]) -> Rootfs {
 
 /// A db key and its self-signed certificate, both PEM, the key PKCS #8:
 /// RSA-3072, for a month.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn db_key() -> (String, String) {
     use atomos_cryptography::certificate::Issuer;
     use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
@@ -164,6 +170,16 @@ fn db_key() -> (String, String) {
         key.pem().expect("PKCS #8").expose_secret().to_owned(),
         certificate.pem().expect("PEM"),
     )
+}
+
+/// What a build hands its recipes of `signing`: the way to its signer, and
+/// what signs its modules -- the module certificate's SHA-256, as a build
+/// whose plan has a step that signs asks the signer for it.
+fn signed_by(
+    signing: &atomos_engine::signing::Signing,
+) -> (&atomos_engine::signing::Signing, Option<[u8; 32]>) {
+    let certificate = signing.module_signer().expect("the module certificate");
+    (signing, Some(certificate.fingerprint()))
 }
 
 fn package(catalogue: &Catalogue, name: &str, version: &str, architecture: &str) -> Package {
@@ -818,6 +834,10 @@ fn mpi(value: &[u8]) -> Vec<u8> {
 /// A vendor's key, an Ed25519 primary of version 4 made at `made`, from a
 /// fixed seed: its key file, one public key packet, as a project publishes
 /// it bare.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn vendor_key(signing: &atomos_cryptography::key::PrivateKey, made: u32) -> Vec<u8> {
     let point = signing
         .public()
@@ -834,6 +854,10 @@ fn vendor_key(signing: &atomos_cryptography::key::PrivateKey, made: u32) -> Vec<
 /// A detached signature over `file`, made at `made` by `signing`, whose
 /// key's fingerprint is `fingerprint`: SHA-256, its moment and its issuer
 /// hashed (RFC 9580 section 5.2.4), `r` and `s` of Ed25519 over the digest.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn vendor_signature(
     signing: &atomos_cryptography::key::PrivateKey,
     fingerprint: &[u8],
@@ -876,6 +900,10 @@ fn vendor_signature(
 /// the key's making, through the build's own fetch. Oracle: RFC 9580 -- a
 /// signature is no older than the key that makes it -- and the release's
 /// address.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 #[test]
 fn a_finished_release_whose_moment_lies_outside_its_key_s_life_is_refused_by_name() {
     const MADE: u32 = 1_793_491_200; // 2026-11-01T00:00:00Z, the key made.
@@ -967,7 +995,7 @@ fn a_release_is_had_by_its_kind_of_word_and_refused_where_the_line_carries_none(
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let cache = Cache::at(directory.path()).expect("a store");
     let (key, certificate) = db_key();
-    let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
+    let signing = common::signing_with(&key, &certificate);
     let fetched = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
         if url.ends_with("unsigned.tar.gz") {
             Ok(b"an unsigned release".to_vec())
@@ -982,7 +1010,7 @@ fn a_release_is_had_by_its_kind_of_word_and_refused_where_the_line_carries_none(
             }))
         }
     };
-    let recipes = Recipes::new(&cache, &signer, (&fetched, &fetched));
+    let recipes = Recipes::new(&cache, signed_by(&signing), (&fetched, &fetched));
     let read = |yaml: String| -> Source { atomos_yaml::read(&yaml).expect("a source") };
     let released = Moment::try_from("2026-12-15T19:16:05Z".to_owned()).expect("a moment");
 
@@ -1064,23 +1092,25 @@ fn a_build_signs_its_modules_with_its_db_key() {
     let cache = Cache::none();
     let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
     let (key, certificate) = db_key();
-    let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
-    let keyed = Recipes::new(&cache, &signer, (&fetched, &fetched));
+    let signing = common::signing_with(&key, &certificate);
+    let keyed = Recipes::new(&cache, signed_by(&signing), (&fetched, &fetched));
     assert!(
         keyed
-            .sign_module(b"\x7fELF")
+            .sign_module(&atomos_testkit::machine_code::object_of_64_bits(b""))
             .is_ok_and(|module| module.ends_with(b"~Module signature appended~\n"))
     );
     assert_eq!(
         keyed.signed_by(),
-        atomos_cryptography::digest::content(
+        Some(atomos_cryptography::digest::content(
             &atomos_cryptography::certificate::Certificate::read_pem(certificate.as_bytes())
                 .and_then(|certificate| certificate.der())
                 .expect("DER")
-        )
+        ))
     );
     // A module signed already is refused, as `sign-file` refuses one.
-    let once = keyed.sign_module(b"\x7fELF").expect("signed");
+    let once = keyed
+        .sign_module(&atomos_testkit::machine_code::object_of_64_bits(b""))
+        .expect("signed");
     assert!(keyed.sign_module(&once).is_err(), "signed twice");
     // Said without the key.
     assert!(!format!("{keyed:?}").contains("PRIVATE"), "{keyed:?}");
@@ -1210,7 +1240,7 @@ impl atomos_modulekit::module::Legacy for Recipe {
         say(format!(
             "signed: {:?}",
             facility
-                .sign_module(b"\x7fELF")
+                .sign_module(&atomos_testkit::machine_code::object_of_64_bits(b""))
                 .map(|module| module.ends_with(b"~Module signature appended~\n"))
         ));
         // What it builds: one of the recipes, its commands a grant's like
@@ -1396,8 +1426,8 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
     let cache = Cache::at(directory.path()).expect("a store");
     let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
     let (key, certificate) = db_key();
-    let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
-    let recipes = Recipes::new(&cache, &signer, (&fetched, &fetched));
+    let signing = common::signing_with(&key, &certificate);
+    let recipes = Recipes::new(&cache, signed_by(&signing), (&fetched, &fetched));
     let universe = Universe::of(&catalogue);
     let supplies = atomos_engine::run::Supplies {
         catalogue: &catalogue,
@@ -1513,8 +1543,8 @@ fn a_step_s_result_is_kept_apart_by_the_key_that_signed_it() {
     let cache = Cache::at(directory.path()).expect("a store");
     let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
     let (key, certificate) = db_key();
-    let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
-    let recipes = Recipes::new(&cache, &signer, (&fetched, &fetched));
+    let signing = common::signing_with(&key, &certificate);
+    let recipes = Recipes::new(&cache, signed_by(&signing), (&fetched, &fetched));
     let universe = Universe::of(&catalogue);
     let supplies = atomos_engine::run::Supplies {
         catalogue: &catalogue,
@@ -1531,9 +1561,8 @@ fn a_step_s_result_is_kept_apart_by_the_key_that_signed_it() {
     // it: never served to a build that signs with another key.
     let steps = cache.clone();
     let (other_key, other_certificate) = db_key();
-    let other =
-        atomos_engine::secure_boot::Signer::new(&other_key, &other_certificate).expect("a signer");
-    let otherwise = Recipes::new(&cache, &other, (&fetched, &fetched));
+    let other = common::signing_with(&other_key, &other_certificate);
+    let otherwise = Recipes::new(&cache, signed_by(&other), (&fetched, &fetched));
     let reused = |recipes: &Recipes<'_>| {
         let mut image = Rootfs::new();
         let report = atomos_engine::run::watched(
@@ -1612,7 +1641,9 @@ impl atomos_modulekit::module::Legacy for Signing {
         build: &mut atomos_modulekit::build::Build<'_>,
     ) -> Result<(), atomos_modulekit::module::Error> {
         let facility = build.sandbox.facility().expect("a facility");
-        let signed = facility.sign_module(b"\x7fELF").expect("signed");
+        let signed = facility
+            .sign_module(&atomos_testkit::machine_code::object_of_64_bits(b""))
+            .expect("signed");
         build
             .image
             .write("/usr/lib/signed.ko", &signed, 0o644)
@@ -1714,8 +1745,8 @@ fn every_step_after_the_first_that_signs_is_kept_apart_by_the_key_that_signed() 
     let cache = Cache::at(directory.path()).expect("a store");
     let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
     let universe = Universe::of(&catalogue);
-    let built = |signer: &atomos_engine::secure_boot::Signer| {
-        let recipes = Recipes::new(&cache, signer, (&fetched, &fetched));
+    let built = |signing: &atomos_engine::signing::Signing| {
+        let recipes = Recipes::new(&cache, signed_by(signing), (&fetched, &fetched));
         let mut image = Rootfs::new();
         let report = atomos_engine::run::watched(
             &plan,
@@ -1750,7 +1781,7 @@ fn every_step_after_the_first_that_signs_is_kept_apart_by_the_key_that_signed() 
     };
     let keyed = || {
         let (key, certificate) = db_key();
-        atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer")
+        common::signing_with(&key, &certificate)
     };
     let (one, other) = (keyed(), keyed());
     let (served, signed, copied) = built(&one);
@@ -1764,6 +1795,145 @@ fn every_step_after_the_first_that_signs_is_kept_apart_by_the_key_that_signed() 
     );
     let (served, signed_again, copied) = built(&one);
     assert_eq!((served, &signed_again, &copied), (2, &signed, &signed));
+}
+
+/// Verifies: REQ-BUILD-785. Technique: metamorphic -- one plan built in one
+/// cache with one db key, then with another. Oracle: relation (D16, the
+/// coordinator's ruling R143-2): the step before the first that asks for a
+/// signature depends on no key, so the second build is served it from the
+/// cache and what it laid is the same bytes; the step that signs runs
+/// again, its signature the other key's.
+#[test]
+fn a_step_before_the_first_signature_is_one_under_every_db_key() {
+    let _alone = ONE_AT_A_TIME
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let Bench {
+        directory,
+        catalogue,
+        ..
+    } = bench();
+    let registry = atomos_modulekit::registry::Registry::new(
+        vec![Box::new(LayingBeforeSigning), Box::new(SigningAfter)],
+        |_| atomos_modulekit::registry::Derived::new([1; 32], false),
+    )
+    .expect("registers");
+    let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+    let plan =
+        atomos_engine::plan::derive(&config, &registry, &atomos_engine::plan::Auxiliary::new())
+            .expect("a plan");
+    let cache = Cache::at(directory.path()).expect("a store");
+    let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
+    let universe = Universe::of(&catalogue);
+    let built = |signing: &atomos_engine::signing::Signing| {
+        let recipes = Recipes::new(&cache, signed_by(signing), (&fetched, &fetched));
+        let mut image = Rootfs::new();
+        let report = atomos_engine::run::watched(
+            &plan,
+            &registry,
+            &mut image,
+            &atomos_modulekit::sources::Sources::new("/nonexistent"),
+            (
+                &Asked,
+                Some(&atomos_engine::run::Supplies {
+                    catalogue: &catalogue,
+                    universe: &universe,
+                    fetch: &fetched,
+                    epoch: Some(1_796_256_000),
+                    admitted: None,
+                    recipes: Some(&recipes),
+                    downloads: None,
+                    usage: cache.usage(),
+                }),
+            ),
+            (
+                &cache,
+                &atomos_engine::accounting::Accounting::of_the_clock_alone(
+                    "a test that reads no step's cost",
+                ),
+            ),
+            &atomos_engine::progress::Silent,
+        )
+        .expect("built");
+        let laid = image.read("/etc/laid").expect("laid").to_vec();
+        let signed = image.read("/usr/lib/signed.ko").expect("signed").to_vec();
+        (report.reused.len(), laid, signed)
+    };
+    let keyed = || {
+        let (key, certificate) = db_key();
+        common::signing_with(&key, &certificate)
+    };
+    let (served, laid, signed) = built(&keyed());
+    assert_eq!(served, 0, "nothing kept before");
+    let (served, laid_otherwise, signed_otherwise) = built(&keyed());
+    assert_eq!(served, 1, "the step before the signature, served");
+    assert_eq!(laid_otherwise, laid, "what it laid, the same bytes");
+    assert_ne!(signed_otherwise, signed, "another key, another signature");
+}
+
+/// A module whose step lays a file and asks for no signature, before
+/// [`SigningAfter`]'s.
+struct LayingBeforeSigning;
+
+impl atomos_modulekit::module::Module for LayingBeforeSigning {
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("laying")
+    }
+
+    fn legacy(&self) -> Option<&dyn atomos_modulekit::module::Legacy> {
+        Some(self)
+    }
+}
+
+impl atomos_modulekit::module::Legacy for LayingBeforeSigning {
+    fn steps(
+        &self,
+        _: &atomos_config::schema::Config,
+        _: &atomos_modulekit::material::Generated,
+    ) -> Result<Vec<atomos_modulekit::step::Step>, atomos_modulekit::module::Error> {
+        Ok(vec![
+            atomos_modulekit::step::Step::new(
+                atomos_modulekit::module::ModuleId::new("laying"),
+                "Lay a file",
+                atomos_modulekit::limit::Limit::minutes(1),
+            )
+            .reads_nothing()
+            .writes(atomos_modulekit::effects::Place::path("/etc/laid")),
+        ])
+    }
+
+    fn run(
+        &self,
+        _: &atomos_modulekit::step::Step,
+        build: &mut atomos_modulekit::build::Build<'_>,
+    ) -> Result<(), atomos_modulekit::module::Error> {
+        build
+            .image
+            .write("/etc/laid", b"laid before any signature", 0o644)
+            .expect("laid");
+        Ok(())
+    }
+}
+
+/// [`Signing`]'s step, after [`LayingBeforeSigning`]'s.
+struct SigningAfter;
+
+impl atomos_modulekit::module::Module for SigningAfter {
+    fn id(&self) -> atomos_modulekit::module::ModuleId {
+        atomos_modulekit::module::ModuleId::new("signing")
+    }
+    fn after(&self) -> &'static [atomos_modulekit::module::ModuleId] {
+        const LAYING: &[atomos_modulekit::module::ModuleId] =
+            &[atomos_modulekit::module::ModuleId::new("laying")];
+        LAYING
+    }
+    fn signs_kernel_modules(&self) -> bool {
+        true
+    }
+
+    fn legacy(&self) -> Option<&dyn atomos_modulekit::module::Legacy> {
+        Some(&Signing)
+    }
 }
 
 #[test]
@@ -1783,12 +1953,12 @@ fn a_build_whose_every_step_is_kept_still_reaches_the_recipe_s_result() {
     } = bench();
     let fetched = |_: &str, _: u64| -> Result<Vec<u8>, Unfetched> { Ok(Vec::new()) };
     let (key, certificate) = db_key();
-    let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
+    let signing = common::signing_with(&key, &certificate);
     let universe = Universe::of(&catalogue);
     said();
     let build = || {
         let cache = Cache::at(directory.path()).expect("a store");
-        let recipes = Recipes::new(&cache, &signer, (&fetched, &fetched));
+        let recipes = Recipes::new(&cache, signed_by(&signing), (&fetched, &fetched));
         let report = atomos_engine::run::watched(
             &plan,
             &registry,
@@ -2033,12 +2203,12 @@ impl atomos_modulekit::module::Legacy for Sealing {
 }
 
 /// The recipes of `gw` built alone by `modules` in `cache`, signed by
-/// `signer`, its download pinned by the lock list it is held to -- or what
-/// failed, said with its causes.
+/// `signing`'s signer, its download pinned by the lock list it is held to --
+/// or what failed, said with its causes.
 fn recipes_alone(
     modules: Vec<Box<dyn atomos_modulekit::module::Module>>,
     cache: &Cache,
-    signer: &atomos_engine::secure_boot::Signer,
+    signing: &atomos_engine::signing::Signing,
 ) -> Result<atomos_engine::build::Prebuilt, String> {
     let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
     let registry = atomos_modulekit::registry::Registry::new(modules, |_| {
@@ -2049,6 +2219,7 @@ fn recipes_alone(
     let material = atomos_engine::material::Material::produced(
         &atomos_engine::material::Material::wanted(&config),
         &atomos_engine::material::Given::new(),
+        signing,
     )
     .expect("material");
     let pin = atomos_modulekit::download::Pin {
@@ -2082,7 +2253,7 @@ fn recipes_alone(
     }));
     atomos_engine::build::recipes(
         (&config.clone().into(), &registry, &sources),
-        (&atomos_modulekit::sandbox::Refusing, signer),
+        (&atomos_modulekit::sandbox::Refusing, signing),
         cache,
         prepared,
         &atomos_engine::progress::Silent,
@@ -2099,7 +2270,7 @@ fn the_recipes_alone_run_the_steps_through_the_last_that_builds_from_source_and_
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let cache = Cache::at(directory.path()).expect("a store");
     let (key, certificate) = db_key();
-    let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
+    let signing = common::signing_with(&key, &certificate);
     let modules = |fails| -> Vec<Box<dyn atomos_modulekit::module::Module>> {
         vec![
             Box::new(Marking),
@@ -2115,14 +2286,14 @@ fn the_recipes_alone_run_the_steps_through_the_last_that_builds_from_source_and_
     };
     let recipe = |made| vec![("the test's recipe".to_owned(), [9; 32], made)];
     let built =
-        recipes_alone(modules(false), &cache, &signer).unwrap_or_else(|why| panic!("{why}"));
+        recipes_alone(modules(false), &cache, &signing).unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(
         said(&built),
         (2, recipe(facility::Found::Built(Unserved::Absent)), vec![])
     );
     // Its step's whole result in the cache, signed with this key: the
     // recipe is not asked again, and the step is said.
-    let kept = recipes_alone(modules(false), &cache, &signer).expect("kept");
+    let kept = recipes_alone(modules(false), &cache, &signing).expect("kept");
     let step = vec![(
         atomos_modulekit::module::ModuleId::new("recipe"),
         "Build from source".to_owned(),
@@ -2130,8 +2301,7 @@ fn the_recipes_alone_run_the_steps_through_the_last_that_builds_from_source_and_
     assert_eq!(said(&kept), (2, vec![], step));
     // Another key: the step runs again and finds the recipe kept.
     let (other_key, other_certificate) = db_key();
-    let other =
-        atomos_engine::secure_boot::Signer::new(&other_key, &other_certificate).expect("a signer");
+    let other = common::signing_with(&other_key, &other_certificate);
     let found = recipes_alone(modules(false), &cache, &other).expect("found");
     assert_eq!(said(&found), (2, recipe(facility::Found::Served), vec![]));
     // A recipe whose build fails fails the build, saying why.
@@ -2139,12 +2309,12 @@ fn the_recipes_alone_run_the_steps_through_the_last_that_builds_from_source_and_
     let why = recipes_alone(
         modules(true),
         &Cache::at(fresh.path()).expect("a store"),
-        &signer,
+        &signing,
     )
     .expect_err("failed");
     assert!(why.contains("compiling: make: *** [all] Error 2"), "{why}");
     // No step that builds from source: nothing runs.
-    let none = recipes_alone(vec![Box::new(Marking), Box::new(Sealing)], &cache, &signer)
+    let none = recipes_alone(vec![Box::new(Marking), Box::new(Sealing)], &cache, &signing)
         .expect("nothing to build");
     assert_eq!(said(&none), (0, vec![], vec![]));
 }
@@ -2161,7 +2331,7 @@ fn the_recipes_alone_run_the_steps_through_the_last_that_builds_from_source_and_
 fn a_file_kept_by_its_hash_is_given_back_held_to_its_hash_and_its_size() {
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let (key, certificate) = db_key();
-    let signer = atomos_engine::secure_boot::Signer::new(&key, &certificate).expect("a signer");
+    let signing = common::signing_with(&key, &certificate);
     let fetched = |url: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
         Err(Unfetched::from(atomos_oci::fetch::Error::Refused {
             url: url.to_owned(),
@@ -2175,7 +2345,7 @@ fn a_file_kept_by_its_hash_is_given_back_held_to_its_hash_and_its_size() {
     let at = Cache::at(directory.path()).expect("a store");
     let none = Cache::none();
     for cache in [&at, &none] {
-        let recipes = Recipes::new(cache, &signer, (&fetched, &fetched));
+        let recipes = Recipes::new(cache, signed_by(&signing), (&fetched, &fetched));
         assert_eq!(recipes.file(&sha256, size), None, "nothing kept yet");
         recipes.keep_file(&sha256, bytes).expect("kept");
         assert_eq!(recipes.file(&sha256, size).as_deref(), Some(&bytes[..]));
@@ -2193,7 +2363,7 @@ fn a_file_kept_by_its_hash_is_given_back_held_to_its_hash_and_its_size() {
         std::fs::create_dir_all(&blobs).expect("its place");
         std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o500))
             .expect("read-only");
-        let recipes = Recipes::new(&cache, &signer, (&fetched, &fetched));
+        let recipes = Recipes::new(&cache, signed_by(&signing), (&fetched, &fetched));
         let refused = recipes.keep_file(&sha256, bytes).expect_err("not kept");
         assert!(
             refused.0.starts_with(&format!(
@@ -2210,7 +2380,7 @@ fn a_file_kept_by_its_hash_is_given_back_held_to_its_hash_and_its_size() {
     // Kept in the blob store itself: another build over it is given it.
     let again = Cache::at(directory.path()).expect("the store again");
     assert_eq!(
-        Recipes::new(&again, &signer, (&fetched, &fetched))
+        Recipes::new(&again, signed_by(&signing), (&fetched, &fetched))
             .file(&sha256, size)
             .as_deref(),
         Some(&bytes[..])
@@ -2223,7 +2393,7 @@ fn a_file_kept_by_its_hash_is_given_back_held_to_its_hash_and_its_size() {
     )
     .expect("the flag");
     let served = Cache::at(directory.path()).expect("served only");
-    let recipes = Recipes::new(&served, &signer, (&fetched, &fetched));
+    let recipes = Recipes::new(&served, signed_by(&signing), (&fetched, &fetched));
     assert_eq!(
         recipes.file(&sha256, size).as_deref(),
         Some(&bytes[..]),
