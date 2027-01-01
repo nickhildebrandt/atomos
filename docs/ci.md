@@ -1287,6 +1287,165 @@ test alone took 2562 s, beside a sum of 36,656 s, 1,745 s per machine where
 tests are shortened or split (the block after classtestcost), landing
 lines run the stage whole; the parts are its groundwork.
 
+## The tests' store of built programs
+
+One commit with the same flags gives the same programs: `cargo xtask
+build programs` builds the release set in one cargo build a profile, the
+revision stated, the machine's paths written as neutral ones and nothing of
+the caller's environment taken. So the set's bytes do not name the block
+that built it, and a gate host keeps one store of sets for every run that
+tests on it (`atomos_ci::release::store`, roadmap M0.796; the coordinator's
+rulings of 2026-12-31 08:41 and 10:14), apart from the release's own build,
+which a store never feeds.
+
+**The key, whole.** An entry, of the release set or apart of the programs a
+machine's test alone runs (`--tested`), is keyed by everything its bytes
+depend on: the tree as Git names the working directory, the revision stated
+(`ATOMOS_COMMIT`, `ATOMOS_COMMIT_DATE`, `ATOMOS_TOOLCHAIN`), the compiler
+as `rustc -vV` says it and cargo as `cargo -V` does, where cargo's home
+reads crates.io's crates from -- `crates.io` for crates.io and for the
+host's crate store alike, as a slot's home names the store (`directory
+/srv/work/crates`) and the builder's does: root fills it with crates.io's
+files of the locks, and the build writes a directory's path as the place
+crates.io's crates have in the neutral cargo home
+(`/cargo/registry/src/index.crates.io-1949cf8c6b5b557f`, where cargo 1.85
+and later unpack them), so that the admin's runs, whose home reads
+crates.io, take what the builder built; another directory by its path, as
+its crates may be changed with their checksums, and any other source by its
+kind and where, and a run whose home reads one builds itself without asking
+the unit, which never builds its key; a checkout beneath cargo's
+configuration in any directory above it but the home's, which cargo would
+read too, states no key and builds itself --, each pin of the sysroot by
+its file's SHA-256, and every Debian package of `ci/tools.tsv` and every
+package it needs -- `Pre-Depends` and `Depends`, as dpkg relates the
+installed ones, so that the C compiler and linker `build-essential` pulls
+in are keyed -- with the version dpkg says is installed. The paths of the
+checkout, its target beneath it and the homes are not in it: the build
+writes them as neutral ones, and one set built at two paths, or with two
+homes, is the same bytes (REQ-CI-6254). An entry is named by its key's
+SHA-256 and holds the key's text, which a taker compares whole.
+
+**Written by its own account alone.** The store, `/srv/work/tests-store`,
+and every entry in it are the account `atomos-tests-store`'s, written once
+and read-only after (REQ-CI-6259); the commit's own code never runs as
+that account. `ci/host-setup.sh --slots` makes it and a second account,
+`atomos-tests-build`, and their units:
+
+- the store's socket, `/run/atomos-tests-store.socket`, which every account
+  of the host may ask -- a request writes nothing --, and the service each
+  request starts as the store's account (`cargo xtask __store run`,
+  root's copy of the driver `schedule install` lays in the keeper
+  advisories' home): it reads a part, a commit and the asker's checkout,
+  fetches the commit from that checkout's repository by Git's own transfer
+  at a depth of one -- every object held to its name, so no account that
+  writes the repository chooses the bytes -- and reads its tree; marks the
+  part of the commit, answers `building <mark>`, and, one build of the
+  host's at a time, asks the builder -- noting the build's start beside the
+  mark (`<mark>.started`) once the host's one build is its own, and waiting
+  two hours at most for it --;
+- the builder's socket, `/run/atomos-tests-build.socket`, which the store's
+  account alone may ask, and the service each build starts as the builder's
+  account (`__store build`), which cannot write the store: it fetches the
+  commit from the store's own fetch of it, and the commit's own driver
+  builds the part (`__store write`) into the target directory beneath that
+  checkout, as every block builds, with a cargo home, caches and a home of
+  the build's own, crates.io's crates from the host's crate store, at the
+  niceness of the QEMU runs whose builds it stands for (not below them,
+  which would outlast its askers' wait); the unit's processes end with it.
+
+Nothing a commit's code writes outlives its build: the builder's account
+has no home, its build directory (`/srv/work/tests-build/build`) lies in
+root's and is made anew by root before each build and removed after it,
+its temporary directories are the unit's own, Git reads no account's
+configuration, and a build refuses to run where cargo's configuration lies
+in any directory above its checkout, without any rustc wrapper.
+
+The store's unit then copies the entry's files into a directory of its own
+-- the entry's directory reached beneath the builder's place through no
+link, each file opened through no link and at once, and both the builder's
+account's, or nothing is copied, so that a process of the build that swaps
+a file for a link meanwhile reads the store's account nothing the builder's
+could not --, holds the record's key to the part asked and to the tree its
+own Git read, the sums to the record and every program to the sums, makes
+the entry read-only and moves it into its key's name, never over one there
+(REQ-CI-6256); a part of a commit stored before is answered `stored <key>`
+and never built again -- read again once the unit holds the mark, as the
+unit that stored it notes its key before it lets the mark go --, and the
+unit works in no store or work directory another account owns or may write.
+The commit's own driver keeps only programs cargo compiled in that build,
+refuses a program whose bytes hold its checkout's path and leaves out the
+tools the release is made with (below): that is the commit's word, taken
+for its own tree alone. So a commit's code can lay an entry of its own tree
+alone, which no run of another tree takes. The builder's socket takes one
+connection until the unit of the last is stopped, every process of its
+build killed within five seconds and its directory removed -- systemd
+closes a connection its socket takes meanwhile unread, and holds the last
+one until that unit is dead, so the store's unit keeps the entry and lets
+go of the mark at once -- the askers take it -- and lets go of the host's
+one build only once that connection ended, five minutes at most; the
+builder answers `building` once it took the request, and a connection that
+ends first is said so --, and a build may take 50 minutes, less than the
+store's unit waits for it, so that no build's process outlives it into the
+next. Both accounts' places on the work disk are made by `systemd-tmpfiles`
+before each request too, so that an eviction leaves them made again by
+root. Lanes, QA and gates read the store and write nothing there; the store's
+check, `atomos-tests-store-verify.service`, which its timer starts once a
+day as an account of its own (`DynamicUser=yes`), runs `cargo xtask __store
+verify`, which names every place of the store another account owns or the
+account that runs it could write, and fails the unit on one: a person
+reads the unit's result and runs no command of `__store` (CLI-006).
+
+**Taken, each file checked.** A run that builds the set and tests -- every
+run but the release tier's -- whose working tree is its `HEAD`'s commit,
+nothing staged or changed, lays the entry of its key into its target
+directory, each program into its profile's directory, and holds every file
+laid to the entry's `SHA256SUMS` by its own SHA-256 and that list to the
+digest the entry's record keeps (REQ-CI-6255); the store, the entry and
+each of its files must be the store's account's alone -- not a link,
+writable by no other --, or the entry is refused. One difference refuses
+the whole entry, takes away what was laid of it, and the run builds the set
+itself. Where the store lacks the key, the run asks the unit -- half an
+hour at most for its answer --, then waits on the part's mark
+(`<mark>.building`, locked by the unit while it builds): while the build
+waits for the host's one build, ten minutes at most from the ask -- one
+whole build's wall time at its 90th percentile, 520 s of 614 builds on
+2026-12-31 --, while the unit builds on for the next asker, two hours at
+most from the ask; once its start is noted, an hour at most from the start,
+above a whole build's recorded median; then takes its key's entry or builds
+itself, writing nothing to the store (REQ-CI-6258). The Desktop's tree and
+the Manual are laid anew from the programs taken, as every run lays them:
+the entry holds programs alone, a flat list of sums. The tool that lays
+them, `atomos-manual-build`, is no part of an entry: it reads the Manual's
+sources from the checkout it was compiled in, so its bytes hold that
+checkout's path -- one commit built at two paths gave the set's 47 other
+programs the same bytes and it alone others. The run that takes builds the
+tool in its own checkout. Each run says on one line what it did, from which
+builds per key are counted:
+
+```text
+note: release: taken <key> <digest>
+note: release: refused <key> <file>
+note: release: built <key>: <why>
+note: release: unchanged <key>, as taken from the tests' store
+note: release: unchanged <key>, as cargo compiled nothing anew
+```
+
+Every build of the run's own says its line under its key, the release
+tier's and a build for measuring's too (REQ-CI-6257), and forgets what was
+taken before.
+
+**Never from the store:** a run of the release tier (`ATOMOS_CI_TIER=release`,
+stage 3's), whose effect stage builds the set the release step then
+packages in its own checkout, and a release's build, its rebuild in changed
+surroundings with it, which `build release` states as the release tier's
+(D-20261224-0010, REQ-CI-6257); a build for measuring (`--measured`), which
+keeps the source paths and takes the caller's flags; and a tree that is no
+named commit. The release step's `--unchanged` holds a set taken before to
+the entry's sums -- of the run's own key, the set's and the tested
+programs' kept apart -- instead of to cargo's word that it compiled
+nothing, but in a run of the release tier, which holds everything to
+cargo's word.
+
 ## A test that asks the pinned environment, run by name
 
 Some tests ask Debian's programs as an image installs them, pinned in
