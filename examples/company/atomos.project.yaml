@@ -65,16 +65,16 @@ allowances:
 # Findings raised at this file's lines, for every machine of the project,
 # each with why it is right anyway; what a machine's own lines raise, its
 # file acknowledges. The gateways the TPM opens would have their unlock key
-# escrowed to the project's recovery key, which `atomos init` makes with the
-# first administrator -- an example has none, and a project made from it
-# makes its own. Each site's gateway, which every machine there depends on,
-# draws from the site's one power feed as far as the example knows: how
-# many feeds a building has and how many supplies a machine draws through
-# are facts of the real one (`power_feeds`, `power_supplies`).
+# escrowed to the project's recovery key, and the example has none: once
+# `atomos key create recovery` has made yours, take this entry out. Each
+# site's gateway, which every machine there depends on, draws from the
+# site's one power feed as far as the example knows: how many feeds a
+# building has and how many supplies a machine draws through are facts of
+# the real one (`power_feeds`, `power_supplies`).
 acknowledge:
   - warning: unlock-key-without-escrow
     digest: 858706fb4cf253f1e50e10af3e0baac002eb63bef8273648f57b7a3124053c54
-    because: "remove when copying: `atomos init` makes your project's recovery key"
+    because: "take it out once `atomos key create recovery` has made the project's recovery key"
   - warning: single-power-feed
     subject: site berlin
     digest: 9d52213b145b0aa1b121101a7360f60f8ffa0b231c4a3aec4e6a8115f479d155

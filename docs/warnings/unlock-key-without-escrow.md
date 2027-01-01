@@ -41,19 +41,27 @@ nothing there; a machine's own file may acknowledge it for itself.
 
 ## What to do
 
-Make the project's recovery key: `atomos init` makes it with the project's
-first administrator; in a project that has none, `atomos admin init` admits
-the first, who holds `full`; and in a project that has administrators, one
-who holds `full` runs
+Make the project's recovery key. `atomos init` makes it with the project's
+first administrator. In a project without administrators, `atomos admin
+init` admits you as its first, who holds `full`; then you, or any
+administrator who holds `full`, run
 
 ```
 atomos key create recovery
 ```
 
-makes one, vouched for by you, and prints its private half once, to be kept
-on paper. Every image of the project then carries its public half at
-`/etc/atomos/recovery`, and Setup
-escrows each machine's unlock key to it.
+which makes one, vouched for by whoever runs it, and prints its private
+half once, to be kept on paper. Every image of the project then carries its
+public half at `/etc/atomos/recovery`, and Setup escrows each machine's
+unlock key to it.
+
+Where the project's file acknowledged this finding -- as an example's
+does, which has no recovery key -- take the acknowledgement out once the
+recovery key is made: nothing raises the finding then, and an
+acknowledgement nothing raises is refused
+([`acknowledged-but-not-raised`](acknowledged-but-not-raised.md)). Where
+it was the only entry of the `acknowledge` block, the whole block goes, as
+a block written with nothing in it is refused too.
 
 Where the project gives that protection up -- the machines keep nothing that
 is not kept elsewhere, or it has no administrators yet -- acknowledge it
