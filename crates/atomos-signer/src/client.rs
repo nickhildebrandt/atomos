@@ -311,9 +311,7 @@ mod tests {
             TranscriptHash, Unanswered, Usage, certificate_verify_content, holder_stack_reached,
         };
         use atomos_cryptography::tls::nonblocking::{Acceptor, Step, Want};
-        use atomos_syscall::event::{PollFd, PollFlags, poll};
         use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
-        use atomos_syscall::time::Timespec;
         use atomos_testkit::timeout::Timeout;
 
         use super::super::{KeyHolder, record_of};
@@ -342,11 +340,8 @@ mod tests {
             reason = "a test's own server accepts its own client (decision 0381)"
         )]
         fn accepted(listener: &UnixListener) -> UnixStream {
-            let within = Timespec::from(Timeout::Start.duration());
-            let mut ready = [PollFd::new(listener, PollFlags::IN)];
-            assert_eq!(
-                poll(&mut ready, Some(&within)).expect("waited"),
-                1,
+            assert!(
+                atomos_testkit::peers::readable(listener, Timeout::Start),
                 "nothing connected"
             );
             listener.accept().expect("a connection").0
@@ -539,12 +534,12 @@ mod tests {
                     Step::Wants(want) => {
                         assert_eq!(want, Want::Holder, "a blocking socket waits for nothing");
                         let descriptors = session.holder_descriptors();
-                        let mut ready: Vec<PollFd<'_>> = descriptors
-                            .iter()
-                            .map(|descriptor| PollFd::new(descriptor, PollFlags::IN))
-                            .collect();
-                        let within = Timespec::from(Timeout::Answer.duration());
-                        poll(&mut ready, Some(&within)).expect("waited");
+                        assert!(
+                            descriptors.iter().any(|descriptor| {
+                                atomos_testkit::peers::readable(descriptor, Timeout::Answer)
+                            }),
+                            "the holder's descriptors within the test's bound"
+                        );
                     }
                 }
             }

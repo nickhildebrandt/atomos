@@ -16,8 +16,6 @@ use atomos_openssl::forwarding::{Digest, Forward, Unsigned};
 use atomos_openssl::pkey::{PKey, Private};
 use atomos_openssl::sign::Signer;
 use atomos_openssl::x509::X509;
-use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::time::Timespec;
 use proptest::prelude::*;
 
 use super::{
@@ -241,14 +239,13 @@ fn shaken(acceptor: &Acceptor, root: &[u8]) -> (Result<(), String>, Result<(), S
             Ok(Step::Done(())) => break Ok(()),
             Ok(Step::Wants(Want::Holder)) => {
                 let descriptors = session.holder_descriptors();
-                let mut ready: Vec<PollFd<'_>> = descriptors
-                    .iter()
-                    .map(|descriptor| PollFd::new(descriptor, PollFlags::IN))
-                    .collect();
-                let within = Timespec::from(atomos_testkit::timeout::Timeout::Answer.duration());
-                let readable = poll(&mut ready, Some(&within)).expect("waited");
-                assert_ne!(
-                    readable, 0,
+                assert!(
+                    descriptors.iter().any(|descriptor| {
+                        atomos_testkit::peers::readable(
+                            descriptor,
+                            atomos_testkit::timeout::Timeout::Answer,
+                        )
+                    }),
                     "the holder's descriptors within the test's bound"
                 );
             }
@@ -527,9 +524,7 @@ fn a_session_let_go_while_its_holder_is_silent_ends_its_wait() {
 fn an_alarm_rings_once_its_deadline_passed_and_one_let_go_is_closed_at_once() {
     /// Whether `socket` became readable within the test's bound.
     fn readable(socket: &UnixStream) -> bool {
-        let within = Timespec::from(atomos_testkit::timeout::Timeout::Answer.duration());
-        let mut ready = [PollFd::new(socket, PollFlags::IN)];
-        poll(&mut ready, Some(&within)).expect("waited") == 1
+        atomos_testkit::peers::readable(socket, atomos_testkit::timeout::Timeout::Answer)
     }
     let alarm = Alarm::set(Instant::now() + HOLDER_DEADLINE * 100).expect("set");
     assert!(!alarm.rang(), "not before its deadline");
