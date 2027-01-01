@@ -15,15 +15,16 @@
 # (D-20261223-0556-4: only the functions needed); with Clang neither was
 # found anyway.
 #
-# Compiler: GCC, the one of the two that builds this project correctly
-# (D-20261224-0014: each project by whichever is best for it). The library
-# Clang 19.1.7 builds with the line's profile formats a double wrongly:
-# mpfr_vsprintf(s, "%e", -1.25) gives "0.000000e+00", not "-1.250000e+00"
-# (the release's tests/tsprintf, which says so: "Error in mpfr_vsprintf
-# (s, "%e", ...); expected: "-1.250000e+00" got: "0.000000e+00""). The
-# bisection, on atomos-build10 (2026-12-24, Clang 19.1.7, GCC 14.2.0; GMP
-# 6.3.0 built by Clang in a scratch sysroot, the host's kept out; the
-# corelibs block's evidence, whose scripts were not kept), each line MPFR
+# Compiler: GCC (D-20261224-0014: each project by whichever is best for
+# it), chosen on 2026-12-24 for what the release's tests/tsprintf said of
+# the MPFR Clang 19.1.7 built with the line's profile:
+# mpfr_vsprintf(s, "%e", -1.25) gave "0.000000e+00", not "-1.250000e+00"
+# ("Error in mpfr_vsprintf (s, "%e", ...); expected: "-1.250000e+00" got:
+# "0.000000e+00""). That was the test's own code, not the library's, and
+# LLVM's, not MPFR's: the reductions below. The bisection, on
+# atomos-build10 (2026-12-24, Clang 19.1.7, GCC 14.2.0; GMP 6.3.0 built
+# by Clang in a scratch sysroot, the host's kept out; the corelibs
+# block's evidence, whose scripts were not kept), each line MPFR
 # configured with the plan's arguments and --with-gmp=<sysroot>/usr, with
 # the CFLAGS said, built, and its tsprintf run alone:
 #   -march=x86-64-v3 -O2                                     passes
@@ -42,19 +43,28 @@
 # Upstream lists x86_64 Clang up to 18.1.8 as checked (mpfr.org/mpfr-4.2.2/,
 # "Platforms").
 # Reduced 2026-12-29 (baselibtests, M24.92; measurement 0513): the fault
-# is not the library's. tsprintf is
-# compiled with the library's CFLAGS, and its check_vsprintf -- variadic,
-# with a buffer of 64 KiB on its stack -- is where the double is lost:
-# Clang 19.1.7 and the line's own 23.1.8 compile a variadic function whose
-# frame -fstack-clash-protection probes in a loop (past 8 KiB) so that it
-# reads its floating-point arguments as zero, glibc's vsprintf handed them
-# as much as mpfr_vsprintf; GCC 14.2 does not. The MPFR Clang builds with
-# the profile, called by a program GCC compiles, formats -1.25 right. So
-# the reason above for GCC is the test's, not the library's; GCC stays
-# until the line's Clang is mended or its flag changed (roadmap M24.95).
-# MPFR's proof holds the library (data/proofs/mpfr); the compiler's fault
-# is held by a proof of its own, the line's Clang's handed.c
-# (data/proofs/clang, REQ-BUILD-766).
+# is not the library's. tsprintf is compiled with the library's CFLAGS,
+# and its check_vsprintf -- variadic, with a buffer of 64 KiB on its
+# stack -- is where the double is lost; the MPFR Clang builds with the
+# profile, called by a program GCC compiles, formats -1.25 right.
+# The cause (clangvariadic, M24.95; measurement 0584) is LLVM's x86-64
+# backend, 19.1.7 and the line's 23.1.8 alike: a variadic function saves
+# the vector registers its floating-point arguments come in by a
+# pseudo-instruction in its first block (VASTART_SAVE_XMM_REGS), written
+# out only where it is found in that block (X86ExpandPseudo.cpp). Where
+# -fstack-clash-protection probes the frame in a loop -- past 32 KiB, or
+# a frame aligned to a page -- the loop splits that block, the pseudo is
+# never written out, and va_arg reads a save area never saved: zeros.
+# check_vsprintf's 64 KiB is such a frame; the bisection's every red
+# above is that one flag and that one function. The line keeps the flag:
+# the recipe runner refuses a build that installs a variadic function
+# LLVM compiled with such a loop (REQ-BUILD-795), and the line's Clang's
+# own proof, handed.c (data/proofs/clang, REQ-BUILD-766), holds the
+# frames it compiles. GCC builds this recipe still, as D-20261224-0014
+# lets it; the fault no longer argues for it: MPFR 4.2.2's library as
+# Clang 23.1.8 builds it with the profile holds 14 variadic functions,
+# none with a probing loop (measurement 0584's survey, 2026-12-31), and
+# the line runs none of its tests.
 #
 # --disable-static (libtool, configure.ac:452 LT_INIT) is held to the
 # result configure logs for libtool's check, `whether to build static

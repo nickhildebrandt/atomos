@@ -21,6 +21,7 @@ hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and k
     BROTLI_BUILD_FOR_PACKAGE OFF
 run in /source: cmake --build /build
 run in /source: cmake --install /build
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libbrotlicommon.so.1.2.1 0644
 output runtime link /usr/lib/libbrotlicommon.so.1 -> libbrotlicommon.so.1.2.1
@@ -670,6 +671,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     checked whether to build static libraries no
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libcurl.so.4.8.0 0644
 output runtime link /usr/lib/libcurl.so.4 -> libcurl.so.4.8.0
@@ -704,6 +706,7 @@ hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json,
     enable_tests false
 run in /source: meson compile -C /build
 run in /source: meson install -C /build --no-rebuild --destdir /destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libdav1d.so.7.0.0 0644
 output runtime link /usr/lib/libdav1d.so.7 -> libdav1d.so.7.0.0
@@ -739,6 +742,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     conditional DEBUGINFOD false
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libelf-0.197.so 0644
 output runtime link /usr/lib/libelf.so.1 -> libelf-0.197.so
@@ -830,6 +834,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     checked whether to build static libraries no
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libexpat.so.1.14.0 0644
 output runtime link /usr/lib/libexpat.so.1 -> libexpat.so.1.14.0
@@ -1170,6 +1175,7 @@ hold /effective/configure-records, configure's headers and make fragments with i
     output CXX clang++
 run in /build: make
 run in /build: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/bin/ffmpeg 0755
 output runtime link /usr/lib/libavcodec_corpus.so.63 -> libavcodec_corpus.so.63.24.100
@@ -1483,6 +1489,7 @@ hold /effective/configure-records, configure's headers and make fragments with i
     output CXX clang++
 run in /build: make
 run in /build: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime link /usr/lib/libavcodec_pool.so.63 -> libavcodec_pool.so.63.24.100
 output runtime file /usr/lib/libavcodec_pool.so.63.24.100 0644
@@ -1756,6 +1763,7 @@ hold /effective/configure-records, configure's headers and make fragments with i
     output CXX clang++
 run in /build: make
 run in /build: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime link /usr/lib/libavcodec.so.63 -> libavcodec.so.63.24.100
 output runtime file /usr/lib/libavcodec.so.63.24.100 0644
@@ -1846,6 +1854,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     checked for readline/readline.h no
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libgiac.so.0.0.0 0644
 output runtime link /usr/lib/libgiac.so.0 -> libgiac.so.0.0.0
@@ -1907,6 +1916,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     checked whether to build static libraries no
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libgmp.so.10.5.0 0644
 output runtime link /usr/lib/libgmp.so.10 -> libgmp.so.10.5.0
@@ -1935,6 +1945,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     checked whether to build static libraries no
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libgsl.so.28.1.0 0644
 output runtime link /usr/lib/libgsl.so.28 -> libgsl.so.28.1.0
@@ -1989,6 +2000,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     define LG_VADDR 48
 run in /source: make
 run in /source: make install_include install_lib DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libjemalloc.so.2 0644
 output development directory /usr/include/jemalloc
@@ -2133,6 +2145,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     define ENABLE_NLS 1
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/bin/loadkeys 0755
 output runtime file /usr/bin/setfont 0755
@@ -2220,6 +2233,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     output program_transform_name s&$$&-main10&
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/bin/kvazaar-main10 0755
 output development file /usr/include/kvazaar.h 0644
@@ -2246,6 +2260,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     checked whether to build static libraries no
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libkvazaar.so.7.5.0 0644
 output runtime link /usr/lib/libkvazaar.so.7 -> libkvazaar.so.7.5.0
@@ -2282,6 +2297,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     checked whether to build static libraries no
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libmp3lame.so.0.0.0 0644
 output runtime link /usr/lib/libmp3lame.so.0 -> libmp3lame.so.0.0.0
@@ -2342,6 +2358,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     conditional BUILD_DEPRECATED false
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libcap-ng.so.0.0.0 0644 licence LGPL-2.1-or-later
 output runtime link /usr/lib/libcap-ng.so.0 -> libcap-ng.so.0.0.0
@@ -2384,6 +2401,7 @@ hold /effective/make-database, GNU make's data base, to the switches asked, and 
     USE_GPERF no
 run in /source: make --directory=libcap libcap.pc libcap.so CC=clang CXX=clang++ prefix=/usr lib=lib SHARED=yes PTHREADS=no USE_GPERF=no
 run in /source: make --directory=libcap install-shared-cap CC=clang CXX=clang++ prefix=/usr lib=lib SHARED=yes PTHREADS=no USE_GPERF=no DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libcap.so.2.78 0644
 output runtime link /usr/lib/libcap.so.2 -> libcap.so.2.78
@@ -2413,6 +2431,7 @@ hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json,
     tests false
 run in /source: meson compile -C /build
 run in /source: meson install -C /build --no-rebuild --destdir /destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libdrm.so.2.134.0 0644
 output runtime link /usr/lib/libdrm.so.2 -> libdrm.so.2.134.0
@@ -2451,6 +2470,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     conditional LIBFFI_BUILD_VERSIONED_SHLIB_GNU true
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libffi.so.8.5.3 0644
 output runtime link /usr/lib/libffi.so.8 -> libffi.so.8.5.3
@@ -2503,6 +2523,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     define ENABLE_JENT_SUPPORT 1
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libgcrypt.so.20.9.0 0644
 output runtime link /usr/lib/libgcrypt.so.20 -> libgcrypt.so.20.9.0
@@ -2543,6 +2564,7 @@ hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json,
     gles1 false
 run in /source: meson compile -C /build
 run in /source: meson install -C /build --no-rebuild --destdir /destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libEGL.so.1.1.0 0644
 output runtime link /usr/lib/libEGL.so.1 -> libEGL.so.1.1.0
@@ -2598,6 +2620,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     define HAVE_LINUX_LANDLOCK_H not defined
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libmagic.so.1.0.0 0644
 output runtime link /usr/lib/libmagic.so.1 -> libmagic.so.1.0.0
@@ -2626,6 +2649,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     checked whether to build static libraries no
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libogg.so.0.8.6 0644
 output runtime link /usr/lib/libogg.so.0 -> libogg.so.0.8.6
@@ -2662,6 +2686,7 @@ hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json,
     tests false
 run in /source: meson compile -C /build
 run in /source: meson install -C /build --no-rebuild --destdir /destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libpsl.so.5.3.8 0644 licence MIT AND BSD-3-Clause AND MPL-2.0
 output runtime link /usr/lib/libpsl.so.5 -> libpsl.so.5.3.8
@@ -2692,6 +2717,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     checked whether to build static libraries no
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libseccomp.so.2.6.2 0644
 output runtime link /usr/lib/libseccomp.so.2 -> libseccomp.so.2.6.2
@@ -2768,6 +2794,7 @@ hold /effective/make-database, GNU make's data base, to the switches asked, and 
     EXTRA_LD_FLAGS --undefined-version
 run in /source: make CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib SHLIBDIR=/usr/lib DISABLE_SETRANS=y DISABLE_BOOL=y DISABLE_X11=y DISABLE_RPM=y EXTRA_LD_FLAGS=--undefined-version
 run in /source: make install CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib SHLIBDIR=/usr/lib DISABLE_SETRANS=y DISABLE_BOOL=y DISABLE_X11=y DISABLE_RPM=y EXTRA_LD_FLAGS=--undefined-version DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libselinux.so.1 0644
 output development link /usr/lib/libselinux.so -> libselinux.so.1
@@ -2799,6 +2826,7 @@ hold /effective/make-database, GNU make's data base, to the switches asked, and 
     DISABLE_CIL y
 run in /source: make CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib DISABLE_SHARED=y DISABLE_CIL=y
 run in /source: make install CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib DISABLE_SHARED=y DISABLE_CIL=y DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output development directory /usr/include/sepol
 output development file /usr/lib/libsepol.a 0644
@@ -2830,6 +2858,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     checked whether to build static libraries no
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libtheoradec.so.2.1.1 0644
 output runtime link /usr/lib/libtheoradec.so.2 -> libtheoradec.so.2.1.1
@@ -2876,6 +2905,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     checked whether to build static libraries no
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libtirpc.so.3.0.0 0644
 output runtime link /usr/lib/libtirpc.so.3 -> libtirpc.so.3.0.0
@@ -2933,6 +2963,7 @@ hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json,
     with_win32 no
 run in /source: meson compile -C /build
 run in /source: meson install -C /build --no-rebuild --destdir /destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libva.so.2.2400.0 0644
 output runtime link /usr/lib/libva.so.2 -> libva.so.2.2400.0
@@ -2966,6 +2997,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     checked whether to build static libraries no
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libvorbis.so.0.4.9 0644
 output runtime link /usr/lib/libvorbis.so.0 -> libvorbis.so.0.4.9
@@ -3019,6 +3051,7 @@ hold /effective/configure-records, configure's headers and make fragments, to th
     define CONFIG_VP9_HIGHBITDEPTH 1
 run in /build: make
 run in /build: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libvpx.so.12.1.0 0644
 output runtime link /usr/lib/libvpx.so.12 -> libvpx.so.12.1.0
@@ -3058,6 +3091,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     checked whether to build static libraries no
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libcrypt.so.2.0.0 0644
 output runtime link /usr/lib/libcrypt.so.2 -> libcrypt.so.2.0.0
@@ -3896,6 +3930,7 @@ hold /effective/make-database, GNU make's data base, to the switches asked, and 
     MULTITHREAD 1
 run in /source: make --directory=lib lib-release CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib BUILD_SHARED=yes BUILD_STATIC=no MULTITHREAD=1
 run in /source: make --directory=lib install CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib BUILD_SHARED=yes BUILD_STATIC=no MULTITHREAD=1 DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/liblz4.so.1.11.1 0644
 output runtime link /usr/lib/liblz4.so.1 -> liblz4.so.1.11.1
@@ -3948,6 +3983,7 @@ hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json,
     zlib disabled
 run in /source: meson compile -C /build
 run in /source: meson install -C /build --no-rebuild --destdir /destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output development file /usr/bin/mesa_clc 0755
 output development file /usr/bin/vtn_bindgen2 0755
@@ -4008,6 +4044,7 @@ hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json,
     intel-rt enabled
 run in /source: meson compile -C /build
 run in /source: meson install -C /build --no-rebuild --destdir /destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime link /usr/lib/dri/radeonsi_drv_video.so -> ../libgallium-26.3.3.so
 output runtime link /usr/lib/dri/virtio_gpu_drv_video.so -> ../libgallium-26.3.3.so
@@ -4052,6 +4089,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     checked whether to build static libraries no
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libmpfi.so.0.0.0 0644
 output runtime link /usr/lib/libmpfi.so.0 -> libmpfi.so.0.0.0
@@ -4089,6 +4127,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     checked whether to build static libraries no
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libmpfr.so.6.2.2 0644
 output runtime link /usr/lib/libmpfr.so.6 -> libmpfr.so.6.2.2
@@ -4164,6 +4203,7 @@ hold /source/config.log, Dickey autoconf's config.log, to the switches asked, an
     checked if you want to build test-programs no
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libncursesw.so.6.6 0644
 output runtime link /usr/lib/libncursesw.so.6 -> libncursesw.so.6.6
@@ -4230,6 +4270,7 @@ hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and k
     BUILD_TESTING OFF
 run in /source: cmake --build /build
 run in /source: cmake --install /build
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output development file /usr/bin/ninja 0755
 effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
@@ -4253,6 +4294,7 @@ hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json,
     tests disabled
 run in /source: meson compile -C /build
 run in /source: meson install -C /build --no-rebuild --destdir /destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libopenh264.so.2.7.0 0644
 output runtime link /usr/lib/libopenh264.so.8 -> libopenh264.so.2.7.0
@@ -4353,6 +4395,7 @@ hold /effective/configdata-options, OpenSSL's configdata.pm --options, to the sw
     tests disabled
 run in /source: make
 run in /source: make install_sw install_ssldirs DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/bin/openssl 0755
 output runtime file /usr/lib/libcrypto.so.3 0644
@@ -4390,6 +4433,7 @@ hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json,
     tests disabled
 run in /source: meson compile -C /build
 run in /source: meson install -C /build --no-rebuild --destdir /destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libopus.so.0.11.1 0644
 output runtime link /usr/lib/libopus.so.0 -> libopus.so.0.11.1
@@ -4434,6 +4478,7 @@ hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and k
     PCRE2_SYMVERS ON
 run in /source: cmake --build /build
 run in /source: cmake --install /build
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libpcre2-8.so.0.17.0 0644
 output runtime link /usr/lib/libpcre2-8.so.0 -> libpcre2-8.so.0.17.0
@@ -4580,6 +4625,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     output STATIC_INSTALL_TARGET 
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libreadline.so.8.3 0644
 output runtime link /usr/lib/libreadline.so.8 -> libreadline.so.8.3
@@ -4614,6 +4660,7 @@ hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and k
     SPIRV_HEADERS_ENABLE_TESTS OFF
 run in /source: cmake --build /build
 run in /source: cmake --install /build
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output development directory /usr/include/spirv
 output development directory /usr/share/cmake/SPIRV-Headers
@@ -4641,6 +4688,7 @@ hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and k
     LLVM_EXTERNAL_SPIRV_HEADERS_SOURCE_DIR /inputs/spirv-headers/usr, given and never declared
 run in /source: cmake --build /build
 run in /source: cmake --install /build
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output development file /usr/bin/llvm-spirv 0755
 output development directory /usr/include/LLVMSPIRVLib
@@ -4669,6 +4717,7 @@ hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and k
     SPIRV_SKIP_EXECUTABLES ON
 run in /source: cmake --build /build
 run in /source: cmake --install /build
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output development directory /usr/include/spirv-tools
 output development directory /usr/lib/cmake/SPIRV-Tools
@@ -4710,6 +4759,7 @@ hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and k
     BUILD_TESTING OFF
 run in /source: cmake --build /build
 run in /source: cmake --install /build
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libSvtAv1Enc.so.4.3.0 0644
 output runtime link /usr/lib/libSvtAv1Enc.so.4 -> libSvtAv1Enc.so.4.3.0
@@ -4934,6 +4984,7 @@ hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json,
     tests false
 run in /source: meson compile -C /build
 run in /source: meson install -C /build --no-rebuild --destdir /destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/bin/bootctl 0755
 output runtime file /usr/bin/busctl 0755
@@ -5243,6 +5294,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     define ENABLE_NLS 1
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libblkid.so.1.1.0 0644 licence LGPL-2.1-or-later
 output runtime link /usr/lib/libblkid.so.1 -> libblkid.so.1.1.0
@@ -5446,6 +5498,7 @@ hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and k
     VULKAN_HEADERS_ENABLE_TESTS OFF
 run in /source: cmake --build /build
 run in /source: cmake --install /build
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output development directory /usr/include/vk_video
 output development directory /usr/include/vulkan
@@ -5476,6 +5529,7 @@ hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and k
     BUILD_WSI_XLIB_XRANDR_SUPPORT OFF
 run in /source: cmake --build /build
 run in /source: cmake --install /build
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libvulkan.so.1.4.372 0644
 output runtime link /usr/lib/libvulkan.so.1 -> libvulkan.so.1.4.372
@@ -5503,6 +5557,7 @@ hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json,
     tests false
 run in /source: meson compile -C /build
 run in /source: meson install -C /build --no-rebuild --destdir /destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output development directory /usr/include/wayland-protocols
 output development directory /usr/share/wayland-protocols
@@ -5532,6 +5587,7 @@ hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json,
     tests false
 run in /source: meson compile -C /build
 run in /source: meson install -C /build --no-rebuild --destdir /destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libwayland-client.so.0.26.0 0644
 output runtime link /usr/lib/libwayland-client.so.0 -> libwayland-client.so.0.26.0
@@ -5614,6 +5670,7 @@ hold /source/config.log, autoconf's config.log, to the switches asked, and /sour
     checked whether to build static libraries no
 run in /source: make
 run in /source: make install DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/liblzma.so.5.8.5 0644
 output runtime link /usr/lib/liblzma.so.5 -> liblzma.so.5.8.5
@@ -5706,6 +5763,7 @@ hold /effective/make-database, GNU make's data base, to the switches asked, and 
     ZSTD_LIB_DICTBUILDER 1
 run in /source: make --directory=lib libzstd-release libzstd.pc CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib ZSTD_LEGACY_SUPPORT=0 ZSTD_LIB_DEPRECATED=0 ZSTD_LIB_COMPRESSION=1 ZSTD_LIB_DECOMPRESSION=1 ZSTD_LIB_DICTBUILDER=1
 run in /source: make --directory=lib install-shared install-includes install-pc CC=clang CXX=clang++ PREFIX=/usr LIBDIR=/usr/lib ZSTD_LEGACY_SUPPORT=0 ZSTD_LIB_DEPRECATED=0 ZSTD_LIB_COMPRESSION=1 ZSTD_LIB_DECOMPRESSION=1 ZSTD_LIB_DICTBUILDER=1 DESTDIR=/destination
+hold every program, library and object under /destination to debugging information that describes its code and to no variadic function LLVM compiled with a prologue that probes its stack in a loop
 separate the debug information of every ELF file under /destination
 output runtime file /usr/lib/libzstd.so.1.6.0 0644
 output runtime link /usr/lib/libzstd.so.1 -> libzstd.so.1.6.0

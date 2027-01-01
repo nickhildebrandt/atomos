@@ -21,7 +21,8 @@
 //!    (its level and profile), the profile's link line and the root's
 //!    after it ([`Toolchain::link`]), as the toolchain's probe is
 //!    compiled; each program into [`DESTINATION`], which the plan's run
-//!    reads back.
+//!    reads back, and held there as every C build's programs are
+//!    ([`Step::Variadic`]).
 //! 2. **Run** ([`Proof::ran`]): in the system itself, as the sandbox's
 //!    root, the programs laid at [`PROGRAMS`]: each started as a program
 //!    of an image is, by the system's own loader from its own place, its
@@ -175,6 +176,10 @@ impl Proof {
                 program.libraries,
             ));
         }
+        // The programs held as every C build's are: none hands a variadic
+        // function's floating-point arguments on from a frame the official
+        // Clang probes in a loop (REQ-BUILD-795).
+        steps.push(Step::Variadic);
         Plan {
             environment: vec![("PATH".to_owned(), PATH.to_owned())],
             steps,

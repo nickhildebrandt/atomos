@@ -94,7 +94,7 @@ pub enum Unseparated {
 
 /// What a file of the destination is, by its first bytes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
-enum Object {
+pub(super) enum Object {
     /// An ELF file that is no relocatable object: a program, a shared
     /// library.
     Loaded,
@@ -136,7 +136,8 @@ pub fn separated(
     start: &mut Start<'_>,
 ) -> Result<(), Unseparated> {
     let destination = root.join(DESTINATION.trim_start_matches('/'));
-    for (relative, object) in objects(&destination)? {
+    let objects = objects(&destination).map_err(|(path, cause)| Unseparated::Io { path, cause })?;
+    for (relative, object) in objects {
         let file = format!("{DESTINATION}/{relative}");
         let kept = format!("{DEBUG}/{relative}.debug");
         let kept_on_disk = root.join(kept.trim_start_matches('/'));
@@ -202,10 +203,14 @@ pub fn separated(
 
 /// Every regular file below `top` that is an ELF file or an archive, by its
 /// path below it, in the order of their paths: no link is followed.
-fn objects(top: &Path) -> Result<Vec<(String, Object)>, Unseparated> {
+///
+/// # Errors
+///
+/// The path that could not be walked or read, and what the system said.
+pub(super) fn objects(top: &Path) -> Result<Vec<(String, Object)>, (PathBuf, std::io::Error)> {
     let io = |path: &Path| {
         let path = path.to_path_buf();
-        move |cause| Unseparated::Io { path, cause }
+        move |cause| (path, cause)
     };
     let mut found = Vec::new();
     let mut pending = vec![top.to_path_buf()];
