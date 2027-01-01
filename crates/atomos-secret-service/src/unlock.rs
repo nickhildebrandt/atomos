@@ -82,6 +82,55 @@ pub enum Error {
     Unmade(#[from] random::Unmade),
 }
 
+/// The store's key as a start has it ([`kept`]): made by the start, and
+/// so on the disk, or found, read and checked -- which reading the store
+/// needs no more than -- and proven on the disk only before the first
+/// change sealed under it is kept ([`Kept::proven`]), so that a start on
+/// a full home writes nothing (secretsroom) but the sweep of a stopped
+/// start's staged copy, whose failure on a full home is
+/// 03-startsonfullplace's, and nothing is sealed under a key that may not
+/// be on the disk (assurance-r6-1).
+#[derive(Debug)]
+pub struct Kept {
+    /// The key.
+    key: Key,
+    /// Whether this process knows it to be on the disk: it made it, or
+    /// proved it since.
+    proven: bool,
+}
+
+impl Kept {
+    /// The key, to open the store with and to unseal what it holds.
+    #[must_use]
+    pub const fn key(&self) -> &Key {
+        &self.key
+    }
+
+    /// The key, proven on the disk in `directory` first where this process
+    /// has not proven it yet: its same bytes written over it whole by the
+    /// one replacement, synced with the directory, once per process. A
+    /// name found is no proof that it was synced -- a start before this one
+    /// in the same boot may have named it and failed its directory's sync,
+    /// and a sync answering none now proves nothing of that one
+    /// (assurance-r6-1). The file holds the key, or the same key again, at
+    /// every point of it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::File`] where the place could not be held alone or the key
+    /// not written again -- on a full home, for want of room: nothing may
+    /// be sealed under it then, and it is proven again at the next change.
+    pub fn proven(&mut self, directory: &Directory) -> Result<&Key, Error> {
+        if !self.proven {
+            let path = directory.shown(OsStr::new(FILE)).to_string();
+            let _alone = directory.exclusive().map_err(failed("held alone", &path))?;
+            proven(directory, &self.key, &path)?;
+            self.proven = true;
+        }
+        Ok(&self.key)
+    }
+}
+
 /// The key kept in `directory`, the provider's kept place, made there at
 /// the first start: the stand-in for the login daemon's hand-over.
 ///
@@ -96,13 +145,14 @@ pub enum Error {
 ///
 /// [`Error`]: a file that cannot be read or made, or that is not a key.
 /// A file that is there is never replaced by another key: a store sealed
-/// under it would be lost. Found, it is written again with its own bytes.
+/// under it would be lost. Found, it is read, nothing is written, and it
+/// is proven before the first change is kept ([`Kept::proven`]).
 ///
 /// Each start holds the place alone while it reads or makes the key, and
 /// first takes away what a start a crash stopped left under [`STAGING`]:
 /// a copy of the person's key, which no later write would otherwise ever
 /// take away.
-pub fn kept(directory: &Directory) -> Result<Key, Error> {
+pub fn kept(directory: &Directory) -> Result<Kept, Error> {
     let path = directory.shown(OsStr::new(FILE)).to_string();
     let _alone = directory.exclusive().map_err(failed("held alone", &path))?;
     match directory.swept(STAGING) {
@@ -117,7 +167,7 @@ pub fn kept(directory: &Directory) -> Result<Key, Error> {
     // Opened as a key's file is, held to being a regular file: a named pipe
     // in its place is refused, never waited on by the session's start.
     match directory.regular(OsStr::new(FILE)) {
-        Ok(file) => read(file, path.clone()).and_then(|key| proven(directory, key, &path)),
+        Ok(file) => read(file, path).map(|key| Kept { key, proven: false }),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => made(directory, &path),
         Err(source) => Err(Error::File {
             doing: "read",
@@ -164,13 +214,9 @@ fn read(mut file: Reader, path: String) -> Result<Key, Error> {
 }
 
 /// `key`, found as [`FILE`] in `directory`, shown as `path`, proven on the
-/// disk: a name found is no proof that it was synced -- a start before
-/// this one in the same boot may have named it and failed its directory's
-/// sync, and a sync answering none now proves nothing of that one
-/// (assurance-r6-1) -- so its same bytes are written over it whole by the
-/// one replacement, synced with the directory, before it is used. The
-/// file holds the key, or the same key again, at every point of it.
-fn proven(directory: &Directory, key: Key, path: &str) -> Result<Key, Error> {
+/// disk ([`Kept::proven`]): its same bytes written over it whole by the
+/// one replacement, synced with the directory.
+fn proven(directory: &Directory, key: &Key, path: &str) -> Result<(), Error> {
     directory
         .replace(
             OsStr::new(FILE),
@@ -178,13 +224,12 @@ fn proven(directory: &Directory, key: Key, path: &str) -> Result<Key, Error> {
             STAGING,
             |content| content.write_all(key.expose_secret()),
         )
-        .map_err(failed("proven", path))?;
-    Ok(key)
+        .map_err(failed("proven", path))
 }
 
 /// A key made and laid as [`FILE`] in `directory`, shown as `path`, or the
-/// key another start laid there meanwhile.
-fn made(directory: &Directory, path: &str) -> Result<Key, Error> {
+/// key another start laid there meanwhile, read as any key found.
+fn made(directory: &Directory, path: &str) -> Result<Kept, Error> {
     let key = random::key(KeyKind::SecretService)?;
     match directory.replace(
         OsStr::new(FILE),
@@ -192,12 +237,12 @@ fn made(directory: &Directory, path: &str) -> Result<Key, Error> {
         STAGING,
         |content| content.write_all(key.expose_secret()),
     ) {
-        Ok(()) => Ok(key),
+        Ok(()) => Ok(Kept { key, proven: true }),
         Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
             let file = directory
                 .open(OsStr::new(FILE))
                 .map_err(failed("read", path))?;
-            read(file, path.to_owned()).and_then(|key| proven(directory, key, path))
+            read(file, path.to_owned()).map(|key| Kept { key, proven: false })
         }
         Err(source) => Err(failed("made", path)(source)),
     }
@@ -205,7 +250,7 @@ fn made(directory: &Directory, path: &str) -> Result<Key, Error> {
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt as _;
+    use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 
     use atomos_syscall_process::kept::Directory;
     use atomos_syscall_process::replacement::{Step, injected};
@@ -221,7 +266,7 @@ mod tests {
     #[test]
     fn the_key_is_made_once_the_person_s_alone_and_read_ever_after() {
         let dir = tempfile::tempdir().expect("a directory");
-        let made = kept(&handed(dir.path())).expect("made");
+        let made = kept(&handed(dir.path())).expect("made").key;
         let file = dir.path().join(FILE);
         let permissions = std::fs::metadata(&file)
             .expect("there")
@@ -229,7 +274,7 @@ mod tests {
             .mode();
         assert_eq!(permissions & 0o777, 0o600);
         assert_eq!(std::fs::read(&file).expect("read"), made.expose_secret());
-        let read = kept(&handed(dir.path())).expect("read");
+        let read = kept(&handed(dir.path())).expect("read").key;
         assert_eq!(read.expose_secret(), made.expose_secret());
         assert_ne!(made.expose_secret(), &[0; 32]);
     }
@@ -255,7 +300,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("a directory");
         let keys: Vec<Vec<u8>> = std::thread::scope(|scope| {
             let starts: Vec<_> = (0..8)
-                .map(|_| scope.spawn(|| kept(&handed(dir.path())).expect("a key")))
+                .map(|_| scope.spawn(|| kept(&handed(dir.path())).expect("a key").key))
                 .collect();
             starts
                 .into_iter()
@@ -300,7 +345,7 @@ mod tests {
                         );
                     }
                 }
-                let next = kept(&handed(dir.path())).expect("the next start's key");
+                let next = kept(&handed(dir.path())).expect("the next start's key").key;
                 match (&first, &laid) {
                     // Stopped before the name was given: no key yet, and
                     // the next start made one.
@@ -311,7 +356,7 @@ mod tests {
                     (Ok(_), None) => panic!("{case}: a key made and not laid"),
                 }
                 if let Ok(made) = &first {
-                    assert_eq!(made.expose_secret(), next.expose_secret(), "{case}");
+                    assert_eq!(made.key.expose_secret(), next.expose_secret(), "{case}");
                 }
                 // The next start took it away: no copy of the key is left.
                 assert_eq!(names(dir.path()), [FILE.to_owned()], "{case}");
@@ -333,15 +378,18 @@ mod tests {
         let file = dir.path().join(FILE);
         // The first start: no key there, so it makes and links its own,
         // and the person's store is sealed under it.
-        let first = kept(&handed(dir.path())).expect("the first start's key");
+        let first = kept(&handed(dir.path()))
+            .expect("the first start's key")
+            .key;
         let sealed = Store::first(1).bytes();
         store::keep(&sealed, dir.path(), &first).expect("the store sealed");
         // The second start, its open behind it: its own key, linked second.
         let second = made(&handed(dir.path()), &file.display().to_string())
-            .expect("the first start's key taken");
+            .expect("the first start's key taken")
+            .key;
         assert_eq!(second.expose_secret(), first.expose_secret());
-        // The file holds the first start's key, written again with its own
-        // bytes to prove it, never the second's.
+        // The file holds the first start's key, read and never written
+        // again, never the second's.
         assert_eq!(std::fs::read(&file).expect("read"), first.expose_secret());
         assert_eq!(names(dir.path()), [FILE.to_owned(), store::FILE.to_owned()]);
         let opened = Store::open(dir.path(), &second, 2).expect("opened under the key taken");
@@ -401,7 +449,10 @@ mod tests {
         // The person's alone, the same key is taken (the control).
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o400)).expect("kept");
         assert_eq!(
-            kept(&handed(dir.path())).expect("taken").expose_secret(),
+            kept(&handed(dir.path()))
+                .expect("taken")
+                .key
+                .expose_secret(),
             &[7; 32]
         );
     }
@@ -434,22 +485,50 @@ mod tests {
     }
 
     /// Verifies: REQ-FILE-2. Technique: fault injection and counting -- a
-    /// key found at its name, its rewrite's syncs counted, then failed,
-    /// through the replacement's seam. Oracle: specification
-    /// (assurance-r6-1) -- a found key is written again with its own bytes
-    /// and synced with its directory before it is used, and where that
-    /// sync fails it is not used and the file still holds it.
+    /// key found at its name, the syncs of its start and of its proofs
+    /// counted, then failed, through the replacement's seam. Oracle:
+    /// specification (assurance-r6-1, secretsroom) -- a start that finds the
+    /// key and no stopped start's staged copy writes nothing, so that it
+    /// starts on a full home; the key is written again with its own bytes
+    /// and synced with its directory before the first change is sealed under
+    /// it, once per process; where that proof fails, it is not proven, the
+    /// file still holds it, and the next change proves it again.
     #[test]
-    fn a_key_found_is_proven_on_the_disk_before_it_is_used() {
+    fn a_key_found_is_read_without_a_write_and_proven_once_before_it_seals() {
         let dir = tempfile::tempdir().expect("a directory");
-        let made = kept(&handed(dir.path())).expect("made");
+        let made = kept(&handed(dir.path())).expect("made").key;
+        let file = dir.path().join(FILE);
+        let before = std::fs::metadata(&file).expect("there");
         let counted = injected::syncs_counted();
-        let found = kept(&handed(dir.path())).expect("found");
+        let directory = handed(dir.path());
+        let mut found = kept(&directory).expect("found");
+        assert_eq!(counted.taken(), 0, "a key found is read, nothing written");
+        let after = std::fs::metadata(&file).expect("there");
+        assert_eq!(
+            (after.ino(), after.ctime(), after.ctime_nsec()),
+            (before.ino(), before.ctime(), before.ctime_nsec()),
+            "the key's file untouched by a start that found it"
+        );
+        assert_eq!(names(dir.path()), [FILE]);
+        assert_eq!(found.key().expose_secret(), made.expose_secret());
+        let proven = found
+            .proven(&directory)
+            .expect("proven")
+            .expose_secret()
+            .to_vec();
         assert_eq!(counted.taken(), 2, "the file's sync and its directory's");
+        assert_eq!(proven, made.expose_secret());
+        found.proven(&directory).expect("proven already");
+        assert_eq!(counted.taken(), 0, "once per process");
         drop(counted);
-        assert_eq!(found.expose_secret(), made.expose_secret());
+        // Its proof failing, as on a full home: the start takes it all the
+        // same, and no change is sealed under it until a proof holds.
         let failing = injected::syncs_failing(0, 1);
-        let said = kept(&handed(dir.path())).expect_err("unproven").to_string();
+        let mut unproven = kept(&directory).expect("found on a home that takes no write");
+        let said = unproven
+            .proven(&directory)
+            .expect_err("unproven")
+            .to_string();
         drop(failing);
         assert!(said.ends_with("/key could not be proven"), "{said}");
         assert_eq!(
@@ -457,5 +536,10 @@ mod tests {
             made.expose_secret()
         );
         assert_eq!(names(dir.path()), [FILE]);
+        let counted = injected::syncs_counted();
+        unproven
+            .proven(&directory)
+            .expect("proven at the next change");
+        assert_eq!(counted.taken(), 2, "proven again, the first proof failed");
     }
 }
