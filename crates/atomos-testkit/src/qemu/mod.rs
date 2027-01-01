@@ -104,6 +104,9 @@ pub enum Unstopped {
         /// How it ended.
         status: std::process::ExitStatus,
     },
+    /// QEMU's end could not be waited for.
+    #[error("QEMU's end could not be waited for")]
+    Unfollowed(#[from] atomos_syscall_process::Errno),
 }
 
 /// The firmware a machine starts in: Debian's OVMF built for Secure Boot,
@@ -972,13 +975,25 @@ impl Machine {
     /// QEMU that took its leave from one that failed as it read the
     /// command: its status does.
     ///
+    /// The end waited for is QEMU's own, its process's: a machine that has
+    /// halted says nothing more and its QEMU runs on, so that
+    /// [`Self::finished`], which a halt ends, would look at a QEMU that is
+    /// still taking its leave.
+    ///
     /// # Errors
     ///
     /// When QEMU cannot be told, has not ended within `patience`, or ended
-    /// otherwise than with its status 0.
+    /// otherwise than with its status 0; or when its end cannot be waited
+    /// for.
     pub fn quit(&mut self, patience: Duration) -> Result<Said, Unstopped> {
+        // Taken while it is not reaped yet, so that it is QEMU whatever
+        // becomes of its ID.
+        let qemu = crate::processes::Followed::of(self.launched.pid())?;
+        let _waiting = crate::evidence::waiting(self.launched.serial());
         monitor::Qmp::connect(self.launched.monitor())?.quit()?;
-        let said = self.finished(patience);
+        qemu.ended_within(patience)?;
+        crate::evidence::heard(self.launched.serial());
+        let said = self.said();
         match self.launched.ended() {
             Ok(Some(status)) if status.success() => Ok(said),
             Ok(Some(status)) => Err(Unstopped::Failed { status }),
