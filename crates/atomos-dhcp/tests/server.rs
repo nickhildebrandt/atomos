@@ -22,218 +22,31 @@ use atomos_dhcp::server::{
     ClientKey, Destination, Event, Input, Keeping, MOST_PER_CARD, Now, OFFER_HOLD, Output, Reply,
     Server,
 };
-use atomos_packet::arp::{Operation, Packet};
+use atomos_packet::arp::Packet;
 use atomos_syscall_process::random::Seeded;
 use proptest::prelude::{any, prop_assert_eq, proptest};
 
-use common::{Constant, Counting};
-
-/// The server's own address, on 192.0.2.0/24 (RFC 5737).
-const OWN: Ipv4Addr = Ipv4Addr::new(192, 0, 2, 1);
-
-/// The server's card.
-const SERVER_CARD: HardwareAddress = HardwareAddress([0x02, 0x00, 0x00, 0x00, 0x00, 0x01]);
-
-/// A client's card.
-const CARD: HardwareAddress = HardwareAddress([0x52, 0x54, 0x00, 0x12, 0x34, 0x56]);
-
-/// Another client's.
-const OTHER: HardwareAddress = HardwareAddress([0x52, 0x54, 0x00, 0x65, 0x43, 0x21]);
-
-/// A card on the link that holds an address no record of the server's
-/// knows of.
-const HOLDER: HardwareAddress = HardwareAddress([0x52, 0x54, 0x00, 0xaa, 0xbb, 0xcc]);
-
-/// The time a test begins at: the boot clock at a minute, the wall clock
-/// 22 seconds into 2026-12-30, UTC.
-const BEGIN: Now = Now {
-    boot: Duration::from_mins(1),
-    wall: Duration::from_secs(1_798_588_822),
+use common::server::{
+    BEGIN, HOLDER, KEPT, KEPT_SECONDS, OTHER, PROBING, SERVER_CARD, answer, asked, declared,
+    holding, kept, key, later, lease, network, nothing, offered_to, renewing, replies, reply,
+    selecting, served_after_probes, told,
 };
+use common::{CARD, Constant, Counting, SERVER};
 
-/// The network of the tests: 192.0.2.100 to .139, forty addresses, of
-/// which the last five are the reserve.
-fn declared() -> Declared {
-    Declared {
-        own: OWN,
-        prefix: 24,
-        hardware: SERVER_CARD,
-        first: Ipv4Addr::new(192, 0, 2, 100),
-        last: Ipv4Addr::new(192, 0, 2, 139),
-        lease: LEASE,
-        told: Told {
-            domain: Some("office.example".parse().expect("a name")),
-            ..Told::default()
-        },
-    }
-}
-
-fn network() -> Network {
-    Network::new(declared()).expect("the tests' network")
-}
-
-/// `now`, `after` later on both clocks.
-fn later(now: Now, after: Duration) -> Now {
-    Now {
-        boot: now.boot + after,
-        wall: now.wall + after,
-    }
-}
-
-/// A server keeping `records`, started at [`BEGIN`].
-fn kept(records: Vec<Record>) -> Server {
-    Server::start(network(), Keeping::Kept(records), BEGIN).0
-}
-
-/// A client's message of `kind` from `card`, its options `options`.
-fn asked(kind: Kind, card: HardwareAddress, options: &[(u8, &[u8])]) -> Message {
-    let mut message = Message::new(kind, 0x1234_5678, card);
-    for (code, value) in options {
-        message.options.insert(*code, value.to_vec());
-    }
-    message
-}
-
-/// A request in SELECTING for `address` from this server.
-fn selecting(card: HardwareAddress, address: Ipv4Addr) -> Message {
-    asked(
-        Kind::Request,
-        card,
-        &[
-            (option::REQUESTED_ADDRESS, &address.octets()),
-            (option::SERVER_IDENTIFIER, &OWN.octets()),
-        ],
-    )
-}
-
-/// A request in RENEWING for `address`, which the client holds.
-fn renewing(card: HardwareAddress, address: Ipv4Addr) -> Message {
-    let mut message = asked(Kind::Request, card, &[]);
-    message.client_address = address;
-    message
-}
-
-/// The replies among `out`, whether kept first or sent alone.
-fn replies(out: &[Output]) -> Vec<&Reply> {
-    out.iter()
-        .filter_map(|output| match output {
-            Output::Send(reply)
-            | Output::Keep {
-                then: Some(reply), ..
-            } => Some(reply),
-            _ => None,
-        })
-        .collect()
-}
-
-/// The one reply among `out`.
-fn reply(out: &[Output]) -> &Reply {
-    match replies(out).as_slice() {
-        [one] => one,
-        other => panic!("one reply, not {}: {out:?}", other.len()),
-    }
-}
-
-/// That `items` are none, showing them where they are not.
-fn nothing<T: std::fmt::Debug>(items: &[T]) {
-    assert_eq!(items.len(), 0, "{items:?}");
-}
-
-/// The server's step on `message` at `now`, drawing nought.
-fn told(server: &mut Server, now: Now, message: Message) -> Vec<Output> {
-    server.step(now, Input::Received(message), &mut Constant(0))
-}
-
-/// `card`'s answer to the probe `probe`: the address is its own.
-fn answer(card: HardwareAddress, probe: &Packet) -> Packet {
-    Packet {
-        operation: Operation::Reply,
-        sender_hardware: card.0,
-        sender_address: probe.target_address,
-        target_hardware: probe.sender_hardware,
-        target_address: probe.sender_address,
-    }
-}
-
-/// The probes the server sends from `now` until they end, a card in
-/// `answering` answering for its address -- each waking as asked; every
-/// output of the steps, and when the last ended.
-fn served_after_probes(
-    server: &mut Server,
-    mut now: Now,
-    first: Vec<Output>,
-    answering: &BTreeMap<Ipv4Addr, HardwareAddress>,
-) -> (Vec<Output>, Now) {
-    let mut all = first.clone();
-    let mut pending = first;
-    loop {
-        let heard: Vec<Packet> = pending
-            .iter()
-            .filter_map(|output| match output {
-                Output::Arp(packet) => answering
-                    .get(&packet.target_address)
-                    .map(|card| answer(*card, packet)),
-                _ => None,
-            })
-            .collect();
-        pending = Vec::new();
-        for packet in heard {
-            pending.extend(server.step(now, Input::Heard(packet), &mut Constant(0)));
-        }
-        if pending.is_empty() {
-            let Some(at) = server
-                .wake()
-                .filter(|at| *at >= now.boot && *at < now.boot + PROBING)
-            else {
-                return (all, now);
-            };
-            now = later(now, at.saturating_sub(now.boot));
-            pending = server.step(now, Input::Woken, &mut Constant(0));
-        }
-        all.extend(pending.iter().cloned());
-    }
-}
-
-/// As long as any probe takes.
-const PROBING: Duration = atomos_dhcp::acd::PROBE_LONGEST;
-
-/// How long past [`BEGIN`] the kept leases the tests write last.
-const KEPT: Duration = Duration::from_secs(KEPT_SECONDS);
-
-/// The same, in the seconds a record writes.
-const KEPT_SECONDS: u64 = 3600;
-
-/// A server that holds a lease of `address` for `card` granted at
-/// [`BEGIN`]: kept, so nothing is probed.
-fn holding(card: HardwareAddress, address: Ipv4Addr) -> Server {
-    kept(vec![lease(
-        card,
-        address,
-        BEGIN.wall.as_secs() + KEPT_SECONDS,
-    )])
-}
-
-/// The kept lease of `address` to `card` until `expires`.
-fn lease(card: HardwareAddress, address: Ipv4Addr, expires: u64) -> Record {
-    Record::Lease {
-        address,
-        client: key(card),
-        hardware: card,
-        host_name: None,
-        expires,
-    }
-}
-
-/// The key of a client of `card` that sends no identifier.
-fn key(card: HardwareAddress) -> ClientKey {
-    ClientKey::of(&[&[1][..], &card.0[..]].concat()).expect("a key")
-}
-
-/// The address a probe-free server offers `card`'s discovery.
-fn offered_to(server: &mut Server, now: Now, card: HardwareAddress) -> Ipv4Addr {
-    let out = told(server, now, asked(Kind::Discover, card, &[]));
-    let (out, _) = served_after_probes(server, now, out, &BTreeMap::new());
-    reply(&out).message.your_address
+/// What the one refusal among `out` says in its Message option (RFC 2131,
+/// Table 3): one line of ASCII.
+fn refusal(out: &[Output]) -> &str {
+    let message = &reply(out).message;
+    assert_eq!(message.kind, Kind::Nak, "{out:?}");
+    let said = message
+        .options
+        .get(option::MESSAGE)
+        .expect("a refusal says why");
+    assert!(
+        said.iter().all(|byte| (b' '..=b'~').contains(byte)),
+        "{said:?}"
+    );
+    std::str::from_utf8(said).expect("ASCII")
 }
 
 mod discovery {
@@ -267,7 +80,7 @@ mod discovery {
         assert_eq!(message.hardware, CARD);
         assert!(network().normal().holds(address), "{address}");
         let options = &message.options;
-        assert_eq!(options.server_identifier(), Some(Ok(OWN)));
+        assert_eq!(options.server_identifier(), Some(Ok(SERVER)));
         assert_eq!(
             options.get(option::LEASE_TIME),
             Some(&43_200u32.to_be_bytes()[..]),
@@ -290,7 +103,11 @@ mod discovery {
             option::DOMAIN_NAME_SERVER,
             option::NTP_SERVERS,
         ] {
-            assert_eq!(options.get(code), Some(&OWN.octets()[..]), "option {code}");
+            assert_eq!(
+                options.get(code),
+                Some(&SERVER.octets()[..]),
+                "option {code}"
+            );
         }
         assert_eq!(
             options.get(option::DOMAIN_NAME),
@@ -345,6 +162,34 @@ mod discovery {
         assert_ne!(first, other, "another key, another place");
     }
 
+    /// Verifies: REQ-DHCP-10. Technique: partition. Oracle: specification
+    /// (decision 0292, point 2, as amended: FNV-1a of 64 bits, its offset
+    /// basis and prime draft-eastlake-fnv's), the places worked out from
+    /// the definition outside the code; and atomos-checksum's FNV-1a, the
+    /// workspace's one (roadmap M0.296).
+    #[test]
+    fn a_new_client_is_first_offered_the_address_its_key_s_fnv_1a_places_it_at() {
+        let normal = network().normal();
+        // FNV-1a of 64 bits of each key -- 1 and the card's six bytes --
+        // modulo the normal part's 35 addresses, from 192.0.2.100.
+        for (card, first) in [
+            (CARD, Ipv4Addr::new(192, 0, 2, 134)),
+            (OTHER, Ipv4Addr::new(192, 0, 2, 116)),
+            (HOLDER, Ipv4Addr::new(192, 0, 2, 115)),
+        ] {
+            assert_eq!(offered_to(&mut kept(Vec::new()), BEGIN, card), first);
+        }
+        for card in [CARD, OTHER, HOLDER] {
+            let hash = atomos_checksum::fnv::hash(key(card).bytes(), atomos_checksum::fnv::START);
+            let place = u32::try_from(hash % u64::from(normal.size())).expect("within the range");
+            assert_eq!(
+                offered_to(&mut kept(Vec::new()), BEGIN, card),
+                normal.at(place),
+                "{card}"
+            );
+        }
+    }
+
     #[test]
     fn an_offered_address_waits_for_its_client_and_no_other_is_offered_it_meanwhile() {
         let mut server = kept(Vec::new());
@@ -382,7 +227,7 @@ mod discovery {
         let resolver = atomos_dhcp::dnr::Instance::new(
             1,
             "router.office.example".parse().expect("a name"),
-            vec![OWN],
+            vec![SERVER],
             atomos_dns::svcb::Params::new([atomos_dns::svcb::Param::Alpn(vec![b"dot".to_vec()])])
                 .expect("parameters"),
         )
@@ -409,7 +254,7 @@ mod discovery {
             );
             assert_eq!(
                 options.get(option::DOMAIN_NAME_SERVER),
-                Some(&OWN.octets()[..])
+                Some(&SERVER.octets()[..])
             );
         }
         // Beside the resolvers a network names, refused.
@@ -570,25 +415,106 @@ mod request {
             Ipv4Addr::BROADCAST,
             "RFC 2131, section 4.1"
         );
-        assert_eq!(refusal.message.options.server_identifier(), Some(Ok(OWN)));
+        assert_eq!(
+            refusal.message.options.server_identifier(),
+            Some(Ok(SERVER))
+        );
         assert!(!refusal.message.options.contains(option::LEASE_TIME));
     }
 
+    /// Verifies: REQ-DHCP-5. Technique: decision-table. Oracle:
+    /// specification (RFC 2131, section 4.3.2; decision 0292, point 1, as
+    /// amended by dhcp-1, D-20261231-1108-3).
     #[test]
-    fn a_request_off_the_network_or_off_the_range_is_refused() {
-        let mut server = kept(Vec::new());
-        for address in [
-            Ipv4Addr::new(198, 51, 100, 7),
-            Ipv4Addr::new(192, 0, 2, 50),
-            // The reserve, which a server keeping its leases never hands a
-            // new client.
-            Ipv4Addr::new(192, 0, 2, 139),
+    fn init_reboot_is_judged_by_its_network_before_the_server_s_record() {
+        let own = Ipv4Addr::new(192, 0, 2, 120);
+        let elsewhere = Ipv4Addr::new(198, 51, 100, 7);
+        // Who asks -- a client the server has a record of, or one it has
+        // none of --, the address it remembers, and what it is answered.
+        for (card, address, answered) in [
+            // A record, the right network: its own address, or another free
+            // one -- the written departure from the section's SHOULD, every
+            // client keeping its address --, acknowledged; another's
+            // refused.
+            (CARD, own, Some(Kind::Ack)),
+            (CARD, Ipv4Addr::new(192, 0, 2, 122), Some(Kind::Ack)),
+            (CARD, Ipv4Addr::new(192, 0, 2, 121), Some(Kind::Nak)),
+            // A record, another network: refused.
+            (CARD, elsewhere, Some(Kind::Nak)),
+            // No record, the right network: not answered, whatever the
+            // address (the section's MUST).
+            (HOLDER, own, None),
+            (HOLDER, Ipv4Addr::new(192, 0, 2, 50), None),
+            // No record, another network: refused all the same.
+            (HOLDER, elsewhere, Some(Kind::Nak)),
         ] {
-            let out = told(&mut server, BEGIN, renewing(CARD, address));
-            assert_eq!(reply(&out).message.kind, Kind::Nak, "{address}");
+            let mut server = kept(vec![
+                lease(CARD, own, BEGIN.wall.as_secs() + KEPT_SECONDS),
+                lease(
+                    OTHER,
+                    Ipv4Addr::new(192, 0, 2, 121),
+                    BEGIN.wall.as_secs() + KEPT_SECONDS,
+                ),
+            ]);
+            let reboot = asked(
+                Kind::Request,
+                card,
+                &[(option::REQUESTED_ADDRESS, &address.octets())],
+            );
+            let out = told(&mut server, BEGIN, reboot);
+            let (out, _) = served_after_probes(&mut server, BEGIN, out, &BTreeMap::new());
+            let kinds: Vec<Kind> = replies(&out)
+                .iter()
+                .map(|reply| reply.message.kind)
+                .collect();
+            assert_eq!(
+                kinds,
+                answered.into_iter().collect::<Vec<Kind>>(),
+                "{card} asking for {address}"
+            );
+        }
+        // Off the network, the refusal says so, to every card.
+        for card in [CARD, HOLDER] {
+            let mut server = holding(CARD, own);
+            let reboot = asked(
+                Kind::Request,
+                card,
+                &[(option::REQUESTED_ADDRESS, &elsewhere.octets())],
+            );
+            let out = told(&mut server, BEGIN, reboot);
+            assert_eq!(refusal(&out), "requested address is not on this network");
+            assert_eq!(reply(&out).to.address, Ipv4Addr::BROADCAST);
         }
     }
 
+    /// Verifies: REQ-DHCP-6. Technique: partition. Oracle: specification
+    /// (RFC 2131, section 4.3.2 and Table 3).
+    #[test]
+    fn a_request_off_the_network_or_off_the_range_is_refused_saying_which() {
+        let mut server = kept(Vec::new());
+        for (address, said) in [
+            (
+                Ipv4Addr::new(198, 51, 100, 7),
+                "requested address is not on this network",
+            ),
+            (
+                Ipv4Addr::new(192, 0, 2, 50),
+                "requested address is not leased by this server",
+            ),
+            // The reserve, which a server keeping its leases never hands a
+            // new client.
+            (
+                Ipv4Addr::new(192, 0, 2, 139),
+                "requested address is not leased by this server",
+            ),
+        ] {
+            let out = told(&mut server, BEGIN, renewing(CARD, address));
+            assert_eq!(refusal(&out), said, "{address}");
+        }
+    }
+
+    /// Verifies: REQ-DHCP-6. Technique: scenario. Oracle: specification
+    /// (RFC 2131, sections 4.1 and 4.3.2, Table 3).
     #[test]
     fn renewing_is_acknowledged_by_unicast_to_the_address_held_and_extends_the_lease() {
         let address = Ipv4Addr::new(192, 0, 2, 120);
@@ -611,7 +537,7 @@ mod request {
         // Rebinding -- broadcast, the same fields -- is answered alike, and a
         // renewal of another's address refused.
         let out = told(&mut server, now, renewing(OTHER, address));
-        assert_eq!(reply(&out).message.kind, Kind::Nak);
+        assert_eq!(refusal(&out), "requested address is in use");
     }
 
     #[test]
@@ -626,7 +552,7 @@ mod request {
             asked(
                 Kind::Request,
                 CARD,
-                &[(option::SERVER_IDENTIFIER, &OWN.octets())],
+                &[(option::SERVER_IDENTIFIER, &SERVER.octets())],
             ),
             both,
             asked(Kind::Request, CARD, &[]),
@@ -710,7 +636,7 @@ mod decline_release_inform {
             CARD,
             &[
                 (option::REQUESTED_ADDRESS, &address.octets()),
-                (option::SERVER_IDENTIFIER, &OWN.octets()),
+                (option::SERVER_IDENTIFIER, &SERVER.octets()),
             ],
         );
         let out = told(&mut server, BEGIN, decline.clone());
@@ -854,7 +780,7 @@ mod decline_release_inform {
         let mut release = asked(
             Kind::Release,
             CARD,
-            &[(option::SERVER_IDENTIFIER, &OWN.octets())],
+            &[(option::SERVER_IDENTIFIER, &SERVER.octets())],
         );
         release.client_address = address;
         // Another client's release of it, or one naming no server, is not
@@ -885,7 +811,7 @@ mod decline_release_inform {
         let mut release = asked(
             Kind::Release,
             card,
-            &[(option::SERVER_IDENTIFIER, &OWN.octets())],
+            &[(option::SERVER_IDENTIFIER, &SERVER.octets())],
         );
         release.client_address = address;
         release
@@ -997,6 +923,8 @@ mod decline_release_inform {
         assert!(probed < offered);
     }
 
+    /// Verifies: REQ-DHCP-6. Technique: boundary. Oracle: decision 0292,
+    /// point 1 (two leases a card), and RFC 2131, Table 3.
     #[test]
     fn a_card_holds_two_leases_at_once_whatever_it_calls_itself() {
         let mut server = kept(Vec::new());
@@ -1014,7 +942,7 @@ mod decline_release_inform {
             let mut select = named(identifier, Kind::Request);
             select
                 .options
-                .insert(option::SERVER_IDENTIFIER, OWN.octets().to_vec());
+                .insert(option::SERVER_IDENTIFIER, SERVER.octets().to_vec());
             select
                 .options
                 .insert(option::REQUESTED_ADDRESS, address.octets().to_vec());
@@ -1043,7 +971,7 @@ mod decline_release_inform {
         request.client_address = address;
         let out = told(&mut server, BEGIN, request.clone());
         let (out, now) = served_after_probes(&mut server, BEGIN, out, &BTreeMap::new());
-        assert_eq!(reply(&out).message.kind, Kind::Nak);
+        assert_eq!(refusal(&out), "this card holds as many leases as it may");
         // The card answering for the address it names, itself: it holds it,
         // and is acknowledged whatever leases others took in its name.
         let now = later(now, OFFER_HOLD);
@@ -1073,7 +1001,7 @@ mod decline_release_inform {
         );
         assert_eq!(
             ack.message.options.get(option::ROUTER),
-            Some(&OWN.octets()[..])
+            Some(&SERVER.octets()[..])
         );
         assert_eq!(
             ack.to,
@@ -1083,7 +1011,7 @@ mod decline_release_inform {
             }
         );
         // From off the network, or the server's own address: not answered.
-        for address in [Ipv4Addr::new(198, 51, 100, 7), OWN] {
+        for address in [Ipv4Addr::new(198, 51, 100, 7), SERVER] {
             inform.client_address = address;
             nothing(&told(&mut server, BEGIN, inform.clone()));
         }
@@ -1120,6 +1048,131 @@ mod decline_release_inform {
             let mut message = asked(kind, CARD, &[]);
             message.op = Op::Request;
             nothing(&told(&mut server, BEGIN, message));
+        }
+    }
+}
+
+mod replies {
+    use super::*;
+
+    /// The codes of `message`'s options, in order.
+    fn codes(message: &Message) -> Vec<u8> {
+        message.options.codes().collect()
+    }
+
+    /// A message of `shape` to a server holding [`CARD`]'s lease of
+    /// 192.0.2.120 -- 0 its renewal, acknowledged; 1 an inform; 2 another
+    /// client's renewal of the address, refused; 3 its discovery with Rapid
+    /// Commit, acknowledged at once --, its client's identifier in it where
+    /// `identified` (the one the server keys the client by all the same),
+    /// and the Parameter Request List `wanted` where there is one: the
+    /// message, and the reply.
+    fn answered(shape: u8, identified: bool, wanted: Option<&[u8]>) -> (Message, Reply) {
+        let held = Ipv4Addr::new(192, 0, 2, 120);
+        let mut server = holding(CARD, held);
+        let mut message = match shape {
+            0 => renewing(CARD, held),
+            1 => {
+                let mut inform = asked(Kind::Inform, CARD, &[]);
+                inform.client_address = held;
+                inform
+            }
+            2 => renewing(OTHER, held),
+            _ => asked(Kind::Discover, CARD, &[(option::RAPID_COMMIT, &[])]),
+        };
+        if identified {
+            message.options.insert(
+                option::CLIENT_IDENTIFIER,
+                key(message.hardware).bytes().to_vec(),
+            );
+        }
+        if let Some(wanted) = wanted {
+            message
+                .options
+                .insert(option::PARAMETER_REQUEST_LIST, wanted.to_vec());
+        }
+        let sent = reply(&told(&mut server, BEGIN, message.clone())).clone();
+        (message, sent)
+    }
+
+    /// Verifies: REQ-DHCP-8. Technique: partition. Oracle: specification
+    /// (RFC 6842, section 3).
+    #[test]
+    fn the_client_s_identifier_is_echoed_in_an_acknowledgement_and_a_refusal() {
+        for (shape, kind) in [
+            (0, Kind::Ack),
+            (1, Kind::Ack),
+            (2, Kind::Nak),
+            (3, Kind::Ack),
+        ] {
+            let (asked, sent) = answered(shape, true, None);
+            assert_eq!(sent.message.kind, kind);
+            assert_eq!(
+                sent.message.options.client_identifier(),
+                asked.options.client_identifier(),
+                "{kind}"
+            );
+            assert!(asked.options.client_identifier().is_some());
+            // None sent, none echoed.
+            let (_, unsent) = answered(shape, false, None);
+            assert_eq!(unsent.message.kind, kind);
+            assert!(
+                !unsent.message.options.contains(option::CLIENT_IDENTIFIER),
+                "{kind}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-DHCP-7. Technique: partition. Oracle: specification
+    /// (RFC 2132, section 9.8).
+    #[test]
+    fn an_acknowledgement_lists_the_options_asked_for_first_in_their_order() {
+        let (_, sent) = answered(0, false, Some(&[42, 6, 3, 1, 6, 99]));
+        assert_eq!(
+            codes(&sent.message),
+            [
+                option::NTP_SERVERS,
+                option::DOMAIN_NAME_SERVER,
+                option::ROUTER,
+                option::SUBNET_MASK,
+                option::SERVER_IDENTIFIER,
+                option::LEASE_TIME,
+                option::RENEWAL_TIME,
+                option::REBINDING_TIME,
+                option::DOMAIN_NAME,
+            ]
+        );
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-DHCP-7. Technique: property. Oracle: specification
+        /// (RFC 2132, section 9.8).
+        ///
+        /// Whatever list a client sends -- codes the server has, codes it
+        /// has not, a code twice, none -- the reply's options are the ones
+        /// the list names, each at its first mention, then the rest in the
+        /// order a reply to no list has them; an acknowledgement, an
+        /// answer to an inform, a refusal and a Rapid Commit alike.
+        #[test]
+        fn the_options_come_in_the_order_the_client_asks_for_them_the_rest_after(
+            shape in 0..4u8,
+            wanted in proptest::collection::vec(any::<u8>(), 0..24),
+        ) {
+            let plain = codes(&answered(shape, true, None).1.message);
+            let ordered = codes(&answered(shape, true, Some(&wanted)).1.message);
+            let mut named: Vec<u8> = Vec::new();
+            for code in &wanted {
+                if plain.contains(code) && !named.contains(code) {
+                    named.push(*code);
+                }
+            }
+            let rest: Vec<u8> = plain
+                .iter()
+                .copied()
+                .filter(|code| !named.contains(code))
+                .collect();
+            prop_assert_eq!(ordered, [named, rest].concat());
         }
     }
 }
@@ -1368,6 +1421,8 @@ mod memory {
         assert_eq!(MEMORY_LEASE, Duration::from_mins(10));
     }
 
+    /// Verifies: REQ-DHCP-6. Technique: partition. Oracle: decision 0292,
+    /// point 6, and RFC 2131, Table 3.
     #[test]
     fn a_client_asking_for_its_own_address_again_is_answered_after_a_probe() {
         let address = Ipv4Addr::new(192, 0, 2, 120);
@@ -1388,14 +1443,22 @@ mod memory {
         );
         // Nobody answers: the address may be a kept lease's whose client is
         // away -- refused. Another card answers: refused, and held.
-        for (answering, held) in [
-            (BTreeMap::new(), false),
-            (BTreeMap::from([(address, HOLDER)]), true),
+        for (answering, held, said) in [
+            (
+                BTreeMap::new(),
+                false,
+                "lease records unavailable; discover again",
+            ),
+            (
+                BTreeMap::from([(address, HOLDER)]),
+                true,
+                "requested address is in use",
+            ),
         ] {
             let mut server = from_memory();
             let out = told(&mut server, BEGIN, renewing(CARD, address));
             let (out, _) = served_after_probes(&mut server, BEGIN, out, &answering);
-            assert_eq!(reply(&out).message.kind, Kind::Nak);
+            assert_eq!(refusal(&out), said);
             assert_eq!(
                 out.contains(&Output::Said(Event::Answered {
                     address,
@@ -1418,6 +1481,32 @@ mod memory {
         );
         let (out, _) = served_after_probes(&mut server, BEGIN, out, &BTreeMap::new());
         assert!(network().reserve().holds(reply(&out).message.your_address));
+    }
+
+    /// Verifies: REQ-DHCP-10. Technique: partition. Oracle: specification
+    /// (decision 0292, point 2, as amended: FNV-1a of 64 bits, its offset
+    /// basis and prime draft-eastlake-fnv's), the places worked out from
+    /// the definition outside the code.
+    #[test]
+    fn a_new_client_from_memory_is_first_offered_the_reserve_address_its_key_places_it_at() {
+        // 192.0.2.100 to .140: 41 addresses, the normal part .100 to .135,
+        // the reserve .136 to .140 -- five, which do not divide the normal
+        // part's 36, so a place reduced by the normal part's size lands
+        // elsewhere than one reduced by the reserve's.
+        let mut wider = declared();
+        wider.last = Ipv4Addr::new(192, 0, 2, 140);
+        let network = Network::new(wider).expect("41 addresses");
+        assert_eq!((network.normal().size(), network.reserve().size()), (36, 5));
+        // FNV-1a of 64 bits of each key -- 1 and the card's six bytes --
+        // modulo the reserve's 5, from 192.0.2.136.
+        for (card, first) in [
+            (CARD, Ipv4Addr::new(192, 0, 2, 140)),
+            (OTHER, Ipv4Addr::new(192, 0, 2, 137)),
+            (HOLDER, Ipv4Addr::new(192, 0, 2, 136)),
+        ] {
+            let (mut server, _) = Server::start(network.clone(), Keeping::Memory, BEGIN);
+            assert_eq!(offered_to(&mut server, BEGIN, card), first, "{card}");
+        }
     }
 
     #[test]
@@ -1576,7 +1665,7 @@ mod memory {
         let mut release = asked(
             Kind::Release,
             CARD,
-            &[(option::SERVER_IDENTIFIER, &OWN.octets())],
+            &[(option::SERVER_IDENTIFIER, &SERVER.octets())],
         );
         release.client_address = address;
         let probing = told(&mut server, BEGIN, release);
@@ -1749,6 +1838,8 @@ mod records_at_a_start {
         (network, card, address)
     }
 
+    /// Verifies: REQ-DHCP-6. Technique: boundary. Oracle: decision 0292,
+    /// point 1 (4,096 leases at most), and RFC 2131, Table 3.
     #[test]
     fn with_as_many_leases_lasting_as_a_network_holds_a_new_client_is_refused() {
         let (network, card, address) = wide();
@@ -1769,14 +1860,12 @@ mod records_at_a_start {
             [Output::Said(Event::Exhausted)]
         );
         assert_eq!(
-            reply(&told(
+            refusal(&told(
                 &mut server,
                 BEGIN,
                 renewing(CARD, address(most + 200))
-            ))
-            .message
-            .kind,
-            Kind::Nak
+            )),
+            "no address is left to lease"
         );
         // A client of the network renews still.
         let out = told(&mut server, BEGIN, renewing(card(7), address(7)));
@@ -2272,7 +2361,7 @@ impl Link {
                 let mut release = asked(
                     Kind::Release,
                     card,
-                    &[(option::SERVER_IDENTIFIER, &OWN.octets())],
+                    &[(option::SERVER_IDENTIFIER, &SERVER.octets())],
                 );
                 release.client_address = address;
                 release
@@ -2309,7 +2398,7 @@ impl Link {
                 let mut release = asked(
                     Kind::Release,
                     card,
-                    &[(option::SERVER_IDENTIFIER, &OWN.octets())],
+                    &[(option::SERVER_IDENTIFIER, &SERVER.octets())],
                 );
                 release.client_address = address;
                 release

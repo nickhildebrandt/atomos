@@ -3,11 +3,13 @@
 **Date:** 2026-12-30 · **Status:** proposed (roadmap M21.41, its first
 block; the owner's answer 11.4 (b) of 2026-12-22, D-20261222-2056-10; the
 coordinator's rulings K2 and K8 of 2026-12-30, `rulings-1230-0620.md`, on
-simpler-r24-2 and -8) · **Paragraphs:** §5d, §7, §12b · **Amends:** nothing
-yet -- the switch from Kea (decisions 0047, 0076, 0086, 0094, 0128) is this
-record's second part, written when it is built · **Research:** the brief
-47-dhcpserver and its addenda (archreview-r25 R25-2, keavlantap, acts-r9);
-floodresolver's lab rates (`offload-logs/floodresolver-lab-rates.txt`)
+simpler-r24-2 and -8); amended 2026-12-31 (the coordinator's ruling dhcp-1
+(a), D-20261231-1108-3, point 1; and of 13:13 on coretech-r121, point 2) ·
+**Paragraphs:** §5d, §7, §12b · **Amends:** nothing yet -- the switch from
+Kea (decisions 0047, 0076, 0086, 0094, 0128) is this record's second part,
+written when it is built · **Research:** the brief 47-dhcpserver and its
+addenda (archreview-r25 R25-2, keavlantap, acts-r9); floodresolver's lab
+rates (`offload-logs/floodresolver-lab-rates.txt`)
 
 ## Context
 
@@ -83,13 +85,27 @@ state machine that decides and does nothing, and conflict detection
      the address it names** (option 50, or the address it renews): its
      card answering for an address allocation chose holds it under
      another identifier, and the address is held for it.
-   - **A request in INIT-REBOOT from a client the server has no record
-     of is not answered** (RFC 2131 section 4.3.2, a MUST; the
-     coordinator, 2026-12-30 16:00). Nothing is lost by it: the client
-     discovers within seconds, asking for its old address (option 50),
-     and is offered it where the probe finds it free or answered for by
-     the client itself -- every client keeps its address after a lost
-     lease store.
+   - **A request in INIT-REBOOT from a client the server has no record of
+     is not answered** (RFC 2131 section 4.3.2, a MUST; the coordinator,
+     2026-12-30 16:00). Nothing is lost by it: the client discovers within
+     seconds, asking for its old address (option 50), and is offered it
+     where the probe finds it free or answered for by the client itself --
+     every client keeps its address after a lost lease store. **Amended
+     2026-12-31** (the coordinator's ruling dhcp-1 (a), D-20261231-1108-3,
+     on norms-r34-4): the request is judged by its network first, as
+     section 4.3.2 orders it -- `giaddr` is nought, the server answering no
+     relay, so the network is the server's own --: an address of another
+     network is refused with a DHCPNAK whatever the server's record of the
+     client; only a client without a record on the right network is not
+     answered. **A written departure** (the same ruling's second part): a
+     client the server has a record of, asking in INIT-REBOOT for another
+     address of the right network that is free for it, is acknowledged,
+     where section 4.3.2 has a server refuse a client whose notion of its
+     address is wrong (a SHOULD) -- every client keeps its address, and the
+     one it remembers is the one it is given where nobody else holds it.
+     Kea 2.6 refuses both that client and a client without a record (its
+     `authoritative`); the differential of
+     `crates/atomos-dhcp/tests/oracle.rs` lists the two with their clauses.
    - An offered address waits ten seconds for its client's request; at
      most 32 probes run at once, a client past them answered when it asks
      again; at most 4,096 leases last at once (decision 0136, REQ-NET-308),
@@ -100,11 +116,14 @@ state machine that decides and does nothing, and conflict detection
    that option would write them (RFC 2131 section 4.2). It is offered the
    address it holds or held last here, then the one it asks for where it
    may have it, then the first free one from a place in the range drawn
-   from its key alone (FNV-1a's 32 bits, the same on every machine and
-   build), an address no lease named before one whose lease ended
-   longest ago. A client returning after its lease ran out, or after the
-   server lost its leases, finds its old address again where nobody took
-   it. **Exhaustion is said**, once until an address is offered again.
+   from its key alone (the workspace's one FNV-1a, atomos-checksum's 64
+   bits, reduced to the range's size -- amended 2026-12-31 by the
+   coordinator's ruling of 13:13 on coretech-r121, in place of a 32-bit
+   FNV-1a of the server's own; the same on every machine and build), an
+   address no lease named before one whose lease ended longest ago. A
+   client returning after its lease ran out, or after the server lost its
+   leases, finds its old address again where nobody took it. **Exhaustion
+   is said**, once until an address is offered again.
 
 3. **The range's last eighth, rounded down, is its reserve**, which
    normal allocation never hands out: the addresses a server serving from
