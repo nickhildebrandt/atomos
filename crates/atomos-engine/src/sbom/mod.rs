@@ -76,6 +76,10 @@ const PATH: &str = "atomos:path";
 /// is stored (roadmap M4.105): a link has no bytes of its own to hash.
 const TARGET: &str = "atomos:target";
 
+/// The property naming the runtime output of a recipe that declared a file
+/// or a link the image took of the line (roadmap M24.21), by its path.
+const OUTPUT: &str = "atomos:output";
+
 /// The property naming what a formula of the image's is: `package-tooling`.
 const FORMULA: &str = "atomos:formula";
 
@@ -133,6 +137,13 @@ pub fn cyclonedx(record: &Manifest) -> String {
     for laid in &record.laid {
         let reference = format!("laid-{}-{}", laid.kind.word(), identifier(&laid.name));
         components.push(own(&reference, laid, record));
+        contained.push(reference);
+    }
+    // And each recipe of the line whose runtime part met a step's need
+    // (roadmap M24.21), at its version.
+    for taken in &record.taken {
+        let reference = format!("taken-{}", identifier(&taken.recipe));
+        components.push(line_recipe(&reference, taken));
         contained.push(reference);
     }
     for (number, copied) in record.copied.iter().enumerate() {
@@ -440,6 +451,43 @@ fn own(reference: &str, laid: &Laid, record: &Manifest) -> Component {
             .collect(),
         components: crates.chain(files).collect(),
         ..Component::new(kind, laid.name.clone())
+    }
+}
+
+/// A recipe of the line whose runtime part the image took (roadmap M24.21),
+/// as the component `reference`: a library at the recipe's version,
+/// supplied by atomos, whose line built it, with each file it laid within
+/// it by its SHA-256 and each link by its target ([`TARGET`]), each naming
+/// the output that declared it ([`OUTPUT`]). Its package URL is of the
+/// generic type under atomos's namespace (`pkg:generic/atomos/...`): the
+/// line publishes its recipes in no ecosystem a feed knows, and a scan
+/// holds it to Debian's feeds as the source package of its upstream where
+/// it knows that (`atomos_scan::upstream::LINE`), and names it not
+/// assessed where it does not, never passing over it.
+fn line_recipe(reference: &str, taken: &manifest::Taken) -> Component {
+    let files = taken.files.iter().map(|file| Component {
+        hashes: sha256(&file.sha256),
+        properties: vec![Property::new(OUTPUT, file.output.clone())],
+        ..Component::new(Kind::File, file.path.clone())
+    });
+    let links = taken.links.iter().map(|link| Component {
+        properties: vec![
+            Property::new(TARGET, link.target.clone()),
+            Property::new(OUTPUT, link.output.clone()),
+        ],
+        ..Component::new(Kind::File, link.path.clone())
+    });
+    Component {
+        reference: Some(reference.to_owned()),
+        supplier: Some(Entity::named("atomos")),
+        version: Some(taken.version.clone()),
+        purl: Some(format!(
+            "pkg:generic/atomos/{}@{}",
+            encoded(&taken.recipe),
+            encoded(&taken.version)
+        )),
+        components: files.chain(links).collect(),
+        ..Component::new(Kind::Library, taken.recipe.clone())
     }
 }
 
@@ -883,6 +931,116 @@ mod tests {
                 "dependsOn": [super::BASE_LAYER, "program-atomos-pools"],
             }])
         );
+    }
+
+    /// Verifies: REQ-IMAGE-348. Technique: partition. Oracle: specification.
+    /// D-20261231-2152's check 4, both C libraries in the bill: a record of
+    /// Debian's C library that took two recipes of the line, the line's C
+    /// library with a link among them -- each recipe a library of its
+    /// version supplied by atomos, of a generic package URL, the image
+    /// depending on it, each file within it by its SHA-256 and each link by
+    /// its target, each naming its declaring output, beside Debian's C
+    /// library by its Debian package URL; the line's C library left out of
+    /// the bill fails this.
+    #[test]
+    fn the_bill_names_each_recipe_the_image_took_of_the_line() {
+        use crate::manifest::{Package, Source, Taken, TakenFile, TakenLink};
+
+        let mut record = crate::manifest::tests::a_record();
+        record.release = "trixie".to_owned();
+        record.packages = vec![Package {
+            name: "libc6".to_owned(),
+            version: "2.41-12".to_owned(),
+            architecture: "amd64".to_owned(),
+            sha256: None,
+            path: None,
+            built_from: None,
+            source: Some(Source {
+                name: "glibc".to_owned(),
+                version: "2.41-12".to_owned(),
+            }),
+            built_using: Vec::new(),
+            static_built_using: Vec::new(),
+        }];
+        record.taken = vec![
+            Taken {
+                recipe: "glibc".to_owned(),
+                version: "2.41".to_owned(),
+                files: vec![TakenFile {
+                    path: "usr/lib/libc.so.6".to_owned(),
+                    sha256: "0a".repeat(32),
+                    output: "/usr/lib/libc.so.6".to_owned(),
+                }],
+                links: vec![TakenLink {
+                    path: "usr/lib64/ld-linux-x86-64.so.2".to_owned(),
+                    target: "../lib/ld-linux-x86-64.so.2".to_owned(),
+                    output: "/usr/lib64/ld-linux-x86-64.so.2".to_owned(),
+                }],
+            },
+            Taken {
+                recipe: "k3s".to_owned(),
+                version: "1.33.1".to_owned(),
+                files: vec![TakenFile {
+                    path: "usr/bin/k3s".to_owned(),
+                    sha256: "0b".repeat(32),
+                    output: "/usr/bin/k3s".to_owned(),
+                }],
+                links: Vec::new(),
+            },
+        ];
+        let read: atomos_json::Value =
+            atomos_json::from_str(&super::cyclonedx(&record)).expect("JSON");
+        let components = read["components"].as_array().expect("components");
+        let took: Vec<&atomos_json::Value> = (components.iter())
+            .filter(|component| {
+                (component["bom-ref"].as_str()).is_some_and(|named| named.starts_with("taken-"))
+            })
+            .collect();
+        assert_eq!(took.len(), 2, "{components:?}");
+        let glibc = took[0];
+        assert_eq!(
+            (&glibc["bom-ref"], &glibc["type"], &glibc["name"]),
+            (&"taken-glibc".into(), &"library".into(), &"glibc".into())
+        );
+        assert_eq!(glibc["version"], "2.41");
+        assert_eq!(glibc["supplier"]["name"], "atomos");
+        assert_eq!(glibc["purl"], "pkg:generic/atomos/glibc@2.41");
+        let debian = (components.iter())
+            .find(|component| component["name"] == "libc6")
+            .expect("Debian's C library");
+        assert_eq!(
+            debian["purl"],
+            "pkg:deb/debian/libc6@2.41-12?arch=amd64&distro=trixie"
+        );
+        assert_eq!(glibc["components"][0]["name"], "usr/lib/libc.so.6");
+        assert_eq!(
+            glibc["components"][0]["hashes"][0]["content"],
+            "0a".repeat(32).as_str()
+        );
+        assert_eq!(
+            glibc["components"][0]["properties"],
+            atomos_json::json!([{"name": super::OUTPUT, "value": "/usr/lib/libc.so.6"}])
+        );
+        assert_eq!(
+            glibc["components"][1]["properties"],
+            atomos_json::json!([
+                {"name": super::TARGET, "value": "../lib/ld-linux-x86-64.so.2"},
+                {"name": super::OUTPUT, "value": "/usr/lib64/ld-linux-x86-64.so.2"},
+            ])
+        );
+        assert_eq!(
+            (&took[1]["name"], &took[1]["version"]),
+            (&"k3s".into(), &"1.33.1".into())
+        );
+        let image = &read["dependencies"][0];
+        assert_eq!(image["ref"], super::IMAGE);
+        let depended = image["dependsOn"].as_array().expect("depends");
+        for named in ["taken-glibc", "taken-k3s"] {
+            assert!(
+                depended.iter().any(|each| each == named),
+                "{named}: {depended:?}"
+            );
+        }
     }
 
     #[test]
