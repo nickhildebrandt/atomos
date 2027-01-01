@@ -6,12 +6,16 @@
 //! run 5): it opens its app at every moment of the opening -- the
 //! overview's passage under way, the pointer moved there or resting there
 //! since before Super, half a second after it, and as the overview's
-//! component starts, its first picture awaited. That a press is handed on
-//! once and to nothing else is the compositor's own property
-//! (`atomos-compositor`'s tests/shell/ready.rs): a second start of an app
-//! already starting is one job to its service manager, which no journal
-//! line here could tell apart. The machine and the journal's readers are
-//! [`super`]'s.
+//! component starts, its first picture awaited; and, Super held as a person
+//! holds it, 120 and 300 ms after it over a full-size window (the clarity
+//! round 69's SP69-11: such clicks were lost on cut 4, their presses before
+//! any frame of the opening). Whether a press here comes before the
+//! passage's first frame the claim does not know: the compositor's tests
+//! hold that case by construction (tests/shell/ready.rs). That a press is
+//! handed on once and to nothing else is the compositor's own property
+//! there too: a second start of an app already starting is one job to its
+//! service manager, which no journal line here could tell apart. The
+//! machine and the journal's readers are [`super`]'s.
 
 use std::path::Path;
 
@@ -23,7 +27,8 @@ use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::{self, AfterSuper, Picture};
 use atomos_testkit::timeout::Timeout;
 
-use super::super::desktop::{PARKED, SCREEN, every_app_stopped, first_screen_that};
+use super::super::desktop::{PARKED, SCREEN, every_app_stopped, first_screen_that, settled};
+use super::super::desktop_apps::{focused_by_the_person, opened};
 use super::super::gestures::the_harness_said;
 use super::first_overview::{DASH, opening_said, overview_held_ready_anew, overview_started_anew};
 use super::{READ, found_in_the_followed_journal, machine_now};
@@ -70,6 +75,23 @@ enum Component {
     Starting,
 }
 
+/// What lies beneath the dock's item on the desktop as Super is pressed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Beneath {
+    /// The background alone: every app stopped.
+    Background,
+    /// A full-size window: [`BENEATH_APP`]'s, maximised, as a person works
+    /// with one (the clarity round 69's SP69-11: on cut 4 a click over one
+    /// 120 and 300 ms after Super was lost, the window beneath came to the
+    /// top).
+    Window,
+}
+
+/// The app whose window lies beneath the dock's item in the rounds of
+/// [`Beneath::Window`]: another than [`CLICKED_APP`], whose window the
+/// click is to show.
+const BENEATH_APP: &str = "de.ts13.atomos.TextEditor";
+
 /// One click of the claim.
 #[derive(Debug, Clone, Copy)]
 struct Moment {
@@ -77,7 +99,9 @@ struct Moment {
     component: Component,
     /// Where the pointer is.
     pointer: Pointer,
-    /// When after Super was let go the button is pressed.
+    /// What lies beneath the item on the desktop.
+    beneath: Beneath,
+    /// How long Super is held, and when the button is pressed after it.
     after: AfterSuper,
 }
 
@@ -85,42 +109,70 @@ struct Moment {
 /// once -- within the overview's passage of 200 ms -- and half a second
 /// after Super, in a later overview, a first one, and one whose component
 /// is still starting; the pointer moved onto the item, or resting there
-/// since before Super.
-const ROUNDS: [Moment; 7] = [
+/// since before Super; the background beneath the item. And, Super held
+/// as a person holds it, 120 and 300 ms after its press in a later
+/// overview, a full-size window beneath the item: the pointer moved there,
+/// and resting there at 120 ms.
+const ROUNDS: [Moment; 10] = [
     Moment {
         component: Component::Opened,
         pointer: Pointer::Moved,
+        beneath: Beneath::Background,
         after: AfterSuper::AtOnce,
     },
     Moment {
         component: Component::Opened,
         pointer: Pointer::Moved,
+        beneath: Beneath::Background,
         after: AfterSuper::HalfASecond,
     },
     Moment {
         component: Component::Opened,
         pointer: Pointer::Resting,
+        beneath: Beneath::Background,
         after: AfterSuper::AtOnce,
     },
     Moment {
         component: Component::First,
         pointer: Pointer::Moved,
+        beneath: Beneath::Background,
         after: AfterSuper::AtOnce,
     },
     Moment {
         component: Component::First,
         pointer: Pointer::Resting,
+        beneath: Beneath::Background,
         after: AfterSuper::HalfASecond,
     },
     Moment {
         component: Component::Starting,
         pointer: Pointer::Moved,
+        beneath: Beneath::Background,
         after: AfterSuper::AtOnce,
     },
     Moment {
         component: Component::Starting,
         pointer: Pointer::Resting,
+        beneath: Beneath::Background,
         after: AfterSuper::AtOnce,
+    },
+    Moment {
+        component: Component::Opened,
+        pointer: Pointer::Moved,
+        beneath: Beneath::Window,
+        after: AfterSuper::HeldThenQuick,
+    },
+    Moment {
+        component: Component::Opened,
+        pointer: Pointer::Moved,
+        beneath: Beneath::Window,
+        after: AfterSuper::HeldThenLater,
+    },
+    Moment {
+        component: Component::Opened,
+        pointer: Pointer::Resting,
+        beneath: Beneath::Window,
+        after: AfterSuper::HeldThenQuick,
     },
 ];
 
@@ -172,6 +224,29 @@ fn clicked(machine: &Machine, item: (u32, u32), round: Moment) {
     };
     screen::click_after_super(&mut qmp, (from, item), SCREEN, round.after)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+}
+
+/// [`BENEATH_APP`]'s window over the background, maximised, the screen
+/// still: the app opened as a launcher opens it ([`opened`]), its window
+/// given the focus as a person gives it ([`focused_by_the_person`]) once
+/// it shows, and maximised by Super and Up once it is still -- a press
+/// while it is still coming up goes to no window (the scripts' claim, run
+/// qemu6 of 2026-12-27).
+fn a_full_size_window_beneath(machine: &Machine, port: u16, key: &Path) {
+    let before = settled(machine, "the background, before the window beneath");
+    opened(port, key, &[BENEATH_APP]);
+    let _ = first_screen_that(machine, "the window beneath shown", |picture| {
+        picture != &before
+    });
+    focused_by_the_person(machine, port, key, BENEATH_APP);
+    let shown = settled(machine, "the window beneath, still");
+    machine
+        .press_together(&["meta_l", "up"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let _ = first_screen_that(machine, "the window beneath maximised", |picture| {
+        picture != &shown
+    });
+    let _ = settled(machine, "the window beneath, maximised");
 }
 
 /// Escape pressed and let go.
@@ -230,19 +305,22 @@ fn presented_since(port: u16, root: &Path, pressed: f64) -> bool {
     .is_ok()
 }
 
-/// Verifies: R21.7, M22.751. Technique: scenario. Oracle: observation --
-/// the app's unit started and its window shown, and the compositor's word
-/// of each opening.
+/// Verifies: R21.7, M22.751, M22.830. Technique: scenario. Oracle:
+/// observation -- the app's unit started and its window shown, and the
+/// compositor's word of each opening.
 ///
 /// A click on the dock right after Super opens its app (the coordinator's
 /// brief firstoverviewclick, 2026-12-29: a press made on what the person
-/// sees goes to what they see): each of [`ROUNDS`] with every app stopped
-/// first, the screen the background alone; Super and the click sent as
+/// sees goes to what they see; the brief dockclickearly: and never to the
+/// window the desktop still shows beneath it): each of [`ROUNDS`] with
+/// every app stopped first, the screen the background alone or
+/// [`BENEATH_APP`]'s window over it, maximised
+/// ([`a_full_size_window_beneath`]); Super and the click sent as
 /// [`clicked`] sends them, Archive Manager's unit started since the press
 /// ([`started_since`]) and its window shown ([`presented_since`]). Every
-/// round runs; the claim is judged after
-/// the last, each round's outcome said. The pointer is parked as it ends,
-/// where the steps after it expect it.
+/// round runs; the claim is judged after the last, each round's outcome
+/// said. The pointer is parked as it ends, where the steps after it expect
+/// it.
 pub(crate) fn a_dock_click_right_after_super_opens_its_app(
     machine: &Machine,
     port: u16,
@@ -260,6 +338,9 @@ pub(crate) fn a_dock_click_right_after_super_opens_its_app(
             Component::Starting => {
                 let _ = overview_started_anew(port, root);
             }
+        }
+        if round.beneath == Beneath::Window {
+            a_full_size_window_beneath(machine, port, key);
         }
         let what = format!("round {number}, {round:?}");
         let pressed = machine_now(port, root);
