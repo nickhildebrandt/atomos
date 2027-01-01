@@ -79,7 +79,14 @@ fn a_failed_answer_says_first_what_its_host_took_stopped_or_throttled() {
     );
 
     let broke = machine.broke(CLAIM, patience);
-    assert_eq!(broke.trim_end(), format!("TESTD broke {CLAIM}"));
+    // Its breaker plans another answer (expectations/time.rs).
+    assert_eq!(
+        broke.trim_end(),
+        format!(
+            "TESTD broke {CLAIM} {}",
+            atomos_test_world::answer::Outcome::Otherwise.word()
+        )
+    );
     as_root(&format!(
         "mkdir -p {} && rm -f {RECORD} && mkfifo -m 644 {RECORD} && {BUSY}",
         RECORD

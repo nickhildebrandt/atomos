@@ -801,7 +801,15 @@ impl Site {
     pub(crate) fn replayed(&mut self) -> String {
         let patience = Timeout::Scenario.duration();
         let broke = self.files.machine.broke(MOMENT_CLAIM, patience);
-        assert_eq!(broke.trim_end(), format!("TESTD broke {MOMENT_CLAIM}"));
+        // Its breaker's outcome, another answer (expectations/backup.rs,
+        // `moment`).
+        assert_eq!(
+            broke.trim_end(),
+            format!(
+                "TESTD broke {MOMENT_CLAIM} {}",
+                atomos_test_world::answer::Outcome::Otherwise.word()
+            )
+        );
         let machine = &mut self.files.machine;
         let (answer, refused) = pulled_meanwhile(&mut self.keeper, || {
             machine.asked_once(MOMENT_CLAIM, patience)

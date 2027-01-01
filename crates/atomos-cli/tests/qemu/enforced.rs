@@ -130,7 +130,15 @@ fn a_pooled_machine_s_service_runs_under_its_profile_enforced_and_its_claims_bre
     let patience = Timeout::Answer.duration();
     for claim in claims() {
         let broke = machine.broke(&claim, patience);
-        assert_eq!(broke.trim_end(), format!("TESTD broke {claim}"));
+        // Each claim's breaker plans another answer
+        // (expectations/hardening/enforced.rs).
+        assert_eq!(
+            broke.trim_end(),
+            format!(
+                "TESTD broke {claim} {}",
+                atomos_test_world::answer::Outcome::Otherwise.word()
+            )
+        );
         let asked = machine.asked_once(&claim, patience);
         assert!(
             asked.starts_with(&format!("TESTD failed {claim} [")),

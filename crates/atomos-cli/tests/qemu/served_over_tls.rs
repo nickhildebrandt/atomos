@@ -368,7 +368,15 @@ fn the_wall_breaks_and_mends(router: &mut Machine) {
     let patience = Timeout::Scenario.duration();
     for wall in WALLS {
         let broke = router.broke(wall, patience);
-        assert_eq!(broke.trim_end(), format!("TESTD broke {wall}"));
+        // Each wall's breaker plans another answer (expectations/firewall.rs,
+        // `without_rules_of`; expectations/dns.rs, the martian frames).
+        assert_eq!(
+            broke.trim_end(),
+            format!(
+                "TESTD broke {wall} {}",
+                atomos_test_world::answer::Outcome::Otherwise.word()
+            )
+        );
         let broken = router.asked_once(wall, patience);
         assert!(
             broken.starts_with(&format!("TESTD failed {wall} ")),
