@@ -27,10 +27,11 @@ use atomos_dbus::message::Message;
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::ReverseDomainName;
 use atomos_peer::Roots;
-use atomos_peer::accounts::Accounts;
 use atomos_testkit::bus::{Bus, Configuration};
 use atomos_testkit::peers::own_uid;
 use atomos_testkit::timeout::Timeout;
+use atomos_user_database::accounts::Accounts;
+use atomos_user_database::user;
 
 /// How long the bus is waited for, and every answer on it.
 pub(crate) const PATIENCE: Duration = Timeout::Answer.duration();
@@ -51,6 +52,23 @@ pub(crate) fn passwd() -> String {
         own_uid(),
         own_uid()
     )
+}
+
+/// The image's accounts as systemd's user database lists them: a record of
+/// each line of [`passwd`], its name and its number.
+pub(crate) fn users() -> Vec<user::Record> {
+    passwd()
+        .lines()
+        .map(|line| {
+            let mut fields = line.split(':');
+            let (Some(name), Some(_), Some(uid)) = (fields.next(), fields.next(), fields.next())
+            else {
+                panic!("a line of the tests' accounts: {line}");
+            };
+            user::read(format!(r#"{{"userName":"{name}","uid":{uid}}}"#).as_bytes())
+                .expect("a record of the tests' accounts")
+        })
+        .collect()
 }
 
 /// The image's groups.
@@ -274,7 +292,7 @@ pub(crate) fn own() -> u32 {
 pub(crate) fn settings(table: Table, stage: &Stage) -> Settings {
     Settings {
         table,
-        accounts: Accounts::read(&passwd()),
+        accounts: Accounts::of(&users()),
         machine: stage.machine(),
         patience: PATIENCE,
         bounds: Bounds::SERVICE,

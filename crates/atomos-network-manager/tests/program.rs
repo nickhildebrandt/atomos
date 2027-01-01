@@ -26,12 +26,13 @@ use std::os::unix::net::UnixDatagram;
 use std::time::Duration;
 
 use atomos_ip_address::Family;
-use atomos_journal::Recorded;
 use atomos_journal::message::network_manager::{
     self, NETWORK_MANAGER_DEPARTED, NETWORK_MANAGER_ENGINE_ENDED, NETWORK_MANAGER_WRITE_REFUSED,
     NETWORK_MANAGER_WRITTEN,
 };
+use atomos_journal::message::user_database::{USER_DATABASE_NOT_ANSWERING, USER_RECORDS_REFUSED};
 use atomos_journal::notify::{RESTING, Told};
+use atomos_journal::{Priority, Recorded, Recording};
 use atomos_json::{Value, json};
 use atomos_netlink::route::{Congestion, KernelKind, Observed};
 use atomos_network_manager::control::REFUSED;
@@ -44,20 +45,25 @@ use atomos_network_manager::profile::layer::{Change, Layer};
 use atomos_network_manager::profile::store::Profiles;
 use atomos_network_manager::profile::{Kind, Profile, Wlan};
 use atomos_network_manager::program::{
-    CardEvents, Hardware, Keeper, NET, Places, Surroundings, is_card_change, run, serve,
+    self as program, CardEvents, Hardware, Keeper, NET, Places, Surroundings, is_card_change, run,
+    serve,
 };
 use atomos_network_manager::resolver::TOLD;
+use atomos_network_manager::scope::Scopes;
 use atomos_network_manager::server::{Asked, Asking};
 use atomos_network_manager::snapshot::{self, Store, layers};
 use atomos_network_manager::transaction::{self, BARRIER, Layers, Transactions};
 use atomos_network_manager::wifi::security::Proven;
 use atomos_network_manager::wifi::station;
 use atomos_network_plan::{CongestionControl, Place, Route, WayOut};
+use atomos_peer::Rule;
 use atomos_syscall::event::PollFlags;
 use atomos_syscall::net::RecvFlags;
 use atomos_syscall::net::netlink::udev::{self, Event, Refusal};
 use atomos_testkit::timeout::Timeout;
 use atomos_unbound_control::command::{Command, Servers};
+use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+use atomos_user_database::{Database, WITHIN};
 use atomos_varlink::message::Call;
 
 use common::persons::wireless_home;
@@ -1248,12 +1254,13 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
     // The kit's directory (§5d rule 31), whose path is short wherever it
     // lies: the service binds its socket by its path.
     let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
+    let no_agents = common::no_agents(directory.path());
     let path = directory.path().join("network-plan.json");
     let places = Places {
         plan: &path,
         container: &directory.path().join("container"),
         socket: &directory.path().join("socket"),
-        passwd: &directory.path().join("passwd"),
+        accounts: no_agents.socket(),
         devices: &directory.path().join("devices"),
         profiles: None,
         engines: &directory.path().join("engines"),
@@ -1341,6 +1348,7 @@ fn a_plan_written_the_wrong_way_up_is_served_in_the_order_its_links_are_made_in(
     // test lets it draw no lineage for, so that it ends there and nowhere
     // before.
     let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
+    let no_agents = common::no_agents(directory.path());
     let path = directory.path().join("network-plan.json");
     let mut written = (*gateway()).clone();
     written.links.reverse();
@@ -1360,7 +1368,7 @@ fn a_plan_written_the_wrong_way_up_is_served_in_the_order_its_links_are_made_in(
         plan: &path,
         container: &directory.path().join("container"),
         socket: &directory.path().join("socket"),
-        passwd: &directory.path().join("passwd"),
+        accounts: no_agents.socket(),
         devices: &directory.path().join("devices"),
         profiles: None,
         engines: &directory.path().join("engines"),
@@ -1391,6 +1399,82 @@ fn a_plan_written_the_wrong_way_up_is_served_in_the_order_its_links_are_made_in(
 }
 
 #[test]
+fn an_agent_s_scope_is_its_service_account_s_and_never_a_made_up_one_s() {
+    // Shallow (§5d rule 31): the database's socket is reached by its path.
+    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
+    let mut made_up = user("atomos-node", 61_500);
+    made_up["disposition"] = "dynamic".into();
+    let accounts = Multiplexer::serving(
+        &directory.path().join("io.systemd.Multiplexer"),
+        Records {
+            users: vec![user("atomos-firewall", 961), made_up],
+            ..Records::default()
+        },
+    )
+    .expect("the multiplexer serving");
+    let mut journal = Recording::default();
+    let scopes = program::scopes(
+        &Database::at(accounts.socket().to_path_buf(), WITHIN),
+        &mut journal,
+    );
+    assert!(scopes.holds("atomos-firewall"));
+    assert!(
+        !scopes.holds("atomos-node") && !scopes.rules().contains(&Rule::User(61_500)),
+        "a unit's DynamicUser= under an agent's name is granted nothing"
+    );
+    assert_eq!(journal.said(), Vec::<&str>::new());
+    // A database that does not answer grants nothing, and says so once.
+    drop(accounts);
+    let socket = directory.path().join("io.systemd.Multiplexer");
+    let scopes = program::scopes(&Database::at(socket.clone(), WITHIN), &mut journal);
+    assert_eq!(scopes, Scopes::default());
+    assert_eq!(journal.said(), [USER_DATABASE_NOT_ANSWERING.id]);
+    let said = &journal.entries[0];
+    assert_eq!(said.priority, Priority::Error);
+    assert!(
+        said.text.starts_with(&format!(
+            "atomos-network-manager: no agent is granted its scope: the user database at {} \
+             cannot be reached: ",
+            socket.display()
+        )),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn an_agent_whose_record_systemd_refuses_is_granted_nothing_and_said() {
+    // Shallow (§5d rule 31): the database's socket is reached by its path.
+    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
+    let mut odd = user("atomos-node", 962);
+    odd["homeDirectory"] = "home".into();
+    let accounts = Multiplexer::serving(
+        &directory.path().join("io.systemd.Multiplexer"),
+        Records {
+            users: vec![user("atomos-firewall", 961), odd],
+            ..Records::default()
+        },
+    )
+    .expect("the multiplexer serving");
+    let mut journal = Recording::default();
+    let scopes = program::scopes(
+        &Database::at(accounts.socket().to_path_buf(), WITHIN),
+        &mut journal,
+    );
+    assert!(scopes.holds("atomos-firewall"), "every other agent stays");
+    assert!(!scopes.holds("atomos-node") && !scopes.rules().contains(&Rule::User(962)));
+    assert_eq!(journal.said(), [USER_RECORDS_REFUSED.id]);
+    let said = &journal.entries[0];
+    assert_eq!(said.priority, Priority::Warning);
+    assert!(
+        said.text.starts_with(
+            "atomos-network-manager: 1 account(s) of the user database left out, their records \
+             refused by systemd's rules; the first: the record's field homeDirectory"
+        ),
+        "{said:?}"
+    );
+}
+
+#[test]
 fn a_socket_that_cannot_be_bound_ends_the_service() {
     // The kit's directory (§5d rule 31), whose path is short wherever it
     // lies: the service binds its socket by its path.
@@ -1399,18 +1483,19 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
     std::fs::write(&path, gateway().json()).expect("the plan");
     let socket = directory.path().join("absent").join("socket");
     // An image built wrong: two accounts of the table on one uid.
-    let passwd = directory.path().join("passwd");
-    std::fs::write(
-        &passwd,
-        "atomos-firewall:x:961:961::/:/usr/sbin/nologin\n\
-         atomos-respond:x:961:961::/:/usr/sbin/nologin\n",
+    let accounts = Multiplexer::serving(
+        &directory.path().join("io.systemd.Multiplexer"),
+        Records {
+            users: vec![user("atomos-firewall", 961), user("atomos-respond", 961)],
+            ..Records::default()
+        },
     )
-    .expect("the accounts");
+    .expect("the multiplexer serving");
     let places = Places {
         plan: &path,
         container: &directory.path().join("container"),
         socket: &socket,
-        passwd: &passwd,
+        accounts: accounts.socket(),
         devices: &directory.path().join("devices"),
         profiles: None,
         engines: &directory.path().join("engines"),
@@ -1445,13 +1530,14 @@ fn a_start_that_can_draw_no_lineage_does_not_serve() {
     // The kit's directory (§5d rule 31), whose path is short wherever it
     // lies: the service binds its socket by its path.
     let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
+    let no_agents = common::no_agents(directory.path());
     let path = directory.path().join("network-plan.json");
     std::fs::write(&path, gateway().json()).expect("the plan");
     let places = Places {
         plan: &path,
         container: &directory.path().join("container"),
         socket: &directory.path().join("socket"),
-        passwd: &directory.path().join("passwd"),
+        accounts: no_agents.socket(),
         devices: &directory.path().join("devices"),
         profiles: None,
         engines: &directory.path().join("engines"),

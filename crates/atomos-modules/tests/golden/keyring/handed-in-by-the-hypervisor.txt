@@ -821,6 +821,10 @@ enable atomos-device-vault-record.service
 enable atomos-keyring.service
 enable atomos-vault-opened.service
 
+# The units the nss module runs:
+# systemd-userdbd.socket starts because every program asks it who has an account, and the multiplexer starts on the first question
+enable systemd-userdbd.socket
+
 # The units the setup module runs:
 enable atomos-setup-installed.path
 enable atomos-setup-restart.service

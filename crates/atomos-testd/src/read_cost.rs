@@ -56,6 +56,7 @@ use atomos_syscall_process::random::Seeded;
 use atomos_terminal_text::Foreign;
 use atomos_testd::values::Started;
 use atomos_testd::wayland_log::{Frames, Message};
+use atomos_user_database::Database;
 
 /// What begins every line the subcommand says, so that the harness finds
 /// them among the console's.
@@ -159,7 +160,7 @@ impl Asked {
 }
 
 /// Where the machine is read: the roots of `/proc`, `/run` and `/sys`, the file
-/// that drops the page cache, the accounts' database, and the programs that
+/// that drops the page cache, systemd's user database, and the programs that
 /// ask the managers -- the manager's client, its starter of transient units,
 /// and what changes the account a program runs as. A test's own tree and
 /// programs stand for them.
@@ -169,7 +170,7 @@ struct Machine {
     run: PathBuf,
     sys: PathBuf,
     drop_caches: PathBuf,
-    passwd: PathBuf,
+    accounts: Database,
     systemctl: String,
     systemd_run: String,
     setpriv: String,
@@ -185,7 +186,7 @@ impl Machine {
             run: PathBuf::from("/run"),
             sys: PathBuf::from("/sys"),
             drop_caches: PathBuf::from("/proc/sys/vm/drop_caches"),
-            passwd: PathBuf::from("/etc/passwd"),
+            accounts: Database::machine(),
             systemctl: "systemctl".to_owned(),
             systemd_run: "systemd-run".to_owned(),
             setpriv: "setpriv".to_owned(),
@@ -371,15 +372,21 @@ impl Machine {
             .ok_or_else(|| format!("{} says no processor time", path.display()))
     }
 
-    /// The user and group ids of `person`'s account, as the accounts'
-    /// database names it.
+    /// The user and group ids of `person`'s account, as systemd's user
+    /// database names it (decision 0317).
     fn account(&self, person: &str) -> Result<(u32, u32), String> {
-        let text = std::fs::read_to_string(&self.passwd)
-            .map_err(|error| format!("{}: {}", self.passwd.display(), said(&error)))?;
-        atomos_accounts::passwd::entries(&text)
-            .find(|entry| entry.name == person)
-            .map(|entry| (entry.uid, entry.gid))
-            .ok_or_else(|| format!("{} names no account {person}", self.passwd.display()))
+        let record = self
+            .accounts
+            .user_by_name(person)
+            .map_err(|error| said(&error))?;
+        record
+            .map(|record| (record.uid, record.gid))
+            .ok_or_else(|| {
+                format!(
+                    "{} names no account {person}",
+                    self.accounts.socket().display()
+                )
+            })
     }
 
     /// `argv` as the account of `uid` and `gid` runs it: its user and group,
@@ -1105,6 +1112,8 @@ mod tests {
     use std::os::unix::fs::MetadataExt as _;
     use std::path::{Path, PathBuf};
 
+    use atomos_user_database::multiplexer::{self, Multiplexer, Records};
+    use atomos_user_database::{Database, WITHIN};
     use proptest::prelude::*;
 
     use super::{
@@ -1112,6 +1121,23 @@ mod tests {
         of_the_system, pages, quoted_said, reached, regular_files, reported, service_started, stat,
         summary, told, window_shown,
     };
+
+    /// The accounts of a test's machine at `at` -- root, ada (1000) and bob
+    /// (1001) -- served by its user database until dropped: a machine
+    /// without it has a database that cannot be reached.
+    fn accounts(at: &Path) -> Multiplexer {
+        let users = [("root", 0), ("ada", 1000), ("bob", 1001)];
+        Multiplexer::serving(
+            &at.join("userdb"),
+            Records {
+                users: users
+                    .map(|(name, uid)| multiplexer::user(name, uid))
+                    .to_vec(),
+                ..Records::default()
+            },
+        )
+        .expect("the user database served")
+    }
 
     /// A test's machine: `/proc` and `/sys` as a tree of the test's own,
     /// with the slot `8:2` held by the dm-verity device `253:0` over `vda2`
@@ -1220,19 +1246,12 @@ mod tests {
              shift\nexec \"$@\"\n",
             0o755,
         );
-        let passwd = at.join("passwd");
-        std::fs::write(
-            &passwd,
-            "root:x:0:0:root:/root:/bin/sh\nada:x:1000:1000:Ada:/home/ada:/bin/sh\n\
-             bob:x:1001:1001:Bob:/home/bob:/bin/sh\n",
-        )
-        .expect("the accounts");
         Machine {
             proc,
             run,
             sys,
             drop_caches: at.join("drop_caches"),
-            passwd,
+            accounts: Database::at(at.join("userdb"), WITHIN),
             systemctl: systemctl.display().to_string(),
             systemd_run: systemd_run.display().to_string(),
             setpriv: setpriv.display().to_string(),
@@ -1512,6 +1531,7 @@ mod tests {
     fn the_report_says_every_start_in_the_order_it_was_named() {
         let at = tempfile::TempDir::new().expect("a directory");
         let machine = machine(at.path(), "x=1\\n");
+        let _accounts = accounts(at.path());
         let tree = tree(at.path(), 4, 9000);
         let report = at.path().join("report");
         let shows = app(at.path(), "shows", (":", SHOWN, "exec sleep 600"));
@@ -1748,6 +1768,7 @@ mod tests {
         // A person's graphical session a window is to be started in, never
         // up within the time: the target alone does not settle the machine.
         let asleep = self::machine(&at.path().join("asleep"), "x=1\\n");
+        let _accounts = accounts(&at.path().join("asleep"));
         std::fs::write(at.path().join("asleep/asleep"), "").expect("the session down");
         assert!(
             run(&asleep, &["window:ada:/bin/true"], "1").is_err_and(|why| {
@@ -1910,6 +1931,7 @@ mod tests {
     fn a_window_s_start_is_timed_to_its_first_frame_or_says_why_not() {
         let at = tempfile::TempDir::new().expect("a directory");
         let machine = machine(at.path(), "x=1\\n");
+        let _accounts = accounts(at.path());
         let shows = app(at.path(), "shows", (":", SHOWN, "exec sleep 600"));
         let line = window_shown(("ada", std::slice::from_ref(&shows)), (4, 2), &machine)
             .expect("measured");
@@ -2018,18 +2040,27 @@ mod tests {
         );
     }
 
-    // Requirement: the account's database that names the person must be
-    // there. Technique: partition (no database). Oracle: the error names
-    // the file.
+    // Requirement: the user database that names the person must answer
+    // (decision 0317), and one that names no such person refuses the
+    // start too. Technique: partition (no database, a database without
+    // the person). Oracle: the error names the database's socket.
     #[test]
     fn a_person_without_an_accounts_database_is_unstartable() {
         let at = tempfile::TempDir::new().expect("a directory");
-        let mut machine = machine(at.path(), "x=1\\n");
-        machine.passwd = at.path().join("no-passwd");
+        let machine = machine(at.path(), "x=1\\n");
+        let socket = at.path().join("userdb").display().to_string();
         let line =
             window_shown(("ada", &["/bin/true".to_owned()]), (0, 1), &machine).expect("measured");
         assert!(
-            line.contains("\tunstartable: ") && line.contains("no-passwd"),
+            line.contains("\tunstartable: ")
+                && line.contains(&format!("{socket} cannot be reached")),
+            "{line}"
+        );
+        let _accounts = accounts(at.path());
+        let line =
+            window_shown(("eve", &["/bin/true".to_owned()]), (0, 1), &machine).expect("measured");
+        assert!(
+            line.contains(&format!("\tunstartable: {socket} names no account eve\t")),
             "{line}"
         );
     }

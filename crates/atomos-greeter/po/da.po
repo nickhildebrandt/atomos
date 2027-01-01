@@ -70,3 +70,7 @@ msgstr "For mange mislykkede forsøg. Prøv igen om %s."
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be started."
 msgstr "Sessionen kunne ikke startes."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The accounts cannot be read just now. Trying again…"
+msgstr "Kontiene kan ikke læses lige nu. Prøver igen…"
