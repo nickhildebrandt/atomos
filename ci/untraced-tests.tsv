@@ -20701,8 +20701,6 @@ crates/atomos-journal-export/src/lib.rs	tests::a_forwarded_entry_cut_short_keeps
 crates/atomos-journal-export/src/lib.rs	tests::a_line_of_ends_no_empty_line_follows_is_passed_whole_after_a_cut	until: 2027-03-26	row: M0.474	owes its trace
 crates/atomos-journal-export/src/lib.rs	tests::any_bytes_are_read_as_whole_fields_of_them	until: 2027-03-26	row: M0.474	owes its trace
 crates/atomos-journal-export/src/lib.rs	tests::entries_written_are_read_back_and_cut_are_read_as_whole_fields	until: 2027-03-26	row: M0.474	owes its trace
-crates/atomos-journal-export/src/lib.rs	tests::an_entry_written_as_journald_forwards_one_reads_back_whole_its_address_last	until: 2027-03-26	row: M0.474	owes its trace
-crates/atomos-journal-export/src/lib.rs	tests::the_head_is_what_stands_between_the_last_handed_and_the_first_forwarded_entry	until: 2027-03-26	row: M0.474	owes its trace
 crates/atomos-journal-export/src/native.rs	tests::a_native_datagram_is_read_as_its_one_entry_and_nothing_else_is	until: 2027-03-26	row: M0.474	owes its trace
 crates/atomos-journal/src/detail.rs	tests::the_signal_asks_debug_where_systemd_reads_it_as_true	until: 2027-03-26	row: M0.474	owes its trace
 crates/atomos-journal/src/detail.rs	tests::every_priority_but_debug_is_said_at_normal_detail_and_every_one_at_debug	until: 2027-03-26	row: M0.474	owes its trace
@@ -28458,7 +28456,6 @@ crates/atomos-program-manifest/tests/walls.rs	a_console_s_holder_and_a_person_s_
 crates/atomos-program-manifest/tests/walls.rs	a_program_killed_within_seconds_answers_no_sigterm	until: 2027-03-26	row: M0.474	owes its trace
 crates/atomos-program-manifest/tests/walls.rs	the_refusals_a_program_bears_are_the_browser_s_and_each_says_why	until: 2027-03-26	row: M0.474	owes its trace
 crates/atomos-program-manifest/tests/walls.rs	every_refusal_borne_is_declared_once_and_says_the_family_it_holds	until: 2027-03-26	row: M0.474	owes its trace
-crates/atomos-program-manifest/tests/walls.rs	a_unit_runs_its_command_s_program_and_what_it_starts_of_its_own	until: 2027-03-26	row: M0.474	owes its trace
 crates/atomos-programs/src/lib.rs	tests::each_kind_of_data_has_its_specification_s_place	until: 2027-03-26	row: M0.474	owes its trace
 crates/atomos-programs/src/lib.rs	tests::each_place_of_the_home_is_below_its_base_directory	until: 2027-03-26	row: M0.474	owes its trace
 crates/atomos-programs/src/lib.rs	tests::each_role_says_its_directory_and_its_word	until: 2027-03-26	row: M0.474	owes its trace
@@ -33992,9 +33989,6 @@ crates/atomos-testd/src/full.rs	tests::a_pool_is_filled_through_files_each_withi
 crates/atomos-testd/src/full.rs	tests::a_place_that_is_already_filled_is_said	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testd/src/full.rs	tests::filled_files_are_removed_whether_they_were_full_or_not	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testd/src/full.rs	tests::a_place_is_full_where_a_write_is_refused_for_want_of_space_and_nothing_else	until: 2027-03-26	row: M0.479	owes its trace
-crates/atomos-testd/src/handed.rs	tests::the_boot_s_entries_before_the_first_forwarded_are_handed_over_first_each_once	until: 2027-03-26	row: M0.479	owes its trace
-crates/atomos-testd/src/handed.rs	tests::a_second_connection_of_the_boot_hands_over_from_where_the_first_ended	until: 2027-03-26	row: M0.479	owes its trace
-crates/atomos-testd/src/handed.rs	tests::a_head_not_found_hands_the_stream_over_alone_and_says_so	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testd/src/hardware.rs	tests::a_unit_s_words_are_folded_to_one_line_and_its_no_break_spaces_kept	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testd/src/hardware.rs	tests::a_record_that_is_what_the_machine_shows_holds_and_is_judged	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testd/src/hardware.rs	tests::a_virtual_machine_is_named_so_and_holds_no_finding_only_its_host_can_have	until: 2027-03-26	row: M0.479	owes its trace
@@ -34667,7 +34661,6 @@ crates/atomos-testd/src/read_cost.rs	tests::a_window_s_outcome_is_what_its_reade
 crates/atomos-testd/src/read_cost.rs	tests::a_window_s_start_is_timed_to_its_first_frame_or_says_why_not	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testd/src/read_cost.rs	tests::a_person_without_an_accounts_database_is_unstartable	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testd/src/read_cost.rs	tests::a_service_s_start_is_timed_to_its_readiness_or_says_why_not	until: 2027-03-26	row: M0.479	owes its trace
-crates/atomos-testd/src/refusals.rs	tests::a_unit_s_own_refusal_in_its_breaker_s_window_is_counted_there_and_said_once	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testd/src/refusals.rs	tests::a_boot_without_a_refusal_holds_and_one_with_fails_naming_enforcer_wall_and_object	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testd/src/refusals.rs	tests::a_filter_s_refusal_fails_the_claim_named_by_call_program_and_unit	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testd/src/refusals.rs	tests::what_the_browser_bears_by_design_fails_no_claim_and_nothing_else_is_passed_over	until: 2027-03-26	row: M0.479	owes its trace
@@ -34868,9 +34861,6 @@ crates/atomos-testd/src/wayland_log.rs	tests::a_line_of_libwayland_s_log_is_read
 crates/atomos-testd/src/wayland_log.rs	tests::a_name_is_letters_digits_and_underscores	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testd/src/wayland_log.rs	tests::only_the_frame_of_a_toplevel_s_commit_with_a_buffer_says_the_window_is_shown	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testd/src/wayland_log.rs	tests::every_logged_message_is_read_back_as_itself	until: 2027-03-26	row: M0.479	owes its trace
-crates/atomos-testd/src/windows.rs	tests::a_unit_s_programs_and_filter_are_read_as_systemd_shows_them	until: 2027-03-26	row: M0.479	owes its trace
-crates/atomos-testd/src/windows.rs	tests::a_unit_s_own_refusal_in_its_window_is_counted_and_another_s_stays_red	until: 2027-03-26	row: M0.479	owes its trace
-crates/atomos-testd/src/windows.rs	tests::the_units_held_broken_are_those_the_breaker_s_drop_in_is_laid_over	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testd/src/woken.rs	tests::a_span_is_said_as_what_happened_in_it	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testd/src/woken.rs	tests::a_thread_gone_from_the_list_to_its_status_is_left_out	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testd/src/woken.rs	tests::what_cannot_be_read_is_said_as_why	until: 2027-03-26	row: M0.479	owes its trace
@@ -35318,7 +35308,6 @@ crates/atomos-testkit/src/qemu/refusals.rs	tests::a_refusal_the_test_declares_pa
 crates/atomos-testkit/src/qemu/refusals.rs	tests::the_records_the_daemon_passed_over_in_its_transcript_pass_and_no_line_on_the_console	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testkit/src/qemu/refusals.rs	tests::a_refusal_planted_in_the_journal_fails_and_a_forged_one_counts_for_nothing	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testkit/src/qemu/refusals.rs	tests::a_gap_planted_in_the_journal_fails_and_the_console_fills_nothing	until: 2027-03-26	row: M0.479	owes its trace
-crates/atomos-testkit/src/qemu/refusals.rs	tests::a_journal_handed_over_late_fails_whatever_the_console_showed	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testkit/src/qemu/refusals.rs	tests::a_journal_not_read_whole_fails_saying_why	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testkit/src/qemu/refusals.rs	tests::a_machine_whose_line_holds_what_its_test_provokes_and_declares_passes_its_end	until: 2027-03-26	row: M0.479	owes its trace
 crates/atomos-testkit/src/qemu/said.rs	tests::a_kernel_line_inside_the_console_s_summary_leaves_the_summary_read_whole	until: 2027-03-26	row: M0.479	owes its trace
