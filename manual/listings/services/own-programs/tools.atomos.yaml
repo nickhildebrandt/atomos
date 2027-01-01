@@ -1,0 +1,43 @@
+# tools -- a machine for the office's own tools: here a script in Python,
+# with the interpreter the office brings for it.
+
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+keyboard: gb
+locale: en_GB.UTF-8
+
+# The network it is on, at the socket of its one network card: it keeps
+# nothing, so nothing installs it that could bind the network later.
+networks:
+  - network: private
+    socket: pci-0000:01:00.0
+    tagged: false
+
+updates: { reachable_from: [private] }
+
+# A build of Python that runs from the directory it lies in, and the
+# script. The office keeps both in its repository and brings a new Python
+# when a new one fixes something.
+files:
+  - from: vendor/python
+    to: /opt/python
+    recursive: true
+    dot_files: false
+  - from: scripts/certwatch.py
+    to: /usr/local/lib/certwatch/certwatch.py
+
+# The script keeps running: each hour it asks how long the certificate of
+# the office's website has left, and says it in the journal.
+services:
+  - name: certwatch
+    command: [/opt/python/bin/python3, /usr/local/lib/certwatch/certwatch.py, office.example.org]
+
+tests:
+  - name: certwatch-says-the-days-left
+    journal: certwatch.service
+    contains: "days left"
+
+# What holds the build, with why it is right anyway.
+acknowledge:
+  - warning: unbuilt-receiver
+    digest: 0f889928ee61906d388d8e4dd7b074e5b256199a89329e9352409d8bba06c179
+    because: a new version reaches the machine by stick until its receiver is built

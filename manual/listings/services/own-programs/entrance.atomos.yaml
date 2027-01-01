@@ -1,0 +1,40 @@
+# entrance -- a small board by the office's door, whose contact it reads on
+# a pin of its own GPIO.
+
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+keyboard: gb
+locale: en_GB.UTF-8
+
+# The network it is on, at the socket of its one network card: it keeps
+# nothing, so nothing installs it that could bind the network later.
+networks:
+  - network: private
+    socket: pci-0000:01:00.0
+    tagged: false
+
+updates: { reachable_from: [private] }
+
+files:
+  - from: bin/door
+    to: /usr/local/bin/door
+
+# The program reads the contact on line 17 of the first GPIO chip, and
+# writes each opening and closing to its standard output: the journal's.
+services:
+  - name: door
+    command: [/usr/local/bin/door, --chip, /dev/gpiochip0, --line, "17"]
+    devices: [gpio]
+
+# The program says how it found the door as it starts.
+tests:
+  - name: door-reads-its-contact
+    steps:
+      - restart: door.service
+      - journal: door.service
+        contains: "the door is"
+
+# What holds the build, with why it is right anyway.
+acknowledge:
+  - warning: unbuilt-receiver
+    digest: 0f889928ee61906d388d8e4dd7b074e5b256199a89329e9352409d8bba06c179
+    because: a new version reaches the machine by stick until its receiver is built
