@@ -114,6 +114,14 @@ pub struct Manifest {
     /// its place and the SHA-256 of the bytes the image holds there, in name
     /// order (roadmap M4.102).
     pub laid: Vec<Laid>,
+    /// What the image took of the base line (roadmap M24.21): each recipe
+    /// whose outputs a step's needs resolve to, laid above the base by the
+    /// build ([`crate::taken`]), by its name and version, with each file
+    /// and link it laid and the output that declared each -- so that a
+    /// claim can ask where a file came from. None where no step's need
+    /// resolves to one.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub taken: Vec<Taken>,
     /// Every account and group the image defines, by name: what atomos
     /// Identity holds its persons' and groups' names to, so that none is
     /// one an image uses (decision 0388).
@@ -827,6 +835,45 @@ pub struct Laid {
     pub version: Option<String>,
 }
 
+/// A recipe of the base line the image took ([`Manifest::taken`]).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Taken {
+    /// The recipe, by its name.
+    pub recipe: String,
+    /// Its version.
+    pub version: String,
+    /// Each file laid, in path order.
+    pub files: Vec<TakenFile>,
+    /// Each link laid, in path order: a link has no bytes of its own.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<TakenLink>,
+}
+
+/// A file of a recipe the image took: its place, the SHA-256 of the bytes
+/// the image holds there, and the runtime output of the recipe that
+/// declared it -- itself, or the directory installed whole it is below.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TakenFile {
+    /// Its place, from the image's root.
+    pub path: String,
+    /// The SHA-256 of its bytes, in hexadecimal.
+    pub sha256: String,
+    /// The output that declared it, by its path.
+    pub output: String,
+}
+
+/// A link of a recipe the image took: its place, its target, and the
+/// output that declared it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct TakenLink {
+    /// Its place, from the image's root.
+    pub path: String,
+    /// What it points to.
+    pub target: String,
+    /// The output that declared it, by its path.
+    pub output: String,
+}
+
 /// A crate a program atomos laid is built from.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
 pub struct Crate {
@@ -1180,6 +1227,7 @@ impl Manifest {
             packages: Vec::new(),
             tooling: Tooling::default(),
             laid: Vec::new(),
+            taken: Vec::new(),
             accounts: Accounts::default(),
             copied: Vec::new(),
             downloaded: Vec::new(),

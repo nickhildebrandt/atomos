@@ -223,6 +223,10 @@ struct Booted {
     manual: Option<atomos_engine::manual::Manual>,
     /// The atomos Desktop, for a machine with a desktop session (M12.1).
     desktop: Option<atomos_engine::desktop::Desktop>,
+    /// The base line, whose recipes' outputs the steps' needs resolve to
+    /// (roadmap M24.21): the line atomos carries, with no build of it
+    /// handed until the command that runs the line hands one.
+    line: atomos_engine::taken::Line,
 }
 
 /// The vault an image carries, which the keyring opens at boot (Q-115).
@@ -527,6 +531,7 @@ fn ready(
                 init: asked.programs.program(&atomos_programs::INIT)?,
                 manual: manual_tree(config, asked.programs)?,
                 desktop: desktop_tree(config, asked.programs)?,
+                line: atomos_engine::taken::Line::carried()?,
             };
             testable(wanted, asked.programs)?;
             let vaulted = opens.map(|way| Carried::of(way, own, place)).transpose()?;
@@ -835,6 +840,7 @@ fn delivery<'a>(
         // The release's base layer is servicebase's (roadmap M15.132): no
         // build makes it yet.
         service_base: None,
+        line: &booted.line,
     }
 }
 
