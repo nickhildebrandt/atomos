@@ -99,18 +99,19 @@ pub const ID: ModuleId = ModuleId::new("keyring");
 /// Debian's packages of the libraries the program is linked against, beside
 /// the C library every image has: OpenSSL, which the vault derives, opens and
 /// seals with (decision 0040); and the TPM Software Stack -- ESAPI, its
-/// marshalling, the response codes, its loader of TCTIs and the device's
-/// TCTI it loads ([`systemd::TPM_STACK`]) -- which it opens the vault's seal
-/// through (decision 0074 as amended 2026-12-23): one program, built once,
-/// for every way a vault opens. NetworkManager is answered through
+/// marshalling and the response codes, over atomos's own transmission
+/// interface to `/dev/tpmrm0` --, which it opens the vault's seal through
+/// (decision 0074 as amended 2026-12-23): one program, built once, for
+/// every way a vault opens. The stack comes whole, the device's TCTI with
+/// it ([`systemd::TPM_STACK`]), for systemd's measurements the vault's
+/// barrier waits for (decision 0065). NetworkManager is answered through
 /// atomos's own D-Bus client, which links nothing (decision 0150).
-pub const LINKS: [&str; 6] = [
+pub const LINKS: [&str; 5] = [
     "libssl3t64",
     systemd::TPM_STACK[0],
     systemd::TPM_STACK[1],
     systemd::TPM_STACK[2],
     systemd::TPM_STACK[3],
-    "libtss2-tctildr0t64",
 ];
 
 /// A certificate the keyring is to issue a server's unit at every start,

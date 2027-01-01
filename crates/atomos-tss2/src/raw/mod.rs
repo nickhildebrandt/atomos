@@ -56,9 +56,24 @@
 //! - **TS-7** `Tss2_RC_Decode` answers a NUL-terminated string of its own,
 //!   in storage of the calling thread that its next decoding on the thread
 //!   writes again (tpm2-tss's `tss2_rc.c`); it is read at once and copied.
-//! - **TS-8** The configuration of a transmission interface is a `CStr`
-//!   borrowed for `Tss2_TctiLdr_Initialize`, which reads it and keeps none
-//!   of it.
+//! - **TS-8** The transmission interface's context the ESAPI is handed is
+//!   the box [`tcti::Interface`] made, laid out as `<tss2/tss2_tcti.h>`'s
+//!   `TSS2_TCTI_CONTEXT_COMMON_V2` begins it -- `repr(C)`, the common part
+//!   first, its version 2 --, owned by one [`Context`] and freed once, by
+//!   the owner's drop, after the ESAPI's context, which keeps its pointer
+//!   (`Esys_Initialize` neither copies nor takes over the interface: TS-2).
+//!   The ESAPI calls its callbacks back with that pointer alone, on the
+//!   thread that called into it, within the call: so a callback reaches the
+//!   context as the only reference to it, and the owner reaches it only
+//!   between the ESAPI's calls. Every pointer a callback is handed beside it
+//!   is the ESAPI's, valid for the call, of the length the TCTI
+//!   specification gives it -- the command's `size` bytes, the response's
+//!   buffer of `*size` bytes or null, the poll handles' array of `*count`
+//!   or null --; a null one where none may be is refused
+//!   (`TSS2_TCTI_RC_BAD_REFERENCE`), a context without the interface's
+//!   magic too (`TSS2_TCTI_RC_BAD_CONTEXT`). No panic unwinds out of a
+//!   callback: each body runs contained (`atomos_foreign::contain`), its
+//!   panic resumed once the ESAPI's call has returned.
 
 // The one place this crate lifts the lint, and the reason §3 names this module.
 #![expect(
@@ -95,26 +110,25 @@ pub(crate) mod ffi;
 mod handles;
 pub(crate) mod nv;
 pub(crate) mod public;
+mod tcti;
 
 use core::ptr::NonNull;
 
 use atomos_foreign::Failure;
 
+use crate::transport::Transport;
 use crate::{Auth, Entity, Error, Hierarchy, Transmission};
 
-/// A TPM, asked through one context of the ESAPI on one transmission
-/// interface. Commands are answered in the order they are sent; a context
-/// is one thread's (TS-2).
+/// A TPM, asked through one context of the ESAPI on atomos's own
+/// transmission interface. Commands are answered in the order they are
+/// sent; a context is one thread's (TS-2).
 pub struct Context {
     /// The ESAPI's context, finalised first: the field is dropped before
     /// the next (TS-2).
     esys: handles::EsysContext,
-    /// The transmission interface's context the ESAPI's speaks through.
-    #[expect(
-        dead_code,
-        reason = "held to be finalised after the ESAPI's context, which keeps its pointer (TS-2); never read"
-    )]
-    tcti: handles::Tss2TctiContext,
+    /// The transmission interface the ESAPI's context speaks through,
+    /// freed after it (TS-8).
+    tcti: tcti::Interface,
 }
 
 impl core::fmt::Debug for Context {
@@ -206,6 +220,9 @@ fn checked(call: &'static str, code: ffi::TSS2_RC) -> Result<(), Error> {
         Err(Error::Failed(Failure::new(call, code, decoded(code))))
     }
 }
+
+/// The layer of a response code, as `tss2_common.h` masks it.
+const LAYER: ffi::TSS2_RC = 0x00ff_0000;
 
 /// A sized buffer of TPM 2.0 (`TPM2B_*`): a size and the bytes it holds.
 trait Sized2b: Sized {
@@ -500,45 +517,37 @@ fn wiped<T: Sized2b>(held: &mut T) -> atomos_secret::Bytes {
 }
 
 impl Context {
-    /// A context on the TPM `transmission` reaches: its interface loaded
-    /// (`Tss2_TctiLdr_Initialize`) and the ESAPI's context made over it
+    /// A context on the TPM `transmission` reaches: its channel opened by
+    /// atomos's own transmission interface -- a device `O_CLOEXEC`, the
+    /// emulator's connection `SOCK_CLOEXEC` with each command (the module
+    /// [`crate::transport`]) -- and the ESAPI's context made over it
     /// (`Esys_Initialize`), which sends the TPM nothing.
     ///
     /// # Errors
     ///
-    /// [`Error::Named`] for a configuration that holds a NUL;
-    /// [`Error::Failed`] where the interface does not load or reach its TPM,
-    /// or the ESAPI is not made.
+    /// [`Error::Transport`] where the device cannot be opened;
+    /// [`Error::Failed`] where the ESAPI is not made.
     pub fn open(transmission: &Transmission) -> Result<Self, Error> {
-        Self::opened(&transmission.configuration())
+        let transport = Transport::opened(transmission).map_err(|fault| Error::Transport {
+            call: "Context::open",
+            fault,
+        })?;
+        Self::over(transport)
     }
 
-    /// A context on the interface tpm2-tss's loader reads from `named`
-    /// (`<name>:<configuration>`), as [`Context::open`] says.
-    fn opened(named: &str) -> Result<Self, Error> {
-        let configuration =
-            atomos_foreign::c_string(named).map_err(|_| Error::Named(named.to_owned()))?;
-        let mut tcti = core::ptr::null_mut();
-        // SAFETY: TS-8, TS-4: the configuration is a CStr borrowed for the
-        // call, and the context's address a local the loader writes.
-        let loaded = unsafe { ffi::Tss2_TctiLdr_Initialize(configuration.as_ptr(), &raw mut tcti) };
-        checked("Tss2_TctiLdr_Initialize", loaded)?;
-        let Some(tcti) = NonNull::new(tcti) else {
-            return Err(Error::Failed(Failure::new(
-                "Tss2_TctiLdr_Initialize",
-                0,
-                "no context written",
-            )));
-        };
-        // SAFETY: TS-2: the loader answered success and wrote the context,
-        // whose one reference the owner takes over.
-        let tcti = unsafe { handles::Tss2TctiContext::from_owned(tcti) };
+    /// A context of the ESAPI over `transport`, its channel open.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Failed`] where `Esys_Initialize` fails.
+    fn over(transport: Transport) -> Result<Self, Error> {
+        let tcti = tcti::Interface::new(transport);
         let mut esys = core::ptr::null_mut();
         let made =
-            // SAFETY: TS-2, TS-4: the interface's context is live and stays so
-            // while the ESAPI's lives (the same `Context` owns both, the ESAPI's
-            // dropped first); its address a local the call writes; no ABI
-            // version asked.
+            // SAFETY: TS-2, TS-4, TS-8: the interface's context is live and
+            // stays so while the ESAPI's lives (the same `Context` owns both,
+            // the ESAPI's dropped first); its address a local the call
+            // writes; no ABI version asked.
             unsafe { ffi::Esys_Initialize(&raw mut esys, tcti.as_ptr(), core::ptr::null_mut()) };
         checked("Esys_Initialize", made)?;
         let Some(esys) = NonNull::new(esys) else {
@@ -554,6 +563,23 @@ impl Context {
         Ok(Self { esys, tcti })
     }
 
+    /// `code`, the answer of the ESAPI's `call` on this context, as
+    /// [`checked`] says it -- but a code of the transmission interface's
+    /// layer, which the transport answered, named by the fault it
+    /// answered ([`Error::Transport`]). A callback's panic is resumed
+    /// first. The fault is taken either way: where the ESAPI answered a
+    /// code of another layer, the code is the call's answer, and no later
+    /// call is named by a fault of this one.
+    fn checked(&self, call: &'static str, code: ffi::TSS2_RC) -> Result<(), Error> {
+        let fault = self.tcti.answered();
+        match fault {
+            Some(fault) if code & LAYER == ffi::TSS2_TCTI_RC_LAYER => {
+                Err(Error::Transport { call, fault })
+            }
+            _ => checked(call, code),
+        }
+    }
+
     /// The ESAPI's context, for a call.
     fn esys(&self) -> *mut ffi::ESYS_CONTEXT {
         self.esys.as_ptr()
@@ -564,7 +590,7 @@ impl Context {
         // SAFETY: TS-2, TS-3: the context is live; the handle is one of its
         // own, flushed once.
         let answered = unsafe { ffi::Esys_FlushContext(self.esys(), handle) };
-        checked("Esys_FlushContext", answered)
+        self.checked("Esys_FlushContext", answered)
     }
 
     /// `handle` closed (`Esys_TR_Close`): the context forgets it.
@@ -573,7 +599,7 @@ impl Context {
         // SAFETY: TS-2, TS-3, TS-4: the context is live; the handle is one of
         // its own, closed once, through a local's address.
         let answered = unsafe { ffi::Esys_TR_Close(self.esys(), &raw mut handle) };
-        checked("Esys_TR_Close", answered)
+        self.checked("Esys_TR_Close", answered)
     }
 
     /// An object of this context's at `handle`, let go of as `release`.
@@ -667,78 +693,56 @@ mod tests {
         );
     }
 
-    /// Verifies: TS-8. Technique: partition -- a configuration with a NUL,
-    /// refused before the library is asked, and one the loader cannot load,
-    /// refused by `Tss2_TctiLdr_Initialize` by name. Oracle: tpm2-tss's
-    /// `Tss2_TctiLdr_Initialize(3)`.
+    /// Verifies: TS-8. Technique: partition -- a device that is not there,
+    /// and a path the kernel cannot be handed (a NUL in it). Oracle:
+    /// open(2), `ENOENT`, and the standard library's refusal of a NUL.
     #[test]
-    fn a_configuration_is_handed_whole_or_refused_by_its_call() {
+    fn a_device_that_cannot_be_opened_is_named_with_what_the_kernel_said() {
         use crate::Transmission;
-        assert!(matches!(
-            super::Context::open(&Transmission::Device("/dev/tpm\0rm0".to_owned())),
-            Err(Error::Named(_))
-        ));
-        let Err(Error::Failed(failure)) = super::Context::open(&Transmission::Device(
-            "/nonexistent/atomos-tss2/tpmrm0".to_owned(),
-        )) else {
-            panic!("a context on no device");
-        };
-        assert_eq!(failure.call(), "Tss2_TctiLdr_Initialize");
+        use crate::transport::Fault;
+        for (path, kind) in [
+            (
+                "/nonexistent/atomos-tss2/tpmrm0",
+                std::io::ErrorKind::NotFound,
+            ),
+            ("/dev/tpm\0rm0", std::io::ErrorKind::InvalidInput),
+        ] {
+            let Err(Error::Transport { call, fault }) =
+                super::Context::open(&Transmission::Device(path.to_owned()))
+            else {
+                panic!("a context on {path:?}");
+            };
+            assert_eq!(call, "Context::open");
+            assert!(
+                matches!(&fault, Fault::Unreached { at, kind: met, .. } if at == path && *met == kind),
+                "{}",
+                atomos_error::said(&fault)
+            );
+        }
     }
 
-    /// The variable that names, in the process
-    /// [`contexts_and_their_objects_are_released_once_and_in_order`] starts
-    /// for its work, the directory it works in: libtpms's `NVChip` is
-    /// written there.
-    const STATES: &str = "ATOMOS_TSS2_LIBTPMS_STATES";
-
-    /// The test that starts its own process, by its name in this binary.
-    const RELEASED: &str = "raw::tests::contexts_and_their_objects_are_released_once_and_in_order";
-
-    /// Verifies: TS-2, TS-3. Technique: a worked example on the TPM
-    /// tpm2-tss's `libtpms` interface runs in the process (libtpms, the
-    /// software TPM swtpm serves): a context answered by its TPM, finalised
-    /// by its drop before its interface, so that a second opens on a TPM
-    /// not yet started; a session flushed by its object's drop, and a
-    /// persistent hierarchy's handle closed by its own, the TPM holding no
-    /// session after it. One test, since libtpms is one TPM per process.
-    ///
-    /// libtpms keeps its TPM's memory in a file `NVChip` of the working
-    /// directory, whatever state file the interface is given (seen by
-    /// strace on Debian 13's libtpms and tpm2-tss 4.1.3): so the work runs
-    /// in a process of its own, this test binary started again for it
-    /// alone, whose working directory is the test's own and goes with it
-    /// -- never the source tree, which is `cargo test`'s. [`STATES`] names
-    /// it there. Oracle: TPM 2.0 Part 3, `TPM2_Startup`
-    /// (`TPM_RC_INITIALIZE` before it) and `TPM2_FlushContext`; Part 2's
-    /// `TPM_PT_HR_ACTIVE`.
+    /// Verifies: TS-2, TS-3, TS-8. Technique: a worked example on an
+    /// emulator powered on and not started, asked through atomos's own
+    /// transmission interface: the first context answered
+    /// `TPM_RC_INITIALIZE` by its TPM, which it then starts; a session
+    /// flushed by its object's drop, and a persistent hierarchy's handle
+    /// closed by its own, the TPM holding no session after it; the context
+    /// dropped -- its ESAPI context finalised before its interface -- and a
+    /// second opened on the same TPM, which answers it as the first left
+    /// it. Oracle: TPM 2.0 Part 3, `TPM2_Startup` (`TPM_RC_INITIALIZE`
+    /// before it) and `TPM2_FlushContext`; Part 2's `TPM_PT_HR_ACTIVE`.
     #[test]
+    #[ignore = "an oracle: needs swtpm, and the mechanism stage runs it"]
     fn contexts_and_their_objects_are_released_once_and_in_order() {
-        use crate::{Auth, Capability, Entity, Hierarchy, NvPublic, SessionKind, response};
-        let Some(states) = std::env::var_os(STATES) else {
-            let states = tempfile::tempdir().expect("a directory");
-            let ran = atomos_testkit::run::Run::new("/proc/self/exe")
-                .args(["--exact", RELEASED, "--test-threads=1"])
-                .env(STATES, states.path())
-                .current_dir(states.path())
-                .timeout(atomos_testkit::timeout::Timeout::Start)
-                .stderr_to_stdout()
-                .output()
-                .expect("the test's own process");
-            let said = String::from_utf8_lossy(&ran.stdout);
-            assert!(
-                ran.status.success()
-                    && said.lines().any(|line| line == "running 1 test")
-                    && said.contains("test result: ok. 1 passed"),
-                "{said}"
-            );
-            return;
+        use crate::{
+            Auth, Capability, Entity, Hierarchy, NvPublic, SessionKind, Transmission, response,
         };
-        assert_eq!(
-            std::env::current_dir().expect("a working directory"),
-            std::path::Path::new(&states),
-            "libtpms's NVChip written in the test's own directory"
-        );
+        let directory = atomos_testkit::shallow::directory("tss2-released").expect("a directory");
+        let emulator = atomos_testkit::tpm::Emulator::unstarted(directory.path());
+        let transmission = Transmission::Swtpm {
+            host: "127.0.0.1".to_owned(),
+            port: emulator.port(),
+        };
         let area = NvPublic {
             index: INDEX,
             name_algorithm: SHA256,
@@ -748,11 +752,14 @@ mod tests {
         }
         .marshal()
         .expect("an NV index's public area");
-        for _ in 0..2 {
-            let context = super::Context::opened("libtpms").expect("libtpms loads");
-            let unstarted = context.read_clock().expect_err("a TPM no one started");
-            assert_eq!(unstarted.response(), Some(INITIALIZE));
-            context.startup().expect("the TPM starts");
+        for round in 0..2 {
+            let context = super::Context::open(&transmission)
+                .unwrap_or_else(|why| panic!("a context: {}", atomos_error::said(&why)));
+            if round == 0 {
+                let unstarted = context.read_clock().expect_err("a TPM no one started");
+                assert_eq!(unstarted.response(), Some(INITIALIZE));
+                context.startup().expect("the TPM starts");
+            }
             let active = || {
                 let (Capability::Properties(properties), _) = context
                     .get_capability(&[], PROPERTIES, HR_ACTIVE, 1)
@@ -762,6 +769,7 @@ mod tests {
                 };
                 properties
             };
+            assert_eq!(active(), [(HR_ACTIVE, 0)], "round {round}");
             let session = context
                 .start_auth_session(None, None, SessionKind::Hmac, false, SHA256)
                 .expect("a session");

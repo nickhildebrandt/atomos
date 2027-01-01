@@ -91,18 +91,18 @@ const PACKAGES: &[&str] = &["systemd-boot"];
 /// What `atomos-update` is linked against -- OpenSSL, and the TPM Software
 /// Stack it keeps the minimum version, the record of the last version
 /// marked good and the brake ledger's anchor in the TPM through
-/// (`atomos-tpm`, decisions 0078, 0094 and 0097): ESAPI, the response codes,
-/// marshalling, the device's TCTI and the loader of TCTIs -- through which
-/// the brake's clock unit reads the TPM's clock too, for a machine an
-/// administrator pushes versions to. No tool of the TPM's: tpm2-tools left
-/// the image with atomos's own binding (M3.309).
+/// (`atomos-tpm`, decisions 0078, 0094 and 0097): ESAPI, the response codes
+/// and marshalling, over atomos's own transmission interface, with the
+/// device's TCTI systemd's stack comes with -- through which the brake's
+/// clock unit reads the TPM's clock too, for a machine an administrator
+/// pushes versions to. No tool of the TPM's: tpm2-tools left the image with
+/// atomos's own binding (M3.309).
 const UPDATING: &[&str] = &[
     "libssl3t64",
     systemd::TPM_STACK[0],
     systemd::TPM_STACK[1],
     systemd::TPM_STACK[2],
     systemd::TPM_STACK[3],
-    "libtss2-tctildr0t64",
 ];
 
 /// What holds `boot-complete.target` back while any unit failed.

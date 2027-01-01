@@ -290,9 +290,10 @@ pub const BINDINGS: &[Binding] = &[
         macros: Macros::Unsigned,
         precondition: "ZF-1",
     },
-    // tpm2-tss's ESAPI, its TCTI loader, its marshalling and its response
-    // codes, which atomos-cryptography alone depends on (decisions 0074 and
-    // 0422): one binding, since their headers share TPM 2.0's types.
+    // tpm2-tss's ESAPI, the layout of a transmission interface, its
+    // marshalling and its response codes, which atomos-cryptography alone
+    // depends on (decisions 0074 and 0422): one binding, since their headers
+    // share TPM 2.0's types.
     Binding {
         path: bindings::TSS2.path,
         library: "tpm2-tss",

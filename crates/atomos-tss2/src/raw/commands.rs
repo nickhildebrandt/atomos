@@ -7,8 +7,8 @@
 use core::ptr::{self, NonNull};
 
 use super::{
-    Context, Object, Release, Sized2b, Verified, checked, entity, ffi, handles, id, octet, public,
-    sessions, wiped,
+    Context, Object, Release, Sized2b, Verified, entity, ffi, handles, id, octet, public, sessions,
+    wiped,
 };
 use crate::{Attested, Auth, Capability, Entity, Error, Scheme, SessionKind, Signature, Time};
 
@@ -120,7 +120,7 @@ impl Context {
         let answered = unsafe {
             ffi::Esys_TR_FromTPMPublic(self.esys(), handle, none, none, none, &raw mut object)
         };
-        checked("Esys_TR_FromTPMPublic", answered)?;
+        self.checked("Esys_TR_FromTPMPublic", answered)?;
         Ok(self.object(object, Release::Close))
     }
 
@@ -138,7 +138,7 @@ impl Context {
             // the call, which copies it.
             unsafe { ffi::Esys_TR_SetAuth(self.esys(), super::entity(entity), &raw const auth) };
         atomos_secret::Zeroize::zeroize(&mut auth.buffer);
-        checked("Esys_TR_SetAuth", answered)
+        self.checked("Esys_TR_SetAuth", answered)
     }
 
     /// The name of `object` the context holds (`Esys_TR_GetName`).
@@ -151,7 +151,7 @@ impl Context {
         // SAFETY: TS-2, TS-3, TS-5: the context is live; the object its own;
         // the output's address a local.
         let answered = unsafe { ffi::Esys_TR_GetName(self.esys(), object.handle, &raw mut name) };
-        checked("Esys_TR_GetName", answered)?;
+        self.checked("Esys_TR_GetName", answered)?;
         let name = written("Esys_TR_GetName", owned::<handles::Tpm2bName>(name))?;
         Ok(held(&name, |name| name.held().to_vec()))
     }
@@ -201,7 +201,7 @@ impl Context {
                 &raw mut session,
             )
         };
-        checked("Esys_StartAuthSession", answered)?;
+        self.checked("Esys_StartAuthSession", answered)?;
         Ok(self.object(session, Release::Flush))
     }
 
@@ -217,7 +217,7 @@ impl Context {
             // SAFETY: TS-2, TS-3, TS-5: the context is live; the session its own;
             // the output's address a local.
             unsafe { ffi::Esys_TRSess_GetNonceTPM(self.esys(), session.handle, &raw mut nonce) };
-        checked("Esys_TRSess_GetNonceTPM", answered)?;
+        self.checked("Esys_TRSess_GetNonceTPM", answered)?;
         let nonce = written(
             "Esys_TRSess_GetNonceTPM",
             owned::<handles::Tpm2bDigest>(nonce),
@@ -241,7 +241,7 @@ impl Context {
         let answered = unsafe {
             ffi::Esys_TRSess_SetAttributes(self.esys(), session.handle, attributes, mask)
         };
-        checked("Esys_TRSess_SetAttributes", answered)
+        self.checked("Esys_TRSess_SetAttributes", answered)
     }
 
     /// What `pcr` of the bank `hash` holds (`TPM2_PCR_Read`); none where
@@ -270,7 +270,7 @@ impl Context {
                 &raw mut values,
             )
         };
-        checked("Esys_PCR_Read", answered)?;
+        self.checked("Esys_PCR_Read", answered)?;
         let values = written("Esys_PCR_Read", owned::<handles::TpmlDigest>(values))?;
         Ok(held(&values, |values| {
             (values.count >= 1)
@@ -302,7 +302,7 @@ impl Context {
                 ptr::null_mut(),
             )
         };
-        checked("Esys_ReadPublic", answered)?;
+        self.checked("Esys_ReadPublic", answered)?;
         let (area, name) = (
             owned::<handles::Tpm2bPublic>(area),
             owned::<handles::Tpm2bName>(name),
@@ -374,7 +374,7 @@ impl Context {
         };
         atomos_secret::Zeroize::zeroize(&mut sensitive.sensitive.data.buffer);
         atomos_secret::Zeroize::zeroize(&mut sensitive.sensitive.userAuth.buffer);
-        checked("Esys_Create", answered)?;
+        self.checked("Esys_Create", answered)?;
         let private = written("Esys_Create", owned::<handles::Tpm2bPrivate>(private))?;
         let area = written("Esys_Create", owned::<handles::Tpm2bPublic>(area))?;
         Ok((public::private(&private)?, public::marshalled(&area)?))
@@ -422,7 +422,7 @@ impl Context {
                 ptr::null_mut(),
             )
         };
-        checked("Esys_CreatePrimary", answered)?;
+        self.checked("Esys_CreatePrimary", answered)?;
         let object = self.object(object, Release::Flush);
         let area = written("Esys_CreatePrimary", owned::<handles::Tpm2bPublic>(area))?;
         Ok((object, public::marshalled(&area)?))
@@ -461,7 +461,7 @@ impl Context {
                 &raw mut object,
             )
         };
-        checked("Esys_Load", answered)?;
+        self.checked("Esys_Load", answered)?;
         Ok(self.object(object, Release::Flush))
     }
 
@@ -490,7 +490,7 @@ impl Context {
                 &raw mut object,
             )
         };
-        checked("Esys_LoadExternal", answered)?;
+        self.checked("Esys_LoadExternal", answered)?;
         Ok(self.object(object, Release::Flush))
     }
 
@@ -510,7 +510,7 @@ impl Context {
             // SAFETY: TS-2, TS-3, TS-5: the context is live; the object its own;
             // the output's address a local.
             unsafe { ffi::Esys_Unseal(self.esys(), object.handle, one, two, three, &raw mut data) };
-        checked("Esys_Unseal", answered)?;
+        self.checked("Esys_Unseal", answered)?;
         let data = written("Esys_Unseal", owned::<handles::Tpm2bSensitiveData>(data))?;
         Ok(held_mut(&data, wiped))
     }
@@ -550,7 +550,7 @@ impl Context {
                 &raw mut ticket,
             )
         };
-        checked("Esys_VerifySignature", answered)?;
+        self.checked("Esys_VerifySignature", answered)?;
         Ok(Verified {
             ticket: written(
                 "Esys_VerifySignature",
@@ -596,7 +596,7 @@ impl Context {
                 &raw mut signature,
             )
         };
-        checked("Esys_Sign", answered)?;
+        self.checked("Esys_Sign", answered)?;
         let signature = written("Esys_Sign", owned::<handles::TpmtSignature>(signature))?;
         Ok(public::signature(&signature))
     }
@@ -618,7 +618,7 @@ impl Context {
         let answered =
             // SAFETY: TS-2, TS-4: the context is live; the parameters borrowed.
             unsafe { ffi::Esys_TestParms(self.esys(), none, none, none, &raw const parameters) };
-        checked("Esys_TestParms", answered)
+        self.checked("Esys_TestParms", answered)
     }
 
     /// An NV index defined by `auth`'s hierarchy (`TPM2_NV_DefineSpace`),
@@ -656,7 +656,7 @@ impl Context {
             )
         };
         atomos_secret::Zeroize::zeroize(&mut value.buffer);
-        checked("Esys_NV_DefineSpace", answered)?;
+        self.checked("Esys_NV_DefineSpace", answered)?;
         Ok(self.object(index, Release::Close))
     }
 
@@ -678,7 +678,7 @@ impl Context {
         let answered = unsafe {
             ffi::Esys_NV_UndefineSpace(self.esys(), entity(auth), index.handle, one, two, three)
         };
-        checked("Esys_NV_UndefineSpace", answered)?;
+        self.checked("Esys_NV_UndefineSpace", answered)?;
         index.ended();
         Ok(())
     }
@@ -705,7 +705,7 @@ impl Context {
                 &raw mut name,
             )
         };
-        checked("Esys_NV_ReadPublic", answered)?;
+        self.checked("Esys_NV_ReadPublic", answered)?;
         let area = written("Esys_NV_ReadPublic", owned::<handles::Tpm2bNvPublic>(area))?;
         let name = written("Esys_NV_ReadPublic", owned::<handles::Tpm2bName>(name))?;
         let area = held(&area, |area| super::nv::marshalled(&area.nvPublic))?;
@@ -743,7 +743,7 @@ impl Context {
                 &raw mut data,
             )
         };
-        checked("Esys_NV_Read", answered)?;
+        self.checked("Esys_NV_Read", answered)?;
         let data = written("Esys_NV_Read", owned::<handles::Tpm2bMaxNvBuffer>(data))?;
         Ok(held(&data, |data| data.held().to_vec()))
     }
@@ -779,7 +779,7 @@ impl Context {
                 offset,
             )
         };
-        checked("Esys_NV_Write", answered)
+        self.checked("Esys_NV_Write", answered)
     }
 
     /// The counter `index` counted once, authorised by `auth`
@@ -800,7 +800,7 @@ impl Context {
         let answered = unsafe {
             ffi::Esys_NV_Increment(self.esys(), entity(auth), index.handle, one, two, three)
         };
-        checked("Esys_NV_Increment", answered)
+        self.checked("Esys_NV_Increment", answered)
     }
 
     /// `TPM2_PolicyPCR` in `session` over `pcrs` of the bank `hash`, its
@@ -833,7 +833,7 @@ impl Context {
                 &raw const selection,
             )
         };
-        checked("Esys_PolicyPCR", answered)
+        self.checked("Esys_PolicyPCR", answered)
     }
 
     /// `TPM2_PolicyAuthorize` in `session`: `approved` under `reference`,
@@ -879,7 +879,7 @@ impl Context {
                 ticket,
             )
         };
-        checked("Esys_PolicyAuthorize", answered)
+        self.checked("Esys_PolicyAuthorize", answered)
     }
 
     /// `TPM2_PolicyAuthorizeNV` in `session`: the policy the NV index
@@ -909,7 +909,7 @@ impl Context {
                 three,
             )
         };
-        checked("Esys_PolicyAuthorizeNV", answered)
+        self.checked("Esys_PolicyAuthorizeNV", answered)
     }
 
     /// `TPM2_PolicyNV` in `session`: the NV index `index` from `offset`,
@@ -952,7 +952,7 @@ impl Context {
                 operation,
             )
         };
-        checked("Esys_PolicyNV", answered)
+        self.checked("Esys_PolicyNV", answered)
     }
 
     /// `TPM2_PolicyNvWritten` in `session`: the NV index the command it is
@@ -968,7 +968,7 @@ impl Context {
         let answered =
             // SAFETY: TS-2, TS-3: the context is live; the session its own.
             unsafe { ffi::Esys_PolicyNvWritten(self.esys(), session.handle, none, none, none, written) };
-        checked("Esys_PolicyNvWritten", answered)
+        self.checked("Esys_PolicyNvWritten", answered)
     }
 
     /// `TPM2_PolicyCpHash` in `session`: the command's parameters bound to
@@ -993,7 +993,7 @@ impl Context {
                 &raw const digest,
             )
         };
-        checked("Esys_PolicyCpHash", answered)
+        self.checked("Esys_PolicyCpHash", answered)
     }
 
     /// `TPM2_PolicySecret` in `session`: `auth`'s authorization shown in
@@ -1033,7 +1033,7 @@ impl Context {
                 ptr::null_mut(),
             )
         };
-        checked("Esys_PolicySecret", answered)
+        self.checked("Esys_PolicySecret", answered)
     }
 
     /// `TPM2_PolicySigned` in `session`: a signature by `key` over the
@@ -1087,7 +1087,7 @@ impl Context {
                 ptr::null_mut(),
             )
         };
-        checked("Esys_PolicySigned", answered)
+        self.checked("Esys_PolicySigned", answered)
     }
 
     /// `TPM2_PolicyCommandCode` in `session`: the command `code` alone.
@@ -1101,7 +1101,7 @@ impl Context {
         let answered = unsafe {
             ffi::Esys_PolicyCommandCode(self.esys(), session.handle, none, none, none, code)
         };
-        checked("Esys_PolicyCommandCode", answered)
+        self.checked("Esys_PolicyCommandCode", answered)
     }
 
     /// `TPM2_PolicyAuthValue` in `session`: the object's authorization
@@ -1115,7 +1115,7 @@ impl Context {
         let answered =
             // SAFETY: TS-2, TS-3: the context is live; the session its own.
             unsafe { ffi::Esys_PolicyAuthValue(self.esys(), session.handle, none, none, none) };
-        checked("Esys_PolicyAuthValue", answered)
+        self.checked("Esys_PolicyAuthValue", answered)
     }
 
     /// `TPM2_PolicyOR` in `session` of `branches`, two to eight digests.
@@ -1148,7 +1148,7 @@ impl Context {
                 &raw const list,
             )
         };
-        checked("Esys_PolicyOR", answered)
+        self.checked("Esys_PolicyOR", answered)
     }
 
     /// The policy digest of `session` (`TPM2_PolicyGetDigest`).
@@ -1171,7 +1171,7 @@ impl Context {
                 &raw mut digest,
             )
         };
-        checked("Esys_PolicyGetDigest", answered)?;
+        self.checked("Esys_PolicyGetDigest", answered)?;
         let digest = written(
             "Esys_PolicyGetDigest",
             owned::<handles::Tpm2bDigest>(digest),
@@ -1211,7 +1211,7 @@ impl Context {
                 &raw mut data,
             )
         };
-        checked("Esys_GetCapability", answered)?;
+        self.checked("Esys_GetCapability", answered)?;
         let data = written(
             "Esys_GetCapability",
             owned::<handles::TpmsCapabilityData>(data),
@@ -1246,7 +1246,7 @@ impl Context {
             )
         };
         atomos_secret::Zeroize::zeroize(&mut value.buffer);
-        checked("Esys_HierarchyChangeAuth", answered)
+        self.checked("Esys_HierarchyChangeAuth", answered)
     }
 
     /// `count` bytes of the TPM's random number generator
@@ -1266,15 +1266,15 @@ impl Context {
             // SAFETY: TS-2, TS-5: the context is live; the output's address a
             // local.
             unsafe { ffi::Esys_GetRandom(self.esys(), one, two, three, count, &raw mut drawn) };
-        checked("Esys_GetRandom", answered)?;
+        self.checked("Esys_GetRandom", answered)?;
         let drawn = written("Esys_GetRandom", owned::<handles::Tpm2bDigest>(drawn))?;
         Ok(held_mut(&drawn, wiped))
     }
 
     /// The TPM started afresh (`TPM2_Startup` of `TPM_SU_CLEAR`): what a
     /// platform's firmware sends before the system runs, and so no command
-    /// of atomos's -- the binding's own tests send it, to the TPM they run
-    /// in the process, which no firmware starts.
+    /// of atomos's -- the binding's own tests send it, to an emulator
+    /// started without it, as no firmware started it.
     ///
     /// # Errors
     ///
@@ -1284,7 +1284,7 @@ impl Context {
     pub(crate) fn startup(&self) -> Result<(), Error> {
         // SAFETY: TS-2: the context is live.
         let answered = unsafe { ffi::Esys_Startup(self.esys(), id(ffi::TPM2_SU_CLEAR)) };
-        checked("Esys_Startup", answered)
+        self.checked("Esys_Startup", answered)
     }
 
     /// The TPM's time and clock (`TPM2_ReadClock`).
@@ -1298,7 +1298,7 @@ impl Context {
         // SAFETY: TS-2, TS-5: the context is live; the output's address a
         // local.
         let answered = unsafe { ffi::Esys_ReadClock(self.esys(), none, none, none, &raw mut time) };
-        checked("Esys_ReadClock", answered)?;
+        self.checked("Esys_ReadClock", answered)?;
         let time = written("Esys_ReadClock", owned::<handles::TpmsTimeInfo>(time))?;
         Ok(held(&time, |time| Time {
             time: time.time,
@@ -1345,7 +1345,7 @@ impl Context {
                 &raw mut opened,
             )
         };
-        checked("Esys_ActivateCredential", answered)?;
+        self.checked("Esys_ActivateCredential", answered)?;
         let opened = written(
             "Esys_ActivateCredential",
             owned::<handles::Tpm2bDigest>(opened),
@@ -1383,7 +1383,7 @@ impl Context {
                 &raw mut kept,
             )
         };
-        checked("Esys_EvictControl", answered)?;
+        self.checked("Esys_EvictControl", answered)?;
         Ok(self.object(kept, Release::Close))
     }
 
@@ -1421,7 +1421,7 @@ impl Context {
                 &raw mut signature,
             )
         };
-        checked("Esys_Certify", answered)?;
+        self.checked("Esys_Certify", answered)?;
         attested("Esys_Certify", attest, signature)
     }
 
@@ -1461,7 +1461,7 @@ impl Context {
                 &raw mut signature,
             )
         };
-        checked("Esys_Quote", answered)?;
+        self.checked("Esys_Quote", answered)?;
         attested("Esys_Quote", attest, signature)
     }
 
@@ -1502,7 +1502,7 @@ impl Context {
                 &raw mut signature,
             )
         };
-        checked("Esys_GetSessionAuditDigest", answered)?;
+        self.checked("Esys_GetSessionAuditDigest", answered)?;
         attested("Esys_GetSessionAuditDigest", attest, signature)
     }
 
@@ -1524,7 +1524,7 @@ impl Context {
                 three,
             )
         };
-        checked("Esys_DictionaryAttackLockReset", answered)
+        self.checked("Esys_DictionaryAttackLockReset", answered)
     }
 }
 
