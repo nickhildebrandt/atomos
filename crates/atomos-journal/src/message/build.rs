@@ -344,6 +344,39 @@ messages! {
         finding: None,
     };
 
+    /// An index's table another test of the run holds, waited for. A
+    /// compressed block waited for is a debug line of the engine's, as a
+    /// file read from the store is: a pack waits for thousands.
+    RECORD_AWAITED = Message {
+        id: 0x53df_f405_4291_44c1_a9e4_6202_722a_b8ae,
+        name: "record-awaited",
+        subject: "A table another test of the run derives is waited for",
+        explanation: "The build is one of a run of tests that share, besides \
+                      their steps, the tables read of package indexes, each \
+                      kept by its index's SHA-256. Another test of the run \
+                      holds this one's name while it derives it: this build \
+                      waits for what it keeps rather than deriving it twice. \
+                      The line names the table's index.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// An index's table the build could not hold in the run's share. A
+    /// compressed block not held is a debug line of the engine's.
+    RECORD_NOT_HELD = Message {
+        id: 0xd777_cbc9_2258_4fc0_9cde_07a3_93a9_6d02,
+        name: "record-not-held",
+        subject: "A table could not be held in the run's share",
+        explanation: "A build of a run of tests that share their tables holds \
+                      each one's name in the run's share while it derives \
+                      it, so that another test of the run waits for what it \
+                      keeps. It could not hold this one -- the line says why \
+                      --, so another test of the run may derive it too.",
+        remedy: "Nothing for the image, which is the same either way; the \
+                 table only costs a second derivation.",
+        finding: None,
+    };
+
     /// Something of a file a step's program set, left out of the tree.
     FILE_ATTRIBUTE_LEFT_OUT = Message {
         id: 0xaf74_f997_6ee6_481a_aa9b_2b72_7a90_c5ff,
