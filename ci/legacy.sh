@@ -3393,7 +3393,7 @@ stage_bench() {
     # (decision 0424: a skip has its own code).
     case "$status" in
         0|4) ;;
-        *) fail "bench: the candidate is slower than main in processor or wall time, measured twice, executes more instructions in atomos validate than a row of its count in ci/budgets.tsv allows (validate-instructions-reference, validate-instructions-many, validate-instructions-a-machine), or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
+        *) fail "bench: the candidate is slower than main in processor or wall time, measured twice, executes more instructions in atomos validate than a row of its count in ci/budgets.tsv allows (validate-instructions-reference, validate-instructions-many, validate-instructions-a-machine) or holds more bytes at once than validate-peak-many allows, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
     esac
 }
 
