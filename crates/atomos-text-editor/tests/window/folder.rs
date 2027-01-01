@@ -875,7 +875,7 @@ fn held_to_golden(window: &Window, topic: &str, name: &str) {
         .unwrap_or_else(|error| panic!("{topic} {name}: {}", said(&error)));
 }
 
-/// Verifies: R23.7 for the folder and the properties at half a 1920-pixel
+/// Verifies: R23.7. For the folder and the properties at half a 1920-pixel
 /// screen, as M12.22's amendment of 2026-12-24 records them (the
 /// coordinator: text and two panes are three columns, and below that
 /// width the folder pushes the properties over the text). Technique:

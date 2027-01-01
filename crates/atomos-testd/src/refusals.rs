@@ -1938,7 +1938,7 @@ pub(crate) mod tests {
         ));
     }
 
-    /// Verifies: M4.97, STD-SEC-38 (no record of this boot lost unseen).
+    /// Verifies: STD-SEC-38. Roadmap M4.97 (no record of this boot lost unseen).
     /// Technique: scenario of the effect run of 2026-12-26 -- the claim
     /// asked, then journald deleting its oldest archive while a breaker
     /// filled the disk, then the claim asked again -- and fault injection

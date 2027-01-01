@@ -1004,7 +1004,7 @@ mod tests {
         }
     }
 
-    /// Verifies: CLI-060 as amended for `cargo xtask` (2026-12-29).
+    /// Verifies: CLI-060. As amended for `cargo xtask` (2026-12-29).
     /// Technique: partition -- a commit not built, one built before, a
     /// revision that names none. Oracle: specification (the commit named
     /// in full and each step said; nothing made in the builds' directory).

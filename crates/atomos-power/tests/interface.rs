@@ -199,7 +199,7 @@ fn a_battery_of_unknown_charge_and_a_held_back_performance_are_carried() {
     assert!(!reply.continues);
 }
 
-/// Verifies: R21.4 -- the time left and the charge limit carried as
+/// Verifies: R21.4. The time left and the charge limit carried as
 /// values. Technique: example of each field set and of each absent.
 /// Oracle: the interface's description, `Battery`'s fields.
 #[test]

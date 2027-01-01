@@ -221,24 +221,24 @@ fn broken(budget: Budget) -> Result<(), Failed> {
 
 fn main() -> std::process::ExitCode {
     atomos_test_harness::main(Threads::Asked, |_| {
-        let budgets: [(&str, Budget); 3] = [
-            ("encoding_keeps_its_budget", encoding_keeps_its_budget),
-            (
-                "reconstruction_keeps_its_budget",
-                reconstruction_keeps_its_budget,
+        vec![
+            trial("encoding_keeps_its_budget", || encoding_keeps_its_budget(1)),
+            trial("encoding_keeps_its_budget_fails_its_breaker", || {
+                broken(encoding_keeps_its_budget)
+            }),
+            trial("reconstruction_keeps_its_budget", || {
+                reconstruction_keeps_its_budget(1)
+            }),
+            trial("reconstruction_keeps_its_budget_fails_its_breaker", || {
+                broken(reconstruction_keeps_its_budget)
+            }),
+            trial("a_decoder_is_made_without_a_fixed_cost", || {
+                a_decoder_is_made_without_a_fixed_cost(1)
+            }),
+            trial(
+                "a_decoder_is_made_without_a_fixed_cost_fails_its_breaker",
+                || broken(a_decoder_is_made_without_a_fixed_cost),
             ),
-            (
-                "a_decoder_is_made_without_a_fixed_cost",
-                a_decoder_is_made_without_a_fixed_cost,
-            ),
-        ];
-        let mut trials = Vec::new();
-        for (name, budget) in budgets {
-            trials.push(trial(name, move || budget(1)));
-            trials.push(trial(&format!("{name}_fails_its_breaker"), move || {
-                broken(budget)
-            }));
-        }
-        trials
+        ]
     })
 }

@@ -1015,14 +1015,14 @@ fn what_an_installed_disk_carries_beside_its_uki_reads_back_by_its_names() {
     assert_eq!(read("::EFI/ATOMOS/SETTINGS.YML"), settings);
 }
 
+/// Verifies: the installation's mark is an installation's -- a disk with
+/// a system in its slot, which the test above holds -- and never a
+/// medium's or a prober's, which start no system that makes a key
+/// (roadmap M4.276). Technique: partition over what is beside the UKI
+/// (nothing, a machine ID). Oracle: the ESP read back. And its name is
+/// the one atomos-init reads, in whichever case, as FAT names are.
 #[test]
 fn a_disk_without_a_system_in_its_slot_carries_no_installation_s_mark() {
-    // The installation's mark is an installation's -- a disk with
-    // a system in its slot, which the test above holds -- and never a
-    // medium's or a prober's, which start no system that makes a key
-    // (roadmap M4.276). Technique: partition over what is beside the UKI
-    // (nothing, a machine ID). Oracle: the ESP read back. And its name is
-    // the one atomos-init reads, in whichever case, as FAT names are.
     assert!(
         disk::HOST_KEY_TO_MAKE
             .eq_ignore_ascii_case(atomos_init_interface::sealed_key::HOST_KEY.mark),

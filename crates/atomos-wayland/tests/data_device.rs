@@ -628,7 +628,7 @@ fn pastes(count: usize) -> Vec<Vec<u8>> {
         .collect()
 }
 
-/// Verifies: R22.64 (the coordinator's rulings of 2026-12-31: no client
+/// Verifies: R22.64. (the coordinator's rulings of 2026-12-31: no client
 /// gets another ended, and a program's share is its own over all its
 /// connections). Technique: scenario, boundary -- its breaker is an asker's
 /// share left out (`clients::passing::ASKER_PASSES`), or counted by
@@ -671,7 +671,7 @@ fn one_program_flooding_a_source_over_its_connections_is_refused_and_ends_no_one
     assert_eq!(world.take_dropped(), [], "no client ended");
 }
 
-/// Verifies: R22.64 (the coordinator's ruling of 2026-12-31: no client
+/// Verifies: R22.64. (the coordinator's ruling of 2026-12-31: no client
 /// gets another ended). Technique: scenario, boundary -- its breaker is the
 /// bound of all askers left out (`clients::passing::ASKED_PASSES`), with
 /// which the last program's pastes wait. Oracle: the source's `send`s; what

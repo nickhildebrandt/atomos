@@ -123,7 +123,7 @@ impl Controls {
 mod tests {
     use super::{Controls, Direction, controls};
 
-    /// Verifies: R21.7, R23.1 (the window's controls, the close button
+    /// Verifies: R21.7, R23.1. (the window's controls, the close button
     /// alone at the top right; D-20261223-0742). Technique: partition (each
     /// direction, a title bar with buttons at both ends). Oracle:
     /// specification (GNOME's `button-layout`).
@@ -138,7 +138,7 @@ mod tests {
         assert_eq!(both.layout(), "menu,minimize:close");
     }
 
-    /// Verifies: R21.7, R23.1 (the session's language decides which side
+    /// Verifies: R21.7, R23.1. (the session's language decides which side
     /// of a header bar is its right; D-20261223-0742). Technique: partition
     /// (Arabic, Hebrew, a pair of language and territory Pango's table
     /// names, the same language elsewhere, languages written left to right,

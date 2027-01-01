@@ -43,7 +43,7 @@ fn site_with(lines: &str, files: &[(&str, &str)]) -> Option<(String, &'static st
     unlogged(&tree)
 }
 
-/// Verifies: REQ-BUILD-13, STD-DIAG-04 (CONTRIBUTING section 12d:
+/// Verifies: REQ-BUILD-13, STD-DIAG-04. (CONTRIBUTING section 12d:
 /// everything an atomos machine runs logs to the journal). Requirement: a
 /// service whose two streams reach the journal, or are the stream its
 /// input is, is let through. Technique: partition -- by where each stream

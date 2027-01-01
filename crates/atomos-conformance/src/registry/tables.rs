@@ -22,9 +22,10 @@
 //! C-LISTS-1), read by the lists' own reader: this module reads their
 //! columns' meaning, never their form.
 
-use crate::Tree;
 use atomos_tsv::declaration::declared;
 use atomos_tsv::list::rows;
+
+use crate::Tree;
 
 /// The rules no check holds, with why.
 pub const REVIEWS: &str = "ci/rules/reviews.tsv";

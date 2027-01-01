@@ -404,7 +404,7 @@ fn close_alone() {
 /// window's top right all the same, right of everything else, as it stands
 /// in German; the window's other parts mirror as they did before.
 ///
-/// Verifies: R21.7, R23.1 (D-20261223-0742, "the close button always top
+/// Verifies: R21.7, R23.1. (D-20261223-0742, "the close button always top
 /// right"). Technique: partition (German, Arabic, Hebrew). Oracle:
 /// specification.
 fn close_at_the_right_either_way() {

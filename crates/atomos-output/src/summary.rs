@@ -754,10 +754,13 @@ mod tests {
         }
     }
 
+    /// Verifies: CLI-049. Technique: partition (a table without colour,
+    /// one in colour, and one whose name wraps onto two lines). Oracle:
+    /// specification (CLI-049 and [`Summary::table`]).
+    ///
     /// A table's columns' names are its first line, laid as its rows are:
     /// that a table nobody named does not compile is the module's
-    /// `compile_fail` doc test. Technique: example. Oracle: specification
-    /// ([`Summary::table`]).
+    /// `compile_fail` doc test.
     #[test]
     fn a_table_names_its_columns_in_its_first_line() {
         let mut summary = Summary::new("Plan");
@@ -811,10 +814,15 @@ mod tests {
         );
     }
 
+    /// Verifies: CLI-049. Technique: partition (the block refused and its
+    /// compiling twin). Oracle: specification (CLI-049: a row of more than
+    /// a name and its value compiles only in a table begun with its
+    /// columns' names, the two blocks read from this file).
+    ///
     /// The refused row and the one taken differ only in the table that
     /// names its columns: the `compile_fail` block of this module's
     /// documentation fails for that reason and no other (its twin
-    /// compiles). Oracle: the two blocks, read from this file.
+    /// compiles).
     #[test]
     fn the_refused_row_is_its_compiling_twin_but_for_the_columns_named() {
         let source = include_str!("summary.rs");

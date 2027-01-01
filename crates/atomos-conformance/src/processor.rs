@@ -981,9 +981,8 @@ mod tests {
     /// instruction set missing from each, the first on another condition,
     /// the module declared under a condition, the fuzz targets' build
     /// without its crate, the first guard under a further attribute, the
-    /// module under an inner condition, the module declared at another
-    /// path, and each file not there or not read. Oracle: specification
-    /// (decision 0301).
+    /// module under an inner condition, and the module declared at another
+    /// path. Oracle: specification (decision 0301).
     #[test]
     fn each_build_another_level_could_make_unrefused_is_said() {
         let breakers = GUARD.breakers.all();
@@ -1002,12 +1001,8 @@ mod tests {
             )]
         );
         for index in 2..=4 {
-            assert_eq!(
-                case(index),
-                [line(&level(0), NO_FIRST)],
-                "{}",
-                breakers.get(index).map_or("", |breaker| breaker.name)
-            );
+            let name = breakers.get(index).map_or("", |breaker| breaker.name);
+            assert_eq!(case(index), [line(&level(0), NO_FIRST)], "{name}");
         }
         assert_eq!(case(5), [line(&level(0), NO_SECOND)]);
         assert_eq!(
@@ -1052,6 +1047,14 @@ mod tests {
         );
         assert_eq!(case(11), [undeclared.as_str()]);
         assert_eq!(breakers.len(), 12);
+    }
+
+    /// Verifies: REQ-CI-44. Technique: partition -- each file the guard is
+    /// read from not there, and each not read. Oracle: specification
+    /// (decision 0301).
+    #[test]
+    fn each_guard_file_not_there_or_not_read_is_said() {
+        let level = |at: usize| format!("{LEVEL_MODULE}:{at}:0");
         assert_eq!(
             guarded(&Tree::new()),
             [

@@ -778,7 +778,7 @@ mod tests {
     /// target holds every finding (its input of 2026-12-28-12 found one
     /// said elsewhere).
     ///
-    /// Verifies: C-ADOPTED-1 (decision 0279). Technique: the first passing
+    /// Verifies: C-ADOPTED-1. (decision 0279). Technique: the first passing
     /// case with the module `client` no longer named. Oracle: the rule's
     /// own word -- each finding in a file of its tree or at a place it
     /// names ([`crate::Rule::places`]).

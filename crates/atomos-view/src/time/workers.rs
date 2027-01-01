@@ -230,7 +230,8 @@ mod tests {
         assert!(Workers::processors() >= 1);
     }
 
-    /// Verifies: R16. Technique: fault-injection. Oracle: specification.
+    /// It holds R16 of the user interface library's plan, by fault injection,
+    /// against its specification.
     ///
     /// A work that panics is told as ended unfinished all the same, so that
     /// the loop is not left waiting for it and takes the crash path.
