@@ -6,6 +6,7 @@
 //! pairwise variants' are `tests/variants_booted.rs`'s, a test each, made
 //! as its program runs.
 
+pub(crate) mod accessibility_bus;
 pub(crate) mod alarms;
 pub(crate) mod app_start;
 pub(crate) mod app_starts_killed;

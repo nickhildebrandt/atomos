@@ -263,6 +263,56 @@ pub const DECODER_RANKS: Variable = match Variable::new("GST_PLUGIN_FEATURE_RANK
     Err(_) => panic!("GST_PLUGIN_FEATURE_RANK is a variable a unit sets"),
 };
 
+/// The accessibility backend a GTK 4 program chooses (`GTK_A11Y`, GTK's
+/// "Running and debugging GTK applications"): AT-SPI where nothing says
+/// otherwise, `none` for none ([`NO_ACCESSIBILITY`]).
+pub const TOOLKIT_ACCESSIBILITY: Variable = match Variable::new("GTK_A11Y") {
+    Ok(variable) => variable,
+    Err(_) => panic!("GTK_A11Y is a variable a unit sets"),
+};
+
+/// GTK 4 without its accessibility backend, as every GTK program of a
+/// person's session and the login screen is started, for two reasons. The
+/// session offers no accessibility: no accessibility bus and no AT-SPI
+/// bridge (the owner, D-20261226-1638), and an element tree leaves an app
+/// only to atomos-mcp (D-20261231-2118-11). And a GTK program with AT-SPI
+/// asks whoever owns `org.a11y.Bus` on its session bus for the
+/// accessibility bus's address, at each start, trusts the answer, and
+/// hands its element tree and its actions to whatever it connects to
+/// there; with nothing of the image owning that name, any program of the
+/// person's may own it, read what she types into the shell's search and
+/// act as the shell's panel (attack-r62-1, proven on the desktop image).
+/// GTK's own switch, which leaves with the last GTK program (decision
+/// 0393).
+pub const NO_ACCESSIBILITY: (Variable, &str) = (TOOLKIT_ACCESSIBILITY, "none");
+
+/// The variable Chromium's binary holds by the name
+/// `ACCESSIBILITY_ENABLED`, which decides, as measured, whether it asks
+/// whoever owns `org.a11y.Bus` if accessibility is on
+/// ([`NO_PLATFORM_ACCESSIBILITY`]): measured on Chromium 156, not read in
+/// its code.
+pub const PLATFORM_ACCESSIBILITY: Variable = match Variable::new("ACCESSIBILITY_ENABLED") {
+    Ok(variable) => variable,
+    Err(_) => panic!("ACCESSIBILITY_ENABLED is a variable a unit sets"),
+};
+
+/// Chromium without its platform's accessibility, for the reasons
+/// [`NO_ACCESSIBILITY`] gives. Measured on the desktop image (accessbusclosed's
+/// census, with a program of the person's holding `org.a11y.Bus` and saying
+/// accessibility is on): without it, Chromium asks that holder whether
+/// accessibility is on (`org.a11y.Status`'s `IsEnabled`) and, told yes, for the
+/// accessibility bus's address, where AT-SPI's bridge would hand it the
+/// browser's element tree -- `NO_AT_BRIDGE=1` changes none of that; with it,
+/// Chromium asks nothing. That `0` keeps it from asking is measured on Chromium
+/// 156, not read in its code; the measurement is the switch's warrant (the
+/// coordinator, 2027-01-01). A Chromium that reads it otherwise fails the
+/// desktop session's QEMU claim (REQ-BUS-176), which holds the name and starts
+/// Chromium with the list, on an image built from Debian's archive as it stands
+/// at each run. It leaves with Chromium's own confinement of its bus
+/// (06-browserconfine) or with the name kept from every connection
+/// (06-buslauncher), whichever holds it first.
+pub const NO_PLATFORM_ACCESSIBILITY: (Variable, &str) = (PLATFORM_ACCESSIBILITY, "0");
+
 /// The compositor's socket a Wayland client connects to, by its name in
 /// the runtime directory (`wl_display_connect(3)`).
 pub const WAYLAND_DISPLAY: Variable = match Variable::new("WAYLAND_DISPLAY") {
@@ -544,7 +594,9 @@ pub struct SessionEnvironment {
 impl SessionEnvironment {
     /// Each variable and its value, in a fixed order: the display, the
     /// session's type -- Wayland, the one atomos's sessions are --, the
-    /// schemas and the ranks.
+    /// schemas, the ranks, and no accessibility in a GTK program
+    /// ([`NO_ACCESSIBILITY`]) nor in Chromium
+    /// ([`NO_PLATFORM_ACCESSIBILITY`]).
     #[must_use]
     pub fn variables(&self) -> Vec<(Variable, String)> {
         [
@@ -552,6 +604,8 @@ impl SessionEnvironment {
             (SESSION_TYPE, "wayland"),
             (SCHEMA_DIRECTORY, self.schemas.as_str()),
             (DECODER_RANKS, self.decoder_ranks.as_str()),
+            NO_ACCESSIBILITY,
+            NO_PLATFORM_ACCESSIBILITY,
         ]
         .into_iter()
         .map(|(variable, value)| (variable, value.to_owned()))

@@ -122,6 +122,7 @@ static ROOT: Command = Command {
         &SET_KERNEL_SETTING,
         &DRAFT_WRITES,
         &TRACE_REST,
+        &HOLD_ACCESSIBILITY_BUS,
         &XDP_UNCARRY,
         &UNLINK,
         &VXLAN,
@@ -1385,6 +1386,14 @@ pub static TRACE_REST: Command = reading_itself(
     "Traces a rest of the desktop's through the kernel, its wakeups and its frames.",
 );
 
+/// `hold-accessibility-bus WORD...`.
+pub static HOLD_ACCESSIBILITY_BUS: Command = reading_itself(
+    "hold-accessibility-bus",
+    "Hold the accessibility bus's name",
+    "Holds the accessibility bus's name on the session bus its environment names, as a program \
+     of the person's may, and says every call it is asked.",
+);
+
 /// `xdp-uncarry WORD...`.
 pub static XDP_UNCARRY: Command = reading_itself(
     "xdp-uncarry",
@@ -1796,6 +1805,10 @@ mod tests {
             &["draft-writes"],
         ),
         (&["trace-rest", "10"], &["trace-rest"]),
+        (
+            &["hold-accessibility-bus", "10"],
+            &["hold-accessibility-bus"],
+        ),
         (&["xdp-uncarry", "7"], &["xdp-uncarry"]),
         (&["unlink", "vx0"], &["unlink"]),
         (&["vxlan", "vx0", "42", "4789"], &["vxlan"]),

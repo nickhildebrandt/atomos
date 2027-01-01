@@ -67,7 +67,10 @@
 //! leaves in the clear has the resolver forget the servers it found out of
 //! reach and list its authority zones as `flush-infra` and `list-auth-zones`
 //! -- each over Unbound's control socket by atomos's own client
-//! ([`resolver`], decision 0313).
+//! ([`resolver`], decision 0313); run by the
+//! same test as the person, it holds the accessibility bus's name on her
+//! session bus and says every call it is asked, as
+//! `hold-accessibility-bus` ([`accessibility_bus`]).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -75,6 +78,7 @@
 
 #![forbid(unsafe_code)]
 
+mod accessibility_bus;
 mod alone;
 mod answer;
 mod arc;
