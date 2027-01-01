@@ -213,10 +213,10 @@ impl Priority {
     ];
 
     /// The number syslog counts it by, from 0, the most urgent: for the
-    /// prefix and the field `PRIORITY` the crate writes, and for the
-    /// journal's priority a scan's finding maps to.
+    /// prefix and the field `PRIORITY` the crate writes -- its own alone,
+    /// so that no program writes a line's priority past the catalogue.
     #[must_use]
-    pub fn level(self) -> u8 {
+    pub(crate) fn level(self) -> u8 {
         match self {
             Self::Emergency => 0,
             Self::Alert => 1,
