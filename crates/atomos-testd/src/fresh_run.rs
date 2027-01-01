@@ -78,7 +78,7 @@ use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
-use atomos_systemd_client::manager::{self, Job, JobRemoved, Mode};
+use atomos_systemd_client::manager::{self, Instance, Job, JobRemoved, Mode};
 use atomos_systemd_client::unit::{self, Activation, ActiveState, UnitPath};
 
 use crate::service_manager::Failed;
@@ -322,13 +322,13 @@ pub(crate) fn fresh_run(
     let deadline = Instant::now()
         .checked_add(within)
         .ok_or(Failed::Uncounted(within))?;
-    let path = manager::load_unit(name)?.on(bus, left(deadline))?;
-    unit::referenced(&path)?.on(bus, left(deadline))?;
-    bus.add_match(&unit::changes(&path)?, left(deadline))
+    let path = manager::load_unit(Instance::System, name)?.on(bus, left(deadline))?;
+    unit::referenced(Instance::System, &path)?.on(bus, left(deadline))?;
+    bus.add_match(&unit::changes(Instance::System, &path)?, left(deadline))
         .map_err(Failed::Bus)?;
-    bus.add_match(&manager::jobs_removed()?, left(deadline))
+    bus.add_match(&manager::jobs_removed(Instance::System)?, left(deadline))
         .map_err(Failed::Bus)?;
-    manager::subscribe()?.on(bus, left(deadline))?;
+    manager::subscribe(Instance::System)?.on(bus, left(deadline))?;
     let owner = manager::owner()?.on(bus, left(deadline))?.to_string();
     let unrested = |now: &Activation| {
         Failed::Unrested(format!(
@@ -366,7 +366,8 @@ pub(crate) fn fresh_run(
         }
         now = again;
     };
-    let job = manager::start_unit(name, Mode::Replace)?.on(bus, left(deadline))?;
+    let job =
+        manager::start_unit(Instance::System, name, Mode::Replace)?.on(bus, left(deadline))?;
     let mut course = Course::new(rest, job);
     loop {
         match course.standing() {
@@ -395,7 +396,7 @@ pub(crate) fn state(
     path: &UnitPath,
     deadline: Instant,
 ) -> Result<Activation, Failed> {
-    let now = unit::activation(path)?.on(bus, left(deadline))?;
+    let now = unit::activation(Instance::System, path)?.on(bus, left(deadline))?;
     while bus.kept().is_some() {}
     Ok(now)
 }

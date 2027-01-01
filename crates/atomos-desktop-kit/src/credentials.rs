@@ -13,6 +13,13 @@
 //! it names the process that connected whatever since took its number,
 //! and says when that process ended. A bus that hands no pidfd is refused,
 //! never trusted by a process number.
+//!
+//! Only the bus's own answer is believed (attack-r19-1, 2026-12-30): GDBus
+//! takes the first message of a call's serial for its answer, whoever sent
+//! it, and a session bus lets another connection send one -- a program of
+//! the person's could name its own process in another's place. An answer
+//! another connection sent is refused ([`Error::Forged`]); GDBus has no
+//! way to pass it over and wait for the bus's.
 
 use atomos_dbus::connection::Credentials;
 use gio::prelude::*;
@@ -55,6 +62,15 @@ pub enum Error {
         /// The sender's name.
         sender: String,
     },
+    /// Another connection than the bus sent what came as its answer.
+    #[error("{answerer}, not the bus, answered who {sender} is")]
+    Forged {
+        /// The sender's name.
+        sender: String,
+        /// The connection that answered, by its unique name; empty where
+        /// the answer named none.
+        answerer: String,
+    },
 }
 
 /// Who the connection `sender` is, as the bus `connection` is on says,
@@ -71,24 +87,53 @@ pub async fn of(
     sender: &str,
     within: i32,
 ) -> Result<Credentials, Error> {
-    let (answer, fds) = connection
-        .call_with_unix_fd_list_future(
-            Some(BUS),
-            BUS_PATH,
-            BUS,
-            METHOD,
-            Some(&(sender,).to_variant()),
-            glib::VariantTy::new("(a{sv})").ok(),
-            gio::DBusCallFlags::NONE,
-            within,
-            None::<&gio::UnixFDList>,
-        )
+    let unanswered = |source| Error::Unanswered {
+        sender: sender.to_owned(),
+        source,
+    };
+    let call = gio::DBusMessage::new_method_call(Some(BUS), BUS_PATH, Some(BUS), METHOD);
+    call.set_body(&(sender,).to_variant());
+    let reply = connection
+        .send_message_with_reply_future(&call, gio::DBusSendMessageFlags::NONE, within)
         .await
-        .map_err(|source| Error::Unanswered {
-            sender: sender.to_owned(),
-            source,
-        })?;
-    told(sender, &answer, fds.as_ref())
+        .map_err(unanswered)?;
+    by_the_bus(sender, reply.sender().as_deref())?;
+    refused(&reply).map_err(unanswered)?;
+    let answer = reply.body().unwrap_or_else(|| ().to_variant());
+    told(sender, &answer, reply.unix_fd_list().as_ref())
+}
+
+/// The error `reply` is, where it is one: an answer of GDBus's
+/// `send_message_with_reply`, which hands an error over as a reply too.
+/// Made GLib's error as GDBus makes it -- by hand: the binding's
+/// `to_gerror` asserts the opposite of what `g_dbus_message_to_gerror`
+/// returns.
+///
+/// # Errors
+///
+/// The error `reply` says: its name, and the text its body begins with.
+pub fn refused(reply: &gio::DBusMessage) -> Result<(), glib::Error> {
+    let Some(name) = reply.error_name() else {
+        return Ok(());
+    };
+    let text = reply
+        .body()
+        .and_then(|body| body.try_child_value(0))
+        .and_then(|text| text.get::<String>())
+        .unwrap_or_default();
+    Err(gio::DBusError::new_for_dbus_error(&name, &text))
+}
+
+/// Whether `answerer`, the sender of what came as the bus's answer about
+/// `sender`, is the bus.
+fn by_the_bus(sender: &str, answerer: Option<&str>) -> Result<(), Error> {
+    if answerer == Some(BUS) {
+        return Ok(());
+    }
+    Err(Error::Forged {
+        sender: sender.to_owned(),
+        answerer: answerer.unwrap_or_default().to_owned(),
+    })
 }
 
 /// Who the bus's `answer` about `sender`, with the descriptors `fds` it
@@ -137,7 +182,7 @@ mod tests {
     use atomos_testkit::bus::Bus;
     use gio::prelude::*;
 
-    use super::{Error, of, told};
+    use super::{Error, by_the_bus, of, refused, told};
 
     /// The process a descriptor's information names (`Pid:`).
     fn named_by(descriptor: &OwnedFd) -> Option<String> {
@@ -228,6 +273,67 @@ mod tests {
         }
     }
 
+    /// Verifies: R22.35, REQ-PERM-98. Technique: partition -- the bus, another
+    /// connection, none. Oracle: specification -- the D-Bus Specification:
+    /// the bus sends its own answers as `org.freedesktop.DBus`; a session
+    /// bus lets another connection send a message of the same serial.
+    #[test]
+    fn only_the_bus_s_own_answer_is_believed() {
+        assert!(by_the_bus(":1.7", Some("org.freedesktop.DBus")).is_ok());
+        for (answerer, named) in [(Some(":1.9"), ":1.9"), (None, "")] {
+            let refused = by_the_bus(":1.7", answerer).expect_err("forged");
+            assert!(
+                matches!(&refused, Error::Forged { sender, answerer } if sender == ":1.7" && answerer == named),
+                "{refused:?}"
+            );
+        }
+        assert_eq!(
+            by_the_bus(":1.7", Some(":1.9"))
+                .expect_err("forged")
+                .to_string(),
+            ":1.9, not the bus, answered who :1.7 is"
+        );
+    }
+
+    /// Verifies: R22.35. Technique: partition -- a reply, an error with its
+    /// text, an error without a body. Oracle: specification -- the D-Bus
+    /// Specification: an error's name says it and its first argument, a
+    /// string, is its text; GDBus's `g_dbus_error_new_for_dbus_error` keeps
+    /// both in the error's message.
+    #[test]
+    fn a_reply_is_no_refusal_and_an_error_says_its_name_and_text() {
+        let call = gio::DBusMessage::new_method_call(
+            Some("org.freedesktop.DBus"),
+            "/org/freedesktop/DBus",
+            Some("org.freedesktop.DBus"),
+            "GetConnectionCredentials",
+        );
+        // A reply names the serial it answers: the call's, as sent.
+        call.set_serial(1);
+        assert!(refused(&call.new_method_reply()).is_ok());
+        let why = refused(&call.new_method_error_literal(
+            "org.freedesktop.DBus.Error.NameHasNoOwner",
+            "nobody holds :1.7",
+        ))
+        .expect_err("an error")
+        .message()
+        .to_owned();
+        assert!(
+            why.contains("org.freedesktop.DBus.Error.NameHasNoOwner")
+                && why.contains("nobody holds :1.7"),
+            "{why}"
+        );
+        let bare = call.new_method_reply();
+        bare.set_message_type(gio::DBusMessageType::Error);
+        bare.set_error_name(Some("org.freedesktop.DBus.Error.Failed"));
+        assert!(
+            refused(&bare)
+                .expect_err("an error")
+                .message()
+                .contains("org.freedesktop.DBus.Error.Failed")
+        );
+    }
+
     /// Verifies: R22.35. Technique: example, on a bus of the test's own --
     /// atomos's broker. Oracle: specification -- the D-Bus Specification:
     /// the bus says a connection's user and hands its process's pidfd, and
@@ -263,7 +369,7 @@ mod tests {
 
     /// Verifies: R22.35. Technique: example -- a peer that never answers,
     /// its messages never processed. Oracle: specification -- GDBus's
-    /// `g_dbus_connection_call_with_unix_fd_list`: a call fails as timed
+    /// `g_dbus_connection_send_message_with_reply`: a call fails as timed
     /// out once its wait ends, a wait the caller gives (the Console's 15 s,
     /// not GDBus's default 25 s).
     #[test]
