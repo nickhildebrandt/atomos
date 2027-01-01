@@ -52,7 +52,8 @@ messages! {
                       with none waiting that could give way -- or the service could not \
                       hold a second handle of its socket, by which a full share closes the \
                       connection that waited longest, as when it holds as many files open \
-                      as it may.",
+                      as it may. ATOMOS_PEER_ADDRESS names the client, by its address and \
+                      port.",
         remedy: "Nothing, where it is seldom. Where one client says it often, see what it \
                  runs: a client that opens many connections and keeps them is one too many \
                  for its network's share.",
@@ -68,7 +69,8 @@ messages! {
         explanation: "Its network's share of Unbound's connections was full, and a new \
                       connection of the network's took the place of this one, which had \
                       waited longest for a query. Its client opens a new connection when it \
-                      next asks.",
+                      next asks. ATOMOS_PEER_ADDRESS names the client, by its address and \
+                      port.",
         remedy: "Nothing, where it is seldom; often, the network's clients keep more \
                  connections open than its share holds.",
         finding: None,
@@ -82,7 +84,8 @@ messages! {
         explanation: "A client's connection ended before the client closed it as a DNS \
                       client does, for the reason the entry gives: its handshake failed or \
                       came too late, it was cut short inside a query, or a query took longer \
-                      than its deadline to arrive.",
+                      than its deadline to arrive. ATOMOS_PEER_ADDRESS names the client, by \
+                      its address and port.",
         remedy: "Nothing, where it is seldom: a client that leaves or a network that drops \
                  a packet ends one. Where one client says it often, see its clock and its \
                  TLS library: a handshake it fails again and again is a client's that \
@@ -101,7 +104,8 @@ messages! {
                       five seconds, ended it twice, or answered too late -- or the other end \
                       of the connection was not held by Unbound's account, so that nothing \
                       was sent to it; or the connection's own addresses could not be read. \
-                      Nothing else is asked, in the clear or otherwise.",
+                      Nothing else is asked, in the clear or otherwise. ATOMOS_PEER_ADDRESS \
+                      names the client, by its address and port.",
         remedy: "See whether Unbound runs (`systemctl status unbound.service`). Where the \
                  entry says the other end was another account's, a program of that \
                  account bound Unbound's port of the loopback while Unbound was stopped: \
@@ -115,7 +119,8 @@ messages! {
         name: "dns-over-tls-threadless",
         subject: "A connection over TLS was closed at once, no thread made",
         explanation: "A client's connection to port 853 was closed before its handshake: \
-                      the thread that serves it could not be made, as the entry says.",
+                      the thread that serves it could not be made, as the entry says. \
+                      ATOMOS_PEER_ADDRESS names the client, by its address and port.",
         remedy: "The machine or the service lacks memory or threads: see its other \
                  entries, and the unit's limits.",
         finding: None,

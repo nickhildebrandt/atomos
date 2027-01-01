@@ -10093,7 +10093,7 @@ Read the reason. A socket that accepts no more, again and again, lacks a resourc
 
 ### What it says
 
-A client's connection to port 853 was closed before its handshake, as the entry says: the client already holds as many connections as one client may, or its network's share of Unbound's connections is full with none waiting that could give way -- or the service could not hold a second handle of its socket, by which a full share closes the connection that waited longest, as when it holds as many files open as it may.
+A client's connection to port 853 was closed before its handshake, as the entry says: the client already holds as many connections as one client may, or its network's share of Unbound's connections is full with none waiting that could give way -- or the service could not hold a second handle of its socket, by which a full share closes the connection that waited longest, as when it holds as many files open as it may. ATOMOS_PEER_ADDRESS names the client, by its address and port.
 
 ### What to do
 
@@ -10105,7 +10105,7 @@ Nothing, where it is seldom. Where one client says it often, see what it runs: a
 
 ### What it says
 
-Its network's share of Unbound's connections was full, and a new connection of the network's took the place of this one, which had waited longest for a query. Its client opens a new connection when it next asks.
+Its network's share of Unbound's connections was full, and a new connection of the network's took the place of this one, which had waited longest for a query. Its client opens a new connection when it next asks. ATOMOS_PEER_ADDRESS names the client, by its address and port.
 
 ### What to do
 
@@ -10117,7 +10117,7 @@ Nothing, where it is seldom; often, the network's clients keep more connections 
 
 ### What it says
 
-A client's connection ended before the client closed it as a DNS client does, for the reason the entry gives: its handshake failed or came too late, it was cut short inside a query, or a query took longer than its deadline to arrive.
+A client's connection ended before the client closed it as a DNS client does, for the reason the entry gives: its handshake failed or came too late, it was cut short inside a query, or a query took longer than its deadline to arrive. ATOMOS_PEER_ADDRESS names the client, by its address and port.
 
 ### What to do
 
@@ -10129,7 +10129,7 @@ Nothing, where it is seldom: a client that leaves or a network that drops a pack
 
 ### What it says
 
-A client's connection ended with its query unanswered, for the reason the entry gives: Unbound refused the connection or did not take it in five seconds, ended it twice, or answered too late -- or the other end of the connection was not held by Unbound's account, so that nothing was sent to it; or the connection's own addresses could not be read. Nothing else is asked, in the clear or otherwise.
+A client's connection ended with its query unanswered, for the reason the entry gives: Unbound refused the connection or did not take it in five seconds, ended it twice, or answered too late -- or the other end of the connection was not held by Unbound's account, so that nothing was sent to it; or the connection's own addresses could not be read. Nothing else is asked, in the clear or otherwise. ATOMOS_PEER_ADDRESS names the client, by its address and port.
 
 ### What to do
 
@@ -10141,7 +10141,7 @@ See whether Unbound runs (`systemctl status unbound.service`). Where the entry s
 
 ### What it says
 
-A client's connection to port 853 was closed before its handshake: the thread that serves it could not be made, as the entry says.
+A client's connection to port 853 was closed before its handshake: the thread that serves it could not be made, as the entry says. ATOMOS_PEER_ADDRESS names the client, by its address and port.
 
 ### What to do
 
