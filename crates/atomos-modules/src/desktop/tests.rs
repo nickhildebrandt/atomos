@@ -510,7 +510,9 @@ mod scanning {
     use atomos_modulekit::sources::Sources;
     use atomos_modulekit::written::Written;
 
-    use super::super::{Desktop, SCAN_PACKAGES, SCAN_SERVICE, scans_step};
+    use super::super::{
+        Desktop, FORECASTS_PACKAGES, SCAN_PACKAGES, SCAN_SERVICE, forecasts_step, scans_step,
+    };
 
     /// A sandbox whose runs are nothing, its index the stand-in's.
     struct Installing;
@@ -680,6 +682,50 @@ mod scanning {
             .filter(|path| path.ends_with("/atomos-scand.service"))
             .collect();
         assert_eq!(wanting, ["etc/systemd/system/atomos-scand.service"]);
+    }
+
+    /// Requirement: the forecast service's step, where a session takes the
+    /// Weather (decision 0206) -- which no image does yet, roadmap M22.61
+    /// -- installs what its client to MET needs and lays its unit, its
+    /// socket and its timer, which starts it every hour and catches up a
+    /// start the machine slept through, enabled for `timers.target`.
+    /// Technique: one case, the step as the plan carries it. Oracle:
+    /// systemd.timer(5).
+    #[test]
+    fn the_forecast_service_s_step_lays_its_unit_its_socket_and_its_timer() {
+        let step = forecasts_step("ada", Location { line: 1, column: 1 });
+        assert_eq!(step.inputs.get("person").map(String::as_str), Some("ada"));
+        assert_eq!(step.installs, FORECASTS_PACKAGES);
+        let mut image = Rootfs::new();
+        Desktop
+            .run(
+                &step,
+                &mut Build {
+                    image: &mut image,
+                    sources: &Sources::new("/nonexistent"),
+                    sandbox: &Installing,
+                    written: &Written::default(),
+                },
+            )
+            .unwrap_or_else(|error| panic!("laid: {}", atomos_error::said(&error)));
+        for path in [
+            "/etc/systemd/system/atomos-forecasts.service",
+            "/etc/systemd/system/atomos-forecasts.socket",
+            "/etc/systemd/system/timers.target.wants/atomos-forecasts.timer",
+        ] {
+            assert!(image.exists(path), "{path}");
+        }
+        let timer = text(&image, "/etc/systemd/system/atomos-forecasts.timer");
+        for line in [
+            "OnCalendar=hourly",
+            "Persistent=yes",
+            "Unit=atomos-forecasts.service",
+        ] {
+            assert!(
+                timer.lines().any(|written| written == line),
+                "{line}\n{timer}"
+            );
+        }
     }
 }
 

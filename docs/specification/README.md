@@ -1610,7 +1610,7 @@ not the decision tables or the mutants.
 | crates/atomos-forecasts/ | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | the forecasts service, fetching MET Norway's answers from outside; a fault is a missing forecast |
 | crates/atomos-forecasts/src/accounts.rs | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | part of the forecasts service; a fault is a missing or stale forecast |
 | crates/atomos-forecasts/src/answer.rs | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | the one reader of MET Norway's GeoJSON answer, fuzzed; a misread is refused |
-| crates/atomos-forecasts/src/cache.rs | critical | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | each person's forecasts kept apart in the cache directory; a fault discloses one person's places to another |
+| crates/atomos-forecasts/src/cache.rs | critical | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | each person's forecasts kept apart in the state directory; a fault discloses one person's places to another |
 | crates/atomos-forecasts/src/cell.rs | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | the cell of about 2 km a position falls in, the one place MET is asked for; a fault asks for the wrong place, visibly |
 | crates/atomos-forecasts/src/command_line.rs | major | D-20261223-0659-4; REQ-ARG-17 | the command line's tree, which its words are read by before anything starts; a start line it misreads is refused, visibly |
 | crates/atomos-forecasts/src/fetch.rs | major | [0206](../decisions/0206-the-weather-app-and-its-forecast-service.md) | part of the forecasts service; a fault is a missing or stale forecast |

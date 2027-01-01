@@ -3704,6 +3704,7 @@ dependencies = [
  "atomos-feeds",
  "atomos-files-model",
  "atomos-fnmatch",
+ "atomos-forecasts-interface",
  "atomos-hardware",
  "atomos-hexadecimal",
  "atomos-http",

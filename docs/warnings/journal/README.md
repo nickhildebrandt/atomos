@@ -6016,11 +6016,11 @@ Nothing: systemd starts the owner again for its next caller, or at the next boot
 
 ### What it says
 
-atomos-forecasts is started by systemd for its socket, atomos-forecasts.socket, with the cache directory systemd makes for it, reads the machine's accounts, whose persons it holds forecasts for; its command line takes no word of its own (a word it does not know is command-line-refused). It ended at once, for the reason the entry says: systemd handed it no socket or named no cache directory, or the accounts could not be read -- read as none, they would take every person's forecasts away. No forecast is answered until it starts.
+atomos-forecasts is started by systemd for its socket, atomos-forecasts.socket, with the state directory systemd makes for it, reads the machine's accounts, whose persons it holds forecasts for; its command line takes no word of its own (a word it does not know is command-line-refused). It ended at once, for the reason the entry says: systemd handed it no socket or named no state directory, or the accounts could not be read -- read as none, they would take every person's forecasts away. No forecast is answered until it starts.
 
 ### What to do
 
-Where a person started it by hand, nothing: it is started by its socket. Otherwise read the cause; a unit that hands it no socket or no cache directory is a fault of the version, and accounts that cannot be read a fault of the machine.
+Where a person started it by hand, nothing: it is started by its socket. Otherwise read the cause; a unit that hands it no socket or no state directory is a fault of the version, and accounts that cannot be read a fault of the machine.
 
 ## forecasts-connection-turned-away
 
@@ -6056,7 +6056,7 @@ Each start of the forecasts service sweeps its cache, taking away what no person
 
 ### What to do
 
-See that /var/cache/atomos-forecasts and what is in it belong to the service's user and can be written; remove an entry the service did not make while it is stopped.
+See that /var/lib/atomos-forecasts and what is in it belong to the service's user and can be written; remove an entry the service did not make while it is stopped.
 
 ## forecasts-state-unread
 
@@ -6068,7 +6068,7 @@ The forecasts service keeps what its limits are judged by -- the cells asked of 
 
 ### What to do
 
-Nothing, where the file was damaged once: the hour ends by itself. Where it happens at every start, see that /var/cache/atomos-forecasts can be written and keeps what is written.
+Nothing, where the file was damaged once: the hour ends by itself. Where it happens at every start, see that /var/lib/atomos-forecasts can be written and keeps what is written.
 
 ## forecasts-state-not-kept
 
@@ -6080,7 +6080,7 @@ The forecasts service keeps each change of its state -- a cell asked, a wait, ME
 
 ### What to do
 
-See that /var/cache/atomos-forecasts can be written and the disk has room.
+See that /var/lib/atomos-forecasts can be written and the machine's memory, which holds it, has room.
 
 ## forecasts-forecast-unread
 
@@ -6092,7 +6092,7 @@ The forecasts service holds each person's forecasts in a file of the person's ow
 
 ### What to do
 
-Nothing, where it happens once. Where it stays, see that /var/cache/atomos-forecasts belongs to the service's user and can be read.
+Nothing, where it happens once. Where it stays, see that /var/lib/atomos-forecasts belongs to the service's user and can be read.
 
 ## forecasts-forecast-not-written
 
@@ -6104,7 +6104,7 @@ The forecasts service writes a person's forecast to the person's file in its cac
 
 ### What to do
 
-See that /var/cache/atomos-forecasts can be written and the disk has room.
+See that /var/lib/atomos-forecasts can be written and the machine's memory, which holds it, has room.
 
 ## forecasts-fetch-refused
 

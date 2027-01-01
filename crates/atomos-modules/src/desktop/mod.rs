@@ -108,6 +108,14 @@
 //!   multicast DNS groups a browse asks at (`atomos_scand::found`). An
 //!   internal program of the atomos Desktop, as the alarms' two are, with
 //!   OpenSSL, which it links.
+//! - **The Weather's forecasts** (decision 0206): atomos's forecast
+//!   service, `atomos-forecasts`, the one process that asks MET Norway, for
+//!   every person's apps, serving `de.ts13.atomos.Forecasts` over Varlink --
+//!   a system service of a user of the moment over IPv4 alone, started by
+//!   its socket ([`forecast_service`]) and every hour by its timer, whose
+//!   start sweeps what a person last asked for a day ago, and ending after
+//!   a minute nobody asked; laid where the desktop takes the Weather, which
+//!   needs it, with OpenSSL, zlib and the machine's trust store.
 //! - **The apps' inhibitions and the session's end** (decision 0209,
 //!   roadmap M22.94): atomos's own session manager, a unit of the system
 //!   manager run as the person in their session slice, holding
@@ -191,6 +199,7 @@
 //! every app reads; the person is a person `users` declares, with a home.
 
 mod drawing;
+mod forecasts;
 mod scans;
 mod search;
 mod watched;
@@ -229,9 +238,13 @@ use crate::systemd::person::{self, Unit};
 use crate::systemd::{self, Framing, Listening, Service, Stage, Starts};
 use crate::systemfile::{self, SystemFile};
 use drawing::{drawing_laid, drawing_step};
+use forecasts::{forecasts_laid, forecasts_step};
 use scans::{scans_laid, scans_step};
 use search::search_laid;
 
+pub use forecasts::{
+    FORECASTS_MEMORY, FORECASTS_PACKAGES, FORECASTS_SERVICE, FORECASTS_TASKS, forecast_service,
+};
 pub use scans::{SCAN_PACKAGES, SCAN_SERVICE, scan_service};
 pub use search::{search_bus_file, search_entry, search_feed, search_unit};
 pub use watched::watched_units;
@@ -600,6 +613,9 @@ const REALTIME_PART: &str = "realtime";
 /// The step of the scan service: one of its own, which makes its account,
 /// and so reads and writes the account database.
 const SCANS_PART: &str = "scans";
+
+/// The step of the Weather's forecast service.
+const FORECASTS_PART: &str = "forecasts";
 /// The step of the search service and its feed.
 const SEARCH_PART: &str = "search";
 
@@ -708,6 +724,7 @@ impl Legacy for Desktop {
             Some(SESSION_PART) => return opened(build, person),
             Some(SECRETS_PART) => return secrets_laid(build, person),
             Some(SCANS_PART) => return scans_laid(build),
+            Some(FORECASTS_PART) => return forecasts_laid(build),
             Some(SEARCH_PART) => return search_laid(build, person),
             Some(REALTIME_PART) => return realtime_laid(build),
             Some(DRAWING_PART) => return drawing_laid(build),
@@ -759,8 +776,9 @@ fn carried(step: &Step) -> Result<Vec<&'static atomos_programs::Program>, Error>
 /// the faces of every script (the fonts library). The alarm service and
 /// the broker that wakes the machine are the Clocks' needs (decision
 /// 0138), the realtime grant the sound server's, the scan service its own
-/// program's, and the login screen and the search their own: each laid
-/// where the root takes its program, and nowhere else.
+/// program's, the forecast service the Weather's (decision 0206), and the
+/// login screen and the search their own: each laid where the root takes
+/// its program, and nowhere else.
 fn persons_steps(
     person: &str,
     declared: Location,
@@ -774,6 +792,7 @@ fn persons_steps(
         Some(secrets_step(person, declared)),
         taken(&atomos_programs::REALTIME).then(|| realtime_step(person, declared)),
         taken(&atomos_programs::SCAND).then(|| scans_step(person, declared)),
+        taken(&atomos_programs::FORECASTS).then(|| forecasts_step(person, declared)),
         Some(drawing_step(person, declared)),
         taken(&atomos_programs::GREETER).then(|| greeter_step(person, declared)),
         taken(&atomos_programs::SEARCH).then(|| search_step(person, declared)),

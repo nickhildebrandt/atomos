@@ -46,7 +46,7 @@ use super::{
 use crate::accounts::{MACHINE_PIDS, STOP_ANSWERED};
 use crate::machine::Subsystem;
 use crate::schema::Config;
-use crate::schema::desktop::SCAND_UNIT;
+use crate::schema::desktop::{FORECASTS_UNIT, SCAND_UNIT};
 use crate::schema::dns::RESOLVER_UNIT;
 use crate::schema::hardware::SUPPLICANT_UNIT;
 use crate::schema::networks::{BACKEND_UNIT, Served};
@@ -273,7 +273,8 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// (M9.63), which reads logind on the system bus, wherever an
 /// administrator signs versions (the coordinator's ruling of 2027-01-01
 /// that it gets its own profile and no debt row), and the holder of the
-/// way to sleep and back, a new unit too (decision 0400): each runs under
+/// way to sleep and back, a new unit too (decision 0400), and the Weather's
+/// forecast service (decision 0206), which brings its own: each runs under
 /// its profile,
 /// loaded into the kernel before it starts by the one loader of every
 /// enforced profile of the machine ([`profiles_loader_unit`]) and attached
@@ -297,15 +298,16 @@ pub const ENFORCED: &[&str] = &[
     crate::project::POD_TASKS_UNIT,
     crate::schema::update::RESTARTER,
     super::SLEEP_RESIDENT_UNIT,
+    FORECASTS_UNIT,
 ];
 
 /// The units of [`ENFORCED`] a machine of `config` runs, in the order
 /// `confined_daemons` lists them: of the parts of that list an enforced
 /// unit comes from -- the device vault's, the holder of the way to sleep,
 /// the observer of overlaps, the watch of the pods' tasks, what owns the
-/// links, the sizing units and the restart's wait -- and not the whole
-/// list, which every machine's claims and its hardening module's packages
-/// ask this of.
+/// links, the sizing units, the restart's wait and the forecast service --
+/// and not the whole list, which every machine's claims and its hardening
+/// module's packages ask this of.
 #[must_use]
 pub fn enforced_on(config: &Config) -> Vec<String> {
     let mut units = device_vault(config);
@@ -315,6 +317,7 @@ pub fn enforced_on(config: &Config) -> Vec<String> {
     units.extend(links_owner(config));
     units.extend(sizing(config));
     units.extend(restart_wait(config));
+    units.extend(forecast_service(crate::schema::desktop::forecasts(config)));
     enforced_among(&units)
 }
 
@@ -2182,6 +2185,9 @@ fn confined_daemons(config: &Config) -> Vec<String> {
             daemons.push(places);
         }
     }
+    // And the forecast service, where the desktop takes the Weather
+    // (decision 0206).
+    daemons.extend(forecast_service(crate::schema::desktop::forecasts(config)));
     daemons
 }
 
@@ -2261,6 +2267,12 @@ fn sound(config: &Config) -> Vec<String> {
 /// ([`crate::schema::desktop::scans`]).
 fn scan_service(runs: bool) -> Option<String> {
     runs.then(|| SCAND_UNIT.to_owned())
+}
+
+/// The forecast service's unit and its ceiling, where the machine `runs` it
+/// ([`crate::schema::desktop::forecasts`]).
+fn forecast_service(runs: bool) -> Option<String> {
+    runs.then(|| FORECASTS_UNIT.to_owned())
 }
 
 /// The daemons of the radios `config` declares, each with its ceiling: the

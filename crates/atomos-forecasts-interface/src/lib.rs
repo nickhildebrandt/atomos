@@ -12,6 +12,8 @@
 //! a cell's forecast or one of three errors ([`reply`]).
 //!
 //! - [`call`]: a call written and its method and position read.
+//! - [`ceilings`]: the connections the service answers at once, and the
+//!   memory and tasks its unit lets it have.
 //! - [`forecast`]: a forecast, bounded and checked, written as the
 //!   interface's JSON and read from it.
 //! - [`reply`]: a reply written -- the forecast or a refusal -- and read.
@@ -52,6 +54,7 @@
 use atomos_varlink::service::Interface;
 
 pub mod call;
+pub mod ceilings;
 pub mod forecast;
 pub mod reply;
 pub mod symbol;

@@ -12,6 +12,10 @@ description = "The weather forecasts of the atomos Desktop's Weather app (decisi
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
+# No image carries it without the Weather, the one app that asks it, and
+# the Weather waits for its location service: no service runs, and
+# nothing leaves the machine, for an app nobody has (the coordinator,
+# 2027-01-01, on sessioncompose; roadmap M22.61).
 carried = false
 domain = "desktop/session/forecasts"
 role = "service"
