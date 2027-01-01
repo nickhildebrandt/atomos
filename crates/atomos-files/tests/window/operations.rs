@@ -38,7 +38,7 @@ use atomos_testkit::timeout::Timeout;
 use super::{
     AtHome, act, broken_trash, browser_of, descendants, dialog, dismissed, drained, enabled,
     history, image, loaded, mended_trash, names, part, pictured_at, registered, said, scratch,
-    select, toasted, until, went, window_at, window_in,
+    select, toasted, toasts_said, until, went, window_at, window_in,
 };
 
 /// The tests of this module.
@@ -1166,18 +1166,6 @@ fn cleared(toasts: &gtk::Widget) {
         .unwrap_or_else(|| panic!("the toasts are no toast overlay"))
         .dismiss_all();
     until("the toasts are gone", || toasts_said(toasts).is_empty());
-}
-
-/// What the toasts under `toasts` say: the labels of its toasts shown.
-fn toasts_said(toasts: &gtk::Widget) -> Vec<String> {
-    descendants(toasts)
-        .into_iter()
-        .filter(|widget| widget.type_().name() == "AdwToastWidget")
-        .flat_map(|toast| descendants(&toast))
-        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
-        .filter(WidgetExt::is_mapped)
-        .map(|label| label.label().to_string())
-        .collect()
 }
 
 /// The app of the test's own: `de.ts13.atomos.Viewer` on the private bus,

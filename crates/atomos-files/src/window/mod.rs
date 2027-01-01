@@ -182,19 +182,29 @@ impl Window {
     }
 
     /// Goes where the path bar asks: a crumb's location, or a location
-    /// `typed` in its entry; answers whether it went.
+    /// `typed` in its entry; answers whether it went. Typed text that
+    /// names no place Files opens stays in the entry, and a toast says why
+    /// in the model's words ([`location::Error::text`]); an empty text, or
+    /// white space alone, is passed over in silence.
     fn navigated(&self, typed: bool, location: &str) -> bool {
         let Some(browser) = self.browser() else {
             return false;
         };
         let place = if typed {
             let current = browser.folder().unwrap_or_else(|| browser.home());
-            // A folder that is not there is said by the view's page, as
-            // upstream says it; only text that names no place stays in
-            // the entry.
+            // A folder that is not there is said by the view's page, in
+            // upstream's words (files.md F18). Text that names no place
+            // Files opens is said by a toast, and the view stays on the
+            // current folder: the failure page would be headed with that
+            // folder's name.
             match location::read(location, &current, &browser.home()) {
                 Ok(place) => place,
-                Err(_) => return false,
+                Err(error) => {
+                    if let Some(why) = error.text() {
+                        self.toast(&messages::said(&why), None);
+                    }
+                    return false;
+                }
             }
         } else {
             browser.crumb(location)
