@@ -50,7 +50,9 @@ ssh:
 # acknowledged on a machine this low, and the build would only warn; it is
 # acknowledged so that the machine's build record keeps the reason beside
 # it: whoever reads the record of what the machine runs learns why root may
-# log in to it over SSH. The others are the pool's: on a USB disk, backed up
+# log in to it over SSH. The session opens at power-on with nothing asked,
+# so whoever holds the laptop is its person: held until acknowledged, with
+# why that is right here. The others are the pool's: on a USB disk, backed up
 # by no machine of the site yet, and what waits to be built for a vault the
 # TPM opens -- each said where it is held, so that nothing about the laptop
 # is installed before it is built.
@@ -68,6 +70,9 @@ acknowledge:
   - warning: unbuilt-tpm-staging
     digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
     because: evidence of what waits for M8.30; every installer refuses the machine until then
+  - warning: session-opens-unasked
+    digest: e945b562f895428fe5dc4fb79a5c14c02e0ee501eebf249298d4a329e632f7f3
+    because: the laptop stays with its one person, and nobody else starts it
 
 # What outlives a start lies on a pool, never on a plain mount
 # (D-20261229-1348): one pool on the one disk, a USB disk anybody can take

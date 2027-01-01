@@ -1,5 +1,6 @@
 <!-- The compositor's privileged interfaces (roadmap M22.10, decision 0219),
-     answered only to the units allowed, each caller judged by its pidfd. -->
+     answered only to the units allowed, each caller judged by its pidfd;
+     and the lock's state, answered to anybody (D-20261230-1224-2). -->
 <node>
   <interface name="org.freedesktop.DBus.Introspectable">
     <method name="Introspect">
@@ -35,5 +36,19 @@
       <arg name="picture_height" type="u" direction="out"/>
       <arg name="pixels" type="h" direction="out"/>
     </method>
+  </interface>
+  <!-- Whether the session is locked, as the compositor's own lock state
+       says: the one producer of "locked" (D-20261230-1224-2), never
+       logind's LockedHint. Changed is sent at each change, and once when
+       the interface is first served. A reader takes both only of the
+       holder of the name whose process is the leader of the person's
+       desktop session. -->
+  <interface name="de.ts13.atomos.Compositor.Lock">
+    <method name="Locked">
+      <arg name="locked" type="b" direction="out"/>
+    </method>
+    <signal name="Changed">
+      <arg name="locked" type="b"/>
+    </signal>
   </interface>
 </node>

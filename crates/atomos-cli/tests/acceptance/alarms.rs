@@ -39,7 +39,7 @@ use super::login::{
     ssh_as, written_as,
 };
 use super::vm::{changed_in_its_project, looked_up_as_recommended};
-use crate::common::fixtures::edited;
+use crate::common::fixtures::{edited, session_acknowledged};
 
 /// What starts every line of a measurement.
 pub(crate) const MEASURED: &str = "MEASURED 0127";
@@ -311,6 +311,7 @@ fn desktop_disk(at: &Path, others: &str, also: &str, public: &str, target: Targe
     });
     looked_up_as_recommended(at);
     starting_clean(at, &configuration);
+    session_acknowledged(at, "bounded.atomos.yaml");
     let image = build_from(at, &configuration.display().to_string());
     match target {
         Target::Vm => started_from(at),

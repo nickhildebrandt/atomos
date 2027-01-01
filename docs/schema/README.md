@@ -1151,6 +1151,9 @@ acknowledge:
   - warning: state-in-memory
     digest: fb728fb6471be3c279b89bd19fc93afb20c2120281bc6496093a3e4679b1e782
     because: a desk that starts clean at every start, for whoever sits at it next
+  - warning: session-opens-unasked
+    digest: 3d46e772cccbfb960d05bceb2b5ba6957890bec28650df866320dd6907292d9e
+    because: the workstation stands in ben's own room, which nobody else enters
 ```
 
 A desktop session says the one thing nothing else in the file can: **who
@@ -1161,7 +1164,9 @@ nobody writes no `desktop` (Q-465: what a configuration has decides what a
 machine is, never a label). Until the login screen exists (roadmap M22.17)
 the session opens at boot for its **one** person; a second is refused until
 the walls between persons stand (REQ-LOGIN-175), which the login screen
-alone does not build.
+alone does not build. A session that opens with nothing asked is a finding
+of its own, [`session-opens-unasked`](../warnings/session-opens-unasked.md),
+held until the machine's file acknowledges it.
 
 Everything else follows from the block and is not written ([the desktop
 module](../modules/desktop.md)):

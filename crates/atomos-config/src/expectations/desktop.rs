@@ -265,7 +265,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let carried = atomos_programs::desktop_of(desktop.value.chosen());
     // An application chosen is claimed at the line that chose it; the
     // Settings, which every desktop carries, at the block's. The session
-    // opens for the block's first person.
+    // opens for the person `opened_at_boot` names.
     let chosen = || match (&desktop.value.applications, &desktop.value.without) {
         (Some(list), _) => Origin::placed("desktop.applications", list),
         (None, Some(list)) => Origin::placed("desktop.without", list),
@@ -277,7 +277,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .filter(|program| program.role == atomos_programs::Role::App)
         .map(|app| (app, if app.desktop { origin() } else { chosen() }))
         .collect();
-    out.extend(desktop.value.users.iter().take(1).flat_map(|person| {
+    let opened = desktop.value.opened_at_boot();
+    out.extend(opened.into_iter().flat_map(|person| {
         apps.iter()
             .filter_map(move |(app, origin)| app_openable(&person.value, app, origin.clone()))
     }));
