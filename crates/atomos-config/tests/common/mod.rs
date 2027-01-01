@@ -338,6 +338,34 @@ enum Admitting {
 /// `office/gw01.atomos.yaml`. With an administrator admitted to each
 /// `admitting` names.
 fn projects(root: &Path, admitting: Admitting) -> Vec<(String, atomos_config::schema::Config)> {
+    assembled_projects(root, admitting)
+        .into_iter()
+        .flat_map(|assembled| assembled.machines)
+        .collect()
+}
+
+/// A project of a directory, read and its machines assembled as `atomos
+/// validate` does.
+pub(crate) struct Assembled {
+    /// The project's directory's name: `office`.
+    pub(crate) name: String,
+    /// The project, read.
+    pub(crate) project: atomos_config::project::Project,
+    /// Its machines, assembled, each called by the directory and its file:
+    /// `office/gw01.atomos.yaml`.
+    pub(crate) machines: Vec<(String, atomos_config::schema::Config)>,
+}
+
+/// Every example project, read and assembled as it is written, in the order
+/// of their directories' names.
+pub(crate) fn examples() -> Vec<Assembled> {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    assembled_projects(&here.join("../../examples"), Admitting::None)
+}
+
+/// Every project in a directory of `root`, read and assembled as `atomos
+/// validate` does ([`projects`]), in the order of their directories' names.
+fn assembled_projects(root: &Path, admitting: Admitting) -> Vec<Assembled> {
     use atomos_config::project;
     let mut directories: Vec<PathBuf> = std::fs::read_dir(root)
         .expect("a directory of projects")
@@ -383,7 +411,15 @@ fn projects(root: &Path, admitting: Admitting) -> Vec<(String, atomos_config::sc
             project::assemble_every(&read.project, &shown, machines).unwrap_or_else(|error| {
                 panic!("{shown} does not check out: {}", atomos_error::said(&error))
             });
-        found.extend(assembled.into_iter().map(|(_, at, config)| (at, config)));
+        let machines = assembled
+            .into_iter()
+            .map(|(_, at, config)| (at, config))
+            .collect();
+        found.push(Assembled {
+            name: name.into_owned(),
+            project: read.project,
+            machines,
+        });
     }
     found
 }
