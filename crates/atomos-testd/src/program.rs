@@ -337,9 +337,12 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         }
         // Broken: said with the outcome its fault makes of the claim, which
         // whoever asks it holds its answer to (M3.226).
-        asked::Command::Break(id) => line
-            .transcript
-            .say(&said_broken(&id, line.one_by_one.broke(line.claims, &id))),
+        asked::Command::Break(id) => line.transcript.say(&said_broken(
+            &id,
+            line.one_by_one
+                .broke(line.claims, &id)
+                .map(|outcome| (outcome, line.one_by_one.another(&id))),
+        )),
         asked::Command::Mend(id) => {
             reply("mended", &id, line.one_by_one.mended(&id), line.transcript);
         }
@@ -574,7 +577,11 @@ fn served(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
         }
         ["listen"] => exited(
             "listen",
-            probe::crossing::listen(address(invocation, 0)?, &invocation.operand(1)?),
+            probe::crossing::listen(
+                address(invocation, 0)?,
+                &invocation.operand(1)?,
+                invocation.flag(&command_line::IN_CLEAR),
+            ),
         ),
         ["serve-dns"] => {
             let certificate = invocation.value::<PathBuf>(&command_line::CERTIFICATE)?;
@@ -1144,11 +1151,13 @@ type InFull = fn(&claim::Claim, &answer::Answer) -> Option<answer::Answer>;
 
 /// What came of breaking the claim `id`, as the daemon says it: `TESTD broke
 /// <id> <outcome>` -- the outcome its fault makes of the claim, which whoever
-/// asks it holds its answer to (M3.226) -- and after a tab why it was
-/// not broken, where it was not.
-fn said_broken(id: &str, came: Result<answer::Outcome, String>) -> String {
+/// asks it holds its answer to (M3.226), and ` another` where its kind has
+/// another fault, which the next `break` of it plants -- and after a tab why
+/// it was not broken, where it was not.
+fn said_broken(id: &str, came: Result<(answer::Outcome, bool), String>) -> String {
     match came {
-        Ok(outcome) => format!("TESTD broke {id} {}", outcome.word()),
+        Ok((outcome, false)) => format!("TESTD broke {id} {}", outcome.word()),
+        Ok((outcome, true)) => format!("TESTD broke {id} {} another", outcome.word()),
         Err(why) => said("broke", id, Err(why)),
     }
 }
@@ -2464,7 +2473,11 @@ pub(crate) mod tests {
             (answer::Outcome::Silent, "TESTD broke dns:x silent"),
             (answer::Outcome::Stopped, "TESTD broke dns:x stopped"),
         ] {
-            assert_eq!(super::said_broken("dns:x", Ok(outcome)), line);
+            assert_eq!(super::said_broken("dns:x", Ok((outcome, false))), line);
+            assert_eq!(
+                super::said_broken("dns:x", Ok((outcome, true))),
+                format!("{line} another")
+            );
         }
         assert_eq!(
             super::said_broken("dns:x", Err("no such claim".to_owned())),
