@@ -67,9 +67,12 @@
 //! service manager, its memory bounded ([`MEMORY_PER_COPY`]): a mutant that
 //! makes a list grow without end is the one program the kernel stops -- a
 //! test that fails -- and nothing else of the machine; and what a test a
-//! mutant hung left running goes with the scope. The continuous job's
-//! scopes are started in its slice ([`Scope::slice`]), a gate's in none of
-//! its, so that the job's yield to a gate freezes the job's alone.
+//! mutant hung left running goes with the scope. Its compilers are bounded
+//! to its share of the processors ([`CORES_PER_COPY`]), whatever the
+//! machine's count, so that its build stays within that memory. The
+//! continuous job's scopes are started in its slice ([`Scope::slice`]), a
+//! gate's in none of its, so that the job's yield to a gate freezes the
+//! job's alone.
 //!
 //! Its rules, as each finding says them (decision 0279's classes, until
 //! the registry of rules lands): §7 and decision 0059 -- a mutant of the
@@ -107,6 +110,13 @@ pub const RESULTS: &str = "target/mutants";
 /// The cores a copy of the checkout is given: one builds the mutated crate
 /// and its dependents while another runs its tests; three a copy kept the
 /// router VM's six cores busy at two copies (2026-12-09 to 2026-12-13).
+/// cargo-mutants' jobserver carries the share ([`arguments`]): the cargo
+/// it starts follows the jobserver it inherits, not `CARGO_BUILD_JOBS`,
+/// and the compilers that cargo starts draw on the same tokens, so that a
+/// copy runs at most this many compilers at once, whatever the machine's
+/// processors -- at cargo-mutants' own default, a token for each, a copy
+/// of atomos-config ran 51 at once on a machine of 64 and stalled at its
+/// high mark (measurement 0592).
 pub const CORES_PER_COPY: usize = 3;
 
 /// The most copies a unit is judged in: each is a build directory of the
@@ -153,10 +163,14 @@ pub const DISK_PER_COPY: u64 = 8;
 /// four copies), with room for the desktop's window tests.
 pub const MEMORY_PER_COPY: u64 = 6;
 
-/// The memory above which a copy is held back, in gibibytes: the kernel
-/// takes back what it can of the copy's before it lets it grow, so that a
-/// copy the continuous job holds frozen while a gate runs keeps no more of
-/// the machine's memory than this from it.
+/// The memory above which a copy is held back, in gibibytes: a copy that
+/// grows past it is slowed while the kernel takes back what it can of the
+/// copy's -- its file cache, as a copy may not swap (`MemorySwapMax=0`) --
+/// so that a running copy holds more than this only by what its compilers
+/// and tests hold themselves. It promises nothing of a frozen copy: one the
+/// continuous job holds frozen while a gate runs keeps its anonymous memory
+/// whole, up to [`MEMORY_PER_COPY`], and gives back only its file cache,
+/// which the kernel takes under pressure anyway.
 pub const MEMORY_HIGH_PER_COPY: u64 = 4;
 
 /// The most mutants a part of a crate holds, so that a part of the slowest
@@ -562,7 +576,11 @@ pub fn chosen(scope: &Scope, paths: &[&str], diff: &Path) -> Vec<OsString> {
 /// What cargo-mutants is handed in the copy that tests the share `shard`
 /// of `scope`'s mutants ([`chosen`]), its results under `output`: it
 /// mutates the copy it runs in (`--in-place`), never a copy of its own,
-/// which would lose every file's mode.
+/// which would lose every file's mode; and its jobserver holds the copy to
+/// its share of the processors. A unit's key holds them all
+/// ([`units::judging`]), the share among them: a test that runs cargo draws
+/// on the same jobserver, so the share can decide how long a mutant's
+/// tests take, and so which run into their time.
 #[must_use]
 pub fn arguments(
     scope: &Scope,
@@ -583,6 +601,15 @@ pub fn arguments(
         "--no-shuffle".into(),
         "--timeout-multiplier".into(),
         TIMEOUT_MULTIPLIER.into(),
+        // The copy's share of the processors, as cargo-mutants' jobserver
+        // holds it: the tokens besides the one the cargo it starts counts
+        // as its own, make's rule for a recipe, as the driver's jobserver
+        // keeps it (decision 0200), so that the cargo and the compilers it
+        // starts, which draw on the same tokens, run at most the share at
+        // once. cargo-mutants' own default is a token for each of the
+        // machine's processors.
+        "--jobserver-tasks".into(),
+        (CORES_PER_COPY - 1).to_string().into(),
         "--output".into(),
         output.into(),
     ]);
@@ -1241,13 +1268,71 @@ pub struct Asked<'a> {
     pub within: Duration,
 }
 
+/// The program that runs cargo-mutants as `asked` in the copy in
+/// `directory`, over the share `shard` of the mutants, its results under
+/// `output`: in a scope of the person's service manager, its memory bounded
+/// and above its high mark held back ([`MEMORY_PER_COPY`],
+/// [`MEMORY_HIGH_PER_COPY`]), its compilers bounded to its share of the
+/// processors ([`CORES_PER_COPY`]).
+fn copy_program(
+    setting: &Setting,
+    asked: &Asked<'_>,
+    directory: &Path,
+    shard: Part,
+    output: &Path,
+) -> Program {
+    let Asked {
+        scope,
+        paths,
+        diff,
+        work,
+        ..
+    } = *asked;
+    let home = work.path().join("home");
+    setting
+        .within(Program::new("systemd-run"))
+        .current_dir(directory)
+        .args(["--user", "--scope", "--quiet", "--collect"])
+        .arg(scope.placed())
+        .arg(format!("--unit={}", scope_unit(work, directory)))
+        .args(["--property", &format!("MemoryHigh={MEMORY_HIGH_PER_COPY}G")])
+        .args(["--property", &format!("MemoryMax={MEMORY_PER_COPY}G")])
+        .args(["--property", "MemorySwapMax=0"])
+        .args(["--property", "OOMPolicy=continue"])
+        .args(["--property", scope.weight()])
+        .arg("--")
+        .arg(std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo")))
+        .args(arguments(scope, paths, diff, shard, output))
+        .env("HOME", &home)
+        .env("XDG_CONFIG_HOME", home.join(".config"))
+        .env("XDG_CACHE_HOME", home.join(".cache"))
+        .env("XDG_DATA_HOME", home.join(".local/share"))
+        .env("TMPDIR", work.path().join("tmp"))
+        // Each copy builds in its own directory, within the copy, as the
+        // disk's bound counts it: a target directory the gate names for
+        // the checkout, shared, would have the copies wait on its lock and
+        // build each other's crates again.
+        .env_remove("CARGO_TARGET_DIR")
+        // The gate's record is the stage's alone: no test a mutant runs is
+        // told where it is, so that none writes a verdict.
+        .env_remove(recorded::RECORD)
+        // The share for a cargo that inherits no jobserver. The cargo
+        // cargo-mutants starts inherits cargo-mutants' own and follows it,
+        // not this: the jobserver's bound ([`arguments`]) is what carries
+        // the share there.
+        .env("CARGO_BUILD_JOBS", CORES_PER_COPY.to_string())
+}
+
 /// cargo-mutants run as `asked` in each of `copies`, a shard of the
 /// mutants each ([`shard`]), each copy's results under its own directory of
 /// `outputs`, what they said written to `log`: how each ended, where it
-/// came to an end within its time. A copy runs in a scope
-/// of the person's service manager, its memory bounded, and above its high
-/// mark held back -- so that the continuous job, frozen while a gate runs
-/// (docs/ci.md, "Mutation"), keeps no more than that from it.
+/// came to an end within its time. A copy runs in a scope of the person's
+/// service manager, its memory bounded ([`MEMORY_PER_COPY`]) and its
+/// compilers to its share of the processors ([`CORES_PER_COPY`]), so that
+/// its build stays within its memory; frozen while a gate runs
+/// (docs/ci.md, "Mutation"), it keeps what it holds, up to that bound --
+/// its high mark ([`MEMORY_HIGH_PER_COPY`]) holds back a running copy
+/// alone.
 #[must_use]
 pub fn mutated(
     setting: &Setting,
@@ -1258,49 +1343,14 @@ pub fn mutated(
 ) -> Vec<Result<Waited, std::io::Error>> {
     let Asked {
         scope,
-        paths,
-        diff,
         work,
         within,
+        ..
     } = *asked;
-    let home = work.path().join("home");
     let count = copies.len();
     let mut started = Vec::new();
     for (copy, (directory, output)) in copies.iter().zip(outputs).enumerate() {
-        let program = setting
-            .within(Program::new("systemd-run"))
-            .current_dir(directory)
-            .args(["--user", "--scope", "--quiet", "--collect"])
-            .arg(scope.placed())
-            .arg(format!("--unit={}", scope_unit(work, directory)))
-            .args(["--property", &format!("MemoryHigh={MEMORY_HIGH_PER_COPY}G")])
-            .args(["--property", &format!("MemoryMax={MEMORY_PER_COPY}G")])
-            .args(["--property", "MemorySwapMax=0"])
-            .args(["--property", "OOMPolicy=continue"])
-            .args(["--property", scope.weight()])
-            .arg("--")
-            .arg(std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo")))
-            .args(arguments(
-                scope,
-                paths,
-                diff,
-                shard(scope, copy, count),
-                output,
-            ))
-            .env("HOME", &home)
-            .env("XDG_CONFIG_HOME", home.join(".config"))
-            .env("XDG_CACHE_HOME", home.join(".cache"))
-            .env("XDG_DATA_HOME", home.join(".local/share"))
-            .env("TMPDIR", work.path().join("tmp"))
-            // Each copy builds in its own directory, within the copy, as the
-            // disk's bound counts it: a target directory the gate names for
-            // the checkout, shared, would have the copies wait on its lock
-            // and build each other's crates again.
-            .env_remove("CARGO_TARGET_DIR")
-            // The gate's record is the stage's alone: no test a mutant
-            // runs is told where it is, so that none writes a verdict.
-            .env_remove(recorded::RECORD)
-            .env("CARGO_BUILD_JOBS", CORES_PER_COPY.to_string());
+        let program = copy_program(setting, asked, directory, shard(scope, copy, count), output);
         started.push(program.start(log, None).map_err(std::io::Error::other));
     }
     let mut waited = Vec::new();

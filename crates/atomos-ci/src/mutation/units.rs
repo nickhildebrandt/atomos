@@ -648,10 +648,12 @@ pub fn pinned(tools: &str) -> String {
 }
 
 /// How the stage judges a unit's mutants, as its key holds it: the
-/// arguments it hands cargo-mutants -- its change's file, its share and
-/// its results' directory written as what they stand for, which differ
-/// from run to run and copy to copy, and decide nothing -- and the version
-/// of its rules of what a run's results come to ([`super::JUDGING`]).
+/// arguments it hands cargo-mutants -- its change's file, its shard of the
+/// mutants and its results' directory written as what they stand for,
+/// which differ from run to run and copy to copy, and decide nothing; the
+/// copy's share of the processors (`--jobserver-tasks`) as it is, as it
+/// can decide how long a mutant's tests take -- and the version of its
+/// rules of what a run's results come to ([`super::JUDGING`]).
 #[must_use]
 pub fn judging() -> [(&'static str, String, String); 2] {
     let arguments = super::arguments(
@@ -1126,9 +1128,10 @@ mod tests {
     /// Verifies: REQ-CI-6101. Technique: specification of how the stage
     /// runs and judges a unit, as its key holds it. Oracle: the arguments a
     /// copy hands cargo-mutants ([`super::super::arguments`]) -- every one
-    /// that decides, the change's file, share and results written as what
-    /// they stand for -- and the version of the stage's rules
-    /// ([`super::super::JUDGING`]): a change of either moves every key.
+    /// that decides, the copy's share of the processors among them, the
+    /// change's file, shard and results written as what they stand for --
+    /// and the version of the stage's rules ([`super::super::JUDGING`]): a
+    /// change of either moves every key.
     #[test]
     fn the_key_holds_every_argument_the_stage_hands_cargo_mutants_and_its_rules() {
         let [arguments, rules] = judging();
@@ -1138,7 +1141,8 @@ mod tests {
                 "run",
                 "arguments".to_owned(),
                 "mutants --in-place --workspace --in-diff <change> --shard 0/1 --sharding \
-                 round-robin --no-shuffle --timeout-multiplier 5 --output <results>"
+                 round-robin --no-shuffle --timeout-multiplier 5 --jobserver-tasks 2 --output \
+                 <results>"
                     .to_owned()
             )
         );
