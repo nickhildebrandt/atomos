@@ -161,6 +161,7 @@ mod test_code;
 mod testing;
 pub mod tools;
 pub mod trace;
+mod traceability;
 mod transient;
 mod unsafety;
 mod upstreams;
@@ -656,7 +657,8 @@ pub enum Set {
     /// test a pause or its subject listed, the accuracy statement, every
     /// property test's failing cases kept beside it, a format of ours naming
     /// itself with no number, the escape ledger in the words of a fault,
-    /// every formal model's announcements in their form, and the two rules
+    /// every formal model's announcements in their form, every test traced
+    /// and every requirement verified by its techniques, and the two rules
     /// of the documentation that read every Rust file's tokens -- the links
     /// of the code's documentation comments, and each runtime entry and
     /// journal message raised once -- which this stage's rules lex once for
@@ -921,6 +923,8 @@ pub const RULES: &[Rule] = &[
     escapes::ENTRIES_RULE,
     registry::contract::RULE,
     trace::RULE,
+    traceability::TESTS,
+    traceability::REQUIREMENTS,
 ];
 
 // Every rule's id, of both lists, in decision 0279's grammar, and none an
@@ -1438,6 +1442,8 @@ mod tests {
         "C-ESCAPES-2",
         "C-RULES-2",
         "C-TRACE-2",
+        "C-TRACE-1",
+        "C-TRACE-3",
     ];
 
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.

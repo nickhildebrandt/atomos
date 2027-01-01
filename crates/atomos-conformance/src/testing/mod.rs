@@ -110,7 +110,7 @@ fn crate_of(path: &str) -> (&str, &str) {
 
 /// The name of the function whose item starts at `at` of `stream` -- after
 /// any outer attributes, a visibility and `async` -- where one does.
-fn function_at<'a>(stream: &[Token<'a>], at: usize) -> Option<Ident<'a>> {
+pub(crate) fn function_at<'a>(stream: &[Token<'a>], at: usize) -> Option<Ident<'a>> {
     named_at(stream, at).map(|(_, name)| name)
 }
 
