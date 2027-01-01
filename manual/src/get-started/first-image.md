@@ -18,9 +18,9 @@ it compares.
 You build a project called `first-image` with one machine of the same name.
 The machine is a virtual machine: atomos builds its image, and the installer
 writes its disk from the image as one file every hypervisor imports. It has a
-British keyboard and British English at its console. It has no network of its
-own and keeps nothing between boots, which makes it the smallest machine
-atomos builds.
+British keyboard, and its services speak British English. It has no network
+of its own and keeps nothing between boots, which makes it the smallest
+machine atomos builds.
 
 At the end, you have the following:
 
@@ -110,7 +110,9 @@ Each field says one thing about the machine:
 - `target: vm` makes the image reach its machine as the disk of a virtual
   machine, which the installer writes from the image. The other target is
   `installation`, for a computer that atomos installs onto its own disks.
-- `keyboard` and `locale` set the console's keyboard layout and language.
+- `keyboard` sets the keyboard layout, and `locale` the language and
+  formats the machine's services speak. A command line, such as an SSH
+  login, speaks English whatever `locale` says.
 - `sleep` says whether the machine may be suspended. How long the machine's
   log keeps what it is told is the project's to say, once for every machine:
   `atomos init` wrote it into `atomos.project.yaml` as `retention`
@@ -137,7 +139,7 @@ Validate ./first-image.atomos.yaml · 6 steps
 │ Name          first-image                                                                        │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  269                                                                                │
+│ Expectations  270                                                                                │
 │ Build steps   24                                                                                 │
 ├─ Decisions ──────────────────────────────────────────────────────────────────────────────────────┤
 ...

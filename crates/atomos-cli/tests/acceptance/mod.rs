@@ -19,6 +19,7 @@ pub(crate) mod browser_secrets;
 pub(crate) mod building;
 pub(crate) mod caches;
 pub(crate) mod clicks;
+pub(crate) mod command_line;
 pub(crate) mod compositor;
 pub(crate) mod concordance;
 pub(crate) mod connection;
