@@ -1244,7 +1244,8 @@ fn processes_saying(
 /// Verifies: STD-SEC-38 (the server half). Technique: partition -- a
 /// process under an enforcing profile, one unconfined of a unit the
 /// debt row knows, one in complain mode of a unit nobody knows, one with
-/// no `AppArmor` label at all. Oracle: the kernel's label format
+/// no `AppArmor` label at all, one unconfined of an enforced unit a debt
+/// row's pattern matches. Oracle: the kernel's label format
 /// (`attr/apparmor/current`, `<profile> (enforce)`) and the debt row's
 /// definition (`UNPROFILED`).
 #[test]
@@ -1297,6 +1298,32 @@ fn a_server_s_every_process_is_claimed_under_an_enforcing_profile_or_its_debt_ro
     let silent = [("systemctl", "#!/bin/sh\nexit 1\n".to_owned())];
     let (passed, said) = script_against("", id, &silent, Some(groups));
     assert!(!passed, "{said}");
+    // An enforced unit unconfined is named nowhere, though it is a pool's
+    // unit as the debt rows' `atomos-pool-<word>-<pool>` are; the pool's
+    // unit of no enforced kind stays debt (the block enforcedonly).
+    let fakes = processes_saying(
+        groups,
+        &[
+            ("atomos-pool-reserve-data.service", "unconfined"),
+            ("atomos-pool-import-data.service", "unconfined"),
+        ],
+        &[],
+    );
+    let pooled = "pools:\n  - name: data\n    disks: 1\n    datasets:\n      - name: srv\n        \
+                  path: /srv\n";
+    let (passed, said) = script_against(pooled, id, &fakes, Some(groups));
+    assert!(!passed, "{said}");
+    assert!(
+        said.contains(
+            "named nowhere: atomos-pool-reserve-data.service:\
+             /usr/sbin/atomos-pool-reserve-data.service(unconfined)"
+        ),
+        "{said}"
+    );
+    assert!(
+        said.contains("UNPROFILED (M4.9): atomos-pool-import-data.service:"),
+        "{said}"
+    );
     // A desktop's image is not asked: its half waits for its question.
     assert!(
         !claims(
@@ -1967,7 +1994,7 @@ fn every_image_claims_that_no_unit_of_root_s_with_a_local_socket_reaches_the_man
 #[test]
 fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
     use atomos_config::expectations::{
-        ENFORCED, PARSER_RUN_BY_THE_LOADER_ALONE, UNPROFILED, UnitHolding, enforced_on, holding,
+        PARSER_RUN_BY_THE_LOADER_ALONE, UNPROFILED, UnitHolding, enforced_on, holding,
     };
     let pooled = indoc! {"
         pools:
@@ -2035,22 +2062,15 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_the_one_loader() {
     let config =
         alone(pooled).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     // Beside the holder of the way to sleep, as the machine provides
-    // nothing and may sleep (decision 0400).
+    // nothing and may sleep (decision 0400); the pool's upkeep after them.
     assert_eq!(
-        enforced_on(&config),
+        enforced_on(&config)[..2],
         ["atomos-resident.service", "atomos-zfs-arc.service"]
     );
     assert_eq!(
         holding(&config, "atomos-apparmor-profiles.service"),
         UnitHolding::Claimed
     );
-    // No enforced unit is debt.
-    for unit in ENFORCED {
-        assert!(
-            UNPROFILED.iter().all(|row| row.unit != *unit),
-            "{unit} is enforced and a debt row"
-        );
-    }
     // Each debt row says what is loaded as it stands: the enforced units'
     // profiles, by the one loader (decisions-r42 R42-5); and the decision
     // in force, the owner's D-20261229-2247, which replaced his of
@@ -2105,7 +2125,7 @@ fn the_device_vault_s_two_units_are_enforced_each_after_the_one_loader() {
     let config =
         alone(&kept).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
     assert_eq!(
-        enforced_on(&config),
+        enforced_on(&config)[..5],
         [
             "atomos-device-vault-kept.service",
             "atomos-device-vault-record.service",
@@ -2513,7 +2533,7 @@ fn the_parser_is_on_every_member_of_a_cluster_and_beside_every_enforced_unit() {
         );
     }
     assert_eq!(
-        enforced_on(&pooled),
+        enforced_on(&pooled)[..2],
         ["atomos-resident.service", "atomos-zfs-arc.service"]
     );
     assert_eq!(enforced_on(&sleeping), ["atomos-resident.service"]);
@@ -2840,12 +2860,12 @@ fn the_founding_s_unit_is_enforced_on_every_member() {
 #[test]
 fn a_desktop_s_halting_consoles_are_enforced_and_claimed_only_where_a_running_machine_shows_it() {
     use atomos_config::expectations::{
-        ENFORCED, PARSER_RUN_BY_THE_LOADER_ALONE, UNPROFILED, enforced_on,
+        PARSER_RUN_BY_THE_LOADER_ALONE, UNPROFILED, enforced_on, is_enforced,
     };
     let unit = atomos_config::schema::desktop::CONSOLES_HALTED_UNIT;
     let profile = unit.trim_end_matches(".service");
     let desktop = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  users: [ada]\n";
-    assert!(ENFORCED.contains(&unit));
+    assert!(is_enforced(unit));
     assert!(UNPROFILED.iter().all(|row| row.unit != unit));
     let config =
         alone(desktop).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));

@@ -158,7 +158,9 @@ fn settings_the_observer_of_overlaps_would_refuse_are_refused_by_the_build() {
 /// `systemd.exec(5)` (`AppArmorProfile=` without `-`).
 #[test]
 fn the_observer_of_overlaps_runs_under_its_own_profile_enforced() {
-    use atomos_config::expectations::{Check, ENFORCED, UNPROFILED, derive, profiles_loader_unit};
+    use atomos_config::expectations::{
+        Check, UNPROFILED, derive, is_enforced, profiles_loader_unit,
+    };
     let built = common::built_assembled(common::linked_router());
     let unit = text(&built.image, &format!("/etc/systemd/system/{OVERLAP_UNIT}"));
     let profile = OVERLAP_UNIT.trim_end_matches(".service");
@@ -186,7 +188,7 @@ fn the_observer_of_overlaps_runs_under_its_own_profile_enforced() {
             .any(|said| said.trim_start().starts_with("capability")),
         "{rules}"
     );
-    assert!(ENFORCED.contains(&OVERLAP_UNIT));
+    assert!(is_enforced(OVERLAP_UNIT));
     assert!(UNPROFILED.iter().all(|debt| debt.unit != OVERLAP_UNIT));
     let claims = derive(&built.config);
     let enforced = claims
@@ -209,12 +211,12 @@ fn the_observer_of_overlaps_runs_under_its_own_profile_enforced() {
 /// among every unit the machine claims (`claimed`).
 #[test]
 fn the_observer_of_overlaps_is_enforced_as_every_claimed_unit_says() {
-    use atomos_config::expectations::{ENFORCED, claimed, enforced_on};
+    use atomos_config::expectations::{claimed, enforced_on, is_enforced};
 
     let among_claimed = |config: &atomos_config::schema::Config| -> Vec<String> {
         claimed(config)
             .into_iter()
-            .filter(|unit| ENFORCED.contains(&unit.as_str()))
+            .filter(|unit| is_enforced(unit))
             .collect()
     };
     let berlin = common::linked_router();

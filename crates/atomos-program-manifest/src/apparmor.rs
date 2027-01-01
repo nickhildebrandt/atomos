@@ -254,7 +254,7 @@ pub struct Grant {
 
 /// The tokens a trace writes for the steps of a path that name a person, a
 /// login session or a root of the machine's trust store
-/// (crates/atomos-modules/data/apparmor-trace.tsv), each with the
+/// (crates/atomos-modules/data/observed-reach.tsv), each with the
 /// `AppArmor` pattern a profile says in its place (apparmor.d(5),
 /// "Globbing"): `%U`, a person's user ID, any step that begins with a
 /// digit, as every user ID does; `%L`, a login session's ID, any step;
@@ -263,6 +263,15 @@ pub struct Grant {
 /// chain ends in, or the first its store's check finds, never one a profile
 /// can name. In a path a trace recorded, a `%` is a token's alone.
 pub const TRACED_STEPS: [(&str, &str); 3] = [("%U", "[0-9]*"), ("%L", "*"), ("%R", "**")];
+
+/// Why a profile has the rules its trace recorded ([`Observed`]), said
+/// above them: the one line by which those rules are told from the ones
+/// its manifest gives -- so that a test guest can load the profile without
+/// them, and its trace sees again every access they grant, the ones no
+/// service asks any more among them (the coordinator, 2027-01-01, finding
+/// tracereds-1).
+pub const OBSERVED_BECAUSE: &str =
+    "What its trace recorded it reading, executing and connecting to.";
 
 /// An access a trace of the program recorded on a running machine: a file
 /// it read, a program it executed, or a local socket it connected to by
@@ -333,11 +342,12 @@ pub enum Class {
 /// decision 0323 as amended 2026-12-29).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Enforcement {
-    /// Laid beside its unit, neither loaded nor attached: a profile whose
-    /// trace is not whole yet, or whose service's workflows have not passed
-    /// under it.
+    /// No profile of its own: none laid, loaded or attached -- a profile no
+    /// loader loads confines nothing (the block enforcedonly) --, its unit a
+    /// row of the claims' debt (`atomos_config::expectations::UNPROFILED`)
+    /// until its profile is enforced or a domain of `SELinux` confines it.
     #[default]
-    Laid,
+    Unprofiled,
     /// Enforced: loaded into the kernel before the service starts by the
     /// one unit that loads every enforced profile of the machine
     /// ([`crate::facts::PROFILES_LOADER`], [`ProgramManifest::enforced`]),
@@ -1249,7 +1259,7 @@ impl Compiler<'_> {
         }
         rules.sort();
         Ok((!rules.is_empty()).then(|| Grant {
-            because: "What its trace recorded it reading, executing and connecting to.".to_owned(),
+            because: OBSERVED_BECAUSE.to_owned(),
             rules,
         }))
     }
@@ -1278,8 +1288,9 @@ impl ProgramManifest {
 
     /// Whether its profile is enforced: a system service's whose
     /// enforcement says so ([`Enforcement::Enforced`]), which the profiles'
-    /// loader ([`crate::facts::PROFILES_LOADER`]) loads before it starts;
-    /// no other program's, whose profile, if it has one, is laid alone.
+    /// loader ([`crate::facts::PROFILES_LOADER`]) loads before it starts,
+    /// and the one whose profile is laid (the block enforcedonly); no other
+    /// program's.
     #[must_use]
     pub fn enforced(&self) -> bool {
         self.apparmor == Enforcement::Enforced && self.class() == Class::System

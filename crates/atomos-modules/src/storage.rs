@@ -138,9 +138,8 @@ use atomos_config::schema::desktop::places_unit;
 use atomos_config::schema::storage::role::Role;
 use atomos_config::schema::storage::{
     ARC_UNIT, CHECKER, EARLY_KEY_UNIT, ENCRYPTION, HOMES_MADE, Key, MountedDataset, Owner,
-    POOL_PROPERTIES, Pool, RECORD, ROOT_PROPERTIES, ZED, ZED_RUNTIME, ZFS_DEVICE_RULE,
+    POOL_PROPERTIES, Pool, RECORD, ROOT_PROPERTIES, Upkeep, ZED, ZED_RUNTIME, ZFS_DEVICE_RULE,
     ZFS_DEVICE_RULE_TEXT, ZfsDevice, create_unit, dataset, import_unit, key_unit, lost_unit,
-    reserve_unit,
 };
 use atomos_config::schema::vault::{
     DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, EARLY_GIVE, EARLY_UNIT, GIVE, KEYRING_DIRECTORY,
@@ -677,8 +676,7 @@ fn pools(config: &Config) -> Option<Step> {
                 format!("{EARLY}{}", pool.name.value),
                 config.early_datasets().join(" "),
             )
-            .writes(unit(EARLY_KEY_UNIT))
-            .writes(systemd::profile_beside(EARLY_KEY_UNIT));
+            .writes(unit(EARLY_KEY_UNIT));
     }
     step = with_room(step, config, first);
     for one in &datasets {
@@ -773,18 +771,15 @@ fn with_pool(mut step: Step, pool: &Pool, role: Role) -> Step {
         )
         .writes(unit(&format!("local-fs.target.wants/{import}")))
         .writes(unit(&import))
-        .writes(systemd::profile_beside(&import))
         .writes(unit(&format!("local-fs.target.wants/{create}")))
         .writes(unit(&create))
-        .writes(systemd::profile_beside(&create))
         .writes(unit(&lost_unit(name)))
-        .writes(systemd::profile_beside(&lost_unit(name)))
         .writes(unit(&format!(
             "multi-user.target.wants/{}",
             lost_unit(name)
         )));
-    for what in LOOKED_AFTER {
-        let service = format!("atomos-{what}-{name}");
+    for upkeep in Upkeep::LOOKED_AFTER {
+        let service = upkeep.program(name);
         step = step
             .writes(unit(&format!("{service}.service")))
             .writes(systemd::profile_beside(&service))
@@ -794,7 +789,6 @@ fn with_pool(mut step: Step, pool: &Pool, role: Role) -> Step {
     if pool.is_encrypted() {
         step = step
             .writes(unit(&key_unit(name)))
-            .writes(systemd::profile_beside(&key_unit(name)))
             .writes(Place::path(format!("{CREDENTIAL_TABLES}/{ID}")));
     }
     step
@@ -805,7 +799,7 @@ fn with_pool(mut step: Step, pool: &Pool, role: Role) -> Step {
 /// unit that keeps it.
 fn with_room(step: Step, config: &Config, first: &Pool) -> Step {
     let unit = |name: &str| Place::path(format!("{}/{name}", systemd::DIRECTORY));
-    let reserving = reserve_unit(&first.name.value);
+    let reserving = Upkeep::Reserve.unit(&first.name.value);
     let room = config
         .reserved()
         .iter()
@@ -1734,7 +1728,8 @@ fn reserving_as_said(image: &mut Rootfs, step: &Step, pool: &str, room: &str) ->
 /// reservation the pool has no room for is said at the error level, and
 /// the unit fails; nothing waits for it. As root ([`Root::PoolUpkeep`]),
 /// with the right to administer, which `zfs set` asks for, and `/dev/zfs`
-/// alone of the devices, which is root's alone ([`ZFS_DEVICE_RULE`]).
+/// alone of the devices, which is root's alone ([`ZFS_DEVICE_RULE`]), under
+/// its profile enforced ([`Upkeep::Reserve`]; roadmap M4.9).
 fn reserving(
     image: &mut Rootfs,
     pool: &str,
@@ -1744,7 +1739,7 @@ fn reserving(
     let start = reserve(pool, room, journals, recorded);
     let start: Vec<&str> = start.iter().map(String::as_str).collect();
     let mut program = ProgramManifest::new(
-        reserve_unit(pool).trim_end_matches(".service"),
+        Upkeep::Reserve.program(pool),
         format!("Keep room on the pool {pool} for what atomos keeps on it"),
     )
     .running(&start);
@@ -1755,6 +1750,7 @@ fn reserving(
     program.devices = vec![Device::Zfs];
     program.writable = vec![linked::JOURNALS.to_owned()];
     program.limits.time = Some(RESERVE_LIMIT.to_owned());
+    program.apparmor = Enforcement::Enforced;
     let mut service = Service::declared(program).in_layer(Layer::Storage).at_boot(
         Stage::LocalFileSystems,
         "each kept dataset's room is set once its pool is imported",
@@ -2010,11 +2006,6 @@ fn planned_with(pool: &str, datasets: &[String]) -> Vec<String> {
         .collect()
 }
 
-/// What looks after each pool, each a service of atomos's and its timer,
-/// `atomos-<what>-<pool>`: its scrub, its trim, the check of its devices'
-/// health and of its room.
-const LOOKED_AFTER: [&str; 4] = ["scrub", "trim", "device-errors", "pool-room"];
-
 /// How full a pool may get before it is said, in per cent: the fault of
 /// the runtime catalogue's row of the quantity the room watch reads,
 /// `pool-room-used`, nine tenths of the room its datasets may fill (Q-296;
@@ -2031,10 +2022,12 @@ fn full() -> i64 {
 /// devices' health checked and its room watched every day (Q-296) -- each a
 /// service of atomos's own, `atomos-pools` and the act, as root
 /// ([`Root::PoolUpkeep`]) with `/dev/zfs` alone of the devices, which is
-/// root's alone ([`ZFS_DEVICE_RULE`]; attack-r35-1), started by a timer. A
-/// scrub and a trim are ZFS's to run, in the kernel, with the right to
-/// administer, and each service waits for its end; the two that look hold
-/// no capability.
+/// root's alone ([`ZFS_DEVICE_RULE`]; attack-r35-1), started by a timer,
+/// under its kind's profile enforced ([`Upkeep`]; roadmap M4.9): loaded at
+/// every boot by the one loader, which the ARC's sizing unit, enforced
+/// wherever a pool is, starts before any timer fires. A scrub and a trim
+/// are ZFS's to run, in the kernel, with the right to administer, and each
+/// service waits for its end; the two that look hold no capability.
 ///
 /// - The trim names the disks ZFS can write to, `ONLINE` or `DEGRADED`, one
 ///   by one, and waits for each: OpenZFS refuses a whole trim for one disk
@@ -2065,10 +2058,9 @@ fn full() -> i64 {
 /// pool's size takes.
 fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
     let full = full().to_string();
-    let [scrubbed, trimmed, checked, watched] = LOOKED_AFTER;
-    for (what, description, start, administers, calendar, spread, limit) in [
+    for (upkeep, description, start, administers, calendar, spread, limit) in [
         (
-            scrubbed,
+            Upkeep::Scrub,
             format!("Scrub the pool {pool}"),
             vec![CHECKER, "scrub", pool],
             true,
@@ -2077,7 +2069,7 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
             None,
         ),
         (
-            trimmed,
+            Upkeep::Trim,
             format!("Trim the pool {pool}'s disks"),
             vec![CHECKER, "trim", pool],
             true,
@@ -2087,7 +2079,7 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
             None,
         ),
         (
-            checked,
+            Upkeep::DeviceErrors,
             format!("Check the health of the pool {pool}'s devices"),
             vec![CHECKER, "health", pool],
             false,
@@ -2096,7 +2088,7 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
             Some(LOOK_LIMIT),
         ),
         (
-            watched,
+            Upkeep::Room,
             format!("Check how full the pool {pool} is"),
             vec![CHECKER, "room", pool, &full],
             false,
@@ -2105,8 +2097,8 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
             Some(LOOK_LIMIT),
         ),
     ] {
-        let name = format!("atomos-{what}-{pool}");
-        let mut program = ProgramManifest::new(&name, description.clone()).running(&start);
+        let mut program =
+            ProgramManifest::new(upkeep.program(pool), description.clone()).running(&start);
         if let Some(limit) = limit {
             program.limits.time = Some(format!("{}s", limit.as_secs()));
             program.stopped = Stopped::KilledWithinSeconds;
@@ -2118,6 +2110,7 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
             program.capabilities = vec![Capability::Administer];
         }
         program.devices = vec![Device::Zfs];
+        program.apparmor = Enforcement::Enforced;
         let mut service = Service::declared(program).in_layer(Layer::Storage);
         service.after = vec![import_unit(pool)];
         systemd::timer(

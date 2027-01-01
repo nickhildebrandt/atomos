@@ -1150,7 +1150,7 @@ fn a_program_s_class_is_the_browser_s_the_container_host_s_a_session_s_or_a_syst
 ///
 /// A system service whose profile is enforced is enforced -- loaded by the
 /// profiles' one loader -- and names its profile in its unit without `-`;
-/// one whose profile is laid alone, and a program of any other class
+/// one without a profile of its own, and a program of any other class
 /// whatever its enforcement says, neither.
 #[test]
 fn an_enforced_system_service_names_its_profile_and_no_other_program_does() {
@@ -1169,7 +1169,7 @@ fn an_enforced_system_service_names_its_profile_and_no_other_program_does() {
     );
     for program in [
         ProgramManifest {
-            apparmor: Enforcement::Laid,
+            apparmor: Enforcement::Unprofiled,
             ..enforced.clone()
         },
         ProgramManifest {
@@ -1192,7 +1192,10 @@ fn an_enforced_system_service_names_its_profile_and_no_other_program_does() {
             "{program:?}"
         );
     }
-    assert_eq!(ProgramManifest::new("x", "y").apparmor, Enforcement::Laid);
+    assert_eq!(
+        ProgramManifest::new("x", "y").apparmor,
+        Enforcement::Unprofiled
+    );
 }
 
 /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle: specification.

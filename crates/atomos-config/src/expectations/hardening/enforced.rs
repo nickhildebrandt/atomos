@@ -18,6 +18,106 @@ use super::{enforced_on, parser_on, profiles_loader_unit};
 use crate::expectations::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section};
 use crate::schema::Config;
 use crate::schema::desktop::CONSOLES_HALTED_UNIT;
+use crate::schema::storage::Upkeep;
+
+/// The system services whose `AppArmor` profile is enforced (roadmap M4.9;
+/// decision 0323 as amended 2026-12-29) -- the ARC's sizing, the device
+/// vault's two units (D-20261225-0413-3), the observer of overlaps, the
+/// barrier before the pools (decision 0065 as amended 2026-12-29), the
+/// shipper of the security events (decision 0356), units that came after
+/// the rule that a new unit brings its own profile (D-20261230-0038-3), the
+/// atomos Network Manager, which holds `CAP_NET_ADMIN` and reads what
+/// strangers send, where it owns the links (decision 0338; the
+/// coordinator's ruling of 2026-12-30 that it gets no debt row), the watch
+/// of a cluster member's pods' tasks (decision 0152 as amended 2026-12-28;
+/// the coordinator's note of 2026-12-30 05:32), the updater's wait for the
+/// moment a machine starts again (M9.63), which reads logind on the system
+/// bus, wherever an administrator signs versions (the coordinator's ruling
+/// of 2027-01-01 that it gets its own profile and no debt row), the holder
+/// of the way to sleep and back, a new unit too (decision 0400), the unit
+/// of the founding's answers on a cluster's member, which came after the
+/// same rule, the unit that puts a desktop's consoles back on its screen as
+/// a failure halts it (decision 0269 point 3), with which a shutdown waits
+/// for the loader (decision 0152 point 2 as amended 2026-12-30), the
+/// resolver's front of DNS over TLS, which reads what strangers send on
+/// port 853, where the machine serves it (Q-634; its profile built before
+/// D-20270101-0213, which keeps it), and each pool's five units of its
+/// upkeep, as root with `/dev/zfs` (attack-r35-1, roadmap M19.76; the block
+/// enforcedonly), named by their kind ([`Enforced::EachPool`]), never by a
+/// pool's name: each runs under its profile, loaded into the kernel before
+/// it starts by the one loader of every enforced profile of the machine
+/// ([`profiles_loader_unit`]) and attached by `AppArmorProfile=` without
+/// `-`, so that it never runs unconfined. Since the one loader stands, a
+/// name that joins the list is gated by its counts -- one loader unit, one
+/// parser run, every name of the list loaded exactly once -- and the whole
+/// list is measured again by one paired boot of the pooled fixture at each
+/// cut, one pair not separating one profile from noise (D-20261230-1133 as
+/// amended; measurement 0558, whose reproduction is `atomos-cli`'s QEMU test
+/// `what_loading_the_enforced_profiles_costs_the_start_is_measured_in_pairs`)
+/// -- each from its manifest's `Enforcement`, which the unit builder writes,
+/// and which atomos-modules' tests hold to this list on every example. No row
+/// of [`UNPROFILED`](super::UNPROFILED) names one: its processes are
+/// profiled, and `hardening:apparmor/every_process_profiled` finds them
+/// enforced, asking an enforced unit before any debt row. A profile is laid
+/// only where its unit is enforced (the block enforcedonly): a profile no
+/// loader loads confines nothing.
+pub const ENFORCED: &[Enforced] = &[
+    Enforced::Unit(crate::schema::storage::ARC_UNIT),
+    Enforced::Unit(crate::schema::vault::RECORD_UNIT),
+    Enforced::Unit(crate::schema::vault::KEPT_UNIT),
+    Enforced::Unit(crate::schema::networks::OVERLAP_UNIT),
+    Enforced::Unit(crate::schema::vault::BARRIER_UNIT),
+    Enforced::Unit(crate::machine::NETWORK_MANAGER_UNIT),
+    Enforced::Unit(crate::project::POD_TASKS_UNIT),
+    Enforced::Unit(crate::schema::update::RESTARTER),
+    Enforced::Unit(crate::expectations::SLEEP_RESIDENT_UNIT),
+    Enforced::Unit(crate::project::FOUNDING_UNIT),
+    Enforced::Unit(CONSOLES_HALTED_UNIT),
+    Enforced::Unit(crate::schema::telemetry::SECURITY_UNIT),
+    Enforced::Unit(crate::schema::dns::SERVED_UNIT),
+    Enforced::EachPool(Upkeep::Reserve),
+    Enforced::EachPool(Upkeep::Scrub),
+    Enforced::EachPool(Upkeep::Trim),
+    Enforced::EachPool(Upkeep::DeviceErrors),
+    Enforced::EachPool(Upkeep::Room),
+];
+
+/// What [`ENFORCED`] names: one unit, or one kind of unit of every pool.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Enforced {
+    /// The unit of this name.
+    Unit(&'static str),
+    /// Each pool's unit of this kind of its upkeep, whatever the pool's
+    /// name ([`Upkeep::unit`]).
+    EachPool(Upkeep),
+}
+
+impl Enforced {
+    /// Whether `unit` is one this names.
+    #[must_use]
+    pub fn names(self, unit: &str) -> bool {
+        match self {
+            Self::Unit(name) => name == unit,
+            Self::EachPool(kind) => Upkeep::of_unit(unit) == Some(kind),
+        }
+    }
+
+    /// A unit this names, as the pool `pool`'s where it names a kind: what
+    /// a test lays or plants in its place.
+    #[must_use]
+    pub fn unit(self, pool: &str) -> String {
+        match self {
+            Self::Unit(name) => name.to_owned(),
+            Self::EachPool(kind) => kind.unit(pool),
+        }
+    }
+}
+
+/// Whether `unit`'s profile is enforced: whether [`ENFORCED`] names it.
+#[must_use]
+pub fn is_enforced(unit: &str) -> bool {
+    ENFORCED.iter().any(|enforced| enforced.names(unit))
+}
 
 /// Where a breaker lays a unit in the place of the image's, above
 /// `/etc/systemd/system` in systemd's search path (`systemd.unit(5)`), gone
@@ -52,7 +152,8 @@ const STARTED_BY_A_CONNECTION: [&str; 1] = [crate::project::FOUNDING_UNIT];
 ///   the profile away and stopping the unit -- the claim's answer naming
 ///   the profile -- and mended by the loader, which loads every enforced
 ///   profile again and starts none of their units, and the unit started
-///   again.
+///   again; a unit its timer starts ([`Upkeep::timed`]) waits for its
+///   time instead, its profile loaded since the machine's start.
 ///   Not started while broken: systemd refuses that start
 ///   (`status=231/APPARMOR`), and the kernel's record of it, which it does
 ///   not make every time, would be a refusal no breaker can declare.
@@ -98,7 +199,9 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
         // a second measurement would move the PCR past every phase signed
         // after it (decision 0065 as amended 2026-12-29). Its profile is
         // taken away and loaded again alone, as the profile of a unit a
-        // connection starts is, which nothing else starts or stops.
+        // connection starts is, which nothing else starts or stops. A unit
+        // its timer starts waits for its time, its profile loaded since the
+        // machine's start.
         let (breaks, mends) = if ONCE_A_BOOT.contains(&unit.as_str())
             || STARTED_BY_A_CONNECTION.contains(&unit.as_str())
         {
@@ -107,12 +210,14 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
                 format!("systemctl restart {loader}"),
             )
         } else {
+            let started = if Upkeep::of_unit(&unit).is_some_and(Upkeep::timed) {
+                String::new()
+            } else {
+                format!(" && systemctl restart {unit}")
+            };
             (
                 format!("printf %s {profile} > {POLICY_REMOVE} && systemctl stop {unit}"),
-                format!(
-                    "systemctl restart {loader} && systemctl reset-failed {unit} && systemctl \
-                     restart {unit}"
-                ),
+                format!("systemctl restart {loader} && systemctl reset-failed {unit}{started}"),
             )
         };
         if unit != CONSOLES_HALTED_UNIT {

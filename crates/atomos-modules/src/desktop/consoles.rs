@@ -50,7 +50,7 @@ pub(super) fn consoles_first() -> Vec<String> {
 /// start the shutdown cancels, and nothing is put on the screen.
 #[must_use]
 pub fn consoles() -> Service {
-    consoles_run_by(CONSOLES_UNIT, Enforcement::Laid)
+    consoles_run_by(CONSOLES_UNIT, Enforcement::Unprofiled)
 }
 
 /// The unit that puts every console back on the screen where a unit whose

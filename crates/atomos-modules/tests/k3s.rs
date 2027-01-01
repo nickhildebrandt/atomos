@@ -656,7 +656,7 @@ fn k3s_asks_its_pool_s_record_before_it_founds_and_tells_it_once_etcd_is_up() {
 #[test]
 fn the_founding_s_unit_runs_under_its_own_profile_enforced() {
     use atomos_config::expectations::{
-        Check, ENFORCED, UNPROFILED, derive, enforced_on, profiles_loader_unit,
+        Check, UNPROFILED, derive, enforced_on, is_enforced, profiles_loader_unit,
     };
     use atomos_config::project::FOUNDING_UNIT;
     let built = common::built_assembled(common::cluster().swap_remove(0));
@@ -704,7 +704,7 @@ fn the_founding_s_unit_runs_under_its_own_profile_enforced() {
         1,
         "{rules}"
     );
-    assert!(ENFORCED.contains(&FOUNDING_UNIT));
+    assert!(is_enforced(FOUNDING_UNIT));
     assert!(
         enforced_on(&built.config)
             .iter()
