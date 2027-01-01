@@ -1,0 +1,14 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# libpq's C objects the crate owns, a line each, sorted by their C type:
+# <C type> <kind> <release fn> <reference> <threads> <precondition>
+# (decision 0422 section 4; `cargo xtask build binding atomos-libpq`
+# writes src/raw/handles.rs from it). A connection may go to another
+# thread but is used from one at a time, and a result, read-only once
+# made, may be read from several at once (PostgreSQL 17's documentation,
+# section 32.20, "Behavior in Threaded Programs"): PQ-2 and PQ-3 cite it.
+# The options a connection string is read into are read where they were
+# parsed, and freed there.
+PGconn object PQfinish - Send PQ-2
+PGresult object PQclear - Send+Sync PQ-3
+PQconninfoOption object PQconninfoFree - - -

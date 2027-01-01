@@ -130,6 +130,7 @@ pub const LINKED: &str = "sysroot-libraries";
 pub const COMPONENTS: &[(&str, &str)] = &[
     ("ffmpeg", include_str!("../data/ffmpeg.pin")),
     ("openzfs", include_str!("../data/openzfs.pin")),
+    ("libpq", include_str!("../data/libpq.pin")),
 ];
 
 /// Why the sysroot cannot be linked against.
