@@ -1391,10 +1391,15 @@ fn unread_rows(tree: &Tree, rows: &syn::File) -> Vec<Finding> {
             let message = match name {
                 None => format!("{constant} names a reader the rule cannot read"),
                 Some(name) => {
-                    let own = format!("crates/{name}/src/");
-                    let reads = read.get(&(0, constant.clone())).is_some_and(|places| {
-                        places.iter().any(|(path, _)| path.starts_with(&own))
-                    });
+                    // Its crate's `src/`, flat or in its place.
+                    let own = |path: &str| {
+                        crate::domains::in_crate(path).is_some_and(|krate| {
+                            krate.folder == name && krate.within.starts_with("src/")
+                        })
+                    };
+                    let reads = read
+                        .get(&(0, constant.clone()))
+                        .is_some_and(|places| places.iter().any(|(path, _)| own(path)));
                     if reads {
                         return None;
                     }
@@ -1690,5 +1695,28 @@ mod tests {
         let mut uses = Uses::new("crates/atomos-node/src/lib.rs", &[], &followed);
         uses.segments(&[]);
         assert_eq!(uses.raised(), Vec::new());
+    }
+
+    /// Verifies: REQ-OBSERVE-369. Technique: partition over where the
+    /// reader's crate lies. Oracle: specification -- a row's reader that
+    /// reads it in its code holds, its crate laid flat and as the move
+    /// lays it, in a domain and in a component.
+    #[test]
+    fn a_row_s_reader_reads_it_in_its_crate_flat_or_in_its_place() {
+        let passer = &CHECKS.passers[0];
+        let reader = "crates/atomos-modules/src/storage.rs";
+        assert!(passer.files.iter().any(|(path, _)| *path == reader));
+        for place in crate::domains::CASE_PLACES {
+            let mut tree = crate::Tree::new();
+            for (path, text) in passer.files {
+                let path = if *path == reader {
+                    crate::domains::laid(place, path)
+                } else {
+                    (*path).to_owned()
+                };
+                tree.insert(path, text.as_bytes());
+            }
+            assert_eq!((CHECKS.check)(&tree), [], "{place}");
+        }
     }
 }
