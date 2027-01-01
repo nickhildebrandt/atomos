@@ -1652,7 +1652,7 @@ pub struct Standing {
 /// §4 as amended 2026-12-31).
 pub const DATABASE_POD_TASKS: u64 = 150;
 
-/// The least of the sizes machines are sold with ([`SIZES`]), in bytes,
+/// The least of the sizes machines are sold with (`SIZES`), in bytes,
 /// on which a member of a site's cluster like `config` gives its pods
 /// `times` what stands on it ([`Standing`]): their memory, and one pod's
 /// bound of tasks -- by the kubelet's rule `atomos-node` lays at every
