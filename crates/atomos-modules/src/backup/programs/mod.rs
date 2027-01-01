@@ -24,9 +24,11 @@ use atomos_time::program::{JUMPED, TRUSTED, UNTRUSTED};
 
 use chain::{CHAINED, JUDGED, NAMED_AHEAD_AT_MOST};
 use delegation::DELEGATION;
+use shared::REACHED;
 
 mod chain;
 mod delegation;
+mod shared;
 
 /// Where a hub keeps what it knows of each machine it pulls, a file each,
 /// named for the machine: its address, its pools and the account it is
@@ -84,21 +86,6 @@ pub const HOST: &str = "host";
 /// check its pool's key (atomos-backup's own name of it), and the
 /// snapshots the key they sign with.
 pub const KEY: &str = "key";
-
-/// What every program of the backup's reaches an endpoint with: OpenSSH's
-/// client, told nothing but what this says -- the key, the one host key it
-/// accepts for the address, the cryptography register's key exchange,
-/// cipher, MAC and kind of host key, and no agent, no forwarding, no prompt
-/// -- and reading nothing of its own input (`-n`), which is the list a
-/// program's loop reads.
-const REACHED: &str = r#"reach() {
-    ssh -n -T -F /dev/null -p @PORT@ -i "$CREDENTIALS_DIRECTORY/@KEY@" -o IdentitiesOnly=yes \
-        -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=@KNOWN_HOSTS@ \
-        -o GlobalKnownHostsFile=/dev/null -o ForwardAgent=no -o ForwardX11=no \
-        -o ClearAllForwardings=yes -o ServerAliveInterval=30 -o KexAlgorithms=@KEX@ \
-        -o Ciphers=@CIPHERS@ -o MACs=@MACS@ -o HostKeyAlgorithms=@HOST_KEY@ \
-        "@ENDPOINT_ACCOUNT@@$1" "$2"
-}"#;
 
 /// What a list of the backup's is, line by line, as an extended regular
 /// expression: a snapshot, its GUID and its signature or `-`; or, from a
@@ -503,6 +490,8 @@ if [ "${2:-}" = undecided ]; then
     done
     exit 1
 fi
+connect "$address" ||
+    { echo "<3>$machine is not reached at $address: nothing is pulled, and what this hub holds of it stays as it is"; exit 1; }
 listed=$(reach "$address" list)
 grammar "$machine" "$listed"
 # A machine that has taken no snapshot yet has nothing to pull: said, and no
@@ -854,8 +843,8 @@ esac
 /// What fetches a pool's backups back from the hub (Q-454), given the pool
 /// and `newest`, `ordered` -- the moment the pool's restore order names,
 /// where the image carries one not carried out yet, and nothing where it
-/// carries none -- or a moment: what an earlier fetch left taken away; then
-/// of the moments the hub holds a backup of each of the pool's datasets at,
+/// carries none -- or a moment: what an earlier fetch left taken away, once
+/// the hub answered with its list; then of the moments the hub holds a backup of each of the pool's datasets at,
 /// the one asked, the same for every dataset, each received whole below the
 /// pool's [`STAGING`] -- whose `volmode=none` keeps a volume from a device
 /// -- and held to being received whole ([`WHOLE`]) and to the GUID it was
@@ -869,10 +858,12 @@ esac
 /// them in, said unconfirmed at the warning level. A moment asked by name
 /// is taken as named. Whichever moment it is, where its name lies after the
 /// time the machine's time service trusts, said at the warning level
-/// ([`JUDGED`]). Each dataset is fetched alone: one whose receive fails, or
-/// that is not what it is held to, is said naming the hub, destroyed whole
-/// -- a volume, a descendant too -- and the next fetched; the check then
-/// refuses that one alone. Where the hub holds no moment of every dataset
+/// ([`JUDGED`]). Each dataset is fetched alone: one that is not what it is
+/// held to is said naming the hub, destroyed whole -- a volume, a descendant
+/// too -- and the next fetched; one whose receive fails, which leaves
+/// nothing, is said and the next fetched; the check then refuses that one
+/// alone. Nothing is destroyed for a connection that failed: where it cannot
+/// be made, or ends, the fetch ends failed there ([`REACHED`]). Where the hub holds no moment of every dataset
 /// yet, it ends [`NOTHING_TO_FETCH`]; where it fetched none, 1.
 const FETCH: &str = r##"#!/bin/sh
 # Written by atomos: fetches a pool's backups of one moment back from the
@@ -909,9 +900,12 @@ if [ "$asked" = ordered ]; then
         already=" $* "
     fi
 fi
-@RELEASE_PROGRAM@ "$pool"
+connect "$hub" ||
+    { echo "<3>the hub is not reached at $hub: nothing of $pool is fetched, and what an earlier fetch left stays as it is"; exit 1; }
 listed=$(reach "$hub" list)
 grammar "the hub" "$listed"
+# What an earlier fetch left goes once the hub answered, never before.
+@RELEASE_PROGRAM@ "$pool"
 names=$(for name in $(restored "$pool"); do
     case $already in *" $name "*) ;; *) echo "$name" ;; esac
 done | tr '\n' ' ')
@@ -989,8 +983,15 @@ for name in $names; do
         got=$((got + 1))
         continue
     fi
+    if zfs list -H -o name "$fetched" >/dev/null 2>&1; then
+        refused "$fetched, kept from an earlier fetch, is not the snapshot the hub listed as of ${moment#@PREFIX@}"
+    fi
+    # A receive that failed left nothing, and nothing is taken away for it:
+    # the connection may have ended, which says nothing of any data.
     if ! reach "$hub" "send $pool/$name $moment" | zfs receive -u "$fetched"; then
-        refused "the hub sent $pool/$name as of ${moment#@PREFIX@} as nothing that could be received"
+        connected "$hub" ||
+            { echo "<3>the connection to the hub ended before $pool/$name was fetched whole: the fetch ends, and what was fetched stays as it is"; exit 1; }
+        echo "<3>the hub sent $pool/$name as of ${moment#@PREFIX@} as nothing that could be received"
         continue
     fi
     if ! whole "$fetched"; then

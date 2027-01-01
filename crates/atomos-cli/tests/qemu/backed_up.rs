@@ -13,6 +13,7 @@
 //! machine's part of its tree, lost, never made anew.
 
 use std::collections::BTreeSet;
+use std::path::Path;
 
 use atomos_backup_moment::SNAPSHOT_PREFIX;
 use atomos_backup_moment::keeping::{
@@ -53,6 +54,7 @@ use crate::acceptance::slots::starting;
 use crate::acceptance::stop_ends::{Ended, UnitStop};
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::clocked::as_the_clock_starts;
+use crate::common::fixtures::edited;
 use crate::common::value_of;
 
 /// The memory the machine that runs the project's Management Plane is
@@ -68,6 +70,24 @@ const NOTHING_MARKED: Condition = Condition {
     checked: false,
     held: false,
 };
+
+/// The project's machine `files` with four datasets more: seven of the
+/// pool's key, and the journal's, so that a pull and a fetch ask for more
+/// than the five connections the firewall lets one client start at once,
+/// over the one each makes.
+fn backing_up_more(project: &Path) {
+    let configured = project.join("files.atomos.yaml");
+    let fixture = std::fs::read_to_string(&configured).expect("the machine's file");
+    let more = ["minutes", "drawings", "letters", "plans"]
+        .map(|name| format!("      - name: {name}\n        path: /var/lib/{name}\n"))
+        .concat();
+    let ledger = "      - name: ledger\n        path: /var/lib/ledger\n";
+    std::fs::write(
+        &configured,
+        edited(&fixture, ledger, &format!("{ledger}{more}")),
+    )
+    .expect("the machine's file, with more datasets");
+}
 
 #[test]
 fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
@@ -111,6 +131,7 @@ fn a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole() {
         ],
         &at.join("backed-up"),
     );
+    backing_up_more(&project);
     // One test at a time, as asked (M0.146): the number a person gives
     // reaches the plan, which says it is theirs.
     let (said, passed) = atomos_test_told(

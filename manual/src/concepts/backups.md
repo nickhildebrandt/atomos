@@ -224,6 +224,11 @@ project's recovery key, for as long as its backups are needed.
   different releases may not understand each other's streams.
 - **A pull cut short starts that step again.** atomos uses no resumable
   receive: a resume token is one more input a hub would have to trust.
+- **A pull refused is made at the next timer.** A machine accepts five new
+  backup connections at once from its hub and one more every two seconds. A
+  pull makes one, so only pulls started by hand in quick succession meet the
+  limit: that pull fails, `atomos-backup-pull-<machine>.service` stands
+  failed until the next one, and what the hub holds stays.
 - **Classes are not pulled.** A machine of a class has no fixed address
   for the hub to reach.
 - **The datasets of the early key** that are backed up -- the journal and,

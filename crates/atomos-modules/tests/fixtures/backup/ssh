@@ -3,22 +3,60 @@
 # machine of the test named for the host -- "$S/far/<host>", the path of
 # that machine's stand-ins and the scope its key is forced to -- and runs
 # that machine's endpoint as sshd does, the request as the client asked it.
+# A connection is a line of "connections" of the machine it reaches: one
+# made to be shared (`-M`), which is there while its socket (`-S`) is, or a
+# request's own where none is shared and no other way is named for it
+# (`-o ProxyCommand=`, ssh_config(5)), as OpenSSH falls back to one.
 # A stream it is told to tamper with ("$S/far/<host>.tampered") has its
 # first word changed on the way; a list it is told ("$S/far/<host>.listed")
-# is answered in place of the endpoint's.
+# is answered in place of the endpoint's; and a shared connection it is told
+# to lose ("$S/far/<host>.lost", "<requests> <bytes>") ends after so many
+# requests were answered, so many bytes into the answer of the next.
 set -eu
-for one; do at=${request:-}; request=$one; done
+at= request= option= shared= control= way=
+for one; do
+    at=$request request=$one
+    case $option in -S) shared=$one ;; -O) control=$one ;; esac
+    case $one in -M) control=make ;; ProxyCommand=*) way=$one ;; esac
+    option=$one
+done
+[ -z "$control" ] || at=$request
 host=${at#*@}
-echo "ssh $at $request" >> "$S/calls"
 far="$S/far/$host"
+case $control in
+    check) [ -e "$shared" ] || exit 255; exit 0 ;;
+    exit) [ -e "$shared" ] || exit 255; rm "$shared"; exit 0 ;;
+    '') echo "ssh $at $request" >> "$S/calls" ;;
+esac
 [ -f "$far" ] || { echo "ssh: connect to host $host port 2022: No route to host" >&2; exit 255; }
 read -r there scope < "$far"
-if [ "$request" = list ] && [ -f "$far.listed" ]; then
-    cat "$far.listed"
+if [ "$control" = make ]; then
+    echo "$at" >> "$there/connections"
+    : > "$shared"
     exit 0
 fi
+if [ -z "$shared" ] || [ ! -e "$shared" ]; then
+    [ -z "$way" ] || { echo "Connection closed by UNKNOWN port 65535" >&2; exit 255; }
+    echo "$at" >> "$there/connections"
+fi
+answered() {
+    if [ "$request" = list ] && [ -f "$far.listed" ]; then
+        cat "$far.listed"
+        return
+    fi
+    S=$there PATH="$there/bin:$PATH" SSH_ORIGINAL_COMMAND=$request "$there/bin/send-a-backup" -c "$scope"
+}
+if [ -f "$far.lost" ]; then
+    read -r left bytes < "$far.lost"
+    if [ "$left" -eq 0 ]; then
+        answered | head -c "$bytes"
+        rm "$shared"
+        exit 255
+    fi
+    echo "$((left - 1)) $bytes" > "$far.lost"
+fi
 if [ -f "$far.tampered" ]; then
-    S=$there PATH="$there/bin:$PATH" SSH_ORIGINAL_COMMAND=$request "$there/bin/send-a-backup" -c "$scope" | sed 's/^stream/tampered/'
+    answered | sed 's/^stream/tampered/'
 else
-    S=$there PATH="$there/bin:$PATH" SSH_ORIGINAL_COMMAND=$request exec "$there/bin/send-a-backup" -c "$scope"
+    answered
 fi

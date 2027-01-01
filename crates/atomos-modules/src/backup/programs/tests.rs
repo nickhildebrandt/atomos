@@ -63,6 +63,7 @@ impl Machine {
             "etc/restore",
             "keys",
             "run",
+            "runtime",
             "tmp",
             "far",
             "content",
@@ -149,6 +150,7 @@ impl Machine {
             ),
             ("S", self.at().into()),
             ("TMPDIR", self.at().join("tmp").into()),
+            ("RUNTIME_DIRECTORY", self.at().join("runtime").into()),
             ("CREDENTIALS_DIRECTORY", self.at().join("keys").into()),
         ];
         if let Some(asked) = asked {
