@@ -34,9 +34,10 @@
 //!   description carries and its unit's name and bus name are read from:
 //!   one ID, said once;
 //! - [`Unit::Infrastructure`]: a service of the session's infrastructure,
-//!   a D-Bus service started with the graphical session and by its name --
-//!   the Clocks' alarm service (decision 0138), the Secret Service
-//!   (decision 0242), the search service (decision 0205) -- which lays on
+//!   a D-Bus service started by its name and, where its [`Starter`] says
+//!   so, with the graphical session -- the Clocks' alarm service (decision
+//!   0138) and the search service (decision 0205) with the session, the
+//!   Secret Service (decision 0242) by its name alone -- which lays on
 //!   itself all an unprivileged process may lay on itself, and, where it
 //!   reaches no network, a filter that lets it open local sockets alone;
 //! - [`Unit::HostSpawn`]: a service that starts the person's own programs
@@ -49,13 +50,14 @@
 //!   session's display server once it serves (roadmap M0.203), never by a
 //!   file watched for.
 //!
-//! What a session starts by itself is said by each unit's kind alone, as
-//! [`written_by`] writes its link: a service of the session's infrastructure,
-//! with the graphical session; an app and a host-spawn service, by no target
-//! at all. The session's target names no unit it wants, so that no list a
-//! builder fills can start an app at login: an app starts when it is used --
-//! by a launcher, a file opened in it, or another program's activation --
-//! and an app the person closed stays closed.
+//! What a session starts by itself is said by each unit's kind, and a
+//! service of the session's infrastructure's [`Starter`], as [`written_by`]
+//! writes its link: such a service whose starter is the graphical session,
+//! with it; every other unit, an app and a host-spawn service among them,
+//! by no target at all. The session's target names no unit it wants, so
+//! that no list a builder fills can start an app at login: an app starts
+//! when it is used -- by a launcher, a file opened in it, or another
+//! program's activation -- and an app the person closed stays closed.
 
 use atomos_app_profile::AppProfile;
 use atomos_arguments::APP_SERVICE_NAME;
@@ -297,6 +299,26 @@ const APP_ENDS: &[&str] = &[
     "closed, and an end by a fault is said in the journal by its manager.",
 ];
 
+/// What starts a service of the session's infrastructure
+/// ([`Unit::Infrastructure`]): its name on the session bus, whose file the
+/// service's module lays beside it, and, where the service must run
+/// before anything calls it, the graphical session as well.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Starter {
+    /// Its name on the session bus alone: nothing wants it, and a session
+    /// that no program calls it in never starts it.
+    BusName,
+    /// Every graphical session of the person's as well, `because` it must
+    /// run before it is asked (STD-PERF-13): a comment line each, above
+    /// its slice, and the whole beside the target that starts it, as
+    /// `X-AtomosStartedBecause=` ([`super::STARTED_BECAUSE`]). Never none
+    /// ([`install`]).
+    GraphicalSession {
+        /// Why it runs before it is asked.
+        because: Vec<String>,
+    },
+}
+
 /// A unit of a person's service manager.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Unit {
@@ -334,9 +356,8 @@ pub enum Unit {
     /// A service of the session's infrastructure, `<name>.service` in
     /// `session.slice`, where `systemd.special(7)` has the session's
     /// essential services: a D-Bus service that owns `bus_name` on the
-    /// session bus, started with the graphical session and by its name,
-    /// stopped with the graphical session, and started again where it
-    /// failed.
+    /// session bus, started as its [`Starter`] says, stopped with the
+    /// graphical session, and started again where it failed.
     Infrastructure {
         /// Its name, without `.service`.
         name: String,
@@ -360,13 +381,8 @@ pub enum Unit {
         /// holds a key follows too, by the same name
         /// ([`atomos_program_manifest::Limits::unswapped`]).
         unswapped: bool,
-        /// Why it is part of the session's infrastructure, and so started
-        /// with every graphical session of the person's rather than when it
-        /// is asked (STD-PERF-13): a comment line each, above its slice, and
-        /// the whole beside the target that starts it, as
-        /// `X-AtomosStartedBecause=` ([`super::STARTED_BECAUSE`]). Never
-        /// none ([`install`]).
-        because: Vec<String>,
+        /// What starts it.
+        starter: Starter,
     },
     /// A service that starts the person's own programs outside an app's
     /// sandbox, for that app: `<name>.service`, in `app.slice` as a
@@ -414,12 +430,22 @@ impl Unit {
     }
 
     /// The target that starts it, where one does: a service of the
-    /// session's infrastructure, with the graphical session. An app is
-    /// started by no target: by its use alone, through the bus.
+    /// session's infrastructure whose starter is the graphical session,
+    /// with it. Every other unit is started by no target: an app and a
+    /// service started by its bus name by their use alone, through the bus.
     fn started_with(&self) -> Option<&'static str> {
         match self {
-            Self::Infrastructure { .. } => Some(GRAPHICAL),
-            Self::App { .. } | Self::HostSpawn { .. } | Self::Session { .. } => None,
+            Self::Infrastructure {
+                starter: Starter::GraphicalSession { .. },
+                ..
+            } => Some(GRAPHICAL),
+            Self::Infrastructure {
+                starter: Starter::BusName,
+                ..
+            }
+            | Self::App { .. }
+            | Self::HostSpawn { .. }
+            | Self::Session { .. } => None,
         }
     }
 
@@ -470,7 +496,7 @@ impl Unit {
                 arguments,
                 local_sockets_only,
                 unswapped,
-                because,
+                starter,
                 ..
             } => {
                 about
@@ -483,8 +509,10 @@ impl Unit {
                     .directive("Type", "dbus")
                     .directive("BusName", bus_name.as_str());
                 started(&mut service, &argv, environment);
-                for line in because {
-                    service.comment(line.as_str());
+                if let Starter::GraphicalSession { because } = starter {
+                    for line in because {
+                        service.comment(line.as_str());
+                    }
                 }
                 service
                     .directive("Slice", "session.slice")
@@ -561,7 +589,10 @@ impl Unit {
     /// why: an [`Unit::Infrastructure`]'s reason, its lines joined.
     fn started_because(&self) -> Option<String> {
         match self {
-            Self::Infrastructure { because, .. } if !because.is_empty() => Some(
+            Self::Infrastructure {
+                starter: Starter::GraphicalSession { because },
+                ..
+            } if !because.is_empty() => Some(
                 because
                     .iter()
                     .map(|line| line.trim())
@@ -580,7 +611,11 @@ impl Unit {
 /// (STD-PERF-13): no reason at all, or one that is no line a unit says as
 /// it stands.
 fn unit_unstarted(unit: &Unit) -> Option<String> {
-    let Unit::Infrastructure { .. } = unit else {
+    let Unit::Infrastructure {
+        starter: Starter::GraphicalSession { .. },
+        ..
+    } = unit
+    else {
         return None;
     };
     let Some(because) = unit.started_because() else {
@@ -752,7 +787,7 @@ mod tests {
     use atomos_program_manifest::SessionEnvironment;
     use atomos_programs::Program;
 
-    use super::{Unit, install, written_by};
+    use super::{Starter, Unit, install, written_by};
 
     /// A session's environment of the tests' own: a display whose path
     /// holds a space and a percent sign, which systemd reads quoted and
@@ -828,7 +863,9 @@ mod tests {
             arguments: Vec::new(),
             local_sockets_only: false,
             unswapped: false,
-            because: vec!["Where the broker looks.".to_owned()],
+            starter: Starter::GraphicalSession {
+                because: vec!["Where the broker looks.".to_owned()],
+            },
         };
         assert_eq!(infrastructure.file(), "alarms.service");
         assert_eq!(
@@ -860,6 +897,58 @@ mod tests {
                 Place::path("/usr/lib/systemd/user/alarms.service"),
                 Place::path("/usr/lib/systemd/user/graphical-session.target.wants/alarms.service"),
             ]
+        );
+    }
+
+    /// A service of the session's infrastructure whose one starter is its
+    /// bus name (the Secret Service's, decision 0242 as amended
+    /// 2027-01-01): written as its service alone, and laid as its file
+    /// alone. Technique: partition (the other starter of
+    /// [`each_unit_of_a_person_s_is_written_as_what_it_is_for`]). Oracle:
+    /// systemd.unit(5) -- a unit no `[Install]` section and no link names
+    /// is started by what asks for it, here its bus file.
+    #[test]
+    fn a_service_started_by_its_bus_name_alone_is_wanted_by_no_target() {
+        let called = Unit::Infrastructure {
+            name: "secrets".to_owned(),
+            description: "Secrets".to_owned(),
+            bus_name: "org.freedesktop.secrets".to_owned(),
+            program: &atomos_programs::SECRET_SERVICE,
+            arguments: Vec::new(),
+            local_sockets_only: false,
+            unswapped: false,
+            starter: Starter::BusName,
+        };
+        assert_eq!(
+            called.render("ada", &told()).expect("it says itself"),
+            format!(
+                "[Unit]\nDescription=Secrets\nConditionUser=ada\n\
+                 PartOf=graphical-session.target\nAfter=graphical-session.target\n\n\
+                 [Service]\nType=dbus\nBusName=org.freedesktop.secrets\n\
+                 ExecStart=/usr/lib/atomos/atomos-secret-service\n{TOLD}\
+                 Slice=session.slice\nRestart=on-failure\n\
+                 {WHOLE}\
+                 # Above what every app can leave in flight over Unix sockets, which the\n\
+                 # kernel counts for all of the person's programs: so that this one goes on\n\
+                 # passing descriptors whatever an app holds (rulebook R22.64).\n\
+                 LimitNOFILE=65536\n"
+            )
+        );
+        assert_eq!(called.started_with(), None);
+        assert_eq!(
+            written_by(&called),
+            [Place::path("/usr/lib/systemd/user/secrets.service")]
+        );
+        // Laid with no reason, as no session starts it: its file alone.
+        let mut rootfs = Rootfs::new();
+        install(&mut rootfs, "ada", &called, &told()).expect("laid");
+        assert_eq!(
+            rootfs
+                .placed_units()
+                .keys()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            ["usr/lib/systemd/user/secrets.service"]
         );
     }
 
@@ -1009,10 +1098,12 @@ mod tests {
             arguments: vec!["serve".to_owned(), "a b".to_owned(), "100%$".to_owned()],
             local_sockets_only: true,
             unswapped: true,
-            because: vec![
-                "The person's index of names,".to_owned(),
-                "  kept up.".to_owned(),
-            ],
+            starter: Starter::GraphicalSession {
+                because: vec![
+                    "The person's index of names,".to_owned(),
+                    "  kept up.".to_owned(),
+                ],
+            },
         };
         assert_eq!(
             search.render("ada", &told()).expect("it says itself"),
@@ -1061,7 +1152,9 @@ mod tests {
             arguments: Vec::new(),
             local_sockets_only: true,
             unswapped: false,
-            because: Vec::new(),
+            starter: Starter::GraphicalSession {
+                because: Vec::new(),
+            },
         };
         assert_eq!(
             kept.render("ada", &told()).expect("it says itself"),
@@ -1101,7 +1194,9 @@ mod tests {
             arguments: Vec::new(),
             local_sockets_only: false,
             unswapped: false,
-            because: because.iter().map(|line| (*line).to_owned()).collect(),
+            starter: Starter::GraphicalSession {
+                because: because.iter().map(|line| (*line).to_owned()).collect(),
+            },
         };
         for (because, said) in [
             (&[][..], "says no reason why"),

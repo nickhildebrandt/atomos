@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A person's own Secret Service: the person's secrets served on the
-//! session bus and the provider's socket ([`atomos_secret_service::program`]).
+//! session bus ([`atomos_secret_service::program`]).
 //!
 //! It takes no word of its own ([`atomos_secret_service::command_line`])
 //! and answers `--help` and `--version`; the person's service manager
-//! starts it, for the bus name `org.freedesktop.secrets` or with the
-//! graphical session, and what it says goes to the journal.
+//! starts it for the bus name `org.freedesktop.secrets`, and what it says
+//! goes to the journal.
 
 #![forbid(unsafe_code)]
 

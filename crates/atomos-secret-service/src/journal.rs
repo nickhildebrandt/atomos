@@ -10,7 +10,7 @@ use atomos_journal::message::secret_service::SECRET_SERVICE_NOT_STARTED;
 use atomos_journal::{Journal, Priority};
 
 /// Says to `journal` that the provider could not start, for the reason
-/// `text`: its session's places unread, or the store, the bus or its socket
+/// `text`: its session's places unread, or the store, the bus or its name
 /// not had.
 #[track_caller]
 pub fn not_started(journal: &mut dyn Journal, text: impl Display) {

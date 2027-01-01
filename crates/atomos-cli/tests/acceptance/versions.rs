@@ -281,12 +281,19 @@ fn nothing_raised_from_a_snapshot(port: u16, root: &Path) {
 
 /// The units of `ada`'s session that keep what is hers in her home, each
 /// with whether it ends by itself once idle: the Secret Service, whose
-/// store is there, and the Clocks' alarm service, which ends with no alarm
-/// or timer set (`atomos-clocks-alarms`'s engine).
+/// store is there and which the bus starts for the first call of its name
+/// ([`FIRST_CALL`]), and the Clocks' alarm service, which ends with no
+/// alarm or timer set (`atomos-clocks-alarms`'s engine).
 const HOME_KEEPERS: [(&str, bool); 2] = [
     ("atomos-secret-service.service", false),
     ("atomos-clocks-alarms.service", true),
 ];
+
+/// The first call for the Secret Service's name, as any program of hers
+/// makes one: the default collection's path asked for, which the bus starts
+/// the service to answer (decision 0242 point 1, as amended 2027-01-01).
+const FIRST_CALL: &str = "busctl --user call org.freedesktop.secrets /org/freedesktop/secrets \
+                          org.freedesktop.Secret.Service ReadAlias s default";
 
 /// Where the Clocks' alarm service keeps its alarms and timers in a
 /// person's home: `$XDG_STATE_HOME/atomos-clocks/alarms`
@@ -307,25 +314,25 @@ pub(crate) const HER_HOME_CLAIMS: [&str; 3] = [
     "storage:mode/home/ada",
 ];
 
-/// `ada`'s home on the machine of [`a_desktop_whose_home_is_a_dataset`]
-/// is hers, as the image makes a dataset's top that is a home at every
-/// start ([`atomos_config::schema::storage::HOMES_MADE`]): the dataset's
-/// top, root's as ZFS made it at the machine's first start, given to her
-/// before her session. Held four ways. Its claims ([`HER_HOME_CLAIMS`]), held in the
-/// boot's round its daemon `said`, as its transcript holds it: hers, her
-/// group's, `0700`. The units of her session that keep their own there
-/// ([`HOME_KEEPERS`]) have started -- each
-/// `active`, or started and ended with success where it ends by itself
-/// once idle -- within an answer's bound, and the Secret Service's store
-/// is a directory of hers in her home. The alarm service, which writes
-/// nothing until it is asked to keep something, keeps a timer set and
-/// removed over her session bus, as the Clocks ask it, in a file of hers
-/// in her home ([`ALARMS_STORE`]). Her session's places in it were made by
-/// her own unit, which ran as her and succeeded over the dataset's home
-/// (D-20261226-1659). And a breaker: the top given back to
-/// root and opened, as a filesystem made by root leaves it, is read so by
-/// the claims' own question, and the image's rule, applied as the start
-/// applies it, gives it back to her, and she writes in it again.
+/// `ada`'s home on the machine of [`a_desktop_whose_home_is_a_dataset`] is
+/// hers, as the image makes a dataset's top that is a home at every start
+/// ([`atomos_config::schema::storage::HOMES_MADE`]): the dataset's top,
+/// root's as ZFS made it at the machine's first start, given to her before
+/// her session. Held four ways. Its claims ([`HER_HOME_CLAIMS`]), held in
+/// the boot's round its daemon `said`, as its transcript holds it: hers,
+/// her group's, `0700`. The units of her session that keep their own there
+/// ([`HOME_KEEPERS`]), the Secret Service called once, have started -- each
+/// `active`, or started and ended with success where it ends by itself once
+/// idle -- within an answer's bound, and the Secret Service's store is a
+/// directory of hers in her home. The alarm service, which writes nothing
+/// until it is asked to keep something, keeps a timer set and removed over
+/// her session bus, as the Clocks ask it, in a file of hers in her home
+/// ([`ALARMS_STORE`]). Her session's places in it were made by her own
+/// unit, which ran as her and succeeded over the dataset's home
+/// (D-20261226-1659). And a breaker: the top given back to root and opened,
+/// as a filesystem made by root leaves it, is read so by the claims' own
+/// question, and the image's rule, applied as the start applies it, gives
+/// it back to her, and she writes in it again.
 pub(crate) fn her_home_is_hers(said: &Transcript, port: u16, (key, root): (&Path, &Path)) {
     for claim in HER_HOME_CLAIMS {
         assert!(
@@ -338,6 +345,12 @@ pub(crate) fn her_home_is_hers(said: &Transcript, port: u16, (key, root): (&Path
                 .join("\n")
         );
     }
+    as_ada(
+        port,
+        key,
+        FIRST_CALL,
+        "the Secret Service did not answer its first call",
+    );
     let properties = "-p Id -p ActiveState -p Result -p ExecMainStartTimestampMonotonic";
     let script = format!(
         "systemctl --user show {properties} {}",
