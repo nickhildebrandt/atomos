@@ -134,7 +134,7 @@ pub struct Workload {
     pub tolerable_downtime: Option<Spanned<Duration>>,
     /// Its recovery time objective (RTO, ISO 22300; BSI 200-4): within how
     /// long it is to serve again at its minimum level. Absent, derived from
-    /// `tolerable_downtime`; written, at most `tolerable_downtime`.
+    /// `tolerable_downtime`; written, less than `tolerable_downtime`.
     #[serde(default)]
     pub recovery_time: Option<Spanned<Duration>>,
     /// Its recovery point objective (RPO, ISO 22300; BSI 200-4): how much
@@ -159,9 +159,10 @@ pub struct Workload {
     #[serde(default)]
     pub integrity: Option<Spanned<ProtectionNeed>>,
     /// The protection need of its availability: a consequence of
-    /// `tolerable_downtime` by BSI 200-2's scale, never written -- read as
-    /// any value at all, so that a file that writes it is refused saying
-    /// where it follows from, whatever it writes.
+    /// `tolerable_downtime` by the bounds atomos fixes after BSI 200-2's
+    /// example, never written -- read as any value at all, so that a file
+    /// that writes it is refused saying where it follows from, whatever it
+    /// writes.
     #[serde(default)]
     pub availability: Option<Spanned<Derived<Availability>>>,
     /// What the supplier of its image says of it (decision 0281, R3;
@@ -543,7 +544,8 @@ impl Described for Workload {
                     Kind::Fact,
                     Absence::Derived("derived from `tolerable_downtime`"),
                     "Its recovery time objective (RTO, ISO 22300; BSI 200-4): within how long \
-                        it is to serve again at its minimum level; at most `tolerable_downtime`.",
+                        it is to serve again at its minimum level; less than \
+                        `tolerable_downtime`.",
                 ),
                 Field::of(
                     recovery_point,
@@ -961,24 +963,25 @@ fn within_the_most(path: &str, workload: &Workload) -> Result<(), Error> {
     .at())
 }
 
-/// A written `recovery_time` within the written `tolerable_downtime`: the
-/// time to resume cannot exceed the time after which the harm is
-/// unacceptable (BSI 200-4; decision 0084: "a `recovery_time` above
-/// `tolerable_downtime` is an error"). Equal holds.
+/// A written `recovery_time` less than the written `tolerable_downtime`:
+/// the time to resume ends before the time after which the harm is
+/// unacceptable (BSI 200-4 ch. 7; ISO 22300:2025 §3.1.58; decision 0084:
+/// "a `recovery_time` above `tolerable_downtime` is an error", with its
+/// note of 2026-12-30, D-20261230-1927-8: equal is an error too).
 fn within_tolerable_downtime(path: &str, workload: &Workload) -> Result<(), Error> {
     let (Some(recovery_time), Some(tolerable_downtime)) =
         (&workload.recovery_time, &workload.tolerable_downtime)
     else {
         return Ok(());
     };
-    if recovery_time.value.milliseconds() <= tolerable_downtime.value.milliseconds() {
+    if recovery_time.value.milliseconds() < tolerable_downtime.value.milliseconds() {
         return Ok(());
     }
     Err(crate::error::Contradiction {
         path: path.to_owned(),
         problem: format!(
-            "{:?} is to be resumed within {}, later than the {} after which its disruption \
-             is unacceptable",
+            "{:?} is to be resumed within {}, which is not less than the {} after which its \
+             disruption is unacceptable",
             workload.name.value, recovery_time.value, tolerable_downtime.value
         ),
         primary: crate::error::Anchor {
@@ -993,9 +996,9 @@ fn within_tolerable_downtime(path: &str, workload: &Workload) -> Result<(), Erro
             field: "workloads.tolerable_downtime".to_owned(),
             note: "the maximum tolerable period of disruption (MTPD)".to_owned(),
         }],
-        remedy: "write a `recovery_time` of at most the `tolerable_downtime`, or take it out \
-                 and let it be derived; a recovery that ends after the disruption became \
-                 unacceptable is a plan to fail (BSI 200-4, decision 0084)"
+        remedy: "write a `recovery_time` less than the `tolerable_downtime`, or take it out \
+                 and let it be derived; a recovery that ends no sooner than the disruption \
+                 becomes unacceptable is a plan to fail (BSI 200-4, ISO 22300, decision 0084)"
             .to_owned(),
     }
     .at())
