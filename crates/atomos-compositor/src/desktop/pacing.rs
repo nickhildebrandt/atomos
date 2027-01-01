@@ -28,6 +28,25 @@
 //! mode while it is hidden. Mutter does the same (`has_dependencies`
 //! skips a surface actor that is "effectively obscured").
 //!
+//! **Whose pace a hidden client keeps.** Its own: Mesa aims each present a
+//! refresh after the last and jumps as many refreshes further as its last
+//! frame shown came late, a lateness only `presented` renews. Every update
+//! of a surface no frame places -- on another workspace, minimised, or
+//! under the lock -- is told `discarded`, so a client hidden after a late
+//! frame presents slower than the refresh, each update applied at its
+//! time: accepted as the product's pace for such a window, the compositor
+//! bound to apply each update at its time (coveredpace, measured
+//! 2026-12-31; the coordinator's word of 2027-01-01; the desktop machine's
+//! acceptance test of the cube holds both). A surface wholly covered on
+//! the workspace shown is placed, and its feedback is told `presented` at
+//! the frame's flip, near its target, though no pixel of it is seen: such
+//! a client keeps one present a refresh. Whether it is to be told
+//! `discarded` -- as Mutter paints no obscured surface
+//! (`meta_surface_actor_wayland_is_view_primary`), whose feedback is then
+//! discarded when the next commit replaces it --, so that the client keeps
+//! Mesa's pace too, is an open question (coveredpace's report, question
+//! 1).
+//!
 //! **A time with no frame.** Where no frame comes -- every monitor dark, or
 //! the session away from the front -- an update whose target time has come
 //! applies when it has ([`Desktop::pacing_deadline`]): no frame is drawn for
