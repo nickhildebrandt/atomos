@@ -157,7 +157,11 @@ method	atomos_confinement::launch::Helper::start	crates/atomos-archive-reader/te
 # path takes atomos_testkit::shallow::directory. tempfile's own way to the
 # system's temporary directory is refused alike, in the crates that have
 # tempfile, but in the shallow directory's module, which takes it.
-method	std::env::temp_dir	crates/atomos-testkit/src/qemu/mod.rs	everywhere	a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR (§5d rule 31)
+# The QEMU tests' workspace, where /var/tmp is not there, reaches it
+# through the temporary module alone (TemporaryDirectory::system_place,
+# the coordinator's grant under D-20261231-1857-2, one place for another).
+method	std::env::temp_dir	crates/atomos-syscall-process/src/temporary.rs	everywhere	a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR, and the system's temporary directory is reached through atomos_syscall_process::temporary alone (§5d rule 31)
+method	atomos_syscall_process::temporary::TemporaryDirectory::system_place	crates/atomos-syscall-process/src/temporary.rs,crates/atomos-testkit/src/qemu/mod.rs	where-depended	the system's temporary directory is a test's place through the QEMU tests' workspace alone, where /var/tmp is not there, and its own module's test (§5d rule 31)
 method	tempfile::env::temp_dir	-	where-depended	a test's directory is a tempfile::TempDir under CARGO_TARGET_TMPDIR, or atomos_testkit::shallow::directory (§5d rule 31)
 # A lock on a file is taken and let go through atomos_syscall_process::locked::Locked,
 # which lets it go by name the moment it is dropped: a close lets it go only
