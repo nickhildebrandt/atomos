@@ -379,6 +379,18 @@ fn toasted(window: &Window, words: &str) {
     });
 }
 
+/// What the toasts under `toasts` say: the labels of its toasts shown.
+fn toasts_said(toasts: &gtk::Widget) -> Vec<String> {
+    descendants(toasts)
+        .into_iter()
+        .filter(|widget| widget.type_().name() == "AdwToastWidget")
+        .flat_map(|toast| descendants(&toast))
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+        .filter(WidgetExt::is_mapped)
+        .map(|label| label.label().to_string())
+        .collect()
+}
+
 /// The dialog `window` shows now, of type `T`, once it shows one.
 #[track_caller]
 fn dialog<T: IsA<adw::Dialog>>(window: &Window) -> T {
