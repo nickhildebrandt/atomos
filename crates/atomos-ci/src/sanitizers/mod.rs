@@ -37,14 +37,24 @@
 //!    ([`report::Report::is_foreign`]): one of Rust's code -- atomos's or a
 //!    crate's -- a find, which fails the job, each said as a red test is;
 //!    one a foreign library's (a C library of Debian's), said and counted,
-//!    no verdict (decision 0259 §10).
+//!    no verdict (decision 0259 §10). The job's verdict names each find by
+//!    its kind, place and unit (REQ-CI-6236), and is the reason the run's
+//!    summary gives for the job (REQ-CI-6235), never a panic one of its
+//!    tests says on purpose.
 //!
 //! What a sanitizer cannot run is said, no verdict: a test that fails with
 //! no report of the sanitizer's -- one that lowers the address space,
 //! which AddressSanitizer's shadow memory needs whole, or one that hands
 //! the target's name to a C compiler, which knows it not -- is stage 2's to
-//! judge on the target it is written for. LeakSanitizer is off
-//! (`detect_leaks=0`): a leak is no undefined behaviour in Rust
+//! judge on the target it is written for; its failed tests are counted by
+//! the cause what was said of each names ([`unjudged`]), the unit's and
+//! the run's, so that a cause that keeps tests from the sanitizer is seen.
+//! A test that asserts what a build for the sanitizer changes judges that
+//! build at the test itself -- atomos-syscall's stack probe, which
+//! overflows on purpose, leaves the signal to the kernel there -- never by
+//! a test left out under the sanitizer or a report silenced by its text.
+//!
+//! LeakSanitizer is off (`detect_leaks=0`): a leak is no undefined behaviour in Rust
 //! (`std::mem::forget` is safe), a child a test forks and ends by `exit(3)`
 //! -- atomos-syscall's, so that coverage is counted -- holds only the
 //! thread that forked, so that its leak check takes the harness's heap for
@@ -55,8 +65,10 @@
 //!
 //! Each run keeps its reports in the results directory the router's jobs
 //! keep theirs in ([`RESULTS`]), under `sanitizers/<run>/` -- a directory
-//! of its own, never one an earlier run wrote -- a directory a unit; once it judged them, its finds and its foreign reports in that
-//! directory's `finds.tsv`, in the form of the repository's
+//! of its own, never one an earlier run wrote -- a directory a unit, and
+//! beside a crate's what its tests said, `<crate>.log`, relayed into the
+//! job's log once they ended; once it judged them, its finds and its
+//! foreign reports in that directory's `finds.tsv`, in the form of the repository's
 //! `ci/sanitizer-finds.tsv` ([`finds`]); and a line of `sanitizers.tsv`
 //! once it ended ([`Recorded`]), `completed` where it ran every unit and
 //! wrote its finds. `cargo xtask __continuous import` reads the two
@@ -69,6 +81,7 @@
 pub mod checked;
 pub mod report;
 pub mod selection;
+pub mod unjudged;
 
 use std::fmt::Write as _;
 use std::fs::File;
@@ -81,6 +94,7 @@ use std::time::Duration;
 use jiff::Timestamp;
 
 use self::selection::Sanitizer;
+use self::unjudged::Unjudged;
 use crate::continuous::campaigns::Ended;
 use crate::continuous::import::day_of;
 use crate::continuous::sanitizer_record::Recorded;
@@ -370,6 +384,9 @@ pub struct Unit {
     /// Whether every program of it ended without a failure; its tests or
     /// inputs that failed with no report are said, no verdict.
     pub passed: bool,
+    /// A crate's tests that failed, counted by cause, where it failed; none
+    /// for the planted crate and a fuzz target.
+    pub unjudged: Option<Unjudged>,
 }
 
 /// What a run found, judged.
@@ -384,8 +401,9 @@ pub struct Judged {
     pub breaker: Breaker,
     /// Whether its report was seen.
     pub seen: bool,
-    /// The units that failed with no report.
-    pub unreported: Vec<String>,
+    /// The units that failed with no report, each with its failed tests
+    /// counted by cause where it is a crate's.
+    pub unreported: Vec<(String, Option<Unjudged>)>,
 }
 
 impl Judged {
@@ -403,13 +421,26 @@ impl Judged {
 }
 
 impl Judged {
-    /// How the job came out: failed by a find or by its breaker unseen,
-    /// passed otherwise.
+    /// How the job came out: failed by its reports of Rust's code -- each
+    /// find they make said by its kind, place and unit, once however many
+    /// reports say it -- or by its breaker unseen, passed otherwise.
     #[must_use]
     pub fn outcome(&self) -> Outcome {
         let mut why = Vec::new();
         if !self.finds.is_empty() {
-            why.push(format!("{} report(s) of the sanitizer", self.finds.len()));
+            let mut named: Vec<String> = Vec::new();
+            for (unit, found) in &self.finds {
+                let find = format!("{} at {} in {unit}", found.kind, found.place());
+                if !named.contains(&find) {
+                    named.push(find);
+                }
+            }
+            why.push(format!(
+                "{} report(s) of the sanitizer, {} find(s): {}",
+                self.finds.len(),
+                named.len(),
+                named.join(", ")
+            ));
         }
         if !self.seen {
             why.push(format!(
@@ -512,7 +543,9 @@ pub fn judged(sanitizer: Sanitizer, units: &[Unit], root: &str) -> Result<Judged
             }
         }
         if !unit.passed && reports.is_empty() {
-            judged.unreported.push(unit.name.clone());
+            judged
+                .unreported
+                .push((unit.name.clone(), unit.unjudged.clone()));
         }
         for found in reports {
             let breaker = unit.name == "planted"
@@ -718,10 +751,22 @@ fn units(
                 sanitizer.options(),
                 options(sanitizer, &unit, false, setting.symboliser.as_deref()),
             );
+        // What its tests say is kept beside its reports' directory, and
+        // relayed once they ended: its failed tests are counted from it.
+        let kept = directory.join(format!("{name}.log"));
+        let mut output = File::create(&kept).map_err(|error| unkept(&kept, &error))?;
+        let passed = ended(&program, setting, &mut output, bounds.tests, &unit);
+        let relayed = std::fs::read(&kept)
+            .and_then(|said| log.write_all(&said).map(|()| said))
+            .map_err(|error| unkept(&kept, &error));
+        // A job asked to end is cancelled, whatever became of the output.
+        let passed = passed? == Some(true);
+        let said = relayed?;
         units.push(Unit {
             name: name.clone(),
-            passed: ended(&program, setting, log, bounds.tests, &unit)? == Some(true),
+            passed,
             directory: unit,
+            unjudged: (!passed).then(|| Unjudged::of(&String::from_utf8_lossy(&said))),
         });
     }
     if sanitizer.fuzzes() {
@@ -781,6 +826,7 @@ fn planted(
         name: "planted".to_owned(),
         passed: ended(&program, setting, log, bounds.build, &unit)? == Some(true),
         directory: unit,
+        unjudged: None,
     })
 }
 
@@ -856,6 +902,7 @@ fn fuzzed(
             name: format!("fuzz/{}", target.name),
             directory: unit,
             passed,
+            unjudged: None,
         });
     }
     let _ = writeln!(
@@ -911,6 +958,17 @@ fn ended(
         );
     }
     Ok(ended.map(process::Exit::success))
+}
+
+/// Why what a crate's tests said could not be kept at `path`, or relayed
+/// into the job's log from it: the job fails, as one whose reports could
+/// not be read does.
+fn unkept(path: &Path, error: &std::io::Error) -> Stopped {
+    Stopped::Failed(format!(
+        "what the tests said could not be kept in {}: {}",
+        path.display(),
+        atomos_error::said(error)
+    ))
 }
 
 /// A unit's reports' directory made, where the runtime writes them: it
@@ -1000,14 +1058,24 @@ fn logged(log: &mut File, judged: &Judged, units: usize) {
             said(unit, found)
         );
     }
-    for unit in &judged.unreported {
+    let mut unjudged = Unjudged::default();
+    for (unit, counted) in &judged.unreported {
+        let counted = counted.as_ref().map_or_else(String::new, |counted| {
+            unjudged.add(counted);
+            format!("; {counted}")
+        });
         let _ = writeln!(
             notes,
             "  note  {unit} failed with no report of the sanitizer: stage 2 judges its tests on \
-             their own target"
+             their own target{counted}"
         );
     }
     let _ = write!(log, "{notes}");
+    let counted = if unjudged.counts.is_empty() {
+        String::new()
+    } else {
+        format!(" ({unjudged})")
+    };
     let breaker = if judged.seen {
         "its breaker seen"
     } else {
@@ -1016,7 +1084,7 @@ fn logged(log: &mut File, judged: &Judged, units: usize) {
     let _ = writeln!(
         log,
         "        {units} unit(s) run: {} find(s), {} report(s) in foreign libraries, {} unit(s) \
-         failed with no report, {breaker}",
+         failed with no report{counted}, {breaker}",
         judged.finds.len(),
         judged.foreign.len(),
         judged.unreported.len()
@@ -1088,6 +1156,7 @@ fn stands_in_for_the_runtime() {
             Ok("reading") => std::fs::create_dir(format!("{path}.unreadable")).expect("made"),
             Ok("writing") => std::fs::create_dir(run.join("finds.tsv")).expect("made"),
             Ok("making") => std::fs::write(run.join("fuzz"), "").expect("written"),
+            Ok("keeping") => std::fs::remove_file(run.join("atomos-syscall.log")).expect("removed"),
             _ => {}
         }
     }
@@ -1243,8 +1312,16 @@ fn main() {
         };
         assert_eq!(
             why,
-            "2 report(s) of the sanitizer; its breaker unseen: no stack-overflow report naming \
-             planted::descend, which the job planted, so that the job cannot find what it is for",
+            "2 report(s) of the sanitizer, 2 find(s): heap-use-after-free at \
+             crates/atomos-syscall/src/lib.rs:1 in atomos-syscall, heap-use-after-free at \
+             /r/fuzz/targets/read_x.rs:9 in fuzz/read_x; its breaker unseen: no stack-overflow \
+             report naming planted::descend, which the job planted, so that the job cannot find \
+             what it is for",
+            "{said}"
+        );
+        // What the crate's tests said, relayed into the log and kept.
+        assert!(
+            said.contains("test stands_in_for_the_runtime ... FAILED"),
             "{said}"
         );
         assert!(said.contains("the tests of 1 crate(s) of 2, by the decision table of decision 0259 §10: atomos-syscall"), "{said}");
@@ -1268,6 +1345,11 @@ fn main() {
         for unit in ["planted", "atomos-syscall", "fuzz/read_x"] {
             assert!(run.join(unit).is_dir(), "{unit}");
         }
+        let kept = std::fs::read_to_string(run.join("atomos-syscall.log")).expect("kept");
+        assert!(
+            kept.contains("test stands_in_for_the_runtime ... FAILED"),
+            "{kept}"
+        );
         let rows =
             finds::read(&std::fs::read_to_string(run.join(finds::FINDS)).expect("the run's finds"))
                 .expect("read");
@@ -1311,12 +1393,23 @@ fn main() {
             ),
             "{said}"
         );
+        // Its one test failed with no report, and no cause its output
+        // names.
         assert!(
-            said.contains("  note  atomos-syscall failed with no report of the sanitizer"),
+            said.contains(
+                "  note  atomos-syscall failed with no report of the sanitizer: stage 2 judges its \
+                 tests on their own target; 1 test(s) it could not judge: 1 no cause named\n"
+            ),
             "{said}"
         );
         assert!(
             said.contains("2 unit(s) run: 0 find(s), 0 report(s) in foreign libraries, "),
+            "{said}"
+        );
+        assert!(
+            said.contains(
+                " failed with no report (1 test(s) it could not judge: 1 no cause named), "
+            ),
             "{said}"
         );
         assert!(said.contains(", its breaker unseen"), "{said}");
@@ -1617,6 +1710,7 @@ fn main() {
             ("reading", "the reports could not be read: "),
             ("writing", "finds.tsv could not be written: "),
             ("making", "fuzz/read_x could not be made: "),
+            ("keeping", "what the tests said could not be kept in "),
         ] {
             let results = tempfile::tempdir().expect("a directory of the test's own");
             let setting = Setting {
@@ -1655,6 +1749,74 @@ fn main() {
         }
     }
 
+    /// Verifies: REQ-CI-6236. Technique: equivalence partitioning of the
+    /// finds -- none, one said by two reports, two at other places -- and
+    /// of the units that failed with no report: a crate's, its tests
+    /// counted by cause, and the planted crate's, whose are not. Oracle:
+    /// the job's verdict names each find by its kind, place and unit once
+    /// (assurance-r4-2: the line the job left named none), and the log
+    /// says each unit's count and the run's by cause. Escape: ESC-61.
+    #[test]
+    fn the_verdict_names_each_find_and_the_log_counts_the_unjudged_tests() {
+        let stack = report(Runtime::Address, "stack-overflow", "a::descend", "/r/a.rs");
+        let freed = report(
+            Runtime::Address,
+            "heap-use-after-free",
+            "b::read",
+            "/r/b.rs",
+        );
+        let judged = Judged {
+            finds: vec![
+                ("atomos-a".to_owned(), stack.clone()),
+                ("atomos-a".to_owned(), stack),
+                ("fuzz/read_b".to_owned(), freed),
+            ],
+            seen: true,
+            unreported: vec![
+                (
+                    "atomos-c".to_owned(),
+                    Some(super::Unjudged::of(
+                        "     Running tests/w.rs (target/w)\nrunning 1 test\ntest waits ... FAILED\n\
+                         failures:\n---- waits stdout ----\nAnswer's bound\n",
+                    )),
+                ),
+                ("planted".to_owned(), None),
+            ],
+            ..Judged::of(Sanitizer::Address)
+        };
+        assert_eq!(
+            judged.outcome(),
+            Outcome::Failed(
+                "3 report(s) of the sanitizer, 2 find(s): stack-overflow at a.rs:3 in atomos-a, \
+                 heap-use-after-free at b.rs:3 in fuzz/read_b"
+                    .to_owned()
+            )
+        );
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let path = directory.path().join("log");
+        let mut log = std::fs::File::create(&path).expect("a log");
+        logged(&mut log, &judged, 4);
+        let said = std::fs::read_to_string(&path).expect("the log");
+        assert!(
+            said.contains(
+                "  note  atomos-c failed with no report of the sanitizer: stage 2 judges its tests \
+                 on their own target; 1 test(s) it could not judge: 1 a wait past its bound\n  \
+                 note  planted failed with no report of the sanitizer: stage 2 judges its tests \
+                 on their own target\n"
+            ),
+            "{said}"
+        );
+        assert!(
+            said.contains(
+                "4 unit(s) run: 3 find(s), 0 report(s) in foreign libraries, 2 unit(s) failed \
+                 with no report (1 test(s) it could not judge: 1 a wait past its bound), its \
+                 breaker seen"
+            ),
+            "{said}"
+        );
+        assert_eq!(Judged::of(Sanitizer::Address).finds.len(), 0);
+    }
+
     /// Verifies: REQ-CI-790. Technique: decision table over a report --
     /// its unit, its runtime, its kind, the function it names -- and the
     /// sanitizer. Oracle: each sanitizer's breaker is seen only by its own
@@ -1672,6 +1834,7 @@ fn main() {
                 name: name.to_owned(),
                 directory: path,
                 passed: false,
+                unjudged: None,
             }
         };
         let judge = |sanitizer: Sanitizer, name: &str, text: &str| {
@@ -1714,6 +1877,7 @@ fn main() {
             name: "absent".to_owned(),
             directory: directory.path().join("absent"),
             passed: true,
+            unjudged: None,
         };
         assert_eq!(
             judged(Sanitizer::Thread, &[absent], "/r").expect("read"),
@@ -1724,6 +1888,7 @@ fn main() {
             name: "file".to_owned(),
             directory: directory.path().join("planted").join("report.1"),
             passed: true,
+            unjudged: None,
         };
         assert_eq!(
             judged(Sanitizer::Thread, std::slice::from_ref(&file), "/r").expect("read"),

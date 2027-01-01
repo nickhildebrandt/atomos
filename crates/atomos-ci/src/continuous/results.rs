@@ -18,7 +18,8 @@
 //! - `sanitizers.tsv`: a line a sanitizer's run that ended
 //!   ([`super::sanitizer_record`]);
 //! - `sanitizers/<run>/`: a sanitizer's run, its units' reports in
-//!   directories of their own and, once it judged them, its `finds.tsv`
+//!   directories of their own, what each crate's tests said beside its
+//!   directory (`<crate>.log`) and, once it judged them, its `finds.tsv`
 //!   ([`super::tables::sanitizers`]), the one file of it the import reads.
 //!
 //! What is not of this layout -- a file beside the targets' directories, a

@@ -257,7 +257,7 @@ fn a_replay_builds_where_its_setting_names_and_nowhere_else() {
     );
 }
 
-/// Verifies: REQ-CI-9. Technique: the crash partition. Oracle: Rust's
+/// Verifies: REQ-CI-9, REQ-CI-6235. Technique: the crash partition. Oracle: Rust's
 /// panic, said with the input and how to run it again -- every input that
 /// ever crashed a target is replayed as an ordinary regression test, and
 /// fails it while it crashes (decision 0059).
@@ -266,9 +266,18 @@ fn an_input_that_crashes_its_target_fails_the_job_naming_it() {
     let fixture = Fixture::new();
     fixture.stage("fuzz/corpus/crashes/found-by-the-router", "crash here");
     let (outcome, log) = fixture.replayed(BOUNDS);
-    assert_eq!(
-        outcome,
-        Outcome::Failed("1 finding(s) of the fuzz targets and their corpora".to_owned())
+    // The job's verdict names the target, its input and its panic
+    // (REQ-CI-6235), as the summary of the run says it.
+    let Outcome::Failed(why) = outcome else {
+        panic!("the job fails: {log}");
+    };
+    assert!(
+        why.starts_with(
+            "1 finding(s) of the fuzz targets and their corpora: fuzz target \"crashes\" on \
+             fuzz/corpus/crashes/found-by-the-router crashes: it exited 101: panicked at \
+             targets/crashes.rs:"
+        ) && why.ends_with(": a planted crash"),
+        "{why}"
     );
     let found = failures(&log);
     assert_eq!(found.len(), 1, "{log}");
@@ -307,7 +316,12 @@ fn an_input_past_a_bound_of_the_processor_the_clock_or_the_memory_fails() {
     });
     assert_eq!(
         outcome,
-        Outcome::Failed("1 finding(s) of the fuzz targets and their corpora".to_owned())
+        Outcome::Failed(
+            "1 finding(s) of the fuzz targets and their corpora: fuzz target \"spins\" on \
+             fuzz/corpus/spins/forever times out: it ran past 1 s of the processor, and its 2 \
+             later input(s) were not run"
+                .to_owned()
+        )
     );
     assert_eq!(
         failures(&log),
@@ -376,7 +390,12 @@ fn a_target_without_a_corpus_and_a_corpus_without_a_target_fail_the_job() {
     let (outcome, log) = fixture.replayed(BOUNDS);
     assert_eq!(
         outcome,
-        Outcome::Failed("2 finding(s) of the fuzz targets and their corpora".to_owned())
+        Outcome::Failed(
+            "2 finding(s) of the fuzz targets and their corpora: fuzz target \"passes\" has no \
+             committed corpus (§7); fuzz/corpus/read_gone/ is the corpus of no target: there is \
+             no fuzz/targets/read_gone.rs"
+                .to_owned()
+        )
     );
     assert_eq!(
         failures(&log),
