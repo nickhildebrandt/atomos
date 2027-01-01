@@ -19,7 +19,7 @@ use std::time::Duration;
 use atomos_power::critical::Moment;
 use atomos_power::gauge::{DISTRUST, Flow, Gauge, Gauged, Reading, Unit};
 use atomos_power::supply::{
-    Amount, ChargeType, Control, Kind, Scope, Source, Status, Supply, listed,
+    Amount, ChargeType, Control, Kind, Place, Scope, Source, Status, Supply, listed,
 };
 use proptest::prelude::*;
 
@@ -31,9 +31,11 @@ fn at(seconds: u64) -> Moment {
     }
 }
 
-/// Battery `name`'s `uevent` under the sysfs `root`, its type and these
-/// `lines`, each a `POWER_SUPPLY_` key's.
+/// Battery `name`'s `uevent` under the sysfs `root`, where the test
+/// laptop's kernel lays it (`common::placed`), its type and these `lines`,
+/// each a `POWER_SUPPLY_` key's.
 fn battery(root: &Path, name: &str, lines: &[&str]) {
+    common::placed(root, name);
     let mut text =
         format!("DEVTYPE=power_supply\nPOWER_SUPPLY_NAME={name}\nPOWER_SUPPLY_TYPE=Battery\n");
     for line in lines {
@@ -46,14 +48,15 @@ fn battery(root: &Path, name: &str, lines: &[&str]) {
 
 /// The file `file` of battery `name`'s charge control under `root`.
 fn control(root: &Path, name: &str, file: &str, text: &str) {
+    common::placed(root, name);
     common::write(root, format!("class/power_supply/{name}/{file}"), text);
 }
 
 /// What the sysfs under `root` reads as, every file understood.
 fn tree_reading(root: &Path) -> Reading {
-    let (sources, unread) = listed(root);
-    assert!(unread.is_empty(), "{unread:?}");
-    Reading::of(&sources)
+    let listed = listed(root);
+    assert!(listed.unread.is_empty(), "{:?}", listed.unread);
+    Reading::of(&listed.sources)
 }
 
 /// What a gauge that trusts every rate at once says of the sysfs under
@@ -493,7 +496,7 @@ fn a_charge_limit_is_in_force_only_where_the_battery_charges_by_it() {
         "charge_types",
         "Standard Adaptive [Long Life] Custom\n",
     );
-    let (sources, _) = listed(root.path());
+    let sources = listed(root.path()).sources;
     assert_eq!(
         sources
             .iter()
@@ -806,6 +809,7 @@ fn any_battery() -> impl Strategy<Value = Source> {
         .prop_map(
             |(status, energy, charge, (power, current, voltage), (capacity, start, end))| Source {
                 kind: Kind::Battery,
+                place: Place::Machine,
                 scope: Scope::System,
                 online: None,
                 present: Some(true),
@@ -834,6 +838,7 @@ fn discharging(now: u64, full: u64, power: u64) -> Reading {
 fn draining(now: u64, full: u64, power: u64) -> Source {
     Source {
         kind: Kind::Battery,
+        place: Place::Machine,
         scope: Scope::System,
         online: None,
         present: Some(true),
@@ -955,6 +960,7 @@ proptest! {
 fn battery_at_rest() -> Source {
     Source {
         kind: Kind::Battery,
+        place: Place::Machine,
         scope: Scope::System,
         online: None,
         present: Some(true),

@@ -174,6 +174,10 @@ thiserror = { workspace = true }
 # The shipper's own coding is atomos-http's, which links zlib's and
 # libzstd's encoders alone (decision 0039, roadmap M7.72).
 atomos-archive-encoder = { features = ["deflate", "xz", "zstd"], workspace = true }
+# Supplies laid in a test's sysfs where the kernel lays them, each below
+# its device, so that the power service's reader counts them as the
+# machine's.
+atomos-device-place = { features = ["laying"], workspace = true }
 # journalctl's export the shipper's reader is held to, read by the one
 # reader of the Journal Export Format (roadmap M7.114).
 atomos-journal-export = { workspace = true }

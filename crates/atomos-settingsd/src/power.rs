@@ -7,12 +7,14 @@
 //! service's own code writes, and run the service itself.
 //!
 //! **One reader of the batteries.** The power service reads the kernel's
-//! `power_supply` class and takes the batteries together, as `UPower` does --
-//! energies summed, a peripheral's battery left out, the machine on battery
-//! whenever one of its batteries discharges, whatever supply from outside
-//! is online (decision 0448) -- and the settings daemon asks it
-//! rather than read them a second time: two readers of one truth would
-//! disagree at the edges (a charger the one counts and the other does not).
+//! `power_supply` class and takes the batteries together, as `UPower` does
+//! -- energies summed, a supply the firmware does not place in the machine
+//! and a peripheral's battery left out (decision 0202 as amended
+//! 2027-01-01), the machine on battery whenever one of its batteries
+//! discharges, whatever supply from outside is online (decision 0448) --
+//! and the settings daemon asks it rather than read them a second time:
+//! two readers of one truth would disagree at the edges (a charger the one
+//! counts and the other does not).
 //!
 //! **The levels** are `UPower`'s defaults, as GNOME shows them
 //! (`engine_device_warning_changed_cb` in gnome-settings-daemon; `UPower`'s

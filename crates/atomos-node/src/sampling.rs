@@ -125,8 +125,8 @@ impl<R: Receiver> Sampler<R> {
         out: &mut dyn atomos_journal::Journal,
         interval: Duration,
     ) -> Duration {
-        let (supplies, _) = atomos_power::supply::listed(&self.root.join("sys"));
-        let on_battery = atomos_power::supply::Supply::of(&supplies).on_battery();
+        let listed = atomos_power::supply::listed(&self.root.join("sys"));
+        let on_battery = atomos_power::supply::Supply::of(&listed.sources).on_battery();
         if on_battery != self.on_battery {
             self.on_battery = on_battery;
             let said = if on_battery {
@@ -665,6 +665,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
+    use atomos_device_place::laying::{self, ACPI_BATTERY};
     use atomos_journal::notify::Told;
     use atomos_metrics::name::MetricName;
     use atomos_metrics::{Family, Number, Subject};
@@ -1077,7 +1078,9 @@ mod tests {
     }
 
     /// Partition of the power supply (performance-and-power): on mains the
-    /// interval, on a battery that discharges twice it, each change said.
+    /// interval, on a battery of the machine's that discharges twice it,
+    /// each change said; a battery the firmware does not place in the
+    /// machine changes nothing (attack-r70-1).
     #[test]
     fn the_interval_doubles_on_the_battery() {
         let root = tempfile::tempdir().expect("a directory");
@@ -1085,8 +1088,22 @@ mod tests {
         let mut out = Vec::new();
         let minute = Duration::from_secs(60);
         assert_eq!(sampler.interval(&mut out, minute), minute);
-        let battery = root.path().join("sys/class/power_supply/BAT0");
-        std::fs::create_dir_all(&battery).expect("made");
+        let sys = root.path().join("sys");
+        let plugged = laying::member(
+            &sys,
+            "power_supply",
+            "ds2760-battery.0",
+            laying::ONE_WIRE_GAUGE,
+        )
+        .expect("laid");
+        std::fs::write(
+            plugged.join("uevent"),
+            "POWER_SUPPLY_NAME=ds2760-battery.0\nPOWER_SUPPLY_TYPE=Battery\n\
+             POWER_SUPPLY_STATUS=Discharging\nPOWER_SUPPLY_CAPACITY=0\n",
+        )
+        .expect("written");
+        assert_eq!(sampler.interval(&mut out, minute), minute);
+        let battery = laying::member(&sys, "power_supply", "BAT0", ACPI_BATTERY).expect("laid");
         std::fs::write(
             battery.join("uevent"),
             "POWER_SUPPLY_NAME=BAT0\nPOWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_STATUS=Discharging\n\
