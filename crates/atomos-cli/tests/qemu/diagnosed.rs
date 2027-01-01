@@ -255,3 +255,199 @@ fn a_machine_raised_to_debug_keeps_its_record_on_its_pool_across_a_restart() {
     );
     drop(machine);
 }
+/// The state pool's reserve unit, which lays the record's place: the
+/// pooled machine's pool is `data`.
+const LAYING: &str = "atomos-pool-reserve-data.service";
+
+/// The drop-in a run writes over [`LAYING`] to have it act as an image
+/// without the block would: its word `no-record` in place of `record`. It
+/// is the running system's alone, below `/run`: the machine's next start
+/// is the image's as built, which raises detail.
+const UNRECORDED: &str =
+    "/run/systemd/system/atomos-pool-reserve-data.service.d/90-unrecorded.conf";
+
+/// The record's journald's sockets, which an image without the block
+/// does not listen on.
+const RECORD_SOCKETS: &str =
+    "systemd-journald@atomos-record.socket systemd-journald-varlink@atomos-record.socket";
+
+/// The record's place in the journal's directory, as a script names it.
+const PLACE: &str = "/var/log/journal/$(cat /etc/machine-id).atomos-record";
+
+/// The script that lays the place again as an image without the block
+/// would: [`UNRECORDED`] written -- the unit's own command, its word
+/// `record` said `no-record`, and nothing else changed -- and [`LAYING`]
+/// started again.
+fn unrecorded_by() -> String {
+    format!(
+        "mkdir -p \"$(dirname {UNRECORDED})\" && {{ echo '[Service]'; echo 'ExecStart='; sed -n \
+         's/^\\(ExecStart=.* reserve data [0-9]* \\)record /\\1no-record /p' \
+         /etc/systemd/system/{LAYING}; }} > {UNRECORDED} && grep -c ' no-record ' {UNRECORDED} \
+         && systemctl daemon-reload && systemctl restart {LAYING}"
+    )
+}
+
+/// What this start said of the record's place: what is there, and what
+/// [`LAYING`] said of it at this start.
+fn place_said(port: u16, root: &Path) -> String {
+    as_root(
+        port,
+        root,
+        &format!(
+            "if [ -L {PLACE} ]; then echo \"link $(readlink {PLACE})\"; elif [ -d {PLACE} ]; \
+             then echo directory; elif [ -e {PLACE} ]; then echo other; else echo absent; fi; \
+             journalctl --boot --unit={LAYING} --output=cat --no-pager | grep -e \
+             \"record's place\" -e \"machine's ID\" || true"
+        ),
+    )
+}
+
+/// The machine restarted as a person asks, and logged into again: `starts`
+/// rounds said by then; what it said.
+fn rebooted_and_logged_in(
+    machine: &atomos_testkit::qemu::Machine,
+    port: u16,
+    root: &Path,
+    starts: usize,
+) -> atomos_testkit::qemu::Said {
+    machine
+        .press_together(&["ctrl", "alt", "delete"])
+        .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
+    let said = machine.waiting_for(
+        &format!("{ROUND:?} {starts} times"),
+        Timeout::Boot.duration() * 2,
+        |said| said.transcript().matches(ROUND).count() >= starts,
+    );
+    root_logs_in(machine, port, root);
+    said
+}
+
+/// Verifies: decision 0352 section 6 as amended 2027-01-01 (the record's
+/// link laid by the state pool's reserve unit, both ways, the same at
+/// every start; a non-link never removed). Technique: state transitions
+/// on one pool -- raised, lowered, raised again by a restart -- and a
+/// breaker. Oracle: specification (the coordinator's ruling of 2027-01-01
+/// on diagnosticdetail, (b)), and `kept_apart` as it stands.
+///
+/// The image raises detail. Lowered, the record's journald is stopped and
+/// its sockets masked, as an image without the block has none, and the
+/// reserve unit acts again as such an image's does (its word `no-record`,
+/// by a drop-in below `/run`, which the machine's next start no longer
+/// holds): the link is taken away. The restart that follows is the
+/// image's as built, raised again: the link is laid again before the
+/// record's journald starts. The breaker keeps the word `no-record` with
+/// the record's journald running: the link is left out, and `kept_apart`
+/// is red. A directory at the place, as journald makes it where it keeps
+/// its files without the link, is refused at the next laying and kept,
+/// until an administrator removes it.
+#[test]
+fn the_record_s_link_is_laid_raised_taken_away_lowered_and_laid_again_across_restarts() {
+    let at = workspace();
+    let own = pooled_built_changed(&at, raised, &[]);
+    let (machine, port) = pooled_started_as(&at, &at, &own, (None, &[]));
+    let started = machine.until(&[ROUND], Timeout::Boot.duration());
+    let root = at.join("keys/ssh-root");
+    root_logs_in(&machine, port, &root);
+    kept_apart(port, &root);
+    let first = place_said(port, &root);
+    assert!(
+        first.lines().next() == Some("link /var/log/atomos-record"),
+        "{first}\n{}",
+        tail(started.transcript())
+    );
+    // The claim that every process is confined asked the record's journald
+    // while it ran -- it starts a namespace's journald whose socket listens
+    // before it asks -- and let it through as its debt row (Q-746) at its
+    // first asking, never held only once the instance had ended.
+    let judged = started
+        .transcript()
+        .lines()
+        .find(|line| line.contains("hardening:apparmor/every_process_profiled"))
+        .unwrap_or_default();
+    assert!(
+        judged.contains("TESTD ok") && !judged.contains("held after failing"),
+        "{judged}"
+    );
+
+    // Lowered: the link taken away, nothing left at the place.
+    as_root(
+        port,
+        &root,
+        &format!(
+            "systemctl mask --runtime --now {RECORD_SOCKETS} && systemctl stop \
+             {RECORD_SERVICE} && {}",
+            unrecorded_by()
+        ),
+    );
+    let lowered = place_said(port, &root);
+    assert!(lowered.lines().next() == Some("absent"), "{lowered}");
+    assert!(lowered.contains("taken away"), "{lowered}");
+
+    // Raised again by the next start, the image's as built: laid again,
+    // the record kept apart as before.
+    drop(rebooted_and_logged_in(&machine, port, &root, 2));
+    let again = place_said(port, &root);
+    assert!(
+        again.lines().next() == Some("link /var/log/atomos-record"),
+        "{again}"
+    );
+    assert!(
+        again.contains("linked to /var/log/atomos-record"),
+        "{again}"
+    );
+    kept_apart(port, &root);
+
+    // The breaker: the link left out where the record's journald runs.
+    as_root(port, &root, &unrecorded_by());
+    as_root(
+        port,
+        &root,
+        &format!(
+            "systemctl restart {RECORD_SERVICE} && logger --socket={RECORD_LOG} \
+             --tag={IDENTIFIER} 'without its link' && journalctl --namespace=atomos-record \
+             --sync"
+        ),
+    );
+    let broken = std::panic::catch_unwind(|| kept_apart(port, &root));
+    assert!(
+        broken.is_err(),
+        "kept_apart held without the link: the breaker proved nothing"
+    );
+
+    // A directory at the place, as journald makes it once it keeps its
+    // files there -- made by hand where it has made none yet -- is refused
+    // and kept, then removed by hand, and the link laid again by the unit's
+    // next start.
+    let made = place_said(port, &root);
+    assert!(
+        matches!(made.lines().next(), Some("directory" | "absent")),
+        "{made}"
+    );
+    let refused = as_root(
+        port,
+        &root,
+        &format!(
+            "mkdir -p {PLACE} && rm {UNRECORDED} && systemctl daemon-reload; systemctl restart \
+             {LAYING}; systemctl show --property=Result {LAYING}; test -d {PLACE} && ! test -L \
+             {PLACE} && echo kept"
+        ),
+    );
+    assert!(
+        refused.contains("Result=exit-code") && refused.contains("kept"),
+        "{refused}\n{}",
+        place_said(port, &root)
+    );
+    let said = place_said(port, &root);
+    assert!(said.contains("is a directory, not a link"), "{said}");
+    as_root(
+        port,
+        &root,
+        &format!("systemctl stop {RECORD_SERVICE} && rm -r {PLACE} && systemctl restart {LAYING}"),
+    );
+    let mended = place_said(port, &root);
+    assert!(
+        mended.lines().next() == Some("link /var/log/atomos-record"),
+        "{made}\n{mended}"
+    );
+    drop(machine);
+}

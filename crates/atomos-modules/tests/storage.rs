@@ -1020,7 +1020,7 @@ fn an_encrypted_first_pool_s_early_datasets_are_opened_by_the_early_key_before_t
     }
     assert!(
         reserve.contains(&format!(
-            "ExecStart=/usr/lib/atomos/atomos-pools reserve system {TESTED_JOURNALS} \
+            "ExecStart=/usr/lib/atomos/atomos-pools reserve system {TESTED_JOURNALS} no-record \
                  system/atomos-journal journal system/atomos-keyring 67108864 "
         )),
         "{reserve}"
