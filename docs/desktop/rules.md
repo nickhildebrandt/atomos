@@ -3184,7 +3184,12 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   | [0225](../decisions/0225-the-fluidity-harness.md), amended 2026-12-21; M22.31; M22.103 | in force; not met until M22.103 | performance.time-behaviour | major | test: boundary, scenario |
 - **R22.13** [A] (DQ-5 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)) Every app with user data autosaves a
   draft ≤ 2 s after the last edit and restores it without a dialog
-  (ST-11).
+  (ST-11). The Text Editor meets it at its default delay (stage 3 open)
+  (roadmap M12.22, 2026-12-31): its draft's timer, 2 s by default, is
+  armed to the millisecond at the first edit no draft holds, so that the
+  write of a draft holding every edit begins within 2 s of it, also
+  while the person types on; the status, not met until M22.119, speaks
+  for the image editor alone.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |

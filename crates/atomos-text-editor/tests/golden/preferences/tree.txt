@@ -194,7 +194,7 @@ Dialog AtomosTextEditorPreferences [named]
                                                   Generic GtkBox
                                                     Generic GtkBox
                                                       Label GtkLabel "Save _Automatically" [named]
-                                                      Label GtkLabel "Save documents that have a file two seconds after each change and when the window loses focus" [named]
+                                                      Label GtkLabel "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same" [named]
                                                     Generic GtkBox
                                                       Switch GtkSwitch [named] [described]
                                                         None GtkImage

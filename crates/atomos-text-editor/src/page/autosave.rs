@@ -2,11 +2,13 @@
 
 //! Saving the document to its file by itself (new in the port, roadmap
 //! M12.22; upstream saves drafts alone): where the preference `autosave`
-//! is on, a document that has a file is saved as long after its last edit
-//! as its draft is written (`auto-save-delay`,
-//! [`crate::settings::auto_save_delay`]), and at once when its window loses
-//! the focus while a save is due. Its draft is written as ever (R22.13):
-//! the draft keeps the text as typed, the file what was saved.
+//! is on, a document that has a file is saved the preferences' delay
+//! (`auto-save-delay`, [`crate::settings::auto_save_delay`], two seconds at
+//! first) after its last edit, each edit starting the wait again
+//! ([`atomos_text_editor_model::keeping`]), and at once when its window
+//! loses the focus while a save is due. Its draft is written as ever
+//! (R22.13), within that delay of every edit, also while the person types
+//! on: the draft keeps the text as typed, the file what was saved.
 //!
 //! A document saves itself only where saving by hand would write what the
 //! person sees over what they opened, and no decision of theirs is open:
@@ -48,28 +50,32 @@ use crate::messages::{self, filled};
 use crate::settings::{self, keys};
 
 impl Page {
-    /// The text changed: where the document saves itself, it does once the
-    /// text has rested for `auto-save-delay`, counted from this edit.
+    /// The text changed: where the document saves itself, it does the
+    /// preferences' delay after this edit, unless another comes first,
+    /// which starts the wait again (`keeping`).
     pub(super) fn queue_autosave(&self) {
         if !self.autosaves() {
             return;
         }
-        let imp = self.imp();
-        if let Some(source) = imp.autosave_source.take() {
+        let replaced = self.imp().autosave_source.borrow_mut().arm_from_last_edit(
+            settings::auto_save_delay(&self.preferences()),
+            |wait| {
+                crate::keeping::timer(
+                    wait,
+                    glib::clone!(
+                        #[weak(rename_to = page)]
+                        self,
+                        move || {
+                            page.imp().autosave_source.borrow_mut().take();
+                            page.autosave();
+                        }
+                    ),
+                )
+            },
+        );
+        if let Some(source) = replaced {
             source.remove();
         }
-        let source = glib::timeout_add_local_once(
-            settings::auto_save_delay(&self.preferences()),
-            glib::clone!(
-                #[weak(rename_to = page)]
-                self,
-                move || {
-                    page.imp().autosave_source.replace(None);
-                    page.autosave();
-                }
-            ),
-        );
-        imp.autosave_source.replace(Some(source));
     }
 
     /// Whether the document saves itself now (the module's conditions), its
@@ -96,7 +102,8 @@ impl Page {
     /// Makes the save that is due at once, where one is: the window lost
     /// the focus.
     fn autosave_now(&self) {
-        if let Some(source) = self.imp().autosave_source.take() {
+        let armed = self.imp().autosave_source.borrow_mut().take();
+        if let Some(source) = armed {
             source.remove();
             self.autosave();
         }
@@ -170,7 +177,8 @@ impl Page {
         let imp = self.imp();
         imp.autosave_held
             .set(imp.autosave_held.get().saturating_add(1));
-        if let Some(source) = imp.autosave_source.take() {
+        let armed = imp.autosave_source.borrow_mut().take();
+        if let Some(source) = armed {
             source.remove();
         }
     }

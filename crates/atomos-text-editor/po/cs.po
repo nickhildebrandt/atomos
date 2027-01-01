@@ -205,8 +205,8 @@ msgid "Save _Automatically"
 msgstr "_Automaticky ukládat"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr "Ukládat dokumenty, které mají soubor, dvě sekundy po každé změně a když okno ztratí zaměření"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
+msgstr "Ukládat dokumenty, které mají soubor, dvě sekundy po ukončení psaní a když okno ztratí zaměření. Koncepty i tak uchovávají každou změnu do dvou sekund"
 
 msgid "_Restore Session"
 msgstr "O_bnovovat sezení"
@@ -1361,8 +1361,8 @@ msgid "Save Automatically"
 msgstr "Automaticky ukládat"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr "Zda se dokument, který má soubor, do něj uloží, když se po poslední změně zapíše jeho koncept (auto-save-delay) a když jeho okno ztratí zaměření. Koncepty se uchovávají v každém případě."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
+msgstr "Zda se dokument, který má soubor, do něj uloží, když od jeho poslední změny uplyne auto-save-delay a když jeho okno ztratí zaměření. Koncepty se uchovávají v každém případě, každý se zapíše do auto-save-delay po změně."
 
 # Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"

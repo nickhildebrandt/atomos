@@ -206,8 +206,8 @@ msgid "Save _Automatically"
 msgstr "Зберігати _автоматично"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Save documents that have a file two seconds after each change and when the window loses focus"
-msgstr "Зберігати документи, які мають файл, через дві секунди після кожної зміни та коли вікно втрачає фокус"
+msgid "Save documents that have a file two seconds after typing stops and when the window loses focus. Drafts keep every change within two seconds all the same"
+msgstr "Зберігати документи, які мають файл, через дві секунди після завершення введення та коли вікно втрачає фокус. Чернетки однаково зберігають кожну зміну протягом двох секунд"
 
 msgid "_Restore Session"
 msgstr "Від_новлювати сеанс"
@@ -1369,8 +1369,8 @@ msgid "Save Automatically"
 msgstr "Зберігати автоматично"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "Whether a document that has a file is saved to it when its draft is written after the last change (auto-save-delay) and when its window loses the focus. Drafts are kept either way."
-msgstr "Чи зберігати документ, який має файл, у цей файл, коли після останньої зміни записано його чернетку (auto-save-delay), і коли його вікно втрачає фокус. Чернетки зберігаються в будь-якому разі."
+msgid "Whether a document that has a file is saved to it when auto-save-delay has passed since its last change and when its window loses the focus. Drafts are kept either way, each written within auto-save-delay of a change."
+msgstr "Чи зберігати документ, який має файл, у цей файл, коли з його останньої зміни минув auto-save-delay, і коли його вікно втрачає фокус. Чернетки зберігаються в будь-якому разі, кожна записується не пізніше ніж через auto-save-delay після зміни."
 
 # Taken from GNOME's file-roller catalogue (main, b3b07cec1f93).
 msgid "Show Hidden Files"
