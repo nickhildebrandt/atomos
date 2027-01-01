@@ -436,7 +436,8 @@ have devices other than the project's machines (D-20261231-0725-3).
   over it -- the sockets of the machine's network namespace with their
   accounts, its interfaces, addresses and routes, the uevents anybody may
   hear -- and change nothing, nor close another's socket (`SOCK_DESTROY`),
-  which want `CAP_NET_ADMIN`. Claimed by `dns:proxied_to_unbound_alone`.
+  which want `CAP_NET_ADMIN`. Shown by its unit tests; its claim on the
+  running machine comes back typed by roadmap M5.298.
 - **Its sockets are systemd's** (`atomos-resolver-tls.socket`, `LISTEN_FDS`):
   it binds nothing, and holds no capability. Started without one, it says
   so and ends.
@@ -519,7 +520,9 @@ have devices other than the project's machines (D-20261231-0725-3).
   socket and passes the wall, and the other account's handshake completes
   (measured: what it wrote then left once it closed its socket, 3.5 s
   late): the front's own question stops it there, and it is sent nothing.
-  The wall, claimed by `dns:answered_by_unbound_alone`, is the second
+  The wall, proven without QEMU by the ruleset evaluated account by
+  account (atomos-modules' firewall tests, `reserved`) and claimed on the
+  running machine again by roadmap M5.298, is the second
   layer beside that question. What is left: a
   process of Unbound's own account, which is Unbound's to the kernel; and
   an account bound to the port while Unbound is down holds each of the
@@ -546,7 +549,7 @@ have devices other than the project's machines (D-20261231-0725-3).
   and so no wall of it. **The guarantee against such a frame is two of
   the kernel's settings, `accept_local` and `route_localnet`, 0 on every
   interface** -- `all`, `default` and each the kernel holds, claimed by
-  `dns:proxied_frames_martian` and broken by both set on the loopback:
+  `dns:proxied_frames_martian/<setting>`, a claim each, broken as its kind is:
   with both 0, a frame for `127.0.0.1` that did not come from the
   loopback's own output is a martian, dropped before input. Measured on
   Linux 6.12 (2026-12-29, log
@@ -1196,11 +1199,7 @@ pinned packages laid over `/usr` and `/etc` in a namespace of the test's own
 | `dns:asks_the_project/<zone>` | L1 | Where the machine runs its own resolver and is on networks the project's machines run: `unbound.conf` forwards `<zone>` -- the instance's domain, or a reverse zone of such a network -- to exactly the resolvers of those machines that answer it, `forward-first: no`, `forward-tls-upstream: yes`, each `forward-addr: <address>@853#<name>` under its name on the network the two share (M5.132) |
 | `dns:served_over_tls/<network>` | L4 | Where the machine runs networks under the instance's domain: on port 853 of its address on `<network>`, a TLS handshake answered with a certificate that chains to the project's root and is for the machine's name there -- the pair's on a pair -- checked by the prober with the root alone (`tls`, [the daemon](../boot/testd.md#as-the-prober)). Broken by the port refused on its way in |
 | `dns:served_over_tls_audited/<network>` | L4 | And what port 853 shows a client there, audited by the daemon's own TLS checker as every TLS server of the machine's is (Q-249), met as a client of DNS over TLS meets it, `dot` offered by ALPN: TLS 1.3 alone, the key agreed in the hybrid X25519MLKEM768 with a client that offers atomos's groups ([decision 0066](../decisions/0066-post-quantum-key-exchange.md)), a client without the hybrid still served, `dot` agreed, no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime and of a key strong enough, chained to the instance's root where the test was handed it (`tls-audited`, [the checks](../boot/testd.md#a-tls-server-audited)). Broken by the port refused on its way in |
-| `dns:proxied_for_the_front_alone` | L3 | Unbound's port of the front, `127.0.0.1:8853`, reached by the front's account alone: `nobody`'s connection (`setpriv`, `dig +tcp`) is refused at once, `atomos-resolver-tls`'s is not, and `localhost` asked over TLS of the machine's address on the first network it runs, through the front, is answered `127.0.0.1`. Broken by the firewall's rule for the port's connections (`tcp dport 8853`) taken out of the output chain by its handle; mended by atomos's table put back |
-| `dns:proxied_datagrams_for_the_front_alone` | L3 | And its datagrams, which Unbound takes on the port too and whose PROXY header it believes alike (measured on Unbound 1.26.3, 2026-12-29): `nobody`'s datagram (`setpriv`, `dig +notcp +proxy=`), its header naming the machine's address on the first network it runs as the client, gets no answer, `atomos-resolver-tls`'s same datagram is answered. Broken by the firewall's rule for the port's datagrams (`udp dport 8853`) taken out of the output chain by its handle; mended by atomos's table put back |
-| `dns:answered_by_unbound_alone` | L3 | And what leaves the port, Unbound's alone, by the firewall -- the second layer: with Unbound stopped and `nobody` bound to `127.0.0.1:8853` (`systemd-run`, `systemd-socket-activate --accept --inetd`), writing every connection a whole answer, `atomos-resolver-tls`'s own connection there (`setpriv`, bash's `/dev/tcp`) is given not a byte in 5 s; Unbound started again, a name asked over TLS of the machine's address on the first network it runs is answered. Broken by the firewall's rules for the port's answers (`sport 8853`) taken away |
-| `dns:proxied_to_unbound_alone` | L3 | And the front sends nothing on a connection whose other end is not Unbound's account's -- the first layer: with Unbound stopped, `nobody` bound to the port as above, and every handshake answered with a SYN cookie for the claim's moment (`net.ipv4.tcp_syncookies` 2, put back after) -- whose SYN-ACK has no socket and passes the wall, as does the impostor's answer its orphaned socket sends again once `printf` has gone (measured on Linux 6.12, 2026-12-29) -- a query sent over TLS to the machine's address on the first network it runs (`openssl s_client`) is given back not a byte through the front; Unbound started again, a name asked there over TLS is answered. No breaker: the question is the front's program's, in the verified image; its unit tests show it refusing another account's end and root's, with an asker of their own and against the kernel |
-| `dns:proxied_frames_martian` | L2 | Neither `accept_local` nor `route_localnet` is set on any interface -- `all`, `default` and each the kernel holds -- so that a frame a packet socket writes for `127.0.0.1`, past every output hook, is a martian (measured on Linux 6.12, 2026-12-29). Broken by both set on the loopback |
+| `dns:proxied_frames_martian/<setting>` | L2 | `accept_local`, and `route_localnet`, a claim each: the setting 0 on every interface -- `all`, `default` and each the kernel holds -- as the test daemon reads it (`kernel-setting`), so that a frame a packet socket writes for the loopback, past every wall of Unbound's port of the front, is a martian. Broken as its kind is, another value on the last interface the name matches |
 | `dns:served_over_tls_given` | L1 | The keyring's table `/etc/atomos/credentials.d/atomos-resolver-tls` holds the line that issues `atomos-resolver-tls.service` its certificate, `dns.pem`, and key, `dns.key` |
 | `dns:over_tls` | L1 | Asked over TLS: `forward-tls-upstream: yes`; its version and suites are the machine's, which `system:openssl-policy` asks ([`openssl`](openssl.md)) |
 | `dns:nothing_in_the_clear` | L4 | Asked over TLS: for the claim's moment, what leaves for port 853 refused at once (a reset) and what would leave for port 53 counted and kept from the wire, in a table of nftables' of its own -- the project's resolvers' as any other's, since it asks them over TLS too; Unbound started again under the cut (`systemctl restart`), the time its start took said beside the count; a name it does not hold asked beneath every zone Unbound lists (`atomos-testd list-auth-zones`, its `list_auth_zones` over atomos's own client), and one of the world's, each answered; nothing counted; the table taken away, Unbound read again and its infrastructure cache flushed (`atomos-testd flush-infra all`, its `flush_infra all`: a reload keeps it, and with it both resolvers out of reach for 900 s) on every way out, two minutes at most. Broken by a zone of a policy's told it without its cover |

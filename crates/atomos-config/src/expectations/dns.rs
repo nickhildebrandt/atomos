@@ -115,28 +115,22 @@ fn served_over_tls(config: &Config) -> Vec<Expectation> {
         .flatten()
         .collect();
     // Unbound's port of the front, which believes the header a connection
-    // begins with of whoever connects (measured on Unbound 1.26.3,
-    // 2026-12-28): another account's connection to it refused at once by
-    // the firewall, the front's account's reached, and a name asked over
-    // TLS -- through the front, on its own connection there -- answered;
-    // and of a datagram, which it takes there too (measured 2026-12-29):
-    // another account's, with a header that names a client, unanswered,
-    // the front's account's answered. Each broken by the firewall's rule for
-    // its protocol taken away.
-    if let Some((first, address)) = runs.first().zip(
-        crate::schema::dns::served_addresses(config)
-            .first()
-            .cloned(),
-    ) {
-        out.push(reserved_for_the_front(first, &address));
-        out.push(datagrams_reserved_for_the_front(first, &address));
-        out.push(answered_by_unbound_alone(first, &address));
-        out.push(proxied_to_unbound_alone(first, &address));
-    }
+    // or a datagram begins with of whoever sends it (measured on Unbound
+    // 1.26.3, 2026-12-28 and 2026-12-29), is walled for the front's
+    // account alone and answered by Unbound's alone: proven without QEMU,
+    // the rendered ruleset evaluated account by account (atomos-modules'
+    // firewall tests, `reserved`). Its four claims on the running machine
+    // come back typed by roadmap M5.298 (the coordinator's ruling of
+    // 2027-01-01 09:3x; D-20261227-1526-3).
     // What the walls cannot see: a frame a packet socket writes passes no
     // output hook, and one addressed to the loopback is a martian where
     // neither setting lets it in (measured 2026-12-29).
-    out.extend(runs.first().copied().map(frames_to_the_loopback_martian));
+    out.extend(
+        runs.first()
+            .copied()
+            .into_iter()
+            .flat_map(frames_to_the_loopback_martian),
+    );
     // Issued at every start: one at least, as it runs a network.
     out.extend(runs.first().map(|first| Expectation {
         breaker: Breaker::OfItsKind,
@@ -156,249 +150,37 @@ fn served_over_tls(config: &Config) -> Vec<Expectation> {
     out
 }
 
-/// `dns:proxied_for_the_front_alone`: on a machine that serves DNS over
-/// TLS, Unbound's port of the front reached by the front's account alone,
-/// as the firewall's rules for it say -- `nobody`'s connection refused, the
-/// front's account's not, and `localhost` asked over TLS of `address`,
-/// one of the machine's on the networks it runs, through the front,
-/// answered. `first` is the first network it runs, whose role the claim
-/// is said of.
-fn reserved_for_the_front(first: &crate::schema::networks::Network, address: &str) -> Expectation {
-    use crate::schema::dns::{SERVED_ACCOUNT, SERVED_PROXIED};
-    let asked = |account: &str| {
-        format!(
-            "$(setpriv --reuid={account} --regid={account} --clear-groups dig +tcp +tries=1 \
-             +time=3 -p {SERVED_PROXIED} @127.0.0.1 localhost A 2>&1)"
-        )
-    };
-    Expectation {
-        breaker: super::firewall::without_rules("output", &format!("tcp dport {SERVED_PROXIED}")),
-        id: "dns:proxied_for_the_front_alone".to_owned(),
-        level: Level::Three,
-        origin: Origin::placed("networks.role", &first.role),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "other={}; case \"$other\" in *'connection refused'*) ;; *) echo \"nobody \
-                     reached port {SERVED_PROXIED}: $other\"; exit 1;; esac; front={}; case \
-                     \"$front\" in *'connection refused'*) echo \"{SERVED_ACCOUNT} was refused \
-                     port {SERVED_PROXIED}\"; exit 1;; esac; dig +tls +tries=1 +time=5 +short \
-                     @{address} localhost A | grep -qxF 127.0.0.1",
-                    asked("nobody").replace("--regid=nobody", "--regid=nogroup"),
-                    asked(SERVED_ACCOUNT),
-                ),
-            ],
-        },
-    }
-}
-
-/// `dns:proxied_datagrams_for_the_front_alone`: on a machine that serves
-/// DNS over TLS, Unbound's port of the front sent datagrams by the front's
-/// account alone, as the firewall's rule for it says -- `nobody`'s, its
-/// header naming `address`, one of the machine's on the networks it runs,
-/// as its client, not answered; the front's account's same datagram
-/// answered, so that Unbound is seen to take datagrams there at all.
-/// `first` is the first network it runs, whose role the claim is said of.
-fn datagrams_reserved_for_the_front(
-    first: &crate::schema::networks::Network,
-    address: &str,
-) -> Expectation {
-    use crate::schema::dns::{SERVED_ACCOUNT, SERVED_PROXIED};
-    let asked = |account: &str, group: &str| {
-        format!(
-            "$(setpriv --reuid={account} --regid={group} --clear-groups dig +notcp +tries=1 \
-             +time=3 +proxy={address}#4000-127.0.0.1#{SERVED_PROXIED} -p {SERVED_PROXIED} \
-             @127.0.0.1 localhost A 2>&1)"
-        )
-    };
-    Expectation {
-        breaker: super::firewall::without_rules("output", &format!("udp dport {SERVED_PROXIED}")),
-        id: "dns:proxied_datagrams_for_the_front_alone".to_owned(),
-        level: Level::Three,
-        origin: Origin::placed("networks.role", &first.role),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "other={}; case \"$other\" in *'status:'*) echo \"nobody's datagram to port \
-                     {SERVED_PROXIED} was answered: $other\"; exit 1;; esac; front={}; case \
-                     \"$front\" in *'status:'*) ;; *) echo \"{SERVED_ACCOUNT}'s datagram to port \
-                     {SERVED_PROXIED} was not answered: $front\"; exit 1;; esac",
-                    asked("nobody", "nogroup"),
-                    asked(SERVED_ACCOUNT, SERVED_ACCOUNT),
-                ),
-            ],
-        },
-    }
-}
-
 /// The kernel's settings that make a frame for the loopback a martian on
 /// every interface where it arrives, the loopback among them.
 const MARTIAN_SETTINGS: [&str; 2] = ["accept_local", "route_localnet"];
 
-/// `dns:proxied_frames_martian`: on a machine that serves DNS over TLS,
-/// neither `accept_local` nor `route_localnet` set on any interface --
-/// `all`, `default`, and each the kernel holds. Root and an account
+/// `dns:proxied_frames_martian/<setting>`: on a machine that serves DNS
+/// over TLS, `setting` -- `accept_local` and `route_localnet`, a claim each --
+/// 0 on every interface, `all`, `default` and each the kernel holds, as the
+/// test daemon reads it ([`Check::KernelSetting`]). Root and an account
 /// holding `CAP_NET_RAW` -- Kea's, `_kea`, today -- can write a frame by a
 /// packet socket, which passes no output hook and so no wall of Unbound's
 /// port of the front; such a frame addressed to `127.0.0.1` is dropped as
 /// a martian before input while both are 0, and reaches the port only
-/// where both are 1 (measured on Linux 6.12, 2026-12-29). Broken by both
-/// set on the loopback; `first` is the first network the machine runs,
-/// whose role the claim is said of.
-fn frames_to_the_loopback_martian(first: &crate::schema::networks::Network) -> Expectation {
-    let settings = MARTIAN_SETTINGS.join(" ");
-    let on_lo = |value: &str| {
-        MARTIAN_SETTINGS
-            .iter()
-            .map(|setting| super::setting_written(&format!("net/ipv4/conf/lo/{setting}"), value))
-            .collect::<Vec<_>>()
-            .join(" && ")
-    };
-    Expectation {
-        breaker: Breaker::Commands {
-            breaks: on_lo("1"),
-            mends: on_lo("0"),
-            outcome: Outcome::Otherwise,
-        },
-        id: "dns:proxied_frames_martian".to_owned(),
-        level: Level::Two,
-        origin: Origin::placed("networks.role", &first.role),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "open=; for setting in {settings}; do for file in \
-                     /proc/sys/net/ipv4/conf/*/$setting; do value=$(cat \"$file\"); [ \"$value\" = \
-                     0 ] || open=\"$open $file=$value\"; done; done; [ -z \"$open\" ] || {{ echo \
-                     \"a frame for the loopback is let in by:$open\"; exit 1; }}"
-                ),
-            ],
-        },
-    }
-}
-
-/// The impostor of a claim of Unbound's port of the front: `nobody`, bound
-/// to the port while Unbound is stopped, writing every connection a whole
-/// DNS answer over TCP, its length first -- twelve bytes, an answer of no
-/// question -- as a unit of its own, `atomos-claim-impostor`.
-const IMPOSTOR: &str = "atomos-claim-impostor";
-
-/// The commands that stop Unbound and bind [`IMPOSTOR`] to its port of the
-/// front, and those that take it away and start Unbound again, then wait
-/// until a name asked over TLS of `address` is answered.
-fn with_an_impostor(address: &str) -> (String, String) {
-    use crate::schema::dns::SERVED_PROXIED;
-    let forged = r"\000\014\000\000\201\200\000\000\000\000\000\000\000\000";
-    (
-        format!(
-            "systemctl stop {RESOLVER_UNIT} || exit 1; systemd-run --quiet --collect \
-             --unit={IMPOSTOR} -p User=nobody -p Group=nogroup systemd-socket-activate \
-             --listen=127.0.0.1:{SERVED_PROXIED} --accept --inetd printf '{forged}'; sleep 1"
-        ),
-        format!(
-            "systemctl stop {IMPOSTOR}; systemctl start {RESOLVER_UNIT}; answered() {{ for _ in \
-             1 2 3 4 5 6 7 8 9 10; do dig +tls +tries=1 +time=3 +short @{address} localhost A | \
-             grep -qxF 127.0.0.1 && return 0; sleep 1; done; echo \"Unbound did not answer once \
-             started again\"; return 1; }}"
-        ),
-    )
-}
-
-/// `dns:answered_by_unbound_alone`: on a machine that serves DNS over TLS,
-/// what leaves Unbound's port of the front is Unbound's alone, as the
-/// firewall's rules for it say -- the wall, the second layer before the
-/// front's own question (`dns:proxied_to_unbound_alone`). With Unbound
-/// stopped and [`IMPOSTOR`] bound to the port, the front's account,
-/// connecting there itself, is given not a byte: the impostor's
-/// handshake's SYN-ACK is dropped, and the connection is never made. Once
-/// Unbound is started again, a name asked over TLS of `address`, one of the
-/// machine's on the networks it runs, is answered. Broken by the
-/// firewall's rules for the port's answers taken away, which let the
-/// impostor's answer through. `first` is the first network it runs, whose
-/// role the claim is said of.
-fn answered_by_unbound_alone(
-    first: &crate::schema::networks::Network,
-    address: &str,
-) -> Expectation {
-    use crate::schema::dns::{SERVED_ACCOUNT, SERVED_PROXIED};
-    let (impostor, unbound) = with_an_impostor(address);
-    Expectation {
-        breaker: super::firewall::without_rules("output", &format!("sport {SERVED_PROXIED}")),
-        id: "dns:answered_by_unbound_alone".to_owned(),
-        level: Level::Three,
-        origin: Origin::placed("networks.role", &first.role),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "{impostor}; given=$(setpriv --reuid={SERVED_ACCOUNT} \
-                     --regid={SERVED_ACCOUNT} --clear-groups timeout 5 bash -c 'exec \
-                     3<>/dev/tcp/127.0.0.1/{SERVED_PROXIED} && head -c 14 <&3' 2>/dev/null | wc \
-                     -c); {unbound}; [ \"$given\" = 0 ] || {{ echo \"the impostor's answer \
-                     reached {SERVED_ACCOUNT}: $given bytes\"; answered; exit 1; }}; answered"
-                ),
-            ],
-        },
-    }
-}
-
-/// `dns:proxied_to_unbound_alone`: on a machine that serves DNS over TLS,
-/// the front sends nothing on a connection to Unbound's port whose other
-/// end the kernel does not say is Unbound's account's
-/// (`atomos_resolver_tls::peer`). With Unbound stopped, [`IMPOSTOR`] bound
-/// to the port, and the kernel answering every handshake with a SYN cookie
-/// for the claim's moment (`net.ipv4.tcp_syncookies` 2) -- whose SYN-ACK has
-/// no socket and passes the firewall's wall, so that the impostor's
-/// handshake completes, as under a flood of SYNs, and whose answer, once
-/// its process has written it and gone, its orphaned socket sends again
-/// with no owner, past the wall too (measured on Linux 6.12, 2026-12-29) --
-/// a query sent over TLS to `address`, one of the machine's on the
-/// networks it runs, is given back not a byte through the front, which
-/// never took the impostor's end. Once the setting is put back and
-/// Unbound started again, a name asked there is answered. No breaker of
-/// its own: the question is the front's program's, which nothing on the
-/// machine changes; its unit tests show it failing, with an asker of their
-/// own and against the kernel. `first` is the first network it runs, whose
-/// role the claim is said of.
-fn proxied_to_unbound_alone(
-    first: &crate::schema::networks::Network,
-    address: &str,
-) -> Expectation {
-    let (impostor, unbound) = with_an_impostor(address);
-    let query = r"\000\005query";
-    let cookies = "/proc/sys/net/ipv4/tcp_syncookies";
-    Expectation {
-        breaker: Breaker::Unbreakable(
-            super::Why::Elsewhere,
-            "the front's question of whose a connection's other end is lies in its program, in \
-             the verified image, which nothing on the machine writes; its unit tests show it \
-             refusing another account's end and root's, with an asker of their own and against \
-             the kernel",
-        ),
-        id: "dns:proxied_to_unbound_alone".to_owned(),
-        level: Level::Three,
-        origin: Origin::placed("networks.role", &first.role),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "was=$(cat {cookies}) || exit 1; {impostor}; echo 2 > {cookies}; \
-                     given=$(printf '{query}' | timeout 15 openssl s_client -quiet -ign_eof \
-                     -connect {address}:{TLS_PORT} 2>/dev/null | wc -c); echo \"$was\" > \
-                     {cookies}; {unbound}; [ \"$given\" = 0 ] || {{ echo \"the impostor's \
-                     answer reached the client through the front: $given bytes\"; answered; \
-                     exit 1; }}; answered"
-                ),
-            ],
-        },
-    }
+/// where both are 1 (measured on Linux 6.12, 2026-12-29). Broken as its
+/// kind is, another value written on the last interface the name matches;
+/// `first` is the first network the machine runs, whose role the claim is
+/// said of.
+fn frames_to_the_loopback_martian(first: &crate::schema::networks::Network) -> Vec<Expectation> {
+    MARTIAN_SETTINGS
+        .iter()
+        .map(|setting| Expectation {
+            breaker: Breaker::OfItsKind,
+            id: format!("dns:proxied_frames_martian/{setting}"),
+            level: Level::Two,
+            origin: Origin::placed("networks.role", &first.role),
+            check: Check::KernelSetting {
+                name: format!("net.ipv4.conf.*.{setting}"),
+                value: "0".to_owned(),
+                held: true,
+            },
+        })
+        .collect()
 }
 
 /// Where this machine asks, and where it does not.
