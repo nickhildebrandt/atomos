@@ -2591,7 +2591,7 @@ mod told {
             "TESTD broke a:b gone\n",
             "TESTD broke a:b \n",
         ] {
-            let refused = broken_as_said(said, "a:b").expect_err(said);
+            let refused = atomos_error::said(&broken_as_said(said, "a:b").expect_err(said));
             assert!(
                 refused.contains("`TESTD broke a:b <outcome>`")
                     && refused.contains("otherwise, refused, silent, stopped"),
