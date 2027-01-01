@@ -305,6 +305,7 @@ fn what_a_build_is_handed_prints_its_programs_by_size_and_no_key() {
         ),
         beside: None,
         service_base: None,
+        line: &atomos_engine::taken::Line::default(),
     };
     let printed = format!("{delivery:?}");
     assert!(printed.contains("init: 4096 bytes"), "{printed}");

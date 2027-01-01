@@ -92,12 +92,8 @@ pub fn judged(report: &Report, taken: &[Taken], now: SystemTime, said: &[Said]) 
 /// atomos's own and another ecosystem's -- or nothing of the image assessed
 /// at all.
 fn unassessed(image: &Image) -> (Vec<Warning>, bool) {
-    let name = image
-        .image
-        .as_ref()
-        .map_or(image.bill_of_materials.as_str(), |described| {
-            described.name.as_str()
-        });
+    let bill = image.bill_of_materials.as_str();
+    let name = image.image.as_ref().map_or(bill, |own| own.name.as_str());
     let named = |reason: Reason| -> Vec<&str> {
         image
             .unassessed
@@ -128,7 +124,7 @@ fn unassessed(image: &Image) -> (Vec<Warning>, bool) {
         let (components, verb) = counted(unversioned.len(), "component");
         said.push(format!(
             "{name}: {components} {verb} no version -- of a Debian package's source package, a \
-             crate or a Go module -- which no feed can be held to: {}",
+             crate, a Go module or a recipe of atomos's line -- which no feed can be held to: {}",
             unversioned.join(", ")
         ));
     }
@@ -146,6 +142,15 @@ fn unassessed(image: &Image) -> (Vec<Warning>, bool) {
             "{name}: {} atomos built from a release of no upstream a scan knows: {}",
             counted(unknown.len(), "package").0,
             unknown.join(", ")
+        ));
+    }
+    let unlined = named(Reason::UnknownLine);
+    if !unlined.is_empty() {
+        said.push(format!(
+            "{name}: {} of atomos's line taken above the image's base, whose upstream a scan \
+             knows no Debian source package of: {}",
+            counted(unlined.len(), "recipe").0,
+            unlined.join(", ")
         ));
     }
     let unlisted = named(Reason::UnknownCrates);
@@ -518,8 +523,58 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SCAN-11. Technique: partition. Oracle: specification.
+    /// A recipe of atomos's line an image took above its base whose
+    /// upstream the scan knows no Debian source package of, one and two,
+    /// beside a package atomos built of no known upstream and a recipe of
+    /// the line named with no version: each is not assessed and leaves no
+    /// verdict, and the recipe -- no package atomos built -- is said apart,
+    /// as what it is, and one with no version is named as a recipe may be
+    /// (roadmap M24.21).
     #[test]
-    fn any_package_not_assessed_or_nothing_assessed_leaves_no_verdict() {
+    fn a_recipe_of_the_line_not_assessed_is_said_apart_from_a_package_atomos_built() {
+        let now = SystemTime::now();
+        let fresh = [taken("cisa-kev", Some(now))];
+        for (recipes, words) in [
+            (
+                &["kbd"][..],
+                "1 recipe of atomos's line taken above the image's base, whose upstream a scan \
+                 knows no Debian source package of: kbd",
+            ),
+            (
+                &["kbd", "xkeyboard-config"][..],
+                "2 recipes of atomos's line taken above the image's base, whose upstream a scan \
+                 knows no Debian source package of: kbd, xkeyboard-config",
+            ),
+        ] {
+            let mut unassessed = vec![
+                ("atomos-other", Reason::UnknownUpstream),
+                ("unversioned", Reason::NoVersion),
+            ];
+            unassessed.extend(recipes.iter().map(|recipe| (*recipe, Reason::UnknownLine)));
+            let judged = judged(&report(vec![image(2, &unassessed, &[])]), &fresh, now);
+            assert_eq!(judged.verdict, Verdict::Incomplete);
+            assert_eq!(
+                said(&judged),
+                [
+                    "not-assessed gw: 1 component names no version -- of a Debian package's \
+                     source package, of a crate, or of a recipe of atomos's line -- which no \
+                     feed can be held to: unversioned"
+                        .to_owned(),
+                    "not-assessed gw: 1 package atomos built from a release of no upstream a \
+                     scan knows: atomos-other"
+                        .to_owned(),
+                    format!("not-assessed gw: {words}"),
+                ]
+            );
+        }
+    }
+
+    /// Verifies: REQ-SCAN-11. Technique: partition. Oracle: specification.
+    /// Each reason a package is not assessed, one and two of each: said, in
+    /// the one order, and no verdict.
+    #[test]
+    fn any_package_not_assessed_leaves_no_verdict() {
         let now = SystemTime::now();
         let fresh = [taken("cisa-kev", Some(now))];
         let unsourced = judged(
@@ -542,7 +597,8 @@ mod tests {
                 "not-assessed gw: 2 packages name no source package, which every \
                  vulnerability of Debian's is filed against",
                 "not-assessed gw: 1 component names no version -- of a Debian package's \
-                 source package, a crate or a Go module -- which no feed can be held to: odd",
+                 source package, a crate, a Go module or a recipe of atomos's line -- which no \
+                 feed can be held to: odd",
             ]
         );
         // A component of another ecosystem, and a package atomos built from
@@ -593,15 +649,24 @@ mod tests {
                 "not-assessed gw: 1 package names no source package, which every \
                  vulnerability of Debian's is filed against",
                 "not-assessed gw: 2 components name no version -- of a Debian package's source \
-                 package, a crate or a Go module -- which no feed can be held to: odd, older",
+                 package, a crate, a Go module or a recipe of atomos's line -- which no feed can \
+                 be held to: odd, older",
                 "not-assessed gw: 1 component of an ecosystem a scan has no feed for yet \
                  (roadmap M4.82): a",
                 "not-assessed gw: 2 packages atomos built from a release of no upstream a scan \
                  knows: atomos-a, atomos-b"
             ]
         );
-        // Nothing assessed at all, and nothing else said: no verdict, said
-        // once.
+    }
+
+    /// Verifies: REQ-SCAN-11. Technique: partition. Oracle: specification.
+    /// Nothing assessed at all, and nothing else said: no verdict, said
+    /// once; a component not assessed beside nothing assessed: said once,
+    /// for the component.
+    #[test]
+    fn nothing_assessed_is_said_once_and_leaves_no_verdict() {
+        let now = SystemTime::now();
+        let fresh = [taken("cisa-kev", Some(now))];
         let mut nothing = image(0, &[], &[]);
         nothing.image = None;
         let empty = judged(&report(vec![nothing]), &fresh, now);

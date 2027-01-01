@@ -223,6 +223,10 @@ struct Booted {
     manual: Option<atomos_engine::manual::Manual>,
     /// The atomos Desktop, for a machine with a desktop session (M12.1).
     desktop: Option<atomos_engine::desktop::Desktop>,
+    /// The base line, whose recipes' outputs the steps' needs resolve to
+    /// (roadmap M24.21): the line atomos carries, with no build of it
+    /// handed until the command that runs the line hands one.
+    line: atomos_engine::taken::Line,
 }
 
 /// The vault an image carries, which the keyring opens at boot (Q-115).
@@ -429,18 +433,13 @@ fn ready(
     wanted: Wanted,
     (route, output, asking, proofs): (&Route, &Output, &crate::vault::Asking, &Kept),
 ) -> Result<Ready, Error> {
-    let Inputs {
-        fresh,
-        record,
-        lock,
-        commands,
-    } = inputs;
     let place = machine.place();
     // A record is read before the project is ([`recorded_from`]), and every
     // file of it is resolved as the record names its variables
     // ([`reading::located_from`]); its lock list is not taken.
-    let taking = crate::lock::taken(place, lock, record.is_some())?;
-    let (display, mut read) = reading::checked_with(place, route, &Reading::on(route), commands)?;
+    let taking = crate::lock::taken(place, inputs.lock, inputs.record.is_some())?;
+    let (display, mut read) =
+        reading::checked_with(place, route, &Reading::on(route), inputs.commands)?;
     reading::valued(read.variables.iter().map(|filled| (&*display, filled)))?;
     // What the project's machines need of each other (Q-464), before
     // anything is built: a need no machine meets is never built past.
@@ -527,6 +526,7 @@ fn ready(
                 init: asked.programs.program(&atomos_programs::INIT)?,
                 manual: manual_tree(config, asked.programs)?,
                 desktop: desktop_tree(config, asked.programs)?,
+                line: atomos_engine::taken::Line::carried()?,
             };
             testable(wanted, asked.programs)?;
             let vaulted = opens.map(|way| Carried::of(way, own, place)).transpose()?;
@@ -547,7 +547,7 @@ fn ready(
     let opening = format!("Open build cache in {}", root.display());
     let (cache, (sandbox, accounting)) =
         route.step_timed(opening, Timed::phase("cache"), || {
-            let cache = Caching::opened(command, fresh, &named.record())?;
+            let cache = Caching::opened(command, inputs.fresh, &named.record())?;
             Ok::<_, anyhow::Error>((cache, sandbox_for(root)?.measured()))
         })?;
     started(&atomos_engine::host::at_the_build_start(root), output)?;
@@ -567,7 +567,7 @@ fn ready(
         prepare(&plan, &registry, &sources, made, locking.as_ref(), fetcher)
             .with_context(|| format!("{display}: working out what to build"))
     })?;
-    let prepared = as_recorded(prepared, record, (&display, &read), route)?
+    let prepared = as_recorded(prepared, inputs.record, (&display, &read), route)?
         .reaching(crate::fetching::reaching()?);
     Ok(Ready {
         display,
@@ -835,6 +835,7 @@ fn delivery<'a>(
         // The release's base layer is servicebase's (roadmap M15.132): no
         // build makes it yet.
         service_base: None,
+        line: &booted.line,
     }
 }
 
