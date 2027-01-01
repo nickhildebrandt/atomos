@@ -1,0 +1,10 @@
+# accent	background	standalone on light	standalone on dark
+Blue	rgb(53,132,228)	rgb(4,97,190)	rgb(129,208,255)
+Teal	rgb(33,144,164)	rgb(0,113,132)	rgb(123,223,244)
+Green	rgb(58,148,74)	rgb(21,119,46)	rgb(141,230,152)
+Yellow	rgb(200,136,0)	rgb(144,83,0)	rgb(255,192,87)
+Orange	rgb(237,91,0)	rgb(182,34,0)	rgb(255,156,91)
+Red	rgb(230,45,66)	rgb(192,0,35)	rgb(255,136,140)
+Pink	rgb(213,97,153)	rgb(162,50,108)	rgb(255,160,216)
+Purple	rgb(145,65,172)	rgb(137,57,164)	rgb(251,167,255)
+Slate	rgb(111,131,150)	rgb(82,102,120)	rgb(187,209,229)
