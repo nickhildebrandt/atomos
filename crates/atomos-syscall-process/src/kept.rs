@@ -12,7 +12,11 @@
 //! through a [`Reader`], which has no write, and given new content through
 //! a [`Staged`] replacement -- written whole beside it, given its owner and
 //! mode, synced, and only then given the name, the directory synced last
-//! -- or taken away whole. A directory beneath it is a handle again.
+//! -- or taken away whole. A directory beneath it is a handle again. The
+//! handle is held as it is kept ([`Keeping`], the default) or to read the
+//! files beneath it alone ([`Reading`]): opened by its path, it lists,
+//! writes, syncs and locks nothing, and asks no reading of the directory
+//! itself.
 //!
 //! What the construction holds: what the handle gives -- a [`Reader`], a
 //! [`Staged`] replacement's [`Content`], a directory beneath it -- has no
@@ -46,6 +50,7 @@ use std::ffi::{CString, OsStr, OsString};
 use std::fmt;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom, Write};
+use std::marker::PhantomData;
 use std::os::fd::{AsFd as _, AsRawFd as _, BorrowedFd};
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
@@ -88,6 +93,11 @@ const STATE_DIRECTORY: &str = "STATE_DIRECTORY";
 /// hands a unit of a dynamic user its state directory (`/var/lib/<name>`, a
 /// link into `/var/lib/private`).
 const HANDED: libc::c_int = libc::O_RDONLY | libc::O_DIRECTORY | libc::O_CLOEXEC;
+
+/// The flags a kept place held to have the files beneath it read alone
+/// ([`Reading`]) is opened with: by its path, a directory, through a
+/// symbolic link at its name's end as [`HANDED`].
+const BY_ITS_PATH: libc::c_int = libc::O_PATH | libc::O_DIRECTORY | libc::O_CLOEXEC;
 
 /// The flags a directory beneath a kept place is opened with: as
 /// [`HANDED`], and never through a symbolic link at its name's end, which
@@ -138,14 +148,60 @@ const READ: libc::c_int = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK |
 /// # }
 /// ```
 #[derive(Debug)]
-pub struct Directory {
-    /// The directory, open for reading its names and syncing it.
-    directory: File,
+pub struct Directory<Kind = Keeping> {
+    /// The directory, open for reading its names and syncing it -- or, for
+    /// [`Reading`], by its path alone.
+    descriptor: File,
     /// Where it is, as a message shows it.
     shown: String,
+    /// What it is held for.
+    kind: PhantomData<Kind>,
 }
 
-impl fmt::Display for Directory {
+/// A kept place held to be kept, the default: its names read, a name given
+/// new content or taken away, the directory synced and locked -- the
+/// handle as every writer of a kept place holds it, and every reader whose
+/// profile grants the directory itself.
+#[derive(Debug)]
+pub enum Keeping {}
+
+/// A kept place held to have the files beneath it read, and nothing else:
+/// opened by its path alone (`O_PATH`), so that it is no reading of the
+/// directory itself, so that a program that reads two files of a place is
+/// granted those two and not the directory's names (decision 0411, Rule 6:
+/// a narrower description stays narrower). It lists no name, writes nothing
+/// and is no lock: those are [`Keeping`]'s alone,
+///
+/// ```compile_fail,E0599
+/// # fn main() -> std::io::Result<()> {
+/// use std::path::Path;
+///
+/// use atomos_syscall_process::kept::Directory;
+///
+/// let read = Directory::reading_on_esp(Path::new("/efi"))?;
+/// read.names()?;
+/// # Ok(())
+/// # }
+/// ```
+///
+/// where the same, but for a name read, compiles:
+///
+/// ```no_run
+/// # fn main() -> std::io::Result<()> {
+/// use std::ffi::OsStr;
+/// use std::path::Path;
+///
+/// use atomos_syscall_process::kept::Directory;
+///
+/// let read = Directory::reading_on_esp(Path::new("/efi"))?;
+/// read.read(OsStr::new("pools.id"))?;
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Debug)]
+pub enum Reading {}
+
+impl<Kind> fmt::Display for Directory<Kind> {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(&self.shown)
     }
@@ -161,6 +217,90 @@ fn c(name: &OsStr) -> Result<CString, io::Error> {
 /// The kernel's open flags as the call takes them.
 const fn flags(flags: libc::c_int) -> u32 {
     flags.cast_unsigned()
+}
+
+impl<Kind> Directory<Kind> {
+    /// Where `name` in it is, as a message shows it: text to be shown, no
+    /// path to be opened.
+    #[must_use]
+    pub fn shown<'a>(&'a self, name: &'a OsStr) -> Shown<'a> {
+        Shown {
+            directory: &self.shown,
+            name,
+        }
+    }
+
+    /// The file `name` in it, opened to be read.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered: [`io::ErrorKind::NotFound`] where it is
+    /// not there, `ELOOP` for a symbolic link.
+    pub fn open(&self, name: &OsStr) -> Result<Reader, io::Error> {
+        Ok(Reader {
+            file: Opened::Free(File::from(openat(self.at(), &c(name)?, flags(READ), 0)?)),
+        })
+    }
+
+    /// The file `name` in it, opened to be read as [`open`](Self::open)
+    /// opens it and held to being a regular file, before a byte of it is
+    /// read: how a key kept there is opened, a named pipe in its place
+    /// refused at once by its kind, never waited on
+    /// ([`crate::file::regular`]'s judgement).
+    ///
+    /// # Errors
+    ///
+    /// Those of [`open`](Self::open); [`crate::file::Irregular`], of kind
+    /// [`io::ErrorKind::InvalidInput`], where a directory, a named pipe or
+    /// a device is there.
+    pub fn regular(&self, name: &OsStr) -> Result<Reader, io::Error> {
+        let file = File::from(openat(self.at(), &c(name)?, flags(READ), 0)?);
+        Ok(Reader {
+            file: Opened::Free(crate::file::held_regular(file)?),
+        })
+    }
+
+    /// What the file `name` in it holds, whole.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`open`](Self::open), and what reading it answered.
+    pub fn read(&self, name: &OsStr) -> Result<Vec<u8>, io::Error> {
+        let mut read = Vec::new();
+        self.open(name)?.read_to_end(&mut read)?;
+        Ok(read)
+    }
+
+    /// The directory as a call made in it takes it.
+    fn at(&self) -> At<'_> {
+        At::Directory(self.descriptor.as_fd())
+    }
+}
+
+impl Directory<Reading> {
+    /// atomos's own directory ([`ESP`]) on the ESP mounted at `mount`, held
+    /// to have the files beneath it read alone: as
+    /// [`Directory::on_esp`] holds it, but by its path (`O_PATH`), no
+    /// reading of the directory itself.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered opening it: [`io::ErrorKind::NotFound`]
+    /// where the volume holds no such directory, or none is mounted there;
+    /// [`io::ErrorKind::NotADirectory`] where a file is there.
+    pub fn reading_on_esp(mount: &Path) -> Result<Self, io::Error> {
+        let path = mount.join(ESP);
+        Ok(Self {
+            descriptor: File::from(openat(
+                At::WorkingDirectory,
+                &CString::new(path.as_os_str().as_bytes())?,
+                flags(BY_ITS_PATH),
+                0,
+            )?),
+            shown: path.display().to_string(),
+            kind: PhantomData,
+        })
+    }
 }
 
 impl Directory {
@@ -220,24 +360,15 @@ impl Directory {
     /// is followed, as systemd hands a dynamic user's state directory.
     pub fn handed(path: &Path) -> Result<Self, io::Error> {
         Ok(Self {
-            directory: File::from(openat(
+            descriptor: File::from(openat(
                 At::WorkingDirectory,
                 &CString::new(path.as_os_str().as_bytes())?,
                 flags(HANDED),
                 0,
             )?),
             shown: path.display().to_string(),
+            kind: PhantomData,
         })
-    }
-
-    /// Where `name` in it is, as a message shows it: text to be shown, no
-    /// path to be opened.
-    #[must_use]
-    pub fn shown<'a>(&'a self, name: &'a OsStr) -> Shown<'a> {
-        Shown {
-            directory: &self.shown,
-            name,
-        }
     }
 
     /// The directory `name` beneath it, as a handle again.
@@ -249,8 +380,9 @@ impl Directory {
     /// a file or a symbolic link.
     pub fn directory(&self, name: &OsStr) -> Result<Self, io::Error> {
         Ok(Self {
-            directory: File::from(openat(self.at(), &c(name)?, flags(BENEATH), 0)?),
+            descriptor: File::from(openat(self.at(), &c(name)?, flags(BENEATH), 0)?),
             shown: self.shown(name).to_string(),
+            kind: PhantomData,
         })
     }
 
@@ -271,47 +403,6 @@ impl Directory {
         self.directory(name)
     }
 
-    /// The file `name` in it, opened to be read.
-    ///
-    /// # Errors
-    ///
-    /// What the kernel answered: [`io::ErrorKind::NotFound`] where it is
-    /// not there, `ELOOP` for a symbolic link.
-    pub fn open(&self, name: &OsStr) -> Result<Reader, io::Error> {
-        Ok(Reader {
-            file: Opened::Free(File::from(openat(self.at(), &c(name)?, flags(READ), 0)?)),
-        })
-    }
-
-    /// The file `name` in it, opened to be read as [`open`](Self::open)
-    /// opens it and held to being a regular file, before a byte of it is
-    /// read: how a key kept there is opened, a named pipe in its place
-    /// refused at once by its kind, never waited on
-    /// ([`crate::file::regular`]'s judgement).
-    ///
-    /// # Errors
-    ///
-    /// Those of [`open`](Self::open); [`crate::file::Irregular`], of kind
-    /// [`io::ErrorKind::InvalidInput`], where a directory, a named pipe or
-    /// a device is there.
-    pub fn regular(&self, name: &OsStr) -> Result<Reader, io::Error> {
-        let file = File::from(openat(self.at(), &c(name)?, flags(READ), 0)?);
-        Ok(Reader {
-            file: Opened::Free(crate::file::held_regular(file)?),
-        })
-    }
-
-    /// What the file `name` in it holds, whole.
-    ///
-    /// # Errors
-    ///
-    /// Those of [`open`](Self::open), and what reading it answered.
-    pub fn read(&self, name: &OsStr) -> Result<Vec<u8>, io::Error> {
-        let mut read = Vec::new();
-        self.open(name)?.read_to_end(&mut read)?;
-        Ok(read)
-    }
-
     /// A new content for `name` in it, staged beside it -- unnamed, or
     /// under a name of its own beginning with `prefix` -- to be written
     /// and committed (`Replacement::in_directory`).
@@ -327,7 +418,7 @@ impl Directory {
     ) -> Result<Staged, io::Error> {
         Ok(Staged {
             replacement: Replacement::in_directory(
-                self.directory.as_fd(),
+                self.descriptor.as_fd(),
                 name,
                 (attributes, existing),
                 prefix,
@@ -372,7 +463,7 @@ impl Directory {
     ) -> Result<Staged, io::Error> {
         Ok(Staged {
             replacement: batch.replacement_in(
-                self.directory.as_fd(),
+                self.descriptor.as_fd(),
                 name,
                 (attributes, existing),
                 prefix,
@@ -402,7 +493,7 @@ impl Directory {
         // and a number, the directory this handle holds and no other.
         let reached = format!(
             "/proc/thread-self/fd/{}",
-            self.directory.as_fd().as_raw_fd()
+            self.descriptor.as_fd().as_raw_fd()
         );
         std::fs::read_dir(reached)?
             .map(|entry| entry.map(|entry| entry.file_name()))
@@ -429,7 +520,7 @@ impl Directory {
         prefix: &str,
         file_system: fn(BorrowedFd<'_>) -> Result<i64, Errno>,
     ) -> Result<Vec<OsString>, io::Error> {
-        if file_system(self.directory.as_fd())? == MSDOS_SUPER_MAGIC {
+        if file_system(self.descriptor.as_fd())? == MSDOS_SUPER_MAGIC {
             return Err(io::Error::new(
                 io::ErrorKind::Unsupported,
                 format!(
@@ -461,7 +552,7 @@ impl Directory {
     ///
     /// What the kernel answered: [`Errno::IO`] where writing back failed.
     pub fn synced(&self) -> Result<(), io::Error> {
-        directory_synced(Name::directory(self.directory.as_fd()))
+        directory_synced(Name::directory(self.descriptor.as_fd()))
     }
 
     /// The directory held against every other writer of its place that
@@ -473,13 +564,8 @@ impl Directory {
     /// What the kernel answered.
     pub fn exclusive(&self) -> Result<Held, io::Error> {
         Ok(Held {
-            _locked: Locked::exclusive(File::from(self.directory.as_fd().try_clone_to_owned()?))?,
+            _locked: Locked::exclusive(File::from(self.descriptor.as_fd().try_clone_to_owned()?))?,
         })
-    }
-
-    /// The directory as a call made in it takes it.
-    fn at(&self) -> At<'_> {
-        At::Directory(self.directory.as_fd())
     }
 }
 
@@ -719,6 +805,7 @@ mod tests {
     use std::ffi::{OsStr, OsString};
     use std::fs;
     use std::io::{self, Read as _, Seek as _, SeekFrom, Write as _};
+    use std::os::fd::AsRawFd as _;
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
     use std::path::Path;
 
@@ -1147,6 +1234,49 @@ mod tests {
         assert_eq!(state.to_string(), directory.path().display().to_string());
     }
 
+    /// Verifies: M4.9. Technique: equivalence partitioning -- atomos's
+    /// directory on an ESP there and not, a file beneath it there and not.
+    /// Oracle: specification -- proc(5)'s `fdinfo`, whose `flags` are the
+    /// descriptor's open flags in octal, and open(2)'s `O_PATH`.
+    ///
+    /// A kept place held to be read is opened by its path, no reading of
+    /// the directory itself, and reads the files beneath it as the keeping
+    /// handle does.
+    #[test]
+    fn a_kept_place_held_to_be_read_is_opened_by_its_path_and_reads_what_is_beneath() {
+        let esp = scratch();
+        let absent = Directory::reading_on_esp(esp.path()).expect_err("no atomos directory");
+        assert_eq!(absent.kind(), io::ErrorKind::NotFound);
+        fs::create_dir_all(esp.path().join(ESP)).expect("made");
+        fs::write(esp.path().join(ESP).join("pools.id"), b"data 7\n").expect("written");
+        let read = Directory::reading_on_esp(esp.path()).expect("opened");
+        let info = fs::read_to_string(format!(
+            "/proc/thread-self/fdinfo/{}",
+            read.descriptor.as_raw_fd()
+        ))
+        .expect("the descriptor's info");
+        let opened = info
+            .lines()
+            .find_map(|line| line.strip_prefix("flags:"))
+            .map(|flags| i64::from_str_radix(flags.trim(), 8).expect("octal"))
+            .expect("its flags");
+        assert_eq!(
+            opened & i64::from(libc::O_PATH | libc::O_DIRECTORY),
+            i64::from(libc::O_PATH | libc::O_DIRECTORY),
+            "{info}"
+        );
+        assert_eq!(
+            read.read(OsStr::new("pools.id")).expect("read"),
+            b"data 7\n"
+        );
+        let gone = read.open(OsStr::new("members.id")).expect_err("not there");
+        assert_eq!(gone.kind(), io::ErrorKind::NotFound);
+        assert_eq!(read.to_string(), esp.path().join(ESP).display().to_string());
+        let file = Directory::reading_on_esp(&esp.path().join(ESP).join("pools.id"))
+            .expect_err("no directory beneath a file");
+        assert_eq!(file.kind(), io::ErrorKind::NotADirectory);
+    }
+
     /// Verifies: REQ-FILE-4. Technique: equivalence partitioning -- a sweep
     /// on FAT, told by its magic number, and one whose directory cannot be
     /// read. Oracle: specification -- decision 0067: a staged name on FAT
@@ -1174,7 +1304,7 @@ mod tests {
         assert_eq!(unswept.kind(), io::ErrorKind::IsADirectory);
         assert_eq!(
             fs::metadata(directory.path()).expect("there").ino(),
-            kept.directory.metadata().expect("held").ino()
+            kept.descriptor.metadata().expect("held").ino()
         );
     }
 }
