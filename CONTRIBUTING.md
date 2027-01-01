@@ -13315,8 +13315,9 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
   amended 2026-12-22; [`manual/STYLE.md`](manual/STYLE.md#pictures) says
   how to show one). The manual shows the atomos Desktop and its apps as
   their tests draw them, and nothing else: a window test's golden picture,
-  `crates/<crate>/tests/golden/<topic>/<name>.png`, or a QEMU test's
-  screen, `.ppm.gz`; never a screenshot taken by hand, never a mock-up.
+  `tests/golden/<topic>/<name>.png` of its crate, flat or in its place
+  (`crates/[<place>/]<crate>/tests/golden/...`), or a QEMU test's screen,
+  `.ppm.gz`; never a screenshot taken by hand, never a mock-up.
   - *The list:* `manual/pictures.yaml` names each picture -- its `id`, its
     `source`, its `alt` text, what it shows for whoever cannot see it, and
     its `caption`, what to notice in it -- and a page shows it with the
