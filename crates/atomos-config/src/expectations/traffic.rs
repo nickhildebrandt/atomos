@@ -694,30 +694,32 @@ impl std::str::FromStr for Card {
     }
 }
 
-/// What reading a capture, or the claim's line, can fail with.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No capture in pcap's format, as its one reader says.
-    #[error(transparent)]
-    Capture(#[from] capture::Error),
-    /// A link type other than Ethernet's.
-    #[error("a capture of something other than Ethernet")]
-    NotEthernet,
-    /// A hardware address that is not six hexadecimal pairs.
-    #[error("{0:?} is no hardware address")]
-    Hardware(String),
-    /// The claim's line, unread.
-    #[error("the claim's declaration: {0}")]
-    Declared(String),
-    /// The capture of one card, unread.
-    #[error("the capture of the card {card}")]
-    Of {
-        /// The card's hardware address, as the plan writes it.
-        card: String,
-        /// Why its capture is unread.
-        #[source]
-        why: Box<Error>,
-    },
+atomos_error::error! {
+    /// What reading a capture, or the claim's line, can fail with.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Error {
+        /// No capture in pcap's format, as its one reader says.
+        #[error(transparent)]
+        Capture(#[from] capture::Error),
+        /// A link type other than Ethernet's.
+        #[error("a capture of something other than Ethernet")]
+        NotEthernet,
+        /// A hardware address that is not six hexadecimal pairs.
+        #[error("{0:?} is no hardware address")]
+        Hardware(String),
+        /// The claim's line, unread.
+        #[error("the claim's declaration: {0}")]
+        Declared(String),
+        /// The capture of one card, unread.
+        #[error("the capture of the card {card}")]
+        Of {
+            /// The card's hardware address, as the plan writes it.
+            card: String,
+            /// Why its capture is unread.
+            #[source]
+            why: Box<Error>,
+        },
+    }
 }
 
 /// What a run's captures came to, against the image's claims: the record of

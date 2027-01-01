@@ -392,45 +392,47 @@ pub fn terminal_tab(unit: &str) -> Option<&str> {
         })
 }
 
-/// Why a control group's file says no group, or a placement is no app's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No line of the unified hierarchy.
-    #[error("the process is in no group of the unified hierarchy")]
-    NotUnified,
-    /// A path that is not absolute, or has an empty component, `.` or
-    /// `..`.
-    #[error("{0:?} is no control group's path")]
-    Path(String),
-    /// A group of the person's manager that is no unit's: a slice, or the
-    /// manager itself.
-    #[error("{0:?} is a group of the manager that is no unit's")]
-    NoUnit(String),
-    /// A unit in the apps' slice that is no app's own, or an app's unit
-    /// outside the apps' slice.
-    #[error("{0} is in the apps' slice or named as an app's unit, and is no app's own unit there")]
-    NoApp(String),
-    /// A unit in the apps' slice named as an app's that is not the app's
-    /// own unit, the one the image installs ([`Placement::claim`]): the
-    /// app asked only this time, never claimed.
-    #[error(
-        "{unit} bears the name of the app {app} and is not its own unit, the one the image \
-         installs: the app asked only this time, granted nothing"
-    )]
-    NotInstalled {
-        /// The unit, after its slices.
-        unit: String,
-        /// The app it is named as.
-        app: AppId,
-    },
-    /// A session service's unit no person's instance can be made of
-    /// ([`person_instance`]).
-    #[error(
-        "{0:?} is no unit a person's instance can be made of: a session's service names \
-         `<name>.service`, its name of ASCII letters, digits and `:-_.\\` with no `@`, and \
-         its person's instance `<name>@<uid>.service` 255 bytes at most"
-    )]
-    NoSessionService(String),
+atomos_error::error! {
+    /// Why a control group's file says no group, or a placement is no app's.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No line of the unified hierarchy.
+        #[error("the process is in no group of the unified hierarchy")]
+        NotUnified,
+        /// A path that is not absolute, or has an empty component, `.` or
+        /// `..`.
+        #[error("{0:?} is no control group's path")]
+        Path(String),
+        /// A group of the person's manager that is no unit's: a slice, or the
+        /// manager itself.
+        #[error("{0:?} is a group of the manager that is no unit's")]
+        NoUnit(String),
+        /// A unit in the apps' slice that is no app's own, or an app's unit
+        /// outside the apps' slice.
+        #[error("{0} is in the apps' slice or named as an app's unit, and is no app's own unit there")]
+        NoApp(String),
+        /// A unit in the apps' slice named as an app's that is not the app's
+        /// own unit, the one the image installs ([`Placement::claim`]): the
+        /// app asked only this time, never claimed.
+        #[error(
+            "{unit} bears the name of the app {app} and is not its own unit, the one the image \
+             installs: the app asked only this time, granted nothing"
+        )]
+        NotInstalled {
+            /// The unit, after its slices.
+            unit: String,
+            /// The app it is named as.
+            app: AppId,
+        },
+        /// A session service's unit no person's instance can be made of
+        /// ([`person_instance`]).
+        #[error(
+            "{0:?} is no unit a person's instance can be made of: a session's service names \
+             `<name>.service`, its name of ASCII letters, digits and `:-_.\\` with no `@`, and \
+             its person's instance `<name>@<uid>.service` 255 bytes at most"
+        )]
+        NoSessionService(String),
+    }
 }
 
 /// Where a process runs in a service manager -- a person's own or the

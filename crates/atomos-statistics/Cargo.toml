@@ -16,7 +16,7 @@ kind = "own"
 
 [dependencies]
 # Its refusals, derived as every library's error is (§5d rule 22).
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
 # The workspace's one seeded stream, which the simulations' samples are

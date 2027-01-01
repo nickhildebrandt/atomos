@@ -167,23 +167,25 @@ pub fn said(network: Network) -> &'static str {
     }
 }
 
-/// Why the program's network could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Unmade {
-    /// The loopback's `ip` could not be run.
-    #[error(transparent)]
-    Loopback(#[from] crate::process::Error),
-    /// The loopback's `ip` refused.
-    #[error("{IP} link set lo up ended with status {status}: {said}")]
-    LoopbackRefused {
-        /// Its status.
-        status: i32,
-        /// What it said.
-        said: String,
-    },
-    /// The ephemeral ports could not be kept to their range.
-    #[error("{PORTS} could not be written")]
-    Ports(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the program's network could not be made.
+    #[derive(Debug)]
+    pub enum Unmade {
+        /// The loopback's `ip` could not be run.
+        #[error(transparent)]
+        Loopback(#[from] crate::process::Error),
+        /// The loopback's `ip` refused.
+        #[error("{IP} link set lo up ended with status {status}: {said}")]
+        LoopbackRefused {
+            /// Its status.
+            status: i32,
+            /// What it said.
+            said: String,
+        },
+        /// The ephemeral ports could not be kept to their range.
+        #[error("{PORTS} could not be written")]
+        Ports(#[source] std::io::Error),
+    }
 }
 
 /// The network `entered` names made, this process in it: the words of the

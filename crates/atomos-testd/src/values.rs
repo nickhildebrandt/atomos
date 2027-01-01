@@ -254,15 +254,17 @@ pub enum Started {
     },
 }
 
-/// Why a start `read-cost` is told is none: what it lacks.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// `service:` and no unit.
-    #[error("{0} names no unit")]
-    NoUnit(String),
-    /// `window:` and no person, or no program.
-    #[error("{0} names no person and program")]
-    NoPersonAndProgram(String),
+atomos_error::error! {
+    /// Why a start `read-cost` is told is none: what it lacks.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// `service:` and no unit.
+        #[error("{0} names no unit")]
+        NoUnit(String),
+        /// `window:` and no person, or no program.
+        #[error("{0} names no person and program")]
+        NoPersonAndProgram(String),
+    }
 }
 
 impl Started {

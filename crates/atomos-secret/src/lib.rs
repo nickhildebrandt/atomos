@@ -72,7 +72,7 @@
 //! `atomos_cryptography::secret::equal` -- and a `Debug` that says the type
 //! and nothing of the value.
 //!
-//! This crate is a leaf on `zeroize`, `thiserror` and
+//! This crate is a leaf on `zeroize`, `atomos-error` and
 //! atomos-syscall-process -- its secret memory, and the `openat(2)` and
 //! its flags a credential is opened by -- on no OpenSSL, so that every
 //! crate holds its secrets in the same type: PID 1's system calls, the
@@ -215,23 +215,11 @@ mod sealed {
 /// amendment of 2026-12-27): its units allow the call and give the limit,
 /// so a program without it is one whose unit is wrong, and a secret is
 /// never kept in ordinary memory in its place.
-pub(crate) fn kept<T>(made: Result<T, memory::Error>) -> T {
+pub(crate) fn kept<T, E: std::error::Error>(made: Result<T, E>) -> T {
     match made {
         Ok(memory) => memory,
-        Err(error) => panic!("a secret could not be kept: {}", said(&error)),
+        Err(error) => panic!("a secret could not be kept: {}", atomos_error::said(&error)),
     }
-}
-
-/// `error` and every cause beneath it, each after a colon.
-fn said(error: &dyn std::error::Error) -> String {
-    let mut whole = error.to_string();
-    let mut cause = error.source();
-    while let Some(beneath) = cause {
-        whole.push_str(": ");
-        whole.push_str(&beneath.to_string());
-        cause = beneath.source();
-    }
-    whole
 }
 
 impl<S: Form + ?Sized> SecretBox<S> {

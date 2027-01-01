@@ -45,46 +45,48 @@ pub(crate) const SOURCE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../manu
 /// takes as the sign that a directory holds one.
 pub(crate) const BUILT: &str = book::MARK;
 
-/// What the manual's tasks fail with.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// A file of the manual that could not be read or written.
-    #[error("{doing} {}", path.display())]
-    File {
-        /// What was being done: `reading`, `writing`.
-        doing: &'static str,
-        /// The file.
-        path: PathBuf,
-        /// Why it could not be.
-        #[source]
-        source: std::io::Error,
-    },
-    /// What the checks found, a line each, with the page and the rule.
-    #[error("the manual breaks {} of its rules (CONTRIBUTING §8a):\n  {}", .0.len(), .0.join("\n  "))]
-    Faults(Vec<String>),
-    /// mdBook refused to load or to build the book, with what it said.
-    #[error("mdBook: {0}")]
-    Book(String),
-    /// This program is in no target directory cargo built it into, or not
-    /// in the one `CARGO_TARGET_DIR` names.
-    #[error(
-        "{} is in no target directory cargo built it into: {why}; run the tasks as `cargo xtask`",
-        program.display()
-    )]
-    Target {
-        /// This program, as the system names it.
-        program: PathBuf,
-        /// Why it is in none.
-        why: String,
-    },
-    /// A destination the build would empty that is not its own to empty.
-    #[error("the manual is not built into {}: {why}", path.display())]
-    Destination {
-        /// The destination, as it was named.
-        path: PathBuf,
-        /// Why not.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// What the manual's tasks fail with.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// A file of the manual that could not be read or written.
+        #[error("{doing} {}", path.display())]
+        File {
+            /// What was being done: `reading`, `writing`.
+            doing: &'static str,
+            /// The file.
+            path: PathBuf,
+            /// Why it could not be.
+            #[source]
+            source: std::io::Error,
+        },
+        /// What the checks found, a line each, with the page and the rule.
+        #[error("the manual breaks {} of its rules (CONTRIBUTING §8a):\n  {}", .0.len(), .0.join("\n  "))]
+        Faults(Vec<String>),
+        /// mdBook refused to load or to build the book, with what it said.
+        #[error("mdBook: {0}")]
+        Book(String),
+        /// This program is in no target directory cargo built it into, or not
+        /// in the one `CARGO_TARGET_DIR` names.
+        #[error(
+            "{} is in no target directory cargo built it into: {why}; run the tasks as `cargo xtask`",
+            program.display()
+        )]
+        Target {
+            /// This program, as the system names it.
+            program: PathBuf,
+            /// Why it is in none.
+            why: String,
+        },
+        /// A destination the build would empty that is not its own to empty.
+        #[error("the manual is not built into {}: {why}", path.display())]
+        Destination {
+            /// The destination, as it was named.
+            path: PathBuf,
+            /// Why not.
+            why: &'static str,
+        },
+    }
 }
 
 /// A file read, or the error that names it.

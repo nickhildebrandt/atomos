@@ -140,81 +140,85 @@ pub struct Release {
     pub artefacts: BTreeMap<String, String>,
 }
 
-/// Why a release's manifest does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// It is not text.
-    #[error("it is not UTF-8")]
-    NotText,
-    /// It names no release as one.
-    #[error("it names no release of Rust's: {0:?}")]
-    Unversioned(String),
-    /// A component's address or hash is not one.
-    #[error("{component} has no address and SHA-256 that read as such")]
-    Component {
-        /// The component.
-        component: String,
-    },
+atomos_error::error! {
+    /// Why a release's manifest does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// It is not text.
+        #[error("it is not UTF-8")]
+        NotText,
+        /// It names no release as one.
+        #[error("it names no release of Rust's: {0:?}")]
+        Unversioned(String),
+        /// A component's address or hash is not one.
+        #[error("{component} has no address and SHA-256 that read as such")]
+        Component {
+            /// The component.
+            component: String,
+        },
+    }
 }
 
-/// Why a release's toolchain was not taken.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// Its manifest, or the signature over it, could not be fetched.
-    #[error(transparent)]
-    Unfetched(crate::upstream::Unfetched),
-    /// The release key atomos carries does not read, or is not the one it
-    /// pins alone.
-    #[error("the release key atomos carries: {0}")]
-    Key(crate::openpgp::Error),
-    /// The signature over its manifest does not hold.
-    #[error("its manifest: {0}")]
-    Unsigned(crate::openpgp::Error),
-    /// Its manifest, signed, does not read.
-    #[error("its manifest: {0}")]
-    Manifest(Malformed),
-    /// The manifest fetched is of another release.
-    #[error("{url} is the manifest of {release}")]
-    Other {
-        /// Where it was fetched from.
-        url: String,
-        /// The release it is of.
-        release: String,
-    },
-    /// Its manifest has no component atomos takes.
-    #[error("its manifest has no {0} for {TARGET}")]
-    Absent(&'static str),
-    /// Its manifest has a component somewhere else than where the project
-    /// releases.
-    #[error("its manifest has {component} at {url}, which is not where the project releases")]
-    Elsewhere {
-        /// The component.
-        component: &'static str,
-        /// Where the manifest has it.
-        url: String,
-    },
-    /// A component could not be had as its manifest names it.
-    #[error("{component}: {why}")]
-    Unheld {
-        /// The component.
-        component: &'static str,
-        /// Why.
-        why: super::Unheld,
-    },
-    /// A component did not unpack.
-    #[error("{component}: {why}")]
-    Unpacked {
-        /// The component.
-        component: &'static str,
-        /// Why.
-        why: super::Unpacked,
-    },
-    /// A file is in two of its components.
-    #[error("{0} is in two of its components")]
-    Twice(String),
-    /// Its components hold no program a build needs.
-    #[error("it holds no {0}")]
-    Incomplete(&'static str),
+atomos_error::error! {
+    /// Why a release's toolchain was not taken.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// Its manifest, or the signature over it, could not be fetched.
+        #[error(transparent)]
+        Unfetched(crate::upstream::Unfetched),
+        /// The release key atomos carries does not read, or is not the one it
+        /// pins alone.
+        #[error("the release key atomos carries: {0}")]
+        Key(crate::openpgp::Error),
+        /// The signature over its manifest does not hold.
+        #[error("its manifest: {0}")]
+        Unsigned(crate::openpgp::Error),
+        /// Its manifest, signed, does not read.
+        #[error("its manifest: {0}")]
+        Manifest(Malformed),
+        /// The manifest fetched is of another release.
+        #[error("{url} is the manifest of {release}")]
+        Other {
+            /// Where it was fetched from.
+            url: String,
+            /// The release it is of.
+            release: String,
+        },
+        /// Its manifest has no component atomos takes.
+        #[error("its manifest has no {0} for {TARGET}")]
+        Absent(&'static str),
+        /// Its manifest has a component somewhere else than where the project
+        /// releases.
+        #[error("its manifest has {component} at {url}, which is not where the project releases")]
+        Elsewhere {
+            /// The component.
+            component: &'static str,
+            /// Where the manifest has it.
+            url: String,
+        },
+        /// A component could not be had as its manifest names it.
+        #[error("{component}: {why}")]
+        Unheld {
+            /// The component.
+            component: &'static str,
+            /// Why.
+            why: super::Unheld,
+        },
+        /// A component did not unpack.
+        #[error("{component}: {why}")]
+        Unpacked {
+            /// The component.
+            component: &'static str,
+            /// Why.
+            why: super::Unpacked,
+        },
+        /// A file is in two of its components.
+        #[error("{0} is in two of its components")]
+        Twice(String),
+        /// Its components hold no program a build needs.
+        #[error("it holds no {0}")]
+        Incomplete(&'static str),
+    }
 }
 
 /// What a release's manifest, `bytes`, says: the version it is of, and the

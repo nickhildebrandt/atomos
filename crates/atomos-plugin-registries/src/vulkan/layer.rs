@@ -38,65 +38,67 @@ pub struct Layer {
     pub library: String,
 }
 
-/// Why a text is no layer's manifest the loader takes whole.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The text is no JSON cJSON reads alike (L1).
-    #[error(transparent)]
-    Json(#[from] json::Error),
-    /// The manifest is no object (L2).
-    #[error("the manifest is no object")]
-    NoObject,
-    /// `file_format_version` is missing or no version (L3).
-    #[error("the manifest has no file_format_version of three numbers")]
-    NoVersion,
-    /// Neither `layers` nor `layer` (L4), or `layers` no array.
-    #[error("the manifest has no layer object and no layers array")]
-    NoLayers,
-    /// An element of `layers` is no object (L5).
-    #[error("an element of layers is no object")]
-    NotALayer,
-    /// `layer` is followed by other keys (L6): the loader refuses the file
-    /// from format 1.0.1, and reads the keys as layers before it.
-    #[error("layer is followed by the key {0:?}")]
-    AfterLayer(String),
-    /// A layer's string field is missing, no string, or longer than the
-    /// loader's 256 bytes hold with its escapes (L7, L8, L11, L13, L14).
-    #[error("a layer has no {0} string the loader holds")]
-    Field(&'static str),
-    /// A layer's type is neither `INSTANCE` nor `GLOBAL` (L9, L10).
-    #[error("the layer {name} has the type {kind:?}, neither INSTANCE nor GLOBAL")]
-    Kind {
-        /// The layer.
-        name: String,
-        /// Its type.
-        kind: String,
-    },
-    /// A layer's `api_version` is no version the loader takes (L12).
-    #[error("the layer {name}'s api_version {version:?} is no version the loader takes")]
-    ApiVersion {
-        /// The layer.
-        name: String,
-        /// Its version.
-        version: String,
-    },
-    /// A layer without a library that lists other layers: a meta-layer,
-    /// which the loader no longer takes (L15).
-    #[error("the layer {0} is a meta-layer, which the loader no longer takes")]
-    Meta(String),
-    /// A layer has no `library_path` string naming a library (L16).
-    #[error("the layer {0} has no library_path naming a library")]
-    NoLibrary(String),
-    /// An implicit layer has no `disable_environment` whose first member is
-    /// a string (L17, L18).
-    #[error("the implicit layer {0} has no disable_environment variable")]
-    NoDisable(String),
-    /// A layer's `library_arch` says 32 bits (L19).
-    #[error("the layer {0} is for a 32-bit library")]
-    Arch(String),
-    /// Two layers of the manifest have one name (L20 within one file).
-    #[error("the layer {0} is written twice")]
-    Twice(String),
+atomos_error::error! {
+    /// Why a text is no layer's manifest the loader takes whole.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The text is no JSON cJSON reads alike (L1).
+        #[error(transparent)]
+        Json(#[from] json::Error),
+        /// The manifest is no object (L2).
+        #[error("the manifest is no object")]
+        NoObject,
+        /// `file_format_version` is missing or no version (L3).
+        #[error("the manifest has no file_format_version of three numbers")]
+        NoVersion,
+        /// Neither `layers` nor `layer` (L4), or `layers` no array.
+        #[error("the manifest has no layer object and no layers array")]
+        NoLayers,
+        /// An element of `layers` is no object (L5).
+        #[error("an element of layers is no object")]
+        NotALayer,
+        /// `layer` is followed by other keys (L6): the loader refuses the file
+        /// from format 1.0.1, and reads the keys as layers before it.
+        #[error("layer is followed by the key {0:?}")]
+        AfterLayer(String),
+        /// A layer's string field is missing, no string, or longer than the
+        /// loader's 256 bytes hold with its escapes (L7, L8, L11, L13, L14).
+        #[error("a layer has no {0} string the loader holds")]
+        Field(&'static str),
+        /// A layer's type is neither `INSTANCE` nor `GLOBAL` (L9, L10).
+        #[error("the layer {name} has the type {kind:?}, neither INSTANCE nor GLOBAL")]
+        Kind {
+            /// The layer.
+            name: String,
+            /// Its type.
+            kind: String,
+        },
+        /// A layer's `api_version` is no version the loader takes (L12).
+        #[error("the layer {name}'s api_version {version:?} is no version the loader takes")]
+        ApiVersion {
+            /// The layer.
+            name: String,
+            /// Its version.
+            version: String,
+        },
+        /// A layer without a library that lists other layers: a meta-layer,
+        /// which the loader no longer takes (L15).
+        #[error("the layer {0} is a meta-layer, which the loader no longer takes")]
+        Meta(String),
+        /// A layer has no `library_path` string naming a library (L16).
+        #[error("the layer {0} has no library_path naming a library")]
+        NoLibrary(String),
+        /// An implicit layer has no `disable_environment` whose first member is
+        /// a string (L17, L18).
+        #[error("the implicit layer {0} has no disable_environment variable")]
+        NoDisable(String),
+        /// A layer's `library_arch` says 32 bits (L19).
+        #[error("the layer {0} is for a 32-bit library")]
+        Arch(String),
+        /// Two layers of the manifest have one name (L20 within one file).
+        #[error("the layer {0} is written twice")]
+        Twice(String),
+    }
 }
 
 /// The most bytes a layer's name or description takes in the loader's

@@ -91,28 +91,30 @@ const PRIMARY_OWNER: u32 = 1;
 /// name another owns.
 const DO_NOT_QUEUE: u32 = 4;
 
-/// Why the app could not be served.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The session bus, a connection to it, the interface or the object
-    /// could not be had.
-    #[error("the app could not be served on the session bus")]
-    Unserved(#[source] glib::Error),
-    /// The interface's description names no interface of its name.
-    #[error("the description of {} names no such interface", activation::INTERFACE)]
-    Interface,
-    /// The name is another's.
-    #[error("the name {name} is another's")]
-    Taken {
-        /// The name asked for.
-        name: String,
-    },
-    /// The app's desktop entry could not be laid in the person's data.
-    #[error("the app's desktop entry could not be written")]
-    Entry(#[source] std::io::Error),
-    /// GIO could not make the app the default of its type.
-    #[error("the app could not be made the default of its type")]
-    Chosen(#[source] glib::Error),
+atomos_error::error! {
+    /// Why the app could not be served.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The session bus, a connection to it, the interface or the object
+        /// could not be had.
+        #[error("the app could not be served on the session bus")]
+        Unserved(#[source] glib::Error),
+        /// The interface's description names no interface of its name.
+        #[error("the description of {} names no such interface", activation::INTERFACE)]
+        Interface,
+        /// The name is another's.
+        #[error("the name {name} is another's")]
+        Taken {
+            /// The name asked for.
+            name: String,
+        },
+        /// The app's desktop entry could not be laid in the person's data.
+        #[error("the app's desktop entry could not be written")]
+        Entry(#[source] std::io::Error),
+        /// GIO could not make the app the default of its type.
+        #[error("the app could not be made the default of its type")]
+        Chosen(#[source] glib::Error),
+    }
 }
 
 /// A fake activatable app, serving until it is dropped.

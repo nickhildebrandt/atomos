@@ -57,26 +57,28 @@ use atomos_test_world::refusal::{self, Console, Named, Provoked};
 /// turns it off (roadmap M4.97).
 pub const FITTING: &str = atomos_image_names::KERNEL_LOG_UNLIMITED;
 
-/// What a machine's serial line shows that fails the test that booted it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// An enforcer refused, a record of the kernel's does not read, the
-    /// kernel lost records, or the console could not show them all: each
-    /// said a line, the refusals first, under the wall that refused.
-    #[error("{}", .lines.join("\n"))]
-    OnTheSerialLine {
-        /// What was seen, a line each.
-        lines: Vec<String>,
-    },
-    /// The same, read from the machine's journal ([`Records::Journal`]),
-    /// for the reason said.
-    #[error("read from the machine's journal ({why}):\n{}", .lines.join("\n"))]
-    InTheJournal {
-        /// Why the machine is judged by its journal.
-        why: &'static str,
-        /// What was seen, a line each.
-        lines: Vec<String>,
-    },
+atomos_error::error! {
+    /// What a machine's serial line shows that fails the test that booted it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// An enforcer refused, a record of the kernel's does not read, the
+        /// kernel lost records, or the console could not show them all: each
+        /// said a line, the refusals first, under the wall that refused.
+        #[error("{}", lines.join("\n"))]
+        OnTheSerialLine {
+            /// What was seen, a line each.
+            lines: Vec<String>,
+        },
+        /// The same, read from the machine's journal ([`Records::Journal`]),
+        /// for the reason said.
+        #[error("read from the machine's journal ({why}):\n{}", lines.join("\n"))]
+        InTheJournal {
+            /// Why the machine is judged by its journal.
+            why: &'static str,
+            /// What was seen, a line each.
+            lines: Vec<String>,
+        },
+    }
 }
 
 /// Where the end of a machine reads the kernel's records from.

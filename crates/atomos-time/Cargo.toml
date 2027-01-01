@@ -100,7 +100,6 @@ atomos-yaml = { workspace = true }
 # the time saved, in the steerer's journal line.
 jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The tests the `harness = false` targets list and run, with libtest's

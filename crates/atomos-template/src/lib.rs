@@ -169,33 +169,35 @@ impl Context {
     }
 }
 
-/// Why a template did not render.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The template is not a template.
-    #[error("{at}: {why}")]
-    Unreadable {
-        /// Where, the way every error in this project says it: the template's
-        /// name -- so that the message names the file rather than the string --
-        /// and the line and column the engine stopped at, when it knows them.
-        at: String,
-        /// What the engine said.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why a template did not render.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The template is not a template.
+        #[error("{at}: {why}")]
+        Unreadable {
+            /// Where, the way every error in this project says it: the template's
+            /// name -- so that the message names the file rather than the string --
+            /// and the line and column the engine stopped at, when it knows them.
+            at: String,
+            /// What the engine said.
+            why: String,
+        },
 
-    /// It could not be rendered with these values.
-    ///
-    /// Most often a name nobody set, which this project refuses rather than
-    /// rendering as nothing: a directive that silently lost its value is a
-    /// configuration file that says something else (§6a).
-    #[error("{at}: {why}")]
-    Unrenderable {
-        /// Where, as for [`Error::Unreadable`].
-        at: String,
-        /// What went wrong there: for a name nobody set, the name, and the
-        /// names there are.
-        why: String,
-    },
+        /// It could not be rendered with these values.
+        ///
+        /// Most often a name nobody set, which this project refuses rather than
+        /// rendering as nothing: a directive that silently lost its value is a
+        /// configuration file that says something else (§6a).
+        #[error("{at}: {why}")]
+        Unrenderable {
+            /// Where, as for [`Error::Unreadable`].
+            at: String,
+            /// What went wrong there: for a name nobody set, the name, and the
+            /// names there are.
+            why: String,
+        },
+    }
 }
 
 /// Render a template with these values.

@@ -60,20 +60,22 @@ const TICK: Duration = Duration::from_secs(3);
 /// How often the RTC is read while its tick is waited for.
 const POLL: Duration = Duration::from_millis(1);
 
-/// Why a sleep could not be set up.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file of the machine's could not be read or written.
-    #[error(transparent)]
-    Machine(#[from] machine::Error),
-    /// The RTC's second did not change while it was watched.
-    #[error("the real-time clock stood still at second {second} for {waited:?}")]
-    Still {
-        /// The second it showed.
-        second: i64,
-        /// How long it was watched.
-        waited: Duration,
-    },
+atomos_error::error! {
+    /// Why a sleep could not be set up.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file of the machine's could not be read or written.
+        #[error(transparent)]
+        Machine(#[from] machine::Error),
+        /// The RTC's second did not change while it was watched.
+        #[error("the real-time clock stood still at second {second} for {waited:?}")]
+        Still {
+            /// The second it showed.
+            second: i64,
+            /// How long it was watched.
+            waited: Duration,
+        },
+    }
 }
 
 /// An armed wake alarm.

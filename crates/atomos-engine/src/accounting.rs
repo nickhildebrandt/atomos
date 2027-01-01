@@ -93,61 +93,63 @@ fn microseconds(duration: Duration) -> u64 {
     u64::try_from(duration.as_micros()).unwrap_or(u64::MAX)
 }
 
-/// Why a step's memory, or every step's, could not be measured: said in
-/// the build's summary, never a failure of the build.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A step's group could not be read.
-    #[error("the step's group could not be read")]
-    Unread(#[source] atomos_syscall_process::control_group::Error),
-    /// The build's own group could not be laid out for its steps.
-    #[error("the build could not lay its control group {} out for its steps", at.display())]
-    Unlaid {
-        /// The build's group.
-        at: std::path::PathBuf,
-        /// What the hierarchy refused.
-        #[source]
-        source: atomos_syscall_process::control_group::Error,
-    },
-    /// The build's own group is not delegated to it.
-    #[error(
-        "the build's control group {} is not delegated to it: run it in a scope of its own to \
-         measure its steps' memory, `systemd-run --user --scope -p Delegate=yes atomos build ...`",
-        at.display()
-    )]
-    Undelegated {
-        /// The build's group.
-        at: std::path::PathBuf,
-    },
-    /// The build's own group holds other processes than the build.
-    #[error(
-        "the build's control group {} holds other processes than the build, and only a group \
-         that holds none hands the memory controller down: run the build alone in it",
-        at.display()
-    )]
-    Shared {
-        /// The build's group.
-        at: std::path::PathBuf,
-    },
-    /// The group above the build's, laid out by an earlier build, hands
-    /// the memory controller down no more.
-    #[error(
-        "the group above the build's, {}, hands no memory controller down",
-        at.display()
-    )]
-    NotHandedDown {
-        /// The group above.
-        at: std::path::PathBuf,
-        /// What the build's group said of its peak.
-        #[source]
-        source: atomos_syscall_process::control_group::Error,
-    },
-    /// The build's own group is not given the memory controller.
-    #[error("the build's control group {} is not given the memory controller", at.display())]
-    WithoutMemory {
-        /// The build's group.
-        at: std::path::PathBuf,
-    },
+atomos_error::error! {
+    /// Why a step's memory, or every step's, could not be measured: said in
+    /// the build's summary, never a failure of the build.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A step's group could not be read.
+        #[error("the step's group could not be read")]
+        Unread(#[source] atomos_syscall_process::control_group::Error),
+        /// The build's own group could not be laid out for its steps.
+        #[error("the build could not lay its control group {} out for its steps", at.display())]
+        Unlaid {
+            /// The build's group.
+            at: std::path::PathBuf,
+            /// What the hierarchy refused.
+            #[source]
+            source: atomos_syscall_process::control_group::Error,
+        },
+        /// The build's own group is not delegated to it.
+        #[error(
+            "the build's control group {} is not delegated to it: run it in a scope of its own to \
+             measure its steps' memory, `systemd-run --user --scope -p Delegate=yes atomos build ...`",
+            at.display()
+        )]
+        Undelegated {
+            /// The build's group.
+            at: std::path::PathBuf,
+        },
+        /// The build's own group holds other processes than the build.
+        #[error(
+            "the build's control group {} holds other processes than the build, and only a group \
+             that holds none hands the memory controller down: run the build alone in it",
+            at.display()
+        )]
+        Shared {
+            /// The build's group.
+            at: std::path::PathBuf,
+        },
+        /// The group above the build's, laid out by an earlier build, hands
+        /// the memory controller down no more.
+        #[error(
+            "the group above the build's, {}, hands no memory controller down",
+            at.display()
+        )]
+        NotHandedDown {
+            /// The group above.
+            at: std::path::PathBuf,
+            /// What the build's group said of its peak.
+            #[source]
+            source: atomos_syscall_process::control_group::Error,
+        },
+        /// The build's own group is not given the memory controller.
+        #[error("the build's control group {} is not given the memory controller", at.display())]
+        WithoutMemory {
+            /// The build's group.
+            at: std::path::PathBuf,
+        },
+    }
 }
 
 /// Where a build's steps are measured, and what of them cannot be, and

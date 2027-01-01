@@ -51,27 +51,29 @@ pub(super) struct Entry {
     pub(super) explained: Option<String>,
 }
 
-/// Why the terminology cannot be taken.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub(super) enum Malformed {
-    /// It is not a list of terms.
-    #[error("it does not read: {0}")]
-    Unreadable(String),
-    /// A term is there twice.
-    #[error("{0:?} is a term twice")]
-    Twice(String),
-    /// A definition that is not one sentence.
-    #[error("the definition of {0:?} is not a sentence ending in a full stop")]
-    Undefined(String),
-    /// A word to avoid that is a term too, or that two terms both avoid.
-    #[error("{0:?} is a word to avoid and a term, or one two terms avoid")]
-    Contradictory(String),
-    /// The page said to explain a term is no page beneath `src/`.
-    #[error(
-        "{0:?} is explained by {1:?}, which is no page's path beneath src/: \
-         `<directory>/<page>.md`, without `..`"
-    )]
-    Unexplained(String, String),
+atomos_error::error! {
+    /// Why the terminology cannot be taken.
+    #[derive(Debug, PartialEq, Eq)]
+    pub(super) enum Malformed {
+        /// It is not a list of terms.
+        #[error("it does not read: {0}")]
+        Unreadable(String),
+        /// A term is there twice.
+        #[error("{0:?} is a term twice")]
+        Twice(String),
+        /// A definition that is not one sentence.
+        #[error("the definition of {0:?} is not a sentence ending in a full stop")]
+        Undefined(String),
+        /// A word to avoid that is a term too, or that two terms both avoid.
+        #[error("{0:?} is a word to avoid and a term, or one two terms avoid")]
+        Contradictory(String),
+        /// The page said to explain a term is no page beneath `src/`.
+        #[error(
+            "{0:?} is explained by {1:?}, which is no page's path beneath src/: \
+             `<directory>/<page>.md`, without `..`"
+        )]
+        Unexplained(String, String),
+    }
 }
 
 /// The terminology, every term checked.

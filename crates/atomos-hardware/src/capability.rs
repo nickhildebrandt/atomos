@@ -101,13 +101,14 @@ impl std::fmt::Display for Capability {
     }
 }
 
-/// A word that names no capability.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{0:?} names no capability: one of {level}, aes, virtualisation, iommu, tpm-2.0, uefi, secure-boot or graphics",
-    level = BASELINE.word()
-)]
-pub struct Unknown(pub String);
+atomos_error::error! {
+    /// A word that names no capability.
+    #[error(
+        "{0:?} names no capability: one of {level}, aes, virtualisation, iommu, tpm-2.0, uefi, secure-boot or graphics", .0, level = BASELINE.word()
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unknown(pub String);
+}
 
 /// As a record writes it: its word.
 impl Serialize for Capability {

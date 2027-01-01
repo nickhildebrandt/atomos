@@ -102,19 +102,21 @@ pub enum Granter {
     Held,
 }
 
-/// Why a request is refused without asking anybody.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A containment on this machine withdrew it.
-    #[error("withdrawn on this machine by a containment")]
-    Contained,
-    /// A service of the image the project did not grant it: a system
-    /// service has no person to ask.
-    #[error("the project does not grant it to the service, and nobody is asked for a service")]
-    Ungranted,
-    /// The person said "Don't allow", and it is kept.
-    #[error("the person does not allow it")]
-    Denied,
+atomos_error::error! {
+    /// Why a request is refused without asking anybody.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A containment on this machine withdrew it.
+        #[error("withdrawn on this machine by a containment")]
+        Contained,
+        /// A service of the image the project did not grant it: a system
+        /// service has no person to ask.
+        #[error("the project does not grant it to the service, and nobody is asked for a service")]
+        Ungranted,
+        /// The person said "Don't allow", and it is kept.
+        #[error("the person does not allow it")]
+        Denied,
+    }
 }
 
 /// What the person is asked: whom, for what, and how much of it.
@@ -177,39 +179,43 @@ pub struct Tables<'a> {
     containment: &'a Containment,
 }
 
-/// A table handed where one of the other origin belongs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Misplaced {
-    /// A table not the project's, where the project's belongs.
-    #[error("{0} was handed where the project's table belongs")]
-    Project(Origin),
-    /// A table not a person's, where a person's belongs.
-    #[error("{0} was handed where a person's table belongs")]
-    Person(Origin),
+atomos_error::error! {
+    /// A table handed where one of the other origin belongs.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Misplaced {
+        /// A table not the project's, where the project's belongs.
+        #[error("{0} was handed where the project's table belongs")]
+        Project(Origin),
+        /// A table not a person's, where a person's belongs.
+        #[error("{0} was handed where a person's table belongs")]
+        Person(Origin),
+    }
 }
 
-/// A change the person's table does not take.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The table refuses the answer.
-    #[error("the person's table does not take it")]
-    Refused(#[source] Refused),
-    /// A table handed where one of the other origin belongs.
-    #[error(transparent)]
-    Misplaced(Misplaced),
-    /// A narrowing of the project's grant, which the person's word does
-    /// not undo.
-    #[error("{0} is the project's grant, which the person's word does not undo")]
-    Project(Key),
-    /// A denial taken back to being asked, or made approximate, which
-    /// widens it.
-    #[error("{0} is denied, and a denial is lifted by the person's answer to the prompt alone")]
-    Widening(Key),
-    /// An approximate location where nothing is granted, which grants it.
-    #[error(
-        "{0} is granted nothing, and a grant is given by the person's answer to the prompt alone"
-    )]
-    Ungranted(Key),
+atomos_error::error! {
+    /// A change the person's table does not take.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The table refuses the answer.
+        #[error("the person's table does not take it")]
+        Refused(#[source] Refused),
+        /// A table handed where one of the other origin belongs.
+        #[error(transparent)]
+        Misplaced(Misplaced),
+        /// A narrowing of the project's grant, which the person's word does
+        /// not undo.
+        #[error("{0} is the project's grant, which the person's word does not undo")]
+        Project(Key),
+        /// A denial taken back to being asked, or made approximate, which
+        /// widens it.
+        #[error("{0} is denied, and a denial is lifted by the person's answer to the prompt alone")]
+        Widening(Key),
+        /// An approximate location where nothing is granted, which grants it.
+        #[error(
+            "{0} is granted nothing, and a grant is given by the person's answer to the prompt alone"
+        )]
+        Ungranted(Key),
+    }
 }
 
 impl Outcome {

@@ -227,15 +227,17 @@ pub fn followed(
     }
 }
 
-/// Why the follower ended before it was asked to.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The changes could not be read or applied.
-    #[error("the home's changes could not be followed")]
-    Followed(#[source] index::Error),
-    /// The kernel refused to wait.
-    #[error("the follower could not wait for the home's changes")]
-    Waited(#[source] Errno),
+atomos_error::error! {
+    /// Why the follower ended before it was asked to.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The changes could not be read or applied.
+        #[error("the home's changes could not be followed")]
+        Followed(#[source] index::Error),
+        /// The kernel refused to wait.
+        #[error("the follower could not wait for the home's changes")]
+        Waited(#[source] Errno),
+    }
 }
 
 /// What the follower says, how loud and as which message of the catalogue:

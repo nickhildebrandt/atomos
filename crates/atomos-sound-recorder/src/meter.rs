@@ -94,18 +94,20 @@ impl Meter {
     }
 }
 
-/// Why a microphone's level cannot be measured.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// `GStreamer` could not start.
-    #[error("GStreamer could not start")]
-    Started(#[source] glib::Error),
-    /// An element could not be made or linked: a plugin is missing.
-    #[error("the meter's pipeline could not be made")]
-    Element(#[from] glib::BoolError),
-    /// The pipeline did not start: the sound server refused.
-    #[error("the meter's pipeline did not start")]
-    Refused(#[from] gstreamer::StateChangeError),
+atomos_error::error! {
+    /// Why a microphone's level cannot be measured.
+    #[derive(Debug)]
+    pub enum Error {
+        /// `GStreamer` could not start.
+        #[error("GStreamer could not start")]
+        Started(#[source] glib::Error),
+        /// An element could not be made or linked: a plugin is missing.
+        #[error("the meter's pipeline could not be made")]
+        Element(#[from] glib::BoolError),
+        /// The pipeline did not start: the sound server refused.
+        #[error("the meter's pipeline did not start")]
+        Refused(#[from] gstreamer::StateChangeError),
+    }
 }
 
 impl Drop for Meter {

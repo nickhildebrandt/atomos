@@ -1217,21 +1217,23 @@ impl std::fmt::Display for Unread<'_> {
     }
 }
 
-/// Why what the velocity brake counts on this machine was not read.
-#[derive(Debug, thiserror::Error)]
-enum Unbraked {
-    /// The boot's clock, which it counts by.
-    #[error("reading the boot's clock (CLOCK_BOOTTIME), which the velocity brake counts by")]
-    Unclocked(#[source] atomos_syscall_process::Errno),
-    /// The ledger's file on the ESP.
-    #[error("reading the velocity brake's ledger")]
-    Unopened(#[source] crate::ledger::Error),
-    /// The ledger, read.
-    #[error("the velocity brake's ledger")]
-    Ledger(#[source] crate::ledger::Unread),
-    /// What the image declares: its limits and administrators.
-    #[error("reading what the image declares of the velocity brake")]
-    Undeclared(#[source] crate::machine::Error),
+atomos_error::error! {
+    /// Why what the velocity brake counts on this machine was not read.
+    #[derive(Debug)]
+    enum Unbraked {
+        /// The boot's clock, which it counts by.
+        #[error("reading the boot's clock (CLOCK_BOOTTIME), which the velocity brake counts by")]
+        Unclocked(#[source] atomos_syscall_process::Errno),
+        /// The ledger's file on the ESP.
+        #[error("reading the velocity brake's ledger")]
+        Unopened(#[source] crate::ledger::Error),
+        /// The ledger, read.
+        #[error("the velocity brake's ledger")]
+        Ledger(#[source] crate::ledger::Unread),
+        /// What the image declares: its limits and administrators.
+        #[error("reading what the image declares of the velocity brake")]
+        Undeclared(#[source] crate::machine::Error),
+    }
 }
 
 /// What the velocity brake counts on this machine, read -- never written:
@@ -2499,10 +2501,12 @@ fn refusal(error: &written::Error) -> Option<&'static Message> {
     })
 }
 
-/// The report not said to the connection it was asked over.
-#[derive(Debug, thiserror::Error)]
-#[error("the report was not said")]
-struct Unsaid(#[source] std::io::Error);
+atomos_error::error! {
+    /// The report not said to the connection it was asked over.
+    #[error("the report was not said")]
+    #[derive(Debug)]
+    struct Unsaid(#[source] std::io::Error);
+}
 
 impl atomos_error::Sided for Unsaid {
     /// The reader's where it ended the connection before the report was

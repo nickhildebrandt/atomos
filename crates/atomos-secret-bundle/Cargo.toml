@@ -31,7 +31,6 @@ atomos-secret = { workspace = true }
 # admission in Setup is held to (roadmap M8.14), and the signature of the
 # administrator who writes a bundle.
 atomos-vault = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The velocity brake's limits a register's writer logs a test's act by.

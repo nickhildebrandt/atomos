@@ -47,44 +47,46 @@ pub struct Expected<'a> {
     pub at: Option<i64>,
 }
 
-/// Why a chain is not the one expected.
-#[derive(Debug, thiserror::Error)]
-pub enum Unverified {
-    /// OpenSSL did not verify it: its signatures, times, constraints,
-    /// handshake or name.
-    #[error(transparent)]
-    Chain(#[from] certificate::Unverified),
-    /// The leaf names a host outside the project domain.
-    #[error("the leaf names {name}, outside the project domain {domain} (Q-365)")]
-    Outside {
-        /// The name.
-        name: String,
-        /// The project domain.
-        domain: String,
-    },
-    /// A host's leaf names no host, or something besides host names.
-    #[error(
-        "the leaf names {names} subject(s), {hosts} of them host names, where a host's leaf \
-         names host names alone, at least one"
-    )]
-    NotHosts {
-        /// Its alternative names.
-        names: usize,
-        /// Its alternative DNS names.
-        hosts: usize,
-    },
-    /// A workload's SPIFFE ID is of another trust domain than the
-    /// project's, or names no workload.
-    #[error("the workload's SPIFFE ID")]
-    Identity(#[from] Unidentified),
-    /// A workload's leaf names more than its one SPIFFE ID, or another.
-    #[error("the leaf names {named:?}, where a workload's names its SPIFFE ID {id} alone")]
-    Workload {
-        /// What the leaf names, its URIs.
-        named: Vec<String>,
-        /// The ID expected.
-        id: String,
-    },
+atomos_error::error! {
+    /// Why a chain is not the one expected.
+    #[derive(Debug)]
+    pub enum Unverified {
+        /// OpenSSL did not verify it: its signatures, times, constraints,
+        /// handshake or name.
+        #[error(transparent)]
+        Chain(#[from] certificate::Unverified),
+        /// The leaf names a host outside the project domain.
+        #[error("the leaf names {name}, outside the project domain {domain} (Q-365)")]
+        Outside {
+            /// The name.
+            name: String,
+            /// The project domain.
+            domain: String,
+        },
+        /// A host's leaf names no host, or something besides host names.
+        #[error(
+            "the leaf names {names} subject(s), {hosts} of them host names, where a host's leaf \
+             names host names alone, at least one"
+        )]
+        NotHosts {
+            /// Its alternative names.
+            names: usize,
+            /// Its alternative DNS names.
+            hosts: usize,
+        },
+        /// A workload's SPIFFE ID is of another trust domain than the
+        /// project's, or names no workload.
+        #[error("the workload's SPIFFE ID")]
+        Identity(#[from] Unidentified),
+        /// A workload's leaf names more than its one SPIFFE ID, or another.
+        #[error("the leaf names {named:?}, where a workload's names its SPIFFE ID {id} alone")]
+        Workload {
+            /// What the leaf names, its URIs.
+            named: Vec<String>,
+            /// The ID expected.
+            id: String,
+        },
+    }
 }
 
 /// Whether `leaf`, with `intermediates` above it, chains to one of

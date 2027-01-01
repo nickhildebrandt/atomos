@@ -226,163 +226,169 @@ impl std::fmt::Display for Consent {
     }
 }
 
-/// Why no bundle was written.
-#[derive(Debug, thiserror::Error)]
-pub enum Unwritten {
-    /// Nobody to encrypt it to, or more than a bundle carries.
-    #[error(
-        "a bundle is encrypted to 1 to {RECIPIENTS} administrators' keys, and {count} were given"
-    )]
-    Recipients {
-        /// How many were given.
-        count: usize,
-    },
-    /// A project's or a machine's name that is no name.
-    #[error("{0:?} is no name a bundle writes: lowercase letters, digits and dashes")]
-    Name(String),
-    /// A register's state of another project than the bundle's.
-    #[error("the register's state is the project {found}'s, and the bundle is {expected}'s")]
-    Project {
-        /// The state's.
-        found: String,
-        /// The bundle's.
-        expected: String,
-    },
-    /// Larger than a bundle is.
-    #[error(
-        "the bundle would take up to {size} bytes with its writer's signature, and a bundle is at \
-         most {LARGEST}"
-    )]
-    Large {
-        /// Its size, its signature counted at the longest.
-        size: usize,
-    },
-    /// A disk named to be erased that a bundle cannot name: no serial, one
-    /// named twice, or more than [`ERASABLE`].
-    #[error(
-        "a bundle names 0 to {ERASABLE} disks to be erased, each by its serial once -- printable \
-         ASCII without a space, 1 to {SERIAL} bytes -- and {0:?} is none of them"
-    )]
-    Erasable(String),
-    /// The machine's randomness refused the bundle's key.
-    #[error("the bundle's key could not be drawn")]
-    Random(#[from] atomos_cryptography::random::Unavailable),
-    /// The writer's key made no signature.
-    #[error("the bundle could not be signed by its writer's key")]
-    Signed(#[source] administrator::Error),
-    /// The key-wrapping suite refused.
-    #[error("the bundle's key could not be wrapped to an administrator")]
-    Wrapped(#[from] atomos_cryptography::Refused),
-    /// The seal refused.
-    #[error("the bundle's contents could not be sealed")]
-    Sealed(#[from] seal::Error),
+atomos_error::error! {
+    /// Why no bundle was written.
+    #[derive(Debug)]
+    pub enum Unwritten {
+        /// Nobody to encrypt it to, or more than a bundle carries.
+        #[error(
+            "a bundle is encrypted to 1 to {RECIPIENTS} administrators' keys, and {count} were given"
+        )]
+        Recipients {
+            /// How many were given.
+            count: usize,
+        },
+        /// A project's or a machine's name that is no name.
+        #[error("{0:?} is no name a bundle writes: lowercase letters, digits and dashes")]
+        Name(String),
+        /// A register's state of another project than the bundle's.
+        #[error("the register's state is the project {found}'s, and the bundle is {expected}'s")]
+        Project {
+            /// The state's.
+            found: String,
+            /// The bundle's.
+            expected: String,
+        },
+        /// Larger than a bundle is.
+        #[error(
+            "the bundle would take up to {size} bytes with its writer's signature, and a bundle is at \
+             most {LARGEST}"
+        )]
+        Large {
+            /// Its size, its signature counted at the longest.
+            size: usize,
+        },
+        /// A disk named to be erased that a bundle cannot name: no serial, one
+        /// named twice, or more than [`ERASABLE`].
+        #[error(
+            "a bundle names 0 to {ERASABLE} disks to be erased, each by its serial once -- printable \
+             ASCII without a space, 1 to {SERIAL} bytes -- and {0:?} is none of them"
+        )]
+        Erasable(String),
+        /// The machine's randomness refused the bundle's key.
+        #[error("the bundle's key could not be drawn")]
+        Random(#[from] atomos_cryptography::random::Unavailable),
+        /// The writer's key made no signature.
+        #[error("the bundle could not be signed by its writer's key")]
+        Signed(#[source] administrator::Error),
+        /// The key-wrapping suite refused.
+        #[error("the bundle's key could not be wrapped to an administrator")]
+        Wrapped(#[from] atomos_cryptography::Refused),
+        /// The seal refused.
+        #[error("the bundle's contents could not be sealed")]
+        Sealed(#[from] seal::Error),
+    }
 }
 
-/// Why a bundle does not read: before anything is opened.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Longer than a bundle is.
-    #[error("the bundle is {size} bytes, and a bundle is at most {LARGEST}")]
-    Large {
-        /// Its size.
-        size: usize,
-    },
-    /// A first line that is not the one expected there.
-    #[error("line {line} of the bundle is not {expected}")]
-    Line {
-        /// Its number, from one.
-        line: usize,
-        /// What was expected there.
-        expected: &'static str,
-    },
-    /// Shorter than its recipients and its sealed contents: cut short, as a
-    /// stick taken out while it was read leaves it.
-    #[error(
-        "the bundle ends after {size} bytes, before its {recipients} recipients' keys and its \
-         sealed contents: it was cut short -- written or read only in part"
-    )]
-    Short {
-        /// How long it is.
-        size: usize,
-        /// How many recipients it names.
-        recipients: usize,
-    },
+atomos_error::error! {
+    /// Why a bundle does not read: before anything is opened.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Longer than a bundle is.
+        #[error("the bundle is {size} bytes, and a bundle is at most {LARGEST}")]
+        Large {
+            /// Its size.
+            size: usize,
+        },
+        /// A first line that is not the one expected there.
+        #[error("line {line} of the bundle is not {expected}")]
+        Line {
+            /// Its number, from one.
+            line: usize,
+            /// What was expected there.
+            expected: &'static str,
+        },
+        /// Shorter than its recipients and its sealed contents: cut short, as a
+        /// stick taken out while it was read leaves it.
+        #[error(
+            "the bundle ends after {size} bytes, before its {recipients} recipients' keys and its \
+             sealed contents: it was cut short -- written or read only in part"
+        )]
+        Short {
+            /// How long it is.
+            size: usize,
+            /// How many recipients it names.
+            recipients: usize,
+        },
+    }
 }
 
-/// Why a bundle read does not open for its holder.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Unopened {
-    /// Another project's.
-    #[error("the bundle is the project {found}'s, and this is {expected}")]
-    Project {
-        /// The bundle's.
-        found: String,
-        /// The one expected.
-        expected: String,
-    },
-    /// Another machine's.
-    #[error("the bundle is {found}'s, and this machine is {expected}")]
-    Machine {
-        /// The bundle's.
-        found: String,
-        /// The one expected.
-        expected: String,
-    },
-    /// No recipient's wrap opens with the key given: another key's bundle,
-    /// a key removed before it was written -- or a wrap changed.
-    #[error(
-        "the bundle is not encrypted to this key: none of its {recipients} administrators' wraps \
-         opens with it -- another administrator's key, one removed from the list before the \
-         bundle was written, or a bundle changed since"
-    )]
-    Recipient {
-        /// How many recipients it names.
-        recipients: usize,
-    },
-    /// The contents do not open: changed after it was written.
-    #[error("the bundle's contents do not open under its key: it was changed after it was written")]
-    Changed,
-    /// The contents open, and carry no signature of their writer that
-    /// holds over them.
-    #[error(
-        "the bundle carries no signature of its writer over it that holds -- {why}: written by \
-         no administrator, or changed by one it was encrypted to"
-    )]
-    Unsigned {
-        /// Why the signature does not hold.
-        why: String,
-    },
-    /// The contents open, signed by a key Setup does not trust.
-    #[error(
-        "the bundle was written by {fingerprint}, a key not on the image's administrator list: \
-         Setup opens a bundle written by one of the project's administrators alone"
-    )]
-    Untrusted {
-        /// The writer's key's fingerprint.
-        fingerprint: String,
-    },
-    /// The administrator list the contents carry is none the register
-    /// logged.
-    #[error("the bundle's administrator list is none the register logged: {why}")]
-    Listed {
-        /// The register's refusal of the first act it does not take.
-        why: String,
-    },
-    /// The writer is not admitted on the list the bundle carries.
-    #[error(
-        "the bundle was written by {fingerprint}, and the administrator list it carries {holds}: \
-         only an administrator admitted on it writes a bundle"
-    )]
-    Writer {
-        /// The writer's key's fingerprint.
-        fingerprint: String,
-        /// What the list says of it.
-        holds: String,
-    },
-    /// The contents open, and are not what a bundle carries: written by no
-    /// atomos, as its key opened them.
-    #[error("the bundle's contents are not what a bundle carries")]
-    Contents(#[from] Unread),
+atomos_error::error! {
+    /// Why a bundle read does not open for its holder.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Unopened {
+        /// Another project's.
+        #[error("the bundle is the project {found}'s, and this is {expected}")]
+        Project {
+            /// The bundle's.
+            found: String,
+            /// The one expected.
+            expected: String,
+        },
+        /// Another machine's.
+        #[error("the bundle is {found}'s, and this machine is {expected}")]
+        Machine {
+            /// The bundle's.
+            found: String,
+            /// The one expected.
+            expected: String,
+        },
+        /// No recipient's wrap opens with the key given: another key's bundle,
+        /// a key removed before it was written -- or a wrap changed.
+        #[error(
+            "the bundle is not encrypted to this key: none of its {recipients} administrators' wraps \
+             opens with it -- another administrator's key, one removed from the list before the \
+             bundle was written, or a bundle changed since"
+        )]
+        Recipient {
+            /// How many recipients it names.
+            recipients: usize,
+        },
+        /// The contents do not open: changed after it was written.
+        #[error("the bundle's contents do not open under its key: it was changed after it was written")]
+        Changed,
+        /// The contents open, and carry no signature of their writer that
+        /// holds over them.
+        #[error(
+            "the bundle carries no signature of its writer over it that holds -- {why}: written by \
+             no administrator, or changed by one it was encrypted to"
+        )]
+        Unsigned {
+            /// Why the signature does not hold.
+            why: String,
+        },
+        /// The contents open, signed by a key Setup does not trust.
+        #[error(
+            "the bundle was written by {fingerprint}, a key not on the image's administrator list: \
+             Setup opens a bundle written by one of the project's administrators alone"
+        )]
+        Untrusted {
+            /// The writer's key's fingerprint.
+            fingerprint: String,
+        },
+        /// The administrator list the contents carry is none the register
+        /// logged.
+        #[error("the bundle's administrator list is none the register logged: {why}")]
+        Listed {
+            /// The register's refusal of the first act it does not take.
+            why: String,
+        },
+        /// The writer is not admitted on the list the bundle carries.
+        #[error(
+            "the bundle was written by {fingerprint}, and the administrator list it carries {holds}: \
+             only an administrator admitted on it writes a bundle"
+        )]
+        Writer {
+            /// The writer's key's fingerprint.
+            fingerprint: String,
+            /// What the list says of it.
+            holds: String,
+        },
+        /// The contents open, and are not what a bundle carries: written by no
+        /// atomos, as its key opened them.
+        #[error("the bundle's contents are not what a bundle carries")]
+        Contents(#[from] Unread),
+    }
 }
 
 /// A bundle as read, its contents still sealed.

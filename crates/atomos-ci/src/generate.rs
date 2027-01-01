@@ -161,16 +161,18 @@ pub struct Asked {
     pub names: Vec<String>,
 }
 
-/// What is wrong with a command line of `generate`.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misused {
-    /// An option it does not take, or `--check` or `--settled` twice or
-    /// together.
-    #[error(
-        "generate takes one of --check and --settled once, then the names of generators: not \
-         {0}"
-    )]
-    Option(String),
+atomos_error::error! {
+    /// What is wrong with a command line of `generate`.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Misused {
+        /// An option it does not take, or `--check` or `--settled` twice or
+        /// together.
+        #[error(
+            "generate takes one of --check and --settled once, then the names of generators: not \
+             {0}"
+        )]
+        Option(String),
+    }
 }
 
 /// A command line of `generate`, read.
@@ -195,96 +197,98 @@ pub fn read_command(arguments: &[String]) -> Result<Asked, Misused> {
     Ok(asked)
 }
 
-/// Why the generated files were not written or compared.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The registry could not be read.
-    #[error("{REGISTRY} could not be read")]
-    Unread(#[source] std::io::Error),
-    /// A name of no generator a row names.
-    #[error("`{name}` is no generator a row of {REGISTRY} names: {known}")]
-    Unknown {
-        /// The name.
-        name: String,
-        /// The names the rows give, one after another.
-        known: String,
-    },
-    /// A generator of the driver's own has no row.
-    #[error("{REGISTRY} names no file `{GENERATE}{}` writes: its row is {}'s", .0.word(), .0.page())]
-    Unregistered(Driver),
-    /// A row's command verifies a list, and writes nothing.
-    #[error(
-        "{path}: `{generator}` verifies what a bless wrote and writes nothing: name the test \
-         that writes the file"
-    )]
-    Verifying {
-        /// The row's path.
-        path: String,
-        /// Its generator.
-        generator: String,
-    },
-    /// A row's test is no command line of `bless`.
-    #[error("{path}: `{generator}` is no test `cargo xtask bless` runs")]
-    Untestable {
-        /// The row's path.
-        path: String,
-        /// Its generator.
-        generator: String,
-        /// Why.
-        #[source]
-        source: bless::Misused,
-    },
-    /// The list of the host's tools.
-    #[error(transparent)]
-    Tools(#[from] tools::Error),
-    /// A file of the driver's own could not be written.
-    #[error("writing {path} failed")]
-    Unwritten {
-        /// The page.
-        path: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file or a directory a page of the driver's own is written from
-    /// could not be read: the sources of the dependency tables, or the
-    /// development machine's page and its measurement.
-    #[error("{path} could not be read")]
-    Source {
-        /// The file, from the repository's root.
-        path: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Cargo could not say the licences the page of the dependency tables
-    /// is written with.
-    #[error(transparent)]
-    Metadata(#[from] metadata::Error),
-    /// The page of the dependency tables could not be written from them.
-    #[error("{} is not written: {}", dependencies::PAGE, joined(.0))]
-    Dependencies(Vec<atomos_conformance::Finding>),
-    /// The figures of the development machine's page could not be written
-    /// from its measurement: either is not in its form.
-    #[error(transparent)]
-    Figures(#[from] Malformed),
-    /// The crates the list of the tests that ask the pinned environment is
-    /// written from could not be read.
-    #[error("the crates of the working tree could not be read")]
-    Crates(#[source] crate::repository::Error),
-    /// The list of the tests that ask the pinned environment could not be
-    /// written from them.
-    #[error("{} is not written: {}", asked::LIST, joined(.0))]
-    OraclesAsked(Vec<atomos_conformance::Finding>),
-    /// No thread could be started to read the crates on.
-    #[error("no thread could be started to read the crates on")]
-    Thread(#[source] std::io::Error),
-    /// A program could not be started or waited for.
-    #[error(transparent)]
-    Program(#[from] crate::process::Error),
-    /// A test's files could not be listed.
-    #[error(transparent)]
-    Bless(#[from] bless::Error),
+atomos_error::error! {
+    /// Why the generated files were not written or compared.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The registry could not be read.
+        #[error("{REGISTRY} could not be read")]
+        Unread(#[source] std::io::Error),
+        /// A name of no generator a row names.
+        #[error("`{name}` is no generator a row of {REGISTRY} names: {known}")]
+        Unknown {
+            /// The name.
+            name: String,
+            /// The names the rows give, one after another.
+            known: String,
+        },
+        /// A generator of the driver's own has no row.
+        #[error("{REGISTRY} names no file `{GENERATE}{}` writes: its row is {}'s", .0.word(), .0.page())]
+        Unregistered(Driver),
+        /// A row's command verifies a list, and writes nothing.
+        #[error(
+            "{path}: `{generator}` verifies what a bless wrote and writes nothing: name the test \
+             that writes the file"
+        )]
+        Verifying {
+            /// The row's path.
+            path: String,
+            /// Its generator.
+            generator: String,
+        },
+        /// A row's test is no command line of `bless`.
+        #[error("{path}: `{generator}` is no test `cargo xtask bless` runs")]
+        Untestable {
+            /// The row's path.
+            path: String,
+            /// Its generator.
+            generator: String,
+            /// Why.
+            #[source]
+            source: bless::Misused,
+        },
+        /// The list of the host's tools.
+        #[error(transparent)]
+        Tools(#[from] tools::Error),
+        /// A file of the driver's own could not be written.
+        #[error("writing {path} failed")]
+        Unwritten {
+            /// The page.
+            path: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file or a directory a page of the driver's own is written from
+        /// could not be read: the sources of the dependency tables, or the
+        /// development machine's page and its measurement.
+        #[error("{path} could not be read")]
+        Source {
+            /// The file, from the repository's root.
+            path: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Cargo could not say the licences the page of the dependency tables
+        /// is written with.
+        #[error(transparent)]
+        Metadata(#[from] metadata::Error),
+        /// The page of the dependency tables could not be written from them.
+        #[error("{} is not written: {}", dependencies::PAGE, joined(.0))]
+        Dependencies(Vec<atomos_conformance::Finding>),
+        /// The figures of the development machine's page could not be written
+        /// from its measurement: either is not in its form.
+        #[error(transparent)]
+        Figures(#[from] Malformed),
+        /// The crates the list of the tests that ask the pinned environment is
+        /// written from could not be read.
+        #[error("the crates of the working tree could not be read")]
+        Crates(#[source] crate::repository::Error),
+        /// The list of the tests that ask the pinned environment could not be
+        /// written from them.
+        #[error("{} is not written: {}", asked::LIST, joined(.0))]
+        OraclesAsked(Vec<atomos_conformance::Finding>),
+        /// No thread could be started to read the crates on.
+        #[error("no thread could be started to read the crates on")]
+        Thread(#[source] std::io::Error),
+        /// A program could not be started or waited for.
+        #[error(transparent)]
+        Program(#[from] crate::process::Error),
+        /// A test's files could not be listed.
+        #[error(transparent)]
+        Bless(#[from] bless::Error),
+    }
 }
 
 /// The findings that kept a page from being written, one after another.

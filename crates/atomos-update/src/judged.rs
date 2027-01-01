@@ -115,142 +115,144 @@ pub enum Verdict {
     Running,
 }
 
-/// Why a manifest is refused.
-#[derive(Debug, thiserror::Error)]
-pub enum Refusal {
-    /// The signature is not over these lines, or not for an update.
-    #[error("the manifest's signature does not hold, and nothing is written")]
-    Tampered(#[source] atomos_vault::administrator::Error),
-    /// Signed with a key no administrator of the image holds, or one that
-    /// does not sign today.
-    #[error(
-        "the manifest is not signed by an administrator of the project, and nothing is written"
-    )]
-    Signer(#[source] atomos_vault::administrator::Error),
-    /// Signed with other schemes than the ones required, or with none.
-    #[error(
-        "the manifest is signed as {signed:?}, and an update is taken signed as {required:?}: \
-         nothing is written"
-    )]
-    Schemes {
-        /// The schemes it is signed with, in order.
-        signed: String,
-        /// The ones required.
-        required: String,
-    },
-    /// For another project or machine.
-    #[error(
-        "the manifest is for the machine {machine} of the project {project}, and this is \
-         {own_machine} of {own_project}: nothing is written"
-    )]
-    Elsewhere {
-        /// The project it names.
-        project: String,
-        /// The machine it names.
-        machine: String,
-        /// This machine's project.
-        own_project: String,
-        /// This machine.
-        own_machine: String,
-    },
-    /// Past the day it expires on.
-    #[error(
-        "the manifest expired on {expires}, and today is {today}: whoever offered it offered \
-         none signed since, so its source is not kept, frozen, or showing this machine an older \
-         one than others -- nothing is written"
-    )]
-    Expired {
-        /// The day it expired on.
-        expires: Day,
-        /// Today.
-        today: Day,
-    },
-    /// Signed to be taken for longer than a manifest is.
-    #[error(
-        "the manifest is signed to be taken until {expires}, after {latest}: a manifest is \
-         signed for thirty days, and a day more is allowed a clock ahead, so the publishing \
-         host's clock ran ahead, this machine's runs behind, or it was signed to last longer \
-         -- to be taken for as long as its signer's key lasts, and keep a frozen source from \
-         showing -- and nothing is written"
-    )]
-    Overlong {
-        /// The day it expires on.
-        expires: Day,
-        /// The latest day a manifest signed by tomorrow expires on.
-        latest: Day,
-    },
-    /// Built after tomorrow.
-    #[error(
-        "the manifest brings {version}, built after {tomorrow}: its build host's clock ran \
-         ahead, and a version from the future would sort above every release after it -- \
-         nothing is written"
-    )]
-    Future {
-        /// The version it brings.
-        version: String,
-        /// The day after the machine's today.
-        tomorrow: Day,
-    },
-    /// Of a day before the minimum version the TPM holds.
-    #[error(
-        "the manifest brings {version}, built before {floor}, the day of the minimum version \
-         this machine's TPM holds: a version marked good here is never gone back from, and \
-         nothing is written"
-    )]
-    Floor {
-        /// The version it brings.
-        version: String,
-        /// The minimum version's day.
-        floor: Day,
-    },
-    /// Past a barrier the version that runs has not crossed.
-    #[error(
-        "the manifest brings {version}, which is taken only from {requires} or later, and \
-         {running} runs: a component steps one generation at a time, so {requires} is written \
-         first, and marked good, before {version} -- nothing is written (decision 0098)"
-    )]
-    Requires {
-        /// The version it brings.
-        version: String,
-        /// The oldest version it is taken from.
-        requires: String,
-        /// The version that runs.
-        running: String,
-    },
-    /// More than this machine's hardware has, at the minimum.
-    #[error(
-        "the manifest brings {version}, which needs more than this machine has -- {shortfalls} \
-         -- so it would not run here: the version that runs stays, and nothing is written"
-    )]
-    Hardware {
-        /// The version it brings.
-        version: String,
-        /// Each shortfall, said.
-        shortfalls: String,
-    },
-    /// Another system than the one that runs, under the same version: two
-    /// images of one moment of their inputs.
-    #[error(
-        "the manifest brings {version}, another system than the one that runs under the same \
-         version: two images of the same inputs' moment are told apart by nothing a machine \
-         orders by, so nothing is written; a configuration changed alone gets a version of its \
-         own once the configuration is a locked input (M9.78)"
-    )]
-    Twin {
-        /// The version it brings, and the one that runs.
-        version: String,
-    },
-    /// Older than what runs.
-    #[error(
-        "the manifest brings {version}, which is older than {running}, the version that runs: \
-         a machine is never taken back to an older version, and nothing is written"
-    )]
-    Older {
-        /// The version it brings.
-        version: String,
-        /// The version that runs.
-        running: String,
-    },
+atomos_error::error! {
+    /// Why a manifest is refused.
+    #[derive(Debug)]
+    pub enum Refusal {
+        /// The signature is not over these lines, or not for an update.
+        #[error("the manifest's signature does not hold, and nothing is written")]
+        Tampered(#[source] atomos_vault::administrator::Error),
+        /// Signed with a key no administrator of the image holds, or one that
+        /// does not sign today.
+        #[error(
+            "the manifest is not signed by an administrator of the project, and nothing is written"
+        )]
+        Signer(#[source] atomos_vault::administrator::Error),
+        /// Signed with other schemes than the ones required, or with none.
+        #[error(
+            "the manifest is signed as {signed:?}, and an update is taken signed as {required:?}: \
+             nothing is written"
+        )]
+        Schemes {
+            /// The schemes it is signed with, in order.
+            signed: String,
+            /// The ones required.
+            required: String,
+        },
+        /// For another project or machine.
+        #[error(
+            "the manifest is for the machine {machine} of the project {project}, and this is \
+             {own_machine} of {own_project}: nothing is written"
+        )]
+        Elsewhere {
+            /// The project it names.
+            project: String,
+            /// The machine it names.
+            machine: String,
+            /// This machine's project.
+            own_project: String,
+            /// This machine.
+            own_machine: String,
+        },
+        /// Past the day it expires on.
+        #[error(
+            "the manifest expired on {expires}, and today is {today}: whoever offered it offered \
+             none signed since, so its source is not kept, frozen, or showing this machine an older \
+             one than others -- nothing is written"
+        )]
+        Expired {
+            /// The day it expired on.
+            expires: Day,
+            /// Today.
+            today: Day,
+        },
+        /// Signed to be taken for longer than a manifest is.
+        #[error(
+            "the manifest is signed to be taken until {expires}, after {latest}: a manifest is \
+             signed for thirty days, and a day more is allowed a clock ahead, so the publishing \
+             host's clock ran ahead, this machine's runs behind, or it was signed to last longer \
+             -- to be taken for as long as its signer's key lasts, and keep a frozen source from \
+             showing -- and nothing is written"
+        )]
+        Overlong {
+            /// The day it expires on.
+            expires: Day,
+            /// The latest day a manifest signed by tomorrow expires on.
+            latest: Day,
+        },
+        /// Built after tomorrow.
+        #[error(
+            "the manifest brings {version}, built after {tomorrow}: its build host's clock ran \
+             ahead, and a version from the future would sort above every release after it -- \
+             nothing is written"
+        )]
+        Future {
+            /// The version it brings.
+            version: String,
+            /// The day after the machine's today.
+            tomorrow: Day,
+        },
+        /// Of a day before the minimum version the TPM holds.
+        #[error(
+            "the manifest brings {version}, built before {floor}, the day of the minimum version \
+             this machine's TPM holds: a version marked good here is never gone back from, and \
+             nothing is written"
+        )]
+        Floor {
+            /// The version it brings.
+            version: String,
+            /// The minimum version's day.
+            floor: Day,
+        },
+        /// Past a barrier the version that runs has not crossed.
+        #[error(
+            "the manifest brings {version}, which is taken only from {requires} or later, and \
+             {running} runs: a component steps one generation at a time, so {requires} is written \
+             first, and marked good, before {version} -- nothing is written (decision 0098)"
+        )]
+        Requires {
+            /// The version it brings.
+            version: String,
+            /// The oldest version it is taken from.
+            requires: String,
+            /// The version that runs.
+            running: String,
+        },
+        /// More than this machine's hardware has, at the minimum.
+        #[error(
+            "the manifest brings {version}, which needs more than this machine has -- {shortfalls} \
+             -- so it would not run here: the version that runs stays, and nothing is written"
+        )]
+        Hardware {
+            /// The version it brings.
+            version: String,
+            /// Each shortfall, said.
+            shortfalls: String,
+        },
+        /// Another system than the one that runs, under the same version: two
+        /// images of one moment of their inputs.
+        #[error(
+            "the manifest brings {version}, another system than the one that runs under the same \
+             version: two images of the same inputs' moment are told apart by nothing a machine \
+             orders by, so nothing is written; a configuration changed alone gets a version of its \
+             own once the configuration is a locked input (M9.78)"
+        )]
+        Twin {
+            /// The version it brings, and the one that runs.
+            version: String,
+        },
+        /// Older than what runs.
+        #[error(
+            "the manifest brings {version}, which is older than {running}, the version that runs: \
+             a machine is never taken back to an older version, and nothing is written"
+        )]
+        Older {
+            /// The version it brings.
+            version: String,
+            /// The version that runs.
+            running: String,
+        },
+    }
 }
 
 /// What `signed` -- a manifest read from what a verifier vouched for, and

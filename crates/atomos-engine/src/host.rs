@@ -659,19 +659,21 @@ pub fn at_the_build_start(cache: &Path) -> Found {
     }
 }
 
-/// A machine short of a requirement that refuses.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Short {
-    /// What was found falls short of the requirement `id`.
-    #[error("{id}: {found} -- {remedy}")]
-    Of {
-        /// The requirement's id.
-        id: &'static str,
-        /// What was found, and why it is short.
-        found: String,
-        /// What to do.
-        remedy: &'static str,
-    },
+atomos_error::error! {
+    /// A machine short of a requirement that refuses.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Short {
+        /// What was found falls short of the requirement `id`.
+        #[error("{id}: {found} -- {remedy}")]
+        Of {
+            /// The requirement's id.
+            id: &'static str,
+            /// What was found, and why it is short.
+            found: String,
+            /// What to do.
+            remedy: &'static str,
+        },
+    }
 }
 
 /// The rows judged at every build's start, of what `found` says: the
@@ -819,48 +821,50 @@ pub const FLOOR: (u32, u32) = (6, 6);
 /// one page, and the build's first whole read of a file would not).
 pub const MEMORY_LOCK: u64 = 8 << 20;
 
-/// Why this host builds nothing.
-#[derive(Debug, thiserror::Error)]
-pub enum Unfit {
-    /// The kernel's release could not be read.
-    #[error("the kernel's release could not be read from {RELEASE}")]
-    Unread(#[source] std::io::Error),
-    /// The kernel is older than the floor, or says a release that is no
-    /// Linux version.
-    #[error(
-        "this host runs Linux {release}, and a build needs Linux {}.{} or newer (Q-308): build on a host with a newer kernel",
-        FLOOR.0,
-        FLOOR.1
-    )]
-    Kernel {
-        /// The release, as the kernel says it.
-        release: String,
-    },
-    /// The kernel offers the build no secret memory.
-    #[error(
-        "this host offers no secret memory, which a build keeps every secret in: build on Linux 6.5 or newer (or 5.14 or newer started with secretmem.enable=1), and in a container only where its seccomp profile allows memfd_secret"
-    )]
-    Unoffered(#[source] memory::Error),
-    /// The memory-lock limit leaves the build no secret memory.
-    #[error(
-        "this host's memory-lock limit leaves a build no secret memory, which it keeps every secret in: raise RLIMIT_MEMLOCK (ulimit -l) to 8 MiB, systemd's default"
-    )]
-    Unlocked(#[source] memory::Error),
-    /// The memory-lock limit is below [`MEMORY_LOCK`].
-    #[error(
-        "this host's memory-lock limit is {limit} bytes, and a build keeps its secrets in up to 8 MiB of secret memory, which counts against it: raise RLIMIT_MEMLOCK (ulimit -l 8192), systemd's default"
-    )]
-    Limited {
-        /// The limit, in bytes.
-        limit: u64,
-    },
-    /// The memory-lock limit could not be read.
-    #[error("this process's memory-lock limit could not be read")]
-    Unasked(#[source] Errno),
-    /// Secret memory the kernel offers could not be made: no descriptor
-    /// or no memory left.
-    #[error("secret memory could not be made on this host")]
-    Unmade(#[source] memory::Error),
+atomos_error::error! {
+    /// Why this host builds nothing.
+    #[derive(Debug)]
+    pub enum Unfit {
+        /// The kernel's release could not be read.
+        #[error("the kernel's release could not be read from {RELEASE}")]
+        Unread(#[source] std::io::Error),
+        /// The kernel is older than the floor, or says a release that is no
+        /// Linux version.
+        #[error(
+            "this host runs Linux {release}, and a build needs Linux {}.{} or newer (Q-308): build on a host with a newer kernel",
+            FLOOR.0,
+            FLOOR.1
+        )]
+        Kernel {
+            /// The release, as the kernel says it.
+            release: String,
+        },
+        /// The kernel offers the build no secret memory.
+        #[error(
+            "this host offers no secret memory, which a build keeps every secret in: build on Linux 6.5 or newer (or 5.14 or newer started with secretmem.enable=1), and in a container only where its seccomp profile allows memfd_secret"
+        )]
+        Unoffered(#[source] memory::Error),
+        /// The memory-lock limit leaves the build no secret memory.
+        #[error(
+            "this host's memory-lock limit leaves a build no secret memory, which it keeps every secret in: raise RLIMIT_MEMLOCK (ulimit -l) to 8 MiB, systemd's default"
+        )]
+        Unlocked(#[source] memory::Error),
+        /// The memory-lock limit is below [`MEMORY_LOCK`].
+        #[error(
+            "this host's memory-lock limit is {limit} bytes, and a build keeps its secrets in up to 8 MiB of secret memory, which counts against it: raise RLIMIT_MEMLOCK (ulimit -l 8192), systemd's default"
+        )]
+        Limited {
+            /// The limit, in bytes.
+            limit: u64,
+        },
+        /// The memory-lock limit could not be read.
+        #[error("this process's memory-lock limit could not be read")]
+        Unasked(#[source] Errno),
+        /// Secret memory the kernel offers could not be made: no descriptor
+        /// or no memory left.
+        #[error("secret memory could not be made on this host")]
+        Unmade(#[source] memory::Error),
+    }
 }
 
 /// Whether this host can build: its kernel at or above [`FLOOR`], secret

@@ -43,60 +43,62 @@ pub const WRONG: u8 = 2;
 /// The exit status of a batch with too few valid runs: `EX_TEMPFAIL`.
 pub const AGAIN: u8 = 75;
 
-/// Why a command failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file could not be read.
-    #[error("{} could not be read", path.display())]
-    Read {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The trace could not be written.
-    #[error("the trace could not be written into {}", path.display())]
-    Write {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A trace does not read.
-    #[error("{} is no trace of the harness", path.display())]
-    Trace {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: trace::Error,
-    },
-    /// A trace's output cannot be told.
-    #[error("{} holds no one output's frames", path.display())]
-    Output {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: Refused,
-    },
-    /// The records do not read.
-    #[error("{} holds no frame records", path.display())]
-    Records {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: frame_record::Error,
-    },
-    /// The recorder failed.
-    #[error(transparent)]
-    Recorder(#[from] tracefs::Error),
-    /// A mark is refused.
-    #[error(transparent)]
-    Marker(#[from] marker::Error),
+atomos_error::error! {
+    /// Why a command failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file could not be read.
+        #[error("{} could not be read", path.display())]
+        Read {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The trace could not be written.
+        #[error("the trace could not be written into {}", path.display())]
+        Write {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A trace does not read.
+        #[error("{} is no trace of the harness", path.display())]
+        Trace {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: trace::Error,
+        },
+        /// A trace's output cannot be told.
+        #[error("{} holds no one output's frames", path.display())]
+        Output {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: Refused,
+        },
+        /// The records do not read.
+        #[error("{} holds no frame records", path.display())]
+        Records {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: frame_record::Error,
+        },
+        /// The recorder failed.
+        #[error(transparent)]
+        Recorder(#[from] tracefs::Error),
+        /// A mark is refused.
+        #[error(transparent)]
+        Marker(#[from] marker::Error),
+    }
 }
 
 /// Set the kernel's trace of the display up at `root` and start it, with

@@ -197,41 +197,45 @@ impl Places {
     }
 }
 
-/// Why the socket systemd hands the service, [`SOCKET`], cannot be served.
-#[derive(Debug, thiserror::Error)]
-enum Taking {
-    /// The standard input it is handed as could not be taken.
-    #[error("systemd's socket {SOCKET} could not be taken from the standard input")]
-    Taken(#[source] io::Error),
-    /// What it was handed is not the socket.
-    #[error("systemd's socket {SOCKET} was not handed as the standard input")]
-    Refused(#[source] crate::server::Handed),
+atomos_error::error! {
+    /// Why the socket systemd hands the service, [`SOCKET`], cannot be served.
+    #[derive(Debug)]
+    enum Taking {
+        /// The standard input it is handed as could not be taken.
+        #[error("systemd's socket {SOCKET} could not be taken from the standard input")]
+        Taken(#[source] io::Error),
+        /// What it was handed is not the socket.
+        #[error("systemd's socket {SOCKET} was not handed as the standard input")]
+        Refused(#[source] crate::server::Handed),
+    }
 }
 
-/// Why the service cannot go on.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The kernel's announcements could not be listened to.
-    #[error("the kernel's announcements of power supplies could not be listened to")]
-    Listen(#[source] Errno),
-    /// The boot clock's timer could not be made.
-    #[error("a timer of the boot clock could not be made")]
-    Timer(#[source] Errno),
-    /// They could not be waited for.
-    #[error("the kernel's announcements could not be waited for")]
-    Wait(#[source] Errno),
-    /// They ended.
-    #[error("the kernel's announcements ended")]
-    Ended,
-    /// A descriptor of the service could not be duplicated for the loop.
-    #[error("a descriptor of the service could not be waited for")]
-    Duplicated(#[source] io::Error),
-    /// The socket could not be made not to wait.
-    #[error("the socket could not be made not to wait")]
-    Socket(#[source] io::Error),
-    /// The serving loop failed.
-    #[error(transparent)]
-    Loop(#[from] atomos_serving::Error),
+atomos_error::error! {
+    /// Why the service cannot go on.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The kernel's announcements could not be listened to.
+        #[error("the kernel's announcements of power supplies could not be listened to")]
+        Listen(#[source] Errno),
+        /// The boot clock's timer could not be made.
+        #[error("a timer of the boot clock could not be made")]
+        Timer(#[source] Errno),
+        /// They could not be waited for.
+        #[error("the kernel's announcements could not be waited for")]
+        Wait(#[source] Errno),
+        /// They ended.
+        #[error("the kernel's announcements ended")]
+        Ended,
+        /// A descriptor of the service could not be duplicated for the loop.
+        #[error("a descriptor of the service could not be waited for")]
+        Duplicated(#[source] io::Error),
+        /// The socket could not be made not to wait.
+        #[error("the socket could not be made not to wait")]
+        Socket(#[source] io::Error),
+        /// The serving loop failed.
+        #[error(transparent)]
+        Loop(#[from] atomos_serving::Error),
+    }
 }
 
 /// Whether an announcement of the kernel's is of a power supply's: only

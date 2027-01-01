@@ -47,47 +47,49 @@ pub const DEEPEST: usize = 128;
 /// towards its 64: `ReadAll`'s `a{sa{sv}}` puts five, and three are spare.
 pub const AROUND: usize = 8;
 
-/// Why bytes are no value.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A type that breaks the grammar of `GVariant`'s types.
-    #[error("{0:?} is no complete GVariant type")]
-    Type(String),
-    /// Types or values nested deeper than [`DEEPEST`].
-    #[error("the value nests deeper than {DEEPEST}")]
-    TooDeep,
-    /// A value of a fixed size whose bytes are of another.
-    #[error("a value of {kind} is {size} bytes, not {expected}")]
-    Size {
-        /// The type.
-        kind: String,
-        /// The bytes there are.
-        size: usize,
-        /// The bytes the type has.
-        expected: usize,
-    },
-    /// A boolean other than 0 or 1.
-    #[error("a boolean is {0}, neither 0 nor 1")]
-    Boolean(u8),
-    /// A string without its closing zero, with a zero inside, or not UTF-8.
-    #[error("a string is not closed by its one zero byte, or is not UTF-8")]
-    String,
-    /// An object path or a signature that breaks its grammar.
-    #[error("{0:?} breaks the grammar of its type")]
-    Name(String),
-    /// Padding that is not zero.
-    #[error("padding before a value is not zero")]
-    Padding,
-    /// Framing offsets that point outside their container or backwards, or
-    /// that do not fill it.
-    #[error("the framing offsets of a {0} do not frame it")]
-    Framing(String),
-    /// A variant with no zero byte before its type.
-    #[error("a variant names no type")]
-    Untyped,
-    /// A value D-Bus has no form for.
-    #[error("a value of {0} has no D-Bus form")]
-    Unrepresentable(String),
+atomos_error::error! {
+    /// Why bytes are no value.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A type that breaks the grammar of `GVariant`'s types.
+        #[error("{0:?} is no complete GVariant type")]
+        Type(String),
+        /// Types or values nested deeper than [`DEEPEST`].
+        #[error("the value nests deeper than {DEEPEST}")]
+        TooDeep,
+        /// A value of a fixed size whose bytes are of another.
+        #[error("a value of {kind} is {size} bytes, not {expected}")]
+        Size {
+            /// The type.
+            kind: String,
+            /// The bytes there are.
+            size: usize,
+            /// The bytes the type has.
+            expected: usize,
+        },
+        /// A boolean other than 0 or 1.
+        #[error("a boolean is {0}, neither 0 nor 1")]
+        Boolean(u8),
+        /// A string without its closing zero, with a zero inside, or not UTF-8.
+        #[error("a string is not closed by its one zero byte, or is not UTF-8")]
+        String,
+        /// An object path or a signature that breaks its grammar.
+        #[error("{0:?} breaks the grammar of its type")]
+        Name(String),
+        /// Padding that is not zero.
+        #[error("padding before a value is not zero")]
+        Padding,
+        /// Framing offsets that point outside their container or backwards, or
+        /// that do not fill it.
+        #[error("the framing offsets of a {0} do not frame it")]
+        Framing(String),
+        /// A variant with no zero byte before its type.
+        #[error("a variant names no type")]
+        Untyped,
+        /// A value D-Bus has no form for.
+        #[error("a value of {0} has no D-Bus form")]
+        Unrepresentable(String),
+    }
 }
 
 /// A `GVariant` type: D-Bus's, and the maybe.

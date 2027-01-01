@@ -881,73 +881,75 @@ fn lowered_into(run: &Path, measured: &Measured, lists: &Lists) -> Result<Said, 
     )))
 }
 
-/// Why the coverage judged nothing.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// [`SCOPE`] names neither scope.
-    #[error("{SCOPE}={named} names no scope: `change`, a landing's own lines, or `whole`")]
-    Scope {
-        /// What it names.
-        named: String,
-    },
-    /// What ran is neither the host's tests nor the machines'.
-    #[error("what ran is `host` or `machines`, not {named:?}")]
-    Ran {
-        /// What was named.
-        named: String,
-    },
-    /// The gaps asked written from a run with the machines.
-    #[error(
-        "the gaps are written from the host's tests alone, which the whole tree is held to: \
-         write them from a run without the machines"
-    )]
-    Written,
-    /// The gaps asked lowered where no run's directory is named, or where
-    /// the scope is a change's.
-    #[error(
-        "the gaps are lowered from a whole measure into the run's directory: a run of the \
-         whole tree, ATOMOS_CI_RUN naming its directory"
-    )]
-    Unlowered,
-    /// The directory the run is in could not be read.
-    #[error("the directory the run is in could not be read")]
-    Here(#[source] std::io::Error),
-    /// An export could not be read.
-    #[error("the export {path} could not be read")]
-    Export {
-        /// The export.
-        path: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The list of the left-out tests' passes could not be read.
-    #[error(
-        "the list of the passes of the tests ci/obsolete.tsv leaves out, {path}, could not be \
-         read"
-    )]
-    LeftOut {
-        /// The list, as [`LEFT_OUT`] names it.
-        path: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The gaps could not be written, or read back.
-    #[error("{} could not be written", path.display())]
-    Gaps {
-        /// The list.
-        path: std::path::PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The repository could not be read.
-    #[error("the repository could not be read")]
-    Repository(#[from] repository::Error),
-    /// The change has no base to compare its lines with.
-    #[error(transparent)]
-    Baseless(#[from] crate::base::Baseless),
+atomos_error::error! {
+    /// Why the coverage judged nothing.
+    #[derive(Debug)]
+    pub enum Error {
+        /// [`SCOPE`] names neither scope.
+        #[error("{SCOPE}={named} names no scope: `change`, a landing's own lines, or `whole`")]
+        Scope {
+            /// What it names.
+            named: String,
+        },
+        /// What ran is neither the host's tests nor the machines'.
+        #[error("what ran is `host` or `machines`, not {named:?}")]
+        Ran {
+            /// What was named.
+            named: String,
+        },
+        /// The gaps asked written from a run with the machines.
+        #[error(
+            "the gaps are written from the host's tests alone, which the whole tree is held to: \
+             write them from a run without the machines"
+        )]
+        Written,
+        /// The gaps asked lowered where no run's directory is named, or where
+        /// the scope is a change's.
+        #[error(
+            "the gaps are lowered from a whole measure into the run's directory: a run of the \
+             whole tree, ATOMOS_CI_RUN naming its directory"
+        )]
+        Unlowered,
+        /// The directory the run is in could not be read.
+        #[error("the directory the run is in could not be read")]
+        Here(#[source] std::io::Error),
+        /// An export could not be read.
+        #[error("the export {path} could not be read")]
+        Export {
+            /// The export.
+            path: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The list of the left-out tests' passes could not be read.
+        #[error(
+            "the list of the passes of the tests ci/obsolete.tsv leaves out, {path}, could not be \
+             read"
+        )]
+        LeftOut {
+            /// The list, as [`LEFT_OUT`] names it.
+            path: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The gaps could not be written, or read back.
+        #[error("{} could not be written", path.display())]
+        Gaps {
+            /// The list.
+            path: std::path::PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The repository could not be read.
+        #[error("the repository could not be read")]
+        Repository(#[from] repository::Error),
+        /// The change has no base to compare its lines with.
+        #[error(transparent)]
+        Baseless(#[from] crate::base::Baseless),
+    }
 }
 
 /// The scope asked, before the change's lines are read.

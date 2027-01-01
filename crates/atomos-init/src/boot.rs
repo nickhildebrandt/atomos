@@ -123,39 +123,41 @@ impl Options {
     }
 }
 
-/// Why the boot does not go on with the command lines it was given.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The kernel's command line is not the image's own.
-    #[error(
-        "the kernel was started with a command line that is not the image's own -- {0} -- and \
-         would run without what the image's line sets, its hardening among it: whatever started \
-         this image handed it a line of its own, which systemd's stub takes in place of the \
-         image's where Secure Boot is off"
-    )]
-    Departed(Departure),
-    /// A value of ours that is there and wrong, named with what it should
-    /// have looked like.
-    #[error(
-        "{UPPER_SIZE}={value}: {why}, where a share of memory such as 80% or a size such as \
-         4GiB, 512MiB or 8GB is meant"
-    )]
-    Unsized {
-        /// The value as written.
-        value: String,
-        /// What is wrong with it.
-        why: Unsized,
-    },
-    /// A test's parts in the initramfs of an image whose own line is no
-    /// test image's ([`Options::laid`]).
-    #[error(
-        "the initramfs holds a test's parts at {test_layer}, and the image's own command line is \
-         no test image's: whatever started this image handed its kernel an archive the image does \
-         not carry, before the image's own -- a boot entry's initrd -- and nothing of it is laid \
-         over the root",
-        test_layer = atomos_image_names::TEST_LAYER
-    )]
-    Planted,
+atomos_error::error! {
+    /// Why the boot does not go on with the command lines it was given.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The kernel's command line is not the image's own.
+        #[error(
+            "the kernel was started with a command line that is not the image's own -- {0} -- and \
+             would run without what the image's line sets, its hardening among it: whatever started \
+             this image handed it a line of its own, which systemd's stub takes in place of the \
+             image's where Secure Boot is off"
+        )]
+        Departed(Departure),
+        /// A value of ours that is there and wrong, named with what it should
+        /// have looked like.
+        #[error(
+            "{UPPER_SIZE}={value}: {why}, where a share of memory such as 80% or a size such as \
+             4GiB, 512MiB or 8GB is meant"
+        )]
+        Unsized {
+            /// The value as written.
+            value: String,
+            /// What is wrong with it.
+            why: Unsized,
+        },
+        /// A test's parts in the initramfs of an image whose own line is no
+        /// test image's ([`Options::laid`]).
+        #[error(
+            "the initramfs holds a test's parts at {test_layer}, and the image's own command line is \
+             no test image's: whatever started this image handed its kernel an archive the image does \
+             not carry, before the image's own -- a boot entry's initrd -- and nothing of it is laid \
+             over the root",
+            test_layer = atomos_image_names::TEST_LAYER
+        )]
+        Planted,
+    }
 }
 
 /// How the kernel's command line differs from the image's own, at the first
@@ -193,23 +195,25 @@ impl std::fmt::Display for Departure {
     }
 }
 
-/// Why a value is no size of the upper layer.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unsized {
-    /// A share that is no whole number.
-    #[error("not a whole percentage between 1 and 100")]
-    Fraction,
-    /// A share outside 1 to 100.
-    #[error("a share outside 1 to 100")]
-    Share,
-    /// A size that is no written size, as the one reader of a size a
-    /// person writes reads it: a bare `4G` among it, which could be 4 GiB
-    /// or 4 GB.
-    #[error(transparent)]
-    Unwritten(atomos_quantity_notation::size::Error),
-    /// Nothing.
-    #[error("a size of zero, which is a system that cannot write anything")]
-    Zero,
+atomos_error::error! {
+    /// Why a value is no size of the upper layer.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unsized {
+        /// A share that is no whole number.
+        #[error("not a whole percentage between 1 and 100")]
+        Fraction,
+        /// A share outside 1 to 100.
+        #[error("a share outside 1 to 100")]
+        Share,
+        /// A size that is no written size, as the one reader of a size a
+        /// person writes reads it: a bare `4G` among it, which could be 4 GiB
+        /// or 4 GB.
+        #[error(transparent)]
+        Unwritten(atomos_quantity_notation::size::Error),
+        /// Nothing.
+        #[error("a size of zero, which is a system that cannot write anything")]
+        Zero,
+    }
 }
 
 /// The options of the image's own command line, `image`, once the kernel's,

@@ -35,75 +35,77 @@ pub(crate) const ADMINISTRATORS: &str = "the administrator list's acts";
 /// The restrictions' acts, as a refusal names them.
 pub(crate) const RESTRICTIONS: &str = "the restrictions' acts";
 
-/// Why a bundle's contents are not what a bundle carries.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// They end before a part, or within it.
-    #[error("they end before {0}")]
-    Ends(&'static str),
-    /// A part longer than a bundle writes it.
-    #[error("{what} is longer than a bundle writes it: at most {largest} bytes")]
-    Long {
-        /// The part.
-        what: &'static str,
-        /// The most it is.
-        largest: usize,
-    },
-    /// A list of more than a bundle writes.
-    #[error("{what} are more than a bundle names: at most {most}")]
-    Many {
-        /// The list.
-        what: &'static str,
-        /// The most it holds.
-        most: usize,
-    },
-    /// A part that is no text.
-    #[error("{0} is not text")]
-    Text(&'static str),
-    /// A disk's serial that is none, or named twice.
-    #[error("{0:?} is no disk's serial a bundle names once: printable ASCII without a space")]
-    Serial(String),
-    /// Bytes after the last part.
-    #[error("{bytes} bytes follow the disks named to be erased")]
-    After {
-        /// How many.
-        bytes: usize,
-    },
-    /// The checkpoint, not a register's.
-    #[error("the checkpoint does not read: {0}")]
-    Checkpoint(String),
-    /// An act that does not read.
-    #[error("act {index} of {list} does not read: {why}")]
-    Act {
-        /// The list it is carried in.
-        list: &'static str,
-        /// Its place, from nought.
-        index: usize,
-        /// Why.
-        why: String,
-    },
-    /// Something of another project.
-    #[error("{what} is the project {found}'s, and the bundle is {expected}'s")]
-    Project {
-        /// What it is.
-        what: String,
-        /// Its project.
-        found: String,
-        /// The bundle's.
-        expected: String,
-    },
-    /// An act that is no act of the list it is carried in.
-    #[error("act {index}, a `{kind}` of a {subject}, is none of {list}")]
-    Kind {
-        /// Its place, from nought.
-        index: usize,
-        /// Its kind.
-        kind: String,
-        /// Its subject's kind.
-        subject: Subject,
-        /// The list.
-        list: &'static str,
-    },
+atomos_error::error! {
+    /// Why a bundle's contents are not what a bundle carries.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// They end before a part, or within it.
+        #[error("they end before {0}")]
+        Ends(&'static str),
+        /// A part longer than a bundle writes it.
+        #[error("{what} is longer than a bundle writes it: at most {largest} bytes")]
+        Long {
+            /// The part.
+            what: &'static str,
+            /// The most it is.
+            largest: usize,
+        },
+        /// A list of more than a bundle writes.
+        #[error("{what} are more than a bundle names: at most {most}")]
+        Many {
+            /// The list.
+            what: &'static str,
+            /// The most it holds.
+            most: usize,
+        },
+        /// A part that is no text.
+        #[error("{0} is not text")]
+        Text(&'static str),
+        /// A disk's serial that is none, or named twice.
+        #[error("{0:?} is no disk's serial a bundle names once: printable ASCII without a space")]
+        Serial(String),
+        /// Bytes after the last part.
+        #[error("{bytes} bytes follow the disks named to be erased")]
+        After {
+            /// How many.
+            bytes: usize,
+        },
+        /// The checkpoint, not a register's.
+        #[error("the checkpoint does not read: {0}")]
+        Checkpoint(String),
+        /// An act that does not read.
+        #[error("act {index} of {list} does not read: {why}")]
+        Act {
+            /// The list it is carried in.
+            list: &'static str,
+            /// Its place, from nought.
+            index: usize,
+            /// Why.
+            why: String,
+        },
+        /// Something of another project.
+        #[error("{what} is the project {found}'s, and the bundle is {expected}'s")]
+        Project {
+            /// What it is.
+            what: String,
+            /// Its project.
+            found: String,
+            /// The bundle's.
+            expected: String,
+        },
+        /// An act that is no act of the list it is carried in.
+        #[error("act {index}, a `{kind}` of a {subject}, is none of {list}")]
+        Kind {
+            /// Its place, from nought.
+            index: usize,
+            /// Its kind.
+            kind: String,
+            /// Its subject's kind.
+            subject: Subject,
+            /// The list.
+            list: &'static str,
+        },
+    }
 }
 
 /// The register's state as a bundle carries it.
@@ -389,46 +391,48 @@ impl fmt::Display for Age {
     }
 }
 
-/// Why Setup takes no admission signed by a key.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Enrolling {
-    /// A key the list does not hold.
-    #[error(
-        "{fingerprint} is no key on the project's administrator list as the bundle carries it: \
-         an administrator's enrolment key signs an admission"
-    )]
-    Unlisted {
-        /// The key's fingerprint.
-        fingerprint: String,
-    },
-    /// A key the list holds, and not admitted.
-    #[error("{fingerprint} is {standing} on the project's administrator list, and signs nothing")]
-    Standing {
-        /// The key's fingerprint.
-        fingerprint: String,
-        /// Where it stands.
-        standing: Standing,
-    },
-    /// A key that holds a right beside `enrol`.
-    #[error(
-        "{fingerprint} holds {rights}, and Setup takes a key that holds `enrol` alone: it runs \
-         on a machine nobody has proven yet, which may show a key anything to sign -- sign \
-         with your enrolment key, listed with `enrol` and no other right"
-    )]
-    Beyond {
-        /// The key's fingerprint.
-        fingerprint: String,
-        /// What it holds beyond `enrol`.
-        rights: String,
-    },
-    /// A key whose `enrol` does not reach the machine.
-    #[error("{fingerprint} holds `enrol` on other machines than {machine}, which it may not admit")]
-    Elsewhere {
-        /// The key's fingerprint.
-        fingerprint: String,
-        /// The machine.
-        machine: String,
-    },
+atomos_error::error! {
+    /// Why Setup takes no admission signed by a key.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Enrolling {
+        /// A key the list does not hold.
+        #[error(
+            "{fingerprint} is no key on the project's administrator list as the bundle carries it: \
+             an administrator's enrolment key signs an admission"
+        )]
+        Unlisted {
+            /// The key's fingerprint.
+            fingerprint: String,
+        },
+        /// A key the list holds, and not admitted.
+        #[error("{fingerprint} is {standing} on the project's administrator list, and signs nothing")]
+        Standing {
+            /// The key's fingerprint.
+            fingerprint: String,
+            /// Where it stands.
+            standing: Standing,
+        },
+        /// A key that holds a right beside `enrol`.
+        #[error(
+            "{fingerprint} holds {rights}, and Setup takes a key that holds `enrol` alone: it runs \
+             on a machine nobody has proven yet, which may show a key anything to sign -- sign \
+             with your enrolment key, listed with `enrol` and no other right"
+        )]
+        Beyond {
+            /// The key's fingerprint.
+            fingerprint: String,
+            /// What it holds beyond `enrol`.
+            rights: String,
+        },
+        /// A key whose `enrol` does not reach the machine.
+        #[error("{fingerprint} holds `enrol` on other machines than {machine}, which it may not admit")]
+        Elsewhere {
+            /// The key's fingerprint.
+            fingerprint: String,
+            /// The machine.
+            machine: String,
+        },
+    }
 }
 
 /// Whether `register`'s list lets `key` sign the admission of the machine

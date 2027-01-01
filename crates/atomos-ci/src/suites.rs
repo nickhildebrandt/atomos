@@ -770,12 +770,14 @@ fn closure(declared: &BTreeMap<String, Vec<String>>, feature: &str) -> BTreeSet<
     on
 }
 
-/// Why the workspace's tests could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Cargo could not say a workspace's targets.
-    #[error("the targets could not be asked of cargo")]
-    Metadata(#[from] metadata::Error),
+atomos_error::error! {
+    /// Why the workspace's tests could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Cargo could not say a workspace's targets.
+        #[error("the targets could not be asked of cargo")]
+        Metadata(#[from] metadata::Error),
+    }
 }
 
 /// The workspace at `root` and its fuzz targets, as `cargo` says them,

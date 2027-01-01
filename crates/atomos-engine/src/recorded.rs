@@ -58,10 +58,12 @@ use crate::plan::Plan;
 use crate::snapshot::{Patience, Snapshot};
 use crate::store::Cache;
 use crate::upstream::{self, Fetch, Heard, ReleaseFile, Unfetched};
-/// Why a build cannot take its inputs as the record says, naming the input.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("not as recorded: {0}")]
-pub struct Refusal(pub String);
+atomos_error::error! {
+    /// Why a build cannot take its inputs as the record says, naming the input.
+    #[error("not as recorded: {0}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Refusal(pub String);
+}
 
 /// What a build from a record reads of it: its inputs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -204,16 +206,18 @@ struct Stepped {
     cost: Option<Spent>,
 }
 
-/// Why a step of a record is of no build's writing: whether it ran and why
-/// disagree ([`Stepped`]).
-#[derive(Debug, thiserror::Error)]
-enum Disagreeing {
-    /// From the cache, it says why it ran or what it asked for.
-    #[error("the step {0:?} came from the cache, and says why it ran or what it asked for")]
-    Cached(String),
-    /// It ran, and says not why.
-    #[error("the step {0:?} ran, and says not why")]
-    Unexplained(String),
+atomos_error::error! {
+    /// Why a step of a record is of no build's writing: whether it ran and why
+    /// disagree ([`Stepped`]).
+    #[derive(Debug)]
+    enum Disagreeing {
+        /// From the cache, it says why it ran or what it asked for.
+        #[error("the step {0:?} came from the cache, and says why it ran or what it asked for")]
+        Cached(String),
+        /// It ran, and says not why.
+        #[error("the step {0:?} ran, and says not why")]
+        Unexplained(String),
+    }
 }
 
 impl TryFrom<Row> for Stepped {

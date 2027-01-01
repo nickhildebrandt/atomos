@@ -61,19 +61,27 @@ impl VaultRef {
     }
 }
 
-/// Why a text is not a vault reference: said without the text, which may be
-/// the secret itself. Said on one line, its parts as [`Refused::said`]
-/// gives them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// Text that does not start with `vault:`: in the place of a reference,
-    /// the secret itself.
-    #[error("{}", self.said())]
-    NotAReference,
-    /// A reference whose entry name the vault would not keep: said by the
-    /// rule the name breaks ([`unusable`]), never by its text.
-    #[error("{}", self.said())]
-    UnusableEntry(&'static str),
+atomos_error::error! {
+    /// Why a text is not a vault reference: said without the text, which may be
+    /// the secret itself. Said on one line, its parts as [`Refused::said`]
+    /// gives them.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refused {
+        /// Text that does not start with `vault:`: in the place of a reference,
+        /// the secret itself.
+        NotAReference,
+        /// A reference whose entry name the vault would not keep: said by the
+        /// rule the name breaks ([`unusable`]), never by its text.
+        UnusableEntry(&'static str),
+    }
+}
+
+impl fmt::Display for Refused {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::NotAReference | Self::UnusableEntry(..) => write!(formatter, "{}", self.said()),
+        }
+    }
 }
 
 impl Refused {

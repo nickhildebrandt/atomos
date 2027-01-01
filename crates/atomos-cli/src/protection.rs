@@ -15,7 +15,7 @@
 //! error, the matrix of each machine on standard output, the command's
 //! answer.
 
-use anyhow::Error;
+use atomos_error::Error;
 use atomos_output::{Output, Summary};
 
 use crate::command_line::arguments::{ProtectionShowArguments, Protections};

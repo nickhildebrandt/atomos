@@ -115,14 +115,22 @@ pub fn landed(
     found
 }
 
-/// Why the pin does not hold: what is wrong, and what mends it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{why} \u{2192} {action}")]
-pub struct Lapse {
-    /// What is wrong.
-    pub why: String,
-    /// What mends it.
-    pub action: &'static str,
+atomos_error::error! {
+    /// Why the pin does not hold: what is wrong, and what mends it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Lapse {
+        /// What is wrong.
+        pub why: String,
+        /// What mends it.
+        pub action: &'static str,
+    }
+}
+
+impl std::fmt::Display for Lapse {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let Self { why, action } = self;
+        write!(formatter, "{why} \u{2192} {action}")
+    }
 }
 
 /// The command that refreshes the toolchain snapshot, as a failure says it.
@@ -239,27 +247,29 @@ pub fn today() -> Date {
         .date()
 }
 
-/// Why the index's [`PIN`] names no channel the job can compare.
-#[derive(Debug, thiserror::Error)]
-enum Unpinned {
-    /// Git could not read the index.
-    #[error("the index could not be read")]
-    Index(#[source] repository::Error),
-    /// Git could not read the stack's tree.
-    #[error("the stack's tree could not be read")]
-    Stack(#[source] repository::Error),
-    /// The index holds no pin.
-    #[error("{PIN} is not in the index, and the job reads its pin")]
-    Unindexed,
-    /// The pin is no UTF-8.
-    #[error("{PIN} is no UTF-8")]
-    Encoding,
-    /// The pin is refused by the workspace's one reader of it.
-    #[error("{PIN} is refused")]
-    Malformed(#[source] atomos_toolchain_file::Malformed),
-    /// The release the reader took is no version the intake orders.
-    #[error("{PIN} names a release the intake cannot order")]
-    Unordered(#[source] atomos_intake::version::Unversioned),
+atomos_error::error! {
+    /// Why the index's [`PIN`] names no channel the job can compare.
+    #[derive(Debug)]
+    enum Unpinned {
+        /// Git could not read the index.
+        #[error("the index could not be read")]
+        Index(#[source] repository::Error),
+        /// Git could not read the stack's tree.
+        #[error("the stack's tree could not be read")]
+        Stack(#[source] repository::Error),
+        /// The index holds no pin.
+        #[error("{PIN} is not in the index, and the job reads its pin")]
+        Unindexed,
+        /// The pin is no UTF-8.
+        #[error("{PIN} is no UTF-8")]
+        Encoding,
+        /// The pin is refused by the workspace's one reader of it.
+        #[error("{PIN} is refused")]
+        Malformed(#[source] atomos_toolchain_file::Malformed),
+        /// The release the reader took is no version the intake orders.
+        #[error("{PIN} names a release the intake cannot order")]
+        Unordered(#[source] atomos_intake::version::Unversioned),
+    }
 }
 
 /// The release the index's [`PIN`] names, read by the workspace's one

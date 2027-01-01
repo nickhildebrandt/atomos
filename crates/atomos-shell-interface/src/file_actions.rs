@@ -50,73 +50,75 @@ const DESKTOP_ENTRY: &str = "Desktop Entry";
 /// read it and write it.
 const ACCESS_ATTRIBUTES: &str = "access::can-read,access::can-write";
 
-/// Why a file action was not taken, or not run.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The entry's app is not reached by D-Bus activation, by which alone
-    /// an action is run.
-    #[error("{desktop_id} declares a file action and is not DBusActivatable=true")]
-    Unreachable {
-        /// The entry's desktop file ID.
-        desktop_id: String,
-    },
-    /// The entry could not be read.
-    #[error("the file action of {desktop_id} could not be read from {}", file.display())]
-    Unread {
-        /// The entry's desktop file ID.
-        desktop_id: String,
-        /// Its file.
-        file: PathBuf,
-        /// GLib's reason.
-        #[source]
-        source: glib::Error,
-    },
-    /// The declaration does not read.
-    #[error("the file action of {desktop_id} is refused")]
-    Refused {
-        /// The entry's desktop file ID.
-        desktop_id: String,
-        /// What is wrong with it.
-        #[source]
-        source: Malformed,
-    },
-    /// A file the action was to be handed is one the person may not read.
-    #[error("{uri} may not be read")]
-    Unreadable {
-        /// The file's URI.
-        uri: String,
-    },
-    /// A file the action that changes files was to be handed is one the
-    /// person may not write.
-    #[error("{uri} may not be written")]
-    Unwritable {
-        /// The file's URI.
-        uri: String,
-    },
-    /// A file's access could not be read.
-    #[error("whether {uri} may be used could not be read")]
-    Unknown {
-        /// The file's URI.
-        uri: String,
-        /// GIO's reason.
-        #[source]
-        source: glib::Error,
-    },
-    /// The app's name makes no name on the bus.
-    #[error("{desktop_id} names no app on the bus")]
-    Nameless {
-        /// The entry's desktop file ID.
-        desktop_id: String,
-    },
-    /// The app refused the action, or was not reached.
-    #[error("{desktop_id} did not run its file action")]
-    Run {
-        /// The entry's desktop file ID.
-        desktop_id: String,
-        /// The bus's reason.
-        #[source]
-        source: glib::Error,
-    },
+atomos_error::error! {
+    /// Why a file action was not taken, or not run.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The entry's app is not reached by D-Bus activation, by which alone
+        /// an action is run.
+        #[error("{desktop_id} declares a file action and is not DBusActivatable=true")]
+        Unreachable {
+            /// The entry's desktop file ID.
+            desktop_id: String,
+        },
+        /// The entry could not be read.
+        #[error("the file action of {desktop_id} could not be read from {}", file.display())]
+        Unread {
+            /// The entry's desktop file ID.
+            desktop_id: String,
+            /// Its file.
+            file: PathBuf,
+            /// GLib's reason.
+            #[source]
+            source: glib::Error,
+        },
+        /// The declaration does not read.
+        #[error("the file action of {desktop_id} is refused")]
+        Refused {
+            /// The entry's desktop file ID.
+            desktop_id: String,
+            /// What is wrong with it.
+            #[source]
+            source: Malformed,
+        },
+        /// A file the action was to be handed is one the person may not read.
+        #[error("{uri} may not be read")]
+        Unreadable {
+            /// The file's URI.
+            uri: String,
+        },
+        /// A file the action that changes files was to be handed is one the
+        /// person may not write.
+        #[error("{uri} may not be written")]
+        Unwritable {
+            /// The file's URI.
+            uri: String,
+        },
+        /// A file's access could not be read.
+        #[error("whether {uri} may be used could not be read")]
+        Unknown {
+            /// The file's URI.
+            uri: String,
+            /// GIO's reason.
+            #[source]
+            source: glib::Error,
+        },
+        /// The app's name makes no name on the bus.
+        #[error("{desktop_id} names no app on the bus")]
+        Nameless {
+            /// The entry's desktop file ID.
+            desktop_id: String,
+        },
+        /// The app refused the action, or was not reached.
+        #[error("{desktop_id} did not run its file action")]
+        Run {
+            /// The entry's desktop file ID.
+            desktop_id: String,
+            /// The bus's reason.
+            #[source]
+            source: glib::Error,
+        },
+    }
 }
 
 /// An entry that declares a file action, as the main thread finds it.

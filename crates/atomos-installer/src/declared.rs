@@ -201,14 +201,16 @@ impl Declared {
     }
 }
 
-/// Why a file of what an image declares was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{FILE}, line {line}: {problem}")]
-pub struct Unread {
-    /// The line, from one.
-    pub line: usize,
-    /// What is wrong with it.
-    pub problem: String,
+atomos_error::error! {
+    /// Why a file of what an image declares was refused.
+    #[error("{FILE}, line {line}: {problem}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// The line, from one.
+        pub line: usize,
+        /// What is wrong with it.
+        pub problem: String,
+    }
 }
 
 /// The lines of a file, each with its number, each ended by a line feed.

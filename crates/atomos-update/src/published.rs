@@ -170,19 +170,21 @@ pub(crate) fn said<T>(state: Option<T>, value: impl FnOnce(T) -> String) -> Stri
     state.map_or_else(|| NONE.to_owned(), value)
 }
 
-/// A manifest refused as it follows another publication than the one the
-/// machine took last: another administrator published since its publisher
-/// read the machine.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub struct Superseded {
-    /// The machine.
-    pub machine: String,
-    /// The version refused.
-    pub version: String,
-    /// What it follows.
-    pub follows: Option<[u8; 32]>,
-    /// The publication the machine took last.
-    pub last: Option<Box<Published>>,
+atomos_error::error! {
+    /// A manifest refused as it follows another publication than the one the
+    /// machine took last: another administrator published since its publisher
+    /// read the machine.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Superseded {
+        /// The machine.
+        pub machine: String,
+        /// The version refused.
+        pub version: String,
+        /// What it follows.
+        pub follows: Option<[u8; 32]>,
+        /// The publication the machine took last.
+        pub last: Option<Box<Published>>,
+    }
 }
 
 impl fmt::Display for Superseded {

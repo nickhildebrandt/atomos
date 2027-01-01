@@ -474,14 +474,16 @@ fn every(
     (lines, outcome)
 }
 
-/// Why a binding's source names no headers -- dpkg no package installed,
-/// or `atomos-sysroot-check` no component of its pin --: what it said, or
-/// why it could not be asked.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{said}")]
-pub struct Uninstalled {
-    /// What the source said, or why it could not be asked.
-    said: String,
+atomos_error::error! {
+    /// Why a binding's source names no headers -- dpkg no package installed,
+    /// or `atomos-sysroot-check` no component of its pin --: what it said, or
+    /// why it could not be asked.
+    #[error("{said}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Uninstalled {
+        /// What the source said, or why it could not be asked.
+        said: String,
+    }
 }
 
 /// The version of `package` dpkg says is installed.
@@ -959,15 +961,17 @@ fn beyond(binding: &Binding, task: &str, outputs: &[Kept]) -> (Vec<String>, Outc
     (lines, Outcome::Passed)
 }
 
-/// A crate's name the task was given that names no binding of
-/// [`BINDINGS`].
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{name} names no binding; the bindings are {known}")]
-pub struct Unknown {
-    /// The name given.
-    name: String,
-    /// The bindings' names, in [`BINDINGS`]'s order.
-    known: String,
+atomos_error::error! {
+    /// A crate's name the task was given that names no binding of
+    /// [`BINDINGS`].
+    #[error("{name} names no binding; the bindings are {known}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unknown {
+        /// The name given.
+        name: String,
+        /// The bindings' names, in [`BINDINGS`]'s order.
+        known: String,
+    }
 }
 
 /// The bindings `arguments` name by their crate's name, in
@@ -997,30 +1001,32 @@ fn chosen(arguments: &[String]) -> Result<Vec<Binding>, Unknown> {
         .collect())
 }
 
-/// Why the task wrote a binding not.
-#[derive(Debug, thiserror::Error)]
-pub enum Unwritten {
-    /// Its source holds no headers for it to be generated from: no package
-    /// installed, or no component of the sysroot laid as its pin.
-    #[error("{file}: {absent}, whose headers it is generated from")]
-    Uninstalled {
-        /// The binding, under the repository.
-        file: String,
-        /// What its source says: [`Binding::absent`].
-        absent: String,
-        /// What dpkg or `atomos-sysroot-check` said.
-        #[source]
-        source: Uninstalled,
-    },
-    /// The generator failed.
-    #[error("{file}")]
-    Failed {
-        /// The binding, under the repository.
-        file: String,
-        /// Why the generator failed.
-        #[source]
-        source: generator::Error,
-    },
+atomos_error::error! {
+    /// Why the task wrote a binding not.
+    #[derive(Debug)]
+    pub enum Unwritten {
+        /// Its source holds no headers for it to be generated from: no package
+        /// installed, or no component of the sysroot laid as its pin.
+        #[error("{file}: {absent}, whose headers it is generated from")]
+        Uninstalled {
+            /// The binding, under the repository.
+            file: String,
+            /// What its source says: [`Binding::absent`].
+            absent: String,
+            /// What dpkg or `atomos-sysroot-check` said.
+            #[source]
+            source: Uninstalled,
+        },
+        /// The generator failed.
+        #[error("{file}")]
+        Failed {
+            /// The binding, under the repository.
+            file: String,
+            /// Why the generator failed.
+            #[source]
+            source: generator::Error,
+        },
+    }
 }
 
 /// Each of `bindings` of the repository at `root` written again in place,

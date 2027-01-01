@@ -21,6 +21,7 @@ atomos-cbor = { workspace = true }
 # The person's state directory, where the store lies (XDG Base Directory
 # Specification 0.8).
 atomos-directories = { workspace = true }
+atomos-error = { workspace = true }
 # A draft taken away whole: renamed out of its name, the rename synced, and
 # only then removed (§5d rule 41).
 atomos-removal = { workspace = true }
@@ -29,11 +30,8 @@ atomos-syscall = { workspace = true }
 # The one way a file is given content and a name (§5d rule 52), each
 # synced by itself, and the store's and the drafts' locks (§5d rule 42).
 atomos-syscall-process = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

@@ -12,7 +12,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_update::manifest::Manifest;
 use atomos_update::verifier::Verifier as _;
 use atomos_vault::administrator::Administrator;

@@ -105,60 +105,62 @@ pub enum Change {
     },
 }
 
-/// Why a change of the layer is refused at T0, before anything of it is
-/// held.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The machine has no desktop session.
-    #[error(
-        "the machine has no desktop session: its plan is the whole of its network, and no person \
-         joins networks of their own on it"
-    )]
-    Unseated,
-    /// The plan declares what the profile joins.
-    #[error(transparent)]
-    Declared(#[from] profile::Refusal),
-    /// The layer holds as many kept profiles as the directory does.
-    #[error("{MOST_PROFILES} profiles are kept already, the most the directory holds")]
-    Full,
-    /// No profile of the key.
-    #[error("there is no {0}")]
-    Unknown(Key),
-    /// A wired profile asked to join another card than its own.
-    #[error("{key} joins the card {card}, not {link}")]
-    Elsewhere {
-        /// The profile.
-        key: Key,
-        /// Its card.
-        card: InterfaceName,
-        /// The link it was asked to join.
-        link: InterfaceName,
-    },
-    /// A `WireGuard` client, whose link is made with its keys.
-    #[error(
-        "{0} is a WireGuard client, whose link is made by the writer of WireGuard's keys (roadmap \
-         M21.10), not by a join"
-    )]
-    Tunnel(Key),
-    /// A link another profile is joined on.
-    #[error("{by} is joined on {link}: it is left first")]
-    Occupied {
-        /// The link.
-        link: InterfaceName,
-        /// The profile joined on it.
-        by: Key,
-    },
-    /// A profile joined already, on another link.
-    #[error("{key} is joined on {link} already")]
-    Joined {
-        /// The profile.
-        key: Key,
-        /// Where.
-        link: InterfaceName,
-    },
-    /// Nothing joined on the link.
-    #[error("nothing is joined on {0}")]
-    NotJoined(InterfaceName),
+atomos_error::error! {
+    /// Why a change of the layer is refused at T0, before anything of it is
+    /// held.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The machine has no desktop session.
+        #[error(
+            "the machine has no desktop session: its plan is the whole of its network, and no person \
+             joins networks of their own on it"
+        )]
+        Unseated,
+        /// The plan declares what the profile joins.
+        #[error(transparent)]
+        Declared(#[from] profile::Refusal),
+        /// The layer holds as many kept profiles as the directory does.
+        #[error("{MOST_PROFILES} profiles are kept already, the most the directory holds")]
+        Full,
+        /// No profile of the key.
+        #[error("there is no {0}")]
+        Unknown(Key),
+        /// A wired profile asked to join another card than its own.
+        #[error("{key} joins the card {card}, not {link}")]
+        Elsewhere {
+            /// The profile.
+            key: Key,
+            /// Its card.
+            card: InterfaceName,
+            /// The link it was asked to join.
+            link: InterfaceName,
+        },
+        /// A `WireGuard` client, whose link is made with its keys.
+        #[error(
+            "{0} is a WireGuard client, whose link is made by the writer of WireGuard's keys (roadmap \
+             M21.10), not by a join"
+        )]
+        Tunnel(Key),
+        /// A link another profile is joined on.
+        #[error("{by} is joined on {link}: it is left first")]
+        Occupied {
+            /// The link.
+            link: InterfaceName,
+            /// The profile joined on it.
+            by: Key,
+        },
+        /// A profile joined already, on another link.
+        #[error("{key} is joined on {link} already")]
+        Joined {
+            /// The profile.
+            key: Key,
+            /// Where.
+            link: InterfaceName,
+        },
+        /// Nothing joined on the link.
+        #[error("nothing is joined on {0}")]
+        NotJoined(InterfaceName),
+    }
 }
 
 /// Layer U: whether persons sit at the machine, their profiles, the link

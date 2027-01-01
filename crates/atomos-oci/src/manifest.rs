@@ -98,46 +98,48 @@ pub enum Document {
     Manifest(Manifest),
 }
 
-/// Why a document cannot be used.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The registry answered with something this does not know how to read.
-    #[error(
-        "the registry answered with {media_type:?}, which is neither an image index nor an \
-         image manifest. atomos reads the OCI and Docker v2 forms of both"
-    )]
-    UnknownType {
-        /// What it said it was.
-        media_type: String,
-    },
+atomos_error::error! {
+    /// Why a document cannot be used.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The registry answered with something this does not know how to read.
+        #[error(
+            "the registry answered with {media_type:?}, which is neither an image index nor an \
+             image manifest. atomos reads the OCI and Docker v2 forms of both"
+        )]
+        UnknownType {
+            /// What it said it was.
+            media_type: String,
+        },
 
-    /// The document does not parse as what it said it was. Where it fails
-    /// is said and the parser's own words are not, for those quote what
-    /// they read.
-    #[error(
-        "the registry answered with {media_type:?} that does not parse as one: {why} at line \
-         {line}, column {column}"
-    )]
-    Malformed {
-        /// What it said it was.
-        media_type: String,
-        /// The kind of fault, in words.
-        why: &'static str,
-        /// The line it is on, from 1.
-        line: usize,
-        /// The column it is in, from 1.
-        column: usize,
-    },
+        /// The document does not parse as what it said it was. Where it fails
+        /// is said and the parser's own words are not, for those quote what
+        /// they read.
+        #[error(
+            "the registry answered with {media_type:?} that does not parse as one: {why} at line \
+             {line}, column {column}"
+        )]
+        Malformed {
+            /// What it said it was.
+            media_type: String,
+            /// The kind of fault, in words.
+            why: &'static str,
+            /// The line it is on, from 1.
+            line: usize,
+            /// The column it is in, from 1.
+            column: usize,
+        },
 
-    /// The index has nothing for the machine we build for.
-    #[error(
-        "the image has no {ARCHITECTURE}/{OS} build. It offers: {offered}. \
-         atomos builds for {ARCHITECTURE} only"
-    )]
-    NoSuchPlatform {
-        /// What it does offer, for a person deciding whether to look elsewhere.
-        offered: String,
-    },
+        /// The index has nothing for the machine we build for.
+        #[error(
+            "the image has no {ARCHITECTURE}/{OS} build. It offers: {offered}. \
+             atomos builds for {ARCHITECTURE} only"
+        )]
+        NoSuchPlatform {
+            /// What it does offer, for a person deciding whether to look elsewhere.
+            offered: String,
+        },
+    }
 }
 
 /// Read what a registry answered with.

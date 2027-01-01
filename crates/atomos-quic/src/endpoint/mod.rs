@@ -21,7 +21,6 @@ use atomos_cryptography::random;
 use atomos_syscall_process::random::Seeded;
 use bytes::{BufMut, Bytes, BytesMut};
 use slab::Slab;
-use thiserror::Error;
 
 use crate::{
     Duration, INITIAL_MTU, Instant, MAX_CID_SIZE, MIN_INITIAL_SIZE, RESET_TOKEN_SIZE, ResetToken,
@@ -1212,32 +1211,34 @@ impl fmt::Debug for Incoming {
     }
 }
 
-/// Why a connection could not be started: a client's, or one a server
-/// accepts.
-#[derive(Debug, Error)]
-pub enum Unstarted {
-    /// No datagram can be sent to the address: port 0, or an unspecified
-    /// address.
-    #[error("no datagram can be sent to {0}: its port is 0 or its address unspecified")]
-    InvalidRemoteAddress(SocketAddr),
-    /// The endpoint, or the client's cryptography, does not speak the
-    /// version asked for.
-    #[error("the endpoint or its cryptography does not speak the QUIC version asked for")]
-    UnsupportedVersion,
-    /// The machine produced no randomness for the client's first
-    /// destination ID or its connection.
-    #[error("this machine produced no randomness for the connection")]
-    Unrandom,
-    /// No connection ID of the endpoint's could be made.
-    #[error(transparent)]
-    Unmade(#[from] Unmade),
-    /// OpenSSL would not start the handshake, or make its Initial keys.
-    #[error("the handshake could not be started")]
-    Handshake(#[from] TransportError),
-    /// The connection could not be made: no randomness for its packet
-    /// numbers, or its first flight not written.
-    #[error("the connection could not be made")]
-    Connection(#[from] Lost),
+atomos_error::error! {
+    /// Why a connection could not be started: a client's, or one a server
+    /// accepts.
+    #[derive(Debug)]
+    pub enum Unstarted {
+        /// No datagram can be sent to the address: port 0, or an unspecified
+        /// address.
+        #[error("no datagram can be sent to {0}: its port is 0 or its address unspecified")]
+        InvalidRemoteAddress(SocketAddr),
+        /// The endpoint, or the client's cryptography, does not speak the
+        /// version asked for.
+        #[error("the endpoint or its cryptography does not speak the QUIC version asked for")]
+        UnsupportedVersion,
+        /// The machine produced no randomness for the client's first
+        /// destination ID or its connection.
+        #[error("this machine produced no randomness for the connection")]
+        Unrandom,
+        /// No connection ID of the endpoint's could be made.
+        #[error(transparent)]
+        Unmade(#[from] Unmade),
+        /// OpenSSL would not start the handshake, or make its Initial keys.
+        #[error("the handshake could not be started")]
+        Handshake(#[from] TransportError),
+        /// The connection could not be made: no randomness for its packet
+        /// numbers, or its first flight not written.
+        #[error("the connection could not be made")]
+        Connection(#[from] Lost),
+    }
 }
 
 /// Why an attempt could not be accepted.
@@ -1249,19 +1250,26 @@ pub struct Unaccepted {
     pub response: Option<Transmit>,
 }
 
-/// Why an attempt could not be retried.
-#[derive(Debug, Error)]
-pub enum Unretried {
-    /// It answers a Retry already; it is handed back.
-    #[error(
-        "the attempt answers a Retry already, and a server sends one Retry at most; accept or refuse it"
-    )]
-    Retried(Box<Incoming>),
-    /// No connection ID or token could be made, or the Retry's protection
-    /// not laid; nothing is sent, and what the endpoint kept of the
-    /// attempt is gone.
-    #[error("no Retry could be made")]
-    Unmade,
+atomos_error::error! {
+    /// Why an attempt could not be retried.
+    #[derive(Debug)]
+    pub enum Unretried {
+        /// It answers a Retry already; it is handed back.
+        Retried(Box<Incoming>),
+        /// No connection ID or token could be made, or the Retry's protection
+        /// not laid; nothing is sent, and what the endpoint kept of the
+        /// attempt is gone.
+        Unmade,
+    }
+}
+
+impl fmt::Display for Unretried {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Retried(..) => formatter.write_str("the attempt answers a Retry already, and a server sends one Retry at most; accept or refuse it"),
+            Self::Unmade => formatter.write_str("no Retry could be made"),
+        }
+    }
 }
 
 impl Unretried {

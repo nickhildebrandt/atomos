@@ -141,18 +141,20 @@ pub struct Presented {
     pub zero_copy: bool,
 }
 
-/// Why the records do not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A line is no record.
-    #[error("line {line} of the frame records is no record")]
-    Malformed {
-        /// The line, counting from one.
-        line: usize,
-        /// What is wrong with it.
-        #[source]
-        source: atomos_json::Error,
-    },
+atomos_error::error! {
+    /// Why the records do not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A line is no record.
+        #[error("line {line} of the frame records is no record")]
+        Malformed {
+            /// The line, counting from one.
+            line: usize,
+            /// What is wrong with it.
+            #[source]
+            source: atomos_json::Error,
+        },
+    }
 }
 
 /// Read the records, one JSON object a line; empty lines are none, and so

@@ -249,25 +249,27 @@ pub fn serve(controller: OwnedFd, descriptors: u64, journal: &mut dyn Journal) -
     }
 }
 
-/// What failed between the broker and its launcher: before the bus was
-/// told, or a report to it.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The controller failed before the bus was told.
-    #[error("the controller failed")]
-    Controller(#[source] ConnectionError),
-    /// The launcher said nothing within [`PATIENCE`].
-    #[error("the launcher said nothing in time")]
-    Silent,
-    /// The launcher's first message is none of the controller's set.
-    #[error("the launcher's first message is none of the controller's")]
-    Foreign(#[source] crate::controller::Error),
-    /// The launcher's first message is a command of the set, not `Start`.
-    #[error("the launcher's first message is not Start")]
-    Unstarted,
-    /// A report could not be written.
-    #[error("a report could not be written")]
-    Report(#[source] crate::controller::Error),
+atomos_error::error! {
+    /// What failed between the broker and its launcher: before the bus was
+    /// told, or a report to it.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The controller failed before the bus was told.
+        #[error("the controller failed")]
+        Controller(#[source] ConnectionError),
+        /// The launcher said nothing within [`PATIENCE`].
+        #[error("the launcher said nothing in time")]
+        Silent,
+        /// The launcher's first message is none of the controller's set.
+        #[error("the launcher's first message is none of the controller's")]
+        Foreign(#[source] crate::controller::Error),
+        /// The launcher's first message is a command of the set, not `Start`.
+        #[error("the launcher's first message is not Start")]
+        Unstarted,
+        /// A report could not be written.
+        #[error("a report could not be written")]
+        Report(#[source] crate::controller::Error),
+    }
 }
 
 /// The launcher at the other end of `controller` authenticated, and the

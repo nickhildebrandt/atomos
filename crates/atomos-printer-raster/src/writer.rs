@@ -292,52 +292,54 @@ fn to_usize(value: u32) -> usize {
     usize::try_from(value).unwrap_or(usize::MAX)
 }
 
-/// Why a stream could not be written on.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The page cannot be written in the stream's format.
-    #[error("the page cannot be written")]
-    Refused(#[from] Refused),
-    /// The sink took no more bytes.
-    #[error("the stream could not be written")]
-    Unwritten(#[source] std::io::Error),
-    /// A write failed before, which left the stream broken.
-    #[error("the stream was left broken by a write that failed")]
-    Broken,
-    /// A page begun, or the stream ended, while the page before had lines
-    /// to come.
-    #[error("the page under way has {given} of its {lines} lines")]
-    Unfinished {
-        /// The lines it was given.
-        given: u32,
-        /// The lines it has.
-        lines: u32,
-    },
-    /// Lines given with no page under way.
-    #[error("a band was given with no page under way")]
-    NoPage,
-    /// A band of no whole number of lines.
-    #[error("a band of {length} bytes is no whole number of lines of {line} bytes")]
-    Uneven {
-        /// Its length.
-        length: usize,
-        /// A line's.
-        line: usize,
-    },
-    /// A band past the page's last line.
-    #[error("a band of {count} lines is past the {left} lines its page has left")]
-    PastPage {
-        /// Its lines.
-        count: usize,
-        /// The page's lines still to come.
-        left: u32,
-    },
-    /// A stream that holds another number of pages than it states.
-    #[error("the stream states {stated} pages and holds {begun}")]
-    Count {
-        /// The pages it states.
-        stated: u32,
-        /// The pages it holds.
-        begun: u32,
-    },
+atomos_error::error! {
+    /// Why a stream could not be written on.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The page cannot be written in the stream's format.
+        #[error("the page cannot be written")]
+        Refused(#[from] Refused),
+        /// The sink took no more bytes.
+        #[error("the stream could not be written")]
+        Unwritten(#[source] std::io::Error),
+        /// A write failed before, which left the stream broken.
+        #[error("the stream was left broken by a write that failed")]
+        Broken,
+        /// A page begun, or the stream ended, while the page before had lines
+        /// to come.
+        #[error("the page under way has {given} of its {lines} lines")]
+        Unfinished {
+            /// The lines it was given.
+            given: u32,
+            /// The lines it has.
+            lines: u32,
+        },
+        /// Lines given with no page under way.
+        #[error("a band was given with no page under way")]
+        NoPage,
+        /// A band of no whole number of lines.
+        #[error("a band of {length} bytes is no whole number of lines of {line} bytes")]
+        Uneven {
+            /// Its length.
+            length: usize,
+            /// A line's.
+            line: usize,
+        },
+        /// A band past the page's last line.
+        #[error("a band of {count} lines is past the {left} lines its page has left")]
+        PastPage {
+            /// Its lines.
+            count: usize,
+            /// The page's lines still to come.
+            left: u32,
+        },
+        /// A stream that holds another number of pages than it states.
+        #[error("the stream states {stated} pages and holds {begun}")]
+        Count {
+            /// The pages it states.
+            stated: u32,
+            /// The pages it holds.
+            begun: u32,
+        },
+    }
 }

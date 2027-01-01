@@ -19,6 +19,9 @@ kind = "own"
 # list of roots compiled in (Q-237): the one TLS client atomos has
 # (decision 0074); a proxy's credentials compared and encoded.
 atomos-cryptography = { workspace = true }
+# A proxy's address that does not read, said as every library's error is
+# (§5d rule 22).
+atomos-error = { workspace = true }
 # The authority a proxy's address names, read by the one reader of an
 # authority (decision 0336).
 atomos-http = { workspace = true }
@@ -42,13 +45,8 @@ atomos-syscall-process = { workspace = true }
 # A proxy's credentials percent-decoded straight into their box, by the
 # one decoder (decision 0366).
 atomos-uri = { workspace = true }
-# A proxy's address that does not read, said as every library's error is
-# (§5d rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7); and
 # a root, a server certificate and `openssl s_server`, the server the client
 # is asked against.

@@ -32,6 +32,7 @@ version = "4.4.4"
 # The one reader of command lines, whose model the program's tree is
 # declared in (D-20261223-0659-4).
 atomos-arguments = { workspace = true }
+atomos-error = { workspace = true }
 # The forecast service's interface, de.ts13.atomos.Forecasts: its reply and
 # its errors read, and the form of MET's symbols, by the one definition the
 # service writes (§5d rule 4; Apache, which this GPL engine may link).
@@ -57,11 +58,8 @@ atomos-quantity-notation = { workspace = true }
 # Instants, civil times and a place's zone: a forecast's days are split in
 # the place's own zone (decision 0107).
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # A float a property test draws from a range, by the testkit's one way
 # (§5d rule 34); and the configuration every property test runs by, its
 # failing cases kept beside the test (§5d rule 51).

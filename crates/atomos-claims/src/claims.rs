@@ -86,18 +86,20 @@ pub(crate) const SUMMARY: &str = "TESTD summary ";
 /// hundreds.
 const QUOTED: usize = 5;
 
-/// What could not be read or judged.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// A directory or file could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// What.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// What could not be read or judged.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// A directory or file could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// What.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// The answers of a run's records: how many of each kind came out how, and

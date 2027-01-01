@@ -52,7 +52,6 @@ atomos-recipe = { workspace = true }
 # A unit's `[Install]` read by the one reader of systemd's unit files: a
 # leaf.
 atomos-unit-file = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A configuration a test hands the registry, as the recommended baseline

@@ -170,24 +170,26 @@ pub enum Request {
     Lock,
 }
 
-/// Why the seat's devices could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// libinput refused the seat.
-    #[error("libinput could not take the seat {0}")]
-    Seat(String),
-    /// libinput's events could not be read.
-    #[error("libinput's events could not be read")]
-    Read(#[source] io::Error),
-    /// The thread that reads the devices could not be started.
-    #[error("the thread that reads the input devices could not be started")]
-    Start(#[source] io::Error),
-    /// The thread that reads the devices said nothing for this long.
-    #[error("the thread that reads the input devices did not answer within {} s", .0.as_secs())]
-    Unanswered(std::time::Duration),
-    /// The thread that reads the devices ended.
-    #[error("the thread that reads the input devices ended")]
-    Ended,
+atomos_error::error! {
+    /// Why the seat's devices could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// libinput refused the seat.
+        #[error("libinput could not take the seat {0}")]
+        Seat(String),
+        /// libinput's events could not be read.
+        #[error("libinput's events could not be read")]
+        Read(#[source] io::Error),
+        /// The thread that reads the devices could not be started.
+        #[error("the thread that reads the input devices could not be started")]
+        Start(#[source] io::Error),
+        /// The thread that reads the devices said nothing for this long.
+        #[error("the thread that reads the input devices did not answer within {} s", .0.as_secs())]
+        Unanswered(std::time::Duration),
+        /// The thread that reads the devices ended.
+        #[error("the thread that reads the input devices ended")]
+        Ended,
+    }
 }
 
 /// What reads the seat's input devices: libinput on a thread of its own

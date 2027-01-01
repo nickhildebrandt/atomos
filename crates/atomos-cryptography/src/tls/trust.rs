@@ -164,44 +164,46 @@ impl fmt::Display for Store {
     }
 }
 
-/// Why no client could be made that trusts the machine's roots.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// None of the places is there, and no variable named one.
-    #[error(
-        "no trust store on this machine: {read}and none of {searched} is there with a root in it; \
-         install the distribution's CA certificates (ca-certificates), or name a bundle of roots \
-         in SSL_CERT_FILE",
-        searched = searched()
-    )]
-    Nowhere {
-        /// What was said of the variables.
-        read: &'static str,
-    },
-    /// A variable named a file that is not there.
-    #[error("the trust store's file {place} is not there; name a bundle of roots that is")]
-    Missing {
-        /// The file.
-        place: Place,
-    },
-    /// A directory holds no root under the first name of its subject's
-    /// hash, the name OpenSSL looks a root up by first.
-    #[error(
-        "the trust store's directory {place} holds no root under the first name of its \
-         subject's hash (`<hash>.0`); run `openssl rehash` on it, or name another"
-    )]
-    Unhashed {
-        /// The directory.
-        place: Place,
-    },
-    /// OpenSSL could not read the store, or read no root from its file.
-    #[error("the trust store, {store}, yields no root: {why}")]
-    Unread {
-        /// The store.
-        store: Store,
-        /// What OpenSSL said, or that the file held no certificate.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why no client could be made that trusts the machine's roots.
+    #[derive(Debug)]
+    pub enum Error {
+        /// None of the places is there, and no variable named one.
+        #[error(
+            "no trust store on this machine: {read}and none of {searched} is there with a root in it; \
+             install the distribution's CA certificates (ca-certificates), or name a bundle of roots \
+             in SSL_CERT_FILE",
+            searched = searched()
+        )]
+        Nowhere {
+            /// What was said of the variables.
+            read: &'static str,
+        },
+        /// A variable named a file that is not there.
+        #[error("the trust store's file {place} is not there; name a bundle of roots that is")]
+        Missing {
+            /// The file.
+            place: Place,
+        },
+        /// A directory holds no root under the first name of its subject's
+        /// hash, the name OpenSSL looks a root up by first.
+        #[error(
+            "the trust store's directory {place} holds no root under the first name of its \
+             subject's hash (`<hash>.0`); run `openssl rehash` on it, or name another"
+        )]
+        Unhashed {
+            /// The directory.
+            place: Place,
+        },
+        /// OpenSSL could not read the store, or read no root from its file.
+        #[error("the trust store, {store}, yields no root: {why}")]
+        Unread {
+            /// The store.
+            store: Store,
+            /// What OpenSSL said, or that the file held no certificate.
+            why: String,
+        },
+    }
 }
 
 /// The places looked in, as a person reads them.
@@ -297,19 +299,21 @@ pub struct Hashed {
     der: Vec<u8>,
 }
 
-/// Why a file is not one certificate a hashed directory can hold.
-#[derive(Debug, thiserror::Error)]
-pub enum Unhashable {
-    /// It holds no certificate, or more than one: `openssl rehash` links
-    /// only a file that holds exactly one.
-    #[error("it holds {found} certificates, and a root in a directory of hashed roots is one")]
-    NotOne {
-        /// How many it holds.
-        found: usize,
-    },
-    /// OpenSSL could not read it.
-    #[error("OpenSSL could not read it")]
-    Unread(#[from] crate::Refused),
+atomos_error::error! {
+    /// Why a file is not one certificate a hashed directory can hold.
+    #[derive(Debug)]
+    pub enum Unhashable {
+        /// It holds no certificate, or more than one: `openssl rehash` links
+        /// only a file that holds exactly one.
+        #[error("it holds {found} certificates, and a root in a directory of hashed roots is one")]
+        NotOne {
+            /// How many it holds.
+            found: usize,
+        },
+        /// OpenSSL could not read it.
+        #[error("OpenSSL could not read it")]
+        Unread(#[from] crate::Refused),
+    }
 }
 
 impl Hashed {

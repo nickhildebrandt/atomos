@@ -70,126 +70,130 @@ impl Content {
     }
 }
 
-/// How a sysroot is not as its pins name it.
-#[derive(Debug, thiserror::Error)]
-pub enum Stale {
-    /// No sysroot at all.
-    #[error("there is no sysroot at {}", .0.display())]
-    Absent(PathBuf),
-    /// A path a pin names is not there.
-    #[error("{component}'s {path} is not in the sysroot at {}", root.display())]
-    Missing {
-        /// The sysroot.
-        root: PathBuf,
-        /// The component that names it.
-        component: String,
-        /// The path.
-        path: String,
-    },
-    /// A path is there as another thing, or with other bytes, another mode
-    /// or another target.
-    #[error("{component}'s {path} in the sysroot at {} is {found}, where its pin names {pinned}", root.display())]
-    Changed {
-        /// The sysroot.
-        root: PathBuf,
-        /// The component that names it.
-        component: String,
-        /// The path.
-        path: String,
-        /// What is there.
-        found: String,
-        /// What the pin names.
-        pinned: String,
-    },
-    /// A path could not be read.
-    #[error("reading {}", path.display())]
-    Unread {
-        /// Where.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// How a sysroot is not as its pins name it.
+    #[derive(Debug)]
+    pub enum Stale {
+        /// No sysroot at all.
+        #[error("there is no sysroot at {}", .0.display())]
+        Absent(PathBuf),
+        /// A path a pin names is not there.
+        #[error("{component}'s {path} is not in the sysroot at {}", root.display())]
+        Missing {
+            /// The sysroot.
+            root: PathBuf,
+            /// The component that names it.
+            component: String,
+            /// The path.
+            path: String,
+        },
+        /// A path is there as another thing, or with other bytes, another mode
+        /// or another target.
+        #[error("{component}'s {path} in the sysroot at {} is {found}, where its pin names {pinned}", root.display())]
+        Changed {
+            /// The sysroot.
+            root: PathBuf,
+            /// The component that names it.
+            component: String,
+            /// The path.
+            path: String,
+            /// What is there.
+            found: String,
+            /// What the pin names.
+            pinned: String,
+        },
+        /// A path could not be read.
+        #[error("reading {}", path.display())]
+        Unread {
+            /// Where.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
-/// Why a sysroot was not laid.
-#[derive(Debug, thiserror::Error)]
-pub enum Unlaid {
-    /// The facility made the component otherwise than its pin names, under
-    /// another step key than the pin's: the pin is of an older recipe.
-    #[error(
-        "the pin of {component} is of an older recipe: it was built under the step key {}, and the \
-         facility builds it under {} now; `cargo xtask sysroot pin` makes it anew",
-        atomos_hexadecimal::encode(.pinned),
-        atomos_hexadecimal::encode(.built)
-    )]
-    Recipe {
-        /// The component.
-        component: String,
-        /// The step key the pin names.
-        pinned: [u8; 32],
-        /// The step key the facility built it under.
-        built: [u8; 32],
-    },
-    /// The facility made nothing at a path a pin names, under the pin's
-    /// own step key: its build is not reproducible.
-    #[error(
-        "the facility's {component}, built under its pin's own step key, has nothing at {path}, \
-         which its pin names: its build is not reproducible, and its recipe needs mending before \
-         it is pinned anew"
-    )]
-    Lacking {
-        /// The component.
-        component: String,
-        /// The path.
-        path: String,
-    },
-    /// The facility made something else than the pin names under the
-    /// pin's own step key: its build is not reproducible.
-    #[error(
-        "the facility's {component}, built under its pin's own step key, has {made} at {path}, \
-         where its pin names {pinned}: its build is not reproducible, and its recipe needs mending \
-         before it is pinned anew"
-    )]
-    Differs {
-        /// The component.
-        component: String,
-        /// The path.
-        path: String,
-        /// What it made.
-        made: String,
-        /// What the pin names.
-        pinned: String,
-    },
-    /// The facility made more than the pin names of the sysroot's paths,
-    /// under the pin's own step key: its build is not reproducible.
-    #[error(
-        "the facility's {component}, built under its pin's own step key, has {path}, which its pin \
-         does not name: its build is not reproducible, and its recipe needs mending before it is \
-         pinned anew"
-    )]
-    Unpinned {
-        /// The component.
-        component: String,
-        /// The path.
-        path: String,
-    },
-    /// The directory could not be written.
-    #[error("writing {}", path.display())]
-    Written {
-        /// Where.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The old sysroot, or a part an earlier laying left, could not be
-    /// taken away.
-    #[error(transparent)]
-    Removed(#[from] atomos_removal::Error),
-    /// What was written is not what the pins name.
-    #[error(transparent)]
-    Stale(#[from] Stale),
+atomos_error::error! {
+    /// Why a sysroot was not laid.
+    #[derive(Debug)]
+    pub enum Unlaid {
+        /// The facility made the component otherwise than its pin names, under
+        /// another step key than the pin's: the pin is of an older recipe.
+        #[error(
+            "the pin of {component} is of an older recipe: it was built under the step key {}, and the \
+             facility builds it under {} now; `cargo xtask sysroot pin` makes it anew",
+            atomos_hexadecimal::encode(pinned),
+            atomos_hexadecimal::encode(built)
+        )]
+        Recipe {
+            /// The component.
+            component: String,
+            /// The step key the pin names.
+            pinned: [u8; 32],
+            /// The step key the facility built it under.
+            built: [u8; 32],
+        },
+        /// The facility made nothing at a path a pin names, under the pin's
+        /// own step key: its build is not reproducible.
+        #[error(
+            "the facility's {component}, built under its pin's own step key, has nothing at {path}, \
+             which its pin names: its build is not reproducible, and its recipe needs mending before \
+             it is pinned anew"
+        )]
+        Lacking {
+            /// The component.
+            component: String,
+            /// The path.
+            path: String,
+        },
+        /// The facility made something else than the pin names under the
+        /// pin's own step key: its build is not reproducible.
+        #[error(
+            "the facility's {component}, built under its pin's own step key, has {made} at {path}, \
+             where its pin names {pinned}: its build is not reproducible, and its recipe needs mending \
+             before it is pinned anew"
+        )]
+        Differs {
+            /// The component.
+            component: String,
+            /// The path.
+            path: String,
+            /// What it made.
+            made: String,
+            /// What the pin names.
+            pinned: String,
+        },
+        /// The facility made more than the pin names of the sysroot's paths,
+        /// under the pin's own step key: its build is not reproducible.
+        #[error(
+            "the facility's {component}, built under its pin's own step key, has {path}, which its pin \
+             does not name: its build is not reproducible, and its recipe needs mending before it is \
+             pinned anew"
+        )]
+        Unpinned {
+            /// The component.
+            component: String,
+            /// The path.
+            path: String,
+        },
+        /// The directory could not be written.
+        #[error("writing {}", path.display())]
+        Written {
+            /// Where.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The old sysroot, or a part an earlier laying left, could not be
+        /// taken away.
+        #[error(transparent)]
+        Removed(#[from] atomos_removal::Error),
+        /// What was written is not what the pins name.
+        #[error(transparent)]
+        Stale(#[from] Stale),
+    }
 }
 
 /// Whether the sysroot at `root` holds everything `pin` names, as it names

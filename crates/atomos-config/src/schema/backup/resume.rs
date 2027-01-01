@@ -56,44 +56,46 @@ pub struct ResumeToken {
     raw: bool,
 }
 
-/// Why a text is no resume token atomos resumes a send by.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unresumable {
-    /// Not `<version>-<checksum>-<length>-<record>`, each canonical
-    /// lowercase hexadecimal, the record of whole bytes.
-    #[error("not `1-<checksum>-<length>-<record>` in lowercase hexadecimal")]
-    Shape,
-    /// A version OpenZFS does not write.
-    #[error("its version is {}, where OpenZFS writes 1", printable(.0))]
-    Version(String),
-    /// A record longer than [`LONGEST_RESUME_RECORD`], 4096 bytes, or
-    /// compressed into more bytes than its length.
-    #[error("its record is longer than 4096 bytes, or compressed beyond its length")]
-    Length,
-    /// The checksum does not hold of the record.
-    #[error("its checksum does not hold of its record")]
-    Checksum,
-    /// The record does not inflate to its length, whole.
-    #[error("its record does not inflate to its length")]
-    Inflation,
-    /// The inflated record is no packed list as OpenZFS packs one.
-    #[error("its record is no name-value list as OpenZFS packs one: {0}")]
-    Packed(&'static str),
-    /// A field the reader does not know.
-    #[error("it names the field {}, which atomos does not resume by", printable(.0))]
-    Field(String),
-    /// A field named twice.
-    #[error("it names the field {0} twice")]
-    Twice(&'static str),
-    /// A field of another kind than OpenZFS writes it.
-    #[error("its field {0} is of another kind than OpenZFS writes")]
-    Kind(&'static str),
-    /// A field it must hold and does not.
-    #[error("it names no {0}")]
-    Missing(&'static str),
-    /// `toname` is no snapshot's name.
-    #[error("its toname is no snapshot's name, <dataset>@<snapshot>")]
-    Name,
+atomos_error::error! {
+    /// Why a text is no resume token atomos resumes a send by.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unresumable {
+        /// Not `<version>-<checksum>-<length>-<record>`, each canonical
+        /// lowercase hexadecimal, the record of whole bytes.
+        #[error("not `1-<checksum>-<length>-<record>` in lowercase hexadecimal")]
+        Shape,
+        /// A version OpenZFS does not write.
+        #[error("its version is {}, where OpenZFS writes 1", printable(.0))]
+        Version(String),
+        /// A record longer than [`LONGEST_RESUME_RECORD`], 4096 bytes, or
+        /// compressed into more bytes than its length.
+        #[error("its record is longer than 4096 bytes, or compressed beyond its length")]
+        Length,
+        /// The checksum does not hold of the record.
+        #[error("its checksum does not hold of its record")]
+        Checksum,
+        /// The record does not inflate to its length, whole.
+        #[error("its record does not inflate to its length")]
+        Inflation,
+        /// The inflated record is no packed list as OpenZFS packs one.
+        #[error("its record is no name-value list as OpenZFS packs one: {0}")]
+        Packed(&'static str),
+        /// A field the reader does not know.
+        #[error("it names the field {}, which atomos does not resume by", printable(.0))]
+        Field(String),
+        /// A field named twice.
+        #[error("it names the field {0} twice")]
+        Twice(&'static str),
+        /// A field of another kind than OpenZFS writes it.
+        #[error("its field {0} is of another kind than OpenZFS writes")]
+        Kind(&'static str),
+        /// A field it must hold and does not.
+        #[error("it names no {0}")]
+        Missing(&'static str),
+        /// `toname` is no snapshot's name.
+        #[error("its toname is no snapshot's name, <dataset>@<snapshot>")]
+        Name,
+    }
 }
 
 /// The fields a resume token may hold, by their names, and the kind of

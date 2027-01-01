@@ -176,26 +176,28 @@ const MOST_ERRNO: i32 = 4095;
 /// again.
 pub const DUMPS: u32 = 8;
 
-/// Why an answer is none.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Bytes that are no netlink message, a message of the answer its
-    /// family's reader cannot read, or a code no errno is. The decoder's
-    /// error is not kept: its message may quote the bytes it was handed
-    /// (§6).
-    #[error("the kernel's answer cannot be read as netlink messages of its family")]
-    Undecodable,
-    /// The kernel refused the request, or ended its dump early: the errno
-    /// it said, and why, where the socket asked it to say
-    /// (`NETLINK_EXT_ACK`).
-    #[error("the kernel refused the request{explanation}")]
-    Refused {
-        /// The errno.
-        #[source]
-        errno: io::Error,
-        /// What the kernel said beside it.
-        explanation: Explanation,
-    },
+atomos_error::error! {
+    /// Why an answer is none.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Bytes that are no netlink message, a message of the answer its
+        /// family's reader cannot read, or a code no errno is. The decoder's
+        /// error is not kept: its message may quote the bytes it was handed
+        /// (§6).
+        #[error("the kernel's answer cannot be read as netlink messages of its family")]
+        Undecodable,
+        /// The kernel refused the request, or ended its dump early: the errno
+        /// it said, and why, where the socket asked it to say
+        /// (`NETLINK_EXT_ACK`).
+        #[error("the kernel refused the request{explanation}")]
+        Refused {
+            /// The errno.
+            #[source]
+            errno: io::Error,
+            /// What the kernel said beside it.
+            explanation: Explanation,
+        },
+    }
 }
 
 impl Error {
@@ -305,11 +307,13 @@ impl From<Error> for io::Error {
     }
 }
 
-/// A dump the kernel changed while it was read, during every one of
-/// [`DUMPS`] attempts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the kernel changed its tables during every one of {} dumps", DUMPS)]
-pub struct Interrupted;
+atomos_error::error! {
+    /// A dump the kernel changed while it was read, during every one of
+    /// [`DUMPS`] attempts.
+    #[error("the kernel changed its tables during every one of {} dumps", DUMPS)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Interrupted;
+}
 
 /// A dump given up on is an error of input and output where the caller's
 /// socket speaks in those.

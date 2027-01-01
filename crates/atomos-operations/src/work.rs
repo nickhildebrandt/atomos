@@ -131,31 +131,33 @@ pub struct Words {
     pub discard: String,
 }
 
-/// Why a piece of work is refused before it starts.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It names no source.
-    #[error("the work names nothing to copy")]
-    Empty,
-    /// It names more sources than one piece of work holds.
-    #[error("the work names {0} sources, more than {SOURCES}")]
-    TooMany(usize),
-    /// Its sources are in more folders than one piece of work is handed.
-    #[error("the work's sources are in {0} folders, more than {FOLDERS}")]
-    Folders(usize),
-    /// A path is not absolute, holds `.` or `..`, a zero byte, or is
-    /// longer than [`PATH`].
-    #[error("{} is no absolute path of a file", .0.display())]
-    Path(PathBuf),
-    /// A source has no name of its own to be copied under: `/`.
-    #[error("{} has no name to be copied under", .0.display())]
-    Nameless(PathBuf),
-    /// Two sources have one name, which would meet where they go.
-    #[error("two sources are named {}", .0.display())]
-    Twice(PathBuf),
-    /// A word is empty or longer than [`WORDS`].
-    #[error("the app's word for {0} is empty or longer than {WORDS} bytes")]
-    Word(&'static str),
+atomos_error::error! {
+    /// Why a piece of work is refused before it starts.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It names no source.
+        #[error("the work names nothing to copy")]
+        Empty,
+        /// It names more sources than one piece of work holds.
+        #[error("the work names {0} sources, more than {SOURCES}")]
+        TooMany(usize),
+        /// Its sources are in more folders than one piece of work is handed.
+        #[error("the work's sources are in {0} folders, more than {FOLDERS}")]
+        Folders(usize),
+        /// A path is not absolute, holds `.` or `..`, a zero byte, or is
+        /// longer than [`PATH`].
+        #[error("{} is no absolute path of a file", .0.display())]
+        Path(PathBuf),
+        /// A source has no name of its own to be copied under: `/`.
+        #[error("{} has no name to be copied under", .0.display())]
+        Nameless(PathBuf),
+        /// Two sources have one name, which would meet where they go.
+        #[error("two sources are named {}", .0.display())]
+        Twice(PathBuf),
+        /// A word is empty or longer than [`WORDS`].
+        #[error("the app's word for {0} is empty or longer than {WORDS} bytes")]
+        Word(&'static str),
+    }
 }
 
 impl Work {

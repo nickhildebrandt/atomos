@@ -445,25 +445,27 @@ fn allowed_of(bytes: &[u8]) -> Result<Allowed, Malformed> {
     Allowed::new(address, length).ok_or(Malformed)
 }
 
-/// Why the parts of a dump make no device.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Incoherent {
-    /// No part said the device's own attributes.
-    #[error("no part of the dump said the WireGuard device's own attributes")]
-    Unnamed,
-    /// Two parts said different devices.
-    #[error("the parts of the dump said two WireGuard devices")]
-    TwoDevices,
-    /// A part went on with a peer that is not the one the part before it
-    /// ended with, or began a peer twice.
-    #[error("a part of the dump went on with a peer the part before it did not end with")]
-    Unfollowed,
-    /// More peers than [`MOST_PEERS`], or allowed addresses than
-    /// [`MOST_ALLOWED`].
-    #[error(
-        "the WireGuard device has more than {MOST_PEERS} peers or {MOST_ALLOWED} allowed addresses"
-    )]
-    TooMany,
+atomos_error::error! {
+    /// Why the parts of a dump make no device.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Incoherent {
+        /// No part said the device's own attributes.
+        #[error("no part of the dump said the WireGuard device's own attributes")]
+        Unnamed,
+        /// Two parts said different devices.
+        #[error("the parts of the dump said two WireGuard devices")]
+        TwoDevices,
+        /// A part went on with a peer that is not the one the part before it
+        /// ended with, or began a peer twice.
+        #[error("a part of the dump went on with a peer the part before it did not end with")]
+        Unfollowed,
+        /// More peers than [`MOST_PEERS`], or allowed addresses than
+        /// [`MOST_ALLOWED`].
+        #[error(
+            "the WireGuard device has more than {MOST_PEERS} peers or {MOST_ALLOWED} allowed addresses"
+        )]
+        TooMany,
+    }
 }
 
 /// The device the parts of its dump say, in the order they came.
@@ -686,19 +688,21 @@ pub struct Setting<'a> {
     pub peers: &'a [PeerSetting<'a>],
 }
 
-/// Why a setting is written in no request.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unwritable {
-    /// More peers than [`MOST_PEERS`], or allowed addresses than
-    /// [`MOST_ALLOWED`].
-    #[error(
-        "a WireGuard setting of more than {MOST_PEERS} peers or {MOST_ALLOWED} allowed addresses"
-    )]
-    TooMany,
-    /// An attribute longer than its length can say: a device's name past
-    /// any the kernel holds.
-    #[error(transparent)]
-    Overlong(#[from] Overlong),
+atomos_error::error! {
+    /// Why a setting is written in no request.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unwritable {
+        /// More peers than [`MOST_PEERS`], or allowed addresses than
+        /// [`MOST_ALLOWED`].
+        #[error(
+            "a WireGuard setting of more than {MOST_PEERS} peers or {MOST_ALLOWED} allowed addresses"
+        )]
+        TooMany,
+        /// An attribute longer than its length can say: a device's name past
+        /// any the kernel holds.
+        #[error(transparent)]
+        Overlong(#[from] Overlong),
+    }
 }
 
 /// The bytes an attribute of a value of `value` bytes takes, padded.

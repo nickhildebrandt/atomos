@@ -47,38 +47,40 @@ pub struct Accepted {
     pub reason: String,
 }
 
-/// Why the table does not give the bench its bounds.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The table could not be read.
-    #[error("{} could not be read", .0.display())]
-    Unread(PathBuf, #[source] std::io::Error),
-    /// A row out of the table's form.
-    #[error("{}:{line}: {why}", path.display())]
-    Line {
-        /// The table.
-        path: PathBuf,
-        /// Its line, from 1; nought for the table as a whole.
-        line: usize,
-        /// What is wrong with it.
-        why: String,
-    },
-    /// A shift accepted for a release before that is no longer `main`.
-    #[error(
-        "{}:{line} accepts a shift for the release before {written}, and it is now {base}: it was \
-         for that release alone, and is spent -- take the acceptance out of the row",
-        path.display()
-    )]
-    Spent {
-        /// The table.
-        path: PathBuf,
-        /// Its line, from 1.
-        line: usize,
-        /// The release before it was written against.
-        written: String,
-        /// The release before now.
-        base: String,
-    },
+atomos_error::error! {
+    /// Why the table does not give the bench its bounds.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The table could not be read.
+        #[error("{} could not be read", .0.display())]
+        Unread(PathBuf, #[source] std::io::Error),
+        /// A row out of the table's form.
+        #[error("{}:{line}: {why}", path.display())]
+        Line {
+            /// The table.
+            path: PathBuf,
+            /// Its line, from 1; nought for the table as a whole.
+            line: usize,
+            /// What is wrong with it.
+            why: String,
+        },
+        /// A shift accepted for a release before that is no longer `main`.
+        #[error(
+            "{}:{line} accepts a shift for the release before {written}, and it is now {base}: it was \
+             for that release alone, and is spent -- take the acceptance out of the row",
+            path.display()
+        )]
+        Spent {
+            /// The table.
+            path: PathBuf,
+            /// Its line, from 1.
+            line: usize,
+            /// The release before it was written against.
+            written: String,
+            /// The release before now.
+            base: String,
+        },
+    }
 }
 
 /// The bound of every scenario the table at `path` holds a row of its A/B

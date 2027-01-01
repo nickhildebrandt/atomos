@@ -196,26 +196,28 @@ impl HostName {
     }
 }
 
-/// Why bytes are no record.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A kind the form does not have.
-    #[error(
-        "a record of kind {0}, which is none of a lease (1), an address held (2) and one declined (3)"
-    )]
-    Kind(u8),
-    /// Cut short.
-    #[error("a record cut short")]
-    Short,
-    /// A client's key that is empty.
-    #[error("a lease whose client's key is empty")]
-    Key,
-    /// A host name longer than [`HOST_NAME`], or of a byte none has.
-    #[error("a lease whose host name is longer than 253 bytes or holds a byte no host name has")]
-    HostName,
-    /// Bytes after the record.
-    #[error("{0} bytes after the record")]
-    Trailing(usize),
+atomos_error::error! {
+    /// Why bytes are no record.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// A kind the form does not have.
+        #[error(
+            "a record of kind {0}, which is none of a lease (1), an address held (2) and one declined (3)"
+        )]
+        Kind(u8),
+        /// Cut short.
+        #[error("a record cut short")]
+        Short,
+        /// A client's key that is empty.
+        #[error("a lease whose client's key is empty")]
+        Key,
+        /// A host name longer than [`HOST_NAME`], or of a byte none has.
+        #[error("a lease whose host name is longer than 253 bytes or holds a byte no host name has")]
+        HostName,
+        /// Bytes after the record.
+        #[error("{0} bytes after the record")]
+        Trailing(usize),
+    }
 }
 
 /// The record `input` holds.

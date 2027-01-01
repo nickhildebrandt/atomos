@@ -125,193 +125,192 @@ pub struct Sensing {
     pub unsensed: Option<String>,
 }
 
-/// What the updater could not find out about the machine.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The firmware's variables could not be listed, or one of them read.
-    #[error(transparent)]
-    Variables(#[from] atomos_uefi_variables::Error),
-    /// A file it reads could not be read.
-    #[error("reading {}", path.display())]
-    Read {
-        /// Which.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The record of the machine's hardware does not read.
-    #[error("{} is no record of the machine's hardware", path.display())]
-    Hardware {
-        /// The record.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: atomos_hardware::inventory::Error,
-    },
-    /// The machine's hardware could not be read where it can be seen.
-    #[error("the machine's hardware")]
-    Unread(#[from] atomos_hardware::inventory::Unread),
-    /// The update's settings do not read.
-    #[error("the update's settings")]
-    Settings(#[from] crate::settings::Error),
-    /// The floor the image carries does not read.
-    #[error("{} is no floor of the machine's", path.display())]
-    HardwareFloor {
-        /// The floor's file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: atomos_hardware::requirements::Error,
-    },
-    /// The administrators do not read.
-    #[error("the administrators the image carries")]
-    Administrators(#[from] crate::administrators::Error),
-    /// No version said.
-    #[error(
-        "/{} says no IMAGE_VERSION written as a version is: the image this machine runs says \
-         no version, and no version is taken without one (decision 0078)",
-        crate::release::FILE
-    )]
-    Unversioned,
-    /// The certificates the image names as its project's, which a version
-    /// is admitted by (roadmap M8.51), not read.
-    #[error(transparent)]
-    Signers(#[from] atomos_image::admission::Unread),
-    /// No image named.
-    #[error(
-        "/usr/lib/os-release says no IMAGE_ID: this machine was not started from an atomos \
-         image, whose own os-release names it"
-    )]
-    Unnamed,
-    /// The identifier the kernel shows of the verified root names no root
-    /// hash.
-    #[error(
-        "{} names no root hash as atomos-init makes the verified root: what the system was \
-         verified against is not known, so no version it runs is proven, and an update is \
-         written only beside a system that is",
-        path.display()
-    )]
-    Unrooted {
-        /// Where the kernel shows it.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: atomos_init::verity::identifier::Error,
-    },
-    /// A reason of a version written whose lines are no version and
-    /// deadline ([`Machine::waiting`]).
-    #[error("{} does not say a version written and its deadline", path.display())]
-    Waiting {
-        /// The reason's file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: atomos_setting_lines::Error,
-    },
-    /// A reason of a version written that says a value of no form.
-    #[error("line {line} of {} says no {setting}", path.display())]
-    Unwaited {
-        /// The reason's file.
-        path: PathBuf,
-        /// Its number, from one.
-        line: usize,
-        /// The setting: `version` or `deadline`.
-        setting: &'static str,
-    },
-    /// A file it records could not be written.
-    #[error("writing {}", path.display())]
-    Write {
-        /// Which.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The record of the last version marked good, as the TPM
-    /// keeps it, was not read, or is another program's index: neither read
-    /// as a record nor written.
-    #[error(
-        "the record of the last version marked good, as atomos-update-floor.service \
-         read it from this machine's TPM into {}, is not known: {said}",
-        atomos_image::floor::DIRECTORY
-    )]
-    Unrecorded {
-        /// Why, as the unit said it.
-        said: String,
-    },
-    /// The velocity brake's limits the image carries do not read.
-    #[error(
-        "the velocity brake's limits the image carries, {}",
-        atomos_brake::limits::IN_IMAGE
-    )]
-    Limits(#[from] atomos_brake::limits::Error),
-    /// The entries the image carries, which keep its workloads' data, do
-    /// not read.
-    #[error(
-        "the entries the image carries, which keep its workloads' data, {}",
-        atomos_brake::kept::IN_IMAGE
-    )]
-    Entries(#[from] atomos_brake::kept::Error),
-    /// What the brake's clock unit left of the velocity brake's ledger
-    /// anchor is no reading of it: the TPM refused, or what is there is not
-    /// the unit's.
-    #[error(
-        "the velocity brake's ledger anchor in the TPM, as the brake's clock unit read it into \
-         {}",
-        atomos_brake::clock::ANCHOR
-    )]
-    Anchor(#[source] crate::kept::Unleft),
-    /// The firmware's variable that names the file the boot's try is
-    /// counted in names none.
-    #[error(
-        "{} names no file the boot loader counts this boot's try in",
-        path.display()
-    )]
-    Uncounted {
-        /// The variable.
-        path: PathBuf,
-    },
-    /// Not started from a slot of a disk the kernel knows.
-    #[error("{why}: the machine runs from no slot an update could leave alone")]
-    Slotless {
-        /// What was found instead.
-        why: String,
-    },
-    /// The minimum version the TPM holds could not be read, or is not the
-    /// counter's.
-    #[error(
-        "the minimum version this machine's TPM holds, as atomos-update-floor.service read it \
-         into {}, is not known: {said}",
-        atomos_image::floor::DIRECTORY
-    )]
-    Floor {
-        /// Why, as the unit said it.
-        said: String,
-    },
-    /// The minimum version the TPM holds was not read.
-    #[error(
-        "the minimum version this machine's TPM holds was not read: atomos-update-floor.service \
-         left nothing readable at {} -- the unit has not run, or what is there is not its -- \
-         and nothing is judged without it",
-        path.display()
-    )]
-    Unfloored {
-        /// What was not there.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A disk whose table atomos does not edit.
-    #[error("the table of {}", disk.display())]
-    Table {
-        /// The disk.
-        disk: PathBuf,
-        /// What is wrong with it.
-        #[source]
-        source: gpt::Malformed,
-    },
+atomos_error::error! {
+    /// What the updater could not find out about the machine.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The firmware's variables could not be listed, or one of them read.
+        #[error(transparent)]
+        Variables(#[from] atomos_uefi_variables::Error),
+        /// A file it reads could not be read.
+        #[error("reading {}", path.display())]
+        Read {
+            /// Which.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The record of the machine's hardware does not read.
+        #[error("{} is no record of the machine's hardware", path.display())]
+        Hardware {
+            /// The record.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_hardware::inventory::Error,
+        },
+        /// The machine's hardware could not be read where it can be seen.
+        #[error("the machine's hardware")]
+        Unread(#[from] atomos_hardware::inventory::Unread),
+        /// The update's settings do not read.
+        #[error("the update's settings")]
+        Settings(#[from] crate::settings::Error),
+        /// The floor the image carries does not read.
+        #[error("{} is no floor of the machine's", path.display())]
+        HardwareFloor {
+            /// The floor's file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_hardware::requirements::Error,
+        },
+        /// The administrators do not read.
+        #[error("the administrators the image carries")]
+        Administrators(#[from] crate::administrators::Error),
+        /// No version said.
+        #[error(
+            "/{} says no IMAGE_VERSION written as a version is: the image this machine runs says \
+             no version, and no version is taken without one (decision 0078)",
+            crate::release::FILE
+        )]
+        Unversioned,
+        /// The certificates the image names as its project's, which a version
+        /// is admitted by (roadmap M8.51), not read.
+        #[error(transparent)]
+        Signers(#[from] atomos_image::admission::Unread),
+        /// No image named.
+        #[error(
+            "/usr/lib/os-release says no IMAGE_ID: this machine was not started from an atomos \
+             image, whose own os-release names it"
+        )]
+        Unnamed,
+        /// The identifier the kernel shows of the verified root names no root
+        /// hash.
+        #[error(
+            "{} names no root hash as atomos-init makes the verified root: what the system was \
+             verified against is not known, so no version it runs is proven, and an update is \
+             written only beside a system that is",
+            path.display()
+        )]
+        Unrooted {
+            /// Where the kernel shows it.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_init::verity::identifier::Error,
+        },
+        /// A reason of a version written whose lines are no version and
+        /// deadline ([`Machine::waiting`]).
+        #[error("{} does not say a version written and its deadline", path.display())]
+        Waiting {
+            /// The reason's file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_setting_lines::Error,
+        },
+        /// A reason of a version written that says a value of no form.
+        #[error("line {line} of {} says no {setting}", path.display())]
+        Unwaited {
+            /// The reason's file.
+            path: PathBuf,
+            /// Its number, from one.
+            line: usize,
+            /// The setting: `version` or `deadline`.
+            setting: &'static str,
+        },
+        /// A file it records could not be written.
+        #[error("writing {}", path.display())]
+        Write {
+            /// Which.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The record of the last version marked good, as the TPM
+        /// keeps it, was not read, or is another program's index: neither read
+        /// as a record nor written.
+        #[error(
+            "the record of the last version marked good, as atomos-update-floor.service \
+             read it from this machine's TPM into {}, is not known: {said}",
+            atomos_image::floor::DIRECTORY
+        )]
+        Unrecorded {
+            /// Why, as the unit said it.
+            said: String,
+        },
+        /// The velocity brake's limits the image carries do not read.
+        #[error(
+            "the velocity brake's limits the image carries, {}", atomos_brake::limits::IN_IMAGE
+        )]
+        Limits(#[from] atomos_brake::limits::Error),
+        /// The entries the image carries, which keep its workloads' data, do
+        /// not read.
+        #[error(
+            "the entries the image carries, which keep its workloads' data, {}", atomos_brake::kept::IN_IMAGE
+        )]
+        Entries(#[from] atomos_brake::kept::Error),
+        /// What the brake's clock unit left of the velocity brake's ledger
+        /// anchor is no reading of it: the TPM refused, or what is there is not
+        /// the unit's.
+        #[error(
+            "the velocity brake's ledger anchor in the TPM, as the brake's clock unit read it into \
+             {}", atomos_brake::clock::ANCHOR
+        )]
+        Anchor(#[source] crate::kept::Unleft),
+        /// The firmware's variable that names the file the boot's try is
+        /// counted in names none.
+        #[error(
+            "{} names no file the boot loader counts this boot's try in",
+            path.display()
+        )]
+        Uncounted {
+            /// The variable.
+            path: PathBuf,
+        },
+        /// Not started from a slot of a disk the kernel knows.
+        #[error("{why}: the machine runs from no slot an update could leave alone")]
+        Slotless {
+            /// What was found instead.
+            why: String,
+        },
+        /// The minimum version the TPM holds could not be read, or is not the
+        /// counter's.
+        #[error(
+            "the minimum version this machine's TPM holds, as atomos-update-floor.service read it \
+             into {}, is not known: {said}",
+            atomos_image::floor::DIRECTORY
+        )]
+        Floor {
+            /// Why, as the unit said it.
+            said: String,
+        },
+        /// The minimum version the TPM holds was not read.
+        #[error(
+            "the minimum version this machine's TPM holds was not read: atomos-update-floor.service \
+             left nothing readable at {} -- the unit has not run, or what is there is not its -- \
+             and nothing is judged without it",
+            path.display()
+        )]
+        Unfloored {
+            /// What was not there.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A disk whose table atomos does not edit.
+        #[error("the table of {}", disk.display())]
+        Table {
+            /// The disk.
+            disk: PathBuf,
+            /// What is wrong with it.
+            #[source]
+            source: gpt::Malformed,
+        },
+    }
 }
 
 /// One of the two slots, by where it lies on the disk: A first, then B.

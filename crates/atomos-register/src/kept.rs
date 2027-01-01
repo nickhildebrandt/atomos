@@ -41,107 +41,109 @@ use crate::entry::{self, Entry};
 use crate::identity::Id;
 use crate::standing::{Refusal, Register, Signers, Standing};
 
-/// What keeping the register could not do.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// No log where a register is read: the directory is not there, or
-    /// holds no head. Whether a register was begun there is the keeper's
-    /// to know, never the directory's: this is no register read as none.
-    #[error("the register's store at {path} holds no log")]
-    Absent {
-        /// Where it was looked for.
-        path: String,
-    },
-    /// The store could not be opened.
-    #[error("the register's store at {path} cannot be opened")]
-    Store {
-        /// Where it is.
-        path: String,
-        /// Why.
-        #[source]
-        why: std::io::Error,
-    },
-    /// The log engine refused.
-    #[error("the register's log")]
-    Log(#[from] log::Error),
-    /// An entry that does not read.
-    #[error("entry {index} of the register does not read")]
-    Entry {
-        /// Its index.
-        index: u64,
-        /// Why.
-        #[source]
-        why: entry::Error,
-    },
-    /// An entry the register's rule refuses: no register's log.
-    #[error("entry {index} of the register is refused by the register's own rule")]
-    Unruled {
-        /// Its index.
-        index: u64,
-        /// Why.
-        #[source]
-        why: Refusal,
-    },
-    /// An act whose entry its reader would refuse, never logged.
-    #[error("the act's entry would not read back, and is not logged")]
-    Unwritable {
-        /// Why it would not read.
-        #[source]
-        why: entry::Error,
-    },
-    /// An act the register's rule refuses.
-    #[error("the register refuses the act")]
-    Refused(#[from] Refusal),
-    /// An act the velocity brake refuses.
-    #[error("the velocity brake refuses the act")]
-    Braked(#[from] Braked),
-    /// An admission made against a checkpoint this register never
-    /// certified (decision 0379 item 16): its log was never that long, or
-    /// its tree has another root at that size -- a state changed, or
-    /// another register's.
-    #[error(
-        "the act was made against the register's checkpoint of {} entries, root {}, which this \
-         register never certified: {why}",
-        head.size,
-        atomos_hexadecimal::encode(head.root)
-    )]
-    Uncertified {
-        /// The checkpoint the act names.
-        head: Head,
-        /// What the log holds instead.
-        why: String,
-    },
-    /// An admission whose device part names another list entry than the
-    /// key that signed it first: the entry the act says made it is the one
-    /// whose key made it.
-    #[error(
-        "the admission names the list entry {under} as the key that made it, and it was made by \
-         {fingerprint}, whose entry is {signer}"
-    )]
-    Under {
-        /// The entry the act names.
-        under: Id,
-        /// The entry of the key whose signature is its first.
-        signer: Id,
-        /// That key's fingerprint.
-        fingerprint: String,
-    },
-    /// A renewal signed by the key it renews alone, past the days that key
-    /// renews itself in (Q-389): another administrator's four eyes, or the
-    /// recovery key, renew it.
-    #[error(
-        "{fingerprint} expired on {expires} and renewed itself until the day before {until}: a \
-         key past that renews itself no longer, and four eyes holding `full` -- or the recovery \
-         key -- renew it"
-    )]
-    Expired {
-        /// The key's fingerprint.
-        fingerprint: String,
-        /// The day it expired on.
-        expires: Day,
-        /// The day it no longer renews itself, [`GRACE`] days later.
-        until: Day,
-    },
+atomos_error::error! {
+    /// What keeping the register could not do.
+    #[derive(Debug)]
+    pub enum Error {
+        /// No log where a register is read: the directory is not there, or
+        /// holds no head. Whether a register was begun there is the keeper's
+        /// to know, never the directory's: this is no register read as none.
+        #[error("the register's store at {path} holds no log")]
+        Absent {
+            /// Where it was looked for.
+            path: String,
+        },
+        /// The store could not be opened.
+        #[error("the register's store at {path} cannot be opened")]
+        Store {
+            /// Where it is.
+            path: String,
+            /// Why.
+            #[source]
+            why: std::io::Error,
+        },
+        /// The log engine refused.
+        #[error("the register's log")]
+        Log(#[from] log::Error),
+        /// An entry that does not read.
+        #[error("entry {index} of the register does not read")]
+        Entry {
+            /// Its index.
+            index: u64,
+            /// Why.
+            #[source]
+            why: entry::Error,
+        },
+        /// An entry the register's rule refuses: no register's log.
+        #[error("entry {index} of the register is refused by the register's own rule")]
+        Unruled {
+            /// Its index.
+            index: u64,
+            /// Why.
+            #[source]
+            why: Refusal,
+        },
+        /// An act whose entry its reader would refuse, never logged.
+        #[error("the act's entry would not read back, and is not logged")]
+        Unwritable {
+            /// Why it would not read.
+            #[source]
+            why: entry::Error,
+        },
+        /// An act the register's rule refuses.
+        #[error("the register refuses the act")]
+        Refused(#[from] Refusal),
+        /// An act the velocity brake refuses.
+        #[error("the velocity brake refuses the act")]
+        Braked(#[from] Braked),
+        /// An admission made against a checkpoint this register never
+        /// certified (decision 0379 item 16): its log was never that long, or
+        /// its tree has another root at that size -- a state changed, or
+        /// another register's.
+        #[error(
+            "the act was made against the register's checkpoint of {} entries, root {}, which this \
+             register never certified: {why}",
+            head.size,
+            atomos_hexadecimal::encode(head.root)
+        )]
+        Uncertified {
+            /// The checkpoint the act names.
+            head: Head,
+            /// What the log holds instead.
+            why: String,
+        },
+        /// An admission whose device part names another list entry than the
+        /// key that signed it first: the entry the act says made it is the one
+        /// whose key made it.
+        #[error(
+            "the admission names the list entry {under} as the key that made it, and it was made by \
+             {fingerprint}, whose entry is {signer}"
+        )]
+        Under {
+            /// The entry the act names.
+            under: Id,
+            /// The entry of the key whose signature is its first.
+            signer: Id,
+            /// That key's fingerprint.
+            fingerprint: String,
+        },
+        /// A renewal signed by the key it renews alone, past the days that key
+        /// renews itself in (Q-389): another administrator's four eyes, or the
+        /// recovery key, renew it.
+        #[error(
+            "{fingerprint} expired on {expires} and renewed itself until the day before {until}: a \
+             key past that renews itself no longer, and four eyes holding `full` -- or the recovery \
+             key -- renew it"
+        )]
+        Expired {
+            /// The key's fingerprint.
+            fingerprint: String,
+            /// The day it expired on.
+            expires: Day,
+            /// The day it no longer renews itself, [`GRACE`] days later.
+            until: Day,
+        },
+    }
 }
 
 /// Why a renewal signed by `signers` is refused at `now`: the key it renews

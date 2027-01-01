@@ -603,41 +603,43 @@ pub struct Proposed {
     pub signers: Vec<PublicKey>,
 }
 
-/// Why an act does not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Longer than an act is.
-    #[error("the act is {size} bytes, and an act is at most {LARGEST}")]
-    Large {
-        /// Its size.
-        size: usize,
-    },
-    /// Not text.
-    #[error("the act is not text")]
-    Text,
-    /// A line that is not the one expected there.
-    #[error("line {line} of the act is not {expected}")]
-    Line {
-        /// Its number, from one.
-        line: usize,
-        /// What was expected there.
-        expected: &'static str,
-    },
-    /// Its signatures do not read.
-    #[error("the act's signatures do not read")]
-    Signatures(#[source] Malformed),
-    /// Signatures that read, written otherwise than an act writes them.
-    #[error(
-        "the act's signatures are not written as an act writes them: each armour's lines 70 \
-         characters long but its last, none empty"
-    )]
-    Armour,
-    /// No signature, or more than an act carries.
-    #[error("the act carries {count} signatures, and an act carries 1 to {SIGNATURES}")]
-    Signed {
-        /// How many it carries.
-        count: usize,
-    },
+atomos_error::error! {
+    /// Why an act does not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Longer than an act is.
+        #[error("the act is {size} bytes, and an act is at most {LARGEST}")]
+        Large {
+            /// Its size.
+            size: usize,
+        },
+        /// Not text.
+        #[error("the act is not text")]
+        Text,
+        /// A line that is not the one expected there.
+        #[error("line {line} of the act is not {expected}")]
+        Line {
+            /// Its number, from one.
+            line: usize,
+            /// What was expected there.
+            expected: &'static str,
+        },
+        /// Its signatures do not read.
+        #[error("the act's signatures do not read")]
+        Signatures(#[source] Malformed),
+        /// Signatures that read, written otherwise than an act writes them.
+        #[error(
+            "the act's signatures are not written as an act writes them: each armour's lines 70 \
+             characters long but its last, none empty"
+        )]
+        Armour,
+        /// No signature, or more than an act carries.
+        #[error("the act carries {count} signatures, and an act carries 1 to {SIGNATURES}")]
+        Signed {
+            /// How many it carries.
+            count: usize,
+        },
+    }
 }
 
 /// The lines of an act's text, read one after another.

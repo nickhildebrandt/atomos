@@ -46,54 +46,56 @@ use crate::holder::{Error, Holder};
 /// The program's name, as `--version` says it.
 pub const PROGRAM: &str = "atomos-clipboard-history";
 
-/// Why the program did not run.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// It was given arguments, which it takes none of.
-    #[error("usage: {PROGRAM} takes no argument but --version")]
-    Usage,
-    /// It could not make itself undumpable, and keeps nothing so.
-    #[error("the process could not be made undumpable, so it keeps nothing")]
-    Dumpable(#[source] atomos_syscall_process::Errno),
-    /// The environment names no compositor's socket: `WAYLAND_DISPLAY`
-    /// is unset, or empty.
-    #[error(
-        "the environment names no compositor's socket: WAYLAND_DISPLAY is unset or empty; \
-         {UNIT}"
-    )]
-    Unnamed,
-    /// The compositor's socket is named by a name alone, and
-    /// `XDG_RUNTIME_DIR`, the directory it is in, is unset or names no
-    /// absolute one.
-    #[error(
-        "the compositor's socket {} is a name alone, and XDG_RUNTIME_DIR, the directory it \
-         is in, {}; {UNIT}",
-        quoted(.socket),
-        unplaced(.runtime.as_deref())
-    )]
-    Placeless {
-        /// The socket's name.
-        socket: PathBuf,
-        /// `XDG_RUNTIME_DIR`'s value, where it is set.
-        runtime: Option<PathBuf>,
-    },
-    /// The compositor's socket could not be connected to: the system's
-    /// reason beneath.
-    #[error(
-        "the compositor's socket {} could not be connected to -- the session's compositor \
-         listens on it while it runs, and the program's unit starts it again after a wait",
-        quoted(.socket)
-    )]
-    Unconnected {
-        /// The socket's path.
-        socket: PathBuf,
-        /// Why not.
-        #[source]
-        cause: std::io::Error,
-    },
-    /// The holder could not run.
-    #[error(transparent)]
-    Holder(#[from] Error),
+atomos_error::error! {
+    /// Why the program did not run.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// It was given arguments, which it takes none of.
+        #[error("usage: {PROGRAM} takes no argument but --version")]
+        Usage,
+        /// It could not make itself undumpable, and keeps nothing so.
+        #[error("the process could not be made undumpable, so it keeps nothing")]
+        Dumpable(#[source] atomos_syscall_process::Errno),
+        /// The environment names no compositor's socket: `WAYLAND_DISPLAY`
+        /// is unset, or empty.
+        #[error(
+            "the environment names no compositor's socket: WAYLAND_DISPLAY is unset or empty; \
+             {UNIT}"
+        )]
+        Unnamed,
+        /// The compositor's socket is named by a name alone, and
+        /// `XDG_RUNTIME_DIR`, the directory it is in, is unset or names no
+        /// absolute one.
+        #[error(
+            "the compositor's socket {} is a name alone, and XDG_RUNTIME_DIR, the directory it \
+             is in, {}; {UNIT}",
+            quoted(socket),
+            unplaced(runtime.as_deref())
+        )]
+        Placeless {
+            /// The socket's name.
+            socket: PathBuf,
+            /// `XDG_RUNTIME_DIR`'s value, where it is set.
+            runtime: Option<PathBuf>,
+        },
+        /// The compositor's socket could not be connected to: the system's
+        /// reason beneath.
+        #[error(
+            "the compositor's socket {} could not be connected to -- the session's compositor \
+             listens on it while it runs, and the program's unit starts it again after a wait",
+            quoted(socket)
+        )]
+        Unconnected {
+            /// The socket's path.
+            socket: PathBuf,
+            /// Why not.
+            #[source]
+            cause: std::io::Error,
+        },
+        /// The holder could not run.
+        #[error(transparent)]
+        Holder(#[from] Error),
+    }
 }
 
 /// Runs the program with the process's arguments; its exit code.

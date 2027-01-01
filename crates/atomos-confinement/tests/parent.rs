@@ -45,10 +45,12 @@ const NAME: &str = "the test's helper";
 /// that begins with `f`; one that begins with `?` does not read.
 struct Bytes;
 
-/// What does not read as [`Bytes`].
-#[derive(Debug, thiserror::Error)]
-#[error("a message of the test's does not read")]
-struct Unread;
+atomos_error::error! {
+    /// What does not read as [`Bytes`].
+    #[error("a message of the test's does not read")]
+    #[derive(Debug)]
+    struct Unread;
+}
 
 impl Messages for Bytes {
     const LONGEST: usize = 16;
@@ -71,15 +73,17 @@ impl Messages for Bytes {
     }
 }
 
-/// The breach a test finds in an answer that read.
-#[derive(Debug, thiserror::Error)]
-enum Broken {
-    /// The answer does not read.
-    #[error("unread")]
-    Unread(#[from] Unread),
-    /// The answer is not the one the test asked for.
-    #[error("unasked")]
-    Unasked,
+atomos_error::error! {
+    /// The breach a test finds in an answer that read.
+    #[derive(Debug)]
+    enum Broken {
+        /// The answer does not read.
+        #[error("unread")]
+        Unread(#[from] Unread),
+        /// The answer is not the one the test asked for.
+        #[error("unasked")]
+        Unasked,
+    }
 }
 
 /// A trial: its function, which fails with why.

@@ -87,12 +87,14 @@ pub mod messages {
     pub const HELD_PERFORMANCE: Message = Message::new("Performance mode activated by “%s”");
 }
 
-/// Why a state could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The reply's parameters are not the interface's `State`.
-    #[error("the power service's reply is not its state")]
-    Malformed(#[source] atomos_json::Error),
+atomos_error::error! {
+    /// Why a state could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The reply's parameters are not the interface's `State`.
+        #[error("the power service's reply is not its state")]
+        Malformed(#[source] atomos_json::Error),
+    }
 }
 
 /// A program's hold of a profile.

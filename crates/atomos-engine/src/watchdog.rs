@@ -101,24 +101,26 @@ pub struct Bound {
 /// What ends a build whose own process is stuck past a stage's limit.
 pub type Ends<'a> = dyn Fn(&Overran) + Sync + 'a;
 
-/// A stage that went past its limit, and what was running when it did.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{what} exceeded its limit of {limit}{}{}: {}",
-    because(.limit.why()),
-    besides(*.waited),
-    ended(.running)
-)]
-pub struct Overran {
-    /// The stage, as [`Bound::what`] names it.
-    pub what: String,
-    /// Its limit.
-    pub limit: Limit,
-    /// What its waits for the build's files were credited besides
-    /// ([`atomos_oci::fetch::Waited::credited`]).
-    pub waited: Duration,
-    /// What was running.
-    pub running: Running,
+atomos_error::error! {
+    /// A stage that went past its limit, and what was running when it did.
+    #[error(
+        "{what} exceeded its limit of {limit}{}{}: {}",
+        because(limit.why()),
+        besides(*waited),
+        ended(running)
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Overran {
+        /// The stage, as [`Bound::what`] names it.
+        pub what: String,
+        /// Its limit.
+        pub limit: Limit,
+        /// What its waits for the build's files were credited besides
+        /// ([`atomos_oci::fetch::Waited::credited`]).
+        pub waited: Duration,
+        /// What was running.
+        pub running: Running,
+    }
 }
 
 /// What was running when a stage went past its limit.

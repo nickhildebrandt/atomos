@@ -84,14 +84,16 @@ impl Mode {
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Name(String);
 
-/// Text that is no name of an entry.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{name:?} is no name of an entry of a tree: {why}")]
-pub struct Misnamed {
-    /// The text.
-    pub name: String,
-    /// What it breaks.
-    pub why: &'static str,
+atomos_error::error! {
+    /// Text that is no name of an entry.
+    #[error("{name:?} is no name of an entry of a tree: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Misnamed {
+        /// The text.
+        pub name: String,
+        /// What it breaks.
+        pub why: &'static str,
+    }
 }
 
 impl FromStr for Name {
@@ -209,54 +211,56 @@ impl Tree {
     }
 }
 
-/// Why bytes are no tree, by the line -- counted from one -- that is not
-/// what an encoding writes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line not of the form, or not ended by a line feed.
-    #[error("line {line} is not `<mode> <digest> <name>` ended by a line feed")]
-    Form {
-        /// The line.
-        line: usize,
-    },
-    /// A mode no entry has.
-    #[error(
-        "line {line} names the mode {word:?}, which is none of `file`, `executable`, `directory` \
-         and `link`"
-    )]
-    Mode {
-        /// The line.
-        line: usize,
-        /// The word it names.
-        word: String,
-    },
-    /// A digest not written as a name is.
-    #[error("line {line} names no digest")]
-    Digest {
-        /// The line.
-        line: usize,
-        /// Why.
-        #[source]
-        why: atomos_statement::Unnamed,
-    },
-    /// A name no entry may have.
-    #[error("line {line} names no entry")]
-    Name {
-        /// The line.
-        line: usize,
-        /// Why.
-        #[source]
-        why: Misnamed,
-    },
-    /// A name not after the one on the line before.
-    #[error(
-        "line {line}'s name stands not after the one before it: a tree names each entry once, in \
-         the order of the names' bytes"
-    )]
-    Order {
-        /// The line.
-        line: usize,
-    },
+atomos_error::error! {
+    /// Why bytes are no tree, by the line -- counted from one -- that is not
+    /// what an encoding writes.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line not of the form, or not ended by a line feed.
+        #[error("line {line} is not `<mode> <digest> <name>` ended by a line feed")]
+        Form {
+            /// The line.
+            line: usize,
+        },
+        /// A mode no entry has.
+        #[error(
+            "line {line} names the mode {word:?}, which is none of `file`, `executable`, `directory` \
+             and `link`"
+        )]
+        Mode {
+            /// The line.
+            line: usize,
+            /// The word it names.
+            word: String,
+        },
+        /// A digest not written as a name is.
+        #[error("line {line} names no digest")]
+        Digest {
+            /// The line.
+            line: usize,
+            /// Why.
+            #[source]
+            why: atomos_statement::Unnamed,
+        },
+        /// A name no entry may have.
+        #[error("line {line} names no entry")]
+        Name {
+            /// The line.
+            line: usize,
+            /// Why.
+            #[source]
+            why: Misnamed,
+        },
+        /// A name not after the one on the line before.
+        #[error(
+            "line {line}'s name stands not after the one before it: a tree names each entry once, in \
+             the order of the names' bytes"
+        )]
+        Order {
+            /// The line.
+            line: usize,
+        },
+    }
 }
 
 /// The tree `bytes` encode, in the one encoding a tree has.

@@ -32,7 +32,7 @@ mod collect;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_output::Output;
 
 use crate::command_line::arguments::{DocShowArguments, Docs};

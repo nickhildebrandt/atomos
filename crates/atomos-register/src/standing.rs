@@ -227,146 +227,148 @@ impl Need {
     }
 }
 
-/// Why the register refuses an act.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// Of another project.
-    #[error("the act is of the project {found}, and this register is {expected}'s")]
-    Project {
-        /// The act's project.
-        found: String,
-        /// The register's.
-        expected: String,
-    },
-    /// Its id is logged already.
-    #[error("an act with the id {id} is logged already: an act counts once")]
-    Repeated {
-        /// The id.
-        id: ActId,
-    },
-    /// A signature that does not hold.
-    #[error(
-        "the signature of {fingerprint} does not hold over the act in its namespace {namespace}"
-    )]
-    Forged {
-        /// Its signer's fingerprint.
-        fingerprint: String,
-        /// The act's namespace.
-        namespace: String,
-    },
-    /// A signature of a scheme an act is not signed with.
-    #[error(
-        "the act carries a {scheme} signature, and an act is signed by an administrator's \
-         Ed25519 key"
-    )]
-    Scheme {
-        /// The scheme it carries.
-        scheme: &'static str,
-    },
-    /// The same key signed twice.
-    #[error("{fingerprint} signed the act twice")]
-    Twice {
-        /// Its fingerprint.
-        fingerprint: String,
-    },
-    /// A signer the register knows nothing of.
-    #[error(
-        "{fingerprint} is no administrator's key on the register, nor the recovery key, nor the \
-         subject's owner's"
-    )]
-    Stranger {
-        /// Its fingerprint.
-        fingerprint: String,
-    },
-    /// A signer whose key is suspended.
-    #[error("{fingerprint} is suspended, and a suspended key signs nothing until it is released")]
-    Suspended {
-        /// Its fingerprint.
-        fingerprint: String,
-    },
-    /// An act its subject does not take.
-    #[error("{} takes no {kind}", subject.said())]
-    Inapplicable {
-        /// The act's kind.
-        kind: String,
-        /// The subject's kind.
-        subject: Subject,
-    },
-    /// An act its subject's standing does not take.
-    #[error("{about} is {standing}, and {kind} does not apply to it there")]
-    Standing {
-        /// The act's kind.
-        kind: String,
-        /// The subject.
-        about: Id,
-        /// Where it stands: none where the register never admitted it.
-        standing: Said,
-    },
-    /// An admission whose id is not its identity's.
-    #[error("the act names {about}, and its identity's id is {computed}")]
-    Identity {
-        /// The id it names.
-        about: Id,
-        /// The id its identity has.
-        computed: Id,
-    },
-    /// A supersession of a subject of another kind.
-    #[error("{supersedes} is {}, and {} supersedes only its own kind", found.said(), subject.said())]
-    Kind {
-        /// The subject it would replace.
-        supersedes: Id,
-        /// Its kind.
-        found: Subject,
-        /// The new subject's kind.
-        subject: Subject,
-    },
-    /// A supersession that names, places or serves its machine otherwise
-    /// than the admission it replaces.
-    #[error(
-        "{supersedes} is replaced with its name, its site, its role, its owner and its class: a \
-         supersession gives a subject a new identity and nothing else"
-    )]
-    Moved {
-        /// The subject it would replace.
-        supersedes: Id,
-    },
-    /// An admission of a name another subject holds.
-    #[error(
-        "the name {name} is held by {holder}, which is {standing}: a name is freed by a logged \
-         revoke alone"
-    )]
-    Named {
-        /// The name.
-        name: String,
-        /// The subject that holds it.
-        holder: Id,
-        /// Where it stands.
-        standing: Standing,
-    },
-    /// The first administrator granted less than `full`.
-    #[error("the first administrator is granted `full`, the owner's, and nothing less")]
-    Founder,
-    /// A key granted or named as the recovery key that the register names
-    /// already, as an administrator's or as the recovery key: one key is
-    /// never two pairs of eyes.
-    #[error(
-        "{about} is a key the register names already, as an administrator's or as the recovery \
-         key, and one key is never two pairs of eyes"
-    )]
-    Held {
-        /// The key's id.
-        about: Id,
-    },
-    /// Not signed by whom it must be.
-    #[error("{kind} of {} is signed by {needs}", subject.said())]
-    Unsigned {
-        /// The act's kind.
-        kind: String,
-        /// The subject's kind.
-        subject: Subject,
-        /// Who signs it.
-        needs: String,
-    },
+atomos_error::error! {
+    /// Why the register refuses an act.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// Of another project.
+        #[error("the act is of the project {found}, and this register is {expected}'s")]
+        Project {
+            /// The act's project.
+            found: String,
+            /// The register's.
+            expected: String,
+        },
+        /// Its id is logged already.
+        #[error("an act with the id {id} is logged already: an act counts once")]
+        Repeated {
+            /// The id.
+            id: ActId,
+        },
+        /// A signature that does not hold.
+        #[error(
+            "the signature of {fingerprint} does not hold over the act in its namespace {namespace}"
+        )]
+        Forged {
+            /// Its signer's fingerprint.
+            fingerprint: String,
+            /// The act's namespace.
+            namespace: String,
+        },
+        /// A signature of a scheme an act is not signed with.
+        #[error(
+            "the act carries a {scheme} signature, and an act is signed by an administrator's \
+             Ed25519 key"
+        )]
+        Scheme {
+            /// The scheme it carries.
+            scheme: &'static str,
+        },
+        /// The same key signed twice.
+        #[error("{fingerprint} signed the act twice")]
+        Twice {
+            /// Its fingerprint.
+            fingerprint: String,
+        },
+        /// A signer the register knows nothing of.
+        #[error(
+            "{fingerprint} is no administrator's key on the register, nor the recovery key, nor the \
+             subject's owner's"
+        )]
+        Stranger {
+            /// Its fingerprint.
+            fingerprint: String,
+        },
+        /// A signer whose key is suspended.
+        #[error("{fingerprint} is suspended, and a suspended key signs nothing until it is released")]
+        Suspended {
+            /// Its fingerprint.
+            fingerprint: String,
+        },
+        /// An act its subject does not take.
+        #[error("{} takes no {kind}", subject.said())]
+        Inapplicable {
+            /// The act's kind.
+            kind: String,
+            /// The subject's kind.
+            subject: Subject,
+        },
+        /// An act its subject's standing does not take.
+        #[error("{about} is {standing}, and {kind} does not apply to it there")]
+        Standing {
+            /// The act's kind.
+            kind: String,
+            /// The subject.
+            about: Id,
+            /// Where it stands: none where the register never admitted it.
+            standing: Said,
+        },
+        /// An admission whose id is not its identity's.
+        #[error("the act names {about}, and its identity's id is {computed}")]
+        Identity {
+            /// The id it names.
+            about: Id,
+            /// The id its identity has.
+            computed: Id,
+        },
+        /// A supersession of a subject of another kind.
+        #[error("{supersedes} is {}, and {} supersedes only its own kind", found.said(), subject.said())]
+        Kind {
+            /// The subject it would replace.
+            supersedes: Id,
+            /// Its kind.
+            found: Subject,
+            /// The new subject's kind.
+            subject: Subject,
+        },
+        /// A supersession that names, places or serves its machine otherwise
+        /// than the admission it replaces.
+        #[error(
+            "{supersedes} is replaced with its name, its site, its role, its owner and its class: a \
+             supersession gives a subject a new identity and nothing else"
+        )]
+        Moved {
+            /// The subject it would replace.
+            supersedes: Id,
+        },
+        /// An admission of a name another subject holds.
+        #[error(
+            "the name {name} is held by {holder}, which is {standing}: a name is freed by a logged \
+             revoke alone"
+        )]
+        Named {
+            /// The name.
+            name: String,
+            /// The subject that holds it.
+            holder: Id,
+            /// Where it stands.
+            standing: Standing,
+        },
+        /// The first administrator granted less than `full`.
+        #[error("the first administrator is granted `full`, the owner's, and nothing less")]
+        Founder,
+        /// A key granted or named as the recovery key that the register names
+        /// already, as an administrator's or as the recovery key: one key is
+        /// never two pairs of eyes.
+        #[error(
+            "{about} is a key the register names already, as an administrator's or as the recovery \
+             key, and one key is never two pairs of eyes"
+        )]
+        Held {
+            /// The key's id.
+            about: Id,
+        },
+        /// Not signed by whom it must be.
+        #[error("{kind} of {} is signed by {needs}", subject.said())]
+        Unsigned {
+            /// The act's kind.
+            kind: String,
+            /// The subject's kind.
+            subject: Subject,
+            /// Who signs it.
+            needs: String,
+        },
+    }
 }
 
 /// Where a subject stands, as a refusal says it: none where the register

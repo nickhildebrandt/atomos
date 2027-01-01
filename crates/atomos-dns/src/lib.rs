@@ -47,16 +47,18 @@ pub mod tcp;
 pub mod tsig;
 pub mod writer;
 
-/// Why bytes or text are no DNS message or name, or a value is none a
-/// message carries: the rule broken, and the byte it was found at -- of the
-/// message or text read, or of the message being written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{fault} at byte {at}")]
-pub struct Error {
-    /// Where.
-    pub at: usize,
-    /// What.
-    pub fault: Fault,
+atomos_error::error! {
+    /// Why bytes or text are no DNS message or name, or a value is none a
+    /// message carries: the rule broken, and the byte it was found at -- of the
+    /// message or text read, or of the message being written.
+    #[error("{fault} at byte {at}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Error {
+        /// Where.
+        pub at: usize,
+        /// What.
+        pub fault: Fault,
+    }
 }
 
 impl Error {
@@ -67,167 +69,169 @@ impl Error {
     }
 }
 
-/// A rule of DNS's wire format or text broken.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Fault {
-    /// Fewer bytes than the twelve of a header.
-    #[error("a message shorter than its header")]
-    HeaderCutShort,
-    /// More bytes than any transport carries in one message: UDP's and
-    /// TCP's two bytes of length both end at 65,535 (RFC 1035 section
-    /// 4.2).
-    #[error("a message longer than 65,535 bytes")]
-    MessageTooLong,
-    /// A name whose next length byte lies past the end.
-    #[error("a name that runs past the end")]
-    NamePastEnd,
-    /// A label whose bytes run past the end.
-    #[error("a label that runs past the end")]
-    LabelPastEnd,
-    /// A compression pointer of one byte (RFC 1035 section 4.1.4).
-    #[error("a compression pointer cut short")]
-    PointerCutShort,
-    /// A compression pointer before the first byte a name may begin at: a
-    /// message's header.
-    #[error("a compression pointer before where names begin")]
-    PointerBeforeNames,
-    /// A compression pointer that does not point before where the name, or
-    /// the part of it the last pointer reached, began: one that could loop
-    /// (RFC 9267 section 2).
-    #[error("a compression pointer that does not point back")]
-    PointerNotBackward,
-    /// More compression pointers than a name of 255 bytes may have labels.
-    #[error("a name that follows more compression pointers than it may have labels")]
-    TooManyPointers,
-    /// A length byte of the two kinds DNS reserves, `01` and `10` in its top
-    /// bits (RFC 6891 section 5).
-    #[error("a label of a type DNS reserves")]
-    ReservedLabelType,
-    /// A name longer than 255 bytes on the wire (RFC 1035 section 2.3.4).
-    #[error("a name longer than 255 bytes")]
-    NameTooLong,
-    /// An empty label anywhere but as the root's.
-    #[error("an empty label")]
-    EmptyLabel,
-    /// A label longer than 63 bytes (RFC 1035 section 2.3.4).
-    #[error("a label longer than 63 bytes")]
-    LabelTooLong,
-    /// A character a host name has none of: letters, digits and hyphens
-    /// alone, apart by dots (RFC 1123 section 2.1).
-    #[error("a character no host name has")]
-    HostCharacter,
-    /// A host name's label that begins or ends with a hyphen (RFC 952).
-    #[error("a host name's label that begins or ends with a hyphen")]
-    HyphenAtLabelEdge,
-    /// A backslash in a name's text followed by neither a character nor
-    /// three digits.
-    #[error("a backslash that escapes nothing")]
-    EscapeOfNothing,
-    /// A backslash followed by fewer than three digits.
-    #[error("an escape of fewer than three digits")]
-    EscapeCutShort,
-    /// A backslash and three digits above 255.
-    #[error("an escape above 255")]
-    EscapeAboveByte,
-    /// A question's or a record's fixed fields past the end.
-    #[error("a field that runs past the end")]
-    FieldPastEnd,
-    /// A record's data said longer than the message holds.
-    #[error("a record's data that runs past the end")]
-    DataPastEnd,
-    /// A record's data of a length its type cannot have: an A of other than
-    /// four bytes, an AAAA of other than sixteen.
-    #[error("a record's data of a length its type does not have")]
-    DataLength,
-    /// A record's data that its fields do not fill exactly: a name or a
-    /// field that ends before its data does, or runs on past it.
-    #[error("a record's data that its fields do not fill")]
-    DataNotFilled,
-    /// A TXT record's string said longer than the record's data.
-    #[error("a text string that runs past its record's data")]
-    TextPastData,
-    /// Bytes after the last record a header counts.
-    #[error("bytes after the last record")]
-    TrailingBytes,
-    /// A transaction signature anywhere but as the last additional record
-    /// (RFC 8945 section 5.1).
-    #[error("a transaction signature that is not the message's last record")]
-    SignatureNotLast,
-    /// A transaction signature of a class other than ANY, or a time to live
-    /// other than none (RFC 8945 section 4.2).
-    #[error("a transaction signature of a class other than ANY or kept for a time")]
-    SignatureClass,
-    /// A name compressed in the data of a type that allows none: a
-    /// transaction signature's algorithm (RFC 8945 section 4.2, RFC 3597
-    /// section 4).
-    #[error("a compressed name where its record's type allows none")]
-    NameCompressed,
-    /// A section of more entries than a header's count can say.
-    #[error("a section of more than 65,535 entries")]
-    SectionTooLong,
-    /// A question written after a record, or a record after one of a later
-    /// section: a message's parts lie in their order (RFC 1035 section
-    /// 4.1).
-    #[error("a question or record written after a later part of its message")]
-    SectionOutOfOrder,
-    /// A text string longer than its length byte can say.
-    #[error("a text string longer than 255 bytes")]
-    TextStringTooLong,
-    /// A record's data, or a field of it, longer than its length can say.
-    #[error("a record's data longer than 65,535 bytes")]
-    DataTooLong,
-    /// A transaction signature's time beyond its 48 bits (RFC 8945 section
-    /// 4.2).
-    #[error("a signing time beyond 48 bits")]
-    TimeBeyond48Bits,
-    /// A service parameter whose key and length, or whose value, run past
-    /// the end (RFC 9460 section 2.2).
-    #[error("a service parameter that runs past the end")]
-    ParamPastEnd,
-    /// A service parameter's key not above the one before it: the keys are
-    /// strictly increasing, so no key is there twice (RFC 9460 section
-    /// 2.2).
-    #[error("a service parameter's key not above the one before it")]
-    KeysNotIncreasing,
-    /// A service parameter's value of a length its key does not have: an
-    /// empty `mandatory`, `alpn`, `ipv4hint` or `ipv6hint`, a `mandatory` of
-    /// an odd length, addresses that end within one, a `port` of other than
-    /// two bytes, a `no-default-alpn` that is not empty (RFC 9460 sections
-    /// 7 and 8).
-    #[error("a service parameter's value of a length its key does not have")]
-    ParamValueLength,
-    /// An `alpn` protocol identifier of no bytes (RFC 9460 section 7.1.1).
-    #[error("an empty protocol identifier")]
-    AlpnIdEmpty,
-    /// An `alpn` protocol identifier said longer than the rest of its
-    /// value.
-    #[error("a protocol identifier that runs past its parameter's value")]
-    AlpnIdPastValue,
-    /// A protocol identifier longer than its length byte can say.
-    #[error("a protocol identifier longer than 255 bytes")]
-    AlpnIdTooLong,
-    /// A `mandatory` list that lists `mandatory` itself (RFC 9460 section
-    /// 8).
-    #[error("a mandatory list that lists itself")]
-    MandatoryListsItself,
-    /// A key of a `mandatory` list not above the one before it (RFC 9460
-    /// section 8).
-    #[error("a mandatory key not above the one before it")]
-    MandatoryNotIncreasing,
-    /// A key a `mandatory` list names that no parameter has (RFC 9460
-    /// section 8).
-    #[error("a mandatory key with no parameter of its own")]
-    MandatoryKeyAbsent,
-    /// `no-default-alpn` without `alpn` (RFC 9460 section 7.1.1).
-    #[error("no-default-alpn without alpn")]
-    NoDefaultAlpnAlone,
-    /// A DNS over HTTPS path that is no UTF-8 (RFC 9461 section 5).
-    #[error("a DoH path that is no UTF-8")]
-    PathNotUtf8,
-    /// A service parameter's value longer than its two bytes of length can
-    /// say.
-    #[error("a service parameter's value longer than 65,535 bytes")]
-    ParamTooLong,
+atomos_error::error! {
+    /// A rule of DNS's wire format or text broken.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Fault {
+        /// Fewer bytes than the twelve of a header.
+        #[error("a message shorter than its header")]
+        HeaderCutShort,
+        /// More bytes than any transport carries in one message: UDP's and
+        /// TCP's two bytes of length both end at 65,535 (RFC 1035 section
+        /// 4.2).
+        #[error("a message longer than 65,535 bytes")]
+        MessageTooLong,
+        /// A name whose next length byte lies past the end.
+        #[error("a name that runs past the end")]
+        NamePastEnd,
+        /// A label whose bytes run past the end.
+        #[error("a label that runs past the end")]
+        LabelPastEnd,
+        /// A compression pointer of one byte (RFC 1035 section 4.1.4).
+        #[error("a compression pointer cut short")]
+        PointerCutShort,
+        /// A compression pointer before the first byte a name may begin at: a
+        /// message's header.
+        #[error("a compression pointer before where names begin")]
+        PointerBeforeNames,
+        /// A compression pointer that does not point before where the name, or
+        /// the part of it the last pointer reached, began: one that could loop
+        /// (RFC 9267 section 2).
+        #[error("a compression pointer that does not point back")]
+        PointerNotBackward,
+        /// More compression pointers than a name of 255 bytes may have labels.
+        #[error("a name that follows more compression pointers than it may have labels")]
+        TooManyPointers,
+        /// A length byte of the two kinds DNS reserves, `01` and `10` in its top
+        /// bits (RFC 6891 section 5).
+        #[error("a label of a type DNS reserves")]
+        ReservedLabelType,
+        /// A name longer than 255 bytes on the wire (RFC 1035 section 2.3.4).
+        #[error("a name longer than 255 bytes")]
+        NameTooLong,
+        /// An empty label anywhere but as the root's.
+        #[error("an empty label")]
+        EmptyLabel,
+        /// A label longer than 63 bytes (RFC 1035 section 2.3.4).
+        #[error("a label longer than 63 bytes")]
+        LabelTooLong,
+        /// A character a host name has none of: letters, digits and hyphens
+        /// alone, apart by dots (RFC 1123 section 2.1).
+        #[error("a character no host name has")]
+        HostCharacter,
+        /// A host name's label that begins or ends with a hyphen (RFC 952).
+        #[error("a host name's label that begins or ends with a hyphen")]
+        HyphenAtLabelEdge,
+        /// A backslash in a name's text followed by neither a character nor
+        /// three digits.
+        #[error("a backslash that escapes nothing")]
+        EscapeOfNothing,
+        /// A backslash followed by fewer than three digits.
+        #[error("an escape of fewer than three digits")]
+        EscapeCutShort,
+        /// A backslash and three digits above 255.
+        #[error("an escape above 255")]
+        EscapeAboveByte,
+        /// A question's or a record's fixed fields past the end.
+        #[error("a field that runs past the end")]
+        FieldPastEnd,
+        /// A record's data said longer than the message holds.
+        #[error("a record's data that runs past the end")]
+        DataPastEnd,
+        /// A record's data of a length its type cannot have: an A of other than
+        /// four bytes, an AAAA of other than sixteen.
+        #[error("a record's data of a length its type does not have")]
+        DataLength,
+        /// A record's data that its fields do not fill exactly: a name or a
+        /// field that ends before its data does, or runs on past it.
+        #[error("a record's data that its fields do not fill")]
+        DataNotFilled,
+        /// A TXT record's string said longer than the record's data.
+        #[error("a text string that runs past its record's data")]
+        TextPastData,
+        /// Bytes after the last record a header counts.
+        #[error("bytes after the last record")]
+        TrailingBytes,
+        /// A transaction signature anywhere but as the last additional record
+        /// (RFC 8945 section 5.1).
+        #[error("a transaction signature that is not the message's last record")]
+        SignatureNotLast,
+        /// A transaction signature of a class other than ANY, or a time to live
+        /// other than none (RFC 8945 section 4.2).
+        #[error("a transaction signature of a class other than ANY or kept for a time")]
+        SignatureClass,
+        /// A name compressed in the data of a type that allows none: a
+        /// transaction signature's algorithm (RFC 8945 section 4.2, RFC 3597
+        /// section 4).
+        #[error("a compressed name where its record's type allows none")]
+        NameCompressed,
+        /// A section of more entries than a header's count can say.
+        #[error("a section of more than 65,535 entries")]
+        SectionTooLong,
+        /// A question written after a record, or a record after one of a later
+        /// section: a message's parts lie in their order (RFC 1035 section
+        /// 4.1).
+        #[error("a question or record written after a later part of its message")]
+        SectionOutOfOrder,
+        /// A text string longer than its length byte can say.
+        #[error("a text string longer than 255 bytes")]
+        TextStringTooLong,
+        /// A record's data, or a field of it, longer than its length can say.
+        #[error("a record's data longer than 65,535 bytes")]
+        DataTooLong,
+        /// A transaction signature's time beyond its 48 bits (RFC 8945 section
+        /// 4.2).
+        #[error("a signing time beyond 48 bits")]
+        TimeBeyond48Bits,
+        /// A service parameter whose key and length, or whose value, run past
+        /// the end (RFC 9460 section 2.2).
+        #[error("a service parameter that runs past the end")]
+        ParamPastEnd,
+        /// A service parameter's key not above the one before it: the keys are
+        /// strictly increasing, so no key is there twice (RFC 9460 section
+        /// 2.2).
+        #[error("a service parameter's key not above the one before it")]
+        KeysNotIncreasing,
+        /// A service parameter's value of a length its key does not have: an
+        /// empty `mandatory`, `alpn`, `ipv4hint` or `ipv6hint`, a `mandatory` of
+        /// an odd length, addresses that end within one, a `port` of other than
+        /// two bytes, a `no-default-alpn` that is not empty (RFC 9460 sections
+        /// 7 and 8).
+        #[error("a service parameter's value of a length its key does not have")]
+        ParamValueLength,
+        /// An `alpn` protocol identifier of no bytes (RFC 9460 section 7.1.1).
+        #[error("an empty protocol identifier")]
+        AlpnIdEmpty,
+        /// An `alpn` protocol identifier said longer than the rest of its
+        /// value.
+        #[error("a protocol identifier that runs past its parameter's value")]
+        AlpnIdPastValue,
+        /// A protocol identifier longer than its length byte can say.
+        #[error("a protocol identifier longer than 255 bytes")]
+        AlpnIdTooLong,
+        /// A `mandatory` list that lists `mandatory` itself (RFC 9460 section
+        /// 8).
+        #[error("a mandatory list that lists itself")]
+        MandatoryListsItself,
+        /// A key of a `mandatory` list not above the one before it (RFC 9460
+        /// section 8).
+        #[error("a mandatory key not above the one before it")]
+        MandatoryNotIncreasing,
+        /// A key a `mandatory` list names that no parameter has (RFC 9460
+        /// section 8).
+        #[error("a mandatory key with no parameter of its own")]
+        MandatoryKeyAbsent,
+        /// `no-default-alpn` without `alpn` (RFC 9460 section 7.1.1).
+        #[error("no-default-alpn without alpn")]
+        NoDefaultAlpnAlone,
+        /// A DNS over HTTPS path that is no UTF-8 (RFC 9461 section 5).
+        #[error("a DoH path that is no UTF-8")]
+        PathNotUtf8,
+        /// A service parameter's value longer than its two bytes of length can
+        /// say.
+        #[error("a service parameter's value longer than 65,535 bytes")]
+        ParamTooLong,
+    }
 }
 
 impl Fault {

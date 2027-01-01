@@ -148,106 +148,108 @@ pub struct Profile<'a> {
     pub sections: &'a [Payload<'a>],
 }
 
-/// What can go wrong assembling an image.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The stub is not a PE32+ binary we can extend.
-    #[error("uki: the stub is not usable: {0}")]
-    Stub(String),
+atomos_error::error! {
+    /// What can go wrong assembling an image.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The stub is not a PE32+ binary we can extend.
+        #[error("uki: the stub is not usable: {0}")]
+        Stub(String),
 
-    /// The stub's headers have no room for another section entry.
-    ///
-    /// Not a size problem and not fixable by making the payloads smaller: the
-    /// section table lives in the space before the first section's data, and
-    /// that space is fixed when the stub is linked.
-    #[error(
-        "uki: the stub has room for {capacity} sections and already uses {used}, \
-         so {wanted} more do not fit. This is a property of the stub, not of the \
-         payloads -- a stub built with more header room is the only fix"
-    )]
-    NoHeaderRoom {
-        /// How many section entries the stub's headers can hold.
-        capacity: u16,
-        /// How many it already uses.
-        used: u16,
-        /// How many we were asked to add.
-        wanted: usize,
-    },
+        /// The stub's headers have no room for another section entry.
+        ///
+        /// Not a size problem and not fixable by making the payloads smaller: the
+        /// section table lives in the space before the first section's data, and
+        /// that space is fixed when the stub is linked.
+        #[error(
+            "uki: the stub has room for {capacity} sections and already uses {used}, \
+             so {wanted} more do not fit. This is a property of the stub, not of the \
+             payloads -- a stub built with more header room is the only fix"
+        )]
+        NoHeaderRoom {
+            /// How many section entries the stub's headers can hold.
+            capacity: u16,
+            /// How many it already uses.
+            used: u16,
+            /// How many we were asked to add.
+            wanted: usize,
+        },
 
-    /// The same section was given twice.
-    #[error("uki: section {0} was given twice; the firmware would read only one of them")]
-    Duplicate(&'static str),
+        /// The same section was given twice.
+        #[error("uki: section {0} was given twice; the firmware would read only one of them")]
+        Duplicate(&'static str),
 
-    /// The result would be past what a PE image's headers can describe.
-    #[error(
-        "uki: the image would be {size} bytes and the limit is {MAX_IMAGE_SIZE}. \
-         A PE image says where its sections are in the file in 32-bit numbers, so a \
-         larger one cannot describe itself: the payloads have to be smaller"
-    )]
-    TooLarge {
-        /// The size the finished image would have had.
-        size: u64,
-    },
+        /// The result would be past what a PE image's headers can describe.
+        #[error(
+            "uki: the image would be {size} bytes and the limit is {MAX_IMAGE_SIZE}. \
+             A PE image says where its sections are in the file in 32-bit numbers, so a \
+             larger one cannot describe itself: the payloads have to be smaller"
+        )]
+        TooLarge {
+            /// The size the finished image would have had.
+            size: u64,
+        },
 
-    /// Loaded, the result would span more memory than a PE image can say.
-    ///
-    /// Reached before [`Error::TooLarge`] by an image just under its limit:
-    /// each section starts on a page of its own in memory and only on a sector
-    /// in the file, so the image in memory runs ahead of the file.
-    #[error(
-        "uki: loaded, the image would span {size} bytes of memory, and a PE image's size \
-         is a 32-bit number. Each section starts on a page of its own in memory, so the \
-         image in memory is larger than the file: the payloads have to be smaller"
-    )]
-    TooLargeLoaded {
-        /// The memory the loaded image would have spanned.
-        size: u64,
-    },
+        /// Loaded, the result would span more memory than a PE image can say.
+        ///
+        /// Reached before [`Error::TooLarge`] by an image just under its limit:
+        /// each section starts on a page of its own in memory and only on a sector
+        /// in the file, so the image in memory runs ahead of the file.
+        #[error(
+            "uki: loaded, the image would span {size} bytes of memory, and a PE image's size \
+             is a 32-bit number. Each section starts on a page of its own in memory, so the \
+             image in memory is larger than the file: the payloads have to be smaller"
+        )]
+        TooLargeLoaded {
+            /// The memory the loaded image would have spanned.
+            size: u64,
+        },
 
-    /// What was to be read is not a UKI, or not a whole one.
-    #[error("uki: this is not an image that can be read: {0}")]
-    Unreadable(String),
+        /// What was to be read is not a UKI, or not a whole one.
+        #[error("uki: this is not an image that can be read: {0}")]
+        Unreadable(String),
 
-    /// The image carries no section by that name.
-    #[error("uki: the image carries no {0} section")]
-    Missing(&'static str),
+        /// The image carries no section by that name.
+        #[error("uki: the image carries no {0} section")]
+        Missing(&'static str),
 
-    /// `.profile` given as a section of its own, in the base or within a
-    /// profile: it would begin a profile nobody described.
-    #[error(
-        "uki: .profile was given as a section of its own; it begins a profile, so a profile is \
-         given whole, its .profile and the sections it carries in place of the base's"
-    )]
-    Misplaced,
+        /// `.profile` given as a section of its own, in the base or within a
+        /// profile: it would begin a profile nobody described.
+        #[error(
+            "uki: .profile was given as a section of its own; it begins a profile, so a profile is \
+             given whole, its .profile and the sections it carries in place of the base's"
+        )]
+        Misplaced,
 
-    /// A profile's `.profile` says more than its `ID=` and `TITLE=`: the keys
-    /// systemd's stub acts on beyond them change what a start trusts -- from
-    /// release 263 a `TOFU=` token has it trust unsigned add-ons on first use
-    /// (src/boot/tofu.c@v263) -- and no profile of atomos's asks for any.
-    #[error(
-        "uki: profile {profile}'s .profile says {key}, and a profile says its ID= and TITLE= \
-         alone -- systemd's stub acts on more, a TOFU= token from release 263 trusting unsigned \
-         add-ons on first use"
-    )]
-    ProfileSays {
-        /// The profile, counted from nought in the order given.
-        profile: usize,
-        /// The key of the line that says more, as far as its `=`, or the
-        /// whole line where it has none.
-        key: String,
-    },
+        /// A profile's `.profile` says more than its `ID=` and `TITLE=`: the keys
+        /// systemd's stub acts on beyond them change what a start trusts -- from
+        /// release 263 a `TOFU=` token has it trust unsigned add-ons on first use
+        /// (src/boot/tofu.c@v263) -- and no profile of atomos's asks for any.
+        #[error(
+            "uki: profile {profile}'s .profile says {key}, and a profile says its ID= and TITLE= \
+             alone -- systemd's stub acts on more, a TOFU= token from release 263 trusting unsigned \
+             add-ons on first use"
+        )]
+        ProfileSays {
+            /// The profile, counted from nought in the order given.
+            profile: usize,
+            /// The key of the line that says more, as far as its `=`, or the
+            /// whole line where it has none.
+            key: String,
+        },
 
-    /// A profile asked of an image that does not carry it.
-    #[error(
-        "uki: the image carries no profile {asked}, counted from nought; it carries {carried} in all"
-    )]
-    NoProfile {
-        /// The profile asked for, counted from nought.
-        asked: u32,
-        /// How many it carries: one, the base alone, where it has no
-        /// `.profile`.
-        carried: u32,
-    },
+        /// A profile asked of an image that does not carry it.
+        #[error(
+            "uki: the image carries no profile {asked}, counted from nought; it carries {carried} in all"
+        )]
+        NoProfile {
+            /// The profile asked for, counted from nought.
+            asked: u32,
+            /// How many it carries: one, the base alone, where it has no
+            /// `.profile`.
+            carried: u32,
+        },
+    }
 }
 
 /// What an image carries in `section`, read out of the finished file, as

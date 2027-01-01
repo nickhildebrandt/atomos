@@ -23,8 +23,11 @@ fn each_machine_built_at_once_is_paired_with_its_name_and_a_failed_build_with_no
         paired(vec!["gw", "files"], Ok(vec![1, 2])).expect("built"),
         [("gw", 1), ("files", 2)]
     );
-    let failed = paired(vec!["gw"], Err::<Vec<u8>, _>(anyhow::anyhow!("gw failed")))
-        .expect_err("a build failed");
+    let failed = paired(
+        vec!["gw"],
+        Err::<Vec<u8>, _>(atomos_error::Error::message("gw failed")),
+    )
+    .expect_err("a build failed");
     assert_eq!(failed.to_string(), "gw failed");
 }
 
@@ -678,7 +681,7 @@ fn a_run_that_failed_before_anything_was_recorded_is_a_fault_of_each_machine() {
             Path::new("office/dmz.atomos.yaml"),
         ),
     ];
-    let errors = |tested: anyhow::Result<()>, recorded: bool| {
+    let errors = |tested: Result<(), atomos_error::Error>, recorded: bool| {
         let file = directory.path().join("ctrf.json");
         let recording = super::recording(
             &[Report {
@@ -709,7 +712,7 @@ fn a_run_that_failed_before_anything_was_recorded_is_a_fault_of_each_machine() {
     // Each machine's fault, the machines in the order of their names
     // (roadmap M0.146: the same record whichever ran at once).
     assert_eq!(
-        errors(Err(anyhow::anyhow!("the build failed")), false),
+        errors(Err(atomos_error::Error::message("the build failed")), false),
         (
             Some("the build failed".to_owned()),
             vec![
@@ -719,7 +722,7 @@ fn a_run_that_failed_before_anything_was_recorded_is_a_fault_of_each_machine() {
         )
     );
     assert_eq!(
-        errors(Err(anyhow::anyhow!("the build failed")), true),
+        errors(Err(atomos_error::Error::message("the build failed")), true),
         (
             Some("the build failed".to_owned()),
             vec!["gw: it did not start".to_owned()]
@@ -727,7 +730,7 @@ fn a_run_that_failed_before_anything_was_recorded_is_a_fault_of_each_machine() {
     );
     // Without a recording, the test's own failure alone.
     assert_eq!(
-        super::recorded(None, (Err(anyhow::anyhow!("x")), &places))
+        super::recorded(None, (Err(atomos_error::Error::message("x")), &places))
             .map_err(|error| atomos_error::said(error.as_ref())),
         Err("x".to_owned())
     );
@@ -938,7 +941,7 @@ fn carried_of(
     directory: &Path,
     made_of: impl Fn(Sections<'_>) -> Vec<u8>,
     (networks, world): (&[u8], &[u8]),
-) -> Result<super::Carried, anyhow::Error> {
+) -> Result<super::Carried, atomos_error::Error> {
     let path = directory.join("image.efi");
     let uki = made_of(&[
         (Section::Claims, b"base:hostname\tgw\n"),
@@ -2305,11 +2308,11 @@ pub(in crate::testing) mod scripted {
     }
 
     impl Asked for Scripted {
-        fn said(&self) -> Result<String, anyhow::Error> {
+        fn said(&self) -> Result<String, atomos_error::Error> {
             Ok(self.said.clone())
         }
 
-        fn tell(&mut self, line: &str) -> Result<(), anyhow::Error> {
+        fn tell(&mut self, line: &str) -> Result<(), atomos_error::Error> {
             self.done.push(line.to_owned());
             self.says_at(line);
             Ok(())
@@ -2320,12 +2323,14 @@ pub(in crate::testing) mod scripted {
             waiting_for: &str,
             patience: Duration,
             enough: &dyn Fn(&str) -> bool,
-        ) -> Result<String, anyhow::Error> {
+        ) -> Result<String, atomos_error::Error> {
             self.waited.push(patience);
             if enough(&self.said) {
                 Ok(self.said.clone())
             } else {
-                anyhow::bail!("{waiting_for}: not said")
+                return Err(atomos_error::Error::message(format!(
+                    "{waiting_for}: not said"
+                )));
             }
         }
 
@@ -2334,7 +2339,7 @@ pub(in crate::testing) mod scripted {
             line: &str,
             patience: Duration,
             answered: &dyn Fn(&str) -> bool,
-        ) -> Result<String, anyhow::Error> {
+        ) -> Result<String, atomos_error::Error> {
             if let Some(within) = self.within {
                 assert_eq!(patience, within(line), "the patience with {line:?}");
             }
@@ -2347,7 +2352,7 @@ pub(in crate::testing) mod scripted {
                 .split_terminator('\n')
                 .find(|said| answered(said))
                 .map(str::to_owned)
-                .ok_or_else(|| anyhow::anyhow!("nothing answered {line:?}"))
+                .ok_or_else(|| atomos_error::Error::message(format!("nothing answered {line:?}")))
         }
 
         fn clock(&self) -> &dyn Clock {
@@ -2358,7 +2363,7 @@ pub(in crate::testing) mod scripted {
     /// The scripted machine's cables: each pulled or plugged kept in order
     /// with what it was told.
     impl Wire for Scripted {
-        fn cable(&mut self, card: usize, plugged: bool) -> Result<(), anyhow::Error> {
+        fn cable(&mut self, card: usize, plugged: bool) -> Result<(), atomos_error::Error> {
             self.undergo(format!("card{card} {}", if plugged { "in" } else { "out" }));
             Ok(())
         }
@@ -2367,13 +2372,13 @@ pub(in crate::testing) mod scripted {
     /// The scripted machine's hypervisor: its reset kept, and then its
     /// boot's round said; whether a reboot starts it again in place kept.
     impl Hypervised for Scripted {
-        fn reset(&mut self) -> Result<(), anyhow::Error> {
+        fn reset(&mut self) -> Result<(), atomos_error::Error> {
             self.undergo("reset".to_owned());
             self.says_at("reset");
             Ok(())
         }
 
-        fn reboots_in_place(&mut self, in_place: bool) -> Result<(), anyhow::Error> {
+        fn reboots_in_place(&mut self, in_place: bool) -> Result<(), atomos_error::Error> {
             self.undergo(format!("reboots in place: {in_place}"));
             Ok(())
         }

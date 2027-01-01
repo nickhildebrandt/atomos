@@ -153,91 +153,93 @@ pub const LARGEST_FILE: usize = FIELDS_AROUND
             + FIELDS_AROUND)
     + MOST_RECENTS * (LONGEST_URI + 2 * LONGEST_LANGUAGE + FIELDS_AROUND);
 
-/// A session that could not be read or written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file is longer than a session can be.
-    #[error("the session is {length} bytes long, longer than the {LARGEST_FILE} a session can be")]
-    TooLarge {
-        /// The file's length in bytes.
-        length: usize,
-    },
-    /// The file is no JSON document of the session's form; the cause says
-    /// where, by line and column. (Writing a session, which cannot fail so,
-    /// would say the same.)
-    #[error("the session is not JSON of the session's form")]
-    Json {
-        /// What JSON's reader found.
-        #[from]
-        source: atomos_json::Error,
-    },
-    /// The session holds more windows than a session can.
-    #[error("the session holds {count} windows, more than the {MOST_WINDOWS} it can")]
-    TooManyWindows {
-        /// How many windows it holds.
-        count: usize,
-    },
-    /// The session holds more pages than a session can.
-    #[error("the session holds {count} pages, more than the {MOST_PAGES} it can")]
-    TooManyPages {
-        /// How many pages its windows hold together.
-        count: usize,
-    },
-    /// The session lists more drafts than a session can.
-    #[error("the session lists {count} drafts, more than the {MOST_DRAFTS} it can")]
-    TooManyDrafts {
-        /// How many drafts it lists.
-        count: usize,
-    },
-    /// The history holds more documents than a history can.
-    #[error("the history holds {count} documents, more than the {MOST_RECENTS} it can")]
-    TooManyRecents {
-        /// How many documents it holds.
-        count: usize,
-    },
-    /// More than one window says it was the one in front.
-    #[error("windows {first} and {second} both say they were in front")]
-    ActiveWindows {
-        /// The first window that says so, from zero.
-        first: usize,
-        /// The second, from zero.
-        second: usize,
-    },
-    /// More than one page of a window says it was the one shown.
-    #[error("window {window} shows two pages, {first} and {second}")]
-    ActivePages {
-        /// The window, from zero.
-        window: usize,
-        /// The first page that says so, from zero.
-        first: usize,
-        /// The second, from zero.
-        second: usize,
-    },
-    /// Two pages keep their text in one draft, and would write over each
-    /// other's.
-    #[error("two pages keep their text in the draft {id}")]
-    PagesShareDraft {
-        /// The draft.
-        id: DraftId,
-    },
-    /// The drafts list one identifier twice.
-    #[error("the drafts list {id} twice")]
-    DraftTwice {
-        /// The identifier.
-        id: DraftId,
-    },
-    /// The history holds one file twice.
-    #[error("the history holds {uri} twice")]
-    RecentTwice {
-        /// The file.
-        uri: Uri,
-    },
-    /// The history is not ordered by the time of its visits.
-    #[error("document {position} of the history was visited later than the one before it")]
-    Unordered {
-        /// The document's position in the history, from zero.
-        position: usize,
-    },
+atomos_error::error! {
+    /// A session that could not be read or written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file is longer than a session can be.
+        #[error("the session is {length} bytes long, longer than the {LARGEST_FILE} a session can be")]
+        TooLarge {
+            /// The file's length in bytes.
+            length: usize,
+        },
+        /// The file is no JSON document of the session's form; the cause says
+        /// where, by line and column. (Writing a session, which cannot fail so,
+        /// would say the same.)
+        #[error("the session is not JSON of the session's form")]
+        Json {
+            /// What JSON's reader found.
+            #[from]
+            source: atomos_json::Error,
+        },
+        /// The session holds more windows than a session can.
+        #[error("the session holds {count} windows, more than the {MOST_WINDOWS} it can")]
+        TooManyWindows {
+            /// How many windows it holds.
+            count: usize,
+        },
+        /// The session holds more pages than a session can.
+        #[error("the session holds {count} pages, more than the {MOST_PAGES} it can")]
+        TooManyPages {
+            /// How many pages its windows hold together.
+            count: usize,
+        },
+        /// The session lists more drafts than a session can.
+        #[error("the session lists {count} drafts, more than the {MOST_DRAFTS} it can")]
+        TooManyDrafts {
+            /// How many drafts it lists.
+            count: usize,
+        },
+        /// The history holds more documents than a history can.
+        #[error("the history holds {count} documents, more than the {MOST_RECENTS} it can")]
+        TooManyRecents {
+            /// How many documents it holds.
+            count: usize,
+        },
+        /// More than one window says it was the one in front.
+        #[error("windows {first} and {second} both say they were in front")]
+        ActiveWindows {
+            /// The first window that says so, from zero.
+            first: usize,
+            /// The second, from zero.
+            second: usize,
+        },
+        /// More than one page of a window says it was the one shown.
+        #[error("window {window} shows two pages, {first} and {second}")]
+        ActivePages {
+            /// The window, from zero.
+            window: usize,
+            /// The first page that says so, from zero.
+            first: usize,
+            /// The second, from zero.
+            second: usize,
+        },
+        /// Two pages keep their text in one draft, and would write over each
+        /// other's.
+        #[error("two pages keep their text in the draft {id}")]
+        PagesShareDraft {
+            /// The draft.
+            id: DraftId,
+        },
+        /// The drafts list one identifier twice.
+        #[error("the drafts list {id} twice")]
+        DraftTwice {
+            /// The identifier.
+            id: DraftId,
+        },
+        /// The history holds one file twice.
+        #[error("the history holds {uri} twice")]
+        RecentTwice {
+            /// The file.
+            uri: Uri,
+        },
+        /// The history is not ordered by the time of its visits.
+        #[error("document {position} of the history was visited later than the one before it")]
+        Unordered {
+            /// The document's position in the history, from zero.
+            position: usize,
+        },
+    }
 }
 
 /// What the Text Editor keeps between runs.

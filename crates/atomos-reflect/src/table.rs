@@ -120,57 +120,59 @@ pub struct Port {
     pub number: u16,
 }
 
-/// Why a table cannot be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bytes are no table.
-    #[error("the reflector's table is not one: it is no JSON of a table's form")]
-    Malformed(#[source] atomos_json::Error),
-    /// A search port the reflector cannot take.
-    #[error(
-        "the reflector's table names the search port {0}: it is neither 0 nor SSDP's or mDNS's own"
-    )]
-    SearchPort(u16),
-    /// A network's name no interface can have.
-    #[error("the reflector's table names a network {0:?}, which no interface can be called")]
-    Name(String),
-    /// A network declared twice.
-    #[error("the reflector's table declares the network {0} twice")]
-    Twice(String),
-    /// A prefix no network the machine provides has.
-    #[error(
-        "the reflector's table gives the network {0} a prefix of {1}: a network has one of 8 to 30"
-    )]
-    Prefix(String, u8),
-    /// A pair naming a network the table does not declare.
-    #[error("the reflector's table pairs the network {0}, which it does not declare")]
-    Undeclared(String),
-    /// A pair given twice.
-    #[error("the reflector's table gives the pair from {0} to {1} twice")]
-    PairTwice(String, String),
-    /// A pair that reaches nothing.
-    #[error("the reflector's table gives the pair from {0} to {1} no reach")]
-    Empty(String, String),
-    /// An address that is not a client's of the announcer's network.
-    #[error(
-        "the reflector's table lets the pair from {0} to {1} reach {2}, which is no client's \
-         address on {0}"
-    )]
-    Host(String, String, Ipv4Addr),
-    /// A router's address that is no other host's on its network, or one
-    /// given twice.
-    #[error(
-        "the reflector's table gives {0} the router address {1}, which is no other host's \
-         address on {0}, or gives it twice"
-    )]
-    Router(String, Ipv4Addr),
-    /// A pair within one network reaching all of it: the network's clients
-    /// reach each other, and nothing is reflected there (isolation `none`).
-    #[error(
-        "the reflector's table lets {0}'s clients reach the whole of {0}: within a network a \
-         pair reaches its servers alone"
-    )]
-    Whole(String),
+atomos_error::error! {
+    /// Why a table cannot be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bytes are no table.
+        #[error("the reflector's table is not one: it is no JSON of a table's form")]
+        Malformed(#[source] atomos_json::Error),
+        /// A search port the reflector cannot take.
+        #[error(
+            "the reflector's table names the search port {0}: it is neither 0 nor SSDP's or mDNS's own"
+        )]
+        SearchPort(u16),
+        /// A network's name no interface can have.
+        #[error("the reflector's table names a network {0:?}, which no interface can be called")]
+        Name(String),
+        /// A network declared twice.
+        #[error("the reflector's table declares the network {0} twice")]
+        Twice(String),
+        /// A prefix no network the machine provides has.
+        #[error(
+            "the reflector's table gives the network {0} a prefix of {1}: a network has one of 8 to 30"
+        )]
+        Prefix(String, u8),
+        /// A pair naming a network the table does not declare.
+        #[error("the reflector's table pairs the network {0}, which it does not declare")]
+        Undeclared(String),
+        /// A pair given twice.
+        #[error("the reflector's table gives the pair from {0} to {1} twice")]
+        PairTwice(String, String),
+        /// A pair that reaches nothing.
+        #[error("the reflector's table gives the pair from {0} to {1} no reach")]
+        Empty(String, String),
+        /// An address that is not a client's of the announcer's network.
+        #[error(
+            "the reflector's table lets the pair from {0} to {1} reach {2}, which is no client's \
+             address on {0}"
+        )]
+        Host(String, String, Ipv4Addr),
+        /// A router's address that is no other host's on its network, or one
+        /// given twice.
+        #[error(
+            "the reflector's table gives {0} the router address {1}, which is no other host's \
+             address on {0}, or gives it twice"
+        )]
+        Router(String, Ipv4Addr),
+        /// A pair within one network reaching all of it: the network's clients
+        /// reach each other, and nothing is reflected there (isolation `none`).
+        #[error(
+            "the reflector's table lets {0}'s clients reach the whole of {0}: within a network a \
+             pair reaches its servers alone"
+        )]
+        Whole(String),
+    }
 }
 
 impl Table {

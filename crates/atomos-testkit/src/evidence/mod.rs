@@ -333,67 +333,69 @@ impl Bounds {
     };
 }
 
-/// A record that could not be kept.
-#[derive(Debug, thiserror::Error)]
-pub enum Unkept {
-    /// A file or directory of it could not be made, written or read.
-    #[error("the test's record could not be kept: {}", path.display())]
-    File {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The test's timeline could not be written on.
-    #[error("the test's timeline could not be written on")]
-    Timeline(#[source] atomos_output::timeline::Error),
-    /// The test's name is no name of a directory: empty, `.` or `..`, or
-    /// one holding a `/`.
-    #[error("the test {test:?} has no name a record can be kept under")]
-    Unnamed {
-        /// The test's name.
-        test: String,
-    },
-    /// This thread records a test already: one workspace a test.
-    #[error("the test {test} is recorded already; a test takes one workspace")]
-    Begun {
-        /// The test recorded.
-        test: String,
-    },
-    /// The test program names no directory a record outside a run can be
-    /// kept in.
-    #[error("the test program {} names no profile's directory", program.display())]
-    Unplaced {
-        /// The test program.
-        program: PathBuf,
-    },
-    /// A transcript holds a test daemon's summary and none an answer: the
-    /// record's claims keep nothing of a round a daemon answered
-    /// ([`claims`]). The record is kept whole, and refused.
-    #[error(
-        "the test's record keeps no answer in its claims, while {} holds a test daemon's \
-         summary: its machines' answers were not read",
-        transcript.display()
-    )]
-    Unanswered {
-        /// The transcript.
-        transcript: PathBuf,
-    },
-    /// A transcript does not read ([`atomos_test_world::transcript::Torn`]):
-    /// what its daemon said past the tear cannot be told from bytes no
-    /// daemon wrote, and the record's claims keep none of it. The record is
-    /// kept whole, the transcript's bytes among it, and refused.
-    #[error(
-        "the test's record keeps no answer of {}, its daemon's transcript: {torn}",
-        transcript.display()
-    )]
-    Torn {
-        /// The transcript.
-        transcript: PathBuf,
-        /// Where and how it is torn.
-        torn: atomos_test_world::transcript::Torn,
-    },
+atomos_error::error! {
+    /// A record that could not be kept.
+    #[derive(Debug)]
+    pub enum Unkept {
+        /// A file or directory of it could not be made, written or read.
+        #[error("the test's record could not be kept: {}", path.display())]
+        File {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The test's timeline could not be written on.
+        #[error("the test's timeline could not be written on")]
+        Timeline(#[source] atomos_output::timeline::Error),
+        /// The test's name is no name of a directory: empty, `.` or `..`, or
+        /// one holding a `/`.
+        #[error("the test {test:?} has no name a record can be kept under")]
+        Unnamed {
+            /// The test's name.
+            test: String,
+        },
+        /// This thread records a test already: one workspace a test.
+        #[error("the test {test} is recorded already; a test takes one workspace")]
+        Begun {
+            /// The test recorded.
+            test: String,
+        },
+        /// The test program names no directory a record outside a run can be
+        /// kept in.
+        #[error("the test program {} names no profile's directory", program.display())]
+        Unplaced {
+            /// The test program.
+            program: PathBuf,
+        },
+        /// A transcript holds a test daemon's summary and none an answer: the
+        /// record's claims keep nothing of a round a daemon answered
+        /// ([`claims`]). The record is kept whole, and refused.
+        #[error(
+            "the test's record keeps no answer in its claims, while {} holds a test daemon's \
+             summary: its machines' answers were not read",
+            transcript.display()
+        )]
+        Unanswered {
+            /// The transcript.
+            transcript: PathBuf,
+        },
+        /// A transcript does not read ([`atomos_test_world::transcript::Torn`]):
+        /// what its daemon said past the tear cannot be told from bytes no
+        /// daemon wrote, and the record's claims keep none of it. The record is
+        /// kept whole, the transcript's bytes among it, and refused.
+        #[error(
+            "the test's record keeps no answer of {}, its daemon's transcript: {torn}",
+            transcript.display()
+        )]
+        Torn {
+            /// The transcript.
+            transcript: PathBuf,
+            /// Where and how it is torn.
+            torn: atomos_test_world::transcript::Torn,
+        },
+    }
 }
 
 /// A failure at `path`, as an [`Unkept`].

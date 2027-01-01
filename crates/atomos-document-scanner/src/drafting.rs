@@ -32,44 +32,46 @@ use atomos_scanner_interface::service::MAXIMUM_PAGE_BYTES;
 /// The name of the document's draft in the app's store: it keeps one.
 pub const DOCUMENT: &str = "document";
 
-/// What keeping or reading a draft failed with.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The store refused.
-    #[error("the draft could not be kept or read")]
-    Store(#[from] atomos_drafts::Error),
-    /// The document has more pages than a draft's record holds.
-    #[error(
-        "the document has {count} pages, more than the {} a draft keeps",
-        draft::MOST_PAGES
-    )]
-    TooManyPages {
-        /// How many pages it has.
-        count: usize,
-    },
-    /// The record is no draft's.
-    #[error("the draft's record could not be read")]
-    Record(#[source] draft::Error),
-    /// The draft holds pages but no record of them.
-    #[error("the draft holds no record of its pages")]
-    NoRecord,
-    /// The record says another number of pages than the draft holds.
-    #[error("the draft's record names {record} pages, and it holds {pages}")]
-    Pages {
-        /// The pages the record names.
-        record: usize,
-        /// The pages the draft holds.
-        pages: usize,
-    },
-    /// A page could not be decoded.
-    #[error("the draft's page {part} could not be taken")]
-    Page {
-        /// Its part.
-        part: Part,
-        /// Why.
-        #[source]
-        source: Undecodable,
-    },
+atomos_error::error! {
+    /// What keeping or reading a draft failed with.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The store refused.
+        #[error("the draft could not be kept or read")]
+        Store(#[from] atomos_drafts::Error),
+        /// The document has more pages than a draft's record holds.
+        #[error(
+            "the document has {count} pages, more than the {} a draft keeps",
+            draft::MOST_PAGES
+        )]
+        TooManyPages {
+            /// How many pages it has.
+            count: usize,
+        },
+        /// The record is no draft's.
+        #[error("the draft's record could not be read")]
+        Record(#[source] draft::Error),
+        /// The draft holds pages but no record of them.
+        #[error("the draft holds no record of its pages")]
+        NoRecord,
+        /// The record says another number of pages than the draft holds.
+        #[error("the draft's record names {record} pages, and it holds {pages}")]
+        Pages {
+            /// The pages the record names.
+            record: usize,
+            /// The pages the draft holds.
+            pages: usize,
+        },
+        /// A page could not be decoded.
+        #[error("the draft's page {part} could not be taken")]
+        Page {
+            /// Its part.
+            part: Part,
+            /// Why.
+            #[source]
+            source: Undecodable,
+        },
+    }
 }
 
 /// A page of the draft: the page, and the part its bytes are kept in.

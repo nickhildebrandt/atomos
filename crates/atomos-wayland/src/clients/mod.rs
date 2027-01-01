@@ -707,15 +707,17 @@ impl fmt::Display for Held {
     }
 }
 
-/// Why a connection is not served.
-#[derive(Debug, thiserror::Error)]
-pub enum Unserved {
-    /// A bound of the connections refused it: it is closed at once.
-    #[error("{0}")]
-    Refused(Refused),
-    /// Its socket could not be duplicated, made not to wait or watched.
-    #[error("its socket could not be taken in")]
-    Socket(#[source] io::Error),
+atomos_error::error! {
+    /// Why a connection is not served.
+    #[derive(Debug)]
+    pub enum Unserved {
+        /// A bound of the connections refused it: it is closed at once.
+        #[error("{0}")]
+        Refused(Refused),
+        /// Its socket could not be duplicated, made not to wait or watched.
+        #[error("its socket could not be taken in")]
+        Socket(#[source] io::Error),
+    }
 }
 
 impl Unserved {
@@ -731,17 +733,19 @@ impl Unserved {
     }
 }
 
-/// Why the clients cannot be dispatched at all.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The display's epoll instance could not be asked which clients are
-    /// ready.
-    #[error("the clients' sockets could not be polled")]
-    Poll(#[source] io::Error),
-    /// The dispatching thread's processor clock, which a holder's window
-    /// counts, could not be read.
-    #[error("the dispatching thread's processor clock could not be read")]
-    Clock(#[source] atomos_syscall_process::Errno),
+atomos_error::error! {
+    /// Why the clients cannot be dispatched at all.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The display's epoll instance could not be asked which clients are
+        /// ready.
+        #[error("the clients' sockets could not be polled")]
+        Poll(#[source] io::Error),
+        /// The dispatching thread's processor clock, which a holder's window
+        /// counts, could not be read.
+        #[error("the dispatching thread's processor clock could not be read")]
+        Clock(#[source] atomos_syscall_process::Errno),
+    }
 }
 
 impl Clients {

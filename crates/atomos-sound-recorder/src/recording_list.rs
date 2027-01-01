@@ -60,33 +60,35 @@ const BATCH: i32 = 32;
 /// How long the discoverer may take for one file.
 const DISCOVERING: u64 = 10;
 
-/// What a task of the list's could not do.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// `GStreamer` could not start.
-    #[error("GStreamer could not start")]
-    Started(#[source] glib::Error),
-    /// The thread panicked.
-    #[error("the worker thread panicked")]
-    Panicked,
-    /// `GStreamer`'s discoverer could not read the file.
-    #[error("the discoverer could not read the file")]
-    Discovery(#[source] glib::Error),
-    /// The discoverer read the file and found no duration in it.
-    #[error("the file has no duration")]
-    Unmeasured,
-    /// A waveform's cache could not be written, moved or deleted.
-    #[error("the cache file could not be changed")]
-    Cache(#[source] std::io::Error),
-    /// A waveform's cache is there and could not be read.
-    #[error(transparent)]
-    CacheUnread(glib::Error),
-    /// A waveform's cache was read and is no cache of the model's format.
-    #[error(transparent)]
-    CacheMalformed(peaks::Error),
-    /// The recordings directory could not be made.
-    #[error("the recordings directory could not be made")]
-    Directory(#[source] std::io::Error),
+atomos_error::error! {
+    /// What a task of the list's could not do.
+    #[derive(Debug)]
+    pub enum Error {
+        /// `GStreamer` could not start.
+        #[error("GStreamer could not start")]
+        Started(#[source] glib::Error),
+        /// The thread panicked.
+        #[error("the worker thread panicked")]
+        Panicked,
+        /// `GStreamer`'s discoverer could not read the file.
+        #[error("the discoverer could not read the file")]
+        Discovery(#[source] glib::Error),
+        /// The discoverer read the file and found no duration in it.
+        #[error("the file has no duration")]
+        Unmeasured,
+        /// A waveform's cache could not be written, moved or deleted.
+        #[error("the cache file could not be changed")]
+        Cache(#[source] std::io::Error),
+        /// A waveform's cache is there and could not be read.
+        #[error(transparent)]
+        CacheUnread(glib::Error),
+        /// A waveform's cache was read and is no cache of the model's format.
+        #[error(transparent)]
+        CacheMalformed(peaks::Error),
+        /// The recordings directory could not be made.
+        #[error("the recordings directory could not be made")]
+        Directory(#[source] std::io::Error),
+    }
 }
 
 /// The list's state that its callbacks share.

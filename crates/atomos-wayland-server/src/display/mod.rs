@@ -58,10 +58,12 @@ pub struct Display<D: 'static> {
     poll: Arc<OwnedFd>,
 }
 
-/// Why a display could not be made.
-#[derive(Debug, thiserror::Error)]
-#[error("the display's epoll instance could not be made")]
-pub struct Unmade(#[source] pub io::Error);
+atomos_error::error! {
+    /// Why a display could not be made.
+    #[error("the display's epoll instance could not be made")]
+    #[derive(Debug)]
+    pub struct Unmade(#[source] pub io::Error);
+}
 
 impl<D: 'static> Display<D> {
     /// A display of no client and no global.

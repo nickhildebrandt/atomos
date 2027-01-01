@@ -69,124 +69,126 @@ pub(crate) const IMAGE: &str = "sysroot";
 /// checks them carries them.
 pub(crate) const PINS: &str = "crates/atomos-sysroot/data";
 
-/// Why the sysroot was not laid or pinned.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// The sysroot is named by no variable.
-    #[error(
-        "{} is not set: `.cargo/config.toml` names the sysroot, and cargo sets it for what it runs",
-        atomos_sysroot::VARIABLE
-    )]
-    Unnamed,
-    /// A pin does not read.
-    #[error(transparent)]
-    Pins(#[from] atomos_sysroot::Unlinkable),
-    /// A pin names a component this program builds none of.
-    #[error("the pin of {0} names a component this program has no recipe for")]
-    Unbuilt(String),
-    /// A pin names another release than the recipe builds.
-    #[error(
-        "the pin of {component} is of {pinned}, and its recipe builds {built}: `cargo xtask \
-         sysroot pin` pins what it builds"
-    )]
-    Release {
-        /// The component.
-        component: String,
-        /// The release the pin names.
-        pinned: String,
-        /// The release the recipe builds.
-        built: &'static str,
-    },
-    /// A file of the workspace could not be read or written.
-    #[error("{doing} {}", path.display())]
-    File {
-        /// What was being done.
-        doing: &'static str,
-        /// Where.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The lock list does not read.
-    #[error("{LOCK}")]
-    Lock(#[source] atomos_engine::lock::Error),
-    /// Where this user's store is, nothing says.
-    #[error("neither XDG_CACHE_HOME nor HOME says where this user's store of build results is")]
-    Homeless,
-    /// The store could not be opened.
-    #[error("the store at {}: {why}", path.display())]
-    Store {
-        /// Where.
-        path: PathBuf,
-        /// What it said.
-        why: String,
-    },
-    /// The build sandbox could not be made.
-    #[error("the build sandbox")]
-    Sandbox(#[source] atomos_engine::sandbox::Error),
-    /// The base line's recipes do not read.
-    #[error("the base line's recipes")]
-    Recipes(#[source] atomos_recipe::Refused),
-    /// A recipe of the base line a component is made of was not made.
-    #[error("building the sysroot's {component} from the base line's recipes")]
-    Line {
-        /// The component.
-        component: &'static str,
-        /// What the line's run said.
-        #[source]
-        source: line::Failure,
-    },
-    /// A component's environment holds no one release of LLVM.
-    #[error(
-        "the environment of the sysroot's {component} holds {} where it is to hold one \
-         directory usr/lib/llvm-<major>, its Clang's and its tools'",
-        if found.is_empty() { "none".to_owned() } else { found.join(" and ") }
-    )]
-    Llvm {
-        /// The component.
-        component: &'static str,
-        /// The directories of LLVM's it holds.
-        found: Vec<String>,
-    },
-    /// A component's environment's LLVM is no tree of its own.
-    #[error("the LLVM of the environment of the sysroot's {component}, taken alone")]
-    LlvmTree {
-        /// The component.
-        component: &'static str,
-        /// What the tree said: a hard link to a file outside it.
-        #[source]
-        source: atomos_modulekit::rootfs::Error,
-    },
-    /// A component's recipes' destinations are no tree together.
-    #[error("the sysroot's {component}, its recipes' destinations together")]
-    Joined {
-        /// The component.
-        component: &'static str,
-        /// What the tree said.
-        #[source]
-        source: line::Unjoined,
-    },
-    /// The facility could not build the component.
-    #[error("building the sysroot's {component}")]
-    Built {
-        /// The component.
-        component: &'static str,
-        /// What the facility said.
-        #[source]
-        source: standalone::Error,
-    },
-    /// What the facility made is a path the sysroot cannot hold.
-    #[error("the facility's {component} made {path}, which is no file or link of a sysroot")]
-    Unholdable {
-        /// The component.
-        component: &'static str,
-        /// The path.
-        path: String,
-    },
-    /// The sysroot could not be laid.
-    #[error(transparent)]
-    Laid(#[from] laid::Unlaid),
+atomos_error::error! {
+    /// Why the sysroot was not laid or pinned.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// The sysroot is named by no variable.
+        #[error(
+            "{} is not set: `.cargo/config.toml` names the sysroot, and cargo sets it for what it runs",
+            atomos_sysroot::VARIABLE
+        )]
+        Unnamed,
+        /// A pin does not read.
+        #[error(transparent)]
+        Pins(#[from] atomos_sysroot::Unlinkable),
+        /// A pin names a component this program builds none of.
+        #[error("the pin of {0} names a component this program has no recipe for")]
+        Unbuilt(String),
+        /// A pin names another release than the recipe builds.
+        #[error(
+            "the pin of {component} is of {pinned}, and its recipe builds {built}: `cargo xtask \
+             sysroot pin` pins what it builds"
+        )]
+        Release {
+            /// The component.
+            component: String,
+            /// The release the pin names.
+            pinned: String,
+            /// The release the recipe builds.
+            built: &'static str,
+        },
+        /// A file of the workspace could not be read or written.
+        #[error("{doing} {}", path.display())]
+        File {
+            /// What was being done.
+            doing: &'static str,
+            /// Where.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The lock list does not read.
+        #[error("{LOCK}")]
+        Lock(#[source] atomos_engine::lock::Error),
+        /// Where this user's store is, nothing says.
+        #[error("neither XDG_CACHE_HOME nor HOME says where this user's store of build results is")]
+        Homeless,
+        /// The store could not be opened.
+        #[error("the store at {}: {why}", path.display())]
+        Store {
+            /// Where.
+            path: PathBuf,
+            /// What it said.
+            why: String,
+        },
+        /// The build sandbox could not be made.
+        #[error("the build sandbox")]
+        Sandbox(#[source] atomos_engine::sandbox::Error),
+        /// The base line's recipes do not read.
+        #[error("the base line's recipes")]
+        Recipes(#[source] atomos_recipe::Refused),
+        /// A recipe of the base line a component is made of was not made.
+        #[error("building the sysroot's {component} from the base line's recipes")]
+        Line {
+            /// The component.
+            component: &'static str,
+            /// What the line's run said.
+            #[source]
+            source: line::Failure,
+        },
+        /// A component's environment holds no one release of LLVM.
+        #[error(
+            "the environment of the sysroot's {component} holds {} where it is to hold one \
+             directory usr/lib/llvm-<major>, its Clang's and its tools'",
+            if found.is_empty() { "none".to_owned() } else { found.join(" and ") }
+        )]
+        Llvm {
+            /// The component.
+            component: &'static str,
+            /// The directories of LLVM's it holds.
+            found: Vec<String>,
+        },
+        /// A component's environment's LLVM is no tree of its own.
+        #[error("the LLVM of the environment of the sysroot's {component}, taken alone")]
+        LlvmTree {
+            /// The component.
+            component: &'static str,
+            /// What the tree said: a hard link to a file outside it.
+            #[source]
+            source: atomos_modulekit::rootfs::Error,
+        },
+        /// A component's recipes' destinations are no tree together.
+        #[error("the sysroot's {component}, its recipes' destinations together")]
+        Joined {
+            /// The component.
+            component: &'static str,
+            /// What the tree said.
+            #[source]
+            source: line::Unjoined,
+        },
+        /// The facility could not build the component.
+        #[error("building the sysroot's {component}")]
+        Built {
+            /// The component.
+            component: &'static str,
+            /// What the facility said.
+            #[source]
+            source: standalone::Error,
+        },
+        /// What the facility made is a path the sysroot cannot hold.
+        #[error("the facility's {component} made {path}, which is no file or link of a sysroot")]
+        Unholdable {
+            /// The component.
+            component: &'static str,
+            /// The path.
+            path: String,
+        },
+        /// The sysroot could not be laid.
+        #[error(transparent)]
+        Laid(#[from] laid::Unlaid),
+    }
 }
 
 /// A recipe, as the facility is asked for it: the step whose tree an image

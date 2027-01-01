@@ -130,10 +130,12 @@ impl<'de, T: Deserialize<'de>> Deserialize<'de> for Ordered<T> {
     }
 }
 
-/// The model is no Smithy JSON the generator reads.
-#[derive(Debug, thiserror::Error)]
-#[error("the model is no Smithy model in JSON")]
-pub struct Malformed(#[source] pub atomos_json::Error);
+atomos_error::error! {
+    /// The model is no Smithy JSON the generator reads.
+    #[error("the model is no Smithy model in JSON")]
+    #[derive(Debug)]
+    pub struct Malformed(#[source] pub atomos_json::Error);
+}
 
 /// The model in `bytes`.
 ///

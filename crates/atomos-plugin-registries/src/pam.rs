@@ -192,63 +192,67 @@ impl Rule {
     }
 }
 
-/// Why a text is no stack PAM reads as it is written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}: {why}")]
-pub struct Error {
-    /// The line, from 1.
-    pub line: usize,
-    /// What is wrong there.
-    pub why: Refusal,
+atomos_error::error! {
+    /// Why a text is no stack PAM reads as it is written.
+    #[error("line {line}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The line, from 1.
+        pub line: usize,
+        /// What is wrong there.
+        pub why: Refusal,
+    }
 }
 
-/// What is wrong with a rule.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The file ends in a line continued, and PAM reads none of it
-    /// (`pam_line.c:210-216`).
-    #[error("the file ends in a continued line, and PAM refuses the file")]
-    Continued,
-    /// A type PAM does not know, which it installs as an `auth` rule that
-    /// fails (`pam_handlers.c:130-138`).
-    #[error("illegal module type: {0}")]
-    Kind(String),
-    /// No control (`:156-162`).
-    #[error("no control flag supplied")]
-    NoControl,
-    /// A control PAM cannot read, all of whose actions it makes `bad`
-    /// (`pam_misc.c:252-355`).
-    #[error("{reason} in the control {control:?}")]
-    Control {
-        /// The control, as its token reads.
-        control: String,
-        /// Linux-PAM's words for what it expected.
-        reason: &'static str,
-    },
-    /// A square bracket that is not closed, so that the token runs to the
-    /// line's end (`pam_misc.c:76-85`).
-    #[error("a '[' without its ']'")]
-    Unclosed,
-    /// No module (`pam_handlers.c:226-233`), or no stack to include
-    /// (`:376-380`).
-    #[error("no module name supplied")]
-    NoModule,
-    /// A module whose name PAM takes nothing from (`:577-602`): the file
-    /// fails.
-    #[error("{0:?} names no module")]
-    Unnamed(String),
-    /// A NUL, after which PAM reads nothing of the line, whatever continues
-    /// it (`pam_line.c:113-122`).
-    #[error("a NUL, after which PAM reads nothing of the line")]
-    Nul,
-    /// A carriage return, vertical tab or form feed in a word, which PAM
-    /// reads as part of it (`pam_misc.c:49`).
-    #[error("{0:?} holds a carriage return, vertical tab or form feed")]
-    Blank(String),
-    /// Words after an included stack's name, which PAM passes by
-    /// (`pam_handlers.c:217-218`).
-    #[error("words after the stack {0}, which PAM passes by")]
-    AfterStack(String),
+atomos_error::error! {
+    /// What is wrong with a rule.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The file ends in a line continued, and PAM reads none of it
+        /// (`pam_line.c:210-216`).
+        #[error("the file ends in a continued line, and PAM refuses the file")]
+        Continued,
+        /// A type PAM does not know, which it installs as an `auth` rule that
+        /// fails (`pam_handlers.c:130-138`).
+        #[error("illegal module type: {0}")]
+        Kind(String),
+        /// No control (`:156-162`).
+        #[error("no control flag supplied")]
+        NoControl,
+        /// A control PAM cannot read, all of whose actions it makes `bad`
+        /// (`pam_misc.c:252-355`).
+        #[error("{reason} in the control {control:?}")]
+        Control {
+            /// The control, as its token reads.
+            control: String,
+            /// Linux-PAM's words for what it expected.
+            reason: &'static str,
+        },
+        /// A square bracket that is not closed, so that the token runs to the
+        /// line's end (`pam_misc.c:76-85`).
+        #[error("a '[' without its ']'")]
+        Unclosed,
+        /// No module (`pam_handlers.c:226-233`), or no stack to include
+        /// (`:376-380`).
+        #[error("no module name supplied")]
+        NoModule,
+        /// A module whose name PAM takes nothing from (`:577-602`): the file
+        /// fails.
+        #[error("{0:?} names no module")]
+        Unnamed(String),
+        /// A NUL, after which PAM reads nothing of the line, whatever continues
+        /// it (`pam_line.c:113-122`).
+        #[error("a NUL, after which PAM reads nothing of the line")]
+        Nul,
+        /// A carriage return, vertical tab or form feed in a word, which PAM
+        /// reads as part of it (`pam_misc.c:49`).
+        #[error("{0:?} holds a carriage return, vertical tab or form feed")]
+        Blank(String),
+        /// Words after an included stack's name, which PAM passes by
+        /// (`pam_handlers.c:217-218`).
+        #[error("words after the stack {0}, which PAM passes by")]
+        AfterStack(String),
+    }
 }
 
 /// The directories Linux-PAM 1.7.4 reads a service's stack from, first to

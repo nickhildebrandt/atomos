@@ -61,26 +61,28 @@ impl Entry {
     }
 }
 
-/// Why an entry does not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Longer than an entry is.
-    #[error("the entry is {size} bytes, and an entry is at most {LARGEST}")]
-    Large {
-        /// Its size.
-        size: usize,
-    },
-    /// A line that is not the one expected there.
-    #[error("line {line} of the entry is not {expected}")]
-    Line {
-        /// Its number, from one.
-        line: usize,
-        /// What was expected there.
-        expected: &'static str,
-    },
-    /// Its act does not read.
-    #[error("the entry's act does not read")]
-    Act(#[source] act::Error),
+atomos_error::error! {
+    /// Why an entry does not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Longer than an entry is.
+        #[error("the entry is {size} bytes, and an entry is at most {LARGEST}")]
+        Large {
+            /// Its size.
+            size: usize,
+        },
+        /// A line that is not the one expected there.
+        #[error("line {line} of the entry is not {expected}")]
+        Line {
+            /// Its number, from one.
+            line: usize,
+            /// What was expected there.
+            expected: &'static str,
+        },
+        /// Its act does not read.
+        #[error("the entry's act does not read")]
+        Act(#[source] act::Error),
+    }
 }
 
 /// A count in decimal, its one writing.

@@ -22,7 +22,7 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::Error;
+use atomos_error::Error;
 
 use crate::reading::{self, Place, Read};
 
@@ -153,7 +153,7 @@ fn read_off(
     claims: &[atomos_config::expectations::Expectation],
 ) -> Result<atomos_config::protection::matrix::Matrix, Error> {
     atomos_config::protection::matrix::of(config, claims).map_err(|contradiction| {
-        anyhow::anyhow!("{display}: {}", atomos_error::said(&contradiction))
+        Error::message(format!("{display}: {}", atomos_error::said(&contradiction)))
     })
 }
 
@@ -307,7 +307,7 @@ mod tests {
         .expect("its authority");
         let binding = Binding::beside(&place, None);
         let refused = bound(&display, &mut read, &binding, |_| {
-            Err::<(), _>(anyhow::anyhow!("nothing made"))
+            Err::<(), _>(atomos_error::Error::message("nothing made"))
         })
         .map(|_| ())
         .expect_err("refused");

@@ -76,7 +76,6 @@ glib = { workspace = true }
 gtk = { workspace = true }
 # The display: GtkSourceView's view, buffer and completion.
 sourceview5 = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A launcher's calls of the program on the tests' bus (decision 0239).

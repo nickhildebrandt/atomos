@@ -167,12 +167,14 @@ pub const WINDOW: (Duration, Duration) = (Duration::from_millis(200), Duration::
 /// as it starts and what it does under load are both met.
 pub const FREE: (Duration, Duration) = (Duration::from_millis(500), Duration::from_secs(3));
 
-/// A word of `ATOMOS_FLAKES_ROWS` that names no row.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("ATOMOS_FLAKES_ROWS names {word:?}, no row: the rows are 1 to {}", ROWS.len())]
-pub struct NoRow {
-    /// The word.
-    pub word: String,
+atomos_error::error! {
+    /// A word of `ATOMOS_FLAKES_ROWS` that names no row.
+    #[error("ATOMOS_FLAKES_ROWS names {word:?}, no row: the rows are 1 to {}", ROWS.len())]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NoRow {
+        /// The word.
+        pub word: String,
+    }
 }
 
 /// The rows `named` names, by number from one and a comma between, or

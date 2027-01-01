@@ -363,64 +363,65 @@ impl View for Recording<'_> {
     }
 }
 
-/// Why a resource was not realised.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// No realiser makes resources of this kind.
-    #[error("no realiser makes a resource of the kind {}", .0.word())]
-    Unrealised(ResourceKind),
-    /// The realisation read what its resource's footprint does not
-    /// declare: a read outside the resource's key (decision 0275 point 7).
-    #[error(
-        "the realiser of the kind {} read what its resource's footprint does not declare: {}",
-        kind.word(),
-        said(reads)
-    )]
-    Undeclared {
-        /// The kind.
-        kind: ResourceKind,
-        /// The reads the footprint does not cover, in order.
-        reads: Vec<Read>,
-    },
-    /// The realisation put two entries at one path.
-    #[error("the realisation puts two entries at {0}")]
-    Twice(NormalPath),
-    /// A resource of a kind realised a set at a time, asked for alone:
-    /// what it adds is a line of its instance's file, which the rest of the
-    /// instance's resources of the kind make with it.
-    #[error(
-        "a resource of the kind {} is realised with every other its instance declares, never \
-         alone",
-        .0.word()
-    )]
-    Alone(ResourceKind),
-    /// A set asked to be realised as one kind holds a resource of another.
-    #[error(
-        "a resource of the kind {} is no resource of the kind {}, the set's",
-        found.word(),
-        kind.word()
-    )]
-    Mixed {
-        /// The set's kind.
-        kind: ResourceKind,
-        /// The kind of the resource of another, said in place of the
-        /// resource, whose parameters may hold a secret (C-SECRET-1).
-        found: ResourceKind,
-    },
-    /// What the realisation read cannot make the resource: an owner the
-    /// composition has no account for, say.
-    #[error("{0}")]
-    Unmet(String),
-    /// The kind's realiser makes no resource of this form yet: a file whose
-    /// content is a template, say, which the file's realiser makes once
-    /// roadmap M3.139's rest lands.
-    #[error("the realiser of the kind {} makes no {form}", kind.word())]
-    Form {
-        /// The kind.
-        kind: ResourceKind,
-        /// The form, in words.
-        form: &'static str,
-    },
+atomos_error::error! {
+    /// Why a resource was not realised.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// No realiser makes resources of this kind.
+        #[error("no realiser makes a resource of the kind {}", .0.word())]
+        Unrealised(ResourceKind),
+        /// The realisation read what its resource's footprint does not
+        /// declare: a read outside the resource's key (decision 0275 point 7).
+        #[error(
+            "the realiser of the kind {} read what its resource's footprint does not declare: {}",
+            kind.word(),
+            said(reads)
+        )]
+        Undeclared {
+            /// The kind.
+            kind: ResourceKind,
+            /// The reads the footprint does not cover, in order.
+            reads: Vec<Read>,
+        },
+        /// The realisation put two entries at one path.
+        #[error("the realisation puts two entries at {0}")]
+        Twice(NormalPath),
+        /// A resource of a kind realised a set at a time, asked for alone:
+        /// what it adds is a line of its instance's file, which the rest of the
+        /// instance's resources of the kind make with it.
+        #[error(
+            "a resource of the kind {} is realised with every other its instance declares, never \
+             alone", .0.word()
+        )]
+        Alone(ResourceKind),
+        /// A set asked to be realised as one kind holds a resource of another.
+        #[error(
+            "a resource of the kind {} is no resource of the kind {}, the set's",
+            found.word(),
+            kind.word()
+        )]
+        Mixed {
+            /// The set's kind.
+            kind: ResourceKind,
+            /// The kind of the resource of another, said in place of the
+            /// resource, whose parameters may hold a secret (C-SECRET-1).
+            found: ResourceKind,
+        },
+        /// What the realisation read cannot make the resource: an owner the
+        /// composition has no account for, say.
+        #[error("{0}")]
+        Unmet(String),
+        /// The kind's realiser makes no resource of this form yet: a file whose
+        /// content is a template, say, which the file's realiser makes once
+        /// roadmap M3.139's rest lands.
+        #[error("the realiser of the kind {} makes no {form}", kind.word())]
+        Form {
+            /// The kind.
+            kind: ResourceKind,
+            /// The form, in words.
+            form: &'static str,
+        },
+    }
 }
 
 /// The identifiers of `owner`, read through `view`: `root`'s are 0 by

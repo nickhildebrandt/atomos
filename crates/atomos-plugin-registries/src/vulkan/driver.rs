@@ -23,33 +23,35 @@ pub struct Driver {
     pub api_version: String,
 }
 
-/// Why a text is no driver's manifest the loader takes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The text is no JSON cJSON reads alike (I2).
-    #[error(transparent)]
-    Json(#[from] json::Error),
-    /// `file_format_version` is missing or no string (I3, I4).
-    #[error("the manifest has no file_format_version string")]
-    NoVersion,
-    /// `ICD` is missing or no object (I5).
-    #[error("the manifest has no ICD object")]
-    NoIcd,
-    /// `ICD.library_path` is missing, no string or empty (I6, I7; the loader
-    /// prints any other value as a library's name).
-    #[error("ICD has no library_path naming a library")]
-    NoLibrary,
-    /// `ICD.api_version` is missing or no string (I8, I9).
-    #[error("ICD has no api_version string")]
-    NoApiVersion,
-    /// `ICD.api_version` is no version, or one of a variant other than 0
-    /// (I10).
-    #[error("ICD's api_version {0:?} is no version the loader takes")]
-    ApiVersion(String),
-    /// `ICD.library_arch` says 32 bits, which no loader of atomos takes
-    /// (I12).
-    #[error("the manifest is for a 32-bit library")]
-    Arch,
+atomos_error::error! {
+    /// Why a text is no driver's manifest the loader takes.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The text is no JSON cJSON reads alike (I2).
+        #[error(transparent)]
+        Json(#[from] json::Error),
+        /// `file_format_version` is missing or no string (I3, I4).
+        #[error("the manifest has no file_format_version string")]
+        NoVersion,
+        /// `ICD` is missing or no object (I5).
+        #[error("the manifest has no ICD object")]
+        NoIcd,
+        /// `ICD.library_path` is missing, no string or empty (I6, I7; the loader
+        /// prints any other value as a library's name).
+        #[error("ICD has no library_path naming a library")]
+        NoLibrary,
+        /// `ICD.api_version` is missing or no string (I8, I9).
+        #[error("ICD has no api_version string")]
+        NoApiVersion,
+        /// `ICD.api_version` is no version, or one of a variant other than 0
+        /// (I10).
+        #[error("ICD's api_version {0:?} is no version the loader takes")]
+        ApiVersion(String),
+        /// `ICD.library_arch` says 32 bits, which no loader of atomos takes
+        /// (I12).
+        #[error("the manifest is for a 32-bit library")]
+        Arch,
+    }
 }
 
 /// A driver's manifest, `text`.

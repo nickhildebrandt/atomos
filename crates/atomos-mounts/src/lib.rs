@@ -72,26 +72,29 @@ pub struct Mount {
     pub file_system_options: Vec<String>,
 }
 
-/// Why the mount table was not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file could not be read.
-    #[error("{} cannot be read", path.display())]
-    Unreadable {
-        /// The file.
-        path: PathBuf,
-        /// Why not.
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the mount table was not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file could not be read.
+        #[error("{} cannot be read", path.display())]
+        Unreadable {
+            /// The file.
+            path: PathBuf,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
 
-    /// A line that is not a mount as `proc_pid_mountinfo(5)` writes one.
-    #[error("line {line} of the mount table is not a mount: {why}")]
-    Malformed {
-        /// Its number, from one.
-        line: usize,
-        /// What is wrong with it.
-        why: &'static str,
-    },
+        /// A line that is not a mount as `proc_pid_mountinfo(5)` writes one.
+        #[error("line {line} of the mount table is not a mount: {why}")]
+        Malformed {
+            /// Its number, from one.
+            line: usize,
+            /// What is wrong with it.
+            why: &'static str,
+        },
+    }
 }
 
 /// The mount table of the calling process, as the kernel says it now.

@@ -274,76 +274,80 @@ struct RawTagTree {
     exceptions: Vec<Exception>,
 }
 
-/// Why a tag's tree as written is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unstated {
-    /// Neither a pinned tree nor an absent one nor a holder, or more than
-    /// one.
-    #[error(
-        "a tag's tree is either pinned -- object, commit, tree, export_tree, url and content -- \
-         or absent with its reason, or, where the project keeps no repository, its \
-         no_repository and its holder: exactly one of them"
-    )]
-    NotOneWay,
-    /// A project that keeps no repository and names no second holder, or a
-    /// holder named beside a project's repository.
-    #[error(
-        "a release whose project keeps no repository is held to a second holder of its source, \
-         and only it: no_repository and holder come together, or the release is refused"
-    )]
-    NoHolder,
-    /// A holder's description or archive whose address names no file.
-    #[error("a holder's description and archive are files: each address names one")]
-    Fileless,
-    /// An absent tree, an exception, a removal or a trust that does not
-    /// say why.
-    #[error("a tag's tree that is absent, and every exception, removal and trust, says why")]
-    Unexplained,
-    /// An exception, a removal or a trust that names no file.
-    #[error(
-        "an exception, a removal and a trust name the files they are the reason for: one at least"
-    )]
-    Empty,
-    /// A path accounted for twice.
-    #[error(
-        "{0} is accounted for twice: a file is regenerated, trusted, removed or one exception's, \
-         once"
-    )]
-    Twice(String),
+atomos_error::error! {
+    /// Why a tag's tree as written is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unstated {
+        /// Neither a pinned tree nor an absent one nor a holder, or more than
+        /// one.
+        #[error(
+            "a tag's tree is either pinned -- object, commit, tree, export_tree, url and content -- \
+             or absent with its reason, or, where the project keeps no repository, its \
+             no_repository and its holder: exactly one of them"
+        )]
+        NotOneWay,
+        /// A project that keeps no repository and names no second holder, or a
+        /// holder named beside a project's repository.
+        #[error(
+            "a release whose project keeps no repository is held to a second holder of its source, \
+             and only it: no_repository and holder come together, or the release is refused"
+        )]
+        NoHolder,
+        /// A holder's description or archive whose address names no file.
+        #[error("a holder's description and archive are files: each address names one")]
+        Fileless,
+        /// An absent tree, an exception, a removal or a trust that does not
+        /// say why.
+        #[error("a tag's tree that is absent, and every exception, removal and trust, says why")]
+        Unexplained,
+        /// An exception, a removal or a trust that names no file.
+        #[error(
+            "an exception, a removal and a trust name the files they are the reason for: one at least"
+        )]
+        Empty,
+        /// A path accounted for twice.
+        #[error(
+            "{0} is accounted for twice: a file is regenerated, trusted, removed or one exception's, \
+             once"
+        )]
+        Twice(String),
+    }
 }
 
-/// Why a tag's object and its commit are not the chain a recipe pins.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unlinked {
-    /// An annotated tag whose object was not given, or a lightweight one
-    /// given an object.
-    #[error(
-        "the tag {0} is {1}: its object is read where it is annotated, and none where it is \
-         lightweight, named by its commit"
-    )]
-    Object(String, &'static str),
-    /// The tag object read is another than the one pinned.
-    #[error("the tag object read is {found}, and the recipe pins {pinned}")]
-    TagName {
-        /// git's name of the object read.
-        found: String,
-        /// The object the recipe pins.
-        pinned: String,
-    },
-    /// The tag object names another commit, or no commit.
-    #[error("the tag object names no commit {0}: its header says another, or none")]
-    TagCommit(String),
-    /// The commit read is another than the one pinned.
-    #[error("the commit read is {found}, and the recipe pins {pinned}")]
-    CommitName {
-        /// git's name of the commit read.
-        found: String,
-        /// The commit the recipe pins.
-        pinned: String,
-    },
-    /// The commit names another tree, or none.
-    #[error("the commit names no tree {0}: its header says another, or none")]
-    CommitTree(String),
+atomos_error::error! {
+    /// Why a tag's object and its commit are not the chain a recipe pins.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unlinked {
+        /// An annotated tag whose object was not given, or a lightweight one
+        /// given an object.
+        #[error(
+            "the tag {0} is {1}: its object is read where it is annotated, and none where it is \
+             lightweight, named by its commit"
+        )]
+        Object(String, &'static str),
+        /// The tag object read is another than the one pinned.
+        #[error("the tag object read is {found}, and the recipe pins {pinned}")]
+        TagName {
+            /// git's name of the object read.
+            found: String,
+            /// The object the recipe pins.
+            pinned: String,
+        },
+        /// The tag object names another commit, or no commit.
+        #[error("the tag object names no commit {0}: its header says another, or none")]
+        TagCommit(String),
+        /// The commit read is another than the one pinned.
+        #[error("the commit read is {found}, and the recipe pins {pinned}")]
+        CommitName {
+            /// git's name of the commit read.
+            found: String,
+            /// The commit the recipe pins.
+            pinned: String,
+        },
+        /// The commit names another tree, or none.
+        #[error("the commit names no tree {0}: its header says another, or none")]
+        CommitTree(String),
+    }
 }
 
 impl TryFrom<RawTagTree> for TagTree {

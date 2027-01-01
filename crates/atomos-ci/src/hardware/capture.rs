@@ -191,45 +191,47 @@ pub fn read(rest: &[String]) -> Result<Capture, Error> {
     })
 }
 
-/// Why a capture's archive was not kept.
-#[derive(Debug, thiserror::Error)]
-pub enum Unkept {
-    /// The archive is not as long as the record says.
-    #[error("the archive read is {read} bytes and its record says {said}")]
-    Length {
-        /// What was read.
-        read: usize,
-        /// What the record says.
-        said: i64,
-    },
-    /// The directory is inside a Git repository.
-    #[error("{} is inside the Git repository at {}: a capture is never kept where it could be committed", directory.display(), repository.display())]
-    Repository {
-        /// The directory.
-        directory: PathBuf,
-        /// The repository's top.
-        repository: PathBuf,
-    },
-    /// The directory may be read by others.
-    #[error("{} may be read by others (mode {mode:o}): a capture is kept in a directory of its owner's alone", directory.display())]
-    Open {
-        /// The directory.
-        directory: PathBuf,
-        /// Its mode.
-        mode: u32,
-    },
-    /// No directory is known for it.
-    #[error("no place for the captures: name one with --archive")]
-    Homeless(#[source] atomos_directories::Error),
-    /// The archive could not be written.
-    #[error("the capture could not be kept in {}", path.display())]
-    Written {
-        /// The file or the directory.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a capture's archive was not kept.
+    #[derive(Debug)]
+    pub enum Unkept {
+        /// The archive is not as long as the record says.
+        #[error("the archive read is {read} bytes and its record says {said}")]
+        Length {
+            /// What was read.
+            read: usize,
+            /// What the record says.
+            said: i64,
+        },
+        /// The directory is inside a Git repository.
+        #[error("{} is inside the Git repository at {}: a capture is never kept where it could be committed", directory.display(), repository.display())]
+        Repository {
+            /// The directory.
+            directory: PathBuf,
+            /// The repository's top.
+            repository: PathBuf,
+        },
+        /// The directory may be read by others.
+        #[error("{} may be read by others (mode {mode:o}): a capture is kept in a directory of its owner's alone", directory.display())]
+        Open {
+            /// The directory.
+            directory: PathBuf,
+            /// Its mode.
+            mode: u32,
+        },
+        /// No directory is known for it.
+        #[error("no place for the captures: name one with --archive")]
+        Homeless(#[source] atomos_directories::Error),
+        /// The archive could not be written.
+        #[error("the capture could not be kept in {}", path.display())]
+        Written {
+            /// The file or the directory.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// The repository `directory` is inside, where it is: the nearest of it

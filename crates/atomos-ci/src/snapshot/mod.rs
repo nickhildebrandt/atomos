@@ -179,15 +179,17 @@ impl Kind {
     }
 }
 
-/// Why the form a place says could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum FormUnread {
-    /// Its file could not be read.
-    #[error("{FORM} could not be read")]
-    Unread(#[source] std::io::Error),
-    /// Its file holds no number and moment.
-    #[error("{FORM} holds {0:?}, no form and moment")]
-    Unsaid(String),
+atomos_error::error! {
+    /// Why the form a place says could not be read.
+    #[derive(Debug)]
+    pub enum FormUnread {
+        /// Its file could not be read.
+        #[error("{FORM} could not be read")]
+        Unread(#[source] std::io::Error),
+        /// Its file holds no number and moment.
+        #[error("{FORM} holds {0:?}, no form and moment")]
+        Unsaid(String),
+    }
 }
 
 /// The form a place says it is in, as [`FORM`] says it.
@@ -331,147 +333,151 @@ fn hours(age: SignedDuration) -> String {
     }
 }
 
-/// Why a snapshot is not current, judged by its stamp and its copies.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Stale {
-    /// Its place holds no copy, or more than one.
-    #[error("{} holds {count} {}, not one", .kind.named(), .kind.copies())]
-    Copies {
-        /// The snapshot.
-        kind: Kind,
-        /// How many it holds.
-        count: usize,
-    },
-    /// No refresh ever finished.
-    #[error("{} was never refreshed here", .kind.named())]
-    Never {
-        /// The snapshot.
-        kind: Kind,
-    },
-    /// Its stamp says no moment.
-    #[error("{}'s stamp says no moment: {stamp:?}", .kind.named())]
-    NoMoment {
-        /// The snapshot.
-        kind: Kind,
-        /// What the stamp says.
-        stamp: String,
-    },
-    /// Its stamp is more than [`SKEW`] ahead of the clock.
-    #[error("{} says it was refreshed at {stamp}, ahead of this machine's clock", .kind.named())]
-    Ahead {
-        /// The snapshot.
-        kind: Kind,
-        /// What the stamp says.
-        stamp: String,
-    },
-    /// It is older than [`LIFETIME`].
-    #[error("{} was refreshed {age} ago, past the {} hours it is current for", .kind.named(), LIFETIME.as_hours())]
-    Old {
-        /// The snapshot.
-        kind: Kind,
-        /// How old it is, said.
-        age: String,
-    },
+atomos_error::error! {
+    /// Why a snapshot is not current, judged by its stamp and its copies.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Stale {
+        /// Its place holds no copy, or more than one.
+        #[error("{} holds {count} {}, not one", kind.named(), kind.copies())]
+        Copies {
+            /// The snapshot.
+            kind: Kind,
+            /// How many it holds.
+            count: usize,
+        },
+        /// No refresh ever finished.
+        #[error("{} was never refreshed here", kind.named())]
+        Never {
+            /// The snapshot.
+            kind: Kind,
+        },
+        /// Its stamp says no moment.
+        #[error("{}'s stamp says no moment: {stamp:?}", kind.named())]
+        NoMoment {
+            /// The snapshot.
+            kind: Kind,
+            /// What the stamp says.
+            stamp: String,
+        },
+        /// Its stamp is more than [`SKEW`] ahead of the clock.
+        #[error("{} says it was refreshed at {stamp}, ahead of this machine's clock", kind.named())]
+        Ahead {
+            /// The snapshot.
+            kind: Kind,
+            /// What the stamp says.
+            stamp: String,
+        },
+        /// It is older than [`LIFETIME`].
+        #[error("{} was refreshed {age} ago, past the {} hours it is current for", kind.named(), LIFETIME.as_hours())]
+        Old {
+            /// The snapshot.
+            kind: Kind,
+            /// How old it is, said.
+            age: String,
+        },
+    }
 }
 
-/// A snapshot a run cannot judge by: where it is, why, and the command
-/// that refreshes it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum NotCurrent {
-    /// Its place cannot be found.
-    #[error("{}: neither its variable nor HOME is set; refresh it with cargo xtask schedule run {}", .0.named(), .0.job())]
-    Placeless(Kind),
-    /// Its place was written by an older program than this one, in a form
-    /// this one does not read ([`FORM`]): nothing else of it is judged.
-    #[error(
-        "{} in {place} was written by an older program, {found}, and this one reads form {ours}: run cargo xtask schedule install from a checkout of the live head -- develop, or the newest line QA has pinned -- never a lane's, then cargo xtask schedule run {}",
-        .kind.named(),
-        .kind.job()
-    )]
-    Older {
-        /// The snapshot.
-        kind: Kind,
-        /// Its place.
-        place: String,
-        /// What its place says of its form.
-        found: Found,
-        /// The form this program reads.
-        ours: u32,
-    },
-    /// Its place was written by a newer program than this one, in a form
-    /// this one does not read.
-    #[error(
-        "{} in {place} was written by a newer program, form {found}, and this one reads form {ours}: judge it with a program built from a tree as new as the one its timer runs",
-        .kind.named()
-    )]
-    Newer {
-        /// The snapshot.
-        kind: Kind,
-        /// Its place.
-        place: String,
-        /// The form its place says.
-        found: u32,
-        /// The form this program reads.
-        ours: u32,
-    },
-    /// Its place says no form it was written in, though a refresh stamped
-    /// it. Its cause is said whole into `why`, as [`NotCurrent::Unlisted`]'s
-    /// is.
-    #[error(
-        "{} in {place} says no form it was written in ({why}); refresh it with cargo xtask schedule run {}",
-        .kind.named(),
-        .kind.job()
-    )]
-    Unformed {
-        /// The snapshot.
-        kind: Kind,
-        /// Its place.
-        place: String,
-        /// Why, said.
-        why: String,
-    },
-    /// Its place holds no current copy.
-    #[error(
-        "{} in {place} is not current; refresh it with cargo xtask schedule run {}, and ask cargo xtask schedule check {} whether its timer runs this program's schedule",
-        .kind.named(),
-        .kind.job(),
-        .kind.job()
-    )]
-    Stale {
-        /// The snapshot.
-        kind: Kind,
-        /// Its place.
-        place: String,
-        /// Why.
-        #[source]
-        stale: Stale,
-    },
-    /// The checkout it is judged for declares no register of adopted code
-    /// it can derive: what that checkout adopts cannot be known kept. Its cause is
-    /// said whole into `why`, since a verdict on the snapshots is compared
-    /// and cloned ([`Snapshots`]) and the reader's error is neither.
-    #[error(
-        "the advisory snapshot cannot be judged for {checkout}: its adopted code could not be read ({why})"
-    )]
-    Unlisted {
-        /// The checkout.
-        checkout: String,
-        /// Why, said whole.
-        why: String,
-    },
-    /// A version the checkout adopts has no index entry: the deps stage of
-    /// a run of it could not judge whether upstream yanked it.
-    #[error(
-        "the advisory snapshot in {place} keeps no index entry of {unkept}, which {checkout} adopts; refresh it with cargo xtask schedule run advisory-snapshot {checkout}"
-    )]
-    Unkept {
-        /// Its place.
-        place: String,
-        /// The checkout.
-        checkout: String,
-        /// Each crate and version without its entry, said.
-        unkept: String,
-    },
+atomos_error::error! {
+    /// A snapshot a run cannot judge by: where it is, why, and the command
+    /// that refreshes it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum NotCurrent {
+        /// Its place cannot be found.
+        #[error("{}: neither its variable nor HOME is set; refresh it with cargo xtask schedule run {}", .0.named(), .0.job())]
+        Placeless(Kind),
+        /// Its place was written by an older program than this one, in a form
+        /// this one does not read ([`FORM`]): nothing else of it is judged.
+        #[error(
+            "{} in {place} was written by an older program, {found}, and this one reads form {ours}: run cargo xtask schedule install from a checkout of the live head -- develop, or the newest line QA has pinned -- never a lane's, then cargo xtask schedule run {}",
+            kind.named(),
+            kind.job()
+        )]
+        Older {
+            /// The snapshot.
+            kind: Kind,
+            /// Its place.
+            place: String,
+            /// What its place says of its form.
+            found: Found,
+            /// The form this program reads.
+            ours: u32,
+        },
+        /// Its place was written by a newer program than this one, in a form
+        /// this one does not read.
+        #[error(
+            "{} in {place} was written by a newer program, form {found}, and this one reads form {ours}: judge it with a program built from a tree as new as the one its timer runs",
+            kind.named()
+        )]
+        Newer {
+            /// The snapshot.
+            kind: Kind,
+            /// Its place.
+            place: String,
+            /// The form its place says.
+            found: u32,
+            /// The form this program reads.
+            ours: u32,
+        },
+        /// Its place says no form it was written in, though a refresh stamped
+        /// it. Its cause is said whole into `why`, as [`NotCurrent::Unlisted`]'s
+        /// is.
+        #[error(
+            "{} in {place} says no form it was written in ({why}); refresh it with cargo xtask schedule run {}",
+            kind.named(),
+            kind.job()
+        )]
+        Unformed {
+            /// The snapshot.
+            kind: Kind,
+            /// Its place.
+            place: String,
+            /// Why, said.
+            why: String,
+        },
+        /// Its place holds no current copy.
+        #[error(
+            "{} in {place} is not current; refresh it with cargo xtask schedule run {}, and ask cargo xtask schedule check {} whether its timer runs this program's schedule",
+            kind.named(),
+            kind.job(),
+            kind.job()
+        )]
+        Stale {
+            /// The snapshot.
+            kind: Kind,
+            /// Its place.
+            place: String,
+            /// Why.
+            #[source]
+            stale: Stale,
+        },
+        /// The checkout it is judged for declares no register of adopted code
+        /// it can derive: what that checkout adopts cannot be known kept. Its cause is
+        /// said whole into `why`, since a verdict on the snapshots is compared
+        /// and cloned ([`Snapshots`]) and the reader's error is neither.
+        #[error(
+            "the advisory snapshot cannot be judged for {checkout}: its adopted code could not be read ({why})"
+        )]
+        Unlisted {
+            /// The checkout.
+            checkout: String,
+            /// Why, said whole.
+            why: String,
+        },
+        /// A version the checkout adopts has no index entry: the deps stage of
+        /// a run of it could not judge whether upstream yanked it.
+        #[error(
+            "the advisory snapshot in {place} keeps no index entry of {unkept}, which {checkout} adopts; refresh it with cargo xtask schedule run advisory-snapshot {checkout}"
+        )]
+        Unkept {
+            /// Its place.
+            place: String,
+            /// The checkout.
+            checkout: String,
+            /// Each crate and version without its entry, said.
+            unkept: String,
+        },
+    }
 }
 
 /// Whether `kind`'s snapshot, whose stamp says `stamp` (none: no stamp)
@@ -756,88 +762,90 @@ impl Snapshots {
     }
 }
 
-/// Why a snapshot could not be refreshed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Its place could not be found.
-    #[error("{0}: neither its variable nor HOME is set")]
-    Placeless(&'static str),
-    /// A file of it could not be written.
-    #[error("{path} could not be written")]
-    Written {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The program that fetches it could not be run.
-    #[error("{what} could not be fetched")]
-    Fetched {
-        /// What was to be fetched.
-        what: &'static str,
-        /// Why.
-        #[source]
-        source: process::Error,
-    },
-    /// The program that fetches it failed.
-    #[error("{what} could not be fetched: {said}")]
-    Refused {
-        /// What was to be fetched.
-        what: &'static str,
-        /// What the program said last.
-        said: String,
-    },
-    /// What was fetched is not what it must be.
-    #[error("{0}")]
-    Unfit(String),
-    /// The list of Rust's manifests named no stable release.
-    #[error("the list of Rust's manifests could not be read")]
-    Channel(#[from] Unchannelled),
-    /// A checkout given whose adopted crates or Rust release cannot be
-    /// read: refreshed without them, a run of it would find its crates
-    /// unkept in its deps stage alone.
-    #[error("{} gives no adopted crates or no Rust release", checkout.display())]
-    Unpinned {
-        /// The checkout.
-        checkout: PathBuf,
-        /// Why.
-        #[source]
-        why: adopted::Unpinned,
-    },
-    /// A release's manifest is not believed: the verifier's words, the
-    /// files it was handed named by the addresses they came from.
-    #[error("{0}")]
-    Unbelieved(String),
-    /// The verifier, a checkout's own, could not be built.
-    #[error("the verifier, {}, could not be built", toolchain::VERIFIER)]
-    Unbuilt(#[source] toolchain::Unbuilt),
-    /// The place was written by a newer program than this one, which
-    /// would write over it in an older form.
-    #[error(
-        "{} was written by a newer program, form {found}, and this one writes form {ours}: it is refreshed by that program, never by an older one",
-        place.display()
-    )]
-    Newer {
-        /// The place.
-        place: PathBuf,
-        /// The form it says.
-        found: u32,
-        /// The form this program writes.
-        ours: u32,
-    },
-    /// The refresh's lock was not taken: another refresh held it past the
-    /// wait, or the kernel refused it.
-    #[error("{} was not taken within {} s", path.display(), wait.as_secs())]
-    Untaken {
-        /// The lock.
-        path: PathBuf,
-        /// How long this one waited.
-        wait: Duration,
-        /// Why.
-        #[source]
-        untaken: atomos_syscall_process::locked::Untaken,
-    },
+atomos_error::error! {
+    /// Why a snapshot could not be refreshed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Its place could not be found.
+        #[error("{0}: neither its variable nor HOME is set")]
+        Placeless(&'static str),
+        /// A file of it could not be written.
+        #[error("{path} could not be written", path = path.display())]
+        Written {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The program that fetches it could not be run.
+        #[error("{what} could not be fetched")]
+        Fetched {
+            /// What was to be fetched.
+            what: &'static str,
+            /// Why.
+            #[source]
+            source: process::Error,
+        },
+        /// The program that fetches it failed.
+        #[error("{what} could not be fetched: {said}")]
+        Refused {
+            /// What was to be fetched.
+            what: &'static str,
+            /// What the program said last.
+            said: String,
+        },
+        /// What was fetched is not what it must be.
+        #[error("{0}")]
+        Unfit(String),
+        /// The list of Rust's manifests named no stable release.
+        #[error("the list of Rust's manifests could not be read")]
+        Channel(#[from] Unchannelled),
+        /// A checkout given whose adopted crates or Rust release cannot be
+        /// read: refreshed without them, a run of it would find its crates
+        /// unkept in its deps stage alone.
+        #[error("{} gives no adopted crates or no Rust release", checkout.display())]
+        Unpinned {
+            /// The checkout.
+            checkout: PathBuf,
+            /// Why.
+            #[source]
+            why: adopted::Unpinned,
+        },
+        /// A release's manifest is not believed: the verifier's words, the
+        /// files it was handed named by the addresses they came from.
+        #[error("{0}")]
+        Unbelieved(String),
+        /// The verifier, a checkout's own, could not be built.
+        #[error("the verifier, {}, could not be built", toolchain::VERIFIER)]
+        Unbuilt(#[source] toolchain::Unbuilt),
+        /// The place was written by a newer program than this one, which
+        /// would write over it in an older form.
+        #[error(
+            "{} was written by a newer program, form {found}, and this one writes form {ours}: it is refreshed by that program, never by an older one",
+            place.display()
+        )]
+        Newer {
+            /// The place.
+            place: PathBuf,
+            /// The form it says.
+            found: u32,
+            /// The form this program writes.
+            ours: u32,
+        },
+        /// The refresh's lock was not taken: another refresh held it past the
+        /// wait, or the kernel refused it.
+        #[error("{} was not taken within {} s", path.display(), wait.as_secs())]
+        Untaken {
+            /// The lock.
+            path: PathBuf,
+            /// How long this one waited.
+            wait: Duration,
+            /// Why.
+            #[source]
+            untaken: atomos_syscall_process::locked::Untaken,
+        },
+    }
 }
 
 /// `path` written whole with `text`, or not at all: replaced the one way
@@ -865,15 +873,17 @@ fn last(said: &[u8]) -> String {
     lines[lines.len().saturating_sub(3)..].join(" / ")
 }
 
-/// A list of Rust's manifests that names no stable release.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unchannelled {
-    /// It names none.
-    #[error("the list of Rust's manifests names no stable release")]
-    Unlisted,
-    /// A stable release's manifest is listed under a day that is none.
-    #[error("the list of Rust's manifests lists {0:?} under no day")]
-    NoDay(String),
+atomos_error::error! {
+    /// A list of Rust's manifests that names no stable release.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unchannelled {
+        /// It names none.
+        #[error("the list of Rust's manifests names no stable release")]
+        Unlisted,
+        /// A stable release's manifest is listed under a day that is none.
+        #[error("the list of Rust's manifests lists {0:?} under no day")]
+        NoDay(String),
+    }
 }
 
 /// Every stable release `manifests.txt` lists, in the order of their

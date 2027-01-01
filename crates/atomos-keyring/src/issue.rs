@@ -138,27 +138,29 @@ pub fn issues(name: &str) -> bool {
     name.starts_with(crate::credentials::ISSUED)
 }
 
-/// Why a certificate could not be issued, in words for the journal.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The vault holds no issuing intermediate, or no pair's authority, to
-    /// issue from.
-    #[error(
-        "a unit is to be given a certificate of {entry}'s, and the vault holds none to issue it \
-         from ({why}): the build of a machine that needs one makes it"
-    )]
-    Absent {
-        /// The entry the authority was to be.
-        entry: String,
-        /// What the vault said.
-        why: atomos_vault::Error,
-    },
-    /// The authority cannot be read, or cannot issue.
-    #[error("{why}")]
-    Unissued {
-        /// What the authority said.
-        why: atomos_pki::authority::Error,
-    },
+atomos_error::error! {
+    /// Why a certificate could not be issued, in words for the journal.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The vault holds no issuing intermediate, or no pair's authority, to
+        /// issue from.
+        #[error(
+            "a unit is to be given a certificate of {entry}'s, and the vault holds none to issue it \
+             from ({why}): the build of a machine that needs one makes it"
+        )]
+        Absent {
+            /// The entry the authority was to be.
+            entry: String,
+            /// What the vault said.
+            why: atomos_vault::Error,
+        },
+        /// The authority cannot be read, or cannot issue.
+        #[error("{why}")]
+        Unissued {
+            /// What the authority said.
+            why: atomos_pki::authority::Error,
+        },
+    }
 }
 
 /// What `table` asks the keyring to issue, issued from the authorities in

@@ -29,29 +29,30 @@ use super::recorded::Recorded;
 /// The kinds cargo names a library's target by: a crate type each.
 const LIBRARY: &[&str] = &["lib", "rlib", "dylib", "cdylib", "staticlib", "proc-macro"];
 
-/// Why a recording's programs could not be given their targets.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Cargo said no target of these programs, by their files.
-    #[error(
-        "cargo said no target it built {} from: each program a step runs is one its build linked, \
-         and its artifact message names its target",
-        .0.join(", ")
-    )]
-    Unsaid(Vec<String>),
-    /// Cargo built a program from a target no test identity names.
-    #[error(
-        "cargo built {program} from its {kinds} target {name}, which no test identity names: a \
-         step runs the tests of a library, a binary or tests/"
-    )]
-    Unnamed {
-        /// The program's file.
-        program: String,
-        /// The target's kinds, as cargo says them, `+` between.
-        kinds: String,
-        /// The target's name.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why a recording's programs could not be given their targets.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Cargo said no target of these programs, by their files.
+        #[error(
+            "cargo said no target it built {} from: each program a step runs is one its build linked, \
+             and its artifact message names its target", .0.join(", ")
+        )]
+        Unsaid(Vec<String>),
+        /// Cargo built a program from a target no test identity names.
+        #[error(
+            "cargo built {program} from its {kinds} target {name}, which no test identity names: a \
+             step runs the tests of a library, a binary or tests/"
+        )]
+        Unnamed {
+            /// The program's file.
+            program: String,
+            /// The target's kinds, as cargo says them, `+` between.
+            kinds: String,
+            /// The target's name.
+            name: String,
+        },
+    }
 }
 
 /// An artifact message, as far as it is read.

@@ -106,49 +106,51 @@ use crate::scene::{self, Element};
 /// duration. The next capture waits as long.
 pub const FLASH_US: i64 = atomos_motion::MICROSECONDS;
 
-/// Why a capture was not taken.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The session is not in front of its seat: the screen is another
-    /// session's, and so is what it shows.
-    #[error("the session is not in front of its seat")]
-    Away,
-    /// The session is locked: the screen is the lock screen's.
-    #[error("the session is locked")]
-    Locked,
-    /// The session locked since the capture was taken: nothing of the
-    /// session is handed on after a lock, whether or not it was unlocked
-    /// since.
-    #[error("the session locked since the capture was taken")]
-    LockedSince,
-    /// A question of the protected dialog is shown.
-    #[error("a question of the protected dialog is shown")]
-    Prompting,
-    /// The area asked for is empty, or not wholly on the screen.
-    #[error(
-        "the area of {}x{} at ({}, {}) is not wholly on the screen of {}x{}",
-        area.size.width,
-        area.size.height,
-        area.location.x,
-        area.location.y,
-        screen.size.width,
-        screen.size.height
-    )]
-    Outside {
-        /// The area asked for, in the logical space.
-        area: Rectangle<Logical>,
-        /// The screen's area of the logical space.
-        screen: Rectangle<Logical>,
-    },
-    /// The last capture's flash is still to show, or shows.
-    #[error("a capture was taken {since_us} microseconds ago and its flash still shows")]
-    TooSoon {
-        /// How long ago the last capture was taken.
-        since_us: i64,
-    },
-    /// The renderer failed.
-    #[error("the picture could not be drawn or read")]
-    Graphics(#[from] atomos_graphics::Error),
+atomos_error::error! {
+    /// Why a capture was not taken.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The session is not in front of its seat: the screen is another
+        /// session's, and so is what it shows.
+        #[error("the session is not in front of its seat")]
+        Away,
+        /// The session is locked: the screen is the lock screen's.
+        #[error("the session is locked")]
+        Locked,
+        /// The session locked since the capture was taken: nothing of the
+        /// session is handed on after a lock, whether or not it was unlocked
+        /// since.
+        #[error("the session locked since the capture was taken")]
+        LockedSince,
+        /// A question of the protected dialog is shown.
+        #[error("a question of the protected dialog is shown")]
+        Prompting,
+        /// The area asked for is empty, or not wholly on the screen.
+        #[error(
+            "the area of {}x{} at ({}, {}) is not wholly on the screen of {}x{}",
+            area.size.width,
+            area.size.height,
+            area.location.x,
+            area.location.y,
+            screen.size.width,
+            screen.size.height
+        )]
+        Outside {
+            /// The area asked for, in the logical space.
+            area: Rectangle<Logical>,
+            /// The screen's area of the logical space.
+            screen: Rectangle<Logical>,
+        },
+        /// The last capture's flash is still to show, or shows.
+        #[error("a capture was taken {since_us} microseconds ago and its flash still shows")]
+        TooSoon {
+            /// How long ago the last capture was taken.
+            since_us: i64,
+        },
+        /// The renderer failed.
+        #[error("the picture could not be drawn or read")]
+        Graphics(#[from] atomos_graphics::Error),
+    }
 }
 
 /// What a capture asks for: the whole output or an area of it, and whether

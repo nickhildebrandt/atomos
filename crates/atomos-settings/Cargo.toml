@@ -35,7 +35,6 @@ atomos-network-plan = { workspace = true }
 # that two YAML files in one project are one dialect (decision 0126).
 atomos-yaml = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The key file reader atomos has, which reads a tunnel's keyfile back for

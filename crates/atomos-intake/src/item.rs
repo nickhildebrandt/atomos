@@ -51,12 +51,14 @@ pub struct Subject {
     name: String,
 }
 
-/// A name no subject has.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{0:?} is no subject's name: 1 to {MAX_NAME} letters, digits and '-', '_', '.', '/' or '+'"
-)]
-pub struct Unnamed(pub String);
+atomos_error::error! {
+    /// A name no subject has.
+    #[error(
+        "{0:?} is no subject's name: 1 to {MAX_NAME} letters, digits and '-', '_', '.', '/' or '+'"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unnamed(pub String);
+}
 
 impl Subject {
     /// `name` of `source`'s kind.

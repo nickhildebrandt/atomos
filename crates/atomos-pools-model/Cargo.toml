@@ -43,7 +43,6 @@ atomos-syscall-process = { workspace = true }
 # A pool's layout as ZFS takes it, and its state as ZFS answers it, read
 # without ZFS's libraries.
 atomos-zfs-model = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The crashes of a power cut, injected at each step of the writers' one

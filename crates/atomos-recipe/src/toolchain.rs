@@ -366,124 +366,126 @@ impl Pass {
     }
 }
 
-/// Why the toolchain cannot be planned with the line's recipes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unplanned {
-    /// A pass names no recipe of the line.
-    #[error("pass {pass} builds {recipe}, which is no recipe of the line")]
-    Unknown {
-        /// The pass's place in the order, from 1.
-        pass: usize,
-        /// The name it gives.
-        recipe: String,
-    },
-    /// A pass of a recipe that no pass of the toolchain can build: only the
-    /// GNU build and the kernel's headers are bootstrapped, and a `CMake`
-    /// build is the root's runtime's.
-    #[error(
-        "pass {pass} builds {recipe}, a {build} build: a pass is an autotools or headers build, \
-         or a cmake build into the destination"
-    )]
-    Kind {
-        /// The pass's place in the order, from 1.
-        pass: usize,
-        /// The recipe.
-        recipe: String,
-        /// Its build's kind.
-        build: &'static str,
-    },
-    /// A pass of the kernel's headers that names targets, leaves its
-    /// recipe's own out, or is for the tools.
-    #[error(
-        "pass {pass} installs the kernel's headers, which take no targets, are built whole, and \
-         are for the sysroot or the destination"
-    )]
-    Headers {
-        /// The pass's place in the order, from 1.
-        pass: usize,
-    },
-    /// A pass whose recipe declares inputs: a pass is built from the
-    /// passes before it and the environment, and the toolchain's key holds
-    /// no input's artefact.
-    #[error(
-        "pass {pass} builds {recipe}, which declares inputs: a pass is built from the passes \
-         before it, never from another recipe's artefact"
-    )]
-    Inputs {
-        /// The pass's place in the order, from 1.
-        pass: usize,
-        /// The recipe named.
-        recipe: String,
-    },
-    /// A `CMake` pass for the tools or the sysroot: the runtime's passes are
-    /// built against the root, into it.
-    #[error(
-        "pass {pass} builds {recipe}, a cmake build, for the {place}: a cmake pass is built \
-         against the root, into the destination"
-    )]
-    Unrooted {
-        /// The pass's place in the order, from 1.
-        pass: usize,
-        /// The recipe.
-        recipe: String,
-        /// The place it names.
-        place: &'static str,
-    },
-    /// A pass that says what only a `CMake` pass takes -- a root that links
-    /// nothing yet, a directory of its own, install components, the root's
-    /// C++ library -- of a build that is not `CMake`'s.
-    #[error("pass {pass} names {what}, which only a cmake pass takes")]
-    NotCmake {
-        /// The pass's place in the order, from 1.
-        pass: usize,
-        /// What it names.
-        what: &'static str,
-    },
-    /// A `CMake` pass that names make's targets, which `CMake`'s own build
-    /// and install do not take.
-    #[error("pass {pass} names make's targets, which a cmake pass does not take")]
-    CmakeTargets {
-        /// The pass's place in the order, from 1.
-        pass: usize,
-    },
-    /// A switch of the pass that its recipe's build does not take.
-    #[error("pass {pass} has a switch its recipe's build does not take")]
-    Switch {
-        /// The pass's place in the order, from 1.
-        pass: usize,
-        /// What the build says of it.
-        #[source]
-        cause: Unbuildable,
-    },
-    /// A pass that says no reason.
-    #[error("pass {pass} says no reason: why it is needed is part of the toolchain")]
-    Unreasoned {
-        /// The pass's place in the order, from 1.
-        pass: usize,
-    },
-    /// A requirement of the environment on a recipe the toolchain builds
-    /// in no pass.
-    #[error("{tool} is required by {recipe}, which no pass builds")]
-    Unrequired {
-        /// The tool.
-        tool: String,
-        /// The recipe named.
-        recipe: String,
-    },
-    /// A requirement on a package the environment is not laid with.
-    #[error(
-        "{tool} is required in the package {package}, which is neither of the environment's \
-         packages nor of Debian's required set it names"
-    )]
-    Unlaid {
-        /// The tool.
-        tool: String,
-        /// The package named.
-        package: String,
-    },
-    /// No pass places what the line ships.
-    #[error("no pass builds into the destination: the toolchain makes nothing the line ships")]
-    NothingShipped,
+atomos_error::error! {
+    /// Why the toolchain cannot be planned with the line's recipes.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unplanned {
+        /// A pass names no recipe of the line.
+        #[error("pass {pass} builds {recipe}, which is no recipe of the line")]
+        Unknown {
+            /// The pass's place in the order, from 1.
+            pass: usize,
+            /// The name it gives.
+            recipe: String,
+        },
+        /// A pass of a recipe that no pass of the toolchain can build: only the
+        /// GNU build and the kernel's headers are bootstrapped, and a `CMake`
+        /// build is the root's runtime's.
+        #[error(
+            "pass {pass} builds {recipe}, a {build} build: a pass is an autotools or headers build, \
+             or a cmake build into the destination"
+        )]
+        Kind {
+            /// The pass's place in the order, from 1.
+            pass: usize,
+            /// The recipe.
+            recipe: String,
+            /// Its build's kind.
+            build: &'static str,
+        },
+        /// A pass of the kernel's headers that names targets, leaves its
+        /// recipe's own out, or is for the tools.
+        #[error(
+            "pass {pass} installs the kernel's headers, which take no targets, are built whole, and \
+             are for the sysroot or the destination"
+        )]
+        Headers {
+            /// The pass's place in the order, from 1.
+            pass: usize,
+        },
+        /// A pass whose recipe declares inputs: a pass is built from the
+        /// passes before it and the environment, and the toolchain's key holds
+        /// no input's artefact.
+        #[error(
+            "pass {pass} builds {recipe}, which declares inputs: a pass is built from the passes \
+             before it, never from another recipe's artefact"
+        )]
+        Inputs {
+            /// The pass's place in the order, from 1.
+            pass: usize,
+            /// The recipe named.
+            recipe: String,
+        },
+        /// A `CMake` pass for the tools or the sysroot: the runtime's passes are
+        /// built against the root, into it.
+        #[error(
+            "pass {pass} builds {recipe}, a cmake build, for the {place}: a cmake pass is built \
+             against the root, into the destination"
+        )]
+        Unrooted {
+            /// The pass's place in the order, from 1.
+            pass: usize,
+            /// The recipe.
+            recipe: String,
+            /// The place it names.
+            place: &'static str,
+        },
+        /// A pass that says what only a `CMake` pass takes -- a root that links
+        /// nothing yet, a directory of its own, install components, the root's
+        /// C++ library -- of a build that is not `CMake`'s.
+        #[error("pass {pass} names {what}, which only a cmake pass takes")]
+        NotCmake {
+            /// The pass's place in the order, from 1.
+            pass: usize,
+            /// What it names.
+            what: &'static str,
+        },
+        /// A `CMake` pass that names make's targets, which `CMake`'s own build
+        /// and install do not take.
+        #[error("pass {pass} names make's targets, which a cmake pass does not take")]
+        CmakeTargets {
+            /// The pass's place in the order, from 1.
+            pass: usize,
+        },
+        /// A switch of the pass that its recipe's build does not take.
+        #[error("pass {pass} has a switch its recipe's build does not take")]
+        Switch {
+            /// The pass's place in the order, from 1.
+            pass: usize,
+            /// What the build says of it.
+            #[source]
+            cause: Unbuildable,
+        },
+        /// A pass that says no reason.
+        #[error("pass {pass} says no reason: why it is needed is part of the toolchain")]
+        Unreasoned {
+            /// The pass's place in the order, from 1.
+            pass: usize,
+        },
+        /// A requirement of the environment on a recipe the toolchain builds
+        /// in no pass.
+        #[error("{tool} is required by {recipe}, which no pass builds")]
+        Unrequired {
+            /// The tool.
+            tool: String,
+            /// The recipe named.
+            recipe: String,
+        },
+        /// A requirement on a package the environment is not laid with.
+        #[error(
+            "{tool} is required in the package {package}, which is neither of the environment's \
+             packages nor of Debian's required set it names"
+        )]
+        Unlaid {
+            /// The tool.
+            tool: String,
+            /// The package named.
+            package: String,
+        },
+        /// No pass places what the line ships.
+        #[error("no pass builds into the destination: the toolchain makes nothing the line ships")]
+        NothingShipped,
+    }
 }
 
 impl Toolchain {

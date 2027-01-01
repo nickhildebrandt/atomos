@@ -26,24 +26,26 @@ use std::os::unix::fs::FileExt as _;
 use atomos_syscall::fs::{SEALS, SealFlags, Unsealed, fcntl_get_seals, fstat, memfd_sealed};
 use atomos_syscall_process::Errno;
 
-/// Why a sealed memory file was not made or read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The kernel refused a call.
-    #[error("the memory file failed")]
-    Kernel(#[source] Errno),
-    /// The file lacks one of [`SEALS`], or takes no seals: no memory file
-    /// sealed by its sender.
-    #[error("a file without every seal")]
-    Unsealed,
-    /// The file is longer than the receiver's bound.
-    #[error("a memory file of {length} bytes, more than the {most} taken")]
-    TooLong {
-        /// Its length.
-        length: usize,
-        /// The bound.
-        most: usize,
-    },
+atomos_error::error! {
+    /// Why a sealed memory file was not made or read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The kernel refused a call.
+        #[error("the memory file failed")]
+        Kernel(#[source] Errno),
+        /// The file lacks one of [`SEALS`], or takes no seals: no memory file
+        /// sealed by its sender.
+        #[error("a file without every seal")]
+        Unsealed,
+        /// The file is longer than the receiver's bound.
+        #[error("a memory file of {length} bytes, more than the {most} taken")]
+        TooLong {
+            /// Its length.
+            length: usize,
+            /// The bound.
+            most: usize,
+        },
+    }
 }
 
 /// A memory file named `name` (as `/proc` shows it) holding `bytes`,

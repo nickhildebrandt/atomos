@@ -189,8 +189,8 @@ fn release_crates_writes_beside_every_program_what_cargo_built_it_from() {
                 );
             }
         }
-        // The init's errors are thiserror's: the crate it carries, and the
-        // macro that writes them, which it does not.
+        // The init's errors are atomos-error's, declared by its macro: no
+        // crate of a registry's makes them, neither thiserror nor its derive.
         if program == "atomos-init" {
             let scope = |name: &str| {
                 crates
@@ -198,13 +198,7 @@ fn release_crates_writes_beside_every_program_what_cargo_built_it_from() {
                     .find(|linked| linked.name == name)
                     .map(|linked| linked.scope)
             };
-            assert_eq!(
-                (scope("thiserror"), scope("thiserror-impl")),
-                (
-                    Some(atomos_engine::manifest::Scope::Required),
-                    Some(atomos_engine::manifest::Scope::Excluded)
-                )
-            );
+            assert_eq!((scope("thiserror"), scope("thiserror-impl")), (None, None));
         }
     }
 }

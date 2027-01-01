@@ -63,86 +63,88 @@ pub struct Store {
     root: PathBuf,
 }
 
-/// Why a file could not be had.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The store's directory could not be read or written.
-    #[error("{doing} {path}")]
-    File {
-        /// What was being done.
-        doing: &'static str,
-        /// The path.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Its origin, or its archive's, could not be had.
-    #[error("{url} could not be had")]
-    Fetched {
-        /// The URL.
-        url: String,
-        /// Why, as the scheduler says it.
-        #[source]
-        source: atomos_oci::fetch::Error,
-    },
-    /// The archive at its origin does not read, or lacks it.
-    #[error("{url}, {member}: {why}")]
-    Archive {
-        /// The archive's URL.
-        url: String,
-        /// The member asked for.
-        member: String,
-        /// Why.
-        why: String,
-    },
-    /// A file the gate reads is not in the laid store: the preparation
-    /// did not lay it.
-    #[error("{path} is not laid in {}: `{LAY}` lays the corpus there", store.display())]
-    Unlaid {
-        /// The file's path in the corpus.
-        path: String,
-        /// The store.
-        store: PathBuf,
-    },
-    /// No laid store is named to the gate.
-    #[error(
-        "{VARIABLE} names no laid corpus: `{LAY}` lays it and says its place, which {VARIABLE} is set to"
-    )]
-    Unnamed,
-    /// The lay did not end within its bound: where it stood.
-    #[error(
-        "the corpus was not laid within its bound: {0}; laid again, it goes on where it stopped"
-    )]
-    Overran(Progress),
-    /// A file laid in the store is not the manifest's: damaged where it
-    /// lies. A lay passes over a file of the right size in its place, so
-    /// that a warm lay reads no file whole; the damaged one goes by hand,
-    /// and the lay lays it again (detect and warn, never repair).
-    #[error("{} holds no file the manifest pins; remove it, and `{LAY}` lays it again", place.display())]
-    Damaged {
-        /// The file's place in the store.
-        place: PathBuf,
-        /// What it holds, against what the manifest pins.
-        #[source]
-        source: Box<Error>,
-    },
-    /// What was had is not the manifest's file.
-    #[error(
-        "{path}: {size} bytes of SHA-256 {digest}, where the manifest pins {expected_size} bytes of {expected}"
-    )]
-    Mismatch {
-        /// The file's path in the corpus.
-        path: String,
-        /// How many bytes were had.
-        size: u64,
-        /// Their digest.
-        digest: Digest,
-        /// The manifest's size.
-        expected_size: u64,
-        /// The manifest's digest.
-        expected: Digest,
-    },
+atomos_error::error! {
+    /// Why a file could not be had.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The store's directory could not be read or written.
+        #[error("{doing} {path}", path = path.display())]
+        File {
+            /// What was being done.
+            doing: &'static str,
+            /// The path.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Its origin, or its archive's, could not be had.
+        #[error("{url} could not be had")]
+        Fetched {
+            /// The URL.
+            url: String,
+            /// Why, as the scheduler says it.
+            #[source]
+            source: atomos_oci::fetch::Error,
+        },
+        /// The archive at its origin does not read, or lacks it.
+        #[error("{url}, {member}: {why}")]
+        Archive {
+            /// The archive's URL.
+            url: String,
+            /// The member asked for.
+            member: String,
+            /// Why.
+            why: String,
+        },
+        /// A file the gate reads is not in the laid store: the preparation
+        /// did not lay it.
+        #[error("{path} is not laid in {}: `{LAY}` lays the corpus there", store.display())]
+        Unlaid {
+            /// The file's path in the corpus.
+            path: String,
+            /// The store.
+            store: PathBuf,
+        },
+        /// No laid store is named to the gate.
+        #[error(
+            "{VARIABLE} names no laid corpus: `{LAY}` lays it and says its place, which {VARIABLE} is set to"
+        )]
+        Unnamed,
+        /// The lay did not end within its bound: where it stood.
+        #[error(
+            "the corpus was not laid within its bound: {0}; laid again, it goes on where it stopped"
+        )]
+        Overran(Progress),
+        /// A file laid in the store is not the manifest's: damaged where it
+        /// lies. A lay passes over a file of the right size in its place, so
+        /// that a warm lay reads no file whole; the damaged one goes by hand,
+        /// and the lay lays it again (detect and warn, never repair).
+        #[error("{} holds no file the manifest pins; remove it, and `{LAY}` lays it again", place.display())]
+        Damaged {
+            /// The file's place in the store.
+            place: PathBuf,
+            /// What it holds, against what the manifest pins.
+            #[source]
+            source: Box<Error>,
+        },
+        /// What was had is not the manifest's file.
+        #[error(
+            "{path}: {size} bytes of SHA-256 {digest}, where the manifest pins {expected_size} bytes of {expected}"
+        )]
+        Mismatch {
+            /// The file's path in the corpus.
+            path: String,
+            /// How many bytes were had.
+            size: u64,
+            /// Their digest.
+            digest: Digest,
+            /// The manifest's size.
+            expected_size: u64,
+            /// The manifest's digest.
+            expected: Digest,
+        },
+    }
 }
 
 /// What filling the store did, file by file.

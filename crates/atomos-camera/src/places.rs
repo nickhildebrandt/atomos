@@ -19,33 +19,35 @@ const FOLDER: &str = "Camera";
 /// How many names a capture tries before it says it cannot be written.
 pub const ATTEMPTS: u32 = 100;
 
-/// Why no file could be made for a capture.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The directory could not be made.
-    #[error("the directory {path} could not be made")]
-    Directory {
-        /// The directory.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The file could not be made.
-    #[error("the file {path} could not be made")]
-    File {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Every name tried is taken.
-    #[error("{ATTEMPTS} names in {path} are taken")]
-    Taken {
-        /// The directory.
-        path: PathBuf,
-    },
+atomos_error::error! {
+    /// Why no file could be made for a capture.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The directory could not be made.
+        #[error("the directory {path} could not be made", path = path.display())]
+        Directory {
+            /// The directory.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The file could not be made.
+        #[error("the file {path} could not be made", path = path.display())]
+        File {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Every name tried is taken.
+        #[error("{ATTEMPTS} names in {path} are taken", path = path.display())]
+        Taken {
+            /// The directory.
+            path: PathBuf,
+        },
+    }
 }
 
 /// The directories a window's pictures and videos go to.

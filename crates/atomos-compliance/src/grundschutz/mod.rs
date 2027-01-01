@@ -248,58 +248,60 @@ fn digest(bytes: &[u8]) -> String {
     atomos_hexadecimal::encode(atomos_cryptography::digest::content(bytes))
 }
 
-/// Why a document is not admitted as a release of the catalogue.
-#[derive(Debug, thiserror::Error)]
-pub enum Refused {
-    /// The commit is no full Git object name.
-    #[error("{commit:?} is no commit's full name: forty lower-case hexadecimal digits")]
-    Commit {
-        /// What was given.
-        commit: String,
-    },
-    /// The document's digest is not the pin's.
-    #[error("the document's SHA-256 is {found}, and the pin's is {pinned}")]
-    Digest {
-        /// The pin's.
-        pinned: String,
-        /// The document's.
-        found: String,
-    },
-    /// The document's versions are not the pin's.
-    #[error("the catalogue is version {found}, and the pin is version {pinned}")]
-    Version {
-        /// The pin's.
-        pinned: String,
-        /// The document's.
-        found: String,
-    },
-    /// The document is not UTF-8, as OSCAL's JSON is.
-    #[error("the document is not UTF-8")]
-    Encoding,
-    /// A version the catalogue's metadata names is no printable ASCII
-    /// word, as the pin writes it.
-    #[error("the catalogue's {field} {value:?} is no printable ASCII word")]
-    Text {
-        /// Which version.
-        field: &'static str,
-        /// What it is.
-        value: String,
-    },
-    /// The document is no OSCAL catalogue.
-    #[error("the document is no catalogue")]
-    Unread(#[source] atomos_oscal::catalogue::Error),
-    /// A requirement has no label or UUID of the catalogue's form.
-    #[error("the requirement {id:?} has no label and UUID of the catalogue's form")]
-    Unlabelled {
-        /// Its control's identifier.
-        id: String,
-    },
-    /// A requirement's label or UUID is another's.
-    #[error("the requirement {id:?} has a label or a UUID another requirement has")]
-    Repeated {
-        /// Its control's identifier.
-        id: String,
-    },
+atomos_error::error! {
+    /// Why a document is not admitted as a release of the catalogue.
+    #[derive(Debug)]
+    pub enum Refused {
+        /// The commit is no full Git object name.
+        #[error("{commit:?} is no commit's full name: forty lower-case hexadecimal digits")]
+        Commit {
+            /// What was given.
+            commit: String,
+        },
+        /// The document's digest is not the pin's.
+        #[error("the document's SHA-256 is {found}, and the pin's is {pinned}")]
+        Digest {
+            /// The pin's.
+            pinned: String,
+            /// The document's.
+            found: String,
+        },
+        /// The document's versions are not the pin's.
+        #[error("the catalogue is version {found}, and the pin is version {pinned}")]
+        Version {
+            /// The pin's.
+            pinned: String,
+            /// The document's.
+            found: String,
+        },
+        /// The document is not UTF-8, as OSCAL's JSON is.
+        #[error("the document is not UTF-8")]
+        Encoding,
+        /// A version the catalogue's metadata names is no printable ASCII
+        /// word, as the pin writes it.
+        #[error("the catalogue's {field} {value:?} is no printable ASCII word")]
+        Text {
+            /// Which version.
+            field: &'static str,
+            /// What it is.
+            value: String,
+        },
+        /// The document is no OSCAL catalogue.
+        #[error("the document is no catalogue")]
+        Unread(#[source] atomos_oscal::catalogue::Error),
+        /// A requirement has no label or UUID of the catalogue's form.
+        #[error("the requirement {id:?} has no label and UUID of the catalogue's form")]
+        Unlabelled {
+            /// Its control's identifier.
+            id: String,
+        },
+        /// A requirement's label or UUID is another's.
+        #[error("the requirement {id:?} has a label or a UUID another requirement has")]
+        Repeated {
+            /// Its control's identifier.
+            id: String,
+        },
+    }
 }
 
 /// The requirement labelled `label` whose UUID is `uuid`, as a row cites
@@ -331,35 +333,37 @@ pub struct Held {
     pub unmapped: usize,
 }
 
-/// Why the rows do not hold to a release of the catalogue.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unheld {
-    /// A row's UUID is no requirement of the release.
-    #[error("the release holds no requirement of the UUID {uuid}, which the row {label} cites")]
-    Missing {
-        /// The row's label.
-        label: &'static str,
-        /// The row's UUID.
-        uuid: &'static str,
-    },
-    /// The release labels a row's UUID otherwise.
-    #[error("the release labels the UUID {uuid} {released}, and its row says {label}")]
-    Relabelled {
-        /// The row's label.
-        label: &'static str,
-        /// The row's UUID.
-        uuid: &'static str,
-        /// The release's label of it.
-        released: String,
-    },
-    /// A row is before another the release has before it.
-    #[error("the row {label} is after {previous}'s, and the release has it before")]
-    Order {
-        /// The row's label.
-        label: &'static str,
-        /// The label of the row before it.
-        previous: &'static str,
-    },
+atomos_error::error! {
+    /// Why the rows do not hold to a release of the catalogue.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unheld {
+        /// A row's UUID is no requirement of the release.
+        #[error("the release holds no requirement of the UUID {uuid}, which the row {label} cites")]
+        Missing {
+            /// The row's label.
+            label: &'static str,
+            /// The row's UUID.
+            uuid: &'static str,
+        },
+        /// The release labels a row's UUID otherwise.
+        #[error("the release labels the UUID {uuid} {released}, and its row says {label}")]
+        Relabelled {
+            /// The row's label.
+            label: &'static str,
+            /// The row's UUID.
+            uuid: &'static str,
+            /// The release's label of it.
+            released: String,
+        },
+        /// A row is before another the release has before it.
+        #[error("the row {label} is after {previous}'s, and the release has it before")]
+        Order {
+            /// The row's label.
+            label: &'static str,
+            /// The label of the row before it.
+            previous: &'static str,
+        },
+    }
 }
 
 /// The rows of Grundschutz++ among `rows`, held to the release `pinned`:

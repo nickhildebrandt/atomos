@@ -106,67 +106,71 @@ pub struct Held {
     pub omitted: Vec<String>,
 }
 
-/// Why a release is not held to its tag's tree.
-#[derive(Debug, thiserror::Error)]
-pub enum Unheld {
-    /// The tag's export does not read.
-    #[error("{url}: the tag's tree does not read")]
-    Tree {
-        /// Where it was fetched.
-        url: String,
-        /// Why.
-        #[source]
-        cause: content::Error,
-    },
-    /// The release's file does not read.
-    #[error("the release's file does not read")]
-    Release(#[source] content::Error),
-    /// The export fetched is not the tree pinned.
-    #[error(transparent)]
-    NotPinned(Box<Departure>),
-    /// The tree holds nothing at the directory the release is made of.
-    #[error("the tag's tree has no directory {0}, which the recipe says the release is made of")]
-    Directory(String),
-    /// Files the release adds or changes that the recipe does not account
-    /// for, or not as they are, and paths it accounts for that the release
-    /// does not add or change.
-    #[error("{}", unaccounted_said(unaccounted, untrusted, kept, stale))]
-    Unaccounted {
-        /// Each file not accounted for, and how it differs.
-        unaccounted: Vec<(String, Difference)>,
-        /// Each file the recipe trusts that holds other bytes than those it
-        /// pins.
-        untrusted: Vec<String>,
-        /// Each file the recipe removes that the tag's tree holds: one the
-        /// release changes, which the build would lose.
-        kept: Vec<String>,
-        /// Each path accounted for that is the tag's, or no file of the
-        /// release.
-        stale: Vec<String>,
-    },
+atomos_error::error! {
+    /// Why a release is not held to its tag's tree.
+    #[derive(Debug)]
+    pub enum Unheld {
+        /// The tag's export does not read.
+        #[error("{url}: the tag's tree does not read")]
+        Tree {
+            /// Where it was fetched.
+            url: String,
+            /// Why.
+            #[source]
+            cause: content::Error,
+        },
+        /// The release's file does not read.
+        #[error("the release's file does not read")]
+        Release(#[source] content::Error),
+        /// The export fetched is not the tree pinned.
+        #[error(transparent)]
+        NotPinned(Box<Departure>),
+        /// The tree holds nothing at the directory the release is made of.
+        #[error("the tag's tree has no directory {0}, which the recipe says the release is made of")]
+        Directory(String),
+        /// Files the release adds or changes that the recipe does not account
+        /// for, or not as they are, and paths it accounts for that the release
+        /// does not add or change.
+        #[error("{}", unaccounted_said(unaccounted, untrusted, kept, stale))]
+        Unaccounted {
+            /// Each file not accounted for, and how it differs.
+            unaccounted: Vec<(String, Difference)>,
+            /// Each file the recipe trusts that holds other bytes than those it
+            /// pins.
+            untrusted: Vec<String>,
+            /// Each file the recipe removes that the tag's tree holds: one the
+            /// release changes, which the build would lose.
+            kept: Vec<String>,
+            /// Each path accounted for that is the tag's, or no file of the
+            /// release.
+            stale: Vec<String>,
+        },
+    }
 }
 
-/// A tag's export fetched that is not the tree pinned ([`Unheld::NotPinned`]).
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "{url} holds the export's tree {tree} with the content SHA-256 {sha256}, and the recipe pins \
-     the export's tree {pinned_tree} with {pinned}{}",
-    departing(departs)
-)]
-pub struct Departure {
-    /// Where it was fetched.
-    pub url: String,
-    /// git's tree of the export found.
-    pub tree: String,
-    /// The content's SHA-256 found.
-    pub sha256: String,
-    /// git's tree of the export pinned.
-    pub pinned_tree: String,
-    /// The content's SHA-256 pinned.
-    pub pinned: String,
-    /// The files in which it departs from what the release and the
-    /// recipe's accounting say of the pinned tree, as far as they say it.
-    pub departs: Vec<String>,
+atomos_error::error! {
+    /// A tag's export fetched that is not the tree pinned ([`Unheld::NotPinned`]).
+    #[error(
+        "{url} holds the export's tree {tree} with the content SHA-256 {sha256}, and the recipe pins \
+         the export's tree {pinned_tree} with {pinned}{}",
+        departing(departs)
+    )]
+    #[derive(Debug)]
+    pub struct Departure {
+        /// Where it was fetched.
+        pub url: String,
+        /// git's tree of the export found.
+        pub tree: String,
+        /// The content's SHA-256 found.
+        pub sha256: String,
+        /// git's tree of the export pinned.
+        pub pinned_tree: String,
+        /// The content's SHA-256 pinned.
+        pub pinned: String,
+        /// The files in which it departs from what the release and the
+        /// recipe's accounting say of the pinned tree, as far as they say it.
+        pub departs: Vec<String>,
+    }
 }
 
 /// What a [`Departure`] adds: the files that depart, if any are known.

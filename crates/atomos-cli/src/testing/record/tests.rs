@@ -1365,10 +1365,11 @@ mod recording {
         unasked
             .broken(&[], &std::collections::BTreeMap::new(), CLAIMS)
             .expect("nothing to write");
-        let said =
-            |ended: anyhow::Result<()>| ended.map_err(|error| atomos_error::said(error.as_ref()));
+        let said = |ended: Result<(), atomos_error::Error>| {
+            ended.map_err(|error| atomos_error::said(error.as_ref()))
+        };
         assert_eq!(
-            said(unasked.ended(Err(anyhow::anyhow!("it did not start")))),
+            said(unasked.ended(Err(atomos_error::Error::message("it did not start")))),
             Err("it did not start".to_owned())
         );
         let reports = every_report(run.path());
@@ -1380,14 +1381,14 @@ mod recording {
                 .is_some_and(|listening| listening.phase == Phase::Breaking)
         );
         assert_eq!(
-            said(asked.ended(Err(anyhow::anyhow!("it did not start")))),
+            said(asked.ended(Err(atomos_error::Error::message("it did not start")))),
             Err("it did not start".to_owned())
         );
         assert_eq!(recording.record().faults.len(), 1);
         asked.first(&answered()).expect("written");
         assert!(
             asked
-                .ended(Err(anyhow::anyhow!("2 claims failed")))
+                .ended(Err(atomos_error::Error::message("2 claims failed")))
                 .is_err()
         );
         assert_eq!(

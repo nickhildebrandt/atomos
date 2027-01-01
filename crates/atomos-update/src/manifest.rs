@@ -372,59 +372,61 @@ impl<'a> Signed<'a> {
     }
 }
 
-/// Why a manifest does not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Not text.
-    #[error("the manifest is not text")]
-    Text,
-    /// A line that is not the one expected there.
-    #[error("line {line} of the manifest is not {expected}")]
-    Line {
-        /// Its number, from one.
-        line: usize,
-        /// What was expected there.
-        expected: String,
-    },
-    /// No signature after the lines: nobody vouches for them.
-    #[error(
-        "the manifest carries no signature: an update is written only as an administrator \
-         signed it (decision 0057)"
-    )]
-    Unsigned,
-    /// A signature that does not read.
-    #[error("the manifest's signature does not read")]
-    Signature(#[source] administrator::Error),
-    /// The requirements' lines, which do not read.
-    #[error("line {line} of the manifest is not what the version needs of a machine's hardware")]
-    Requirements {
-        /// Its number, from one.
-        line: usize,
-        /// Why.
-        #[source]
-        source: atomos_hardware::requirements::Error,
-    },
-    /// The administrators it declares, which do not read as a list: a line
-    /// refused, named by its number in the manifest.
-    #[error("the administrators the version carries, as the manifest declares them")]
-    Administrators(#[source] Box<administrators::Error>),
-    /// A signature of a scheme no atomos signs with.
-    #[error("line {line} of the manifest names a scheme of signing atomos does not know")]
-    Scheme {
-        /// Its number, from one.
-        line: usize,
-    },
-    /// Signatures longer than [`LARGEST_SIGNATURES`]: none of them is read.
-    #[error(
-        "the manifest's signatures are {bytes} bytes, and at most {largest} are read: none of \
-         them is"
-    )]
-    Long {
-        /// How long they are.
-        bytes: usize,
-        /// Their bound.
-        largest: usize,
-    },
+atomos_error::error! {
+    /// Why a manifest does not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Not text.
+        #[error("the manifest is not text")]
+        Text,
+        /// A line that is not the one expected there.
+        #[error("line {line} of the manifest is not {expected}")]
+        Line {
+            /// Its number, from one.
+            line: usize,
+            /// What was expected there.
+            expected: String,
+        },
+        /// No signature after the lines: nobody vouches for them.
+        #[error(
+            "the manifest carries no signature: an update is written only as an administrator \
+             signed it (decision 0057)"
+        )]
+        Unsigned,
+        /// A signature that does not read.
+        #[error("the manifest's signature does not read")]
+        Signature(#[source] administrator::Error),
+        /// The requirements' lines, which do not read.
+        #[error("line {line} of the manifest is not what the version needs of a machine's hardware")]
+        Requirements {
+            /// Its number, from one.
+            line: usize,
+            /// Why.
+            #[source]
+            source: atomos_hardware::requirements::Error,
+        },
+        /// The administrators it declares, which do not read as a list: a line
+        /// refused, named by its number in the manifest.
+        #[error("the administrators the version carries, as the manifest declares them")]
+        Administrators(#[source] Box<administrators::Error>),
+        /// A signature of a scheme no atomos signs with.
+        #[error("line {line} of the manifest names a scheme of signing atomos does not know")]
+        Scheme {
+            /// Its number, from one.
+            line: usize,
+        },
+        /// Signatures longer than [`LARGEST_SIGNATURES`]: none of them is read.
+        #[error(
+            "the manifest's signatures are {bytes} bytes, and at most {largest} are read: none of \
+             them is"
+        )]
+        Long {
+            /// How long they are.
+            bytes: usize,
+            /// Their bound.
+            largest: usize,
+        },
+    }
 }
 
 /// What the version needs of a machine's hardware, as `lines` say it at

@@ -96,40 +96,44 @@ pub const fn length(algorithm: Algorithm) -> usize {
     KEY_ID + NONCE + nts::TAG + ALGORITHM + 2 * algorithm.key_length()
 }
 
-/// Why no master key or no cookie was made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The cipher refused, or the machine produced no randomness for a
-    /// master key.
-    #[error("no master key of the cookies could be made, or no cookie sealed")]
-    Sealed(#[source] nts::Error),
-    /// The machine produced no randomness for a nonce or a key id.
-    #[error("the machine produced no randomness for a cookie")]
-    Unrandom(#[source] random::Unavailable),
+atomos_error::error! {
+    /// Why no master key or no cookie was made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The cipher refused, or the machine produced no randomness for a
+        /// master key.
+        #[error("no master key of the cookies could be made, or no cookie sealed")]
+        Sealed(#[source] nts::Error),
+        /// The machine produced no randomness for a nonce or a key id.
+        #[error("the machine produced no randomness for a cookie")]
+        Unrandom(#[source] random::Unavailable),
+    }
 }
 
-/// Why a cookie did not open: each answered with NTS's negative
-/// acknowledgement, and said apart only for the journal.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unopened {
-    /// Too short to be a cookie of this server's.
-    #[error("a cookie too short to be one of this server's")]
-    Short,
-    /// Sealed under a key this server does not hold: forgotten after a
-    /// week, made before the server last started, or never its own.
-    #[error("a cookie under the key {key}, which this server does not hold")]
-    Forgotten {
-        /// The key id the cookie names.
-        key: u32,
-    },
-    /// Its seal did not open under the key it names: changed on the way, or
-    /// made up.
-    #[error("a cookie whose seal did not open")]
-    Tampered,
-    /// It opened, and holds no session: no algorithm of NTS's, or keys of
-    /// another length -- which no cookie this server sealed holds.
-    #[error("a cookie that holds no session")]
-    Sessionless,
+atomos_error::error! {
+    /// Why a cookie did not open: each answered with NTS's negative
+    /// acknowledgement, and said apart only for the journal.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unopened {
+        /// Too short to be a cookie of this server's.
+        #[error("a cookie too short to be one of this server's")]
+        Short,
+        /// Sealed under a key this server does not hold: forgotten after a
+        /// week, made before the server last started, or never its own.
+        #[error("a cookie under the key {key}, which this server does not hold")]
+        Forgotten {
+            /// The key id the cookie names.
+            key: u32,
+        },
+        /// Its seal did not open under the key it names: changed on the way, or
+        /// made up.
+        #[error("a cookie whose seal did not open")]
+        Tampered,
+        /// It opened, and holds no session: no algorithm of NTS's, or keys of
+        /// another length -- which no cookie this server sealed holds.
+        #[error("a cookie that holds no session")]
+        Sessionless,
+    }
 }
 
 /// The session a cookie holds: the algorithm the key exchange agreed, and

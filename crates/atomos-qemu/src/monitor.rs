@@ -19,73 +19,75 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-/// Why QEMU could not be asked, or did not do what it was asked.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The socket did not open in time.
-    #[error("QMP at {}: {why}", socket.display())]
-    Unconnected {
-        /// The socket.
-        socket: PathBuf,
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// The connection could not be set up or written to.
-    #[error("QMP: {why}")]
-    Unusable {
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// QEMU did not greet.
-    #[error("QMP's greeting: {why}")]
-    Ungreeted {
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// The answer to a command could not be read.
-    #[error("QMP, answering {command}: {why}")]
-    Unanswered {
-        /// The command.
-        command: String,
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// QEMU closed the connection before it answered.
-    #[error("QMP closed before answering {command}")]
-    Closed {
-        /// The command.
-        command: String,
-    },
-    /// QEMU refused the command.
-    #[error("QMP refused {command}: {answer}")]
-    Refused {
-        /// The command.
-        command: String,
-        /// Its answer, on one line.
-        answer: String,
-    },
-    /// An event waited for did not come: the time was over, or the
-    /// connection could not be read.
-    #[error("QMP, waiting for {event}: {why}")]
-    Unheard {
-        /// The event.
-        event: String,
-        /// What the system said: `WouldBlock` or `TimedOut` for the time
-        /// over.
-        why: std::io::Error,
-    },
-    /// QEMU closed the connection before the event came: the machine ended.
-    #[error("QMP closed before {event} came")]
-    Ended {
-        /// The event.
-        event: String,
-    },
-    /// A network that is no name, which would be read as more JSON.
-    #[error("{netdev:?} is not a network QEMU names")]
-    Unnamed {
-        /// What was given.
-        netdev: String,
-    },
+atomos_error::error! {
+    /// Why QEMU could not be asked, or did not do what it was asked.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The socket did not open in time.
+        #[error("QMP at {}: {why}", socket.display())]
+        Unconnected {
+            /// The socket.
+            socket: PathBuf,
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// The connection could not be set up or written to.
+        #[error("QMP: {why}")]
+        Unusable {
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// QEMU did not greet.
+        #[error("QMP's greeting: {why}")]
+        Ungreeted {
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// The answer to a command could not be read.
+        #[error("QMP, answering {command}: {why}")]
+        Unanswered {
+            /// The command.
+            command: String,
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// QEMU closed the connection before it answered.
+        #[error("QMP closed before answering {command}")]
+        Closed {
+            /// The command.
+            command: String,
+        },
+        /// QEMU refused the command.
+        #[error("QMP refused {command}: {answer}")]
+        Refused {
+            /// The command.
+            command: String,
+            /// Its answer, on one line.
+            answer: String,
+        },
+        /// An event waited for did not come: the time was over, or the
+        /// connection could not be read.
+        #[error("QMP, waiting for {event}: {why}")]
+        Unheard {
+            /// The event.
+            event: String,
+            /// What the system said: `WouldBlock` or `TimedOut` for the time
+            /// over.
+            why: std::io::Error,
+        },
+        /// QEMU closed the connection before the event came: the machine ended.
+        #[error("QMP closed before {event} came")]
+        Ended {
+            /// The event.
+            event: String,
+        },
+        /// A network that is no name, which would be read as more JSON.
+        #[error("{netdev:?} is not a network QEMU names")]
+        Unnamed {
+            /// What was given.
+            netdev: String,
+        },
+    }
 }
 
 /// A connection to a machine's QMP socket, ready for commands: for those the

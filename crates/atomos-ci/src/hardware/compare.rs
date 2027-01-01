@@ -500,29 +500,31 @@ pub fn read(rest: &[String]) -> Result<Comparison, Error> {
     })
 }
 
-/// Why a trend could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The file could not be read.
-    #[error("{path} could not be read")]
-    File {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A line is no trend row.
-    #[error("{path}:{line} is no trend row")]
-    Row {
-        /// The file.
-        path: PathBuf,
-        /// The line's number, from one.
-        line: usize,
-        /// Why, and where, without what it held.
-        #[source]
-        source: crate::json::Unparsed,
-    },
+atomos_error::error! {
+    /// Why a trend could not be read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The file could not be read.
+        #[error("{path} could not be read", path = path.display())]
+        File {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A line is no trend row.
+        #[error("{path}:{line} is no trend row", path = path.display())]
+        Row {
+            /// The file.
+            path: PathBuf,
+            /// The line's number, from one.
+            line: usize,
+            /// Why, and where, without what it held.
+            #[source]
+            source: crate::json::Unparsed,
+        },
+    }
 }
 
 /// The rows of the trend file `path`; blank lines are none.

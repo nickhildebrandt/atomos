@@ -23,15 +23,17 @@
 
 use gtk::prelude::*;
 
-/// Why a folder could not be shown.
-#[derive(Debug, thiserror::Error)]
-#[error("the folder {folder} could not be opened in the app that opens folders")]
-pub struct Error {
-    /// The folder, by its address.
-    pub folder: String,
-    /// What GTK said.
-    #[source]
-    pub source: glib::Error,
+atomos_error::error! {
+    /// Why a folder could not be shown.
+    #[error("the folder {folder} could not be opened in the app that opens folders")]
+    #[derive(Debug)]
+    pub struct Error {
+        /// The folder, by its address.
+        pub folder: String,
+        /// What GTK said.
+        #[source]
+        pub source: glib::Error,
+    }
 }
 
 /// Shows `folder` open in the app that opens folders, over `window`.

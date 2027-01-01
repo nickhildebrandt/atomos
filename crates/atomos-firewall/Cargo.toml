@@ -22,6 +22,7 @@ harness = false
 name = "owner"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The call a caller makes and the refusals it is answered with (§5d
 # rule 4).
 atomos-firewall-interface = { workspace = true }
@@ -31,7 +32,6 @@ atomos-netlink = { workspace = true }
 # The owner's netlink socket (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The network of the kernel tests' own, and the configuration every

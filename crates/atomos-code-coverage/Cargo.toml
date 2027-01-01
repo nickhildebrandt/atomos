@@ -27,8 +27,6 @@ atomos-xml = { workspace = true }
 # V8's coverage, the JSON Node.js writes for NODE_V8_COVERAGE, read as atomos
 # reads JSON everywhere.
 serde = { features = ["derive"], workspace = true }
-# A refusal, an error of the crate's own.
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The SHA-256 the vendored DTD is pinned by (decision 0074).

@@ -24,43 +24,45 @@ use crate::lookup::{self, Answer, LARGEST_ANSWER};
 const ANSWER: atomos_http_agent::Bound =
     atomos_http_agent::Bound::new(LARGEST_ANSWER, crate::program::LOOKUP);
 
-/// What a lookup could not do.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The service could not be asked: said without the address, which
-    /// carries the key (§6), the client's failure beneath naming the host
-    /// and port it concerns.
-    #[error("the location service could not be asked")]
-    Unasked {
-        /// Why.
-        #[source]
-        why: atomos_http_agent::Failure,
-    },
-    /// The service answered with an HTTP status other than its answer's.
-    #[error("{host} answered with HTTP {status}")]
-    Status {
-        /// The service's host.
-        host: String,
-        /// The status.
-        status: u16,
-    },
-    /// The answer could not be read whole: the client's refusal beneath
-    /// naming the host and port it came from.
-    #[error("the location service's answer could not be read")]
-    Unread {
-        /// Why.
-        #[source]
-        why: atomos_http_agent::Unread,
-    },
-    /// The answer is none the protocol has.
-    #[error("{host}'s answer")]
-    Answer {
-        /// The service's host.
-        host: String,
-        /// Why.
-        #[source]
-        why: lookup::Error,
-    },
+atomos_error::error! {
+    /// What a lookup could not do.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The service could not be asked: said without the address, which
+        /// carries the key (§6), the client's failure beneath naming the host
+        /// and port it concerns.
+        #[error("the location service could not be asked")]
+        Unasked {
+            /// Why.
+            #[source]
+            why: atomos_http_agent::Failure,
+        },
+        /// The service answered with an HTTP status other than its answer's.
+        #[error("{host} answered with HTTP {status}")]
+        Status {
+            /// The service's host.
+            host: String,
+            /// The status.
+            status: u16,
+        },
+        /// The answer could not be read whole: the client's refusal beneath
+        /// naming the host and port it came from.
+        #[error("the location service's answer could not be read")]
+        Unread {
+            /// Why.
+            #[source]
+            why: atomos_http_agent::Unread,
+        },
+        /// The answer is none the protocol has.
+        #[error("{host}'s answer")]
+        Answer {
+            /// The service's host.
+            host: String,
+            /// Why.
+            #[source]
+            why: lookup::Error,
+        },
+    }
 }
 
 /// What a service is said by whose address does not read as a URI

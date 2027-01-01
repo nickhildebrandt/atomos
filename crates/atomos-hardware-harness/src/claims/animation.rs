@@ -188,18 +188,20 @@ pub fn desktop(machine: &Machine) -> Result<Desktop, Error> {
     }
 }
 
-/// Why a machine's animations are not judged.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Not exactly one compositor of the desktops the claims know runs.
-    #[error(
-        "the compositor of exactly one desktop whose durations the claims know must run ({known}), and {running} run: no animation is judged by a duration its desktop was not said to take",
-        known = known()
-    )]
-    NotOneKnown {
-        /// How many of them run.
-        running: usize,
-    },
+atomos_error::error! {
+    /// Why a machine's animations are not judged.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Not exactly one compositor of the desktops the claims know runs.
+        #[error(
+            "the compositor of exactly one desktop whose durations the claims know must run ({known}), and {running} run: no animation is judged by a duration its desktop was not said to take",
+            known = known()
+        )]
+        NotOneKnown {
+            /// How many of them run.
+            running: usize,
+        },
+    }
 }
 
 /// The desktops the claims know, each with its compositor's program.
@@ -321,21 +323,23 @@ impl Animation {
     }
 }
 
-/// Why the runs were not driven to their end.
-#[derive(Debug, thiserror::Error)]
-enum Undriven {
-    /// A run was not driven or its recording not read.
-    #[error("run {index} was not driven and recorded")]
-    Run {
-        /// The run's number, from 1.
-        index: u32,
-        /// Why.
-        #[source]
-        source: injection::Error,
-    },
-    /// The virtual keyboard stayed.
-    #[error("the virtual keyboard was not taken away")]
-    Kept(#[source] injection::Error),
+atomos_error::error! {
+    /// Why the runs were not driven to their end.
+    #[derive(Debug)]
+    enum Undriven {
+        /// A run was not driven or its recording not read.
+        #[error("run {index} was not driven and recorded")]
+        Run {
+            /// The run's number, from 1.
+            index: u32,
+            /// Why.
+            #[source]
+            source: injection::Error,
+        },
+        /// The virtual keyboard stayed.
+        #[error("the virtual keyboard was not taken away")]
+        Kept(#[source] injection::Error),
+    }
 }
 
 /// The claim asked of the machine: of the desktop it runs, and of none

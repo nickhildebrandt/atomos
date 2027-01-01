@@ -398,93 +398,97 @@ impl InstalledApp {
     }
 }
 
-/// Why an app's claim to its own unit grants nothing ([`Unit::granted`]).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum NotGranted {
-    /// The description is of another unit than the one claimed: it judges
-    /// nothing of the claim.
-    #[error("the app {app} claims the unit {unit}, and the description is of {described}")]
-    Described {
-        /// The app.
-        app: AppId,
-        /// The unit it claims.
-        unit: String,
-        /// The unit the description names.
-        described: String,
-    },
-    /// The claimed unit is not as the image installed it.
-    #[error("the app {app}'s own unit by its name is not as the image installed it")]
-    NotInstalled {
-        /// The app.
-        app: AppId,
-        /// Why the unit is not as the image installed it.
-        #[source]
-        source: NotInstalled,
-    },
-    /// The claimed unit is installed as another manager's than a person's
-    /// own, in which an app runs until 12-appunits moves apps into the
-    /// system's manager (D-20261223-0822).
-    #[error("the app {app}'s own unit is installed as the {manager} manager's, not a person's own")]
-    Manager {
-        /// The app.
-        app: AppId,
-        /// The manager its file's directory says.
-        manager: Manager,
-    },
+atomos_error::error! {
+    /// Why an app's claim to its own unit grants nothing ([`Unit::granted`]).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum NotGranted {
+        /// The description is of another unit than the one claimed: it judges
+        /// nothing of the claim.
+        #[error("the app {app} claims the unit {unit}, and the description is of {described}")]
+        Described {
+            /// The app.
+            app: AppId,
+            /// The unit it claims.
+            unit: String,
+            /// The unit the description names.
+            described: String,
+        },
+        /// The claimed unit is not as the image installed it.
+        #[error("the app {app}'s own unit by its name is not as the image installed it")]
+        NotInstalled {
+            /// The app.
+            app: AppId,
+            /// Why the unit is not as the image installed it.
+            #[source]
+            source: NotInstalled,
+        },
+        /// The claimed unit is installed as another manager's than a person's
+        /// own, in which an app runs until 12-appunits moves apps into the
+        /// system's manager (D-20261223-0822).
+        #[error("the app {app}'s own unit is installed as the {manager} manager's, not a person's own")]
+        Manager {
+            /// The app.
+            app: AppId,
+            /// The manager its file's directory says.
+            manager: Manager,
+        },
+    }
 }
 
-/// Why a unit is not as the image installed it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum NotInstalled {
-    /// Its manager did not load it from a file: none found (a unit gone,
-    /// or never there), masked, or one whose file did not read.
-    #[error("the unit {unit} is {}, not loaded from a file", state.word())]
-    NotLoaded {
-        /// The unit's name.
-        unit: String,
-        /// How its manager says it loaded it.
-        state: LoadState,
-    },
-    /// It was made at a call (`systemd-run`, `StartTransientUnit`), under
-    /// any name its caller picked.
-    #[error("the unit {unit} is transient: made at run time, not installed")]
-    Transient {
-        /// The unit's name.
-        unit: String,
-    },
-    /// Its file, or a drop-in, is read from outside the image's own tree:
-    /// a file the person wrote.
-    #[error("the unit {unit} is read from {path:?}, not from under /usr")]
-    Outside {
-        /// The unit's name.
-        unit: String,
-        /// The file or the drop-in.
-        path: String,
-    },
-    /// Its file lies under `/usr` and in neither manager's directory of the
-    /// image's units ([`Manager::directory`]): no manager loads it from
-    /// there, so the description is of no unit the image installed.
-    #[error(
-        "the unit {unit} is read from {path:?}, from neither /usr/lib/systemd/system nor \
-         /usr/lib/systemd/user"
-    )]
-    NoManager {
-        /// The unit's name.
-        unit: String,
-        /// The file.
-        path: String,
-    },
-    /// A drop-in lies under `/usr` and outside the directory of the
-    /// manager its file's directory says, which that manager never reads.
-    #[error("the unit {unit} is the {manager} manager's, and its drop-in {path:?} is not")]
-    Astray {
-        /// The unit's name.
-        unit: String,
-        /// The manager its file's directory says.
-        manager: Manager,
-        /// The drop-in.
-        path: String,
-    },
+atomos_error::error! {
+    /// Why a unit is not as the image installed it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum NotInstalled {
+        /// Its manager did not load it from a file: none found (a unit gone,
+        /// or never there), masked, or one whose file did not read.
+        #[error("the unit {unit} is {}, not loaded from a file", state.word())]
+        NotLoaded {
+            /// The unit's name.
+            unit: String,
+            /// How its manager says it loaded it.
+            state: LoadState,
+        },
+        /// It was made at a call (`systemd-run`, `StartTransientUnit`), under
+        /// any name its caller picked.
+        #[error("the unit {unit} is transient: made at run time, not installed")]
+        Transient {
+            /// The unit's name.
+            unit: String,
+        },
+        /// Its file, or a drop-in, is read from outside the image's own tree:
+        /// a file the person wrote.
+        #[error("the unit {unit} is read from {path:?}, not from under /usr")]
+        Outside {
+            /// The unit's name.
+            unit: String,
+            /// The file or the drop-in.
+            path: String,
+        },
+        /// Its file lies under `/usr` and in neither manager's directory of the
+        /// image's units ([`Manager::directory`]): no manager loads it from
+        /// there, so the description is of no unit the image installed.
+        #[error(
+            "the unit {unit} is read from {path:?}, from neither /usr/lib/systemd/system nor \
+             /usr/lib/systemd/user"
+        )]
+        NoManager {
+            /// The unit's name.
+            unit: String,
+            /// The file.
+            path: String,
+        },
+        /// A drop-in lies under `/usr` and outside the directory of the
+        /// manager its file's directory says, which that manager never reads.
+        #[error("the unit {unit} is the {manager} manager's, and its drop-in {path:?} is not")]
+        Astray {
+            /// The unit's name.
+            unit: String,
+            /// The manager its file's directory says.
+            manager: Manager,
+            /// The drop-in.
+            path: String,
+        },
+    }
 }
 
 impl Unit {

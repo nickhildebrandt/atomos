@@ -7,7 +7,7 @@
 //! never from a list of its own: what is said here is what `validate` and a
 //! build close a machine's modules over.
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_modulekit::module::{Module, ModuleId};
 use atomos_modulekit::registry::{Registry, Unmet};
 use atomos_output::{Output, Summary};
@@ -493,7 +493,7 @@ mod tests {
                 ],
                 |_| atomos_modulekit::registry::Derived::new([1; 32], false),
             )
-            .map_err(anyhow::Error::from)
+            .map_err(atomos_error::Error::from)
         };
         let unmet = |store: &'static str, asked: &str| {
             let resolution = crate::reading::resolution(&file).expect("the project reads");

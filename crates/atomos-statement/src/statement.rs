@@ -27,37 +27,39 @@ const LONGEST_NAMESPACE: usize = 64;
 /// signature begins with, so that where the fields end is never in doubt.
 const RESERVED: [&str; 2] = ["namespace", "signature"];
 
-/// What is wrong with a statement's namespace or one of its fields.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// The namespace is not `<ledger>/<kind>`.
-    #[error(
-        "{namespace:?} is no namespace: a ledger's name, `/` and a kind, each lower-case letters, \
-         digits and `-` (a kind `.` too), beginning with a letter, {LONGEST_NAMESPACE} bytes at \
-         most"
-    )]
-    Namespace {
-        /// The namespace.
-        namespace: String,
-    },
-    /// A key is not one a field may have.
-    #[error(
-        "{key:?} is no field's key: lower-case letters, digits and `-`, beginning with a letter, \
-         {LONGEST_KEY} bytes at most, and neither `namespace` nor `signature`"
-    )]
-    Key {
-        /// The key.
-        key: String,
-    },
-    /// A value is not one a field may hold.
-    #[error(
-        "the value of {key} is none a statement holds: printable ASCII, no space at either end, \
-         one byte to {LONGEST_VALUE}"
-    )]
-    Value {
-        /// The field's key.
-        key: String,
-    },
+atomos_error::error! {
+    /// What is wrong with a statement's namespace or one of its fields.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// The namespace is not `<ledger>/<kind>`.
+        #[error(
+            "{namespace:?} is no namespace: a ledger's name, `/` and a kind, each lower-case letters, \
+             digits and `-` (a kind `.` too), beginning with a letter, {LONGEST_NAMESPACE} bytes at \
+             most"
+        )]
+        Namespace {
+            /// The namespace.
+            namespace: String,
+        },
+        /// A key is not one a field may have.
+        #[error(
+            "{key:?} is no field's key: lower-case letters, digits and `-`, beginning with a letter, \
+             {LONGEST_KEY} bytes at most, and neither `namespace` nor `signature`"
+        )]
+        Key {
+            /// The key.
+            key: String,
+        },
+        /// A value is not one a field may hold.
+        #[error(
+            "the value of {key} is none a statement holds: printable ASCII, no space at either end, \
+             one byte to {LONGEST_VALUE}"
+        )]
+        Value {
+            /// The field's key.
+            key: String,
+        },
+    }
 }
 
 /// Whether `word` is lower-case letters, digits and `-`, and `.` where

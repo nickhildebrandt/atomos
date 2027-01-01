@@ -175,50 +175,52 @@ impl std::fmt::Display for Schemed {
     }
 }
 
-/// Why the signatures after a statement do not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Malformed {
-    /// A line where a signature was to begin that does not begin one, or an
-    /// armour that does not end.
-    #[error("line {line} is not a signature, `signature <scheme>` and its armour")]
-    Line {
-        /// Its number, from one.
-        line: usize,
-    },
-    /// A signature whose armour does not read.
-    #[error("a signature does not read")]
-    Signature(#[source] Error),
-    /// A composite signature's line that is not its bytes in base64, of a
-    /// composite signature's length.
-    #[error(
-        "line {line} is not a composite signature: its bytes, {} to {}, in base64 on one line",
-        composite::SIGNATURE_MIN,
-        composite::SIGNATURE_MAX
-    )]
-    Composite {
-        /// Its number, from one.
-        line: usize,
-    },
-    /// A signature of a scheme no atomos signs with.
-    #[error("line {line} names a scheme of signing atomos does not know")]
-    Scheme {
-        /// Its number, from one.
-        line: usize,
-    },
-    /// Signatures longer than their bound, which nothing reads.
-    #[error("the signatures are {bytes} bytes, and are read only up to {largest}")]
-    Long {
-        /// How long they are.
-        bytes: usize,
-        /// Their bound.
-        largest: usize,
-    },
-    /// Signatures that are not text.
-    #[error("the signatures from line {line} on are not text")]
-    Text {
-        /// The line they begin on, from one.
-        line: usize,
-    },
+atomos_error::error! {
+    /// Why the signatures after a statement do not read.
+    #[derive(Debug)]
+    pub enum Malformed {
+        /// A line where a signature was to begin that does not begin one, or an
+        /// armour that does not end.
+        #[error("line {line} is not a signature, `signature <scheme>` and its armour")]
+        Line {
+            /// Its number, from one.
+            line: usize,
+        },
+        /// A signature whose armour does not read.
+        #[error("a signature does not read")]
+        Signature(#[source] Error),
+        /// A composite signature's line that is not its bytes in base64, of a
+        /// composite signature's length.
+        #[error(
+            "line {line} is not a composite signature: its bytes, {} to {}, in base64 on one line",
+            composite::SIGNATURE_MIN,
+            composite::SIGNATURE_MAX
+        )]
+        Composite {
+            /// Its number, from one.
+            line: usize,
+        },
+        /// A signature of a scheme no atomos signs with.
+        #[error("line {line} names a scheme of signing atomos does not know")]
+        Scheme {
+            /// Its number, from one.
+            line: usize,
+        },
+        /// Signatures longer than their bound, which nothing reads.
+        #[error("the signatures are {bytes} bytes, and are read only up to {largest}")]
+        Long {
+            /// How long they are.
+            bytes: usize,
+            /// Their bound.
+            largest: usize,
+        },
+        /// Signatures that are not text.
+        #[error("the signatures from line {line} on are not text")]
+        Text {
+            /// The line they begin on, from one.
+            line: usize,
+        },
+    }
 }
 
 #[cfg(test)]

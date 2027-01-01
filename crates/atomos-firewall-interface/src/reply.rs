@@ -70,10 +70,12 @@ pub fn held() -> Reply {
     Reply::new(Map::new())
 }
 
-/// Error parameters that are not the error's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the parameters of {0} are not the interface's")]
-pub struct Mismatched(pub &'static str);
+atomos_error::error! {
+    /// Error parameters that are not the error's.
+    #[error("the parameters of {0} are not the interface's")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Mismatched(pub &'static str);
+}
 
 /// The refusal an error reply says: its name and its parameters -- none
 /// where the name is no error of the interface's, such as one of

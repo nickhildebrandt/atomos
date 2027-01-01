@@ -28,94 +28,96 @@ use crate::medium::Source;
 /// which bounds the chain of one that loops.
 pub const DIRECTORY_LARGEST: u64 = 65_536 * 32;
 
-/// Why a volume, or a part of it, could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The source could not be read: what it said in the message, which a
-    /// reader of a disk image says in its own.
-    #[error("the FAT volume could not be read: {0}")]
-    Unread(std::io::Error),
-    /// A boot sector that describes no volume: its reason said in the
-    /// message, a reason of this crate's that a caller matches as a value.
-    #[error("no FAT volume: {0}")]
-    Unusable(Unusable),
-    /// A chain longer than its size allows.
-    #[error("a FAT chain that goes on past the {most} clusters its size allows")]
-    ChainOverlong {
-        /// The most clusters it may have.
-        most: u64,
-    },
-    /// A chain through a cluster past the volume.
-    #[error("a FAT chain through cluster {cluster}, past the volume")]
-    ChainOutside {
-        /// The cluster.
-        cluster: u32,
-    },
-    /// A chain that loops.
-    #[error("a FAT chain that comes back to cluster {cluster}")]
-    ChainLoop {
-        /// The cluster it comes back to.
-        cluster: u32,
-    },
-    /// A directory whose chain reaches a cluster an earlier directory's
-    /// holds -- two chains that run into one tail, a directory reached from
-    /// two entries or from below itself -- or comes back to a cluster of its
-    /// own: cluster nought where an entry names a FAT12 or FAT16 root, a
-    /// region of its own, again. Each directory is said by its path and its
-    /// first cluster, so that two of one name in one directory are told
-    /// apart.
-    #[error(
-        "the FAT directory {} reaches cluster {cluster}, which {} holds",
-        from_root(.directory, *.directory_at),
-        from_root(.earlier, *.earlier_at)
-    )]
-    DirectoryShared {
-        /// The directory, by its path from the root.
-        directory: String,
-        /// Its first cluster.
-        directory_at: u32,
-        /// The one that holds the cluster: the directory itself, where its
-        /// chain loops.
-        earlier: String,
-        /// Its first cluster.
-        earlier_at: u32,
-        /// The cluster.
-        cluster: u32,
-    },
-    /// Files whose lengths together are more than the volume holds: one
-    /// cluster's bytes named by two of them.
-    #[error("files of {length} bytes on a FAT volume that holds {held}")]
-    FilesOverlong {
-        /// Their lengths, together.
-        length: u64,
-        /// What the volume's clusters hold.
-        held: u64,
-    },
-    /// Paths of files longer together than the volume holds: a tree so
-    /// deep that the names of its files outgrow the volume they are on.
-    #[error("paths of files {length} bytes long together, on a FAT volume that holds {held}")]
-    PathsOverlong {
-        /// Their lengths, together.
-        length: u64,
-        /// What the volume's clusters hold.
-        held: u64,
-    },
-    /// A file longer than its clusters.
-    #[error("a file of {length} bytes in {held} bytes of clusters")]
-    FileOverlong {
-        /// The length it says.
-        length: u64,
-        /// What its clusters hold.
-        held: u64,
-    },
-    /// A file whose entry says it is larger than the most a reader takes.
-    #[error("a file of {size} bytes by its directory entry, more than the {most} read of it")]
-    Larger {
-        /// The size its directory entry says.
-        size: u32,
-        /// The most the reader takes.
-        most: u32,
-    },
+atomos_error::error! {
+    /// Why a volume, or a part of it, could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The source could not be read: what it said in the message, which a
+        /// reader of a disk image says in its own.
+        #[error("the FAT volume could not be read: {0}")]
+        Unread(std::io::Error),
+        /// A boot sector that describes no volume: its reason said in the
+        /// message, a reason of this crate's that a caller matches as a value.
+        #[error("no FAT volume: {0}")]
+        Unusable(Unusable),
+        /// A chain longer than its size allows.
+        #[error("a FAT chain that goes on past the {most} clusters its size allows")]
+        ChainOverlong {
+            /// The most clusters it may have.
+            most: u64,
+        },
+        /// A chain through a cluster past the volume.
+        #[error("a FAT chain through cluster {cluster}, past the volume")]
+        ChainOutside {
+            /// The cluster.
+            cluster: u32,
+        },
+        /// A chain that loops.
+        #[error("a FAT chain that comes back to cluster {cluster}")]
+        ChainLoop {
+            /// The cluster it comes back to.
+            cluster: u32,
+        },
+        /// A directory whose chain reaches a cluster an earlier directory's
+        /// holds -- two chains that run into one tail, a directory reached from
+        /// two entries or from below itself -- or comes back to a cluster of its
+        /// own: cluster nought where an entry names a FAT12 or FAT16 root, a
+        /// region of its own, again. Each directory is said by its path and its
+        /// first cluster, so that two of one name in one directory are told
+        /// apart.
+        #[error(
+            "the FAT directory {} reaches cluster {cluster}, which {} holds",
+            from_root(directory, *directory_at),
+            from_root(earlier, *earlier_at)
+        )]
+        DirectoryShared {
+            /// The directory, by its path from the root.
+            directory: String,
+            /// Its first cluster.
+            directory_at: u32,
+            /// The one that holds the cluster: the directory itself, where its
+            /// chain loops.
+            earlier: String,
+            /// Its first cluster.
+            earlier_at: u32,
+            /// The cluster.
+            cluster: u32,
+        },
+        /// Files whose lengths together are more than the volume holds: one
+        /// cluster's bytes named by two of them.
+        #[error("files of {length} bytes on a FAT volume that holds {held}")]
+        FilesOverlong {
+            /// Their lengths, together.
+            length: u64,
+            /// What the volume's clusters hold.
+            held: u64,
+        },
+        /// Paths of files longer together than the volume holds: a tree so
+        /// deep that the names of its files outgrow the volume they are on.
+        #[error("paths of files {length} bytes long together, on a FAT volume that holds {held}")]
+        PathsOverlong {
+            /// Their lengths, together.
+            length: u64,
+            /// What the volume's clusters hold.
+            held: u64,
+        },
+        /// A file longer than its clusters.
+        #[error("a file of {length} bytes in {held} bytes of clusters")]
+        FileOverlong {
+            /// The length it says.
+            length: u64,
+            /// What its clusters hold.
+            held: u64,
+        },
+        /// A file whose entry says it is larger than the most a reader takes.
+        #[error("a file of {size} bytes by its directory entry, more than the {most} read of it")]
+        Larger {
+            /// The size its directory entry says.
+            size: u32,
+            /// The most the reader takes.
+            most: u32,
+        },
+    }
 }
 
 /// A directory's path from the root and its first cluster `at`, as an

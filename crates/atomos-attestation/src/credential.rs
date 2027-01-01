@@ -37,20 +37,22 @@ pub struct Credential {
     pub encrypted: Vec<u8>,
 }
 
-/// Why a credential could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Unmade {
-    /// The endorsement key is no key a credential is made for here: no
-    /// restricted decryption key, no asymmetric key, an ECC key on another
-    /// curve than P-256 and P-384, an RSA key of another size than 2048,
-    /// 3072 and 4096 bits or of another public exponent than 65537, a
-    /// template whose modulus is no key's yet, or of a symmetric
-    /// definition other than AES-128 or AES-256 in CFB mode.
-    #[error("no credential is made for this endorsement key: {0}")]
-    Endorsement(&'static str),
-    /// The cryptography refused, in its words.
-    #[error("the credential could not be made")]
-    Refused(#[source] atomos_cryptography::Refused),
+atomos_error::error! {
+    /// Why a credential could not be made.
+    #[derive(Debug)]
+    pub enum Unmade {
+        /// The endorsement key is no key a credential is made for here: no
+        /// restricted decryption key, no asymmetric key, an ECC key on another
+        /// curve than P-256 and P-384, an RSA key of another size than 2048,
+        /// 3072 and 4096 bits or of another public exponent than 65537, a
+        /// template whose modulus is no key's yet, or of a symmetric
+        /// definition other than AES-128 or AES-256 in CFB mode.
+        #[error("no credential is made for this endorsement key: {0}")]
+        Endorsement(&'static str),
+        /// The cryptography refused, in its words.
+        #[error("the credential could not be made")]
+        Refused(#[source] atomos_cryptography::Refused),
+    }
 }
 
 /// `restricted` and `decrypt`: a storage key, as every endorsement key is.

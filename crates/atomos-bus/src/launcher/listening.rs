@@ -19,35 +19,37 @@
 //! the bus's listening socket, `dbus.socket`'s. The sockets themselves are
 //! taken by `atomos_syscall::io::take_inherited`, once a process.
 
-/// Why the variables hand the process no socket.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No `LISTEN_PID` or `LISTEN_FDS`: the process was not started for a
-    /// socket.
-    #[error("systemd handed no socket: LISTEN_PID or LISTEN_FDS is not set")]
-    Unhanded,
-    /// `LISTEN_PID` names another process: the variables were inherited.
-    #[error("LISTEN_PID names the process {named:?}, not this one, {ours}")]
-    Foreign {
-        /// What it names.
-        named: String,
-        /// This process.
-        ours: u32,
-    },
-    /// `LISTEN_FDS` is no count.
-    #[error("LISTEN_FDS is {0:?}, no count of descriptors")]
-    Count(String),
-    /// `LISTEN_FDNAMES` names more or fewer than `LISTEN_FDS` counts.
-    #[error("LISTEN_FDNAMES names {names} descriptors, LISTEN_FDS counts {count}")]
-    Names {
-        /// How many it names.
-        names: usize,
-        /// How many there are.
-        count: usize,
-    },
-    /// Not exactly one socket: a bus listens on one.
-    #[error("systemd handed {0} sockets; a bus listens on exactly one")]
-    NotOne(usize),
+atomos_error::error! {
+    /// Why the variables hand the process no socket.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No `LISTEN_PID` or `LISTEN_FDS`: the process was not started for a
+        /// socket.
+        #[error("systemd handed no socket: LISTEN_PID or LISTEN_FDS is not set")]
+        Unhanded,
+        /// `LISTEN_PID` names another process: the variables were inherited.
+        #[error("LISTEN_PID names the process {named:?}, not this one, {ours}")]
+        Foreign {
+            /// What it names.
+            named: String,
+            /// This process.
+            ours: u32,
+        },
+        /// `LISTEN_FDS` is no count.
+        #[error("LISTEN_FDS is {0:?}, no count of descriptors")]
+        Count(String),
+        /// `LISTEN_FDNAMES` names more or fewer than `LISTEN_FDS` counts.
+        #[error("LISTEN_FDNAMES names {names} descriptors, LISTEN_FDS counts {count}")]
+        Names {
+            /// How many it names.
+            names: usize,
+            /// How many there are.
+            count: usize,
+        },
+        /// Not exactly one socket: a bus listens on one.
+        #[error("systemd handed {0} sockets; a bus listens on exactly one")]
+        NotOne(usize),
+    }
 }
 
 /// The values of `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES`, read for

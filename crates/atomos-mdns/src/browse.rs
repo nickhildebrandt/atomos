@@ -196,59 +196,65 @@ pub struct Found {
     pub unsent: usize,
 }
 
-/// Why a browse could not ask.
-#[derive(Debug, thiserror::Error)]
-pub enum Unasked {
-    /// No socket could be made, or made ready, to ask from.
-    #[error("no socket could be made to ask on")]
-    Unbound {
-        /// What the kernel said.
-        source: std::io::Error,
-    },
-    /// The machine's network cards could not be listed.
-    #[error("the network cards could not be listed")]
-    Unlisted {
-        /// What the kernel said.
-        source: std::io::Error,
-    },
-    /// No card that carries multicast to a network transmits, and none is
-    /// coming up -- at the start, or by the end of the window, where none
-    /// came to transmit: there is no network to ask.
-    #[error("no network: no card carries multicast to one")]
-    Unreachable,
-    /// No card that carries multicast to a network came to transmit within
-    /// the window, and one is still coming up: the network is not ready
-    /// yet.
-    #[error("the network is not ready yet: a card is still coming up")]
-    Unready,
-    /// No randomness for a query's identifier.
-    #[error("no identifier could be drawn for a query")]
-    Unavailable {
-        /// What the generator said.
-        #[from]
-        source: random::Unavailable,
-    },
-    /// A query could not be written: never, for the queries a browse packs,
-    /// and said rather than assumed.
-    #[error("a query could not be written")]
-    Unwritten {
-        /// What the writer refused.
-        #[from]
-        source: atomos_dns::Error,
-    },
-    /// A query could not be sent to any group out of any card, or to the
-    /// one address asked.
-    #[error("a query could not be sent")]
-    Unsent {
-        /// What the kernel said of the last place it was sent to.
-        source: std::io::Error,
-    },
-    /// A socket failed while the browse waited for answers.
-    #[error("an answer could not be received")]
-    Unheard {
-        /// What the kernel said.
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a browse could not ask.
+    #[derive(Debug)]
+    pub enum Unasked {
+        /// No socket could be made, or made ready, to ask from.
+        #[error("no socket could be made to ask on")]
+        Unbound {
+            /// What the kernel said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The machine's network cards could not be listed.
+        #[error("the network cards could not be listed")]
+        Unlisted {
+            /// What the kernel said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// No card that carries multicast to a network transmits, and none is
+        /// coming up -- at the start, or by the end of the window, where none
+        /// came to transmit: there is no network to ask.
+        #[error("no network: no card carries multicast to one")]
+        Unreachable,
+        /// No card that carries multicast to a network came to transmit within
+        /// the window, and one is still coming up: the network is not ready
+        /// yet.
+        #[error("the network is not ready yet: a card is still coming up")]
+        Unready,
+        /// No randomness for a query's identifier.
+        #[error("no identifier could be drawn for a query")]
+        Unavailable {
+            /// What the generator said.
+            #[from]
+            source: random::Unavailable,
+        },
+        /// A query could not be written: never, for the queries a browse packs,
+        /// and said rather than assumed.
+        #[error("a query could not be written")]
+        Unwritten {
+            /// What the writer refused.
+            #[from]
+            source: atomos_dns::Error,
+        },
+        /// A query could not be sent to any group out of any card, or to the
+        /// one address asked.
+        #[error("a query could not be sent")]
+        Unsent {
+            /// What the kernel said of the last place it was sent to.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A socket failed while the browse waited for answers.
+        #[error("an answer could not be received")]
+        Unheard {
+            /// What the kernel said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 impl Unasked {

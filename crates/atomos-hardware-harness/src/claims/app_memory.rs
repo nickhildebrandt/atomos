@@ -133,26 +133,28 @@ pub struct Budget {
     pub kibibytes: u64,
 }
 
-/// Why the budgets do not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// The header names other columns.
-    #[error("the budgets' columns are not atomos's table's: {0:?}")]
-    Columns(String),
-    /// A row has another number of fields.
-    #[error("row {id:?} has {fields} fields, not the header's {columns}")]
-    Fields {
-        /// Its first field.
-        id: String,
-        /// How many it has.
-        fields: usize,
-        /// How many the header names.
-        columns: usize,
-    },
-    /// A row is not one this claim judges: of kibibytes, an app's, a
-    /// count gate, bounded by `<= <n>`.
-    #[error("row {0:?} is not an app's memory counted in kibibytes and bounded by <= n")]
-    Form(String),
+atomos_error::error! {
+    /// Why the budgets do not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// The header names other columns.
+        #[error("the budgets' columns are not atomos's table's: {0:?}")]
+        Columns(String),
+        /// A row has another number of fields.
+        #[error("row {id:?} has {fields} fields, not the header's {columns}")]
+        Fields {
+            /// Its first field.
+            id: String,
+            /// How many it has.
+            fields: usize,
+            /// How many the header names.
+            columns: usize,
+        },
+        /// A row is not one this claim judges: of kibibytes, an app's, a
+        /// count gate, bounded by `<= <n>`.
+        #[error("row {0:?} is not an app's memory counted in kibibytes and bounded by <= n")]
+        Form(String),
+    }
 }
 
 /// The columns of atomos's one table of budgets, as its header names them.

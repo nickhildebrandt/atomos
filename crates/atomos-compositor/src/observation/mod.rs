@@ -234,15 +234,17 @@ pub struct Observation {
     attached: Vec<String>,
 }
 
-/// Why the observation could not be served.
-#[derive(Debug, thiserror::Error)]
-#[error("the observation's socket could not be bound at {}", path.display())]
-pub struct Unbound {
-    /// Where.
-    path: PathBuf,
-    /// Why not.
-    #[source]
-    source: std::io::Error,
+atomos_error::error! {
+    /// Why the observation could not be served.
+    #[error("the observation's socket could not be bound at {}", path.display())]
+    #[derive(Debug)]
+    pub struct Unbound {
+        /// Where.
+        path: PathBuf,
+        /// Why not.
+        #[source]
+        source: std::io::Error,
+    }
 }
 
 impl Observation {

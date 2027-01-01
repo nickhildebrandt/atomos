@@ -72,18 +72,20 @@ impl Messages for Answers {
     }
 }
 
-/// Why a question was not answered.
-#[derive(Debug, thiserror::Error)]
-pub enum Failure {
-    /// The question's deadline passed before it was asked: it waited its
-    /// time behind others, and the helper was not asked it.
-    #[error("the question's time ran out before the answers helper was asked it")]
-    Late,
-    /// The helper failed: it could not be started, its channel failed, it
-    /// had not answered by the deadline, it ended, or its answer does not
-    /// read. It was ended.
-    #[error(transparent)]
-    Helper(#[from] parent::Failure<answer::Malformed>),
+atomos_error::error! {
+    /// Why a question was not answered.
+    #[derive(Debug)]
+    pub enum Failure {
+        /// The question's deadline passed before it was asked: it waited its
+        /// time behind others, and the helper was not asked it.
+        #[error("the question's time ran out before the answers helper was asked it")]
+        Late,
+        /// The helper failed: it could not be started, its channel failed, it
+        /// had not answered by the deadline, it ended, or its answer does not
+        /// read. It was ended.
+        #[error(transparent)]
+        Helper(#[from] parent::Failure<answer::Malformed>),
+    }
 }
 
 /// The Calculator's side of the answers helper.

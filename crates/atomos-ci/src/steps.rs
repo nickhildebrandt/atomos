@@ -279,38 +279,40 @@ impl Counted {
     }
 }
 
-/// Why the guard of repeatable steps fails.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unrepeatable {
-    /// Steps whose results differ between two tests.
-    #[error(
-        "{count} step(s) kept a result that differs from the one another test of the run kept \
-         under the same key, each written down above: a step that is not repeatable \
-         (D-20261229-1656)"
-    )]
-    Differ {
-        /// How many.
-        count: usize,
-    },
-    /// The run's notes disagree: as many later runs of a step as `repeated`,
-    /// `alike` of them noted alike to the first and none differing.
-    #[error(
-        "the run noted {repeated} later run(s) of a step and {alike} compared alike, none \
-         differing: a note of the comparison could not be written, so it judges nothing \
-         (D-20261229-1656)"
-    )]
-    Unaccounted {
-        /// Later runs of a step the run noted.
-        repeated: usize,
-        /// Of them, noted alike.
-        alike: usize,
-    },
-    /// No step ran in more than one test.
-    #[error(
-        "no step of the run ran in more than one test, so no result was held to another: the \
-         run compared nothing, and judges nothing (D-20261229-1656)"
-    )]
-    Nothing,
+atomos_error::error! {
+    /// Why the guard of repeatable steps fails.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unrepeatable {
+        /// Steps whose results differ between two tests.
+        #[error(
+            "{count} step(s) kept a result that differs from the one another test of the run kept \
+             under the same key, each written down above: a step that is not repeatable \
+             (D-20261229-1656)"
+        )]
+        Differ {
+            /// How many.
+            count: usize,
+        },
+        /// The run's notes disagree: as many later runs of a step as `repeated`,
+        /// `alike` of them noted alike to the first and none differing.
+        #[error(
+            "the run noted {repeated} later run(s) of a step and {alike} compared alike, none \
+             differing: a note of the comparison could not be written, so it judges nothing \
+             (D-20261229-1656)"
+        )]
+        Unaccounted {
+            /// Later runs of a step the run noted.
+            repeated: usize,
+            /// Of them, noted alike.
+            alike: usize,
+        },
+        /// No step ran in more than one test.
+        #[error(
+            "no step of the run ran in more than one test, so no result was held to another: the \
+             run compared nothing, and judges nothing (D-20261229-1656)"
+        )]
+        Nothing,
+    }
 }
 
 /// The names in `directory`, in order; none where it cannot be read.
@@ -395,56 +397,58 @@ pub fn kept(path: &Path, run: &Guard<'_>) -> Result<(), crate::history::Error> {
     )
 }
 
-/// Why the guard is not found to have compared within [`WITHIN`]: the
-/// share is unguarded.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unguarded {
-    /// The machine's history could not be found.
-    #[error("the machine's history, where the guard keeps its runs, could not be found: {0}")]
-    Unplaced(String),
-    /// The record holds no run of the guard.
-    #[error(
-        "{} holds no run of the guard of repeatable image steps: the share is unguarded \
-         (D-20261229-1656)",
-        path.display()
-    )]
-    Unrecorded {
-        /// The record.
-        path: std::path::PathBuf,
-    },
-    /// The record cannot be read.
-    #[error("{} cannot be read: {why}", path.display())]
-    Unread {
-        /// The record.
-        path: std::path::PathBuf,
-        /// Why, said whole.
-        why: String,
-    },
-    /// The guard's last run ended more than [`WITHIN`] ago.
-    #[error(
-        "the guard of repeatable image steps last ran {} h ago, at {ended} s since the epoch: \
-         more than 48 hours, so the share went unguarded (D-20261229-1656)",
-        age.as_secs() / 3600
-    )]
-    Stale {
-        /// When it ended, in seconds since the epoch.
-        ended: u64,
-        /// How long ago.
-        age: std::time::Duration,
-    },
-    /// The guard's last run did not compare every later run of a step
-    /// alike.
-    #[error(
-        "the guard of repeatable image steps did not find every repeated step alike in its last \
-         run, at {ended} s since the epoch on the tree {tree}: its own report says why \
-         (D-20261229-1656)"
-    )]
-    Uncompared {
-        /// When it ended, in seconds since the epoch.
-        ended: u64,
-        /// The tree it ran on, by its name.
-        tree: String,
-    },
+atomos_error::error! {
+    /// Why the guard is not found to have compared within [`WITHIN`]: the
+    /// share is unguarded.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unguarded {
+        /// The machine's history could not be found.
+        #[error("the machine's history, where the guard keeps its runs, could not be found: {0}")]
+        Unplaced(String),
+        /// The record holds no run of the guard.
+        #[error(
+            "{} holds no run of the guard of repeatable image steps: the share is unguarded \
+             (D-20261229-1656)",
+            path.display()
+        )]
+        Unrecorded {
+            /// The record.
+            path: std::path::PathBuf,
+        },
+        /// The record cannot be read.
+        #[error("{} cannot be read: {why}", path.display())]
+        Unread {
+            /// The record.
+            path: std::path::PathBuf,
+            /// Why, said whole.
+            why: String,
+        },
+        /// The guard's last run ended more than [`WITHIN`] ago.
+        #[error(
+            "the guard of repeatable image steps last ran {} h ago, at {ended} s since the epoch: \
+             more than 48 hours, so the share went unguarded (D-20261229-1656)",
+            age.as_secs() / 3600
+        )]
+        Stale {
+            /// When it ended, in seconds since the epoch.
+            ended: u64,
+            /// How long ago.
+            age: std::time::Duration,
+        },
+        /// The guard's last run did not compare every later run of a step
+        /// alike.
+        #[error(
+            "the guard of repeatable image steps did not find every repeated step alike in its last \
+             run, at {ended} s since the epoch on the tree {tree}: its own report says why \
+             (D-20261229-1656)"
+        )]
+        Uncompared {
+            /// When it ended, in seconds since the epoch.
+            ended: u64,
+            /// The tree it ran on, by its name.
+            tree: String,
+        },
+    }
 }
 
 /// The guard's last run, found to have compared within [`WITHIN`].

@@ -17,15 +17,17 @@ use crate::protocol::{Answer, LARGEST, Operation, Request, Unread};
 /// firmware one; ten leaves room for a TPM busy with another's command.
 pub const PATIENCE: Duration = Duration::from_secs(10);
 
-/// Why no answer was read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The signer's socket could not be reached, or the connection failed.
-    #[error("the signer could not be asked")]
-    Unasked(#[from] std::io::Error),
-    /// The request or the answer is no record of the protocol.
-    #[error(transparent)]
-    Unread(#[from] Unread),
+atomos_error::error! {
+    /// Why no answer was read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The signer's socket could not be reached, or the connection failed.
+        #[error("the signer could not be asked")]
+        Unasked(#[from] std::io::Error),
+        /// The request or the answer is no record of the protocol.
+        #[error(transparent)]
+        Unread(#[from] Unread),
+    }
 }
 
 /// `request` asked of the signer at `socket`, and its answer.

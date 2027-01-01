@@ -567,182 +567,184 @@ pub struct Wrong {
     pub why: String,
 }
 
-/// What makes a row of the table no budget, each condition a variant.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misread {
-    /// The table declares other columns than the budgets'.
-    #[error(
-        "declares the columns {declared}, where the budgets' are {}: write `# columns:` and them, \
-         a tab before each",
-        COLUMNS.join(" ")
-    )]
-    Columns {
-        /// What it declares, or that its declaration does not read.
-        declared: String,
-    },
-    /// Another count of columns before the reason.
-    #[error("has {0} columns before its why, where a budget has eleven")]
-    Count(usize),
-    /// An id out of its form.
-    #[error("has the id `{0}`: a budget's id is lower-case words and numbers joined by -")]
-    Id(String),
-    /// A unit that is none.
-    #[error("{id}: `{unit}` is no unit of a budget: {}", Unit::ALL.map(Unit::word).join(", "))]
-    Unit {
-        /// The row's id.
-        id: String,
-        /// What it says.
-        unit: String,
-    },
-    /// A class that is none of rule 45's.
-    #[error("{id}: `{class}` is no class of rule 45: {}", Gate::ALL.map(Gate::word).join(", "))]
-    Class {
-        /// The row's id.
-        id: String,
-        /// What it says.
-        class: String,
-    },
-    /// The wall clock counted in a gate.
-    #[error(
-        "{id}: counts the wall clock in a {}: a gate counts what the code controls -- processor \
-         time or a count --, and a wait on the clock is a measurement or an A/B regression \
-         (CONTRIBUTING §5d rule 45)",
-        .gate.word()
-    )]
-    WallClock {
-        /// The row's id.
-        id: String,
-        /// Its class.
-        gate: Gate,
-    },
-    /// A unit its class does not count.
-    #[error("{id}: a {} counts no {}", .gate.word(), .unit.word())]
-    UnitOfClass {
-        /// The row's id.
-        id: String,
-        /// Its class.
-        gate: Gate,
-        /// Its unit.
-        unit: Unit,
-    },
-    /// A bound that is none.
-    #[error("{id}: `{bound}` is no bound: = <n>, <= <n>, level, +<n> %, or - for a measurement")]
-    Bound {
-        /// The row's id.
-        id: String,
-        /// What it says.
-        bound: String,
-    },
-    /// A bound its class does not hold by.
-    #[error("{id}: a {} is held by {}, not `{bound}`", .gate.word(), held_by(*.gate))]
-    BoundOfClass {
-        /// The row's id.
-        id: String,
-        /// Its class.
-        gate: Gate,
-        /// Its bound.
-        bound: Bound,
-    },
-    /// A scope out of its form.
-    #[error("{id}: the scope `{scope}` is no <kind>:<name>, the kind one of {}", SCOPES.join(", "))]
-    Scope {
-        /// The row's id.
-        id: String,
-        /// What it says.
-        scope: String,
-    },
-    /// An instrument out of its form.
-    #[error(
-        "{id}: `{instrument}` is no instrument: bench:<scenario>, or \
-         crates/<crate>/<file>.rs::<function>"
-    )]
-    Instrument {
-        /// The row's id.
-        id: String,
-        /// What it says.
-        instrument: String,
-    },
-    /// A measurement record's number out of its form.
-    #[error("{id}: `{measurement}` is no measurement record's number, four digits as 0220")]
-    Measurement {
-        /// The row's id.
-        id: String,
-        /// What it says.
-        measurement: String,
-    },
-    /// A rule's id out of its form.
-    #[error("{id}: `{rule}` is no id of a rule or a standard, as STD-PERF-03 or C-BUDGETS-1")]
-    Rule {
-        /// The row's id.
-        id: String,
-        /// What it says.
-        rule: String,
-    },
-    /// A gate without its breaker.
-    #[error(
-        "{id}: a {} has its breaker, the test that proves it fails beyond its bound",
-        .gate.word()
-    )]
-    Breakerless {
-        /// The row's id.
-        id: String,
-        /// Its class.
-        gate: Gate,
-    },
-    /// A breaker out of its form.
-    #[error("{id}: `{breaker}` is no breaker: crates/<crate>/<file>.rs::<test>")]
-    Breaker {
-        /// The row's id.
-        id: String,
-        /// What it says.
-        breaker: String,
-    },
-    /// An accepted shift out of its form.
-    #[error(
-        "{id}: `accepted: {written}` is no accepted shift: accepted: +<n> % for <the commit of \
-         main in full, forty hexadecimal digits>"
-    )]
-    Acceptance {
-        /// The row's id.
-        id: String,
-        /// What it says.
-        written: String,
-    },
-    /// An accepted shift on a row that is no A/B regression's.
-    #[error("{id}: accepts a shift for a release, which only an A/B regression's row does")]
-    AcceptanceOfClass {
-        /// The row's id.
-        id: String,
-    },
-    /// A mark of what a count follows that is none.
-    #[error("{id}: `follows: {written}` is no mark: follows: configuration")]
-    Follows {
-        /// The row's id.
-        id: String,
-        /// What it says.
-        written: String,
-    },
-    /// A count marked as following from the configuration that cannot.
-    #[error(
-        "{id}: follows: configuration, where {why}: only a count of a project, an image, an app \
-         or a program grows with its configuration"
-    )]
-    Unfollowing {
-        /// The row's id.
-        id: String,
-        /// Why it cannot.
-        why: &'static str,
-    },
-    /// An accepted shift no looser than the row's own.
-    #[error("{id}: accepts {accepted}, no looser than its own {bound}: take the acceptance out")]
-    AcceptanceTight {
-        /// The row's id.
-        id: String,
-        /// The accepted shift.
-        accepted: Bound,
-        /// The row's own.
-        bound: Bound,
-    },
+atomos_error::error! {
+    /// What makes a row of the table no budget, each condition a variant.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Misread {
+        /// The table declares other columns than the budgets'.
+        #[error(
+            "declares the columns {declared}, where the budgets' are {}: write `# columns:` and them, \
+             a tab before each",
+            COLUMNS.join(" ")
+        )]
+        Columns {
+            /// What it declares, or that its declaration does not read.
+            declared: String,
+        },
+        /// Another count of columns before the reason.
+        #[error("has {0} columns before its why, where a budget has eleven")]
+        Count(usize),
+        /// An id out of its form.
+        #[error("has the id `{0}`: a budget's id is lower-case words and numbers joined by -")]
+        Id(String),
+        /// A unit that is none.
+        #[error("{id}: `{unit}` is no unit of a budget: {}", Unit::ALL.map(Unit::word).join(", "))]
+        Unit {
+            /// The row's id.
+            id: String,
+            /// What it says.
+            unit: String,
+        },
+        /// A class that is none of rule 45's.
+        #[error("{id}: `{class}` is no class of rule 45: {}", Gate::ALL.map(Gate::word).join(", "))]
+        Class {
+            /// The row's id.
+            id: String,
+            /// What it says.
+            class: String,
+        },
+        /// The wall clock counted in a gate.
+        #[error(
+            "{id}: counts the wall clock in a {}: a gate counts what the code controls -- processor \
+             time or a count --, and a wait on the clock is a measurement or an A/B regression \
+             (CONTRIBUTING §5d rule 45)",
+            gate.word()
+        )]
+        WallClock {
+            /// The row's id.
+            id: String,
+            /// Its class.
+            gate: Gate,
+        },
+        /// A unit its class does not count.
+        #[error("{id}: a {} counts no {}", gate.word(), unit.word())]
+        UnitOfClass {
+            /// The row's id.
+            id: String,
+            /// Its class.
+            gate: Gate,
+            /// Its unit.
+            unit: Unit,
+        },
+        /// A bound that is none.
+        #[error("{id}: `{bound}` is no bound: = <n>, <= <n>, level, +<n> %, or - for a measurement")]
+        Bound {
+            /// The row's id.
+            id: String,
+            /// What it says.
+            bound: String,
+        },
+        /// A bound its class does not hold by.
+        #[error("{id}: a {} is held by {}, not `{bound}`", gate.word(), held_by(*gate))]
+        BoundOfClass {
+            /// The row's id.
+            id: String,
+            /// Its class.
+            gate: Gate,
+            /// Its bound.
+            bound: Bound,
+        },
+        /// A scope out of its form.
+        #[error("{id}: the scope `{scope}` is no <kind>:<name>, the kind one of {}", SCOPES.join(", "))]
+        Scope {
+            /// The row's id.
+            id: String,
+            /// What it says.
+            scope: String,
+        },
+        /// An instrument out of its form.
+        #[error(
+            "{id}: `{instrument}` is no instrument: bench:<scenario>, or \
+             crates/<crate>/<file>.rs::<function>"
+        )]
+        Instrument {
+            /// The row's id.
+            id: String,
+            /// What it says.
+            instrument: String,
+        },
+        /// A measurement record's number out of its form.
+        #[error("{id}: `{measurement}` is no measurement record's number, four digits as 0220")]
+        Measurement {
+            /// The row's id.
+            id: String,
+            /// What it says.
+            measurement: String,
+        },
+        /// A rule's id out of its form.
+        #[error("{id}: `{rule}` is no id of a rule or a standard, as STD-PERF-03 or C-BUDGETS-1")]
+        Rule {
+            /// The row's id.
+            id: String,
+            /// What it says.
+            rule: String,
+        },
+        /// A gate without its breaker.
+        #[error(
+            "{id}: a {} has its breaker, the test that proves it fails beyond its bound",
+            gate.word()
+        )]
+        Breakerless {
+            /// The row's id.
+            id: String,
+            /// Its class.
+            gate: Gate,
+        },
+        /// A breaker out of its form.
+        #[error("{id}: `{breaker}` is no breaker: crates/<crate>/<file>.rs::<test>")]
+        Breaker {
+            /// The row's id.
+            id: String,
+            /// What it says.
+            breaker: String,
+        },
+        /// An accepted shift out of its form.
+        #[error(
+            "{id}: `accepted: {written}` is no accepted shift: accepted: +<n> % for <the commit of \
+             main in full, forty hexadecimal digits>"
+        )]
+        Acceptance {
+            /// The row's id.
+            id: String,
+            /// What it says.
+            written: String,
+        },
+        /// An accepted shift on a row that is no A/B regression's.
+        #[error("{id}: accepts a shift for a release, which only an A/B regression's row does")]
+        AcceptanceOfClass {
+            /// The row's id.
+            id: String,
+        },
+        /// A mark of what a count follows that is none.
+        #[error("{id}: `follows: {written}` is no mark: follows: configuration")]
+        Follows {
+            /// The row's id.
+            id: String,
+            /// What it says.
+            written: String,
+        },
+        /// A count marked as following from the configuration that cannot.
+        #[error(
+            "{id}: follows: configuration, where {why}: only a count of a project, an image, an app \
+             or a program grows with its configuration"
+        )]
+        Unfollowing {
+            /// The row's id.
+            id: String,
+            /// Why it cannot.
+            why: &'static str,
+        },
+        /// An accepted shift no looser than the row's own.
+        #[error("{id}: accepts {accepted}, no looser than its own {bound}: take the acceptance out")]
+        AcceptanceTight {
+            /// The row's id.
+            id: String,
+            /// The accepted shift.
+            accepted: Bound,
+            /// The row's own.
+            bound: Bound,
+        },
+    }
 }
 
 /// Whether the row `id`, of the unit, class and bound `classed` and the
@@ -1108,20 +1110,22 @@ struct Holdings<'a> {
     records: BTreeSet<&'a str>,
 }
 
-/// Why a file the table names gives no functions.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-enum Unheld {
-    /// The tree holds no file there.
-    #[error("{0} is not in the tree")]
-    Missing(String),
-    /// The file is no Rust the rules read.
-    #[error("{path} {message}")]
-    Unreadable {
-        /// The file.
-        path: String,
-        /// What the reader said of it.
-        message: String,
-    },
+atomos_error::error! {
+    /// Why a file the table names gives no functions.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    enum Unheld {
+        /// The tree holds no file there.
+        #[error("{0} is not in the tree")]
+        Missing(String),
+        /// The file is no Rust the rules read.
+        #[error("{path} {message}")]
+        Unreadable {
+            /// The file.
+            path: String,
+            /// What the reader said of it.
+            message: String,
+        },
+    }
 }
 
 /// The functions a file of Rust defines, and those of them that are tests.

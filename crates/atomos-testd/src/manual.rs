@@ -25,13 +25,15 @@ pub struct Loads {
     pub search_index: Option<String>,
 }
 
-/// Why a page could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// An attribute's value, or the search index's name, whose quote is
-    /// never closed: from there to the end, nothing is a reference.
-    #[error("the value at byte {0} is never closed")]
-    Unclosed(usize),
+atomos_error::error! {
+    /// Why a page could not be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// An attribute's value, or the search index's name, whose quote is
+        /// never closed: from there to the end, nothing is a reference.
+        #[error("the value at byte {0} is never closed")]
+        Unclosed(usize),
+    }
 }
 
 /// Where the page's script names its search index.

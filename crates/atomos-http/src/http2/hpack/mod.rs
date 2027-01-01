@@ -45,55 +45,57 @@ fn size(name: &[u8], value: &[u8]) -> usize {
 /// it (RFC 7541 section 2.3.3).
 const DYNAMIC: usize = 62;
 
-/// Why a field block does not decode: a decoding error of RFC 7541's, which
-/// HTTP/2 answers with a connection error of the type `COMPRESSION_ERROR`
-/// (RFC 9113 section 4.3), since the dynamic table can no longer be kept in
-/// step with the peer's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Undecodable {
-    /// The block ends inside a representation: an integer, a string's
-    /// length or the string's octets are cut short.
-    #[error("the field block ends inside a field line's representation (RFC 7541 section 6)")]
-    Truncated,
-    /// An integer runs past five octets, its prefix's octet among them: a
-    /// value of 2^28 or more, which no index, string or table size needs.
-    #[error("an integer of the field block runs past five octets (RFC 7541 section 5.1)")]
-    Integer,
-    /// A field line names index 0, or one past the static and the dynamic
-    /// table.
-    #[error(
-        "a field line names index {index}, which neither the static nor the dynamic table holds (RFC 7541 section 2.3.3)"
-    )]
-    Index {
-        /// The index named.
-        index: usize,
-    },
-    /// A Huffman-encoded string holds the end of string, or padding longer
-    /// than seven bits or not all ones.
-    #[error(
-        "a Huffman-encoded string holds the end of string, or padding longer than seven bits or not all ones (RFC 7541 section 5.2)"
-    )]
-    Huffman,
-    /// A dynamic table size update after a field line of its block.
-    #[error("a dynamic table size update follows a field line of its block (RFC 7541 section 4.2)")]
-    LateSizeUpdate,
-    /// A dynamic table size update above what `SETTINGS_HEADER_TABLE_SIZE`
-    /// allows.
-    #[error(
-        "a dynamic table size update names {size} bytes, above the {limit} SETTINGS_HEADER_TABLE_SIZE allows (RFC 7541 section 6.3)"
-    )]
-    SizeAbove {
-        /// The size the update names.
-        size: usize,
-        /// The most it may name.
-        limit: usize,
-    },
-    /// A block that does not begin with the dynamic table size update a
-    /// lowered `SETTINGS_HEADER_TABLE_SIZE` asks of the first block after it.
-    #[error(
-        "the field block does not begin with the dynamic table size update a lowered SETTINGS_HEADER_TABLE_SIZE asks (RFC 7541 section 4.2)"
-    )]
-    SizeUpdateMissing,
+atomos_error::error! {
+    /// Why a field block does not decode: a decoding error of RFC 7541's, which
+    /// HTTP/2 answers with a connection error of the type `COMPRESSION_ERROR`
+    /// (RFC 9113 section 4.3), since the dynamic table can no longer be kept in
+    /// step with the peer's.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Undecodable {
+        /// The block ends inside a representation: an integer, a string's
+        /// length or the string's octets are cut short.
+        #[error("the field block ends inside a field line's representation (RFC 7541 section 6)")]
+        Truncated,
+        /// An integer runs past five octets, its prefix's octet among them: a
+        /// value of 2^28 or more, which no index, string or table size needs.
+        #[error("an integer of the field block runs past five octets (RFC 7541 section 5.1)")]
+        Integer,
+        /// A field line names index 0, or one past the static and the dynamic
+        /// table.
+        #[error(
+            "a field line names index {index}, which neither the static nor the dynamic table holds (RFC 7541 section 2.3.3)"
+        )]
+        Index {
+            /// The index named.
+            index: usize,
+        },
+        /// A Huffman-encoded string holds the end of string, or padding longer
+        /// than seven bits or not all ones.
+        #[error(
+            "a Huffman-encoded string holds the end of string, or padding longer than seven bits or not all ones (RFC 7541 section 5.2)"
+        )]
+        Huffman,
+        /// A dynamic table size update after a field line of its block.
+        #[error("a dynamic table size update follows a field line of its block (RFC 7541 section 4.2)")]
+        LateSizeUpdate,
+        /// A dynamic table size update above what `SETTINGS_HEADER_TABLE_SIZE`
+        /// allows.
+        #[error(
+            "a dynamic table size update names {size} bytes, above the {limit} SETTINGS_HEADER_TABLE_SIZE allows (RFC 7541 section 6.3)"
+        )]
+        SizeAbove {
+            /// The size the update names.
+            size: usize,
+            /// The most it may name.
+            limit: usize,
+        },
+        /// A block that does not begin with the dynamic table size update a
+        /// lowered `SETTINGS_HEADER_TABLE_SIZE` asks of the first block after it.
+        #[error(
+            "the field block does not begin with the dynamic table size update a lowered SETTINGS_HEADER_TABLE_SIZE asks (RFC 7541 section 4.2)"
+        )]
+        SizeUpdateMissing,
+    }
 }
 
 #[cfg(test)]

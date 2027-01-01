@@ -33,21 +33,23 @@ pub struct ListeningSocket {
     lock_path: PathBuf,
 }
 
-/// Why a socket was not bound.
-#[derive(Debug, thiserror::Error)]
-pub enum Unheld {
-    /// Its lock file could not be made: the directory cannot be written
-    /// in, or is not there.
-    #[error("the socket's lock file could not be made in its directory")]
-    Unwritable(#[source] io::Error),
-    /// Another server holds it -- its lock, or a socket at its path that
-    /// cannot be removed -- or the kernel refused its lock, as the error
-    /// under it says.
-    #[error("another server holds the socket, or it could not be taken")]
-    Taken(#[source] io::Error),
-    /// The socket could not be bound or made not to wait.
-    #[error("the socket could not be bound")]
-    Io(#[source] io::Error),
+atomos_error::error! {
+    /// Why a socket was not bound.
+    #[derive(Debug)]
+    pub enum Unheld {
+        /// Its lock file could not be made: the directory cannot be written
+        /// in, or is not there.
+        #[error("the socket's lock file could not be made in its directory")]
+        Unwritable(#[source] io::Error),
+        /// Another server holds it -- its lock, or a socket at its path that
+        /// cannot be removed -- or the kernel refused its lock, as the error
+        /// under it says.
+        #[error("another server holds the socket, or it could not be taken")]
+        Taken(#[source] io::Error),
+        /// The socket could not be bound or made not to wait.
+        #[error("the socket could not be bound")]
+        Io(#[source] io::Error),
+    }
 }
 
 impl ListeningSocket {

@@ -105,26 +105,28 @@ pub enum Command {
     Programs(atomos_programs::built_by::Request),
 }
 
-/// A usage error of `release`.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misused {
-    /// No such command.
-    #[error("release takes build, compare, request, sign or programs, not {0}")]
-    Command(String),
-    /// None at all.
-    #[error("release takes build, compare, request, sign or programs")]
-    None,
-    /// Not the words the command takes.
-    #[error("usage: cargo xtask release {0}")]
-    Words(&'static str),
-    /// A surroundings' name that is none.
-    #[error(transparent)]
-    Environment(#[from] build::Unknown),
-    /// The release VM's build names no stage-3 run, or a rebuild names one.
-    #[error(
-        "the release VM's build names the stage-3 run that tested it, as a file is named (--tested-by <run>), and a rebuild names none"
-    )]
-    Tested,
+atomos_error::error! {
+    /// A usage error of `release`.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Misused {
+        /// No such command.
+        #[error("release takes build, compare, request, sign or programs, not {0}")]
+        Command(String),
+        /// None at all.
+        #[error("release takes build, compare, request, sign or programs")]
+        None,
+        /// Not the words the command takes.
+        #[error("usage: cargo xtask release {0}")]
+        Words(&'static str),
+        /// A surroundings' name that is none.
+        #[error(transparent)]
+        Environment(#[from] build::Unknown),
+        /// The release VM's build names no stage-3 run, or a rebuild names one.
+        #[error(
+            "the release VM's build names the stage-3 run that tested it, as a file is named (--tested-by <run>), and a rebuild names none"
+        )]
+        Tested,
+    }
 }
 
 /// What each command takes.

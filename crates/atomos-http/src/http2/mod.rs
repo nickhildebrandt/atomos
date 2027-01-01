@@ -191,60 +191,62 @@ impl Default for Limits {
     }
 }
 
-/// Why this endpoint ended the connection: a connection error of the
-/// peer's (RFC 9113 section 5.4.1), sent in GOAWAY with its code.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Violation {
-    /// The client's preface, or the SETTINGS frame that must come first,
-    /// did not come (RFC 9113 section 3.4).
-    #[error(
-        "the connection did not begin with HTTP/2's preface and SETTINGS (RFC 9113 section 3.4)"
-    )]
-    Preface,
-    /// A frame that does not read.
-    #[error("a frame does not read")]
-    Frame(#[source] Unreadable),
-    /// A field block that does not decode: the field compression's state
-    /// is lost.
-    #[error("a field block does not decode (RFC 7541)")]
-    Compression(#[source] Undecodable),
-    /// A frame between a field block's frames, or a CONTINUATION frame
-    /// that continues no block (RFC 9113 section 6.10).
-    #[error("a field block's frames were interrupted, or continued none (RFC 9113 section 6.10)")]
-    Continuation,
-    /// A frame on a stream that was never opened.
-    #[error("a {kind} frame on a stream not yet opened (RFC 9113 section 5.1)")]
-    Idle {
-        /// The frame's type.
-        kind: &'static str,
-    },
-    /// A stream opened where its opener may not open it: a number below
-    /// one already used, or of the other side's.
-    #[error("{0} was opened where its opener may not open it (RFC 9113 section 5.1.1)")]
-    Opened(StreamId),
-    /// A head on a stream closed long ago.
-    #[error("a field block on {0}, closed (RFC 9113 section 5.1)")]
-    Closed(StreamId),
-    /// A `PUSH_PROMISE`, which this endpoint never enabled (RFC 9113 section
-    /// 8.4).
-    #[error("a PUSH_PROMISE, which this endpoint never enabled (RFC 9113 section 8.4)")]
-    Push,
-    /// The connection's window passed, or a `WINDOW_UPDATE` that would pass
-    /// 2^31-1 (RFC 9113 section 6.9.1).
-    #[error(
-        "the connection's flow-control window was overrun or passed 2^31-1 (RFC 9113 section 6.9.1)"
-    )]
-    Flow,
-    /// A `WINDOW_UPDATE` of zero on the connection (RFC 9113 section 6.9).
-    #[error("a WINDOW_UPDATE of zero on the connection (RFC 9113 section 6.9)")]
-    Increment,
-    /// An acknowledgement of settings this endpoint did not send.
-    #[error("an acknowledgement of settings this endpoint did not send (RFC 9113 section 6.5.3)")]
-    Acknowledgement,
-    /// More of something than the limits allow: the connection ends with
-    /// `ENHANCE_YOUR_CALM`.
-    #[error("the peer sent too many {0} (RFC 9113 section 10.5)")]
-    Flood(&'static str),
+atomos_error::error! {
+    /// Why this endpoint ended the connection: a connection error of the
+    /// peer's (RFC 9113 section 5.4.1), sent in GOAWAY with its code.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Violation {
+        /// The client's preface, or the SETTINGS frame that must come first,
+        /// did not come (RFC 9113 section 3.4).
+        #[error(
+            "the connection did not begin with HTTP/2's preface and SETTINGS (RFC 9113 section 3.4)"
+        )]
+        Preface,
+        /// A frame that does not read.
+        #[error("a frame does not read")]
+        Frame(#[source] Unreadable),
+        /// A field block that does not decode: the field compression's state
+        /// is lost.
+        #[error("a field block does not decode (RFC 7541)")]
+        Compression(#[source] Undecodable),
+        /// A frame between a field block's frames, or a CONTINUATION frame
+        /// that continues no block (RFC 9113 section 6.10).
+        #[error("a field block's frames were interrupted, or continued none (RFC 9113 section 6.10)")]
+        Continuation,
+        /// A frame on a stream that was never opened.
+        #[error("a {kind} frame on a stream not yet opened (RFC 9113 section 5.1)")]
+        Idle {
+            /// The frame's type.
+            kind: &'static str,
+        },
+        /// A stream opened where its opener may not open it: a number below
+        /// one already used, or of the other side's.
+        #[error("{0} was opened where its opener may not open it (RFC 9113 section 5.1.1)")]
+        Opened(StreamId),
+        /// A head on a stream closed long ago.
+        #[error("a field block on {0}, closed (RFC 9113 section 5.1)")]
+        Closed(StreamId),
+        /// A `PUSH_PROMISE`, which this endpoint never enabled (RFC 9113 section
+        /// 8.4).
+        #[error("a PUSH_PROMISE, which this endpoint never enabled (RFC 9113 section 8.4)")]
+        Push,
+        /// The connection's window passed, or a `WINDOW_UPDATE` that would pass
+        /// 2^31-1 (RFC 9113 section 6.9.1).
+        #[error(
+            "the connection's flow-control window was overrun or passed 2^31-1 (RFC 9113 section 6.9.1)"
+        )]
+        Flow,
+        /// A `WINDOW_UPDATE` of zero on the connection (RFC 9113 section 6.9).
+        #[error("a WINDOW_UPDATE of zero on the connection (RFC 9113 section 6.9)")]
+        Increment,
+        /// An acknowledgement of settings this endpoint did not send.
+        #[error("an acknowledgement of settings this endpoint did not send (RFC 9113 section 6.5.3)")]
+        Acknowledgement,
+        /// More of something than the limits allow: the connection ends with
+        /// `ENHANCE_YOUR_CALM`.
+        #[error("the peer sent too many {0} (RFC 9113 section 10.5)")]
+        Flood(&'static str),
+    }
 }
 
 impl Violation {
@@ -280,34 +282,36 @@ pub enum Ending {
     Violated(Violation),
 }
 
-/// Why a command cannot be carried out.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unsendable {
-    /// The connection has ended.
-    #[error("the connection has ended")]
-    Ended,
-    /// A side is going away: no new stream is opened.
-    #[error("the connection is going away, and opens no new stream")]
-    Going,
-    /// The peer's limit of streams at once is reached.
-    #[error("the peer's streams at once are all open")]
-    Busy,
-    /// Every stream number is spent: open a new connection.
-    #[error("the connection's stream numbers are spent")]
-    Spent,
-    /// The stream is reset or closed.
-    #[error("the stream is reset or closed")]
-    Reset,
-    /// Not now: a head where one was sent, content before the head or
-    /// after the end.
-    #[error("the stream does not take that now")]
-    Order,
-    /// More or less content than the length the head said.
-    #[error("the content is not the length its head said")]
-    Length,
-    /// The head does not read as HTTP/2 carries it.
-    #[error("the head cannot be sent")]
-    Invalid(#[source] Invalid),
+atomos_error::error! {
+    /// Why a command cannot be carried out.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unsendable {
+        /// The connection has ended.
+        #[error("the connection has ended")]
+        Ended,
+        /// A side is going away: no new stream is opened.
+        #[error("the connection is going away, and opens no new stream")]
+        Going,
+        /// The peer's limit of streams at once is reached.
+        #[error("the peer's streams at once are all open")]
+        Busy,
+        /// Every stream number is spent: open a new connection.
+        #[error("the connection's stream numbers are spent")]
+        Spent,
+        /// The stream is reset or closed.
+        #[error("the stream is reset or closed")]
+        Reset,
+        /// Not now: a head where one was sent, content before the head or
+        /// after the end.
+        #[error("the stream does not take that now")]
+        Order,
+        /// More or less content than the length the head said.
+        #[error("the content is not the length its head said")]
+        Length,
+        /// The head does not read as HTTP/2 carries it.
+        #[error("the head cannot be sent")]
+        Invalid(#[source] Invalid),
+    }
 }
 
 /// A request as a server read it: its head, the one authority it asks,

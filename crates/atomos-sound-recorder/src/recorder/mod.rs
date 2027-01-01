@@ -91,85 +91,87 @@ impl From<Status> for State {
     }
 }
 
-/// Why a recording failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// `GStreamer` could not start.
-    #[error("GStreamer could not start")]
-    Started(#[source] glib::Error),
-    /// The recordings directory could not be made.
-    #[error("the recordings directory {path} could not be made")]
-    Directory {
-        /// The directory.
-        path: PathBuf,
-        /// What the file system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The recording's file could not be made.
-    #[error("the recording {path} could not be created")]
-    File {
-        /// The file.
-        path: PathBuf,
-        /// What the file system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Every name a new recording is offered is taken, or the translation
-    /// of "Recording %d" makes none.
-    #[error("no name is free for a new recording")]
-    Unnamed,
-    /// The thread that made the file panicked.
-    #[error("the thread that made the recording's file panicked")]
-    Panicked,
-    /// An element could not be made: its plugin is missing.
-    #[error("GStreamer could not make the element {element}")]
-    Element {
-        /// The element's factory.
-        element: &'static str,
-        /// What `GStreamer` said.
-        #[source]
-        source: glib::BoolError,
-    },
-    /// An encoder has no setting of the name and type the profile gives.
-    #[error("the encoder {element} takes no setting {name} of the value {value:?}")]
-    Setting {
-        /// The encoder's factory.
-        element: &'static str,
-        /// The setting's name.
-        name: &'static str,
-        /// The value the profile gives it.
-        value: Value,
-    },
-    /// The pipeline's elements could not be added or linked.
-    #[error("the recording's pipeline could not be built")]
-    Pipeline {
-        /// What `GStreamer` said.
-        #[from]
-        source: glib::BoolError,
-    },
-    /// The pipeline refused to change its state.
-    #[error("the recording's pipeline could not change its state")]
-    State {
-        /// What `GStreamer` said.
-        #[source]
-        source: gstreamer::StateChangeError,
-    },
-    /// The pipeline failed while it recorded.
-    #[error("the recording's pipeline failed{}", debug.as_ref().map_or_default(|debug| format!(" ({debug})")))]
-    Stream {
-        /// `GStreamer`'s details, for the journal.
-        debug: Option<String>,
-        /// What `GStreamer` said.
-        #[source]
-        source: glib::Error,
-    },
-    /// A plugin the profile needs is missing.
-    #[error("a GStreamer plugin is missing: {description}")]
-    Plugin {
-        /// What `GStreamer` says is missing.
-        description: String,
-    },
+atomos_error::error! {
+    /// Why a recording failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// `GStreamer` could not start.
+        #[error("GStreamer could not start")]
+        Started(#[source] glib::Error),
+        /// The recordings directory could not be made.
+        #[error("the recordings directory {path} could not be made", path = path.display())]
+        Directory {
+            /// The directory.
+            path: PathBuf,
+            /// What the file system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The recording's file could not be made.
+        #[error("the recording {path} could not be created", path = path.display())]
+        File {
+            /// The file.
+            path: PathBuf,
+            /// What the file system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Every name a new recording is offered is taken, or the translation
+        /// of "Recording %d" makes none.
+        #[error("no name is free for a new recording")]
+        Unnamed,
+        /// The thread that made the file panicked.
+        #[error("the thread that made the recording's file panicked")]
+        Panicked,
+        /// An element could not be made: its plugin is missing.
+        #[error("GStreamer could not make the element {element}")]
+        Element {
+            /// The element's factory.
+            element: &'static str,
+            /// What `GStreamer` said.
+            #[source]
+            source: glib::BoolError,
+        },
+        /// An encoder has no setting of the name and type the profile gives.
+        #[error("the encoder {element} takes no setting {name} of the value {value:?}")]
+        Setting {
+            /// The encoder's factory.
+            element: &'static str,
+            /// The setting's name.
+            name: &'static str,
+            /// The value the profile gives it.
+            value: Value,
+        },
+        /// The pipeline's elements could not be added or linked.
+        #[error("the recording's pipeline could not be built")]
+        Pipeline {
+            /// What `GStreamer` said.
+            #[from]
+            source: glib::BoolError,
+        },
+        /// The pipeline refused to change its state.
+        #[error("the recording's pipeline could not change its state")]
+        State {
+            /// What `GStreamer` said.
+            #[source]
+            source: gstreamer::StateChangeError,
+        },
+        /// The pipeline failed while it recorded.
+        #[error("the recording's pipeline failed{}", debug.as_ref().map_or_default(|debug| format!(" ({debug})")))]
+        Stream {
+            /// `GStreamer`'s details, for the journal.
+            debug: Option<String>,
+            /// What `GStreamer` said.
+            #[source]
+            source: glib::Error,
+        },
+        /// A plugin the profile needs is missing.
+        #[error("a GStreamer plugin is missing: {description}")]
+        Plugin {
+            /// What `GStreamer` says is missing.
+            description: String,
+        },
+    }
 }
 
 /// A recording that was kept: its file and its peaks.
@@ -722,5 +724,21 @@ mod tests {
                 "{refused:?}"
             );
         }
+    }
+
+    /// Technique: equivalence classes of a pipeline's failure -- with
+    /// `GStreamer`'s details and without. Oracle: the words the recorder
+    /// says, the details in brackets where there are any.
+    #[test]
+    fn a_pipeline_s_failure_says_its_details_where_there_are_any() {
+        let failed = |debug: Option<&str>| Error::Stream {
+            debug: debug.map(str::to_owned),
+            source: glib::Error::new(glib::FileError::Failed, "a test's"),
+        };
+        assert_eq!(
+            failed(Some("the sink went away")).to_string(),
+            "the recording's pipeline failed (the sink went away)"
+        );
+        assert_eq!(failed(None).to_string(), "the recording's pipeline failed");
     }
 }

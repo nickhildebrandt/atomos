@@ -28,117 +28,119 @@
 use crate::writing::{MAGIC, hash};
 use crate::{CONTEXT_SEPARATOR, Catalogue, Entry};
 
-/// Why an MO file was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The file is shorter than its header: seven words, or twelve where
-    /// its revision carries system-dependent strings.
-    #[error("the MO file is {length} bytes long, shorter than its header")]
-    Truncated {
-        /// The file's length.
-        length: usize,
-    },
-    /// The first word is the magic number in neither byte order.
-    #[error("the MO file begins with {found:#010x}, which is no MO file's magic number")]
-    Magic {
-        /// The first word, read little-endian.
-        found: u32,
-    },
-    /// The major revision is neither 0 nor 1.
-    #[error("the MO file is of revision {revision:#x}, and only major revisions 0 and 1 are read")]
-    Revision {
-        /// The second word.
-        revision: u32,
-    },
-    /// A table -- of the originals, of the translations, the hash table or
-    /// one of the system-dependent strings -- lies past the file's end.
-    #[error("the {table} table of {entries} entries at byte {offset} ends past the file's end")]
-    TableOutside {
-        /// Which table.
-        table: &'static str,
-        /// Where the header says it begins.
-        offset: u32,
-        /// How many entries the header gives it.
-        entries: u32,
-    },
-    /// A string lies past the file's end, its closing `NUL` included.
-    #[error("{table} string {index} of {length} bytes at byte {offset} ends past the file's end")]
-    StringOutside {
-        /// Which table names it: `original`, `translation`, `segment`,
-        /// `system-dependent original` or `system-dependent translation`.
-        table: &'static str,
-        /// Its index in the table, from nought.
-        index: u32,
-        /// Where its descriptor says it begins.
-        offset: u32,
-        /// The length its descriptor gives it.
-        length: u32,
-    },
-    /// A string is not followed by `NUL`.
-    #[error("{table} string {index} is not closed by NUL")]
-    Unterminated {
-        /// Which table names it.
-        table: &'static str,
-        /// Its index in the table.
-        index: u32,
-    },
-    /// A string is not UTF-8.
-    #[error("{table} string {index} is not UTF-8")]
-    Encoding {
-        /// Which table names it.
-        table: &'static str,
-        /// Its index in the table.
-        index: u32,
-    },
-    /// The strings take more bytes than the file holds: several point at
-    /// the same bytes.
-    #[error("the strings of the MO file take more bytes than its {length}: they overlap")]
-    Overlapping {
-        /// The file's length.
-        length: usize,
-    },
-    /// An original's key does not come after the one before it.
-    #[error("original {index} does not come after original {} in the order of keys", index.saturating_sub(1))]
-    Unsorted {
-        /// The index of the original out of order.
-        index: u32,
-    },
-    /// A slot of the hash table names a string the file does not have.
-    #[error("slot {slot} of the hash table names string {named} of {count}")]
-    HashSlot {
-        /// The slot.
-        slot: u32,
-        /// The string it names, counted from one.
-        named: u32,
-        /// How many strings the file has, the system-dependent ones among
-        /// them.
-        count: u32,
-    },
-    /// A key is not found by the hash table, which the C library looks it
-    /// up by.
-    #[error("original {index} is not found by the hash table")]
-    Unhashed {
-        /// The index of the original.
-        index: u32,
-    },
-    /// A system-dependent string names a segment the file does not have.
-    #[error("{table} string {index} names segment {named} of {count}")]
-    Segment {
-        /// Which table names the string.
-        table: &'static str,
-        /// The string's index in the table.
-        index: u32,
-        /// The segment it names, from nought.
-        named: u32,
-        /// How many segments the file has.
-        count: u32,
-    },
-    /// The header declares another charset than UTF-8.
-    #[error("the catalogue's header declares the charset {charset}, and only UTF-8 is read")]
-    Charset {
-        /// What the header's `Content-Type` names.
-        charset: String,
-    },
+atomos_error::error! {
+    /// Why an MO file was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The file is shorter than its header: seven words, or twelve where
+        /// its revision carries system-dependent strings.
+        #[error("the MO file is {length} bytes long, shorter than its header")]
+        Truncated {
+            /// The file's length.
+            length: usize,
+        },
+        /// The first word is the magic number in neither byte order.
+        #[error("the MO file begins with {found:#010x}, which is no MO file's magic number")]
+        Magic {
+            /// The first word, read little-endian.
+            found: u32,
+        },
+        /// The major revision is neither 0 nor 1.
+        #[error("the MO file is of revision {revision:#x}, and only major revisions 0 and 1 are read")]
+        Revision {
+            /// The second word.
+            revision: u32,
+        },
+        /// A table -- of the originals, of the translations, the hash table or
+        /// one of the system-dependent strings -- lies past the file's end.
+        #[error("the {table} table of {entries} entries at byte {offset} ends past the file's end")]
+        TableOutside {
+            /// Which table.
+            table: &'static str,
+            /// Where the header says it begins.
+            offset: u32,
+            /// How many entries the header gives it.
+            entries: u32,
+        },
+        /// A string lies past the file's end, its closing `NUL` included.
+        #[error("{table} string {index} of {length} bytes at byte {offset} ends past the file's end")]
+        StringOutside {
+            /// Which table names it: `original`, `translation`, `segment`,
+            /// `system-dependent original` or `system-dependent translation`.
+            table: &'static str,
+            /// Its index in the table, from nought.
+            index: u32,
+            /// Where its descriptor says it begins.
+            offset: u32,
+            /// The length its descriptor gives it.
+            length: u32,
+        },
+        /// A string is not followed by `NUL`.
+        #[error("{table} string {index} is not closed by NUL")]
+        Unterminated {
+            /// Which table names it.
+            table: &'static str,
+            /// Its index in the table.
+            index: u32,
+        },
+        /// A string is not UTF-8.
+        #[error("{table} string {index} is not UTF-8")]
+        Encoding {
+            /// Which table names it.
+            table: &'static str,
+            /// Its index in the table.
+            index: u32,
+        },
+        /// The strings take more bytes than the file holds: several point at
+        /// the same bytes.
+        #[error("the strings of the MO file take more bytes than its {length}: they overlap")]
+        Overlapping {
+            /// The file's length.
+            length: usize,
+        },
+        /// An original's key does not come after the one before it.
+        #[error("original {index} does not come after original {} in the order of keys", index.saturating_sub(1))]
+        Unsorted {
+            /// The index of the original out of order.
+            index: u32,
+        },
+        /// A slot of the hash table names a string the file does not have.
+        #[error("slot {slot} of the hash table names string {named} of {count}")]
+        HashSlot {
+            /// The slot.
+            slot: u32,
+            /// The string it names, counted from one.
+            named: u32,
+            /// How many strings the file has, the system-dependent ones among
+            /// them.
+            count: u32,
+        },
+        /// A key is not found by the hash table, which the C library looks it
+        /// up by.
+        #[error("original {index} is not found by the hash table")]
+        Unhashed {
+            /// The index of the original.
+            index: u32,
+        },
+        /// A system-dependent string names a segment the file does not have.
+        #[error("{table} string {index} names segment {named} of {count}")]
+        Segment {
+            /// Which table names the string.
+            table: &'static str,
+            /// The string's index in the table.
+            index: u32,
+            /// The segment it names, from nought.
+            named: u32,
+            /// How many segments the file has.
+            count: u32,
+        },
+        /// The header declares another charset than UTF-8.
+        #[error("the catalogue's header declares the charset {charset}, and only UTF-8 is read")]
+        Charset {
+            /// What the header's `Content-Type` names.
+            charset: String,
+        },
+    }
 }
 
 /// The header's words, in the order the file holds them.

@@ -70,33 +70,35 @@ pub enum Subtype {
     Update,
 }
 
-/// Why a datagram is no SSDP message to read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Its header is longer than [`LONGEST`], or never ends.
-    #[error("an SSDP header longer than {LONGEST} bytes, or without its end")]
-    TooLong,
-    /// A byte outside visible ASCII, a space and a tab.
-    #[error("an SSDP header with a byte outside visible ASCII")]
-    Byte,
-    /// A start line of none of the three messages.
-    #[error("an SSDP start line of no announcement, search or answer")]
-    StartLine,
-    /// A line that is no field line by HTTP's grammar (RFC 9112 section
-    /// 5): one without its colon, with an empty name, a name that is no
-    /// token or white space before its colon, a value with a carriage
-    /// return in it, or one folded onto the line before.
-    #[error("an SSDP header field without a name, or not of HTTP's field grammar")]
-    Field,
-    /// More than [`MOST_FIELDS`] fields.
-    #[error("an SSDP header of more than {MOST_FIELDS} fields")]
-    TooManyFields,
-    /// A field the message must have, missing or said twice.
-    #[error("an SSDP message without exactly one {0} field")]
-    Required(&'static str),
-    /// A field whose value is not one the message may have.
-    #[error("an SSDP {0} field of a value the message may not have")]
-    Value(&'static str),
+atomos_error::error! {
+    /// Why a datagram is no SSDP message to read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Its header is longer than [`LONGEST`], or never ends.
+        #[error("an SSDP header longer than {LONGEST} bytes, or without its end")]
+        TooLong,
+        /// A byte outside visible ASCII, a space and a tab.
+        #[error("an SSDP header with a byte outside visible ASCII")]
+        Byte,
+        /// A start line of none of the three messages.
+        #[error("an SSDP start line of no announcement, search or answer")]
+        StartLine,
+        /// A line that is no field line by HTTP's grammar (RFC 9112 section
+        /// 5): one without its colon, with an empty name, a name that is no
+        /// token or white space before its colon, a value with a carriage
+        /// return in it, or one folded onto the line before.
+        #[error("an SSDP header field without a name, or not of HTTP's field grammar")]
+        Field,
+        /// More than [`MOST_FIELDS`] fields.
+        #[error("an SSDP header of more than {MOST_FIELDS} fields")]
+        TooManyFields,
+        /// A field the message must have, missing or said twice.
+        #[error("an SSDP message without exactly one {0} field")]
+        Required(&'static str),
+        /// A field whose value is not one the message may have.
+        #[error("an SSDP {0} field of a value the message may not have")]
+        Value(&'static str),
+    }
 }
 
 /// An SSDP message read: its kind, its fields, and the header's bytes as

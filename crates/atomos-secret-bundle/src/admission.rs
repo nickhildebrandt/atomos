@@ -71,31 +71,33 @@ pub struct Made {
 /// Why the TPM made no quote, as the function that asks it says.
 pub type Unquoted = Box<dyn std::error::Error + Send + Sync>;
 
-/// Why Setup made no admission.
-#[derive(Debug, thiserror::Error)]
-pub enum Unmade {
-    /// The bundle's administrator list does not replay.
-    #[error("the bundle's administrator list is none the register logged")]
-    Listed(#[source] Refusal),
-    /// A key Setup does not take.
-    #[error(transparent)]
-    Enrolling(#[from] Enrolling),
-    /// The key's public half could not be had.
-    #[error("the key at the machine")]
-    Key(#[source] atomos_vault::administrator::Error),
-    /// No act's id could be drawn.
-    #[error("no act's id could be drawn")]
-    Random(#[source] atomos_cryptography::random::Unavailable),
-    /// The TPM made no quote.
-    #[error("the TPM made no quote of the admission")]
-    Quote(#[source] Unquoted),
-    /// The act could not be signed.
-    #[error("the admission could not be signed")]
-    Signed(#[source] atomos_vault::administrator::Error),
-    /// The act, signed, is none the register's reader takes: a fact
-    /// past what an act writes.
-    #[error("the admission made is none the register reads")]
-    Unwritable(#[source] atomos_register::act::Error),
+atomos_error::error! {
+    /// Why Setup made no admission.
+    #[derive(Debug)]
+    pub enum Unmade {
+        /// The bundle's administrator list does not replay.
+        #[error("the bundle's administrator list is none the register logged")]
+        Listed(#[source] Refusal),
+        /// A key Setup does not take.
+        #[error(transparent)]
+        Enrolling(#[from] Enrolling),
+        /// The key's public half could not be had.
+        #[error("the key at the machine")]
+        Key(#[source] atomos_vault::administrator::Error),
+        /// No act's id could be drawn.
+        #[error("no act's id could be drawn")]
+        Random(#[source] atomos_cryptography::random::Unavailable),
+        /// The TPM made no quote.
+        #[error("the TPM made no quote of the admission")]
+        Quote(#[source] Unquoted),
+        /// The act could not be signed.
+        #[error("the admission could not be signed")]
+        Signed(#[source] atomos_vault::administrator::Error),
+        /// The act, signed, is none the register's reader takes: a fact
+        /// past what an act writes.
+        #[error("the admission made is none the register reads")]
+        Unwritable(#[source] atomos_register::act::Error),
+    }
 }
 
 /// The admission of the machine `facts` describe, made against `state` and

@@ -328,21 +328,23 @@ impl Connection {
     }
 }
 
-/// Why a session with the sound server ended, or a server was not reached.
-#[derive(Debug, thiserror::Error)]
-enum Ended {
-    /// The oldest request was not answered in time.
-    #[error("a request was not answered within {} s", .0.as_secs_f64())]
-    Unanswered(Duration),
-    /// The server shut its end.
-    #[error("the server ended the connection")]
-    Closed,
-    /// What the server sent ended the session.
-    #[error("the session failed")]
-    Session(#[from] Error),
-    /// The socket failed.
-    #[error("the socket failed")]
-    Socket(#[from] std::io::Error),
+atomos_error::error! {
+    /// Why a session with the sound server ended, or a server was not reached.
+    #[derive(Debug)]
+    enum Ended {
+        /// The oldest request was not answered in time.
+        #[error("a request was not answered within {} s", .0.as_secs_f64())]
+        Unanswered(Duration),
+        /// The server shut its end.
+        #[error("the server ended the connection")]
+        Closed,
+        /// What the server sent ended the session.
+        #[error("the session failed")]
+        Session(#[from] Error),
+        /// The socket failed.
+        #[error("the socket failed")]
+        Socket(#[from] std::io::Error),
+    }
 }
 
 /// What `stream` and `session` exchange at `now`: what waits sent, what came

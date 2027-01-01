@@ -609,240 +609,242 @@ impl Document {
     }
 }
 
-/// Why a document could not be read or edited, or files not written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The text is no YAML atomos reads: what `atomos-yaml` refused, where.
-    #[error("line {line}, column {column}: {why}")]
-    Syntax {
-        /// Where the reader stopped, one-based.
-        line: usize,
-        /// Its column, one-based.
-        column: usize,
-        /// What the reader said.
-        why: String,
-    },
-    /// YAML the editor does not edit.
-    #[error("line {line}: {what}, which the editor does not edit")]
-    Unsupported {
-        /// Where, one-based.
-        line: usize,
-        /// What: "a key that is a null", "a block scalar of nothing but white
-        /// space".
-        what: &'static str,
-    },
-    /// Nothing at the path.
-    #[error("{path}: nothing is there")]
-    Missing {
-        /// The path.
-        path: String,
-    },
-    /// Something at the path, of another kind than the operation needs.
-    #[error("{path}: expected {expected} there")]
-    Mismatched {
-        /// The path.
-        path: String,
-        /// What the operation needs: "a mapping".
-        expected: &'static str,
-    },
-    /// The key is there already.
-    #[error("{path}: the key `{key}` is there already")]
-    Exists {
-        /// The mapping's path.
-        path: String,
-        /// The key.
-        key: String,
-    },
-    /// The value there holds a reference, and was not to be replaced.
-    #[error(
-        "{path}: its value is filled by `{expression}`, and is replaced only where a person \
-         agrees"
-    )]
-    Substituted {
-        /// The value's path.
-        path: String,
-        /// The reference, `${name}`.
-        expression: String,
-    },
-    /// A comment is above the entry already: a person's, never written over.
-    #[error("{path}: a comment is above it already, and a person's is never written over")]
-    Commented {
-        /// The entry's path.
-        path: String,
-    },
-    /// The operation cannot be written there.
-    #[error("{path}: {why}")]
-    Unwritable {
-        /// The path.
-        path: String,
-        /// Why not.
-        why: &'static str,
-    },
-    /// The result, read again, is not the intended change: nothing changed.
-    #[error(
-        "{path}: the file, read again after the {operation}, says something else than \
-         intended, and was left as it was"
-    )]
-    Unverified {
-        /// The path.
-        path: String,
-        /// The operation's word.
-        operation: &'static str,
-    },
-    /// A file is not what it was when it was read: nothing was written.
-    #[error(
-        "{path} changed since it was read -- another command wrote it meanwhile, or a person -- \
-         and nothing was written: run the command again"
-    )]
-    Changed {
-        /// The file.
-        path: String,
-    },
-    /// A file could not be written beside its place: nothing was changed.
-    #[error("{path} could not be written, and nothing was changed")]
-    Unwritten {
-        /// The file.
-        path: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file could not be put in place, and every file put in place before
-    /// it was put back as it was.
-    #[error("{path} could not be put in place, and every file says again what it said")]
-    Restored {
-        /// The file.
-        path: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file could not be put in place, and not every file put in place
-    /// before it could be put back.
-    #[error(
-        "{path} could not be put in place, and what was put in place before could not all be \
-         put back -- {why}"
-    )]
-    Unrestored {
-        /// The file.
-        path: String,
-        /// Each file that was not put back, and why.
-        why: String,
-        /// Why the file could not be put in place.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A private file belongs to another user: nothing was written.
-    #[error(
-        "{path} belongs to user {uid}, and what atomos writes there is for its writer alone: \
-         written in that user's name it would be theirs to read -- run atomos as that user, or \
-         give the file to the one who runs it, and nothing was changed"
-    )]
-    Foreign {
-        /// The file.
-        path: String,
-        /// Its owner.
-        uid: u32,
-    },
-    /// A file is a symbolic link: nothing was written.
-    #[error(
-        "{path} is a symbolic link: atomos replaces the file itself and never writes through a \
-         link -- put the file in the link's place, and nothing was changed"
-    )]
-    Linked {
-        /// The link.
-        path: String,
-    },
-    /// Every file was put in place, and a directory could not be synced.
-    #[error(
-        "every file was put in place, but {path} could not be synced: a power loss now could \
-         still undo the change"
-    )]
-    Undurable {
-        /// The directory.
-        path: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A journal of a write cut short does not read.
-    #[error(
-        "{path}, line {line}: {why} -- it is to record a write of several files cut short: put \
-         back every file of its directory as the repository has it, then remove it"
-    )]
-    Journal {
-        /// The journal.
-        path: String,
-        /// Its line, one-based.
-        line: usize,
-        /// What is wrong with it.
-        why: journal::Malformed,
-    },
-    /// A write cut short cannot be finished: a file of it is not as it left
-    /// it. Nothing was changed.
-    #[error(
-        "{journal} records a write of several files that was cut short, and it cannot be \
-         finished: {path} {why} -- put back every file it names as the repository has it, then \
-         remove {journal}"
-    )]
-    Interrupted {
-        /// The journal.
-        journal: String,
-        /// The file.
-        path: String,
-        /// What is wrong with it.
-        why: &'static str,
-    },
-    /// The key journals are sealed under, or its directory, is refused.
-    #[error(
-        "{path}: {why} -- it is the key atomos seals what it writes beside a file with, and is to \
-         be a file of 32 bytes at mode 0600 in a directory at 0700, both the running user's own, \
-         as atomos makes it: put that right, or remove it and the next write makes a new one"
-    )]
-    Key {
-        /// The key's file, or its directory.
-        path: String,
-        /// Why it is refused.
-        why: key::Refusal,
-    },
-    /// The key journals are sealed under could not be read or made.
-    #[error(
-        "{path}: the key atomos seals what it writes beside a file with could not be read or made"
-    )]
-    Unkeyed {
-        /// The key's file, or its directory.
-        path: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The machine's cryptography made no seal: no randomness, or no
-    /// cipher.
-    #[error("atomos could not seal what it writes beside a file")]
-    Unsealed(#[from] atomos_cryptography::seal::Error),
-    /// The key its journals are sealed under was not made: no randomness.
-    #[error("atomos could not make the key it seals what it writes beside a file with")]
-    Unmade(#[from] atomos_cryptography::random::Unmade),
-    /// Nothing says where the running user's state is, which holds the key
-    /// journals are sealed under.
-    #[error(
-        "atomos keeps the key it seals what it writes beside a file with in the user's state \
-         directory, and knows none"
-    )]
-    Stateless(#[source] atomos_directories::Error),
-    /// A write cut short could not be finished, or a file a crash left
-    /// could not be taken away.
-    #[error(
-        "{path}: what a write cut short left could not be finished or taken away -- run the \
-         command again"
-    )]
-    Unrecovered {
-        /// The file or directory.
-        path: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a document could not be read or edited, or files not written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The text is no YAML atomos reads: what `atomos-yaml` refused, where.
+        #[error("line {line}, column {column}: {why}")]
+        Syntax {
+            /// Where the reader stopped, one-based.
+            line: usize,
+            /// Its column, one-based.
+            column: usize,
+            /// What the reader said.
+            why: String,
+        },
+        /// YAML the editor does not edit.
+        #[error("line {line}: {what}, which the editor does not edit")]
+        Unsupported {
+            /// Where, one-based.
+            line: usize,
+            /// What: "a key that is a null", "a block scalar of nothing but white
+            /// space".
+            what: &'static str,
+        },
+        /// Nothing at the path.
+        #[error("{path}: nothing is there")]
+        Missing {
+            /// The path.
+            path: String,
+        },
+        /// Something at the path, of another kind than the operation needs.
+        #[error("{path}: expected {expected} there")]
+        Mismatched {
+            /// The path.
+            path: String,
+            /// What the operation needs: "a mapping".
+            expected: &'static str,
+        },
+        /// The key is there already.
+        #[error("{path}: the key `{key}` is there already")]
+        Exists {
+            /// The mapping's path.
+            path: String,
+            /// The key.
+            key: String,
+        },
+        /// The value there holds a reference, and was not to be replaced.
+        #[error(
+            "{path}: its value is filled by `{expression}`, and is replaced only where a person \
+             agrees"
+        )]
+        Substituted {
+            /// The value's path.
+            path: String,
+            /// The reference, `${name}`.
+            expression: String,
+        },
+        /// A comment is above the entry already: a person's, never written over.
+        #[error("{path}: a comment is above it already, and a person's is never written over")]
+        Commented {
+            /// The entry's path.
+            path: String,
+        },
+        /// The operation cannot be written there.
+        #[error("{path}: {why}")]
+        Unwritable {
+            /// The path.
+            path: String,
+            /// Why not.
+            why: &'static str,
+        },
+        /// The result, read again, is not the intended change: nothing changed.
+        #[error(
+            "{path}: the file, read again after the {operation}, says something else than \
+             intended, and was left as it was"
+        )]
+        Unverified {
+            /// The path.
+            path: String,
+            /// The operation's word.
+            operation: &'static str,
+        },
+        /// A file is not what it was when it was read: nothing was written.
+        #[error(
+            "{path} changed since it was read -- another command wrote it meanwhile, or a person -- \
+             and nothing was written: run the command again"
+        )]
+        Changed {
+            /// The file.
+            path: String,
+        },
+        /// A file could not be written beside its place: nothing was changed.
+        #[error("{path} could not be written, and nothing was changed")]
+        Unwritten {
+            /// The file.
+            path: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file could not be put in place, and every file put in place before
+        /// it was put back as it was.
+        #[error("{path} could not be put in place, and every file says again what it said")]
+        Restored {
+            /// The file.
+            path: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file could not be put in place, and not every file put in place
+        /// before it could be put back.
+        #[error(
+            "{path} could not be put in place, and what was put in place before could not all be \
+             put back -- {why}"
+        )]
+        Unrestored {
+            /// The file.
+            path: String,
+            /// Each file that was not put back, and why.
+            why: String,
+            /// Why the file could not be put in place.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A private file belongs to another user: nothing was written.
+        #[error(
+            "{path} belongs to user {uid}, and what atomos writes there is for its writer alone: \
+             written in that user's name it would be theirs to read -- run atomos as that user, or \
+             give the file to the one who runs it, and nothing was changed"
+        )]
+        Foreign {
+            /// The file.
+            path: String,
+            /// Its owner.
+            uid: u32,
+        },
+        /// A file is a symbolic link: nothing was written.
+        #[error(
+            "{path} is a symbolic link: atomos replaces the file itself and never writes through a \
+             link -- put the file in the link's place, and nothing was changed"
+        )]
+        Linked {
+            /// The link.
+            path: String,
+        },
+        /// Every file was put in place, and a directory could not be synced.
+        #[error(
+            "every file was put in place, but {path} could not be synced: a power loss now could \
+             still undo the change"
+        )]
+        Undurable {
+            /// The directory.
+            path: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A journal of a write cut short does not read.
+        #[error(
+            "{path}, line {line}: {why} -- it is to record a write of several files cut short: put \
+             back every file of its directory as the repository has it, then remove it"
+        )]
+        Journal {
+            /// The journal.
+            path: String,
+            /// Its line, one-based.
+            line: usize,
+            /// What is wrong with it.
+            why: journal::Malformed,
+        },
+        /// A write cut short cannot be finished: a file of it is not as it left
+        /// it. Nothing was changed.
+        #[error(
+            "{journal} records a write of several files that was cut short, and it cannot be \
+             finished: {path} {why} -- put back every file it names as the repository has it, then \
+             remove {journal}"
+        )]
+        Interrupted {
+            /// The journal.
+            journal: String,
+            /// The file.
+            path: String,
+            /// What is wrong with it.
+            why: &'static str,
+        },
+        /// The key journals are sealed under, or its directory, is refused.
+        #[error(
+            "{path}: {why} -- it is the key atomos seals what it writes beside a file with, and is to \
+             be a file of 32 bytes at mode 0600 in a directory at 0700, both the running user's own, \
+             as atomos makes it: put that right, or remove it and the next write makes a new one"
+        )]
+        Key {
+            /// The key's file, or its directory.
+            path: String,
+            /// Why it is refused.
+            why: key::Refusal,
+        },
+        /// The key journals are sealed under could not be read or made.
+        #[error(
+            "{path}: the key atomos seals what it writes beside a file with could not be read or made"
+        )]
+        Unkeyed {
+            /// The key's file, or its directory.
+            path: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The machine's cryptography made no seal: no randomness, or no
+        /// cipher.
+        #[error("atomos could not seal what it writes beside a file")]
+        Unsealed(#[from] atomos_cryptography::seal::Error),
+        /// The key its journals are sealed under was not made: no randomness.
+        #[error("atomos could not make the key it seals what it writes beside a file with")]
+        Unmade(#[from] atomos_cryptography::random::Unmade),
+        /// Nothing says where the running user's state is, which holds the key
+        /// journals are sealed under.
+        #[error(
+            "atomos keeps the key it seals what it writes beside a file with in the user's state \
+             directory, and knows none"
+        )]
+        Stateless(#[source] atomos_directories::Error),
+        /// A write cut short could not be finished, or a file a crash left
+        /// could not be taken away.
+        #[error(
+            "{path}: what a write cut short left could not be finished or taken away -- run the \
+             command again"
+        )]
+        Unrecovered {
+            /// The file or directory.
+            path: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 #[cfg(test)]

@@ -67,55 +67,57 @@ pub struct Translated {
     pub implicit: Implicit,
 }
 
-/// Why a rules file is not translated.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// More than [`LONGEST`] bytes.
-    #[error("it is longer than the {LONGEST} bytes a rules file may be")]
-    Long,
-    /// No UTF-8.
-    #[error("it is no UTF-8")]
-    Encoding,
-    /// A comment that does not end.
-    #[error("a comment at byte {0} does not end")]
-    Comment(usize),
-    /// A string with an escape, or one that does not end.
-    #[error("a string at byte {0} has an escape or does not end")]
-    String(usize),
-    /// A character the declarative forms do not use.
-    #[error("byte {0} holds a character no declarative form uses")]
-    Character(usize),
-    /// Something else than a declarative form, where it stands.
-    #[error("{found} at byte {at}, where a declarative form has {expected}")]
-    Form {
-        /// Where.
-        at: usize,
-        /// What stands there, its first characters.
-        found: String,
-        /// What a declarative form has there.
-        expected: &'static str,
-    },
-    /// A result that is none of polkit's.
-    #[error("polkit.Result.{0} is none of polkit's results")]
-    Result(String),
-    /// A conjunction that does not name one action or one prefix, or names
-    /// two users or two groups.
-    #[error("a condition does not name exactly one action, or names two users or two groups")]
-    Unnamed,
-    /// An action named that is no identifier.
-    #[error("{0:?} is no action's identifier, nor the beginning of one")]
-    Identifier(String),
-    /// More than [`MOST`] rules.
-    #[error("its conditions make more than the {MOST} rules a file may")]
-    Many,
-    /// Parentheses deeper than [`DEEPEST`].
-    #[error("parentheses at byte {0} nest deeper than the {DEEPEST} a condition may")]
-    Deep(usize),
-    /// A `NOT_HANDLED` before another statement of its function: polkit
-    /// leaves the function there, past the statements after it, which a
-    /// translation into rules would let answer.
-    #[error("polkit.Result.NOT_HANDLED at byte {0} is not its function's last statement")]
-    Unhandled(usize),
+atomos_error::error! {
+    /// Why a rules file is not translated.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// More than [`LONGEST`] bytes.
+        #[error("it is longer than the {LONGEST} bytes a rules file may be")]
+        Long,
+        /// No UTF-8.
+        #[error("it is no UTF-8")]
+        Encoding,
+        /// A comment that does not end.
+        #[error("a comment at byte {0} does not end")]
+        Comment(usize),
+        /// A string with an escape, or one that does not end.
+        #[error("a string at byte {0} has an escape or does not end")]
+        String(usize),
+        /// A character the declarative forms do not use.
+        #[error("byte {0} holds a character no declarative form uses")]
+        Character(usize),
+        /// Something else than a declarative form, where it stands.
+        #[error("{found} at byte {at}, where a declarative form has {expected}")]
+        Form {
+            /// Where.
+            at: usize,
+            /// What stands there, its first characters.
+            found: String,
+            /// What a declarative form has there.
+            expected: &'static str,
+        },
+        /// A result that is none of polkit's.
+        #[error("polkit.Result.{0} is none of polkit's results")]
+        Result(String),
+        /// A conjunction that does not name one action or one prefix, or names
+        /// two users or two groups.
+        #[error("a condition does not name exactly one action, or names two users or two groups")]
+        Unnamed,
+        /// An action named that is no identifier.
+        #[error("{0:?} is no action's identifier, nor the beginning of one")]
+        Identifier(String),
+        /// More than [`MOST`] rules.
+        #[error("its conditions make more than the {MOST} rules a file may")]
+        Many,
+        /// Parentheses deeper than [`DEEPEST`].
+        #[error("parentheses at byte {0} nest deeper than the {DEEPEST} a condition may")]
+        Deep(usize),
+        /// A `NOT_HANDLED` before another statement of its function: polkit
+        /// leaves the function there, past the statements after it, which a
+        /// translation into rules would let answer.
+        #[error("polkit.Result.NOT_HANDLED at byte {0} is not its function's last statement")]
+        Unhandled(usize),
+    }
 }
 
 /// A token of the declarative forms, and where it began.

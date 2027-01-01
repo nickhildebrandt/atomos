@@ -34,21 +34,23 @@ pub const MOST_LIST: u64 = 16_384;
 /// The one version of a token, `ZFS_SEND_RESUME_TOKEN_VERSION`.
 pub const VERSION: u32 = 1;
 
-/// Why a token was refused before libzfs read it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Longer than [`MOST_TOKEN`].
-    #[error("a resume token of {0} characters, more than {MOST_TOKEN}")]
-    Long(usize),
-    /// Not four parts joined by dashes, each of its digits.
-    #[error("a resume token is <version>-<checksum>-<length>-<payload>, in hexadecimal")]
-    Shape,
-    /// Of another version than [`VERSION`].
-    #[error("a resume token of version {0}, not {VERSION}")]
-    Version(u32),
-    /// Saying its list is longer than [`MOST_LIST`].
-    #[error("a resume token whose list is {0} bytes, more than {MOST_LIST}")]
-    List(u64),
+atomos_error::error! {
+    /// Why a token was refused before libzfs read it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Longer than [`MOST_TOKEN`].
+        #[error("a resume token of {0} characters, more than {MOST_TOKEN}")]
+        Long(usize),
+        /// Not four parts joined by dashes, each of its digits.
+        #[error("a resume token is <version>-<checksum>-<length>-<payload>, in hexadecimal")]
+        Shape,
+        /// Of another version than [`VERSION`].
+        #[error("a resume token of version {0}, not {VERSION}")]
+        Version(u32),
+        /// Saying its list is longer than [`MOST_LIST`].
+        #[error("a resume token whose list is {0} bytes, more than {MOST_LIST}")]
+        List(u64),
+    }
 }
 
 /// A token's header.
@@ -178,32 +180,34 @@ pub fn read(list: &NvList) -> Result<Token, Unread> {
     })
 }
 
-/// Why a sender refused a token for its scope.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum OutOfScope {
-    /// Of a send that was not raw: what it resumes would be plaintext.
-    #[error("the token resumes a send that was not raw")]
-    Plaintext,
-    /// Naming a redaction, which atomos never sends.
-    #[error("the token resumes a redacted send")]
-    Redacted,
-    /// Naming no snapshot of the dataset served.
-    #[error("the token names {named:?}, no snapshot of {scope}")]
-    Elsewhere {
-        /// What it names.
-        named: String,
-        /// The dataset served.
-        scope: String,
-    },
-    /// Naming the snapshot by another GUID than it has: another one of
-    /// that name, or none.
-    #[error("the token names {snapshot} by the GUID {said}, which it does not have")]
-    Guid {
-        /// The snapshot.
-        snapshot: String,
-        /// The GUID the token says.
-        said: u64,
-    },
+atomos_error::error! {
+    /// Why a sender refused a token for its scope.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum OutOfScope {
+        /// Of a send that was not raw: what it resumes would be plaintext.
+        #[error("the token resumes a send that was not raw")]
+        Plaintext,
+        /// Naming a redaction, which atomos never sends.
+        #[error("the token resumes a redacted send")]
+        Redacted,
+        /// Naming no snapshot of the dataset served.
+        #[error("the token names {named:?}, no snapshot of {scope}")]
+        Elsewhere {
+            /// What it names.
+            named: String,
+            /// The dataset served.
+            scope: String,
+        },
+        /// Naming the snapshot by another GUID than it has: another one of
+        /// that name, or none.
+        #[error("the token names {snapshot} by the GUID {said}, which it does not have")]
+        Guid {
+            /// The snapshot.
+            snapshot: String,
+            /// The GUID the token says.
+            said: u64,
+        },
+    }
 }
 
 /// The snapshot `token` resumes the send of, where it is one of `scope`

@@ -250,21 +250,23 @@ pub fn unreadied(name: &str) -> impl FnOnce(Unread) -> String + '_ {
     }
 }
 
-/// Why a pool just created is not made the machine's.
-#[derive(Debug, thiserror::Error)]
-pub enum Uncommitted {
-    /// A member's markers could not be cleared.
-    #[error("a member's markers are not cleared")]
-    Marked(#[source] Unread),
-    /// Its GUID could not be read of the pool.
-    #[error("its GUID is not read: {why}")]
-    GuidUnread {
-        /// Why, as reading the pool's state said.
-        why: String,
-    },
-    /// Its GUID could not be kept on the ESP.
-    #[error("the ESP did not take it")]
-    Unkept(#[source] Unanswered),
+atomos_error::error! {
+    /// Why a pool just created is not made the machine's.
+    #[derive(Debug)]
+    pub enum Uncommitted {
+        /// A member's markers could not be cleared.
+        #[error("a member's markers are not cleared")]
+        Marked(#[source] Unread),
+        /// Its GUID could not be read of the pool.
+        #[error("its GUID is not read: {why}")]
+        GuidUnread {
+            /// Why, as reading the pool's state said.
+            why: String,
+        },
+        /// Its GUID could not be kept on the ESP.
+        #[error("the ESP did not take it")]
+        Unkept(#[source] Unanswered),
+    }
 }
 
 /// The pool `name`, just created on `machine` as `tree`, made the

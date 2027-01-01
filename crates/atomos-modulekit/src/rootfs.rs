@@ -454,13 +454,15 @@ pub struct Record {
     custody: u64,
 }
 
-/// A record asked of a tree that is not in its custody (see [`Record`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "rootfs: the tree is not the one this record keeps: it was replaced by another, or its \
-     record taken into another's custody"
-)]
-pub struct Unrecorded;
+atomos_error::error! {
+    /// A record asked of a tree that is not in its custody (see [`Record`]).
+    #[error(
+        "rootfs: the tree is not the one this record keeps: it was replaced by another, or its \
+         record taken into another's custody"
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unrecorded;
+}
 
 impl Record {
     /// Whether `tree` is in this record's custody.
@@ -560,91 +562,95 @@ pub struct Looked {
     pub paths: BTreeSet<String>,
 }
 
-/// A hard link from one place of a tree to a file of another
-/// ([`Rootfs::places`]).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("/{path} is a hard link to /{target}, in another place")]
-pub struct Crossing {
-    /// The link.
-    pub path: String,
-    /// The file it names.
-    pub target: String,
+atomos_error::error! {
+    /// A hard link from one place of a tree to a file of another
+    /// ([`Rootfs::places`]).
+    #[error("/{path} is a hard link to /{target}, in another place")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Crossing {
+        /// The link.
+        pub path: String,
+        /// The file it names.
+        pub target: String,
+    }
 }
 
-/// Why a path was refused.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A path that is not usable inside an image.
-    #[error("rootfs: {path:?} is not a usable path: {why}")]
-    Unusable {
-        /// The path as the module gave it.
-        path: String,
-        /// What is wrong with it.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// Why a path was refused.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A path that is not usable inside an image.
+        #[error("rootfs: {path:?} is not a usable path: {why}")]
+        Unusable {
+            /// The path as the module gave it.
+            path: String,
+            /// What is wrong with it.
+            why: &'static str,
+        },
 
-    /// A path that goes through a symbolic link.
-    #[error(
-        "rootfs: {path:?} passes through {link:?}, which is a symbolic link to {target:?}. \
-         Following it would let a package decide where this is written"
-    )]
-    ThroughLink {
-        /// The path as the module gave it.
-        path: String,
-        /// The component that is a link.
-        link: String,
-        /// What it points at.
-        target: String,
-    },
+        /// A path that goes through a symbolic link.
+        #[error(
+            "rootfs: {path:?} passes through {link:?}, which is a symbolic link to {target:?}. \
+             Following it would let a package decide where this is written"
+        )]
+        ThroughLink {
+            /// The path as the module gave it.
+            path: String,
+            /// The component that is a link.
+            link: String,
+            /// What it points at.
+            target: String,
+        },
 
-    /// A path that goes through something that is not a directory.
-    #[error("rootfs: {path:?} passes through {part:?}, which is {what}")]
-    ThroughFile {
-        /// The path as the module gave it.
-        path: String,
-        /// The component in the way.
-        part: String,
-        /// What it is instead of a directory.
-        what: &'static str,
-    },
+        /// A path that goes through something that is not a directory.
+        #[error("rootfs: {path:?} passes through {part:?}, which is {what}")]
+        ThroughFile {
+            /// The path as the module gave it.
+            path: String,
+            /// The component in the way.
+            part: String,
+            /// What it is instead of a directory.
+            what: &'static str,
+        },
 
-    /// Something else is already there.
-    #[error("rootfs: {path:?} is already {what}, and this would replace it silently")]
-    Occupied {
-        /// The path as the module gave it.
-        path: String,
-        /// What is there.
-        what: &'static str,
-    },
+        /// Something else is already there.
+        #[error("rootfs: {path:?} is already {what}, and this would replace it silently")]
+        Occupied {
+            /// The path as the module gave it.
+            path: String,
+            /// What is there.
+            what: &'static str,
+        },
 
-    /// A file or a link in or above a class of directories one writer
-    /// alone writes ([`Reserved`]) -- a unit, a drop-in or a link in one of
-    /// systemd's directories, a file in one the kernel is set by --
-    /// written or taken away other than by that writer.
-    #[error(
-        "rootfs: {path:?} lies in or above {}, which is written by {}",
-        class.directories(),
-        class.writer()
-    )]
-    Reserved {
-        /// The path as the module gave it.
-        path: String,
-        /// The class of directories it is in or above.
-        class: Reserved,
-    },
+        /// A file or a link in or above a class of directories one writer
+        /// alone writes ([`Reserved`]) -- a unit, a drop-in or a link in one of
+        /// systemd's directories, a file in one the kernel is set by --
+        /// written or taken away other than by that writer.
+        #[error(
+            "rootfs: {path:?} lies in or above {}, which is written by {}",
+            class.directories(),
+            class.writer()
+        )]
+        Reserved {
+            /// The path as the module gave it.
+            path: String,
+            /// The class of directories it is in or above.
+            class: Reserved,
+        },
 
-    /// A hard link to something that is not a file in the image.
-    #[error(
-        "rootfs: {path:?} is a hard link to {target:?}, which is not a file in the image. \
-         A hard link is another name for a file that is there; one to anything else would \
-         be written somewhere this tree does not describe"
-    )]
-    Unlinked {
-        /// The link.
-        path: String,
-        /// What it names.
-        target: String,
-    },
+        /// A hard link to something that is not a file in the image.
+        #[error(
+            "rootfs: {path:?} is a hard link to {target:?}, which is not a file in the image. \
+             A hard link is another name for a file that is there; one to anything else would \
+             be written somewhere this tree does not describe"
+        )]
+        Unlinked {
+            /// The link.
+            path: String,
+            /// What it names.
+            target: String,
+        },
+    }
 }
 
 /// How many symbolic links one walk of a path follows at most: Linux's
@@ -688,75 +694,77 @@ impl Resolved {
     }
 }
 
-/// Why a path does not resolve to a place in the tree ([`Rootfs::resolve`]):
-/// the kernel's refusals, each naming the path, the part that ended the
-/// walk and the links followed on the way to it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unresolvable {
-    /// More symbolic links than Linux follows in one walk ([`MAXSYMLINKS`],
-    /// `ELOOP`): a loop, or a chain longer than forty.
-    #[error(
-        "rootfs: {path:?} does not resolve: it follows more than the {MAXSYMLINKS} symbolic \
-         links Linux follows, through {}",
-        chain(links)
-    )]
-    Loop {
-        /// The path as it was asked.
-        path: String,
-        /// Every link the walk followed, the one refused last: each its key
-        /// and its target.
-        links: Vec<(String, String)>,
-    },
+atomos_error::error! {
+    /// Why a path does not resolve to a place in the tree ([`Rootfs::resolve`]):
+    /// the kernel's refusals, each naming the path, the part that ended the
+    /// walk and the links followed on the way to it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unresolvable {
+        /// More symbolic links than Linux follows in one walk ([`MAXSYMLINKS`],
+        /// `ELOOP`): a loop, or a chain longer than forty.
+        #[error(
+            "rootfs: {path:?} does not resolve: it follows more than the {MAXSYMLINKS} symbolic \
+             links Linux follows, through {}",
+            chain(links)
+        )]
+        Loop {
+            /// The path as it was asked.
+            path: String,
+            /// Every link the walk followed, the one refused last: each its key
+            /// and its target.
+            links: Vec<(String, String)>,
+        },
 
-    /// A component on the way is not there (`ENOENT`).
-    #[error(
-        "rootfs: {path:?} does not resolve: it passes through /{component}, which is not \
-         there{}",
-        by_way_of(links)
-    )]
-    Missing {
-        /// The path as it was asked.
-        path: String,
-        /// The key of the component that is missing.
-        component: String,
-        /// Every link the walk followed before it: each its key and its
-        /// target.
-        links: Vec<(String, String)>,
-    },
+        /// A component on the way is not there (`ENOENT`).
+        #[error(
+            "rootfs: {path:?} does not resolve: it passes through /{component}, which is not \
+             there{}",
+            by_way_of(links)
+        )]
+        Missing {
+            /// The path as it was asked.
+            path: String,
+            /// The key of the component that is missing.
+            component: String,
+            /// Every link the walk followed before it: each its key and its
+            /// target.
+            links: Vec<(String, String)>,
+        },
 
-    /// A component on the way is something other than a directory
-    /// (`ENOTDIR`).
-    #[error(
-        "rootfs: {path:?} does not resolve: it passes through /{component}, which is {what} \
-         and no directory{}",
-        by_way_of(links)
-    )]
-    NotDirectory {
-        /// The path as it was asked.
-        path: String,
-        /// The key of the component in the way.
-        component: String,
-        /// What it is instead.
-        what: &'static str,
-        /// Every link the walk followed before it: each its key and its
-        /// target.
-        links: Vec<(String, String)>,
-    },
+        /// A component on the way is something other than a directory
+        /// (`ENOTDIR`).
+        #[error(
+            "rootfs: {path:?} does not resolve: it passes through /{component}, which is {what} \
+             and no directory{}",
+            by_way_of(links)
+        )]
+        NotDirectory {
+            /// The path as it was asked.
+            path: String,
+            /// The key of the component in the way.
+            component: String,
+            /// What it is instead.
+            what: &'static str,
+            /// Every link the walk followed before it: each its key and its
+            /// target.
+            links: Vec<(String, String)>,
+        },
 
-    /// A symbolic link on the way whose target is empty, which names
-    /// nothing (`ENOENT`): a link no Linux filesystem can hold.
-    #[error(
-        "rootfs: {path:?} does not resolve: it follows {}, the last a symbolic link with an \
-         empty target, which names nothing",
-        chain(links)
-    )]
-    Empty {
-        /// The path as it was asked.
-        path: String,
-        /// Every link the walk followed, the one with the empty target last:
-        /// each its key and its target.
-        links: Vec<(String, String)>,
-    },
+        /// A symbolic link on the way whose target is empty, which names
+        /// nothing (`ENOENT`): a link no Linux filesystem can hold.
+        #[error(
+            "rootfs: {path:?} does not resolve: it follows {}, the last a symbolic link with an \
+             empty target, which names nothing",
+            chain(links)
+        )]
+        Empty {
+            /// The path as it was asked.
+            path: String,
+            /// Every link the walk followed, the one with the empty target last:
+            /// each its key and its target.
+            links: Vec<(String, String)>,
+        },
+    }
 }
 
 impl Unresolvable {

@@ -15,8 +15,8 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 atomos-hexadecimal = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The workspace's one seeded stream, which the endurance tests' noise is

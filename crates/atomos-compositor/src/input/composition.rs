@@ -76,21 +76,23 @@ pub const TABLE_BYTES: u64 = 4 << 20;
 /// The most hexadecimal digits Unicode entry takes, as GTK.
 pub const UNICODE_DIGITS: usize = 8;
 
-/// Why no compose table could be had.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The table's file could not be read.
-    #[error("the compose table {0} could not be read")]
-    Read(PathBuf, #[source] io::Error),
-    /// The table's place holds no plain file.
-    #[error("the compose table {0} is not a file")]
-    Kind(PathBuf),
-    /// The table's file is larger than [`TABLE_BYTES`].
-    #[error("the compose table {0} is larger than {TABLE_BYTES} bytes")]
-    Large(PathBuf),
-    /// libxkbcommon compiled no table of the file.
-    #[error("libxkbcommon compiled no compose table of {0}")]
-    Compile(PathBuf),
+atomos_error::error! {
+    /// Why no compose table could be had.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The table's file could not be read.
+        #[error("the compose table {0} could not be read", .0.display())]
+        Read(PathBuf, #[source] io::Error),
+        /// The table's place holds no plain file.
+        #[error("the compose table {0} is not a file", .0.display())]
+        Kind(PathBuf),
+        /// The table's file is larger than [`TABLE_BYTES`].
+        #[error("the compose table {0} is larger than {TABLE_BYTES} bytes", .0.display())]
+        Large(PathBuf),
+        /// libxkbcommon compiled no table of the file.
+        #[error("libxkbcommon compiled no compose table of {0}", .0.display())]
+        Compile(PathBuf),
+    }
 }
 
 /// A locale's compose sequences: the file found, compiled by libxkbcommon

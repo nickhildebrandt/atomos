@@ -144,38 +144,42 @@ pub const READ: usize = 64 * 1024;
 /// connections costs the supervisor at once.
 pub const AWAITING: usize = 64;
 
-/// Why the loop ended.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Accepting on the listening socket said it is no listening socket.
-    #[error("the bus's listening socket failed")]
-    Listener(#[source] Errno),
-    /// Waiting failed.
-    #[error("waiting on the bus's sockets failed")]
-    Wait(#[source] Errno),
+atomos_error::error! {
+    /// Why the loop ended.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Accepting on the listening socket said it is no listening socket.
+        #[error("the bus's listening socket failed")]
+        Listener(#[source] Errno),
+        /// Waiting failed.
+        #[error("waiting on the bus's sockets failed")]
+        Wait(#[source] Errno),
+    }
 }
 
-/// How a connection the broker did not end came to be closed: it hung up,
-/// or the bus let it go, and why.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Departure {
-    /// It hung up: its end of file read, its socket reset by its close
-    /// (`ECONNRESET`), or shut down both ways.
-    #[error("it hung up")]
-    HungUp,
-    /// It shut its reading while the bus had something to write it: the
-    /// write refused (`EPIPE`), the socket showing no hang-up.
-    #[error("it shut its reading while the bus had something to write it")]
-    ReadingShut,
-    /// A write to it failed otherwise.
-    #[error("a write to it failed")]
-    WriteFailed(#[source] Errno),
-    /// A read of it failed otherwise.
-    #[error("a read of it failed")]
-    ReadFailed(#[source] Errno),
-    /// Descriptors it sent were cut on the way (`MSG_CTRUNC`).
-    #[error("descriptors it sent were cut on the way")]
-    DescriptorsCut,
+atomos_error::error! {
+    /// How a connection the broker did not end came to be closed: it hung up,
+    /// or the bus let it go, and why.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Departure {
+        /// It hung up: its end of file read, its socket reset by its close
+        /// (`ECONNRESET`), or shut down both ways.
+        #[error("it hung up")]
+        HungUp,
+        /// It shut its reading while the bus had something to write it: the
+        /// write refused (`EPIPE`), the socket showing no hang-up.
+        #[error("it shut its reading while the bus had something to write it")]
+        ReadingShut,
+        /// A write to it failed otherwise.
+        #[error("a write to it failed")]
+        WriteFailed(#[source] Errno),
+        /// A read of it failed otherwise.
+        #[error("a read of it failed")]
+        ReadFailed(#[source] Errno),
+        /// Descriptors it sent were cut on the way (`MSG_CTRUNC`).
+        #[error("descriptors it sent were cut on the way")]
+        DescriptorsCut,
+    }
 }
 
 impl Departure {

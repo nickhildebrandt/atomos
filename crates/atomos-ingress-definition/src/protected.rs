@@ -35,18 +35,20 @@ pub const CARDS: &str = "/run/atomos-ingress/cards";
 /// The file of a card's directory that states its run's refusal.
 pub const REFUSED: &str = "refused";
 
-/// A statement that is none.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Not one line ending in a line break.
-    #[error("a statement is the port's index and a line break, and this is {0:?}")]
-    Unended(String),
-    /// A line that is no interface's index.
-    #[error("`{0}` is no interface's index: one from 1 to 4294967295")]
-    Index(String),
-    /// A refusal that is not one line of an index, a tab and a reason.
-    #[error("a card's refusal is its index, a tab, why and a line break, and this is {0:?}")]
-    Unreasoned(String),
+atomos_error::error! {
+    /// A statement that is none.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Not one line ending in a line break.
+        #[error("a statement is the port's index and a line break, and this is {0:?}")]
+        Unended(String),
+        /// A line that is no interface's index.
+        #[error("`{0}` is no interface's index: one from 1 to 4294967295")]
+        Index(String),
+        /// A refusal that is not one line of an index, a tab and a reason.
+        #[error("a card's refusal is its index, a tab, why and a line break, and this is {0:?}")]
+        Unreasoned(String),
+    }
 }
 
 /// The port a network's statement names: its index, written as

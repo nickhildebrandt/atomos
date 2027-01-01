@@ -164,32 +164,34 @@ pub enum Event {
     Unreceived(Cookie),
 }
 
-/// Why the daemon's word could not be read: each ends the connection.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A call, where only replies come.
-    #[error("the login daemon sent a call")]
-    Call,
-    /// An error, where only events come.
-    #[error("the login daemon answered with the error {0}")]
-    Failed(String),
-    /// A reply that does not continue: the daemon stopped attending.
-    #[error("the login daemon stopped telling the session's questions")]
-    Stopped,
-    /// Neither an opened nor an ended question, or both, or more.
-    #[error("the login daemon's event is neither one question opened nor one ended")]
-    Shape,
-    /// A field missing, of another type, or a cookie or session that is no
-    /// word.
-    #[error("the login daemon's event has no valid {0}")]
-    Field(&'static str),
-    /// Descriptors not one beside an opened question, or any beside an
-    /// ended one.
-    #[error("the login daemon sent {0} descriptors where its event takes {1}")]
-    Descriptors(usize, usize),
-    /// Descriptors the kernel cut beside an event that takes none.
-    #[error("the login daemon sent descriptors, cut, where its event takes none")]
-    Cut,
+atomos_error::error! {
+    /// Why the daemon's word could not be read: each ends the connection.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A call, where only replies come.
+        #[error("the login daemon sent a call")]
+        Call,
+        /// An error, where only events come.
+        #[error("the login daemon answered with the error {0}")]
+        Failed(String),
+        /// A reply that does not continue: the daemon stopped attending.
+        #[error("the login daemon stopped telling the session's questions")]
+        Stopped,
+        /// Neither an opened nor an ended question, or both, or more.
+        #[error("the login daemon's event is neither one question opened nor one ended")]
+        Shape,
+        /// A field missing, of another type, or a cookie or session that is no
+        /// word.
+        #[error("the login daemon's event has no valid {0}")]
+        Field(&'static str),
+        /// Descriptors not one beside an opened question, or any beside an
+        /// ended one.
+        #[error("the login daemon sent {0} descriptors where its event takes {1}")]
+        Descriptors(usize, usize),
+        /// Descriptors the kernel cut beside an event that takes none.
+        #[error("the login daemon sent descriptors, cut, where its event takes none")]
+        Cut,
+    }
 }
 
 /// The word of `object` at `field`, where it is one ([`is_word`]).
@@ -288,25 +290,27 @@ impl Cancel {
     }
 }
 
-/// Why a question's connection is refused.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// For another session than this one.
-    #[error("it is for another session")]
-    OtherSession,
-    /// The session is not in front of its seat, or is leaving it: a
-    /// background session shows no question (decision 0293 rules 2 to 4).
-    #[error("the session is not in front of its seat")]
-    Away,
-    /// Of a kind the compositor does not serve.
-    #[error("its kind is not one the compositor serves")]
-    Kind,
-    /// Its cookie's connection is served already: one connection a cookie.
-    #[error("its cookie has a connection already")]
-    Twice,
-    /// Its cookie ended before it came.
-    #[error("its cookie has ended")]
-    Ended,
+atomos_error::error! {
+    /// Why a question's connection is refused.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// For another session than this one.
+        #[error("it is for another session")]
+        OtherSession,
+        /// The session is not in front of its seat, or is leaving it: a
+        /// background session shows no question (decision 0293 rules 2 to 4).
+        #[error("the session is not in front of its seat")]
+        Away,
+        /// Of a kind the compositor does not serve.
+        #[error("its kind is not one the compositor serves")]
+        Kind,
+        /// Its cookie's connection is served already: one connection a cookie.
+        #[error("its cookie has a connection already")]
+        Twice,
+        /// Its cookie ended before it came.
+        #[error("its cookie has ended")]
+        Ended,
+    }
 }
 
 /// What the compositor knows of the session that the askers' presence
@@ -412,18 +416,20 @@ impl Book {
     }
 }
 
-/// Why the connection to the daemon ended.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Its connection failed, or the daemon ended it.
-    #[error("the connection to the login daemon failed")]
-    Connection(#[from] atomos_varlink::connection::Error),
-    /// The daemon said something this does not read.
-    #[error("the login daemon's word could not be read")]
-    Malformed(#[from] Malformed),
-    /// The daemon reads too little of what it is told.
-    #[error("the login daemon left {0} bytes unread, more than {QUEUED_MOST}")]
-    Behind(usize),
+atomos_error::error! {
+    /// Why the connection to the daemon ended.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Its connection failed, or the daemon ended it.
+        #[error("the connection to the login daemon failed")]
+        Connection(#[from] atomos_varlink::connection::Error),
+        /// The daemon said something this does not read.
+        #[error("the login daemon's word could not be read")]
+        Malformed(#[from] Malformed),
+        /// The daemon reads too little of what it is told.
+        #[error("the login daemon left {0} bytes unread, more than {QUEUED_MOST}")]
+        Behind(usize),
+    }
 }
 
 /// The connection to the daemon, attending to the session's questions, and

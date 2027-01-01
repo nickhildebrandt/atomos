@@ -218,58 +218,60 @@ pub enum Value {
     Other,
 }
 
-/// Why a provider's list, or a result's description, was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// The list, or a result's descriptions, is no `aa{sv}`.
-    #[error("the list is no array of dictionaries (aa{{sv}})")]
-    Shape,
-    /// A key had another type than the interface's.
-    #[error("the key {key:?} has the wrong type")]
-    Type {
-        /// The key.
-        key: &'static str,
-    },
-    /// The identifier is missing or empty.
-    #[error("an item has no identifier")]
-    Unnamed,
-    /// A text is longer than its bound.
-    #[error("the key {key:?} is longer than its bound")]
-    Long {
-        /// The key.
-        key: &'static str,
-    },
-    /// More than one of the keys of time.
-    #[error("an item says more than one time")]
-    Times,
-    /// A colour that is no word of the desktop's label colours.
-    #[error("the key \"colour\" names no colour of the desktop's palette")]
-    Colour,
-    /// A time is before the clock's start or past the calendar's range,
-    /// or a zone no name.
-    #[error("the key {key:?} holds no time")]
-    Time {
-        /// The key.
-        key: &'static str,
-    },
-    /// An action is no detailed name of an application's action.
-    #[error("{name:?} is no detailed name of an action of the app's")]
-    Action {
-        /// The name, cut to [`NAME_BYTES`].
-        name: String,
-    },
-    /// More than [`BUTTONS`] buttons.
-    #[error("an item has more than {BUTTONS} buttons")]
-    Buttons,
-    /// Two items with one identifier.
-    #[error("two items are named {id:?}")]
-    Repeated {
-        /// The identifier.
-        id: String,
-    },
-    /// More than [`ITEMS`] items.
-    #[error("the list holds more than {ITEMS} items")]
-    Full,
+atomos_error::error! {
+    /// Why a provider's list, or a result's description, was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// The list, or a result's descriptions, is no `aa{sv}`.
+        #[error("the list is no array of dictionaries (aa{{sv}})")]
+        Shape,
+        /// A key had another type than the interface's.
+        #[error("the key {key:?} has the wrong type")]
+        Type {
+            /// The key.
+            key: &'static str,
+        },
+        /// The identifier is missing or empty.
+        #[error("an item has no identifier")]
+        Unnamed,
+        /// A text is longer than its bound.
+        #[error("the key {key:?} is longer than its bound")]
+        Long {
+            /// The key.
+            key: &'static str,
+        },
+        /// More than one of the keys of time.
+        #[error("an item says more than one time")]
+        Times,
+        /// A colour that is no word of the desktop's label colours.
+        #[error("the key \"colour\" names no colour of the desktop's palette")]
+        Colour,
+        /// A time is before the clock's start or past the calendar's range,
+        /// or a zone no name.
+        #[error("the key {key:?} holds no time")]
+        Time {
+            /// The key.
+            key: &'static str,
+        },
+        /// An action is no detailed name of an application's action.
+        #[error("{name:?} is no detailed name of an action of the app's")]
+        Action {
+            /// The name, cut to [`NAME_BYTES`].
+            name: String,
+        },
+        /// More than [`BUTTONS`] buttons.
+        #[error("an item has more than {BUTTONS} buttons")]
+        Buttons,
+        /// Two items with one identifier.
+        #[error("two items are named {id:?}")]
+        Repeated {
+            /// The identifier.
+            id: String,
+        },
+        /// More than [`ITEMS`] items.
+        #[error("the list holds more than {ITEMS} items")]
+        Full,
+    }
 }
 
 /// What an item's time is.

@@ -175,14 +175,16 @@ pub enum ShellChange {
     Captions(Vec<(WindowNumber, u32)>),
 }
 
-/// A request a component made with a value outside its range.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("{value} is past the last workspace, {last}")]
-pub struct OutOfRange {
-    /// The value asked for.
-    pub value: u32,
-    /// The largest it may be.
-    pub last: u32,
+atomos_error::error! {
+    /// A request a component made with a value outside its range.
+    #[error("{value} is past the last workspace, {last}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct OutOfRange {
+        /// The value asked for.
+        pub value: u32,
+        /// The largest it may be.
+        pub last: u32,
+    }
 }
 
 impl ShellChange {

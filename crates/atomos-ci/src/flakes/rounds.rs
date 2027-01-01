@@ -244,34 +244,36 @@ pub struct Ran {
     pub under: Vec<Vec<u32>>,
 }
 
-/// Why the rounds could not run.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A program's log could not be made, or read.
-    #[error("{} could not be made or read", path.display())]
-    Log {
-        /// The log.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A program could not be started.
-    #[error(transparent)]
-    Start(#[from] crate::process::Error),
-    /// A program could not be waited for.
-    #[error("a test program could not be waited for")]
-    Wait(#[source] std::io::Error),
-    /// A starved program's group could not be laid or written.
-    #[error("a starved program's group could not be laid or written")]
-    Group(#[from] super::groups::Error),
-    /// The job noted a signal, its run's end: every program running was
-    /// ended.
-    #[error("the rounds were ended by signal {0}, which the job noted")]
-    Interrupted(i32),
-    /// The run's jobserver could not be read or written.
-    #[error("the run's jobserver could not be drawn on")]
-    Pool(#[from] pool::Error),
+atomos_error::error! {
+    /// Why the rounds could not run.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A program's log could not be made, or read.
+        #[error("{} could not be made or read", path.display())]
+        Log {
+            /// The log.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A program could not be started.
+        #[error(transparent)]
+        Start(#[from] crate::process::Error),
+        /// A program could not be waited for.
+        #[error("a test program could not be waited for")]
+        Wait(#[source] std::io::Error),
+        /// A starved program's group could not be laid or written.
+        #[error("a starved program's group could not be laid or written")]
+        Group(#[from] super::groups::Error),
+        /// The job noted a signal, its run's end: every program running was
+        /// ended.
+        #[error("the rounds were ended by signal {0}, which the job noted")]
+        Interrupted(i32),
+        /// The run's jobserver could not be read or written.
+        #[error("the run's jobserver could not be drawn on")]
+        Pool(#[from] pool::Error),
+    }
 }
 
 /// How the rounds' programs are admitted beside the run's other jobs: by

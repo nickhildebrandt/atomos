@@ -77,141 +77,143 @@ pub const YEARS: i64 = atomos_cryptography::policy::keys::ADMINISTRATOR_YEARS;
 /// administrator admits a new key, or the recovery key does (Q-384).
 pub const GRACE: i64 = 30;
 
-/// What is wrong with a key or a signature.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Not an administrator's key.
-    #[error("this is not an administrator's key: {why}")]
-    Key {
-        /// What about it.
-        why: String,
-    },
+atomos_error::error! {
+    /// What is wrong with a key or a signature.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Not an administrator's key.
+        #[error("this is not an administrator's key: {why}")]
+        Key {
+            /// What about it.
+            why: String,
+        },
 
-    /// The passphrase does not open the key.
-    #[error(
-        "this passphrase does not open the key. Whether the passphrase or the file is wrong, \
-         the file cannot tell"
-    )]
-    Passphrase,
+        /// The passphrase does not open the key.
+        #[error(
+            "this passphrase does not open the key. Whether the passphrase or the file is wrong, \
+             the file cannot tell"
+        )]
+        Passphrase,
 
-    /// Not a signature, or not the one it claims to be.
-    #[error("this is not a good signature: {why}")]
-    Signature {
-        /// What about it.
-        why: String,
-    },
+        /// Not a signature, or not the one it claims to be.
+        #[error("this is not a good signature: {why}")]
+        Signature {
+            /// What about it.
+            why: String,
+        },
 
-    /// Signed with a key no administrator of the project holds.
-    #[error("it is signed with the key {fingerprint}, which no administrator of the project holds")]
-    Signer {
-        /// The key's fingerprint.
-        fingerprint: String,
-    },
+        /// Signed with a key no administrator of the project holds.
+        #[error("it is signed with the key {fingerprint}, which no administrator of the project holds")]
+        Signer {
+            /// The key's fingerprint.
+            fingerprint: String,
+        },
 
-    /// Signed on a day the key signs nothing on.
-    #[error(
-        "{name}'s key signs from {created} to the day before {expires}, and not on {day}: an \
-         expired key signs nothing new (Q-389)"
-    )]
-    Expired {
-        /// The administrator.
-        name: String,
-        /// The day the key was made.
-        created: Day,
-        /// The day it no longer signs.
-        expires: Day,
-        /// The day it was asked to sign on.
-        day: Day,
-    },
+        /// Signed on a day the key signs nothing on.
+        #[error(
+            "{name}'s key signs from {created} to the day before {expires}, and not on {day}: an \
+             expired key signs nothing new (Q-389)"
+        )]
+        Expired {
+            /// The administrator.
+            name: String,
+            /// The day the key was made.
+            created: Day,
+            /// The day it no longer signs.
+            expires: Day,
+            /// The day it was asked to sign on.
+            day: Day,
+        },
 
-    /// Asked to renew past the days a key renews on.
-    #[error(
-        "{name}'s key expired on {expires} and renewed itself until the day before {until}, \
-         and not on {day}: another administrator admits a new key for them, or the recovery \
-         key does (Q-389)"
-    )]
-    Lapsed {
-        /// The administrator.
-        name: String,
-        /// The day the key expired.
-        expires: Day,
-        /// The day it no longer renews itself, [`GRACE`] days later.
-        until: Day,
-        /// The day it was asked to renew on.
-        day: Day,
-    },
+        /// Asked to renew past the days a key renews on.
+        #[error(
+            "{name}'s key expired on {expires} and renewed itself until the day before {until}, \
+             and not on {day}: another administrator admits a new key for them, or the recovery \
+             key does (Q-389)"
+        )]
+        Lapsed {
+            /// The administrator.
+            name: String,
+            /// The day the key expired.
+            expires: Day,
+            /// The day it no longer renews itself, [`GRACE`] days later.
+            until: Day,
+            /// The day it was asked to renew on.
+            day: Day,
+        },
 
-    /// Expiring on or before the day it was made: a key that signs on no
-    /// day.
-    #[error(
-        "{name}'s key is said to expire on {expires}, not after the day it was made, {created}: \
-         a key that signs on no day"
-    )]
-    Backwards {
-        /// The administrator.
-        name: String,
-        /// The day the key was made.
-        created: Day,
-        /// The day it is said to expire.
-        expires: Day,
-    },
+        /// Expiring on or before the day it was made: a key that signs on no
+        /// day.
+        #[error(
+            "{name}'s key is said to expire on {expires}, not after the day it was made, {created}: \
+             a key that signs on no day"
+        )]
+        Backwards {
+            /// The administrator.
+            name: String,
+            /// The day the key was made.
+            created: Day,
+            /// The day it is said to expire.
+            expires: Day,
+        },
 
-    /// Good for longer than a key is.
-    #[error(
-        "{name}'s key is said to be good from {created} to the day before {expires}: longer \
-         than a key is good for, a year at most (Q-389)"
-    )]
-    Unbounded {
-        /// The administrator.
-        name: String,
-        /// The day the key was made.
-        created: Day,
-        /// The day it is said to expire.
-        expires: Day,
-    },
+        /// Good for longer than a key is.
+        #[error(
+            "{name}'s key is said to be good from {created} to the day before {expires}: longer \
+             than a key is good for, a year at most (Q-389)"
+        )]
+        Unbounded {
+            /// The administrator.
+            name: String,
+            /// The day the key was made.
+            created: Day,
+            /// The day it is said to expire.
+            expires: Day,
+        },
 
-    /// Made on a day that has not come yet.
-    #[error(
-        "{name}'s key is said to be made on {created}, and today is {today}: a key is made on \
-         a day that has come"
-    )]
-    Future {
-        /// The administrator.
-        name: String,
-        /// The day it is said to be made.
-        created: Day,
-        /// Today.
-        today: Day,
-    },
+        /// Made on a day that has not come yet.
+        #[error(
+            "{name}'s key is said to be made on {created}, and today is {today}: a key is made on \
+             a day that has come"
+        )]
+        Future {
+            /// The administrator.
+            name: String,
+            /// The day it is said to be made.
+            created: Day,
+            /// Today.
+            today: Day,
+        },
 
-    /// Words that are not the project's recovery key.
-    #[error("these words are not the project's recovery key: {why}")]
-    Words {
-        /// What about them.
-        why: String,
-    },
+        /// Words that are not the project's recovery key.
+        #[error("these words are not the project's recovery key: {why}")]
+        Words {
+            /// What about them.
+            why: String,
+        },
 
-    /// Not a date.
-    #[error("{written:?} is not a date of the calendar, written YYYY-MM-DD")]
-    Day {
-        /// What was written.
-        written: String,
-    },
+        /// Not a date.
+        #[error("{written:?} is not a date of the calendar, written YYYY-MM-DD")]
+        Day {
+            /// What was written.
+            written: String,
+        },
 
-    /// A recovery code's key could not be derived.
-    #[error("the recovery key's seed could not be derived")]
-    Underived(#[from] atomos_cryptography::derive::Underived),
+        /// A recovery code's key could not be derived.
+        #[error("the recovery key's seed could not be derived")]
+        Underived(#[from] atomos_cryptography::derive::Underived),
 
-    /// The machine could not do something this needs.
-    #[error("{what}")]
-    Unusable {
-        /// What it could not do.
-        what: String,
-    },
+        /// The machine could not do something this needs.
+        #[error("{what}")]
+        Unusable {
+            /// What it could not do.
+            what: String,
+        },
 
-    /// A field longer than SSH's wire encoding holds.
-    #[error(transparent)]
-    TooLong(#[from] atomos_cryptography::ssh::wire::TooLong),
+        /// A field longer than SSH's wire encoding holds.
+        #[error(transparent)]
+        TooLong(#[from] atomos_cryptography::ssh::wire::TooLong),
+    }
 }
 
 /// What the cryptography could not do, said as what it was asked:

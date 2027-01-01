@@ -24,29 +24,31 @@ const DO_NOT_QUEUE: u32 = 4;
 /// `RequestName`'s answer for the name's new owner.
 const PRIMARY_OWNER: u32 = 1;
 
-/// Why the store ended, or never began.
-#[derive(Debug, thiserror::Error)]
-enum Stopped {
-    /// The session's bus or its runtime directory is not named.
-    #[error(
-        "the session is not named: DBUS_SESSION_BUS_ADDRESS and XDG_RUNTIME_DIR must both be set"
-    )]
-    Unnamed,
-    /// The store's own namespaces could not be entered.
-    #[error("no view can be mounted")]
-    Namespaces(#[source] mount::Error),
-    /// The bus could not be reached.
-    #[error("the session's bus could not be reached")]
-    Bus(#[source] connection::Error),
-    /// The name could not be asked for.
-    #[error("{NAME} could not be taken")]
-    Name(#[source] connection::Error),
-    /// Another program holds the name.
-    #[error("{NAME} is held by another program")]
-    Held,
-    /// Serving failed.
-    #[error("the store stopped")]
-    Served(#[source] service::Error),
+atomos_error::error! {
+    /// Why the store ended, or never began.
+    #[derive(Debug)]
+    enum Stopped {
+        /// The session's bus or its runtime directory is not named.
+        #[error(
+            "the session is not named: DBUS_SESSION_BUS_ADDRESS and XDG_RUNTIME_DIR must both be set"
+        )]
+        Unnamed,
+        /// The store's own namespaces could not be entered.
+        #[error("no view can be mounted")]
+        Namespaces(#[source] mount::Error),
+        /// The bus could not be reached.
+        #[error("the session's bus could not be reached")]
+        Bus(#[source] connection::Error),
+        /// The name could not be asked for.
+        #[error("{NAME} could not be taken")]
+        Name(#[source] connection::Error),
+        /// Another program holds the name.
+        #[error("{NAME} is held by another program")]
+        Held,
+        /// Serving failed.
+        #[error("the store stopped")]
+        Served(#[source] service::Error),
+    }
 }
 
 fn main() -> ExitCode {

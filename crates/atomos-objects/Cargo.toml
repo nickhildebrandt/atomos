@@ -18,6 +18,7 @@ kind = "own"
 # Debian Policy's package name, read once (decision 0273): a pure leaf,
 # which this crate may link (decision 0275 as amended 2026-12-28).
 atomos-debian = { workspace = true }
+atomos-error = { workspace = true }
 # A sysctl glob's components matched as sysctl.d(5)'s glob(3) does: the one
 # matcher of shell patterns.
 atomos-fnmatch = { workspace = true }
@@ -32,11 +33,8 @@ atomos-uri = { workspace = true }
 # that the composition's canonical term and any other format take the
 # vocabulary as it is spelled (roadmap M3.104).
 serde = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The texts held to serde's data model through a format of its own: each
 # written as its text and read back, each refusal its reader's.
 atomos-json = { workspace = true }

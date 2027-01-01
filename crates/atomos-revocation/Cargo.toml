@@ -19,7 +19,7 @@ kind = "own"
 # and kept in a crate of that licence (decision 0415).
 atomos-clubcard = { workspace = true }
 # Its error type (CONTRIBUTING.md 5d, rule 22).
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
 # The workspace's one seeded stream, which the tests draw their filters and

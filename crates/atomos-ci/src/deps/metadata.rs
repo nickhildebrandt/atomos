@@ -307,32 +307,34 @@ impl Metadata {
     }
 }
 
-/// Why Cargo could not say a graph.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Cargo could not be started, or ran past its deadline.
-    #[error("cargo metadata could not be asked")]
-    Asked(#[from] process::Error),
-    /// Cargo refused: no lock, a lock that would change, a manifest it
-    /// cannot read.
-    #[error("cargo metadata could not say what {project} resolves: {said}")]
-    Refused {
-        /// The project asked about.
-        project: String,
-        /// Cargo's first error line.
-        said: String,
-    },
-    /// What Cargo said is not its form.
-    #[error("cargo metadata's answer for {project} is not in its form")]
-    Malformed {
-        /// The project asked about.
-        project: String,
-        /// The kind of the departure and where it is, never the answer's
-        /// own words: a graph names private sources, which a log must not
-        /// carry (§6).
-        #[source]
-        fault: Unparsed,
-    },
+atomos_error::error! {
+    /// Why Cargo could not say a graph.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Cargo could not be started, or ran past its deadline.
+        #[error("cargo metadata could not be asked")]
+        Asked(#[from] process::Error),
+        /// Cargo refused: no lock, a lock that would change, a manifest it
+        /// cannot read.
+        #[error("cargo metadata could not say what {project} resolves: {said}")]
+        Refused {
+            /// The project asked about.
+            project: String,
+            /// Cargo's first error line.
+            said: String,
+        },
+        /// What Cargo said is not its form.
+        #[error("cargo metadata's answer for {project} is not in its form")]
+        Malformed {
+            /// The project asked about.
+            project: String,
+            /// The kind of the departure and where it is, never the answer's
+            /// own words: a graph names private sources, which a log must not
+            /// carry (§6).
+            #[source]
+            fault: Unparsed,
+        },
+    }
 }
 
 /// The graph of `bytes`, `cargo metadata`'s answer.

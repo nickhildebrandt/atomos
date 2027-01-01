@@ -502,15 +502,17 @@ pub struct PublicItem {
     pub line: usize,
 }
 
-/// Why a library's public items could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unwalked {
-    /// The directory holds no `src/lib.rs`.
-    #[error("{0} holds no src/lib.rs: only a library has public items")]
-    Rootless(String),
-    /// A file of the walk could not be read, or a module's file found.
-    #[error("{} of its files could not be read: {}", .0.len(), .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("; "))]
-    Unread(Vec<Finding>),
+atomos_error::error! {
+    /// Why a library's public items could not be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unwalked {
+        /// The directory holds no `src/lib.rs`.
+        #[error("{0} holds no src/lib.rs: only a library has public items")]
+        Rootless(String),
+        /// A file of the walk could not be read, or a module's file found.
+        #[error("{} of its files could not be read: {}", .0.len(), .0.iter().map(ToString::to_string).collect::<Vec<_>>().join("; "))]
+        Unread(Vec<Finding>),
+    }
 }
 
 /// One path a `pub use` names.

@@ -40,20 +40,22 @@ use crate::messages::{self, translated};
 /// How often the progress is read while an operation runs.
 const PROGRESS: Duration = Duration::from_millis(100);
 
-/// Why an operation did not end.
-#[derive(Debug, thiserror::Error)]
-pub enum Failure {
-    /// The engine said why.
-    #[error(transparent)]
-    Engine(#[from] Error),
-    /// The operation's thread ended in a panic: a fault of the program.
-    #[error("the operation's thread ended in a panic")]
-    Panicked,
-    /// The window closed before the work started or while it ran: its end
-    /// is said by the operations indicator's notification, and the window
-    /// shows nothing of it.
-    #[error("the window closed while the operation ran")]
-    Closed,
+atomos_error::error! {
+    /// Why an operation did not end.
+    #[derive(Debug)]
+    pub enum Failure {
+        /// The engine said why.
+        #[error(transparent)]
+        Engine(#[from] Error),
+        /// The operation's thread ended in a panic: a fault of the program.
+        #[error("the operation's thread ended in a panic")]
+        Panicked,
+        /// The window closed before the work started or while it ran: its end
+        /// is said by the operations indicator's notification, and the window
+        /// shows nothing of it.
+        #[error("the window closed while the operation ran")]
+        Closed,
+    }
 }
 
 glib::wrapper! {

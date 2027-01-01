@@ -32,24 +32,26 @@ pub struct Challenge {
     pub parameters: BTreeMap<String, String>,
 }
 
-/// Why a header is no challenge atomos can answer.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A header that reads as no list of challenges.
-    #[error("the challenge does not read")]
-    Unreadable(#[source] atomos_http::Unreadable),
-    /// No challenge of the scheme `Bearer`.
-    #[error("a scheme other than Bearer")]
-    NotBearer,
-    /// No realm: nowhere to ask for a token.
-    #[error("no realm to ask for a token")]
-    Realmless,
-    /// A realm that does not read as a URI reference.
-    #[error("the realm is no address")]
-    Realm(#[source] atomos_uri::Error),
-    /// A realm without a scheme: an address relative to nothing.
-    #[error("the realm is no absolute address")]
-    RelativeRealm,
+atomos_error::error! {
+    /// Why a header is no challenge atomos can answer.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A header that reads as no list of challenges.
+        #[error("the challenge does not read")]
+        Unreadable(#[source] atomos_http::Unreadable),
+        /// No challenge of the scheme `Bearer`.
+        #[error("a scheme other than Bearer")]
+        NotBearer,
+        /// No realm: nowhere to ask for a token.
+        #[error("no realm to ask for a token")]
+        Realmless,
+        /// A realm that does not read as a URI reference.
+        #[error("the realm is no address")]
+        Realm(#[source] atomos_uri::Error),
+        /// A realm without a scheme: an address relative to nothing.
+        #[error("the realm is no absolute address")]
+        RelativeRealm,
+    }
 }
 
 impl Challenge {

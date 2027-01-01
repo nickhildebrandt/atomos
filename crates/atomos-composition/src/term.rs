@@ -81,26 +81,33 @@ use serde::ser::{self, Serialize, Serializer};
 /// stays far from its stack's end.
 const DEPTH: usize = 48;
 
-/// Why a text is no term of a value, or a value has no term: where -- the
-/// line and the column, and the path to the part refused --, what was
-/// found there by its kind, and what was expected; never what the text
-/// holds there, which may be a secret written in the wrong place
-/// (C-SECRET-1, D-20261225-0413-6, REQ-RESOURCE-85). A value's own refusal
-/// (a line that ends in a backslash) is placed where the reader read it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{}", self.said())]
-pub struct NoTerm {
-    /// The line and the column of the part refused, the column in
-    /// characters; [`Location::UNKNOWN`] for a value the writer refused,
-    /// which has no text.
-    pub at: Location,
-    /// The path to the part refused in the value read, of its fields', its
-    /// variants' and its items' names alone -- `file.content.lines[2]`;
-    /// empty for the whole value.
-    pub path: String,
-    /// What is wrong there, said in the reader's own words, the kinds it
-    /// found and the counts of what it read.
-    pub why: String,
+atomos_error::error! {
+    /// Why a text is no term of a value, or a value has no term: where -- the
+    /// line and the column, and the path to the part refused --, what was
+    /// found there by its kind, and what was expected; never what the text
+    /// holds there, which may be a secret written in the wrong place
+    /// (C-SECRET-1, D-20261225-0413-6, REQ-RESOURCE-85). A value's own refusal
+    /// (a line that ends in a backslash) is placed where the reader read it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NoTerm {
+        /// The line and the column of the part refused, the column in
+        /// characters; [`Location::UNKNOWN`] for a value the writer refused,
+        /// which has no text.
+        pub at: Location,
+        /// The path to the part refused in the value read, of its fields', its
+        /// variants' and its items' names alone -- `file.content.lines[2]`;
+        /// empty for the whole value.
+        pub path: String,
+        /// What is wrong there, said in the reader's own words, the kinds it
+        /// found and the counts of what it read.
+        pub why: String,
+    }
+}
+
+impl fmt::Display for NoTerm {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(formatter, "{}", self.said())
+    }
 }
 
 impl NoTerm {

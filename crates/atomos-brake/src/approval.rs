@@ -428,77 +428,79 @@ pub fn required(administrators: usize) -> usize {
     administrators.clamp(1, 2)
 }
 
-/// Why an approval does not let a statement pass.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// Of another project.
-    #[error("the approval is of the project {named:?}, and this is {project:?}")]
-    Project {
-        /// The project it names.
-        named: String,
-        /// This one.
-        project: String,
-    },
-    /// The statement is not among those it names.
-    #[error("the approval names other statements")]
-    Elsewhere,
-    /// The statement's signer is not the actor it names.
-    #[error("the approval names {named} as the statement's signer, and {signer} signed it")]
-    Actor {
-        /// Whom it names.
-        named: String,
-        /// Who signed.
-        signer: String,
-    },
-    /// An act it does not name.
-    #[error(
-        "the statement makes {act} here, which the approval does not name: approve what this \
-         machine counts"
-    )]
-    Unnamed {
-        /// The act, said.
-        act: String,
-    },
-    /// No administrator and not the recovery key signed it.
-    #[error(
-        "the approval carries no signature of an administrator's this machine trusts or of the \
-         recovery key: it releases nothing"
-    )]
-    Unsigned,
-    /// The recovery key is wanted, and did not sign.
-    #[error(
-        "the approval is signed by {} and needs the recovery key: going from one administrator \
-         to two, four eyes begin with it",
-        signed_by(signed)
-    )]
-    Recovery {
-        /// Who signed it.
-        signed: Vec<String>,
-    },
-    /// Fewer administrators than the project's number asks.
-    #[error(
-        "the approval is signed by {} and needs {required} administrators: with several in \
-         the project, a second signs it, or the recovery key",
-        signed_by(signed)
-    )]
-    Short {
-        /// Who signed it.
-        signed: Vec<String>,
-        /// How many it needs.
-        required: usize,
-    },
-    /// Four eyes with no co-signer: only the actor and those they added.
-    #[error(
-        "the approval is signed by {} and no co-signer: four eyes need one administrator who \
-         is not {actor} and whom {actor} did not add in the last day, or the recovery key",
-        signed_by(signed)
-    )]
-    Uninvolved {
-        /// Who signed it.
-        signed: Vec<String>,
-        /// The actor.
-        actor: String,
-    },
+atomos_error::error! {
+    /// Why an approval does not let a statement pass.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// Of another project.
+        #[error("the approval is of the project {named:?}, and this is {project:?}")]
+        Project {
+            /// The project it names.
+            named: String,
+            /// This one.
+            project: String,
+        },
+        /// The statement is not among those it names.
+        #[error("the approval names other statements")]
+        Elsewhere,
+        /// The statement's signer is not the actor it names.
+        #[error("the approval names {named} as the statement's signer, and {signer} signed it")]
+        Actor {
+            /// Whom it names.
+            named: String,
+            /// Who signed.
+            signer: String,
+        },
+        /// An act it does not name.
+        #[error(
+            "the statement makes {act} here, which the approval does not name: approve what this \
+             machine counts"
+        )]
+        Unnamed {
+            /// The act, said.
+            act: String,
+        },
+        /// No administrator and not the recovery key signed it.
+        #[error(
+            "the approval carries no signature of an administrator's this machine trusts or of the \
+             recovery key: it releases nothing"
+        )]
+        Unsigned,
+        /// The recovery key is wanted, and did not sign.
+        #[error(
+            "the approval is signed by {} and needs the recovery key: going from one administrator \
+             to two, four eyes begin with it",
+            signed_by(signed)
+        )]
+        Recovery {
+            /// Who signed it.
+            signed: Vec<String>,
+        },
+        /// Fewer administrators than the project's number asks.
+        #[error(
+            "the approval is signed by {} and needs {required} administrators: with several in \
+             the project, a second signs it, or the recovery key",
+            signed_by(signed)
+        )]
+        Short {
+            /// Who signed it.
+            signed: Vec<String>,
+            /// How many it needs.
+            required: usize,
+        },
+        /// Four eyes with no co-signer: only the actor and those they added.
+        #[error(
+            "the approval is signed by {} and no co-signer: four eyes need one administrator who \
+             is not {actor} and whom {actor} did not add in the last day, or the recovery key",
+            signed_by(signed)
+        )]
+        Uninvolved {
+            /// Who signed it.
+            signed: Vec<String>,
+            /// The actor.
+            actor: String,
+        },
+    }
 }
 
 /// Who signed, as a refusal says it.
@@ -510,29 +512,31 @@ fn signed_by(signed: &[String]) -> String {
     }
 }
 
-/// Why an approval does not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Not text.
-    #[error("the approval is not text")]
-    Text,
-    /// A first line that is not the format's name.
-    #[error("line 1 of the approval is not {FIRST_LINE:?}")]
-    Name,
-    /// A line that is not the one expected there.
-    #[error("line {line} of the approval is not {expected}")]
-    Line {
-        /// Its number, from one.
-        line: usize,
-        /// What was expected there.
-        expected: &'static str,
-    },
-    /// Its signatures do not read.
-    #[error("the approval's signatures do not read")]
-    Signatures(#[source] Malformed),
-    /// No signature: nobody approves.
-    #[error("the approval carries no signature")]
-    Unsigned,
+atomos_error::error! {
+    /// Why an approval does not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Not text.
+        #[error("the approval is not text")]
+        Text,
+        /// A first line that is not the format's name.
+        #[error("line 1 of the approval is not {FIRST_LINE:?}")]
+        Name,
+        /// A line that is not the one expected there.
+        #[error("line {line} of the approval is not {expected}")]
+        Line {
+            /// Its number, from one.
+            line: usize,
+            /// What was expected there.
+            expected: &'static str,
+        },
+        /// Its signatures do not read.
+        #[error("the approval's signatures do not read")]
+        Signatures(#[source] Malformed),
+        /// No signature: nobody approves.
+        #[error("the approval carries no signature")]
+        Unsigned,
+    }
 }
 
 /// What `line` says after `statement `, as [`Approval::statement`] writes

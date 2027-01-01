@@ -134,63 +134,65 @@ impl Source {
 /// goes in, and its text.
 pub type Tree = BTreeMap<PathBuf, String>;
 
-/// Why no code was generated.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Two protocols define one interface.
-    #[error("two protocols define the interface {interface}")]
-    Defined {
-        /// The interface.
-        interface: String,
-    },
-    /// A name refers to no interface or enumeration of the protocols
-    /// generated together.
-    #[error("{by} names {name}, which no protocol generated together defines")]
-    Unresolved {
-        /// The name.
-        name: String,
-        /// The message or argument that names it.
-        by: String,
-    },
-    /// A reference to an interface whose code is not generated for the
-    /// side.
-    #[error("{by} names {interface}, whose {side} side is not generated", side = side.word())]
-    Ungenerated {
-        /// The interface.
-        interface: String,
-        /// The side.
-        side: Side,
-        /// The message that names it.
-        by: String,
-    },
-    /// A side's list names an interface its protocol does not define.
-    #[error("the {side} side of {module} lists {interface}, which its protocol does not define", side = side.word())]
-    Unlisted {
-        /// The protocol's module.
-        module: String,
-        /// The side.
-        side: Side,
-        /// The interface listed.
-        interface: String,
-    },
-    /// A message that makes an object of an interface it names only on the
-    /// wire -- the registry's bind -- in an interface generated for a side:
-    /// `wayland-backend` panics on one a server receives, and the core's
-    /// registry, the one that has it, is served and sent by the Wayland
-    /// libraries themselves.
-    #[error("{by} makes an object of any interface, whose code no side generates")]
-    Untyped {
-        /// The message.
-        by: String,
-    },
-    /// The generated code is no Rust prettyplease can format: a fault of
-    /// this crate's, never of the XML's.
-    #[error("the code generated for {path} is no Rust file")]
-    Unformatted {
-        /// The file.
-        path: PathBuf,
-        /// What did not parse.
-        #[source]
-        cause: syn::Error,
-    },
+atomos_error::error! {
+    /// Why no code was generated.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Two protocols define one interface.
+        #[error("two protocols define the interface {interface}")]
+        Defined {
+            /// The interface.
+            interface: String,
+        },
+        /// A name refers to no interface or enumeration of the protocols
+        /// generated together.
+        #[error("{by} names {name}, which no protocol generated together defines")]
+        Unresolved {
+            /// The name.
+            name: String,
+            /// The message or argument that names it.
+            by: String,
+        },
+        /// A reference to an interface whose code is not generated for the
+        /// side.
+        #[error("{by} names {interface}, whose {side} side is not generated", side = side.word())]
+        Ungenerated {
+            /// The interface.
+            interface: String,
+            /// The side.
+            side: Side,
+            /// The message that names it.
+            by: String,
+        },
+        /// A side's list names an interface its protocol does not define.
+        #[error("the {side} side of {module} lists {interface}, which its protocol does not define", side = side.word())]
+        Unlisted {
+            /// The protocol's module.
+            module: String,
+            /// The side.
+            side: Side,
+            /// The interface listed.
+            interface: String,
+        },
+        /// A message that makes an object of an interface it names only on the
+        /// wire -- the registry's bind -- in an interface generated for a side:
+        /// `wayland-backend` panics on one a server receives, and the core's
+        /// registry, the one that has it, is served and sent by the Wayland
+        /// libraries themselves.
+        #[error("{by} makes an object of any interface, whose code no side generates")]
+        Untyped {
+            /// The message.
+            by: String,
+        },
+        /// The generated code is no Rust prettyplease can format: a fault of
+        /// this crate's, never of the XML's.
+        #[error("the code generated for {path} is no Rust file", path = path.display())]
+        Unformatted {
+            /// The file.
+            path: PathBuf,
+            /// What did not parse.
+            #[source]
+            cause: syn::Error,
+        },
+    }
 }

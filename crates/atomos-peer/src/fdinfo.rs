@@ -4,24 +4,26 @@
 //! `Pid:` line (proc(5)), the process's ID in the reader's PID namespace,
 //! `0` where it has none there, `-1` once the process has ended.
 
-/// Why the information names no process to read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No `Pid:` line: the descriptor is no pidfd.
-    #[error("the descriptor's information has no Pid line: it is no pidfd")]
-    Missing,
-    /// A `Pid:` line that is no number.
-    #[error("the descriptor's Pid line, {value:?}, is no number")]
-    Malformed {
-        /// What it said, its first characters.
-        value: String,
-    },
-    /// The process has ended.
-    #[error("the process has ended")]
-    Ended,
-    /// The process has no ID in this PID namespace.
-    #[error("the process is in a PID namespace this one cannot see into")]
-    Elsewhere,
+atomos_error::error! {
+    /// Why the information names no process to read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No `Pid:` line: the descriptor is no pidfd.
+        #[error("the descriptor's information has no Pid line: it is no pidfd")]
+        Missing,
+        /// A `Pid:` line that is no number.
+        #[error("the descriptor's Pid line, {value:?}, is no number")]
+        Malformed {
+            /// What it said, its first characters.
+            value: String,
+        },
+        /// The process has ended.
+        #[error("the process has ended")]
+        Ended,
+        /// The process has no ID in this PID namespace.
+        #[error("the process is in a PID namespace this one cannot see into")]
+        Elsewhere,
+    }
 }
 
 /// The characters of a value an error repeats at most.

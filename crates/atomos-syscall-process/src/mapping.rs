@@ -302,63 +302,65 @@ fn io(error: &std::io::Error) -> Errno {
     Errno::from_io_error(error).unwrap_or(Errno::IO)
 }
 
-/// Why a file is not mapped.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The memory file lacks seals a mapping of it needs: its bytes could
-    /// change, or its end move, under the mapping.
-    #[error(
-        "the memory file is not sealed against {missing:#x} (F_SEAL_*), so its bytes could change while mapped"
-    )]
-    Unsealed {
-        /// The seals it lacks, of [`SEALS`].
-        missing: u32,
-    },
-    /// The file is not on the machine's verified layer: on another device
-    /// -- a read-only mount of one, the writable layer over the root, or a
-    /// squashfs a file or a disk anyone may write could hold -- or no
-    /// record of the verified layer could be read. Its caller reads it.
-    #[error(
-        "the file is not on the verified layer (device {device:#x}), so it is read, not mapped"
-    )]
-    Unverified {
-        /// Its device, as fstat(2) says it.
-        device: u64,
-    },
-    /// The file is on the verified layer's device, but a user other than
-    /// root may write it: it is not root's, or its mode lets its group --
-    /// or a named user or group of its access control list, whose mask the
-    /// group's bits show -- or every other user write it. A file copied up
-    /// out of the layer keeps the layer's device, and is then its owner's.
-    /// Its caller reads it.
-    #[error(
-        "the file may be written by another than root (owner {owner}, mode {mode:o}), so it is read, not mapped"
-    )]
-    Writable {
-        /// Its owner's user id, as fstat(2) says it.
-        owner: u32,
-        /// Its mode, as fstat(2) says it.
-        mode: u32,
-    },
-    /// The file is no regular file: a device, a pipe or a directory,
-    /// whose pages are not the file's bytes, if it has any.
-    #[error("the file is of the type {found:o}, not a regular file")]
-    Irregular {
-        /// Its type, the mode's `S_IFMT` bits.
-        found: u32,
-    },
-    /// The file could not be opened.
-    #[error("the file could not be opened")]
-    Unopened(#[source] Errno),
-    /// What the file is could not be read: its seals or its status. A file
-    /// that can carry no seals is answered [`Errno::INVAL`].
-    #[error("the file's seals or status could not be read")]
-    Unread(#[source] Errno),
-    /// The kernel did not map it -- or its size is none a mapping can have,
-    /// which is refused as `mmap` refuses a length past the address space,
-    /// [`Errno::OVERFLOW`].
-    #[error("the file could not be mapped")]
-    Unmapped(#[source] Errno),
+atomos_error::error! {
+    /// Why a file is not mapped.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The memory file lacks seals a mapping of it needs: its bytes could
+        /// change, or its end move, under the mapping.
+        #[error(
+            "the memory file is not sealed against {missing:#x} (F_SEAL_*), so its bytes could change while mapped"
+        )]
+        Unsealed {
+            /// The seals it lacks, of [`SEALS`].
+            missing: u32,
+        },
+        /// The file is not on the machine's verified layer: on another device
+        /// -- a read-only mount of one, the writable layer over the root, or a
+        /// squashfs a file or a disk anyone may write could hold -- or no
+        /// record of the verified layer could be read. Its caller reads it.
+        #[error(
+            "the file is not on the verified layer (device {device:#x}), so it is read, not mapped"
+        )]
+        Unverified {
+            /// Its device, as fstat(2) says it.
+            device: u64,
+        },
+        /// The file is on the verified layer's device, but a user other than
+        /// root may write it: it is not root's, or its mode lets its group --
+        /// or a named user or group of its access control list, whose mask the
+        /// group's bits show -- or every other user write it. A file copied up
+        /// out of the layer keeps the layer's device, and is then its owner's.
+        /// Its caller reads it.
+        #[error(
+            "the file may be written by another than root (owner {owner}, mode {mode:o}), so it is read, not mapped"
+        )]
+        Writable {
+            /// Its owner's user id, as fstat(2) says it.
+            owner: u32,
+            /// Its mode, as fstat(2) says it.
+            mode: u32,
+        },
+        /// The file is no regular file: a device, a pipe or a directory,
+        /// whose pages are not the file's bytes, if it has any.
+        #[error("the file is of the type {found:o}, not a regular file")]
+        Irregular {
+            /// Its type, the mode's `S_IFMT` bits.
+            found: u32,
+        },
+        /// The file could not be opened.
+        #[error("the file could not be opened")]
+        Unopened(#[source] Errno),
+        /// What the file is could not be read: its seals or its status. A file
+        /// that can carry no seals is answered [`Errno::INVAL`].
+        #[error("the file's seals or status could not be read")]
+        Unread(#[source] Errno),
+        /// The kernel did not map it -- or its size is none a mapping can have,
+        /// which is refused as `mmap` refuses a length past the address space,
+        /// [`Errno::OVERFLOW`].
+        #[error("the file could not be mapped")]
+        Unmapped(#[source] Errno),
+    }
 }
 
 /// A regular file of the verified layer that root alone may write, opened

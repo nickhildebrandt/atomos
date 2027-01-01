@@ -75,33 +75,35 @@ pub use said::{DAEMON, Said, TRANSCRIPT, Transcript};
 pub use unheard::{Cut, Unheard};
 pub use workspaces::{TAKEN_AWAY_BY, Workspace};
 
-/// Why a machine could not be stopped as it was asked: by its power button
-/// ([`Machine::power_off`]), or by QEMU's `quit` ([`Machine::quit`]).
-#[derive(Debug, thiserror::Error)]
-pub enum Unstopped {
-    /// QEMU could not be asked.
-    #[error(transparent)]
-    Unasked(#[from] monitor::Error),
-    /// The machine still ran when its time was up.
-    #[error("the machine did not stop within {patience:?} of its power button")]
-    Running {
-        /// How long it had.
-        patience: Duration,
-    },
-    /// QEMU, told to quit, still ran when its time was up.
-    #[error("QEMU did not end within {patience:?} of its quit")]
-    Unended {
-        /// How long it had.
-        patience: Duration,
-    },
-    /// QEMU, told to quit, ended otherwise than with its status 0: it
-    /// failed, killed or aborted, as it read the command or after it, and
-    /// what it was to write to its disks may never have been written.
-    #[error("QEMU, told to quit, ended with {status}")]
-    Failed {
-        /// How it ended.
-        status: std::process::ExitStatus,
-    },
+atomos_error::error! {
+    /// Why a machine could not be stopped as it was asked: by its power button
+    /// ([`Machine::power_off`]), or by QEMU's `quit` ([`Machine::quit`]).
+    #[derive(Debug)]
+    pub enum Unstopped {
+        /// QEMU could not be asked.
+        #[error(transparent)]
+        Unasked(#[from] monitor::Error),
+        /// The machine still ran when its time was up.
+        #[error("the machine did not stop within {patience:?} of its power button")]
+        Running {
+            /// How long it had.
+            patience: Duration,
+        },
+        /// QEMU, told to quit, still ran when its time was up.
+        #[error("QEMU did not end within {patience:?} of its quit")]
+        Unended {
+            /// How long it had.
+            patience: Duration,
+        },
+        /// QEMU, told to quit, ended otherwise than with its status 0: it
+        /// failed, killed or aborted, as it read the command or after it, and
+        /// what it was to write to its disks may never have been written.
+        #[error("QEMU, told to quit, ended with {status}")]
+        Failed {
+            /// How it ended.
+            status: std::process::ExitStatus,
+        },
+    }
 }
 
 /// The firmware a machine starts in: Debian's OVMF built for Secure Boot,
@@ -1573,11 +1575,13 @@ impl launch::Waiting for Bounded {
     }
 }
 
-/// How a program overran its bound ([`crate::run::Overrun`]), as a
-/// launch's patience is spent.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-struct Overran(crate::run::Overrun);
+atomos_error::error! {
+    /// How a program overran its bound ([`crate::run::Overrun`]), as a
+    /// launch's patience is spent.
+    #[error("{0}")]
+    #[derive(Debug)]
+    struct Overran(crate::run::Overrun);
+}
 
 /// The TPM of the machine of `workspace`, manufactured as a PC's is
 /// ([`atomos_qemu::tpm`]) the first time and kept there, as the machine's

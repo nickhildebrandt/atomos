@@ -68,34 +68,36 @@ pub enum Delimitation {
     Close,
 }
 
-/// Why a message's content has no framing a party may read it by.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unframed {
-    /// Both `Transfer-Encoding` and `Content-Length`: a message that could
-    /// be smuggled (RFC 9112 section 6.3, rule 3).
-    #[error("the message names both Transfer-Encoding and Content-Length (RFC 9112 section 6.3)")]
-    Both,
-    /// A `Transfer-Encoding` other than one field of `chunked` alone.
-    #[error(
-        "the message's Transfer-Encoding is not one field of chunked alone, the one coding atomos reads (RFC 9112 section 6.1)"
-    )]
-    Coding,
-    /// A `Content-Length` other than one field of one number.
-    #[error("the message's Content-Length is not one field of one number (RFC 9110 section 8.6)")]
-    Length,
-    /// A length above what the reader takes.
-    #[error("the message's Content-Length of {length} bytes is above the {most} its reader takes")]
-    Large {
-        /// The length the message names.
-        length: u64,
-        /// The most the reader takes.
-        most: u64,
-    },
-    /// Content framed on a `CONNECT` request, which has none (RFC 9110
-    /// section 9.3.6): its bytes would be taken for the tunnel's by one
-    /// party and for the request's by another.
-    #[error("the CONNECT request frames content, which it has none of (RFC 9110 section 9.3.6)")]
-    Contentless,
+atomos_error::error! {
+    /// Why a message's content has no framing a party may read it by.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unframed {
+        /// Both `Transfer-Encoding` and `Content-Length`: a message that could
+        /// be smuggled (RFC 9112 section 6.3, rule 3).
+        #[error("the message names both Transfer-Encoding and Content-Length (RFC 9112 section 6.3)")]
+        Both,
+        /// A `Transfer-Encoding` other than one field of `chunked` alone.
+        #[error(
+            "the message's Transfer-Encoding is not one field of chunked alone, the one coding atomos reads (RFC 9112 section 6.1)"
+        )]
+        Coding,
+        /// A `Content-Length` other than one field of one number.
+        #[error("the message's Content-Length is not one field of one number (RFC 9110 section 8.6)")]
+        Length,
+        /// A length above what the reader takes.
+        #[error("the message's Content-Length of {length} bytes is above the {most} its reader takes")]
+        Large {
+            /// The length the message names.
+            length: u64,
+            /// The most the reader takes.
+            most: u64,
+        },
+        /// Content framed on a `CONNECT` request, which has none (RFC 9110
+        /// section 9.3.6): its bytes would be taken for the tunnel's by one
+        /// party and for the request's by another.
+        #[error("the CONNECT request frames content, which it has none of (RFC 9110 section 9.3.6)")]
+        Contentless,
+    }
 }
 
 /// The fields a sending machine writes itself, which a caller's head may

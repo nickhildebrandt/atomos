@@ -41,47 +41,51 @@ pub const HEADER: &str = "atomos-notifications";
 /// The most bytes read: a larger file is refused unread.
 pub const FILE_BYTES: u64 = 4 << 20;
 
-/// Why a record could not be read or written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file could not be read or written.
-    #[error("{path} could not be {action}")]
-    Io {
-        /// Which file.
-        path: PathBuf,
-        /// What was done.
-        action: &'static str,
-        /// Why.
-        #[source]
-        source: io::Error,
-    },
-    /// The file is larger than [`FILE_BYTES`].
-    #[error("{path} holds {bytes} bytes, more than the {FILE_BYTES} a record may")]
-    Large {
-        /// Which file.
-        path: PathBuf,
-        /// How large it is.
-        bytes: u64,
-    },
-    /// The file is not of the format.
-    #[error("{path} is not a record of notifications")]
-    Malformed {
-        /// Which file.
-        path: PathBuf,
-        /// Where and why.
-        #[source]
-        source: Malformed,
-    },
+atomos_error::error! {
+    /// Why a record could not be read or written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file could not be read or written.
+        #[error("{path} could not be {action}", path = path.display())]
+        Io {
+            /// Which file.
+            path: PathBuf,
+            /// What was done.
+            action: &'static str,
+            /// Why.
+            #[source]
+            source: io::Error,
+        },
+        /// The file is larger than [`FILE_BYTES`].
+        #[error("{path} holds {bytes} bytes, more than the {FILE_BYTES} a record may", path = path.display())]
+        Large {
+            /// Which file.
+            path: PathBuf,
+            /// How large it is.
+            bytes: u64,
+        },
+        /// The file is not of the format.
+        #[error("{path} is not a record of notifications", path = path.display())]
+        Malformed {
+            /// Which file.
+            path: PathBuf,
+            /// Where and why.
+            #[source]
+            source: Malformed,
+        },
+    }
 }
 
-/// Why a text is not a record: its first line not of the format.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}: {why}")]
-pub struct Malformed {
-    /// The line, from 1.
-    pub line: usize,
-    /// What is wrong with it.
-    pub why: String,
+atomos_error::error! {
+    /// Why a text is not a record: its first line not of the format.
+    #[error("line {line}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed {
+        /// The line, from 1.
+        pub line: usize,
+        /// What is wrong with it.
+        pub why: String,
+    }
 }
 
 /// Where the record is kept: under `state`, the person's

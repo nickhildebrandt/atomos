@@ -41,16 +41,18 @@ glib::wrapper! {
     pub struct Clock(ObjectSubclass<imp::Clock>);
 }
 
-/// Why the system's clock could not be started.
-#[derive(Debug, thiserror::Error)]
-pub enum Unstarted {
-    /// The kernel refused the wall clock's timer.
-    #[error(transparent)]
-    Timer(#[from] Error),
-    /// The key of the identifiers of what is made on it could not be
-    /// drawn.
-    #[error(transparent)]
-    Identifiers(#[from] alarm::Error),
+atomos_error::error! {
+    /// Why the system's clock could not be started.
+    #[derive(Debug)]
+    pub enum Unstarted {
+        /// The kernel refused the wall clock's timer.
+        #[error(transparent)]
+        Timer(#[from] Error),
+        /// The key of the identifiers of what is made on it could not be
+        /// drawn.
+        #[error(transparent)]
+        Identifiers(#[from] alarm::Error),
+    }
 }
 
 impl Clock {

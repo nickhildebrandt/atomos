@@ -71,22 +71,24 @@ impl From<&Process> for Target {
     }
 }
 
-/// Why a signal was not sent.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The process is another user's, which this program does not signal.
-    #[error("the process is another user's")]
-    NotPermitted,
-    /// The process has ended, or its ID now names another.
-    #[error("the process has ended")]
-    Gone,
-    /// The kernel refused for another reason.
-    #[error("the signal could not be sent")]
-    Failed {
-        /// What the kernel answered.
-        #[source]
-        source: Errno,
-    },
+atomos_error::error! {
+    /// Why a signal was not sent.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The process is another user's, which this program does not signal.
+        #[error("the process is another user's")]
+        NotPermitted,
+        /// The process has ended, or its ID now names another.
+        #[error("the process has ended")]
+        Gone,
+        /// The kernel refused for another reason.
+        #[error("the signal could not be sent")]
+        Failed {
+            /// What the kernel answered.
+            #[source]
+            source: Errno,
+        },
+    }
 }
 
 impl Error {
@@ -164,12 +166,14 @@ const SECONDARY: &str = "xgettext: secondary alert message";
 /// Of pausing's warning.
 const SECONDARY_PAUSE: &str = "SIGSTOP\nxgettext: secondary alert message";
 
-/// A word that names no [`Action`].
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("\"{word}\" names no signal a person sends: end, force-stop, pause or resume")]
-pub struct Unknown {
-    /// The word.
-    pub word: String,
+atomos_error::error! {
+    /// A word that names no [`Action`].
+    #[error("\"{word}\" names no signal a person sends: end, force-stop, pause or resume")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unknown {
+        /// The word.
+        pub word: String,
+    }
 }
 
 impl FromStr for Action {

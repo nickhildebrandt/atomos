@@ -98,32 +98,34 @@ impl Fetch {
     }
 }
 
-/// Why MET's answer is no forecast.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// MET could not be asked, or did not answer in time.
-    #[error("MET could not be asked")]
-    Unasked(#[source] atomos_http_agent::Failure),
-    /// Its answer was cut short, or did not come whole in time.
-    #[error("MET's answer could not be read whole")]
-    Unread(#[source] atomos_http_agent::Unread),
-    /// It answered with another status than a forecast's.
-    #[error("MET answered {0}")]
-    Status(u16),
-    /// Its answer is packed otherwise than with gzip, or as no coding
-    /// atomos decodes.
-    #[error("MET's answer is packed as it was not asked for")]
-    Encoding(#[source] atomos_http_agent::Unread),
-    /// Its answer is longer than [`LARGEST_TRANSFER`], as it came or
-    /// unpacked.
-    #[error("MET's answer is longer than the 1 MiB read")]
-    TooLarge,
-    /// Its answer is no stream of its coding, or a broken one.
-    #[error("MET's answer is no stream packed as it says")]
-    Unpacking(#[source] atomos_http_agent::Unread),
-    /// Its answer is no forecast.
-    #[error("MET's answer is no forecast")]
-    Malformed(#[source] forecast::Error),
+atomos_error::error! {
+    /// Why MET's answer is no forecast.
+    #[derive(Debug)]
+    pub enum Error {
+        /// MET could not be asked, or did not answer in time.
+        #[error("MET could not be asked")]
+        Unasked(#[source] atomos_http_agent::Failure),
+        /// Its answer was cut short, or did not come whole in time.
+        #[error("MET's answer could not be read whole")]
+        Unread(#[source] atomos_http_agent::Unread),
+        /// It answered with another status than a forecast's.
+        #[error("MET answered {0}")]
+        Status(u16),
+        /// Its answer is packed otherwise than with gzip, or as no coding
+        /// atomos decodes.
+        #[error("MET's answer is packed as it was not asked for")]
+        Encoding(#[source] atomos_http_agent::Unread),
+        /// Its answer is longer than [`LARGEST_TRANSFER`], as it came or
+        /// unpacked.
+        #[error("MET's answer is longer than the 1 MiB read")]
+        TooLarge,
+        /// Its answer is no stream of its coding, or a broken one.
+        #[error("MET's answer is no stream packed as it says")]
+        Unpacking(#[source] atomos_http_agent::Unread),
+        /// Its answer is no forecast.
+        #[error("MET's answer is no forecast")]
+        Malformed(#[source] forecast::Error),
+    }
 }
 
 impl Error {

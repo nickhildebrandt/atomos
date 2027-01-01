@@ -27,13 +27,15 @@ use serde::de::{self, Deserialize, Deserializer, Visitor};
 
 use crate::schema::registry::{Shape, Shaped, Value};
 
-/// Text that is not a value of the kind asked for: what was expected, as the
-/// kind's `EXPECTED` says it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("expected {expected}")]
-pub struct Malformed {
-    /// What a value of the kind is.
-    pub expected: &'static str,
+atomos_error::error! {
+    /// Text that is not a value of the kind asked for: what was expected, as the
+    /// kind's `EXPECTED` says it.
+    #[error("expected {expected}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Malformed {
+        /// What a value of the kind is.
+        pub expected: &'static str,
+    }
 }
 
 /// The binary units a size is written in, smallest first.

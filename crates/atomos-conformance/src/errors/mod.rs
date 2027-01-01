@@ -9,15 +9,17 @@
 //! - [`NAMES`], **§5d rule 16**: outside the tests, no type of a crate's
 //!   `src/` is named `...Error` but `Error` itself; a further error beside
 //!   a module's `Error` is named for its condition.
-//! - [`IMPLS`], **§5d rule 22 impls**: outside the tests, no crate's `src/`
+//! - [`IMPLS`], **§5d rule 22 impls**: outside the tests, every error type
+//!   of a crate's `src/` is declared in `atomos_error::error!`: none
 //!   implements `Error` by hand, but in a file `ci/hand-written-errors.tsv`
 //!   lists with its reason; the list equals the files that do.
 //! - [`STRINGS`], **§5d rule 22 strings**: outside the tests and
 //!   `atomos-cli`, no function of a library's `src/` returns a `String` or
 //!   a `&str` as its error, but one `ci/string-errors.tsv` lists; the list
 //!   equals the functions that do.
-//! - [`CAUSES`], **§6 causes**: no `thiserror` message of any Rust file
-//!   prints a field its error also returns as `source()`.
+//! - [`CAUSES`], **§6 causes**: no message of an error type
+//!   `atomos_error::error!` declares, in any Rust file, prints a field its
+//!   error also returns as `source()`.
 //! - [`BINDINGS`], **§5d rule 16 bindings**: a value is bound as the word
 //!   for what it is -- an error as `error`, a reason as `why` -- and nothing
 //!   as `e` or `err`, in every Rust file, the tests' too; it reads tokens.
@@ -25,6 +27,9 @@
 //!   whole, by `atomos_error::said`; and [`SECRET_CAUSES`], **§6 secret
 //!   causes**: no error of a crate a secret passes through holds a cause of
 //!   another crate's that could say its input. Both read tokens.
+//! - [`BOUNDARY`], **§6 boundary**: outside atomos-cli and atomos-error,
+//!   no Rust file names `atomos_error::Error` or `atomos_error::Context`,
+//!   the command line's error, nor takes the crate whole; it reads tokens.
 //!
 //! Each reads a file as the compiler reads it, by `syn` ([`read`]), where
 //! the shell script's checks read its text with regular expressions and a
@@ -43,6 +48,7 @@
 //! [`is_test`]: crate::syntax
 
 mod bindings;
+mod boundary;
 mod causes;
 mod chains;
 mod impls;
@@ -59,6 +65,7 @@ use crate::unsafety::links;
 use crate::{Finding, Tree};
 
 pub(crate) use bindings::BINDINGS;
+pub(crate) use boundary::BOUNDARY;
 pub(crate) use causes::CAUSES;
 pub(crate) use chains::{RULE as CHAINS, SECRET_CAUSES};
 pub(crate) use impls::IMPLS;

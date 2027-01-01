@@ -59,10 +59,12 @@ impl std::str::FromStr for Grade {
     }
 }
 
-/// A word that is no grade's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("no verdict is called so: refuse, ask, once and allow are")]
-pub struct Unknown;
+atomos_error::error! {
+    /// A word that is no grade's.
+    #[error("no verdict is called so: refuse, ask, once and allow are")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unknown;
+}
 
 /// What a verdict answers.
 #[derive(Debug, PartialEq, Eq)]

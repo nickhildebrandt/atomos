@@ -197,45 +197,47 @@ impl WavePlan {
     }
 }
 
-/// Why no plan is made.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The version's name is not a build's moment.
-    #[error("{0:?} is no version: a version is its build's moment, `20261225t0600z`")]
-    Version(String),
-    /// A name that is not one a project gives.
-    #[error("{0:?} is no name a project gives: lowercase letters, digits and dashes")]
-    Name(String),
-    /// A model's vendor or product that cannot be written on a line.
-    #[error("{0:?} is no model's name: text on one line, not empty, without space at its ends")]
-    Model(String),
-    /// A machine named twice.
-    #[error("{0} is named twice")]
-    Twice(String),
-    /// A machine at a site the project does not name.
-    #[error("{machine} is at {site}, which is none of the project's sites")]
-    Site {
-        /// The machine.
-        machine: String,
-        /// Its site.
-        site: String,
-    },
-    /// A machine that runs a version that is no build's moment.
-    #[error("{machine} runs {runs:?}, which is no version")]
-    Runs {
-        /// The machine.
-        machine: String,
-        /// What it says it runs.
-        runs: String,
-    },
-    /// Nothing to push: every machine runs the version, or is left for a
-    /// later plan.
-    #[error(
-        "no plan is made, as no wave would push {0}: every machine runs it, or is left for a \
-         later plan -- on a newer one, absent, its pair or role covered by no canary, or its \
-         cluster unable to spare one"
-    )]
-    Nothing(String),
+atomos_error::error! {
+    /// Why no plan is made.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The version's name is not a build's moment.
+        #[error("{0:?} is no version: a version is its build's moment, `20261225t0600z`")]
+        Version(String),
+        /// A name that is not one a project gives.
+        #[error("{0:?} is no name a project gives: lowercase letters, digits and dashes")]
+        Name(String),
+        /// A model's vendor or product that cannot be written on a line.
+        #[error("{0:?} is no model's name: text on one line, not empty, without space at its ends")]
+        Model(String),
+        /// A machine named twice.
+        #[error("{0} is named twice")]
+        Twice(String),
+        /// A machine at a site the project does not name.
+        #[error("{machine} is at {site}, which is none of the project's sites")]
+        Site {
+            /// The machine.
+            machine: String,
+            /// Its site.
+            site: String,
+        },
+        /// A machine that runs a version that is no build's moment.
+        #[error("{machine} runs {runs:?}, which is no version")]
+        Runs {
+            /// The machine.
+            machine: String,
+            /// What it says it runs.
+            runs: String,
+        },
+        /// Nothing to push: every machine runs the version, or is left for a
+        /// later plan.
+        #[error(
+            "no plan is made, as no wave would push {0}: every machine runs it, or is left for a \
+             later plan -- on a newer one, absent, its pair or role covered by no canary, or its \
+             cluster unable to spare one"
+        )]
+        Nothing(String),
+    }
 }
 
 /// How many machines of each cluster one wave may take.

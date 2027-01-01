@@ -31,91 +31,93 @@ pub const MOST_SAMPLE_BITS: u8 = 16;
 /// the same, so a video is seen here as a browser shows it.
 pub const HIGH_DEFINITION_HEIGHT: usize = 720;
 
-/// Why a conversion of Y'CbCr cannot be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Unconverted {
-    /// The number is no code point: H.273 reserves it.
-    #[error(transparent)]
-    Reserved(#[from] crate::code_points::Reserved),
-    /// The matrix coefficients are of a kind no conversion here makes:
-    /// constant luminance, YCgCo, ICtCp and the others H.273 defines
-    /// beside the matrices of KR and KB and the identity.
-    #[error("matrix coefficients {code}, {word}, are not converted")]
-    Matrix {
-        /// The code point.
-        code: u8,
-        /// Its name in words.
-        word: &'static str,
-    },
-    /// The matrix coefficients are unspecified: [`resolved_matrix`] gives
-    /// the ones a picture of its height is taken in.
-    #[error(
-        "matrix coefficients 2, unspecified, are resolved by the picture's height before a \
-         conversion is made"
-    )]
-    Unspecified,
-    /// The depth is outside [`FEWEST_SAMPLE_BITS`] to [`MOST_SAMPLE_BITS`].
-    #[error(
-        "a depth of {bits} bits is outside the {FEWEST_SAMPLE_BITS} to {MOST_SAMPLE_BITS} converted"
-    )]
-    Depth {
-        /// The bits asked for.
-        bits: u8,
-    },
-    /// The samples given are narrower than the depth.
-    #[error("samples of {held} bits cannot hold a depth of {bits}")]
-    Samples {
-        /// The bits a sample holds.
-        held: u8,
-        /// The depth asked for.
-        bits: u8,
-    },
-    /// A plane is shorter than its rows, or its stride than a row.
-    #[error(
-        "the {plane} plane of {samples} samples at a stride of {stride} does not hold {rows} \
-         rows of {width}"
-    )]
-    Plane {
-        /// Which plane: luma, Cb or Cr.
-        plane: &'static str,
-        /// The samples it has.
-        samples: usize,
-        /// Its stride, in samples.
-        stride: usize,
-        /// The rows it must hold.
-        rows: usize,
-        /// The samples of each row.
-        width: usize,
-    },
-    /// The identity's planes are subsampled: G, B and R are coded whole,
-    /// and H.265 (clause E.3.1) and AV1 allow the identity with 4:4:4
-    /// alone, as H.273 lets a format refuse it (clause 8.3).
-    #[error(
-        "matrix coefficients 0, the identity, code G, B and R in planes of their own, never \
-         subsampled as {}",
-        subsampling.word()
-    )]
-    SubsampledIdentity {
-        /// The subsampling of the planes.
-        subsampling: crate::Subsampling,
-    },
-    /// The transform handed over does not take and give RGB.
-    #[error(
-        "the transform of the frame's colours takes {} and gives {}, not RGB into RGB",
-        from.word(),
-        to.word()
-    )]
-    Layouts {
-        /// The layout it takes.
-        from: crate::Layout,
-        /// The layout it gives.
-        to: crate::Layout,
-    },
-    /// The engine refused the samples of the transform: a path kept for
-    /// its refusal, which the conversion's own buffers, whole pixels of
-    /// one length each, never meet.
-    #[error("the engine refused the frame's samples")]
-    Engine(#[from] crate::Unusable),
+atomos_error::error! {
+    /// Why a conversion of Y'CbCr cannot be made.
+    #[derive(Debug)]
+    pub enum Unconverted {
+        /// The number is no code point: H.273 reserves it.
+        #[error(transparent)]
+        Reserved(#[from] crate::code_points::Reserved),
+        /// The matrix coefficients are of a kind no conversion here makes:
+        /// constant luminance, YCgCo, ICtCp and the others H.273 defines
+        /// beside the matrices of KR and KB and the identity.
+        #[error("matrix coefficients {code}, {word}, are not converted")]
+        Matrix {
+            /// The code point.
+            code: u8,
+            /// Its name in words.
+            word: &'static str,
+        },
+        /// The matrix coefficients are unspecified: [`resolved_matrix`] gives
+        /// the ones a picture of its height is taken in.
+        #[error(
+            "matrix coefficients 2, unspecified, are resolved by the picture's height before a \
+             conversion is made"
+        )]
+        Unspecified,
+        /// The depth is outside [`FEWEST_SAMPLE_BITS`] to [`MOST_SAMPLE_BITS`].
+        #[error(
+            "a depth of {bits} bits is outside the {FEWEST_SAMPLE_BITS} to {MOST_SAMPLE_BITS} converted"
+        )]
+        Depth {
+            /// The bits asked for.
+            bits: u8,
+        },
+        /// The samples given are narrower than the depth.
+        #[error("samples of {held} bits cannot hold a depth of {bits}")]
+        Samples {
+            /// The bits a sample holds.
+            held: u8,
+            /// The depth asked for.
+            bits: u8,
+        },
+        /// A plane is shorter than its rows, or its stride than a row.
+        #[error(
+            "the {plane} plane of {samples} samples at a stride of {stride} does not hold {rows} \
+             rows of {width}"
+        )]
+        Plane {
+            /// Which plane: luma, Cb or Cr.
+            plane: &'static str,
+            /// The samples it has.
+            samples: usize,
+            /// Its stride, in samples.
+            stride: usize,
+            /// The rows it must hold.
+            rows: usize,
+            /// The samples of each row.
+            width: usize,
+        },
+        /// The identity's planes are subsampled: G, B and R are coded whole,
+        /// and H.265 (clause E.3.1) and AV1 allow the identity with 4:4:4
+        /// alone, as H.273 lets a format refuse it (clause 8.3).
+        #[error(
+            "matrix coefficients 0, the identity, code G, B and R in planes of their own, never \
+             subsampled as {}",
+            subsampling.word()
+        )]
+        SubsampledIdentity {
+            /// The subsampling of the planes.
+            subsampling: crate::Subsampling,
+        },
+        /// The transform handed over does not take and give RGB.
+        #[error(
+            "the transform of the frame's colours takes {} and gives {}, not RGB into RGB",
+            from.word(),
+            to.word()
+        )]
+        Layouts {
+            /// The layout it takes.
+            from: crate::Layout,
+            /// The layout it gives.
+            to: crate::Layout,
+        },
+        /// The engine refused the samples of the transform: a path kept for
+        /// its refusal, which the conversion's own buffers, whole pixels of
+        /// one length each, never meet.
+        #[error("the engine refused the frame's samples")]
+        Engine(#[from] crate::Unusable),
+    }
 }
 
 /// The matrix coefficients a picture `height` rows high is converted by:

@@ -112,16 +112,18 @@ pub fn reserving(roots: atomos_peer::Roots) -> impl Fn(&UnixStream) -> bool + 's
     }
 }
 
-/// Why what systemd handed the service is not its socket.
-#[derive(Debug, thiserror::Error)]
-pub enum Handed {
-    /// The kernel could not say what it is: `ENOTSOCK` for a descriptor of
-    /// no socket, `EBADF` for none open.
-    #[error("what it is could not be asked")]
-    Asked(#[source] Errno),
-    /// A socket, but no Unix stream socket that listens.
-    #[error("it is no Unix stream socket that listens")]
-    Other,
+atomos_error::error! {
+    /// Why what systemd handed the service is not its socket.
+    #[derive(Debug)]
+    pub enum Handed {
+        /// The kernel could not say what it is: `ENOTSOCK` for a descriptor of
+        /// no socket, `EBADF` for none open.
+        #[error("what it is could not be asked")]
+        Asked(#[source] Errno),
+        /// A socket, but no Unix stream socket that listens.
+        #[error("it is no Unix stream socket that listens")]
+        Other,
+    }
 }
 
 /// The socket systemd listens on for the service and hands it, `socket`,

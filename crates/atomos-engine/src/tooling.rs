@@ -159,81 +159,83 @@ const DEPENDS: &[&str] = &["Pre-Depends", "Depends"];
 /// `SuggestsImportant`, both true by default).
 const WANTS: &[&str] = &["Pre-Depends", "Depends", "Recommends", "Suggests"];
 
-/// Why the tooling could not be taken out.
-#[derive(Debug, thiserror::Error)]
-pub enum Refusal {
-    /// dpkg's database does not read.
-    #[error("dpkg's database in the image does not read")]
-    Database(#[source] status::Error),
-    /// A package is in another state than installed.
-    #[error(
-        "{package} is {status} rather than installed: dpkg has work left on it, and once dpkg is \
-         taken out of the image (Q-402) nothing could finish it. A package step stopped half-way; \
-         build again with --fresh"
-    )]
-    Unfinished {
-        /// The package.
-        package: String,
-        /// Its status, as dpkg's status file says it.
-        status: String,
-    },
-    /// Triggers are waiting to run.
-    #[error(
-        "triggers are still waiting to run ({0}): once dpkg is taken out of the image (Q-402) \
-         nothing could run them. A package step stopped half-way; build again with --fresh"
-    )]
-    Pending(String),
-    /// A package that goes with the tooling has no list of its files.
-    #[error(
-        "{0} goes with the package tooling (Q-402), and dpkg keeps no list of its files to take \
-         it out by"
-    )]
-    Unlisted(String),
-    /// A package that goes holds a diversion of a path.
-    #[error(
-        "{package} goes with the package tooling (Q-402), and it diverts {path}: only its own \
-         script could put that back"
-    )]
-    Diverts {
-        /// The package.
-        package: String,
-        /// The path it diverts.
-        path: String,
-    },
-    /// An alternative's choice is a file of a package that goes.
-    #[error(
-        "the alternative {alternative} is {path}, which {package} ships, and {package} goes with \
-         the package tooling (Q-402): only its own script could choose another"
-    )]
-    Chosen {
-        /// The alternative.
-        alternative: String,
-        /// Its choice.
-        path: String,
-        /// The package that ships the choice.
-        package: String,
-    },
-    /// Taking a package out sets off a trigger whose work the image keeps.
-    #[error(
-        "taking {package} out with the package tooling (Q-402) sets off the trigger {trigger} of \
-         {interested}, which only dpkg could run"
-    )]
-    Trigger {
-        /// The package taken out.
-        package: String,
-        /// The trigger, by its name or the path it watches.
-        trigger: String,
-        /// The package interested in it.
-        interested: String,
-    },
-    /// The tree could not be changed.
-    #[error("the image's tree could not be changed")]
-    Tree(#[source] Box<atomos_modulekit::rootfs::Error>),
-    /// A path the packages or the units name goes round the image's
-    /// symbolic links: a fault of whatever laid them, said rather than
-    /// answered for another file.
-    #[error("taking the package tooling out of the image (Q-402)")]
-    Unresolvable(#[source] Unresolvable),
+atomos_error::error! {
+    /// Why the tooling could not be taken out.
+    #[derive(Debug)]
+    pub enum Refusal {
+        /// dpkg's database does not read.
+        #[error("dpkg's database in the image does not read")]
+        Database(#[source] status::Error),
+        /// A package is in another state than installed.
+        #[error(
+            "{package} is {status} rather than installed: dpkg has work left on it, and once dpkg is \
+             taken out of the image (Q-402) nothing could finish it. A package step stopped half-way; \
+             build again with --fresh"
+        )]
+        Unfinished {
+            /// The package.
+            package: String,
+            /// Its status, as dpkg's status file says it.
+            status: String,
+        },
+        /// Triggers are waiting to run.
+        #[error(
+            "triggers are still waiting to run ({0}): once dpkg is taken out of the image (Q-402) \
+             nothing could run them. A package step stopped half-way; build again with --fresh"
+        )]
+        Pending(String),
+        /// A package that goes with the tooling has no list of its files.
+        #[error(
+            "{0} goes with the package tooling (Q-402), and dpkg keeps no list of its files to take \
+             it out by"
+        )]
+        Unlisted(String),
+        /// A package that goes holds a diversion of a path.
+        #[error(
+            "{package} goes with the package tooling (Q-402), and it diverts {path}: only its own \
+             script could put that back"
+        )]
+        Diverts {
+            /// The package.
+            package: String,
+            /// The path it diverts.
+            path: String,
+        },
+        /// An alternative's choice is a file of a package that goes.
+        #[error(
+            "the alternative {alternative} is {path}, which {package} ships, and {package} goes with \
+             the package tooling (Q-402): only its own script could choose another"
+        )]
+        Chosen {
+            /// The alternative.
+            alternative: String,
+            /// Its choice.
+            path: String,
+            /// The package that ships the choice.
+            package: String,
+        },
+        /// Taking a package out sets off a trigger whose work the image keeps.
+        #[error(
+            "taking {package} out with the package tooling (Q-402) sets off the trigger {trigger} of \
+             {interested}, which only dpkg could run"
+        )]
+        Trigger {
+            /// The package taken out.
+            package: String,
+            /// The trigger, by its name or the path it watches.
+            trigger: String,
+            /// The package interested in it.
+            interested: String,
+        },
+        /// The tree could not be changed.
+        #[error("the image's tree could not be changed")]
+        Tree(#[source] Box<atomos_modulekit::rootfs::Error>),
+        /// A path the packages or the units name goes round the image's
+        /// symbolic links: a fault of whatever laid them, said rather than
+        /// answered for another file.
+        #[error("taking the package tooling out of the image (Q-402)")]
+        Unresolvable(#[source] Unresolvable),
+    }
 }
 
 /// What the step did.

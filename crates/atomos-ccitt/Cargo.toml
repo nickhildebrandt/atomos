@@ -37,11 +37,9 @@ version = "abc33a272b68c018b12c9f56b918925fe97e54d4"
 [dependencies]
 # The decode's bytes reserved and its work spent before they are (decision 0254).
 atomos-budget = { workspace = true }
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
-# A test's failure says an error with every cause beneath it (§5d rule 16).
-atomos-error = { workspace = true }
 # The fixtures' streams written as hexadecimal digits: the one place
 # (decision 0053).
 atomos-hexadecimal = { workspace = true }

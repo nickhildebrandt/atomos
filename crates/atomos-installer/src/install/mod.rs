@@ -561,14 +561,16 @@ pub fn destination(
     Destination::This
 }
 
-/// Why no boot entry stands ([`entries_first`]): the disks are not this
-/// machine's, its firmware is not there to write into, or the writing
-/// failed -- said as a person reads it, beside a summary whose
-/// installation stands, as the firmware starts each disk by its fallback
-/// path all the same.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0}")]
-pub struct Unwritten(pub String);
+atomos_error::error! {
+    /// Why no boot entry stands ([`entries_first`]): the disks are not this
+    /// machine's, its firmware is not there to write into, or the writing
+    /// failed -- said as a person reads it, beside a summary whose
+    /// installation stands, as the firmware starts each disk by its fallback
+    /// path all the same.
+    #[error("{0}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unwritten(pub String);
+}
 
 /// A boot entry [`entries_first`] wrote: its number, and how it names its
 /// disk -- by its path, as the firmware's own entry of that number does, or

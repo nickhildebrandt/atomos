@@ -30,10 +30,10 @@ use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 
-use anyhow::{Context as _, Error};
 use atomos_config::inputs;
 use atomos_config::warnings::{Said, Warning};
 use atomos_cryptography::policy::keys::KeyKind;
+use atomos_error::{Context as _, Error};
 use atomos_output::{Output, Route, Summary};
 
 use self::one::Unfilled;
@@ -360,18 +360,26 @@ pub(crate) fn located_from(
 ) -> Result<Located, Error> {
     let (project, only) = match what_was_given(named)? {
         Given::Project(project, only) => (project, only),
-        Given::Alone(image) => anyhow::bail!(
-            "{} is an image, built already: a record is one machine's of a project, and a build \
+        Given::Alone(image) => {
+            return Err(Error::message(format!(
+                "{} is an image, built already: a record is one machine's of a project, and a build \
              from it builds that machine again (Q-328)",
-            image.file().display()
-        ),
+                image.file().display()
+            )));
+        }
     };
     let taken = Taken {
         project: project.clone(),
         variables,
     };
-    anyhow::ensure!(TAKEN.set(taken).is_ok(), ONE_RECORD);
+    taken_once(&TAKEN, taken)?;
     of_the_project(&project, only, reminded)
+}
+
+/// `taken` set in `slot`, [`TAKEN`] for the command: refused where the
+/// invocation has taken a record already.
+fn taken_once<T>(slot: &std::sync::OnceLock<T>, taken: T) -> Result<(), Error> {
+    slot.set(taken).map_err(|_| Error::message(ONE_RECORD))
 }
 
 /// Said where one invocation would take a second record: `--from-record`
@@ -397,11 +405,13 @@ fn what_was_given(named: Option<&Path>) -> Result<Given, Error> {
     let (project, only) = match named {
         Some(named) if named.is_dir() => match project_in(named) {
             Some(project) => (project, Only::Every),
-            None => anyhow::bail!(
-                "{} holds no {}: a project is a directory with one; `atomos init` makes one",
-                named.display(),
-                atomos_config::project::FILE
-            ),
+            None => {
+                return Err(Error::message(format!(
+                    "{} holds no {}: a project is a directory with one; `atomos init` makes one",
+                    named.display(),
+                    atomos_config::project::FILE
+                )));
+            }
         },
         Some(named) if named.file_name() == Some(atomos_config::project::FILE.as_ref()) => {
             (named.to_owned(), Only::Every)
@@ -423,16 +433,18 @@ fn what_was_given(named: Option<&Path>) -> Result<Given, Error> {
         }
         Some(machine) => match (project_in(Path::new(".")), machine.to_str()) {
             (Some(project), Some(name)) => (project, Only::Called(name.to_owned())),
-            _ => anyhow::bail!(
-                "{} is neither a file nor a machine of a project here: the working directory \
+            _ => {
+                return Err(Error::message(format!(
+                    "{} is neither a file nor a machine of a project here: the working directory \
                  holds no {}; `atomos init` makes one",
-                machine.display(),
-                atomos_config::project::FILE
-            ),
+                    machine.display(),
+                    atomos_config::project::FILE
+                )));
+            }
         },
         None => match project_in(Path::new(".")) {
             Some(project) => (project, Only::Every),
-            None => anyhow::bail!(no_project_here()),
+            None => return Err(Error::message(no_project_here())),
         },
     };
     Ok(Given::Project(project, only))
@@ -476,16 +488,16 @@ fn of_the_project(
         // Said as both, since it is either: `first-image.img` before the
         // build that makes it was read as a machine, and only said so
         // (stage 3, 2026-12-17).
-        Only::Called(name) if machines.is_empty() => anyhow::bail!(
+        Only::Called(name) if machines.is_empty() => Err(Error::message(format!(
             "{name:?} is no file here, and {display} has no machine called so; its machines are \
              {}",
             listed(|entry| entry.name.value.to_string())
-        ),
-        Only::DescribedIn(file) if machines.is_empty() => anyhow::bail!(
+        ))),
+        Only::DescribedIn(file) if machines.is_empty() => Err(Error::message(format!(
             "{file} is beside {display} and describes none of its machines; their files \
              are {}",
             listed(atomos_config::project::Entry::file)
-        ),
+        ))),
         Only::Every => Ok(Located::every(machines, reminders, Arc::clone(&resolution))),
         Only::Called(_) | Only::DescribedIn(_) => Ok(Located {
             home: project.to_owned(),
@@ -555,13 +567,13 @@ fn configuration(named: &Path) -> Result<bool, Error> {
 /// a project (Q-271).
 fn alone(named: &Path) -> Result<Place, Error> {
     if configuration(named)? {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{} has no {} beside it, and a configuration is always a machine of a project \
              (Q-271): `atomos init` there makes the project, and the file its machine's -- \
              its `name` the machine's entry",
             named.display(),
             atomos_config::project::FILE
-        );
+        )));
     }
     Ok(Place::File(named.to_owned()))
 }
@@ -907,13 +919,13 @@ impl Resolution {
                 // file of the project to it, where any difference stops the
                 // reading here.
                 let (variables, unfilled) =
-                    match resolved(&file, &display, &source, Some((&self.file, &named))) {
-                        Ok(variables) => (Some(variables), None),
-                        Err(refused) if refused.is::<atomos_config::error::Error>() => (None, None),
-                        Err(refused) => {
-                            let unresolved =
-                                refused.downcast::<atomos_engine::variables::Unresolved>()?;
-                            anyhow::ensure!(TAKEN.get().is_none(), unresolved);
+                    match filled_or_not(&file, &display, &source, Some((&self.file, &named))) {
+                        Ok(Ok(variables)) => (Some(variables), None),
+                        Err(_) => (None, None),
+                        Ok(Err(unresolved)) => {
+                            if TAKEN.get().is_some() {
+                                return Err(Error::from(unresolved));
+                            }
                             (None, Some(Unfilled::of(&unresolved)))
                         }
                     };
@@ -1306,7 +1318,7 @@ pub(crate) fn checked(
                 Vec::new(),
             ),
         };
-        Ok::<_, anyhow::Error>((sound(&display, config)?, referred, variables, refused))
+        Ok::<_, atomos_error::Error>((sound(&display, config)?, referred, variables, refused))
     })?;
     route.run(reading.inputs, || {
         inputs::check(&config, path, place.project())
@@ -1321,7 +1333,7 @@ pub(crate) fn checked(
             Some(referred) => unused(&crate::vault::beside(place.home()), referred)?,
             None => Vec::new(),
         };
-        Ok::<_, anyhow::Error>((secrets, unused))
+        Ok::<_, atomos_error::Error>((secrets, unused))
     })?;
     // What the record of a build of it names: every variable filled, of
     // every file read -- a file of no project's by its own name.
@@ -1444,7 +1456,7 @@ fn secrets(
             display.to_owned()
         };
         let field = place.field();
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "{file}:{}: {field}: the vault holds no entry called {:?}\n  \
              expected: one of the {} entr(ies) in {}\n  \
              found:    nothing of that name\n  \
@@ -1452,8 +1464,8 @@ fn secrets(
             reference.at,
             reference.entry,
             held.len(),
-            vault.display(),
-        );
+            vault.display()
+        )));
     }
     Ok(Secrets::Held {
         names,
@@ -1614,10 +1626,9 @@ pub(crate) fn trusting(
         )
     };
     let blocks = root.matches("-----BEGIN CERTIFICATE-----").count();
-    anyhow::ensure!(
-        blocks == 1 && root.trim_end().ends_with("-----END CERTIFICATE-----"),
-        not_one()
-    );
+    if !(blocks == 1 && root.trim_end().ends_with("-----END CERTIFICATE-----")) {
+        return Err(Error::message(not_one()));
+    }
     let ends = atomos_cryptography::certificate::Certificate::read_pem(root.as_bytes())
         .and_then(|certificate| certificate.not_after())
         .with_context(not_one)?;
@@ -1685,7 +1696,7 @@ pub(crate) fn linking(
             continue;
         }
         let Some((file, public)) = found else {
-            anyhow::bail!(
+            return Err(Error::message(format!(
                 "{display}: the link {:?} names {}'s public key, and {name} is not where the \
                  build looks for it ({}), though the project's vault holds the key: `atomos \
                  key rotate wireguard --of {}` makes both ends' keys anew and writes it there",
@@ -1696,16 +1707,17 @@ pub(crate) fn linking(
                     .collect::<Vec<_>>()
                     .join(", "),
                 link.name
-            );
+            )));
         };
         let public = public.trim();
-        anyhow::ensure!(
-            atomos_config::schema::wireguard::public_key(public),
-            "{} is not the one public key the build writes: `atomos key rotate wireguard --of \
+        if !atomos_config::schema::wireguard::public_key(public) {
+            return Err(Error::message(format!(
+                "{} is not the one public key the build writes: `atomos key rotate wireguard --of \
              {}` makes the link's keys anew",
-            file.display(),
-            link.name
-        );
+                file.display(),
+                link.name
+            )));
+        }
         link.peer.key = Some(public.to_owned());
     }
     Ok(())
@@ -1805,25 +1817,25 @@ pub(crate) fn restoring(
             continue;
         }
         let order = Order::read(line).map_err(|unordered| {
-            anyhow::anyhow!(
+            Error::message(format!(
                 "line {} of {} is no restore order: {}; `atomos restore` writes it",
                 index + 1,
                 file.display(),
                 atomos_error::said(&unordered)
-            )
+            ))
         })?;
         let pool = order.pool().to_owned();
         if !config.pools.iter().any(|known| known.name.value == pool) {
-            anyhow::bail!(
+            return Err(Error::message(format!(
                 "{} orders a restore of the pool {pool}, which {display} does not have:                  `atomos restore` writes it, for one of the machine's pools",
                 file.display()
-            );
+            )));
         }
         if orders.iter().any(|earlier| earlier.pool() == pool) {
-            anyhow::bail!(
+            return Err(Error::message(format!(
                 "{} holds two restore orders of the pool {pool}: `atomos restore` writes one                  a pool",
                 file.display()
-            );
+            )));
         }
         orders.push(order);
     }
@@ -1833,10 +1845,10 @@ pub(crate) fn restoring(
             Ok(())
         }
         _ if orders.is_empty() => Ok(()),
-        _ => anyhow::bail!(
+        _ => Err(Error::message(format!(
             "{} orders a restore of {display}, which no hub backs up: there is nothing to              restore it from",
             file.display()
-        ),
+        ))),
     }
 }
 
@@ -1858,11 +1870,13 @@ fn public_half(
                 let mut words = public.split_whitespace();
                 return match (words.next(), words.next()) {
                     (Some(kind @ "ssh-ed25519"), Some(key)) => Ok(format!("{kind} {key}")),
-                    _ => anyhow::bail!(
-                        "{} is not the one public SSH key the build writes: {}",
-                        file.display(),
-                        made_anew(entry)
-                    ),
+                    _ => {
+                        return Err(Error::message(format!(
+                            "{} is not the one public SSH key the build writes: {}",
+                            file.display(),
+                            made_anew(entry)
+                        )));
+                    }
                 };
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
@@ -1881,7 +1895,7 @@ fn public_half(
             words.next().unwrap_or_default()
         ));
     }
-    anyhow::bail!(
+    Err(Error::message(format!(
         "{display}: its backup is configured with the public half of {entry}, and {name} is not \
          where the build looks for it ({}), though the project's vault holds the key: {}",
         keys.iter()
@@ -1889,7 +1903,7 @@ fn public_half(
             .collect::<Vec<_>>()
             .join(", "),
         made_anew(entry)
-    )
+    )))
 }
 
 /// How the public half of the backup's key `entry` is had again: an SSH
@@ -1927,7 +1941,7 @@ pub(crate) fn settings_read(
         },
         naming,
     )
-    .map_err(|refused| anyhow::anyhow!(atomos_error::said(&refused)))
+    .map_err(|refused| Error::message(atomos_error::said(&refused)))
 }
 
 /// Of `places`, the machines `machines` names -- each, where it names any:
@@ -1950,14 +1964,14 @@ pub(crate) fn chosen(places: Vec<Place>, machines: &[String]) -> Result<Vec<Plac
             .iter()
             .any(|place| named(place).as_ref() == Some(*machine))
     }) {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "the project has no machine called {unknown:?}; its machines are {}",
             places
                 .iter()
                 .filter_map(named)
                 .collect::<Vec<_>>()
                 .join(", ")
-        );
+        )));
     }
     Ok(places
         .into_iter()
@@ -1989,27 +2003,31 @@ pub(crate) fn chosen(places: Vec<Place>, machines: &[String]) -> Result<Vec<Plac
 pub(crate) fn found(named: Option<&Path>) -> Result<PathBuf, Error> {
     let Some(named) = named else {
         let project = Path::new(atomos_config::project::FILE);
-        anyhow::ensure!(project.is_file(), no_project_here());
+        if !project.is_file() {
+            return Err(Error::message(no_project_here()));
+        }
         return Ok(project.to_owned());
     };
-    anyhow::ensure!(
-        named.exists(),
-        "no configuration at {}: name a project, its directory or one of its machines' files",
-        named.display()
-    );
+    if !named.exists() {
+        return Err(Error::message(format!(
+            "no configuration at {}: name a project, its directory or one of its machines' files",
+            named.display()
+        )));
+    }
     let directory = if named.is_dir() {
         named
     } else {
         crate::program::directory_of(named)
     };
     let project = directory.join(atomos_config::project::FILE);
-    anyhow::ensure!(
-        project.is_file(),
-        "{} has no {} beside it, and a configuration is always a machine of a project \
+    if !project.is_file() {
+        return Err(Error::message(format!(
+            "{} has no {} beside it, and a configuration is always a machine of a project \
          (Q-271): `atomos init` there makes one",
-        named.display(),
-        atomos_config::project::FILE
-    );
+            named.display(),
+            atomos_config::project::FILE
+        )));
+    }
     Ok(project)
 }
 
@@ -2061,10 +2079,10 @@ fn hand_written_or(
             .chars()
             .count()
             + 1;
-        anyhow::anyhow!(
+        Error::message(format!(
             "{display}:{line}:{column}: not UTF-8 from here -- saved in another encoding, or \
              not text at all; save it as UTF-8"
-        )
+        ))
     })?;
     as_read(&display.to_string(), &text);
     Ok(text)
@@ -2207,16 +2225,30 @@ fn resolved(
     source: &str,
     named: Option<(&Path, &str)>,
 ) -> Result<atomos_engine::variables::Resolved, Error> {
-    let declared = atomos_config::schema::variables::declared(display, source)?;
-    let recorded = TAKEN.get().map(|taken| taken.of(named));
     // No context of its own: the error starts with the file, line and column
     // of the variable, and says which variable and what it was doing.
+    Ok(filled_or_not(path, display, source, named)??)
+}
+
+/// What [`resolved`] reads, its two refusals apart: the declarations a
+/// file's text refuses, and within them a variable that cannot be filled.
+fn filled_or_not(
+    path: &Path,
+    display: &str,
+    source: &str,
+    named: Option<(&Path, &str)>,
+) -> Result<
+    Result<atomos_engine::variables::Resolved, atomos_engine::variables::Unresolved>,
+    atomos_config::error::Error,
+> {
+    let declared = atomos_config::schema::variables::declared(display, source)?;
+    let recorded = TAKEN.get().map(|taken| taken.of(named));
     Ok(atomos_engine::variables::resolve(
         display,
         &declared,
         crate::program::directory_of(path),
         recorded.as_deref(),
-    )?)
+    ))
 }
 
 /// The record a build from one takes its variables from (Q-328), for the
@@ -2281,7 +2313,7 @@ pub(crate) fn warn(output: &Output, warning: &Warning) {
 /// read (`atomos_config::diagnostic`), after what the layers above it add,
 /// and how many there were after the last (D-20261225-0413-6); any other
 /// failure whole, every cause once, as an error.
-pub(crate) fn failed(output: &Output, error: &anyhow::Error) {
+pub(crate) fn failed(output: &Output, error: &atomos_error::Error) {
     let mut above: Vec<String> = Vec::new();
     for cause in error.chain() {
         if let Some(refused) = cause.downcast_ref::<atomos_config::error::Error>() {

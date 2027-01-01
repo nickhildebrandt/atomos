@@ -1462,22 +1462,24 @@ impl Session {
     }
 }
 
-/// Why the session file was not written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The session file that was refused stays in its place: it could not
-    /// be set aside.
-    #[error("the refused session file stays in its place")]
-    Refused(#[source] glib::Error),
-    /// The session holds more than its file may.
-    #[error("the session could not be written as JSON")]
-    Model(#[source] model::Error),
-    /// The directory could not be made.
-    #[error("the session's directory could not be made")]
-    Directory(#[source] glib::Error),
-    /// The file could not be written.
-    #[error("the session file could not be written")]
-    Write(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why the session file was not written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The session file that was refused stays in its place: it could not
+        /// be set aside.
+        #[error("the refused session file stays in its place")]
+        Refused(#[source] glib::Error),
+        /// The session holds more than its file may.
+        #[error("the session could not be written as JSON")]
+        Model(#[source] model::Error),
+        /// The directory could not be made.
+        #[error("the session's directory could not be made")]
+        Directory(#[source] glib::Error),
+        /// The file could not be written.
+        #[error("the session file could not be written")]
+        Write(#[source] std::io::Error),
+    }
 }
 
 impl Error {

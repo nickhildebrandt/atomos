@@ -253,11 +253,13 @@ pub enum Fill {
     Platform(crate::workload::choices::Fill),
 }
 
-/// The files refused: every choice they do not write where it applies.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub struct Unwritten {
-    /// Each choice not written, in the order of the files and their lines.
-    pub missing: Vec<Missing>,
+atomos_error::error! {
+    /// The files refused: every choice they do not write where it applies.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unwritten {
+        /// Each choice not written, in the order of the files and their lines.
+        pub missing: Vec<Missing>,
+    }
 }
 
 impl fmt::Display for Unwritten {

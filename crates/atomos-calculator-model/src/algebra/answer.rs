@@ -67,45 +67,47 @@ pub const MOST_NODES: usize = 16_384;
 /// The largest power of ten a decimal's exponent may write.
 pub const LARGEST_EXPONENT: u32 = 4096;
 
-/// Why an answer is refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is longer than [`LONGEST_ANSWER`].
-    #[error("Giac's answer is {length} bytes long, more than the {LONGEST_ANSWER} read")]
-    TooLong {
-        /// Its length.
-        length: usize,
-    },
-    /// It nests deeper than [`DEEPEST`], makes a tree of more than
-    /// [`MOST_NODES`] nodes or one higher than [`DEEPEST`], or is written
-    /// back for Giac longer than [`LONGEST_ANSWER`].
-    #[error("Giac's answer is larger than an answer is read")]
-    TooLarge,
-    /// A decimal's exponent is beyond [`LARGEST_EXPONENT`].
-    #[error("Giac's answer writes a number with an exponent beyond {LARGEST_EXPONENT}")]
-    Exponent,
-    /// A name is neither a symbol of the request, a constant, nor a
-    /// function of the allow-list.
-    #[error("Giac's answer names {name:?}, which the Calculator does not take")]
-    Name {
-        /// The name.
-        name: String,
-    },
-    /// A function is called with a number of arguments other than its own.
-    #[error("Giac's answer calls {function} with {given} argument(s)")]
-    Arguments {
-        /// The function's name.
-        function: &'static str,
-        /// How many it was given.
-        given: usize,
-    },
-    /// It is not of the grammar: what stands at a byte is not what may
-    /// stand there.
-    #[error("Giac's answer is not of the grammar read, at byte {position}")]
-    Grammar {
-        /// Where.
-        position: usize,
-    },
+atomos_error::error! {
+    /// Why an answer is refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is longer than [`LONGEST_ANSWER`].
+        #[error("Giac's answer is {length} bytes long, more than the {LONGEST_ANSWER} read")]
+        TooLong {
+            /// Its length.
+            length: usize,
+        },
+        /// It nests deeper than [`DEEPEST`], makes a tree of more than
+        /// [`MOST_NODES`] nodes or one higher than [`DEEPEST`], or is written
+        /// back for Giac longer than [`LONGEST_ANSWER`].
+        #[error("Giac's answer is larger than an answer is read")]
+        TooLarge,
+        /// A decimal's exponent is beyond [`LARGEST_EXPONENT`].
+        #[error("Giac's answer writes a number with an exponent beyond {LARGEST_EXPONENT}")]
+        Exponent,
+        /// A name is neither a symbol of the request, a constant, nor a
+        /// function of the allow-list.
+        #[error("Giac's answer names {name:?}, which the Calculator does not take")]
+        Name {
+            /// The name.
+            name: String,
+        },
+        /// A function is called with a number of arguments other than its own.
+        #[error("Giac's answer calls {function} with {given} argument(s)")]
+        Arguments {
+            /// The function's name.
+            function: &'static str,
+            /// How many it was given.
+            given: usize,
+        },
+        /// It is not of the grammar: what stands at a byte is not what may
+        /// stand there.
+        #[error("Giac's answer is not of the grammar read, at byte {position}")]
+        Grammar {
+            /// Where.
+            position: usize,
+        },
+    }
 }
 
 /// An answer of Giac's, its symbols below `symbols`, as an expression.

@@ -79,18 +79,20 @@ use std::time::Duration;
 
 use atomos_syscall_process::process::Pid;
 
-/// A file of the machine's times that does not say them as the kernel
-/// writes it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The file is not as the kernel writes it.
-    #[error("{file} is not as the kernel writes it: {why}")]
-    Malformed {
-        /// The file.
-        file: &'static str,
-        /// What is wrong with it.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// A file of the machine's times that does not say them as the kernel
+    /// writes it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The file is not as the kernel writes it.
+        #[error("{file} is not as the kernel writes it: {why}")]
+        Malformed {
+            /// The file.
+            file: &'static str,
+            /// What is wrong with it.
+            why: &'static str,
+        },
+    }
 }
 
 /// Where the machine's times are read.

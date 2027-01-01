@@ -28,6 +28,7 @@ atomos-accounts = { workspace = true }
 # The one reader of command lines, whose model the program's tree is
 # declared in (D-20261223-0659-4).
 atomos-arguments = { workspace = true }
+atomos-error = { workspace = true }
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.
@@ -49,11 +50,8 @@ atomos-syscall = { workspace = true }
 # the machine's memory, read by the one reader of /proc/meminfo (§5d rule
 # 28).
 atomos-syscall-process = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The bounds of the tests' waits for a signalled process (§5d rule 35).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }

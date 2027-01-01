@@ -182,15 +182,17 @@ pub(crate) const CONTEXT: u8 = 0x80;
 /// bytes say up to 4 GiB, more than any structure read here holds.
 const LONGEST_LENGTH: usize = 4;
 
-/// Why bytes are not the DER expected, and at which byte of what was
-/// read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("byte {at}: {why}")]
-pub(crate) struct Malformed {
-    /// The byte, counted from the start of what was read.
-    pub(crate) at: usize,
-    /// What is wrong there.
-    pub(crate) why: &'static str,
+atomos_error::error! {
+    /// Why bytes are not the DER expected, and at which byte of what was
+    /// read.
+    #[error("byte {at}: {why}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(crate) struct Malformed {
+        /// The byte, counted from the start of what was read.
+        pub(crate) at: usize,
+        /// What is wrong there.
+        pub(crate) why: &'static str,
+    }
 }
 
 /// A value read: its tag, where it stands, its contents and its whole

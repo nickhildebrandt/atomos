@@ -58,16 +58,18 @@ impl Admitted {
     }
 }
 
-/// Why a change is not admitted.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Denied {
-    /// The caller is no set's writer, or not the set's.
-    #[error("the caller may not change the set")]
-    NotAllowed,
-    /// The interface's refusal: no such set, or an element that is no
-    /// value of the set's key.
-    #[error("the change is refused: {0:?}")]
-    Refusal(Refusal),
+atomos_error::error! {
+    /// Why a change is not admitted.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Denied {
+        /// The caller is no set's writer, or not the set's.
+        #[error("the caller may not change the set")]
+        NotAllowed,
+        /// The interface's refusal: no such set, or an element that is no
+        /// value of the set's key.
+        #[error("the change is refused: {0:?}")]
+        Refusal(Refusal),
+    }
 }
 
 /// `change`, asked by the user `caller`, judged against `declaration`.

@@ -121,20 +121,22 @@ impl SuffixList {
     }
 }
 
-/// Why text is no Public Suffix List.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A rule that names no domain.
-    #[error("line {line}: {rule:?} is no rule of a domain's labels")]
-    Rule {
-        /// The line, from one.
-        line: usize,
-        /// The rule, as written.
-        rule: String,
-    },
-    /// No rule at all.
-    #[error("no rule")]
-    Empty,
+atomos_error::error! {
+    /// Why text is no Public Suffix List.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A rule that names no domain.
+        #[error("line {line}: {rule:?} is no rule of a domain's labels")]
+        Rule {
+            /// The line, from one.
+            line: usize,
+            /// The rule, as written.
+            rule: String,
+        },
+        /// No rule at all.
+        #[error("no rule")]
+        Empty,
+    }
 }
 
 /// The list `input` holds: a rule a line, its first word; a line that is

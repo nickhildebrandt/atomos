@@ -57,11 +57,13 @@ impl From<provider::Keys> for Keys {
     }
 }
 
-/// A packet whose protection did not open, or could not be laid: it is
-/// dropped as if it never came, or never went.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the packet's protection did not open")]
-pub(crate) struct Unprotected;
+atomos_error::error! {
+    /// A packet whose protection did not open, or could not be laid: it is
+    /// dropped as if it never came, or never went.
+    #[error("the packet's protection did not open")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub(crate) struct Unprotected;
+}
 
 /// A packet protection key (RFC 9001 section 5.3).
 #[derive(Debug)]
@@ -412,10 +414,12 @@ impl From<provider::Failed> for TransportError {
     }
 }
 
-/// Keying material asked for before the handshake was complete.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error("keying material asked for before the handshake was complete")]
-pub struct Unexported;
+atomos_error::error! {
+    /// Keying material asked for before the handshake was complete.
+    #[error("keying material asked for before the handshake was complete")]
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Unexported;
+}
 
 #[cfg(test)]
 mod tests;

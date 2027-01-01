@@ -75,163 +75,165 @@ mod verdict;
 
 pub use verdict::{Anchor, Certificate, Chain, Leaf, Moment, Reason, Source, Verdict, judge};
 
-/// Why bytes were not read as a list, a filter or a table: each refusal
-/// with the byte it was refused at.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// A field reaches past the end.
-    #[error("at byte {at}: {field} is cut short")]
-    Short {
-        /// Where the field begins.
-        at: usize,
-        /// The field.
-        field: &'static str,
-    },
-    /// A count of items more than the bytes that remain could hold.
-    #[error("at byte {at}: {count} counted of {field}, more than the bytes that remain hold")]
-    Counted {
-        /// Where the count lies.
-        at: usize,
-        /// What is counted.
-        field: &'static str,
-        /// The count.
-        count: u64,
-    },
-    /// Bytes after the last field.
-    #[error("at byte {at}: bytes after the end")]
-    Trailing {
-        /// Where the bytes after the end begin.
-        at: usize,
-    },
-    /// Not a file of the format named.
-    #[error("at byte 0: not {format}, whose first line is its name")]
-    Name {
-        /// The format's name.
-        format: &'static str,
-    },
-    /// A filter of another encoding than Mozilla's.
-    #[error(
-        "at byte {at}: a CRLite filter of encoding {found}, where Mozilla's encoding 3 is read"
-    )]
-    Encoding {
-        /// Where the encoding lies.
-        at: usize,
-        /// The encoding found.
-        found: u8,
-    },
-    /// A filter's reserved byte other than nought.
-    #[error("at byte {at}: the reserved byte is {found}, where nought is read")]
-    Reserved {
-        /// Where the byte lies.
-        at: usize,
-        /// The byte found.
-        found: u8,
-    },
-    /// An issuer's key of a length other than a SHA-256's.
-    #[error("at byte {at}: an issuer's key of {length} bytes, where a SHA-256 of 32 is read")]
-    IssuerKey {
-        /// Where the key's length lies.
-        at: usize,
-        /// The length found.
-        length: u64,
-    },
-    /// Items of a sorted table out of order, or one twice.
-    #[error("at byte {at}: {field} out of order: each follows the one before, once")]
-    Order {
-        /// Where the item lies.
-        at: usize,
-        /// The item.
-        field: &'static str,
-    },
-    /// An item of a set given twice.
-    #[error("at byte {at}: {field} twice")]
-    Twice {
-        /// Where the second lies.
-        at: usize,
-        /// The item.
-        field: &'static str,
-    },
-    /// A block's inversion neither nought nor one.
-    #[error("at byte {at}: the inversion is {found}, where nought or one is read")]
-    Inversion {
-        /// Where the byte lies.
-        at: usize,
-        /// The byte found.
-        found: u8,
-    },
-    /// An exception longer than any serial.
-    #[error("at byte {at}: an exception of {length} bytes, longer than any serial")]
-    Serial {
-        /// Where its length lies.
-        at: usize,
-        /// The length found.
-        length: u64,
-    },
-    /// More approximate columns than a filter may hold.
-    #[error("at byte {at}: {columns} approximate columns, more than a filter holds")]
-    Columns {
-        /// Where the count lies.
-        at: usize,
-        /// The count found.
-        columns: usize,
-    },
-    /// More filters than a list may hold.
-    #[error("at byte {at}: {count} filters, more than a list holds")]
-    Filters {
-        /// Where the count lies.
-        at: usize,
-        /// The count found.
-        count: usize,
-    },
-    /// A block asked in more columns than the filter holds.
-    #[error(
-        "at byte {at}: a block asked in {rank} approximate columns, where the filter holds {columns}"
-    )]
-    Rank {
-        /// Where the block's key lies.
-        at: usize,
-        /// The block's rank.
-        rank: usize,
-        /// The filter's columns.
-        columns: usize,
-    },
-    /// A block reaching further past the column it is asked in than one
-    /// equation's window.
-    #[error("at byte {at}: a block reaches more than one window past its column")]
-    Reach {
-        /// Where the block's key lies.
-        at: usize,
-    },
-    /// A file longer than its format is read to.
-    #[error("at byte {at}: {length} bytes, more than the {bound} {format} is read to")]
-    Long {
-        /// Where the bound is passed.
-        at: usize,
-        /// The file's length.
-        length: usize,
-        /// The bound.
-        bound: usize,
-        /// The format.
-        format: &'static str,
-    },
-    /// A table of standing of no subject.
-    #[error(
-        "at byte {at}: a table of standing of no subject; a table is never shortened to nothing (decision 0379 item 9)"
-    )]
-    Nothing {
-        /// Where the count lies.
-        at: usize,
-    },
-    /// A filter of the list that does not read.
-    #[error("filter {index} of the list, at byte {at}: {unread}")]
-    Filter {
-        /// The filter's place among the list's filters, from nought.
-        index: usize,
-        /// Where its bytes begin in the list.
-        at: usize,
-        /// Why it does not read.
-        unread: Box<Unread>,
-    },
+atomos_error::error! {
+    /// Why bytes were not read as a list, a filter or a table: each refusal
+    /// with the byte it was refused at.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// A field reaches past the end.
+        #[error("at byte {at}: {field} is cut short")]
+        Short {
+            /// Where the field begins.
+            at: usize,
+            /// The field.
+            field: &'static str,
+        },
+        /// A count of items more than the bytes that remain could hold.
+        #[error("at byte {at}: {count} counted of {field}, more than the bytes that remain hold")]
+        Counted {
+            /// Where the count lies.
+            at: usize,
+            /// What is counted.
+            field: &'static str,
+            /// The count.
+            count: u64,
+        },
+        /// Bytes after the last field.
+        #[error("at byte {at}: bytes after the end")]
+        Trailing {
+            /// Where the bytes after the end begin.
+            at: usize,
+        },
+        /// Not a file of the format named.
+        #[error("at byte 0: not {format}, whose first line is its name")]
+        Name {
+            /// The format's name.
+            format: &'static str,
+        },
+        /// A filter of another encoding than Mozilla's.
+        #[error(
+            "at byte {at}: a CRLite filter of encoding {found}, where Mozilla's encoding 3 is read"
+        )]
+        Encoding {
+            /// Where the encoding lies.
+            at: usize,
+            /// The encoding found.
+            found: u8,
+        },
+        /// A filter's reserved byte other than nought.
+        #[error("at byte {at}: the reserved byte is {found}, where nought is read")]
+        Reserved {
+            /// Where the byte lies.
+            at: usize,
+            /// The byte found.
+            found: u8,
+        },
+        /// An issuer's key of a length other than a SHA-256's.
+        #[error("at byte {at}: an issuer's key of {length} bytes, where a SHA-256 of 32 is read")]
+        IssuerKey {
+            /// Where the key's length lies.
+            at: usize,
+            /// The length found.
+            length: u64,
+        },
+        /// Items of a sorted table out of order, or one twice.
+        #[error("at byte {at}: {field} out of order: each follows the one before, once")]
+        Order {
+            /// Where the item lies.
+            at: usize,
+            /// The item.
+            field: &'static str,
+        },
+        /// An item of a set given twice.
+        #[error("at byte {at}: {field} twice")]
+        Twice {
+            /// Where the second lies.
+            at: usize,
+            /// The item.
+            field: &'static str,
+        },
+        /// A block's inversion neither nought nor one.
+        #[error("at byte {at}: the inversion is {found}, where nought or one is read")]
+        Inversion {
+            /// Where the byte lies.
+            at: usize,
+            /// The byte found.
+            found: u8,
+        },
+        /// An exception longer than any serial.
+        #[error("at byte {at}: an exception of {length} bytes, longer than any serial")]
+        Serial {
+            /// Where its length lies.
+            at: usize,
+            /// The length found.
+            length: u64,
+        },
+        /// More approximate columns than a filter may hold.
+        #[error("at byte {at}: {columns} approximate columns, more than a filter holds")]
+        Columns {
+            /// Where the count lies.
+            at: usize,
+            /// The count found.
+            columns: usize,
+        },
+        /// More filters than a list may hold.
+        #[error("at byte {at}: {count} filters, more than a list holds")]
+        Filters {
+            /// Where the count lies.
+            at: usize,
+            /// The count found.
+            count: usize,
+        },
+        /// A block asked in more columns than the filter holds.
+        #[error(
+            "at byte {at}: a block asked in {rank} approximate columns, where the filter holds {columns}"
+        )]
+        Rank {
+            /// Where the block's key lies.
+            at: usize,
+            /// The block's rank.
+            rank: usize,
+            /// The filter's columns.
+            columns: usize,
+        },
+        /// A block reaching further past the column it is asked in than one
+        /// equation's window.
+        #[error("at byte {at}: a block reaches more than one window past its column")]
+        Reach {
+            /// Where the block's key lies.
+            at: usize,
+        },
+        /// A file longer than its format is read to.
+        #[error("at byte {at}: {length} bytes, more than the {bound} {format} is read to")]
+        Long {
+            /// Where the bound is passed.
+            at: usize,
+            /// The file's length.
+            length: usize,
+            /// The bound.
+            bound: usize,
+            /// The format.
+            format: &'static str,
+        },
+        /// A table of standing of no subject.
+        #[error(
+            "at byte {at}: a table of standing of no subject; a table is never shortened to nothing (decision 0379 item 9)"
+        )]
+        Nothing {
+            /// Where the count lies.
+            at: usize,
+        },
+        /// A filter of the list that does not read.
+        #[error("filter {index} of the list, at byte {at}: {unread}")]
+        Filter {
+            /// The filter's place among the list's filters, from nought.
+            index: usize,
+            /// Where its bytes begin in the list.
+            at: usize,
+            /// Why it does not read.
+            unread: Box<Unread>,
+        },
+    }
 }
 
 #[cfg(test)]

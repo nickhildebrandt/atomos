@@ -29,64 +29,66 @@ pub const RUNNER: &str = "runner";
 /// The groups of the slots, `slot-<n>`.
 const SLOT: &str = "slot-";
 
-/// What went wrong with the starved row's groups.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The job's own group could not be found.
-    #[error("the job's own control group could not be found")]
-    Own(#[source] crate::control_groups::Error),
-    /// The job runs outside a scope its processor's controller was handed
-    /// to.
-    #[error(
-        "the job runs in {}, no scope its processor's controller was handed to; the driver \
-         starts it in one (systemd-run --user --scope --slice-inherit -p Delegate=yes): run \
-         it through cargo xtask ci flakes",
-        group.display()
-    )]
-    Undelegated {
-        /// The group it runs in.
-        group: PathBuf,
-    },
-    /// The job runs where a person's apps run.
-    #[error(
-        "the job runs in {}, where a person's apps run ({APPS}): a program under test that \
-         tells an app by its unit refuses a process there that runs as no app; the driver \
-         starts the job in the slice it runs in itself (systemd-run --slice-inherit), and \
-         cargo xtask ci starts the driver apart from the apps: run it through cargo xtask ci \
-         flakes",
-        group.display()
-    )]
-    AmongApps {
-        /// The group it runs in.
-        group: PathBuf,
-    },
-    /// A file of a group could not be read.
-    #[error("{} could not be read", path.display())]
-    Read {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file of a group could not be written.
-    #[error("{} could not be written", path.display())]
-    Write {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A group could not be made.
-    #[error("the group {} could not be made", path.display())]
-    Made {
-        /// The group.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// What went wrong with the starved row's groups.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The job's own group could not be found.
+        #[error("the job's own control group could not be found")]
+        Own(#[source] crate::control_groups::Error),
+        /// The job runs outside a scope its processor's controller was handed
+        /// to.
+        #[error(
+            "the job runs in {}, no scope its processor's controller was handed to; the driver \
+             starts it in one (systemd-run --user --scope --slice-inherit -p Delegate=yes): run \
+             it through cargo xtask ci flakes",
+            group.display()
+        )]
+        Undelegated {
+            /// The group it runs in.
+            group: PathBuf,
+        },
+        /// The job runs where a person's apps run.
+        #[error(
+            "the job runs in {}, where a person's apps run ({APPS}): a program under test that \
+             tells an app by its unit refuses a process there that runs as no app; the driver \
+             starts the job in the slice it runs in itself (systemd-run --slice-inherit), and \
+             cargo xtask ci starts the driver apart from the apps: run it through cargo xtask ci \
+             flakes",
+            group.display()
+        )]
+        AmongApps {
+            /// The group it runs in.
+            group: PathBuf,
+        },
+        /// A file of a group could not be read.
+        #[error("{} could not be read", path.display())]
+        Read {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file of a group could not be written.
+        #[error("{} could not be written", path.display())]
+        Write {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A group could not be made.
+        #[error("the group {} could not be made", path.display())]
+        Made {
+            /// The group.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// The group process `own`, the job, runs in, apart from a person's apps:

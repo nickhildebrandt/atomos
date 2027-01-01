@@ -65,18 +65,20 @@ pub struct Literal {
     pub tests: bool,
 }
 
-/// Why a text is no Rust the compiler lexes: what the lexer says, at its
-/// line and column, each from one; or, both naught, that the text as a
-/// whole holds more than a reading counts.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}, column {column}: {why}")]
-pub struct Unlexed {
-    /// The line the lexer stopped on.
-    pub line: usize,
-    /// The column it stopped at.
-    pub column: usize,
-    /// What it said.
-    pub why: String,
+atomos_error::error! {
+    /// Why a text is no Rust the compiler lexes: what the lexer says, at its
+    /// line and column, each from one; or, both naught, that the text as a
+    /// whole holds more than a reading counts.
+    #[error("line {line}, column {column}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unlexed {
+        /// The line the lexer stopped on.
+        pub line: usize,
+        /// The column it stopped at.
+        pub column: usize,
+        /// What it said.
+        pub why: String,
+    }
 }
 
 impl Unlexed {

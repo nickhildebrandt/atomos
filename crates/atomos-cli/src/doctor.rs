@@ -35,10 +35,10 @@
 use std::path::Path;
 use std::process::ExitCode;
 
-use anyhow::{Context as _, Error};
 use atomos_config::requirements::Acknowledged;
 use atomos_config::warnings::Said;
 use atomos_engine::host::{Failing, Outcome, Requirement, Role};
+use atomos_error::{Context as _, Error};
 use atomos_hardware::capability::Capability;
 use atomos_hardware::cpuid::Processor;
 use atomos_hardware::fitness::{self, Configuration, Image, NotJudged, Running};
@@ -160,7 +160,7 @@ fn found(
                 configuration,
                 running: running(root, built),
             };
-            Ok::<_, anyhow::Error>((requirements, acknowledged, image))
+            Ok::<_, atomos_error::Error>((requirements, acknowledged, image))
         })
         .transpose()?;
     let command_line = atomos_hardware::vulnerability::command_line_under(root);
@@ -768,7 +768,7 @@ pub(crate) mod tests {
         arguments: &DoctorArguments,
         machine: (&Path, Processor),
         output: &atomos_output::Output,
-    ) -> Result<ExitCode, anyhow::Error> {
+    ) -> Result<ExitCode, atomos_error::Error> {
         let target = found(arguments, machine)?;
         examined(
             arguments,
@@ -1504,8 +1504,8 @@ pub(crate) mod tests {
         let output = atomos_output::Output::new(false);
         crate::reading::failed(
             &output,
-            &anyhow::Error::new(held).context("this machine does not carry the image"),
+            &atomos_error::Error::new(held).context("this machine does not carry the image"),
         );
-        crate::reading::failed(&output, &anyhow::anyhow!("nothing held"));
+        crate::reading::failed(&output, &atomos_error::Error::message("nothing held"));
     }
 }

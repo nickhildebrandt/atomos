@@ -71,40 +71,42 @@ pub const PROBE: &str = "src/raw/probe.rs";
 /// The headers a binding reads, under the crate.
 const HEADERS: &str = "bindings.h";
 
-/// Why a probe could not be generated.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A line of the list is not of a form.
-    #[error("probe.list, line {line}: {why}")]
-    Malformed {
-        /// The line, counted from one.
-        line: usize,
-        /// What it lacks or holds.
-        why: String,
-    },
-    /// An item the headers do not define.
-    #[error(
-        "probe.list, line {line}: {name} is defined by none of the headers bindings.h \
-         includes, as clang's index and macro definitions say"
-    )]
-    Undefined {
-        /// The line, counted from one.
-        line: usize,
-        /// The C name.
-        name: String,
-    },
-    /// A header the binding's directories do not hold.
-    #[error(transparent)]
-    Outside(#[from] Unannotated),
-    /// An input of the crate's could not be read.
-    #[error("{path} could not be read")]
-    Unread {
-        /// The file.
-        path: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a probe could not be generated.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A line of the list is not of a form.
+        #[error("probe.list, line {line}: {why}")]
+        Malformed {
+            /// The line, counted from one.
+            line: usize,
+            /// What it lacks or holds.
+            why: String,
+        },
+        /// An item the headers do not define.
+        #[error(
+            "probe.list, line {line}: {name} is defined by none of the headers bindings.h \
+             includes, as clang's index and macro definitions say"
+        )]
+        Undefined {
+            /// The line, counted from one.
+            line: usize,
+            /// The C name.
+            name: String,
+        },
+        /// A header the binding's directories do not hold.
+        #[error(transparent)]
+        Outside(#[from] Unannotated),
+        /// An input of the crate's could not be read.
+        #[error("{path} could not be read")]
+        Unread {
+            /// The file.
+            path: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// What a line of the list says.

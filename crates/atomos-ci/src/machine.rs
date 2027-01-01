@@ -30,60 +30,62 @@ pub struct Machine {
     pub key: String,
 }
 
-/// Why the machine could not be measured.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A number told that is no count of cores.
-    #[error(transparent)]
-    Cores(#[from] machine::Uncounted),
-    /// The kernel's account of the memory could not be read.
-    #[error("the machine's memory could not be read from {path}")]
-    Memory {
-        /// The file.
-        path: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The kernel's account of the memory is not as the kernel writes it.
-    #[error("{path} is not the kernel's account of the memory")]
-    MalformedMemory {
-        /// The file.
-        path: String,
-        /// What its one reader refused.
-        #[source]
-        source: atomos_syscall_process::meminfo::Error,
-    },
-    /// The kernel's account of the memory says no total.
-    #[error("{path} says no MemTotal")]
-    NoTotal {
-        /// The file.
-        path: String,
-    },
-    /// The memory bounds of the run's control group could not be read: a
-    /// bound unread is never taken for none.
-    #[error("the memory bounds of the run's control group could not be read")]
-    Bounds(#[source] control_group::Error),
-    /// The machine's host name could not be read.
-    #[error("the machine's host name could not be read from {path}")]
-    Hostname {
-        /// The file.
-        path: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The machine's host name is none a directory may be named: its
-    /// times are kept under it.
-    #[error(
-        "{path} says {name:?}, which is no host name (RFC 1123) to keep the machine's times under"
-    )]
-    NoHostname {
-        /// The file.
-        path: String,
-        /// What it says.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why the machine could not be measured.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A number told that is no count of cores.
+        #[error(transparent)]
+        Cores(#[from] machine::Uncounted),
+        /// The kernel's account of the memory could not be read.
+        #[error("the machine's memory could not be read from {path}")]
+        Memory {
+            /// The file.
+            path: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The kernel's account of the memory is not as the kernel writes it.
+        #[error("{path} is not the kernel's account of the memory")]
+        MalformedMemory {
+            /// The file.
+            path: String,
+            /// What its one reader refused.
+            #[source]
+            source: atomos_syscall_process::meminfo::Error,
+        },
+        /// The kernel's account of the memory says no total.
+        #[error("{path} says no MemTotal")]
+        NoTotal {
+            /// The file.
+            path: String,
+        },
+        /// The memory bounds of the run's control group could not be read: a
+        /// bound unread is never taken for none.
+        #[error("the memory bounds of the run's control group could not be read")]
+        Bounds(#[source] control_group::Error),
+        /// The machine's host name could not be read.
+        #[error("the machine's host name could not be read from {path}")]
+        Hostname {
+            /// The file.
+            path: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The machine's host name is none a directory may be named: its
+        /// times are kept under it.
+        #[error(
+            "{path} says {name:?}, which is no host name (RFC 1123) to keep the machine's times under"
+        )]
+        NoHostname {
+            /// The file.
+            path: String,
+            /// What it says.
+            name: String,
+        },
+    }
 }
 
 /// The memory the kernel manages, in bytes: `MemTotal` of its account at

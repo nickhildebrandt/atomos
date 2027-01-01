@@ -117,18 +117,20 @@ pub(super) enum Status {
     Planned,
 }
 
-/// Why a page's front matter cannot be read.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub(super) enum Malformed {
-    /// The page does not begin with `---` on a line of its own.
-    #[error("it begins with no front matter: `---`, then `type: <its type>`, then `---`")]
-    Absent,
-    /// The opening `---` is never closed.
-    #[error("its front matter is never closed by a line `---`")]
-    Unclosed,
-    /// What is between the lines is not front matter.
-    #[error("its front matter does not read: {0}")]
-    Unreadable(String),
+atomos_error::error! {
+    /// Why a page's front matter cannot be read.
+    #[derive(Debug, PartialEq, Eq)]
+    pub(super) enum Malformed {
+        /// The page does not begin with `---` on a line of its own.
+        #[error("it begins with no front matter: `---`, then `type: <its type>`, then `---`")]
+        Absent,
+        /// The opening `---` is never closed.
+        #[error("its front matter is never closed by a line `---`")]
+        Unclosed,
+        /// What is between the lines is not front matter.
+        #[error("its front matter does not read: {0}")]
+        Unreadable(String),
+    }
 }
 
 /// A page's front matter, and the page after it.

@@ -102,10 +102,12 @@ impl std::str::FromStr for Kind {
     }
 }
 
-/// A word that names no kind.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} names no kind of the model's objects")]
-pub struct Unkind(pub String);
+atomos_error::error! {
+    /// A word that names no kind.
+    #[error("{0:?} names no kind of the model's objects")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unkind(pub String);
+}
 
 /// How a network is addressed, as the interface says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -492,11 +494,13 @@ pub struct Causes {
     rest: Vec<Cause>,
 }
 
-/// A transaction said to be made for no cause, as a kept model's may not
-/// be.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("a transaction names no cause")]
-pub struct Uncaused;
+atomos_error::error! {
+    /// A transaction said to be made for no cause, as a kept model's may not
+    /// be.
+    #[error("a transaction names no cause")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Uncaused;
+}
 
 impl Causes {
     /// The causes of `causes`, in the order of their kinds and who made

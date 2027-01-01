@@ -342,34 +342,36 @@ pub const STEPS: &[Step] = &[
     call("unallow -r -u root ROOT/data"),
 ];
 
-/// A transcript held to the answers recorded, where it answered otherwise.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Otherwise {
-    /// The first line that differs, by its number from 1: what was
-    /// answered, and what the answers recorded say there, if anything.
-    #[error(
-        "zfs answered otherwise at line {line}:\n  {answered}\nwhere the answers recorded say:\n  {}",
-        recorded.as_deref().unwrap_or("(nothing more)")
-    )]
-    Differs {
-        /// Its number, from 1.
-        line: usize,
-        /// What was answered.
-        answered: String,
-        /// What the answers recorded say there.
-        recorded: Option<String>,
-    },
-    /// Everything answered as recorded, and the recording goes on at the
-    /// line `line`.
-    #[error(
-        "zfs answered less than the answers recorded say, which go on at line {line}:\n  {recorded}"
-    )]
-    Less {
-        /// Its number, from 1.
-        line: usize,
-        /// What the recording says there.
-        recorded: String,
-    },
+atomos_error::error! {
+    /// A transcript held to the answers recorded, where it answered otherwise.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Otherwise {
+        /// The first line that differs, by its number from 1: what was
+        /// answered, and what the answers recorded say there, if anything.
+        #[error(
+            "zfs answered otherwise at line {line}:\n  {answered}\nwhere the answers recorded say:\n  {}",
+            recorded.as_deref().unwrap_or("(nothing more)")
+        )]
+        Differs {
+            /// Its number, from 1.
+            line: usize,
+            /// What was answered.
+            answered: String,
+            /// What the answers recorded say there.
+            recorded: Option<String>,
+        },
+        /// Everything answered as recorded, and the recording goes on at the
+        /// line `line`.
+        #[error(
+            "zfs answered less than the answers recorded say, which go on at line {line}:\n  {recorded}"
+        )]
+        Less {
+            /// Its number, from 1.
+            line: usize,
+            /// What the recording says there.
+            recorded: String,
+        },
+    }
 }
 
 /// Each line of `text`, split at its newline alone: a carriage return or

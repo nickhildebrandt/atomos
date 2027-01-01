@@ -140,39 +140,41 @@ pub struct Output {
     pub cpp: Generated,
 }
 
-/// Why no code was generated.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The text is no schema this reader takes.
-    #[error("the schema is not read")]
-    Refused(#[source] reader::Refused),
-    /// The rules make no model.
-    #[error("the schema's rules describe no protocol")]
-    Unmodelled(#[source] model::Unmodelled),
-    /// A choice the options name as a message is none of the schema's.
-    #[error("{0}, named as a message, is no choice of the schema")]
-    Root(String),
-    /// A message named as the codecs' own module is: `mod` or `others`,
-    /// whose file would be another's.
-    #[error("{0}, named as a message, takes the name of the codecs' own module")]
-    Reserved(String),
-    /// A rule the options name as a secret or as public is no alias of the
-    /// schema: none of its rules, or a record, a choice or an enumeration.
-    #[error("{0}, named as a secret or as public, is no alias of the schema")]
-    Unheld(String),
-    /// A rule the options name both as a secret and as public.
-    #[error("{0} is named both as a secret and as public")]
-    Both(String),
-    /// A member named as a secret by the words of CONTRIBUTING §5d rule 48
-    /// whose value holds text or bytes, and whose rule is none of the
-    /// secrets: it would be held as plain text.
-    #[error("{record}.{member} is named as a secret, and its rule is none of the secrets")]
-    Unsecret {
-        /// The record.
-        record: String,
-        /// The member.
-        member: String,
-    },
+atomos_error::error! {
+    /// Why no code was generated.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The text is no schema this reader takes.
+        #[error("the schema is not read")]
+        Refused(#[source] reader::Refused),
+        /// The rules make no model.
+        #[error("the schema's rules describe no protocol")]
+        Unmodelled(#[source] model::Unmodelled),
+        /// A choice the options name as a message is none of the schema's.
+        #[error("{0}, named as a message, is no choice of the schema")]
+        Root(String),
+        /// A message named as the codecs' own module is: `mod` or `others`,
+        /// whose file would be another's.
+        #[error("{0}, named as a message, takes the name of the codecs' own module")]
+        Reserved(String),
+        /// A rule the options name as a secret or as public is no alias of the
+        /// schema: none of its rules, or a record, a choice or an enumeration.
+        #[error("{0}, named as a secret or as public, is no alias of the schema")]
+        Unheld(String),
+        /// A rule the options name both as a secret and as public.
+        #[error("{0} is named both as a secret and as public")]
+        Both(String),
+        /// A member named as a secret by the words of CONTRIBUTING §5d rule 48
+        /// whose value holds text or bytes, and whose rule is none of the
+        /// secrets: it would be held as plain text.
+        #[error("{record}.{member} is named as a secret, and its rule is none of the secrets")]
+        Unsecret {
+            /// The record.
+            record: String,
+            /// The member.
+            member: String,
+        },
+    }
 }
 
 /// The Rust and C++ of the schema `text`, each stating the text's FNV-1a of

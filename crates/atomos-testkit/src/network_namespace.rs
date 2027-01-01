@@ -151,16 +151,18 @@ impl Resolver {
     }
 }
 
-/// Why the process has no network of its own: the step that failed, and
-/// what the kernel said.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("no network of the process's own: {step}: {why}")]
-pub struct Error {
-    /// What was asked: the namespaces, a map of `/proc/self`, the loopback
-    /// up, an address on it, port 53 at an address.
-    pub step: String,
-    /// What the kernel answered.
-    pub why: String,
+atomos_error::error! {
+    /// Why the process has no network of its own: the step that failed, and
+    /// what the kernel said.
+    #[error("no network of the process's own: {step}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// What was asked: the namespaces, a map of `/proc/self`, the loopback
+        /// up, an address on it, port 53 at an address.
+        pub step: String,
+        /// What the kernel answered.
+        pub why: String,
+    }
 }
 
 impl From<Failure> for Error {

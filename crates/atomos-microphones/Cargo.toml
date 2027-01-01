@@ -29,7 +29,6 @@ atomos-matching = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gstreamer = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

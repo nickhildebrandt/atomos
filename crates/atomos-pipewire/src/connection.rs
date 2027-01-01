@@ -112,88 +112,90 @@ const UNBOUND: u32 = u32::MAX;
 /// sequence of an `EnumParams`.
 const ASYNC: u32 = 0x4000_0000;
 
-/// Why the connection could not be opened, or failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A socket's name that is no one name in its directory, or longer
-    /// than an address holds.
-    #[error("{0:?} is no name of a socket in a directory")]
-    Name(String),
-    /// The socket could not be connected to.
-    #[error("the daemon's socket could not be connected to")]
-    Connect(#[source] Errno),
-    /// The socket failed.
-    #[error("the daemon's socket failed")]
-    Socket(#[from] Errno),
-    /// A message that breaks the protocol's layout, received or to be
-    /// sent.
-    #[error("a message broke the protocol's layout")]
-    Message(#[from] message::Error),
-    /// An event not of its interface's shape.
-    #[error("the daemon sent an event that breaks the protocol")]
-    Event(#[from] protocol::Error),
-    /// Descriptors the daemon's messages said and did not send, or more
-    /// sent than any message took.
-    #[error("the daemon's messages and the descriptors sent with them do not agree")]
-    Descriptors,
-    /// The daemon closed the connection: its end of file read, or the
-    /// reset or the broken pipe a peer that went away leaves.
-    #[error("the daemon closed the connection")]
-    Closed,
-    /// What was waited for did not come in time.
-    #[error("the daemon did not answer within {0:?}")]
-    TimedOut(Duration),
-    /// The daemon refused a message.
-    #[error("the daemon refused it: {refusal}")]
-    Refused {
-        /// What it said.
-        refusal: Refusal,
-    },
-    /// No global of this id is seen by the client.
-    #[error("the client sees no global {0}")]
-    Unseen(u32),
-    /// A global of another interface than the one asked for.
-    #[error("global {global} is no {interface}")]
-    Interface {
-        /// The global.
-        global: u32,
-        /// The interface asked for, its word.
-        interface: &'static str,
-    },
-    /// The stream lost its framing before -- half a message written, a
-    /// frame that could not be read -- and the connection is used no more.
-    #[error("the connection lost the framing of its stream before, and is used no more")]
-    Broken,
-    /// The daemon made the object asked for and said no global of it: a
-    /// factory that binds what it makes to no global.
-    #[error("the factory {factory} made an object of no global")]
-    Unbound {
-        /// The factory's name.
-        factory: Text,
-    },
-    /// An object of an interface no factory makes -- the core, the
-    /// registry, a client -- asked for: refused before anything is sent.
-    #[error("no factory makes an object of the interface {interface}")]
-    Unmade {
-        /// The interface's name.
-        interface: &'static str,
-    },
-    /// The object the daemon made went, and its id was given back, before
-    /// the call that made it was done.
-    #[error("the object the factory {factory} made went before it was bound")]
-    Withdrawn {
-        /// The factory's name.
-        factory: Text,
-    },
-    /// The proxy the call was made through is gone: let go of, or its
-    /// object gone and its id given back by the daemon -- and perhaps
-    /// given out again since, to another proxy, which the call is not
-    /// made on.
-    #[error("the proxy of global {global} is gone")]
-    Gone {
-        /// The global the proxy was bound to.
-        global: u32,
-    },
+atomos_error::error! {
+    /// Why the connection could not be opened, or failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A socket's name that is no one name in its directory, or longer
+        /// than an address holds.
+        #[error("{0:?} is no name of a socket in a directory")]
+        Name(String),
+        /// The socket could not be connected to.
+        #[error("the daemon's socket could not be connected to")]
+        Connect(#[source] Errno),
+        /// The socket failed.
+        #[error("the daemon's socket failed")]
+        Socket(#[from] Errno),
+        /// A message that breaks the protocol's layout, received or to be
+        /// sent.
+        #[error("a message broke the protocol's layout")]
+        Message(#[from] message::Error),
+        /// An event not of its interface's shape.
+        #[error("the daemon sent an event that breaks the protocol")]
+        Event(#[from] protocol::Error),
+        /// Descriptors the daemon's messages said and did not send, or more
+        /// sent than any message took.
+        #[error("the daemon's messages and the descriptors sent with them do not agree")]
+        Descriptors,
+        /// The daemon closed the connection: its end of file read, or the
+        /// reset or the broken pipe a peer that went away leaves.
+        #[error("the daemon closed the connection")]
+        Closed,
+        /// What was waited for did not come in time.
+        #[error("the daemon did not answer within {0:?}")]
+        TimedOut(Duration),
+        /// The daemon refused a message.
+        #[error("the daemon refused it: {refusal}")]
+        Refused {
+            /// What it said.
+            refusal: Refusal,
+        },
+        /// No global of this id is seen by the client.
+        #[error("the client sees no global {0}")]
+        Unseen(u32),
+        /// A global of another interface than the one asked for.
+        #[error("global {global} is no {interface}")]
+        Interface {
+            /// The global.
+            global: u32,
+            /// The interface asked for, its word.
+            interface: &'static str,
+        },
+        /// The stream lost its framing before -- half a message written, a
+        /// frame that could not be read -- and the connection is used no more.
+        #[error("the connection lost the framing of its stream before, and is used no more")]
+        Broken,
+        /// The daemon made the object asked for and said no global of it: a
+        /// factory that binds what it makes to no global.
+        #[error("the factory {factory} made an object of no global")]
+        Unbound {
+            /// The factory's name.
+            factory: Text,
+        },
+        /// An object of an interface no factory makes -- the core, the
+        /// registry, a client -- asked for: refused before anything is sent.
+        #[error("no factory makes an object of the interface {interface}")]
+        Unmade {
+            /// The interface's name.
+            interface: &'static str,
+        },
+        /// The object the daemon made went, and its id was given back, before
+        /// the call that made it was done.
+        #[error("the object the factory {factory} made went before it was bound")]
+        Withdrawn {
+            /// The factory's name.
+            factory: Text,
+        },
+        /// The proxy the call was made through is gone: let go of, or its
+        /// object gone and its id given back by the daemon -- and perhaps
+        /// given out again since, to another proxy, which the call is not
+        /// made on.
+        #[error("the proxy of global {global} is gone")]
+        Gone {
+            /// The global the proxy was bound to.
+            global: u32,
+        },
+    }
 }
 
 /// A proxy of a client object this connection bound: what its permissions

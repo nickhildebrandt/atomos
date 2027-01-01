@@ -82,12 +82,14 @@ use atomos_ledger::key::Signer;
 use atomos_ledger::log::{Log, Reader};
 use atomos_ledger::store::Store;
 
-/// A field that is not of its form: what the form is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("not {expected}")]
-pub struct Misnamed {
-    /// What it should be.
-    pub expected: &'static str,
+atomos_error::error! {
+    /// A field that is not of its form: what the form is.
+    #[error("not {expected}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Misnamed {
+        /// What it should be.
+        pub expected: &'static str,
+    }
 }
 
 /// What a version and a snapshot's name are said as.
@@ -366,15 +368,17 @@ impl Entry {
     }
 }
 
-/// Why an entry does not read: the field, from one, that is not what its
-/// place holds, and what that is.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("field {field} of the machine's ledger entry is not {expected}")]
-pub struct Malformed {
-    /// The field, from one.
-    pub field: usize,
-    /// What it should be.
-    pub expected: &'static str,
+atomos_error::error! {
+    /// Why an entry does not read: the field, from one, that is not what its
+    /// place holds, and what that is.
+    #[error("field {field} of the machine's ledger entry is not {expected}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Malformed {
+        /// The field, from one.
+        pub field: usize,
+        /// What it should be.
+        pub expected: &'static str,
+    }
 }
 
 /// The entry `bytes` hold, in its one form.
@@ -532,15 +536,17 @@ pub struct Hop {
     pub conversions: Vec<Conversion>,
 }
 
-/// An entry the path cannot take where it stands: its place in the ledger,
-/// from nought, and what the path expected.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("entry {index} of the machine's ledger does not follow: expected {expected}")]
-pub struct OutOfOrder {
-    /// The entry's place.
-    pub index: usize,
-    /// What the path expected there.
-    pub expected: &'static str,
+atomos_error::error! {
+    /// An entry the path cannot take where it stands: its place in the ledger,
+    /// from nought, and what the path expected.
+    #[error("entry {index} of the machine's ledger does not follow: expected {expected}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct OutOfOrder {
+        /// The entry's place.
+        pub index: usize,
+        /// What the path expected there.
+        pub expected: &'static str,
+    }
 }
 
 /// The path `entries` record, hop by hop.
@@ -653,25 +659,27 @@ pub fn isolated_windows(hops: &[Hop]) -> Vec<u64> {
         .collect()
 }
 
-/// Why the ledger could not be written or read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The engine refused.
-    #[error("the machine's ledger failed")]
-    Log(#[from] atomos_ledger::log::Error),
-    /// An entry does not read.
-    #[error("entry {index} of the machine's ledger does not read")]
-    Entry {
-        /// Its place.
-        index: u64,
-        /// Why.
-        #[source]
-        cause: Malformed,
-    },
-    /// An entry does not follow the machine's path: refused before it was
-    /// written, or found so in the log.
-    #[error("the machine's ledger refuses the entry")]
-    OutOfOrder(#[from] OutOfOrder),
+atomos_error::error! {
+    /// Why the ledger could not be written or read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The engine refused.
+        #[error("the machine's ledger failed")]
+        Log(#[from] atomos_ledger::log::Error),
+        /// An entry does not read.
+        #[error("entry {index} of the machine's ledger does not read")]
+        Entry {
+            /// Its place.
+            index: u64,
+            /// Why.
+            #[source]
+            cause: Malformed,
+        },
+        /// An entry does not follow the machine's path: refused before it was
+        /// written, or found so in the log.
+        #[error("the machine's ledger refuses the entry")]
+        OutOfOrder(#[from] OutOfOrder),
+    }
 }
 
 /// The origin of the ledger of the machine `machine`: what its checkpoints

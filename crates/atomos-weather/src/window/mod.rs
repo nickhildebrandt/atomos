@@ -182,15 +182,17 @@ fn placed(identifier: &str, target: Result<Target, Unplaced>, show: impl FnOnce(
     }
 }
 
-/// Why a forecast has no zone to place its hours and days in.
-#[derive(Debug, thiserror::Error)]
-enum Unplaced {
-    /// The place's zone is not in the system's tz database.
-    #[error(transparent)]
-    Place(#[from] UnknownZone),
-    /// The machine's own zone could not be read.
-    #[error("the machine's time zone could not be read")]
-    Machine(#[source] jiff::Error),
+atomos_error::error! {
+    /// Why a forecast has no zone to place its hours and days in.
+    #[derive(Debug)]
+    enum Unplaced {
+        /// The place's zone is not in the system's tz database.
+        #[error(transparent)]
+        Place(#[from] UnknownZone),
+        /// The machine's own zone could not be read.
+        #[error("the machine's time zone could not be read")]
+        Machine(#[source] jiff::Error),
+    }
 }
 
 /// The value the hourly view pages to from `value`, a page of `page`

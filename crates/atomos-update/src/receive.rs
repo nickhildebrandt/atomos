@@ -72,48 +72,50 @@ use crate::push;
 /// times as often as the half minute a stranger could hold one before.
 pub const HANDSHAKE: Duration = Duration::from_secs(5);
 
-/// Why the receiver could not serve a connection for a fault of the
-/// machine's.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// What the machine is, or whom it admits, could not be read.
-    #[error(transparent)]
-    Machine(#[from] crate::machine::Error),
-    /// The receiver's key could not be read.
-    #[error("the receiver's key, {path}")]
-    Key {
-        /// Where it was looked for.
-        path: PathBuf,
-        /// Why, as the one reader of a credential said it.
-        #[source]
-        source: atomos_secret::credential::Error,
-    },
-    /// The receiver could not be made of it.
-    #[error("the receiver")]
-    Unmade(#[source] atomos_cryptography::tls::Error),
-    /// The machine's one lock of a publication could not be taken or asked
-    /// after: its directory missing, which its unit makes, or the kernel's
-    /// refusal.
-    #[error("the lock of a publication, {path}")]
-    Unlocked {
-        /// The lock's file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The receiver's certificate could not be made over its key.
-    #[error("the receiver's certificate")]
-    Uncertified(#[source] atomos_pki::profile::Unissued),
-    /// The free slot's writer, or the report, could not be reached.
-    #[error("reaching {socket}")]
-    Unreached {
-        /// The socket.
-        socket: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the receiver could not serve a connection for a fault of the
+    /// machine's.
+    #[derive(Debug)]
+    pub enum Error {
+        /// What the machine is, or whom it admits, could not be read.
+        #[error(transparent)]
+        Machine(#[from] crate::machine::Error),
+        /// The receiver's key could not be read.
+        #[error("the receiver's key, {path}", path = path.display())]
+        Key {
+            /// Where it was looked for.
+            path: PathBuf,
+            /// Why, as the one reader of a credential said it.
+            #[source]
+            source: atomos_secret::credential::Error,
+        },
+        /// The receiver could not be made of it.
+        #[error("the receiver")]
+        Unmade(#[source] atomos_cryptography::tls::Error),
+        /// The machine's one lock of a publication could not be taken or asked
+        /// after: its directory missing, which its unit makes, or the kernel's
+        /// refusal.
+        #[error("the lock of a publication, {path}", path = path.display())]
+        Unlocked {
+            /// The lock's file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The receiver's certificate could not be made over its key.
+        #[error("the receiver's certificate")]
+        Uncertified(#[source] atomos_pki::profile::Unissued),
+        /// The free slot's writer, or the report, could not be reached.
+        #[error("reaching {socket}", socket = socket.display())]
+        Unreached {
+            /// The socket.
+            socket: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// The administrators `machine` admits, as the receiver judges a

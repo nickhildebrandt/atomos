@@ -21,26 +21,28 @@ use atomos_syscall::thread::{CapabilitySets, capabilities, set_no_new_privs};
 use atomos_syscall_process::Errno;
 use atomos_testd::values::Layer;
 
-/// What kept a layer from being laid.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    #[error("the kernel speaks no Landlock")]
-    Unspoken(#[source] Errno),
-    #[error("the kernel speaks Landlock ABI {0}, and a helper needs {LANDLOCK_ABI}")]
-    Older(u32),
-    #[error("the process's capabilities could not be read")]
-    Unread(#[source] Errno),
-    #[error(
-        "the process holds the capabilities {0:?}, and a filter it installs says nothing of one \
-         that holds none"
-    )]
-    Privileged(atomos_syscall::thread::CapabilitySet),
-    #[error("no_new_privs could not be set")]
-    Privileges(#[source] Errno),
-    #[error("the kernel installed no filter")]
-    Uninstalled(#[source] Errno),
-    #[error("what was found could not be written")]
-    Unwritten(#[source] std::io::Error),
+atomos_error::error! {
+    /// What kept a layer from being laid.
+    #[derive(Debug)]
+    enum Error {
+        #[error("the kernel speaks no Landlock")]
+        Unspoken(#[source] Errno),
+        #[error("the kernel speaks Landlock ABI {0}, and a helper needs {LANDLOCK_ABI}")]
+        Older(u32),
+        #[error("the process's capabilities could not be read")]
+        Unread(#[source] Errno),
+        #[error(
+            "the process holds the capabilities {0:?}, and a filter it installs says nothing of one \
+             that holds none"
+        )]
+        Privileged(atomos_syscall::thread::CapabilitySet),
+        #[error("no_new_privs could not be set")]
+        Privileges(#[source] Errno),
+        #[error("the kernel installed no filter")]
+        Uninstalled(#[source] Errno),
+        #[error("what was found could not be written")]
+        Unwritten(#[source] std::io::Error),
+    }
 }
 
 /// `confinement LAYER`, run: what the kernel answered, on standard

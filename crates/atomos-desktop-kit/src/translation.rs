@@ -299,14 +299,16 @@ pub fn note(message: &Message) -> Option<&'static str> {
     }
 }
 
-/// Why an app's translations could not be bound: the cause names the
-/// domain and the directory.
-#[derive(Debug, thiserror::Error)]
-#[error("the app's translations could not be bound")]
-pub struct Error {
-    /// Why the C library could not be told.
-    #[source]
-    pub source: atomos_textdomain::Error,
+atomos_error::error! {
+    /// Why an app's translations could not be bound: the cause names the
+    /// domain and the directory.
+    #[error("the app's translations could not be bound")]
+    #[derive(Debug)]
+    pub struct Error {
+        /// Why the C library could not be told.
+        #[source]
+        pub source: atomos_textdomain::Error,
+    }
 }
 
 /// Binds `domain` to `directory` -- the directory the C library finds

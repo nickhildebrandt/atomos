@@ -21,7 +21,7 @@ source = "git+https://github.com/openzfs/zfs"
 version = "zfs-2.4.5"
 
 [dependencies]
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
 # The property tests' configuration, one for every crate (§7).

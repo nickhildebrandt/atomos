@@ -19,22 +19,24 @@ use atomos_dbus::connection::Connection;
 use atomos_peer::Refusal;
 use atomos_peer::unit::{self, Principal};
 
-/// Why a caller could not be told; the caller's name is the asker's to
-/// say beside it.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus did not say who the sender is.
-    #[error("the bus did not say who it is")]
-    Unanswered(#[source] atomos_dbus::connection::Error),
-    /// The sender runs as another user than the store's.
-    #[error("it runs as user {0}, not the store's")]
-    Stranger(u32),
-    /// Where the process runs could not be read.
-    #[error("where it runs could not be read")]
-    Unplaced(#[source] Refusal),
-    /// The process runs where an app runs, and as no app.
-    #[error("it runs as no app where apps run")]
-    Unrecognised(#[source] unit::Error),
+atomos_error::error! {
+    /// Why a caller could not be told; the caller's name is the asker's to
+    /// say beside it.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus did not say who the sender is.
+        #[error("the bus did not say who it is")]
+        Unanswered(#[source] atomos_dbus::connection::Error),
+        /// The sender runs as another user than the store's.
+        #[error("it runs as user {0}, not the store's")]
+        Stranger(u32),
+        /// Where the process runs could not be read.
+        #[error("where it runs could not be read")]
+        Unplaced(#[source] Refusal),
+        /// The process runs where an app runs, and as no app.
+        #[error("it runs as no app where apps run")]
+        Unrecognised(#[source] unit::Error),
+    }
 }
 
 /// The caller `sender` is, asked of the bus on `connection` within

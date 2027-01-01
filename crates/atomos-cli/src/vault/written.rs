@@ -43,7 +43,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_output::{Output, Summary};
 use atomos_vault::administrator::PrivateKey;
 use atomos_vault::compartment::Compartment;
@@ -356,41 +356,49 @@ impl Standing {
             Self::InStep => Ok(()),
             Self::Older {
                 copy, there: false, ..
-            } => anyhow::bail!(
-                "{} is not there, and {} keeps the vault this computer wrote last: {restore} \
+            } => {
+                return Err(Error::message(format!(
+                    "{} is not there, and {} keeps the vault this computer wrote last: {restore} \
                  puts it back (`--dry-run` says what comes back), or, where it was taken away \
                  to start anew, {accept} keeps that there is none, {older}",
-                vault.display(),
-                copy.display()
-            ),
-            Self::Older { copy, .. } => anyhow::bail!(
-                "{} is a vault this computer wrote before the last one, which {} keeps: it was \
+                    vault.display(),
+                    copy.display()
+                )));
+            }
+            Self::Older { copy, .. } => {
+                return Err(Error::message(format!(
+                    "{} is a vault this computer wrote before the last one, which {} keeps: it was \
                  put back, and {restore} puts the last one back in its place (`--dry-run` says \
                  what comes back), or, where it was put back on purpose, {accept} keeps it as it \
                  is, {older}",
-                vault.display(),
-                copy.display()
-            ),
-            Self::Lacking { copy, apart } if apart.only_here.is_empty() => anyhow::bail!(
-                "{} lacks {}, which the vault this computer wrote last holds ({}): it was put \
+                    vault.display(),
+                    copy.display()
+                )));
+            }
+            Self::Lacking { copy, apart } if apart.only_here.is_empty() => {
+                return Err(Error::message(format!(
+                    "{} lacks {}, which the vault this computer wrote last holds ({}): it was put \
                  back to one before, or what it lacks was deleted on another computer, and \
                  {restore} puts it back into it (`--dry-run` says what comes back), or, where it \
                  was deleted on purpose, {accept} keeps it as it is, {older}",
-                vault.display(),
-                listed(&apart.only_there),
-                copy.display()
-            ),
-            Self::Lacking { copy, apart } => anyhow::bail!(
-                "{} lacks {}, which the vault this computer wrote last holds ({}), and holds {}, \
+                    vault.display(),
+                    listed(&apart.only_there),
+                    copy.display()
+                )));
+            }
+            Self::Lacking { copy, apart } => {
+                return Err(Error::message(format!(
+                    "{} lacks {}, which the vault this computer wrote last holds ({}), and holds {}, \
                  which that one lacks: the two were written apart, and nothing is merged until \
                  {restore} puts back what it lacks and keeps what it holds (`--dry-run` says \
                  both), or, where what it lacks was deleted on purpose, {accept} keeps it as it \
                  is, {older}",
-                vault.display(),
-                listed(&apart.only_there),
-                copy.display(),
-                listed(&apart.only_here)
-            ),
+                    vault.display(),
+                    listed(&apart.only_there),
+                    copy.display(),
+                    listed(&apart.only_here)
+                )));
+            }
         }
     }
 }
@@ -715,10 +723,11 @@ pub(super) fn put_back(
             .then(|| guard.opened_with(key))
             .transpose()
     };
-    anyhow::ensure!(
-        of_its_register(&project, &copy, &theirs, ours)?,
-        foreign("the seed of another register than this project's")
-    );
+    if !(of_its_register(&project, &copy, &theirs, ours)?) {
+        return Err(Error::message(foreign(
+            "the seed of another register than this project's",
+        )));
+    }
     if let Standing::Lacking { apart, .. } = standing {
         let mut ours = guard.opened_with(key)?;
         for name in &apart.only_there {

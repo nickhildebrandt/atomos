@@ -78,111 +78,113 @@ pub static UNCONFINED: Exit = Exit {
 /// abstract Unix sockets and signals.
 pub const LANDLOCK_ABI: u32 = 6;
 
-/// A layer that could not be laid. The helper must not go on to its work.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The process had threads other than the one confining it.
-    #[error("the helper has {threads} threads; it confines itself before it starts any")]
-    Threads {
-        /// How many it had.
-        threads: usize,
-    },
-    /// Its threads could not be counted.
-    #[error("the helper's threads could not be counted")]
-    Counted(#[source] io::Error),
-    /// A limit could not be set.
-    #[error("the limit of {resource} could not be set")]
-    Limit {
-        /// The limit, as getrlimit(2) names it.
-        resource: &'static str,
-        /// Why.
-        #[source]
-        source: Errno,
-    },
-    /// A capability could not be dropped.
-    #[error("the helper's capabilities could not be dropped")]
-    Capabilities(#[source] Errno),
-    /// `no_new_privs` could not be set.
-    #[error("no_new_privs could not be set")]
-    NoNewPrivileges(#[source] Errno),
-    /// The process could not be made undumpable.
-    #[error("the process could not be made undumpable")]
-    Dumpable(#[source] Errno),
-    /// The kernel has no Landlock to confine by.
-    #[error("the kernel has no Landlock to confine by")]
-    Landlock(#[source] Errno),
-    /// The kernel's Landlock is older than the confinement needs.
-    #[error(
-        "the kernel speaks Landlock ABI {abi}, and {needed} is needed: Linux {release} or later"
-    )]
-    LandlockAbi {
-        /// The ABI it speaks.
-        abi: u32,
-        /// The ABI needed.
-        needed: u32,
-        /// The first release of Linux that speaks it.
-        release: &'static str,
-    },
-    /// The Landlock domain could not be made or entered.
-    #[error("the Landlock domain could not be made")]
-    Domain(#[source] Errno),
-    /// A place the Landlock domain grants rights beneath could not be
-    /// opened, or its rule added.
-    #[error("the Landlock domain could not grant its rights beneath {path}")]
-    Rule {
-        /// The place.
-        path: std::path::PathBuf,
-        /// Why.
-        #[source]
-        source: Errno,
-    },
-    /// A grant beneath a descriptor a helper was handed could not be added
-    /// to its domain.
-    #[error("the helper's grant beneath a descriptor it was handed could not be made")]
-    Grant(#[source] Errno),
-    /// The seccomp filter could not be installed.
-    #[error("the seccomp filter could not be installed")]
-    Filter(#[source] Errno),
-    /// The list holds a call no helper may make
-    /// (`system_calls::REFUSED`).
-    #[error("the helper's list holds {call}, which no helper may make: {why}")]
-    Refused {
-        /// The call.
-        call: atomos_syscall::seccomp::SystemCall,
-        /// Why no helper may make it.
-        why: &'static str,
-    },
-    /// The list holds a call whose meaning lies in a command, and its
-    /// program said neither how it is restricted nor why it is not
-    /// (`system_calls::COMMANDED`).
-    #[error(
-        "the helper's list holds {call}, and says neither how it is restricted nor why it is not: {reaches}; its program says one in its code, `AllowList::restricted` with the commands it makes, or `AllowList::unrestricted` with why every command may run"
-    )]
-    Unsaid {
-        /// The call.
-        call: atomos_syscall::seccomp::SystemCall,
-        /// What its commands reach.
-        reaches: &'static str,
-    },
-    /// The helper's list was not made (`system_calls::AllowList::made`).
-    #[error("the helper's list was not made: {why}")]
-    Unmade {
-        /// Why.
-        why: String,
-    },
-    /// The signal of its starting thread's end could not be set.
-    #[error("the helper could not be tied to the end of the thread that started it")]
-    Orphan(#[source] Errno),
-    /// A limit beyond what the kernel reads as one: it compares a limit
-    /// with a file's offset as a signed number, so a file size above
-    /// 2^63 - 1 would end the process at its first write anywhere.
-    #[error("the limit of {resource}, {bytes}, is beyond the kernel's largest, 2^63 - 1")]
-    Beyond {
-        /// The limit, as getrlimit(2) names it.
-        resource: &'static str,
-        /// What it was asked to be.
-        bytes: u64,
-    },
+atomos_error::error! {
+    /// A layer that could not be laid. The helper must not go on to its work.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The process had threads other than the one confining it.
+        #[error("the helper has {threads} threads; it confines itself before it starts any")]
+        Threads {
+            /// How many it had.
+            threads: usize,
+        },
+        /// Its threads could not be counted.
+        #[error("the helper's threads could not be counted")]
+        Counted(#[source] io::Error),
+        /// A limit could not be set.
+        #[error("the limit of {resource} could not be set")]
+        Limit {
+            /// The limit, as getrlimit(2) names it.
+            resource: &'static str,
+            /// Why.
+            #[source]
+            source: Errno,
+        },
+        /// A capability could not be dropped.
+        #[error("the helper's capabilities could not be dropped")]
+        Capabilities(#[source] Errno),
+        /// `no_new_privs` could not be set.
+        #[error("no_new_privs could not be set")]
+        NoNewPrivileges(#[source] Errno),
+        /// The process could not be made undumpable.
+        #[error("the process could not be made undumpable")]
+        Dumpable(#[source] Errno),
+        /// The kernel has no Landlock to confine by.
+        #[error("the kernel has no Landlock to confine by")]
+        Landlock(#[source] Errno),
+        /// The kernel's Landlock is older than the confinement needs.
+        #[error(
+            "the kernel speaks Landlock ABI {abi}, and {needed} is needed: Linux {release} or later"
+        )]
+        LandlockAbi {
+            /// The ABI it speaks.
+            abi: u32,
+            /// The ABI needed.
+            needed: u32,
+            /// The first release of Linux that speaks it.
+            release: &'static str,
+        },
+        /// The Landlock domain could not be made or entered.
+        #[error("the Landlock domain could not be made")]
+        Domain(#[source] Errno),
+        /// A place the Landlock domain grants rights beneath could not be
+        /// opened, or its rule added.
+        #[error("the Landlock domain could not grant its rights beneath {path}", path = path.display())]
+        Rule {
+            /// The place.
+            path: std::path::PathBuf,
+            /// Why.
+            #[source]
+            source: Errno,
+        },
+        /// A grant beneath a descriptor a helper was handed could not be added
+        /// to its domain.
+        #[error("the helper's grant beneath a descriptor it was handed could not be made")]
+        Grant(#[source] Errno),
+        /// The seccomp filter could not be installed.
+        #[error("the seccomp filter could not be installed")]
+        Filter(#[source] Errno),
+        /// The list holds a call no helper may make
+        /// (`system_calls::REFUSED`).
+        #[error("the helper's list holds {call}, which no helper may make: {why}")]
+        Refused {
+            /// The call.
+            call: atomos_syscall::seccomp::SystemCall,
+            /// Why no helper may make it.
+            why: &'static str,
+        },
+        /// The list holds a call whose meaning lies in a command, and its
+        /// program said neither how it is restricted nor why it is not
+        /// (`system_calls::COMMANDED`).
+        #[error(
+            "the helper's list holds {call}, and says neither how it is restricted nor why it is not: {reaches}; its program says one in its code, `AllowList::restricted` with the commands it makes, or `AllowList::unrestricted` with why every command may run"
+        )]
+        Unsaid {
+            /// The call.
+            call: atomos_syscall::seccomp::SystemCall,
+            /// What its commands reach.
+            reaches: &'static str,
+        },
+        /// The helper's list was not made (`system_calls::AllowList::made`).
+        #[error("the helper's list was not made: {why}")]
+        Unmade {
+            /// Why.
+            why: String,
+        },
+        /// The signal of its starting thread's end could not be set.
+        #[error("the helper could not be tied to the end of the thread that started it")]
+        Orphan(#[source] Errno),
+        /// A limit beyond what the kernel reads as one: it compares a limit
+        /// with a file's offset as a signed number, so a file size above
+        /// 2^63 - 1 would end the process at its first write anywhere.
+        #[error("the limit of {resource}, {bytes}, is beyond the kernel's largest, 2^63 - 1")]
+        Beyond {
+            /// The limit, as getrlimit(2) names it.
+            resource: &'static str,
+            /// What it was asked to be.
+            bytes: u64,
+        },
+    }
 }
 
 /// The bounds of a helper's resources, each its soft and hard limit, and

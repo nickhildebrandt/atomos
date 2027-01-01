@@ -133,48 +133,50 @@ pub enum Task {
     },
 }
 
-/// Why a command line of the harness does not read: a usage error.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No command.
-    #[error("frametrace names no command (start, mark, stop, judge, latency, idle or compare)")]
-    NoCommand,
-    /// A command that is none.
-    #[error("unknown frametrace command: {0}")]
-    Command(String),
-    /// An option, or a word, that the command does not take, or takes once.
-    #[error("frametrace {command} does not take {word}")]
-    Word {
-        /// The command.
-        command: &'static str,
-        /// The word.
-        word: String,
-    },
-    /// An option with nothing after it.
-    #[error("{0} names nothing")]
-    NoValue(&'static str),
-    /// An option whose value is no number of its range.
-    #[error("{option} takes a whole number from 0 to {}, not {value}", u32::MAX)]
-    Number {
-        /// The option.
-        option: &'static str,
-        /// What it was given.
-        value: String,
-    },
-    /// What a command must be given, missing.
-    #[error("frametrace {command} needs {what}")]
-    Missing {
-        /// The command.
-        command: &'static str,
-        /// What it needs.
-        what: &'static str,
-    },
-    /// An input that is none.
-    #[error("an input is key or motion, not {0}")]
-    Input(String),
-    /// A trigger's name a mark cannot carry.
-    #[error(transparent)]
-    Trigger(#[from] marker::Error),
+atomos_error::error! {
+    /// Why a command line of the harness does not read: a usage error.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No command.
+        #[error("frametrace names no command (start, mark, stop, judge, latency, idle or compare)")]
+        NoCommand,
+        /// A command that is none.
+        #[error("unknown frametrace command: {0}")]
+        Command(String),
+        /// An option, or a word, that the command does not take, or takes once.
+        #[error("frametrace {command} does not take {word}")]
+        Word {
+            /// The command.
+            command: &'static str,
+            /// The word.
+            word: String,
+        },
+        /// An option with nothing after it.
+        #[error("{0} names nothing")]
+        NoValue(&'static str),
+        /// An option whose value is no number of its range.
+        #[error("{option} takes a whole number from 0 to {}, not {value}", u32::MAX)]
+        Number {
+            /// The option.
+            option: &'static str,
+            /// What it was given.
+            value: String,
+        },
+        /// What a command must be given, missing.
+        #[error("frametrace {command} needs {what}")]
+        Missing {
+            /// The command.
+            command: &'static str,
+            /// What it needs.
+            what: &'static str,
+        },
+        /// An input that is none.
+        #[error("an input is key or motion, not {0}")]
+        Input(String),
+        /// A trigger's name a mark cannot carry.
+        #[error(transparent)]
+        Trigger(#[from] marker::Error),
+    }
 }
 
 /// The words after a command: its options' values, its flags, and the

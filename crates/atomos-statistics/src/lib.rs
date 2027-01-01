@@ -47,8 +47,8 @@
 //!   it decided its point ([`BudgetSequence::of_set`], [`DECIDED`],
 //!   [`JUDGED_BY_ITS_POINT`]).
 //!
-//! The crate depends on nothing of this project, and of others on
-//! `thiserror`'s derive alone: it is a leaf every side of the workspace may
+//! The crate depends on nothing of this project but `atomos-error`, whose
+//! macro declares its errors, and on no other crate: it is a leaf every side of the workspace may
 //! reach.
 //!
 //! ```

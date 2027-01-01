@@ -43,50 +43,52 @@ pub const TITLE_BYTES: usize = 1024;
 /// after them, and one each of the six other kinds -- and no more.
 pub const PENDING: usize = 2 * WINDOWS + 6;
 
-/// What ended a group.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// More events came before a `done` than [`PENDING`].
-    #[error("more than {PENDING} events came in one group")]
-    Flooded,
-    /// The switcher's array was not whole 32-bit numbers.
-    #[error("the switcher's entries are {bytes} bytes, not whole 32-bit numbers")]
-    Entries {
-        /// How many bytes it was.
-        bytes: usize,
-    },
-    /// The switcher named more entries than [`WINDOWS`].
-    #[error("the switcher named {count} entries, more than {WINDOWS}")]
-    TooManyEntries {
-        /// How many it named.
-        count: usize,
-    },
-    /// The captions' array was not whole pairs of 32-bit numbers.
-    #[error("the captions wanted are {bytes} bytes, not whole pairs of 32-bit numbers")]
-    Captions {
-        /// How many bytes it was.
-        bytes: usize,
-    },
-    /// The captions named more windows than [`WINDOWS`].
-    #[error("the captions named {count} windows, more than {WINDOWS}")]
-    TooManyCaptions {
-        /// How many it named.
-        count: usize,
-    },
-    /// `overview` was neither 0 nor 1.
-    #[error("the overview was said to be {shown}, neither 0 nor 1")]
-    Overview {
-        /// What it was said to be.
-        shown: u32,
-    },
-    /// A window's `attention` was neither 0 nor 1.
-    #[error("window {window}'s attention was said to be {attention}, neither 0 nor 1")]
-    Attention {
-        /// The window's number.
-        window: u32,
-        /// What it was said to be.
-        attention: u32,
-    },
+atomos_error::error! {
+    /// What ended a group.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// More events came before a `done` than [`PENDING`].
+        #[error("more than {PENDING} events came in one group")]
+        Flooded,
+        /// The switcher's array was not whole 32-bit numbers.
+        #[error("the switcher's entries are {bytes} bytes, not whole 32-bit numbers")]
+        Entries {
+            /// How many bytes it was.
+            bytes: usize,
+        },
+        /// The switcher named more entries than [`WINDOWS`].
+        #[error("the switcher named {count} entries, more than {WINDOWS}")]
+        TooManyEntries {
+            /// How many it named.
+            count: usize,
+        },
+        /// The captions' array was not whole pairs of 32-bit numbers.
+        #[error("the captions wanted are {bytes} bytes, not whole pairs of 32-bit numbers")]
+        Captions {
+            /// How many bytes it was.
+            bytes: usize,
+        },
+        /// The captions named more windows than [`WINDOWS`].
+        #[error("the captions named {count} windows, more than {WINDOWS}")]
+        TooManyCaptions {
+            /// How many it named.
+            count: usize,
+        },
+        /// `overview` was neither 0 nor 1.
+        #[error("the overview was said to be {shown}, neither 0 nor 1")]
+        Overview {
+            /// What it was said to be.
+            shown: u32,
+        },
+        /// A window's `attention` was neither 0 nor 1.
+        #[error("window {window}'s attention was said to be {attention}, neither 0 nor 1")]
+        Attention {
+            /// The window's number.
+            window: u32,
+            /// What it was said to be.
+            attention: u32,
+        },
+    }
 }
 
 /// A rectangle of the output, in its logical coordinates.

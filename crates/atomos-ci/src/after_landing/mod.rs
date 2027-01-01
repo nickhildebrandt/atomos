@@ -284,32 +284,34 @@ pub fn batches_listed(record: &Path) -> Result<BTreeMap<String, (u64, Vec<Block>
     Ok(listed)
 }
 
-/// Why a run or a bisect could not go on.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The record could not be read or written.
-    #[error(transparent)]
-    Record(#[from] record::Error),
-    /// The repository could not be read.
-    #[error(transparent)]
-    Repository(#[from] crate::repository::Error),
-    /// A place of the runner's could not be read or written.
-    #[error("{} could not be read or written", path.display())]
-    Place {
-        /// The place.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A queued bisect names a kind of red no predicate judges.
-    #[error("{} queues a red of the kind {kind:?}, which no bisect judges", path.display())]
-    Kind {
-        /// The queued file.
-        path: PathBuf,
-        /// Its kind.
-        kind: String,
-    },
+atomos_error::error! {
+    /// Why a run or a bisect could not go on.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The record could not be read or written.
+        #[error(transparent)]
+        Record(#[from] record::Error),
+        /// The repository could not be read.
+        #[error(transparent)]
+        Repository(#[from] crate::repository::Error),
+        /// A place of the runner's could not be read or written.
+        #[error("{} could not be read or written", path.display())]
+        Place {
+            /// The place.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A queued bisect names a kind of red no predicate judges.
+        #[error("{} queues a red of the kind {kind:?}, which no bisect judges", path.display())]
+        Kind {
+            /// The queued file.
+            path: PathBuf,
+            /// Its kind.
+            kind: String,
+        },
+    }
 }
 
 /// A place's error, named.

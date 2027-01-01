@@ -16,9 +16,9 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use anyhow::{Error, anyhow};
 use atomos_config::expectations::wire::Pulling;
 use atomos_config::schema::backup::pulled_claim;
+use atomos_error::Error;
 
 use super::qemu;
 
@@ -135,11 +135,11 @@ fn together<T>(came: Result<T, Error>, asked: Result<(), Error>) -> Result<T, Er
     match (came, asked) {
         (came, Ok(())) => came,
         (Ok(_), Err(hub)) => Err(hub.context("the hub that pulls the machine")),
-        (Err(machine), Err(hub)) => Err(anyhow!(
+        (Err(machine), Err(hub)) => Err(Error::message(format!(
             "{}\nand the hub that pulls the machine: {}",
             atomos_error::said(machine.as_ref()),
             atomos_error::said(hub.as_ref())
-        )),
+        ))),
     }
 }
 
@@ -228,7 +228,7 @@ mod tests {
         |daemon, line| {
             if daemon.refuses > 0 {
                 daemon.refuses -= 1;
-                anyhow::bail!("no line to its daemon yet");
+                return Err(atomos_error::Error::message("no line to its daemon yet"));
             }
             daemon.told.push(line.to_owned());
             if daemon.answers {
@@ -247,7 +247,9 @@ mod tests {
             loop {
                 daemon.watched.fetch_add(1, Ordering::SeqCst);
                 if daemon.halted {
-                    anyhow::bail!("keeper halted before {waiting_for}");
+                    return Err(atomos_error::Error::message(format!(
+                        "keeper halted before {waiting_for}"
+                    )));
                 }
                 if enough(&daemon.said) || Instant::now() >= until {
                     return Ok(daemon.said.clone());
@@ -405,7 +407,7 @@ mod tests {
                 // the test ends.
                 until_counted(&watched, 1);
                 tested.store(true, Ordering::SeqCst);
-                Ok::<_, anyhow::Error>(())
+                Ok::<_, atomos_error::Error>(())
             })
         }))
         .expect_err("the asking's panic, said");
@@ -516,8 +518,11 @@ mod tests {
         // Each said with the causes under it.
         assert_eq!(
             together(
-                Err::<(), _>(anyhow::anyhow!("no answer in 30 s").context("files did not answer")),
-                Err(anyhow::anyhow!("power off").context("keeper halted"))
+                Err::<(), _>(
+                    atomos_error::Error::message("no answer in 30 s")
+                        .context("files did not answer")
+                ),
+                Err(atomos_error::Error::message("power off").context("keeper halted"))
             )
             .expect_err("both")
             .to_string(),

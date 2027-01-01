@@ -92,43 +92,45 @@ pub struct Derived {
     pub derivation: Derivation,
 }
 
-/// Why the derived files could not be read, derived or written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The repository could not be read.
-    #[error(transparent)]
-    Repository(#[from] repository::Error),
-    /// The registry could not be read.
-    #[error("{REGISTRY} could not be read")]
-    Unregistered(#[source] std::io::Error),
-    /// A `derived:` row of a generator this program does not run.
-    #[error(
-        "{path}: `derived:` names `{generator}`, which `cargo xtask derive` does not run: it \
-         runs {}", DERIVATIONS.join(", ")
-    )]
-    Underived {
-        /// The row's path.
-        path: String,
-        /// Its generator.
-        generator: String,
-    },
-    /// The table and the attribute name other files.
-    #[error("{}", .0.join("; "))]
-    Disagreeing(Vec<String>),
-    /// What a file is derived from could not be read or asked.
-    #[error(transparent)]
-    Features(#[from] crate::features::Error),
-    /// A file could not be read or written.
-    #[error("{} could not be {done}", path.display())]
-    File {
-        /// The file.
-        path: PathBuf,
-        /// `read` or `written`.
-        done: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the derived files could not be read, derived or written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The repository could not be read.
+        #[error(transparent)]
+        Repository(#[from] repository::Error),
+        /// The registry could not be read.
+        #[error("{REGISTRY} could not be read")]
+        Unregistered(#[source] std::io::Error),
+        /// A `derived:` row of a generator this program does not run.
+        #[error(
+            "{path}: `derived:` names `{generator}`, which `cargo xtask derive` does not run: it \
+             runs {}", DERIVATIONS.join(", ")
+        )]
+        Underived {
+            /// The row's path.
+            path: String,
+            /// Its generator.
+            generator: String,
+        },
+        /// The table and the attribute name other files.
+        #[error("{}", .0.join("; "))]
+        Disagreeing(Vec<String>),
+        /// What a file is derived from could not be read or asked.
+        #[error(transparent)]
+        Features(#[from] crate::features::Error),
+        /// A file could not be read or written.
+        #[error("{} could not be {done}", path.display())]
+        File {
+            /// The file.
+            path: PathBuf,
+            /// `read` or `written`.
+            done: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// The derived files the registry `text` names, in its order.

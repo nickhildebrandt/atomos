@@ -248,15 +248,17 @@ fn again(folder: &OwnedFd) -> Result<OwnedFd, io::Error> {
     )?)
 }
 
-/// A step of a work that could not be recorded in its journal.
-#[derive(Debug, thiserror::Error)]
-#[error("recording in {}", .path.display())]
-struct Unrecorded {
-    /// The journal.
-    path: PathBuf,
-    /// What the kernel said.
-    #[source]
-    source: io::Error,
+atomos_error::error! {
+    /// A step of a work that could not be recorded in its journal.
+    #[error("recording in {}", path.display())]
+    #[derive(Debug)]
+    struct Unrecorded {
+        /// The journal.
+        path: PathBuf,
+        /// What the kernel said.
+        #[source]
+        source: io::Error,
+    }
 }
 
 /// A piece of work the service holds.
@@ -1285,39 +1287,41 @@ fn taken(descriptors: &mut [Option<OwnedFd>], handles: &Handles) -> Result<Files
     })
 }
 
-/// Why a descriptor a call hands is not taken: it is not handed as the
-/// work needs it (decision 0335).
-#[derive(Debug, thiserror::Error)]
-enum Unproven {
-    /// A descriptor's flags could not be read.
-    #[error("a handed descriptor's flags could not be read")]
-    Flags(#[source] Errno),
-    /// A descriptor could not be looked at.
-    #[error("a handed descriptor could not be looked at")]
-    Looked(#[source] Errno),
-    /// A descriptor's name could not be read.
-    #[error("a handed descriptor's name could not be read")]
-    Unnamed(#[source] Errno),
-    /// A folder opened as a path alone.
-    #[error(
-        "a folder handed as a path alone (O_PATH), which says nothing of what the app may read there"
-    )]
-    PathAlone,
-    /// A file handed as a folder.
-    #[error("a file handed as a folder")]
-    NoFolder,
-    /// The proof is not open for writing: its access mode, read whole,
-    /// is no writing.
-    #[error("the destination is not proven writable: its proof is not open for writing")]
-    NotWriting,
-    /// The proof is a named file, or none on the destination's file system.
-    #[error(
-        "the destination is not proven writable: its proof is no unnamed file on its file system"
-    )]
-    Named,
-    /// The proof was made in another folder.
-    #[error("the destination is not proven writable: its proof was made in another folder")]
-    Elsewhere,
+atomos_error::error! {
+    /// Why a descriptor a call hands is not taken: it is not handed as the
+    /// work needs it (decision 0335).
+    #[derive(Debug)]
+    enum Unproven {
+        /// A descriptor's flags could not be read.
+        #[error("a handed descriptor's flags could not be read")]
+        Flags(#[source] Errno),
+        /// A descriptor could not be looked at.
+        #[error("a handed descriptor could not be looked at")]
+        Looked(#[source] Errno),
+        /// A descriptor's name could not be read.
+        #[error("a handed descriptor's name could not be read")]
+        Unnamed(#[source] Errno),
+        /// A folder opened as a path alone.
+        #[error(
+            "a folder handed as a path alone (O_PATH), which says nothing of what the app may read there"
+        )]
+        PathAlone,
+        /// A file handed as a folder.
+        #[error("a file handed as a folder")]
+        NoFolder,
+        /// The proof is not open for writing: its access mode, read whole,
+        /// is no writing.
+        #[error("the destination is not proven writable: its proof is not open for writing")]
+        NotWriting,
+        /// The proof is a named file, or none on the destination's file system.
+        #[error(
+            "the destination is not proven writable: its proof is no unnamed file on its file system"
+        )]
+        Named,
+        /// The proof was made in another folder.
+        #[error("the destination is not proven writable: its proof was made in another folder")]
+        Elsewhere,
+    }
 }
 
 /// Whether `folder` is a folder opened to read: why not, where it was

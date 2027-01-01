@@ -228,27 +228,29 @@ impl Instruction {
     }
 }
 
-/// Why a program is no filter the kernel takes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum Invalid {
-    /// It has no instruction.
-    #[error("a filter of no instruction: the kernel takes one that answers")]
-    Empty,
-    /// It has more than [`LONGEST`].
-    #[error("a filter of {length} instructions: the kernel takes at most 4,096")]
-    TooLong {
-        /// How many it has.
-        length: usize,
-    },
-    /// A jump of it leads past its last instruction.
-    #[error("instruction {at} of the filter jumps past its last")]
-    JumpsOutside {
-        /// The jump's place, counted from nought.
-        at: usize,
-    },
-    /// Its last instruction does not answer.
-    #[error("the filter's last instruction does not answer: it must accept, reject or answer")]
-    Unanswered,
+atomos_error::error! {
+    /// Why a program is no filter the kernel takes.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum Invalid {
+        /// It has no instruction.
+        #[error("a filter of no instruction: the kernel takes one that answers")]
+        Empty,
+        /// It has more than [`LONGEST`].
+        #[error("a filter of {length} instructions: the kernel takes at most 4,096")]
+        TooLong {
+            /// How many it has.
+            length: usize,
+        },
+        /// A jump of it leads past its last instruction.
+        #[error("instruction {at} of the filter jumps past its last")]
+        JumpsOutside {
+            /// The jump's place, counted from nought.
+            at: usize,
+        },
+        /// Its last instruction does not answer.
+        #[error("the filter's last instruction does not answer: it must accept, reject or answer")]
+        Unanswered,
+    }
 }
 
 /// A program of [`Instruction`]s the kernel takes as a socket's filter.

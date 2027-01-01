@@ -108,42 +108,44 @@ const COMPRESSED_HEADER: usize = COMPRESSED.len() + 16;
 /// crash do not outlive a day.
 const ABANDONED: std::time::Duration = std::time::Duration::from_hours(24);
 
-/// Something that went wrong with the store itself.
-///
-/// Not "the entry is not there" — that is not an error, it is the normal
-/// answer.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The cache directory cannot be used.
-    #[error("the cache at {path}")]
-    Unusable {
-        /// Where it is.
-        path: String,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Something that went wrong with the store itself.
+    ///
+    /// Not "the entry is not there" — that is not an error, it is the normal
+    /// answer.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The cache directory cannot be used.
+        #[error("the cache at {path}")]
+        Unusable {
+            /// Where it is.
+            path: String,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
 
-    /// A cache a lease is refused on: what is wrong with it, and what to
-    /// do ([`suited`]).
-    #[error("the cache at {path} {cause}: {remedy}")]
-    Unsuited {
-        /// Where it is.
-        path: String,
-        /// What is wrong with it.
-        cause: String,
-        /// What to do about it.
-        remedy: &'static str,
-    },
+        /// A cache a lease is refused on: what is wrong with it, and what to
+        /// do ([`suited`]).
+        #[error("the cache at {path} {cause}: {remedy}")]
+        Unsuited {
+            /// Where it is.
+            path: String,
+            /// What is wrong with it.
+            cause: String,
+            /// What to do about it.
+            remedy: &'static str,
+        },
 
-    /// A key that is not a name.
-    #[error("{key:?} is not a usable cache key: {why}")]
-    BadKey {
-        /// The key as it was given.
-        key: String,
-        /// What is wrong with it.
-        why: &'static str,
-    },
+        /// A key that is not a name.
+        #[error("{key:?} is not a usable cache key: {why}")]
+        BadKey {
+            /// The key as it was given.
+            key: String,
+            /// What is wrong with it.
+            why: &'static str,
+        },
+    }
 }
 
 /// What a store holds under a key, as [`Store::answered`] read it: a payload

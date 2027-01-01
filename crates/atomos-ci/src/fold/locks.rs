@@ -87,28 +87,30 @@ pub struct Lock {
     pub packages: BTreeMap<Id, Package>,
 }
 
-/// What is not a lock as Cargo writes one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// What the lock's reader refuses (`atomos_cargo::lock`): a line cargo
-    /// would not write.
-    #[error("it is not read as a lock")]
-    Unread(#[source] atomos_cargo::lock::Malformed),
-    /// A patch nothing uses (`[[patch.unused]]`), which this merge does not
-    /// merge: the workspace's locks hold none.
-    #[error("it holds {0}, a patch nothing uses, which this merge does not merge")]
-    Unused(String),
-    /// A package written twice.
-    #[error("{0} is written twice")]
-    Twice(String),
-    /// A dependency that names no package of the lock, or more than one.
-    #[error("{package} depends on \"{named}\", which names no one package of the lock")]
-    Unresolved {
-        /// The package that depends.
-        package: String,
-        /// What it names.
-        named: String,
-    },
+atomos_error::error! {
+    /// What is not a lock as Cargo writes one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// What the lock's reader refuses (`atomos_cargo::lock`): a line cargo
+        /// would not write.
+        #[error("it is not read as a lock")]
+        Unread(#[source] atomos_cargo::lock::Malformed),
+        /// A patch nothing uses (`[[patch.unused]]`), which this merge does not
+        /// merge: the workspace's locks hold none.
+        #[error("it holds {0}, a patch nothing uses, which this merge does not merge")]
+        Unused(String),
+        /// A package written twice.
+        #[error("{0} is written twice")]
+        Twice(String),
+        /// A dependency that names no package of the lock, or more than one.
+        #[error("{package} depends on \"{named}\", which names no one package of the lock")]
+        Unresolved {
+            /// The package that depends.
+            package: String,
+            /// What it names.
+            named: String,
+        },
+    }
 }
 
 /// The lock `text` holds: read as the build scripts read one

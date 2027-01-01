@@ -285,49 +285,51 @@ pub struct Program {
     exactly: Option<Vec<(OsString, OsString)>>,
 }
 
-/// Why a program could not be started or waited for.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It could not be started.
-    #[error("{program} could not be started")]
-    Start {
-        /// The program, with its arguments.
-        program: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// It could not be waited for, or what it said could not be read.
-    #[error("{program} could not be waited for")]
-    Wait {
-        /// The program, with its arguments.
-        program: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// It ran past its deadline and was ended.
-    #[error("{program} ran past its deadline of {} s and was ended", within.as_secs())]
-    Overran {
-        /// The program, with its arguments.
-        program: String,
-        /// The deadline.
-        within: Duration,
-    },
-    /// The driver was asked to end while it ran, and ended it.
-    #[error("{program} was ended, as the driver was asked to end by signal {signal}")]
-    Interrupted {
-        /// The program, with its arguments.
-        program: String,
-        /// The signal's number.
-        signal: i32,
-    },
-    /// The job that started it was asked to end while it ran, and ended it.
-    #[error("{program} was ended, as the job that started it was asked to end")]
-    Stopped {
-        /// The program, with its arguments.
-        program: String,
-    },
+atomos_error::error! {
+    /// Why a program could not be started or waited for.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It could not be started.
+        #[error("{program} could not be started")]
+        Start {
+            /// The program, with its arguments.
+            program: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// It could not be waited for, or what it said could not be read.
+        #[error("{program} could not be waited for")]
+        Wait {
+            /// The program, with its arguments.
+            program: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// It ran past its deadline and was ended.
+        #[error("{program} ran past its deadline of {} s and was ended", within.as_secs())]
+        Overran {
+            /// The program, with its arguments.
+            program: String,
+            /// The deadline.
+            within: Duration,
+        },
+        /// The driver was asked to end while it ran, and ended it.
+        #[error("{program} was ended, as the driver was asked to end by signal {signal}")]
+        Interrupted {
+            /// The program, with its arguments.
+            program: String,
+            /// The signal's number.
+            signal: i32,
+        },
+        /// The job that started it was asked to end while it ran, and ended it.
+        #[error("{program} was ended, as the job that started it was asked to end")]
+        Stopped {
+            /// The program, with its arguments.
+            program: String,
+        },
+    }
 }
 
 impl Error {

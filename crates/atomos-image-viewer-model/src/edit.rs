@@ -41,46 +41,48 @@ pub const SMALLEST_CROP: f32 = 1.0 / 4096.0;
 /// The largest side a resize may ask for, in pixels.
 pub const LARGEST_SIZE: u32 = 65_535;
 
-/// Why an edit is not one the model renders.
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
-pub enum Error {
-    /// A number outside its range, or not a number.
-    #[error("{word} is {value}, outside {start} to {end}")]
-    Range {
-        /// The parameter's word.
-        word: &'static str,
-        /// The value.
-        value: f32,
-        /// The smallest value allowed.
-        start: f32,
-        /// The largest value allowed.
-        end: f32,
-    },
-    /// A crop that is empty or reaches outside the frame.
-    #[error("the crop is not inside the frame")]
-    Crop,
-    /// A size of nothing, a side larger than [`LARGEST_SIZE`], or more
-    /// than [`crate::picture::MOST_PIXELS`] pixels.
-    #[error("a size of {width} by {height} pixels is outside the bounds")]
-    Size {
-        /// The width asked for.
-        width: u32,
-        /// The height asked for.
-        height: u32,
-    },
-    /// Perspective corners that are no convex quadrilateral inside the
-    /// photo.
-    #[error("the perspective's corners are not a convex quadrilateral inside the photo")]
-    Perspective,
-    /// More than [`MOST_CIRCLES`] red-eye circles, or one outside the
-    /// photo or of no size.
-    #[error("red-eye circle {0} is outside the photo or there are too many")]
-    Circle(usize),
-    /// A style's own name that is empty, longer than
-    /// [`crate::style::LONGEST_NAME`] characters, framed by spaces or
-    /// holding a control character.
-    #[error("the style's name is not one a person can be shown")]
-    Name,
+atomos_error::error! {
+    /// Why an edit is not one the model renders.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum Error {
+        /// A number outside its range, or not a number.
+        #[error("{word} is {value}, outside {start} to {end}")]
+        Range {
+            /// The parameter's word.
+            word: &'static str,
+            /// The value.
+            value: f32,
+            /// The smallest value allowed.
+            start: f32,
+            /// The largest value allowed.
+            end: f32,
+        },
+        /// A crop that is empty or reaches outside the frame.
+        #[error("the crop is not inside the frame")]
+        Crop,
+        /// A size of nothing, a side larger than [`LARGEST_SIZE`], or more
+        /// than [`crate::picture::MOST_PIXELS`] pixels.
+        #[error("a size of {width} by {height} pixels is outside the bounds")]
+        Size {
+            /// The width asked for.
+            width: u32,
+            /// The height asked for.
+            height: u32,
+        },
+        /// Perspective corners that are no convex quadrilateral inside the
+        /// photo.
+        #[error("the perspective's corners are not a convex quadrilateral inside the photo")]
+        Perspective,
+        /// More than [`MOST_CIRCLES`] red-eye circles, or one outside the
+        /// photo or of no size.
+        #[error("red-eye circle {0} is outside the photo or there are too many")]
+        Circle(usize),
+        /// A style's own name that is empty, longer than
+        /// [`crate::style::LONGEST_NAME`] characters, framed by spaces or
+        /// holding a control character.
+        #[error("the style's name is not one a person can be shown")]
+        Name,
+    }
 }
 
 /// The framing: what part of the photo is shown, which way up, at what

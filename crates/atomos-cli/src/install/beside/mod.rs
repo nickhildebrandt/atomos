@@ -77,7 +77,7 @@
 use std::fs::File;
 use std::path::Path;
 
-use anyhow::{Context as _, Error};
+use atomos_error::{Context as _, Error};
 use atomos_fat::edit::Editor;
 use atomos_fat::medium::Medium;
 use atomos_image::disk::{self, Beside, Owner, Present};
@@ -549,14 +549,14 @@ fn fits(esp: (&dyn Medium, u64), plan: &Plan, files: &Files<'_>) -> Result<(), E
     committed(&mut tried, files)?;
     let most = tried.most_in_use();
     if most > own {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "the EFI System Partition has {} free clusters of {cluster} bytes, and installing \
              takes {} more at its most -- each new file written whole before what it replaces is \
              given back, and what EFI/atomos/previous.efi held given back first: nothing has \
              been written. Make room on it, or install onto a disk of its own",
             own - before,
             most - before
-        );
+        )));
     }
     Ok(())
 }
@@ -694,7 +694,7 @@ fn slots_read_back(disk: &dyn Medium, plan: &Plan, system: disk::System<'_>) -> 
         let mut read = vec![0u8; bytes.len()];
         disk.load(&mut read, plan.bytes(plan.beside.slots[slot].0))?;
         if read != bytes {
-            anyhow::bail!("slot A read back is not what was written");
+            return Err(Error::message("slot A read back is not what was written"));
         }
     }
     Ok(())
@@ -710,7 +710,9 @@ fn table_read_back(disk: &dyn Medium, plan: &Plan) -> Result<(), Error> {
     if now.get(..plan.held.len()) != Some(&plan.held[..])
         || now.len() != plan.held.len() + added.len()
     {
-        anyhow::bail!("the partition table read back is not the one written");
+        return Err(Error::message(
+            "the partition table read back is not the one written",
+        ));
     }
     Ok(())
 }
@@ -720,15 +722,21 @@ fn table_read_back(disk: &dyn Medium, plan: &Plan) -> Result<(), Error> {
 fn esp_read_back(esp: (&dyn Medium, u64), plan: &Plan, files: &Files<'_>) -> Result<(), Error> {
     let volume = Editor::open(esp.0, esp.1, plan.bytes(plan.esp.1))?;
     if !read_back(&volume, files.uki.0, files.uki.1)? {
-        anyhow::bail!("the UKI read back from the ESP is not the one built");
+        return Err(Error::message(
+            "the UKI read back from the ESP is not the one built",
+        ));
     }
     for (path, text) in files.entries {
         if !read_back(&volume, path, text.as_bytes())? {
-            anyhow::bail!("the entry {path} read back from the ESP is not the one written");
+            return Err(atomos_error::Error::message(format!(
+                "the entry {path} read back from the ESP is not the one written"
+            )));
         }
     }
     if !read_back(&volume, LOADER_ON_THE_ESP, files.loader)? {
-        anyhow::bail!("the boot loader read back from the ESP is not the one built");
+        return Err(Error::message(
+            "the boot loader read back from the ESP is not the one built",
+        ));
     }
     Ok(())
 }
@@ -760,13 +768,13 @@ fn within(
 /// disk shared with another system has none to give.
 fn poolless(config: &atomos_config::schema::Config, at: &Path) -> Result<(), Error> {
     if let Some(pool) = config.pools.first() {
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "the configuration declares the pool {}, whose members are disks of its own, and {} \
              holds another system: install the machine onto its pools' disks with --disk, or \
              beside the other system without a pool",
             pool.name.value,
             at.display()
-        );
+        )));
     }
     Ok(())
 }
@@ -809,11 +817,11 @@ impl Plan {
         )
         .context("reading the backup of its partition table")?;
         if !found.written_for(sectors) || !found.backed_by(&back) {
-            anyhow::bail!(
+            return Err(Error::message(
                 "its partition table's backup is not at its end or does not agree with it -- a \
                  disk copied onto a larger one, or a table half written -- and atomos edits only \
-                 a table whose two copies agree: let a partitioning tool repair it first"
-            );
+                 a table whose two copies agree: let a partitioning tool repair it first",
+            ));
         }
         let held = found.held();
         let esp = Kind::EfiSystem.guid();
@@ -836,14 +844,13 @@ impl Plan {
                 .iter()
                 .any(|slot| slot.guid == partition.guid || slot.name == partition.name)
         }) {
-            anyhow::bail!(
+            return Err(Error::message(format!(
                 "partition {}, \"{}\", is a slot's already, by its name or its identifier: the \
                  slots' are derived from the disk's, so a second installation would repeat \
                  them, and the machine finds its slots by them -- take the other installation's \
                  slots away first, or rename them and give them new identifiers",
-                there.number,
-                there.name
-            );
+                there.number, there.name
+            )));
         }
         let shared = &held[beside.esp];
         Ok(Self {

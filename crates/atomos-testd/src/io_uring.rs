@@ -30,38 +30,40 @@ pub(crate) const UNPRIVILEGED: &str = "unprivileged";
 /// Where the kernel says the calling thread's seccomp mode.
 const STATUS: &str = "/proc/thread-self/status";
 
-/// What kept the kernel's refusal from being seen.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    #[error("io-uring <{PRIVILEGED} or {UNPRIVILEGED}>")]
-    Usage,
-    #[error("the process's capabilities could not be read")]
-    Unread(#[source] Errno),
-    #[error(
-        "the process holds no CAP_SYS_ADMIN, which the switch's value 1 lets through: its \
-         refusal says nothing of a privileged process's"
-    )]
-    Unprivileged,
-    #[error(
-        "the process holds the capabilities {0:?}, and its refusal says nothing of a process \
-         that holds none"
-    )]
-    Privileged(CapabilitySet),
-    #[error("the kernel's word on the process's seccomp mode could not be read")]
-    Status(#[source] std::io::Error),
-    #[error("the kernel says no seccomp mode of the process")]
-    Unsaid,
-    #[error(
-        "the process is under seccomp mode {0}, whose refusal is a filter's, not the kernel's \
-         switch"
-    )]
-    Filtered(String),
-    #[error("the kernel created an io_uring instance for the process")]
-    Created,
-    #[error("the kernel answered io_uring_setup otherwise than with the EPERM of its switch")]
-    Answered(#[source] Errno),
-    #[error("what was found could not be written")]
-    Unwritten(#[source] std::io::Error),
+atomos_error::error! {
+    /// What kept the kernel's refusal from being seen.
+    #[derive(Debug)]
+    enum Error {
+        #[error("io-uring <{PRIVILEGED} or {UNPRIVILEGED}>")]
+        Usage,
+        #[error("the process's capabilities could not be read")]
+        Unread(#[source] Errno),
+        #[error(
+            "the process holds no CAP_SYS_ADMIN, which the switch's value 1 lets through: its \
+             refusal says nothing of a privileged process's"
+        )]
+        Unprivileged,
+        #[error(
+            "the process holds the capabilities {0:?}, and its refusal says nothing of a process \
+             that holds none"
+        )]
+        Privileged(CapabilitySet),
+        #[error("the kernel's word on the process's seccomp mode could not be read")]
+        Status(#[source] std::io::Error),
+        #[error("the kernel says no seccomp mode of the process")]
+        Unsaid,
+        #[error(
+            "the process is under seccomp mode {0}, whose refusal is a filter's, not the kernel's \
+             switch"
+        )]
+        Filtered(String),
+        #[error("the kernel created an io_uring instance for the process")]
+        Created,
+        #[error("the kernel answered io_uring_setup otherwise than with the EPERM of its switch")]
+        Answered(#[source] Errno),
+        #[error("what was found could not be written")]
+        Unwritten(#[source] std::io::Error),
+    }
 }
 
 /// `io-uring <side>`, run: what the kernel answered, on standard output, or

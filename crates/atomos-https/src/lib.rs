@@ -21,7 +21,7 @@
 //! registries and the archive on the build machine, `atomos-dyndns` asking
 //! its provider on the machine built -- so it depends on
 //! `atomos-cryptography`, `atomos-http`, `atomos-http-agent`,
-//! `atomos-secret`, `atomos-syscall` and `thiserror` alone (section 5) --
+//! `atomos-secret`, `atomos-syscall` and `atomos-error` alone (section 5) --
 //! `atomos-syscall` for the machine's resolver and the socket options that
 //! watch a device's connection for its network gone. There is no HTTP
 //! library under it but atomos's own (D-20261225-0902).

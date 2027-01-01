@@ -151,20 +151,22 @@ pub enum Command {
     Watch(watch::Asked),
 }
 
-/// A command line `continuous` does not take.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misused {
-    /// Words of no command.
-    #[error(
-        "continuous takes `import <results>`, `strike`, `mutate <results> [<i>/<n>]`, `yield <claims>`, `record <results> <target> <revision> completed|failed` or `watch <repository> <revision>`, not: {0}"
-    )]
-    Words(String),
-    /// A target that is no target's name.
-    #[error("{0:?} names no fuzz target")]
-    Target(String),
-    /// A revision that is no commit's name.
-    #[error("{0:?} is no revision of seven to forty hexadecimal digits")]
-    Revision(String),
+atomos_error::error! {
+    /// A command line `continuous` does not take.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Misused {
+        /// Words of no command.
+        #[error(
+            "continuous takes `import <results>`, `strike`, `mutate <results> [<i>/<n>]`, `yield <claims>`, `record <results> <target> <revision> completed|failed` or `watch <repository> <revision>`, not: {0}"
+        )]
+        Words(String),
+        /// A target that is no target's name.
+        #[error("{0:?} names no fuzz target")]
+        Target(String),
+        /// A revision that is no commit's name.
+        #[error("{0:?} is no revision of seven to forty hexadecimal digits")]
+        Revision(String),
+    }
 }
 
 /// `arguments` read as a command of `continuous`.
@@ -224,59 +226,61 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
     }
 }
 
-/// Why a command of `continuous` failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Failure {
-    /// The current directory could not be read.
-    #[error("the current directory could not be read")]
-    Here(#[source] std::io::Error),
-    /// The current directory is in no checkout.
-    #[error("the current directory is in no checkout")]
-    Checkout(#[source] crate::repository::Error),
-    /// The list of the host's tools could not be read.
-    #[error("the list of the host's tools could not be read")]
-    Tools(#[source] tools::Error),
-    /// The machine lacks what the fuzz targets' build needs.
-    #[error("{said}")]
-    Missing {
-        /// What it lacks, said as every run of the CI says it.
-        said: String,
-    },
-    /// Git could not be asked for the revision and the line.
-    #[error("git could not be asked for the revision of HEAD and the line of develop")]
-    Git(#[source] crate::process::Error),
-    /// Git named no revision.
-    #[error("git names no revision of HEAD")]
-    NoRevision,
-    /// The checkout has no `develop`, whose line a campaign is judged by.
-    #[error(
-        "the checkout has no branch develop, whose first-parent line tells a campaign of the newest programs from one of old ones: the import judges by the branch develop of the checkout it runs in"
-    )]
-    NoDevelop,
-    /// The campaigns' record could not be written.
-    #[error("{} could not be written", path.display())]
-    Record {
-        /// It.
-        path: PathBuf,
-        /// What the file system answered.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The campaign is no line of the record.
-    #[error("the campaign could not be written as a line of the campaigns' record")]
-    Unrecorded(#[source] atomos_tsv::Unwritable),
-    /// The import could not be made.
-    #[error("the import could not be made")]
-    Import(#[from] import::Error),
-    /// Git said the line of `develop` out of its form.
-    #[error("git said the line of develop out of its form")]
-    LineRead(#[source] import::Unlined),
-    /// The mutation job's step could not be made.
-    #[error("the mutation job's step could not be made")]
-    Mutate(#[from] mutate::Failure),
-    /// The mutation job could not yield, or go on.
-    #[error("the mutation job could not yield to the gates' claims")]
-    Yield(#[from] claims::Failure),
+atomos_error::error! {
+    /// Why a command of `continuous` failed.
+    #[derive(Debug)]
+    pub enum Failure {
+        /// The current directory could not be read.
+        #[error("the current directory could not be read")]
+        Here(#[source] std::io::Error),
+        /// The current directory is in no checkout.
+        #[error("the current directory is in no checkout")]
+        Checkout(#[source] crate::repository::Error),
+        /// The list of the host's tools could not be read.
+        #[error("the list of the host's tools could not be read")]
+        Tools(#[source] tools::Error),
+        /// The machine lacks what the fuzz targets' build needs.
+        #[error("{said}")]
+        Missing {
+            /// What it lacks, said as every run of the CI says it.
+            said: String,
+        },
+        /// Git could not be asked for the revision and the line.
+        #[error("git could not be asked for the revision of HEAD and the line of develop")]
+        Git(#[source] crate::process::Error),
+        /// Git named no revision.
+        #[error("git names no revision of HEAD")]
+        NoRevision,
+        /// The checkout has no `develop`, whose line a campaign is judged by.
+        #[error(
+            "the checkout has no branch develop, whose first-parent line tells a campaign of the newest programs from one of old ones: the import judges by the branch develop of the checkout it runs in"
+        )]
+        NoDevelop,
+        /// The campaigns' record could not be written.
+        #[error("{} could not be written", path.display())]
+        Record {
+            /// It.
+            path: PathBuf,
+            /// What the file system answered.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The campaign is no line of the record.
+        #[error("the campaign could not be written as a line of the campaigns' record")]
+        Unrecorded(#[source] atomos_tsv::Unwritable),
+        /// The import could not be made.
+        #[error("the import could not be made")]
+        Import(#[from] import::Error),
+        /// Git said the line of `develop` out of its form.
+        #[error("git said the line of develop out of its form")]
+        LineRead(#[source] import::Unlined),
+        /// The mutation job's step could not be made.
+        #[error("the mutation job's step could not be made")]
+        Mutate(#[from] mutate::Failure),
+        /// The mutation job could not yield, or go on.
+        #[error("the mutation job could not yield to the gates' claims")]
+        Yield(#[from] claims::Failure),
+    }
 }
 
 /// `cargo xtask continuous`: what the process exits with.

@@ -60,20 +60,22 @@ pub fn alone(
     Ok(output)
 }
 
-/// Why an address space was not bounded: a test that meets it is to fail,
-/// never to run unbounded.
-#[derive(Debug, thiserror::Error)]
-pub enum Unbounded {
-    /// `/proc/self/status` could not be read.
-    #[error("/proc/self/status could not be read")]
-    Unread(#[source] std::io::Error),
-    /// `/proc/self/status` said no `VmSize`.
-    #[error("/proc/self/status says no VmSize")]
-    NoSize,
-    /// The kernel refused to say or to set the limit: a hard limit below
-    /// the one asked for.
-    #[error("the address space's limit could not be read or set")]
-    Refused(#[source] Errno),
+atomos_error::error! {
+    /// Why an address space was not bounded: a test that meets it is to fail,
+    /// never to run unbounded.
+    #[derive(Debug)]
+    pub enum Unbounded {
+        /// `/proc/self/status` could not be read.
+        #[error("/proc/self/status could not be read")]
+        Unread(#[source] std::io::Error),
+        /// `/proc/self/status` said no `VmSize`.
+        #[error("/proc/self/status says no VmSize")]
+        NoSize,
+        /// The kernel refused to say or to set the limit: a hard limit below
+        /// the one asked for.
+        #[error("the address space's limit could not be read or set")]
+        Refused(#[source] Errno),
+    }
 }
 
 /// This process's address space bounded, its soft limit, by `room` bytes

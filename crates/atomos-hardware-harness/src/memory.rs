@@ -23,18 +23,20 @@ use crate::machine::Machine;
 /// Where the unified hierarchy of control groups is mounted.
 pub const CGROUP: &str = "/sys/fs/cgroup";
 
-/// Why a file of the kernel's does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It holds no line of what is read, or the line's number does not
-    /// read.
-    #[error("{file} holds no {line} with its number")]
-    Malformed {
-        /// The file, as the kernel names it.
-        file: &'static str,
-        /// The line read.
-        line: &'static str,
-    },
+atomos_error::error! {
+    /// Why a file of the kernel's does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It holds no line of what is read, or the line's number does not
+        /// read.
+        #[error("{file} holds no {line} with its number")]
+        Malformed {
+            /// The file, as the kernel names it.
+            file: &'static str,
+            /// The line read.
+            line: &'static str,
+        },
+    }
 }
 
 /// The number on the line of `text` that begins with `key`, its first word

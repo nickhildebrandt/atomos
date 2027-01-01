@@ -168,23 +168,25 @@ pub enum Command {
     Carry(carry::Request),
 }
 
-/// What is wrong with a command line.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Usage {
-    /// No command, or one `restructure` does not have.
-    #[error("restructure takes plan, apply, compare, paths or carry, not {0:?}")]
-    Command(String),
-    /// An argument the command does not take.
-    #[error("{command} does not take {argument:?}")]
-    Argument {
-        /// The command.
-        command: &'static str,
-        /// What it was given.
-        argument: String,
-    },
-    /// A command's argument missing.
-    #[error("{0}")]
-    Missing(&'static str),
+atomos_error::error! {
+    /// What is wrong with a command line.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Usage {
+        /// No command, or one `restructure` does not have.
+        #[error("restructure takes plan, apply, compare, paths or carry, not {0:?}")]
+        Command(String),
+        /// An argument the command does not take.
+        #[error("{command} does not take {argument:?}")]
+        Argument {
+            /// The command.
+            command: &'static str,
+            /// What it was given.
+            argument: String,
+        },
+        /// A command's argument missing.
+        #[error("{0}")]
+        Missing(&'static str),
+    }
 }
 
 /// The command line `arguments`, after `restructure`, read.
@@ -292,42 +294,44 @@ fn carry_command(
     }))
 }
 
-/// Why a command could not be carried out.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The repository's index could not be read.
-    #[error("the repository could not be read")]
-    Repository(#[from] crate::repository::Error),
-    /// No workspace's root at or above the directory the command ran in.
-    #[error("{} is in no workspace: run the move in the repository", .0.display())]
-    Workspace(PathBuf),
-    /// A tree could not be read or written.
-    #[error("a tree could not be read or written")]
-    Tree(#[from] tree::Error),
-    /// The structure's map could not be made.
-    #[error("the structure's map could not be made")]
-    Map(#[from] map::Refused),
-    /// The checkout holds other than its index: the move is made on the
-    /// tree the next commit would be, and nothing beside it.
-    #[error(
-        "the checkout differs from its index at {0}: commit or remove what is not the index's first"
-    )]
-    Unclean(String),
-    /// The directory to write into is there already.
-    #[error("{} is there already: the move writes into a new directory", .0.display())]
-    Occupied(PathBuf),
-    /// A check failed: nothing was written.
-    #[error("a check of the move failed, so nothing was written")]
-    Failed,
-    /// cargo fmt could not format the tree the move wrote.
-    #[error("cargo fmt could not format the tree the move wrote: {0}")]
-    Formatted(String),
-    /// A file to rewrite could not be read or written.
-    #[error("{} could not be read or written", .0.display())]
-    File(PathBuf, #[source] std::io::Error),
-    /// A branch could not be carried over the move.
-    #[error("the branch could not be carried over the move")]
-    Carry(#[from] carry::Error),
+atomos_error::error! {
+    /// Why a command could not be carried out.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The repository's index could not be read.
+        #[error("the repository could not be read")]
+        Repository(#[from] crate::repository::Error),
+        /// No workspace's root at or above the directory the command ran in.
+        #[error("{} is in no workspace: run the move in the repository", .0.display())]
+        Workspace(PathBuf),
+        /// A tree could not be read or written.
+        #[error("a tree could not be read or written")]
+        Tree(#[from] tree::Error),
+        /// The structure's map could not be made.
+        #[error("the structure's map could not be made")]
+        Map(#[from] map::Refused),
+        /// The checkout holds other than its index: the move is made on the
+        /// tree the next commit would be, and nothing beside it.
+        #[error(
+            "the checkout differs from its index at {0}: commit or remove what is not the index's first"
+        )]
+        Unclean(String),
+        /// The directory to write into is there already.
+        #[error("{} is there already: the move writes into a new directory", .0.display())]
+        Occupied(PathBuf),
+        /// A check failed: nothing was written.
+        #[error("a check of the move failed, so nothing was written")]
+        Failed,
+        /// cargo fmt could not format the tree the move wrote.
+        #[error("cargo fmt could not format the tree the move wrote: {0}")]
+        Formatted(String),
+        /// A file to rewrite could not be read or written.
+        #[error("{} could not be read or written", .0.display())]
+        File(PathBuf, #[source] std::io::Error),
+        /// A branch could not be carried over the move.
+        #[error("the branch could not be carried over the move")]
+        Carry(#[from] carry::Error),
+    }
 }
 
 /// `cargo xtask restructure`, with `arguments` after it: what the process

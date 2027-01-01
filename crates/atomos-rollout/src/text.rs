@@ -43,20 +43,22 @@ use crate::rollout::Kind;
 /// The first line of every plan: the format's name.
 pub const FIRST_LINE: &str = "atomos wave plan";
 
-/// Why a plan's text does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Not text.
-    #[error("the plan is not text")]
-    Text,
-    /// A line that is not the one expected there.
-    #[error("line {line} of the plan is not {expected}")]
-    Line {
-        /// Its number, from one.
-        line: usize,
-        /// What was expected there.
-        expected: &'static str,
-    },
+atomos_error::error! {
+    /// Why a plan's text does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Not text.
+        #[error("the plan is not text")]
+        Text,
+        /// A line that is not the one expected there.
+        #[error("line {line} of the plan is not {expected}")]
+        Line {
+            /// Its number, from one.
+            line: usize,
+            /// What was expected there.
+            expected: &'static str,
+        },
+    }
 }
 
 impl WavePlan {

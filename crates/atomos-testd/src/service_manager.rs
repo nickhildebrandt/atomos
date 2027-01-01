@@ -47,36 +47,38 @@ use crate::fresh_run::fresh_run;
 /// load.
 const PATIENCE: Duration = Duration::from_secs(30);
 
-/// Why a question was not answered.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Failed {
-    /// The system bus could not be reached.
-    #[error("the system bus could not be reached")]
-    Bus(#[source] connection::Error),
-    /// The manager refused, or could not be asked.
-    #[error("systemd's manager did not answer")]
-    Manager(#[from] Error),
-    /// A start job's end was not said in time.
-    #[error("the start job's end was not said within {0:?}")]
-    Unended(Duration),
-    /// A start job ended otherwise than `done`.
-    #[error("the start job ended as {0}")]
-    Job(String),
-    /// The process could not be opened.
-    #[error("process {0} could not be opened")]
-    Process(i32, #[source] Errno),
-    /// A unit started for a run of its own had a run under way or a job
-    /// queued past the deadline: which, in words.
-    #[error("{0}")]
-    Unrested(String),
-    /// A unit started for a run of its own did not name one: what it got
-    /// instead, in words.
-    #[error("{0}")]
-    Unnamed(String),
-    /// A run's deadline lies past what the monotonic clock counts from
-    /// now.
-    #[error("{0:?} from now is past what the clock counts")]
-    Uncounted(Duration),
+atomos_error::error! {
+    /// Why a question was not answered.
+    #[derive(Debug)]
+    pub(crate) enum Failed {
+        /// The system bus could not be reached.
+        #[error("the system bus could not be reached")]
+        Bus(#[source] connection::Error),
+        /// The manager refused, or could not be asked.
+        #[error("systemd's manager did not answer")]
+        Manager(#[from] Error),
+        /// A start job's end was not said in time.
+        #[error("the start job's end was not said within {0:?}")]
+        Unended(Duration),
+        /// A start job ended otherwise than `done`.
+        #[error("the start job ended as {0}")]
+        Job(String),
+        /// The process could not be opened.
+        #[error("process {0} could not be opened")]
+        Process(i32, #[source] Errno),
+        /// A unit started for a run of its own had a run under way or a job
+        /// queued past the deadline: which, in words.
+        #[error("{0}")]
+        Unrested(String),
+        /// A unit started for a run of its own did not name one: what it got
+        /// instead, in words.
+        #[error("{0}")]
+        Unnamed(String),
+        /// A run's deadline lies past what the monotonic clock counts from
+        /// now.
+        #[error("{0:?} from now is past what the clock counts")]
+        Uncounted(Duration),
+    }
 }
 
 impl Failed {

@@ -75,9 +75,6 @@ glib = { workspace = true }
 # The end the service manager asks for, on GLib's main loop.
 glib-unix = { workspace = true }
 gtk = { workspace = true }
-# Why its command line names no socket of the login daemon's, as every
-# error of atomos's is declared (§5d rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The compositor the greeter runs on, a headless session of it on a thread

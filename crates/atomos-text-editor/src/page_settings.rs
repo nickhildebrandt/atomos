@@ -708,27 +708,29 @@ struct EditorconfigRead {
     passed_over: Vec<Unread>,
 }
 
-/// Why an `.editorconfig` file above a document was passed over.
-#[derive(Debug, thiserror::Error)]
-enum Unread {
-    /// It could not be opened, asked about or read as UTF-8.
-    #[error("{} could not be read", path.display())]
-    Read {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// It is no `EditorConfig` file the model takes.
-    #[error("{} is no EditorConfig file this reader takes", path.display())]
-    Parse {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: editorconfig::Error,
-    },
+atomos_error::error! {
+    /// Why an `.editorconfig` file above a document was passed over.
+    #[derive(Debug)]
+    enum Unread {
+        /// It could not be opened, asked about or read as UTF-8.
+        #[error("{} could not be read", path.display())]
+        Read {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// It is no `EditorConfig` file the model takes.
+        #[error("{} is no EditorConfig file this reader takes", path.display())]
+        Parse {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: editorconfig::Error,
+        },
+    }
 }
 
 /// Whether the setting of property `name` differs between `a` and `b`.

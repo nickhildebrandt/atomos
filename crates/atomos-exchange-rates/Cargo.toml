@@ -59,7 +59,6 @@ atomos-xml = { workspace = true }
 # The days the ECB publishes on and Frankfurt's civil time, the moment it
 # publishes at (decision 0107).
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # What the program is linked against, how long a test waits, the programs

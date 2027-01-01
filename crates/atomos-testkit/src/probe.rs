@@ -30,45 +30,47 @@ pub const CLANG: &str = "/usr/lib/llvm-19/bin/clang";
 /// `$ATOMOS_SYSROOT` an argument of a probe of a sysroot's headers holds.
 pub const SYSROOT: &str = "ATOMOS_SYSROOT";
 
-/// Why a probe could not be held to the Rust side.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// An argument reads the sysroot's headers, and no sysroot is named.
-    #[error(
-        "the probe reads the sysroot's headers ({argument}), and {SYSROOT} names no sysroot: \
-         the workspace's cargo configuration sets it"
-    )]
-    Unrooted {
-        /// The argument.
-        argument: String,
-    },
-    /// The probe's directory or program could not be written.
-    #[error("the probe could not be written")]
-    Unwritten(#[source] std::io::Error),
-    /// clang or the program could not be run to its end: boxed, a run's
-    /// error being large beside the others.
-    #[error(transparent)]
-    Unrun(Box<crate::run::Error>),
-    /// clang refused the program over the headers.
-    #[error("the probe does not compile against the headers: {said}")]
-    Uncompiled {
-        /// What clang said.
-        said: String,
-    },
-    /// The program ended otherwise than well.
-    #[error("the probe ended with {status}: {said}")]
-    Ended {
-        /// How it ended.
-        status: std::process::ExitStatus,
-        /// What it said on its standard error.
-        said: String,
-    },
-    /// The two sides differ.
-    #[error("the items written by hand differ from the headers:\n{}", .found.join("\n"))]
-    Differs {
-        /// Each difference, naming the item, both values and its place.
-        found: Vec<String>,
-    },
+atomos_error::error! {
+    /// Why a probe could not be held to the Rust side.
+    #[derive(Debug)]
+    pub enum Error {
+        /// An argument reads the sysroot's headers, and no sysroot is named.
+        #[error(
+            "the probe reads the sysroot's headers ({argument}), and {SYSROOT} names no sysroot: \
+             the workspace's cargo configuration sets it"
+        )]
+        Unrooted {
+            /// The argument.
+            argument: String,
+        },
+        /// The probe's directory or program could not be written.
+        #[error("the probe could not be written")]
+        Unwritten(#[source] std::io::Error),
+        /// clang or the program could not be run to its end: boxed, a run's
+        /// error being large beside the others.
+        #[error(transparent)]
+        Unrun(Box<crate::run::Error>),
+        /// clang refused the program over the headers.
+        #[error("the probe does not compile against the headers: {said}")]
+        Uncompiled {
+            /// What clang said.
+            said: String,
+        },
+        /// The program ended otherwise than well.
+        #[error("the probe ended with {status}: {said}")]
+        Ended {
+            /// How it ended.
+            status: std::process::ExitStatus,
+            /// What it said on its standard error.
+            said: String,
+        },
+        /// The two sides differ.
+        #[error("the items written by hand differ from the headers:\n{}", found.join("\n"))]
+        Differs {
+            /// Each difference, naming the item, both values and its place.
+            found: Vec<String>,
+        },
+    }
 }
 
 /// A probe the generator wrote: the C program, the arguments clang reads

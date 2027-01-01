@@ -72,114 +72,116 @@ pub struct Sources<'a> {
     pub ordinary: &'a [Ordinary<'a>],
 }
 
-/// Why a table could not be compiled, or does not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// An actions' file that does not read.
-    #[error("the actions' file {file} does not read")]
-    Policy {
-        /// The file.
-        file: String,
-        /// Why.
-        #[source]
-        why: policy::Error,
-    },
-    /// An action two files declare.
-    #[error("{action} is declared by both {first} and {second}")]
-    Duplicate {
-        /// The action.
-        action: String,
-        /// The file read first.
-        first: String,
-        /// The other.
-        second: String,
-    },
-    /// An action's owner that is no account of the image's.
-    #[error("{action}'s owner {owner} is no account of the image's")]
-    Owner {
-        /// The action.
-        action: String,
-        /// The account named.
-        owner: String,
-    },
-    /// An administrator of the machine that is no account of the image's.
-    #[error("the administrator's account {0} is no account of the image's")]
-    Administrator(String),
-    /// A person that is no account of the image's, or is root.
-    #[error("the person {0} is no account of the image's that a person holds")]
-    Person(String),
-    /// A rules file that is no declarative form.
-    #[error("the rules file {file} is not translated")]
-    Script {
-        /// The file.
-        file: String,
-        /// Why.
-        #[source]
-        why: script::Error,
-    },
-    /// A package's rule that would authorise an action granting root.
-    #[error(
-        "the rules file {file} authorises {action}, which grants root: only the project's \
-         administrators holding full become root"
-    )]
-    RootGranting {
-        /// The file.
-        file: String,
-        /// The action, or the beginning of the actions, it names.
-        action: String,
-    },
-    /// A package's rule keyed on a group the project does not declare.
-    #[error(
-        "the rules file {file} grants {action} to the group {group}, which the project \
-         declares not: a group's members are the project's to name"
-    )]
-    Group {
-        /// The file, which its package ships.
-        file: String,
-        /// The action, or the beginning of the actions, its rule names.
-        action: String,
-        /// The group.
-        group: String,
-    },
-    /// An action a person who is no administrator could be granted, on no
-    /// row of the classification.
-    #[error(
-        "{action}, which a person who is no administrator is granted by {by}, is classified \
-         neither root-granting nor ordinary"
-    )]
-    Unclassified {
-        /// The action.
-        action: String,
-        /// What grants it: its defaults, or a rule's reason.
-        by: String,
-    },
-    /// An action on no row of the classification that a person who is no
-    /// administrator could be granted through an action that implies it.
-    #[error(
-        "{action}, implied by {implying}, which a person who is no administrator is granted by \
-         {by}, is classified neither root-granting nor ordinary"
-    )]
-    Implied {
-        /// The action.
-        action: String,
-        /// The action that implies it.
-        implying: String,
-        /// What grants the implying action: its defaults, or a rule's
-        /// reason.
-        by: String,
-    },
-    /// An ordinary row that names an action granting root.
-    #[error("{0} is classified ordinary, and grants root")]
-    Twice(String),
-    /// A table that could not be written as JSON.
-    #[error("the authority's table could not be written as JSON")]
-    Written(#[source] atomos_json::Error),
-    /// A table that is no JSON of the table's form.
-    #[error("the authority's table is no JSON of its form")]
-    Json(#[source] atomos_json::Error),
-    /// A table naming an action by no action's identifier.
-    #[error("the authority's table names the action {0:?}, which is no identifier")]
-    Identifier(String),
+atomos_error::error! {
+    /// Why a table could not be compiled, or does not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// An actions' file that does not read.
+        #[error("the actions' file {file} does not read")]
+        Policy {
+            /// The file.
+            file: String,
+            /// Why.
+            #[source]
+            why: policy::Error,
+        },
+        /// An action two files declare.
+        #[error("{action} is declared by both {first} and {second}")]
+        Duplicate {
+            /// The action.
+            action: String,
+            /// The file read first.
+            first: String,
+            /// The other.
+            second: String,
+        },
+        /// An action's owner that is no account of the image's.
+        #[error("{action}'s owner {owner} is no account of the image's")]
+        Owner {
+            /// The action.
+            action: String,
+            /// The account named.
+            owner: String,
+        },
+        /// An administrator of the machine that is no account of the image's.
+        #[error("the administrator's account {0} is no account of the image's")]
+        Administrator(String),
+        /// A person that is no account of the image's, or is root.
+        #[error("the person {0} is no account of the image's that a person holds")]
+        Person(String),
+        /// A rules file that is no declarative form.
+        #[error("the rules file {file} is not translated")]
+        Script {
+            /// The file.
+            file: String,
+            /// Why.
+            #[source]
+            why: script::Error,
+        },
+        /// A package's rule that would authorise an action granting root.
+        #[error(
+            "the rules file {file} authorises {action}, which grants root: only the project's \
+             administrators holding full become root"
+        )]
+        RootGranting {
+            /// The file.
+            file: String,
+            /// The action, or the beginning of the actions, it names.
+            action: String,
+        },
+        /// A package's rule keyed on a group the project does not declare.
+        #[error(
+            "the rules file {file} grants {action} to the group {group}, which the project \
+             declares not: a group's members are the project's to name"
+        )]
+        Group {
+            /// The file, which its package ships.
+            file: String,
+            /// The action, or the beginning of the actions, its rule names.
+            action: String,
+            /// The group.
+            group: String,
+        },
+        /// An action a person who is no administrator could be granted, on no
+        /// row of the classification.
+        #[error(
+            "{action}, which a person who is no administrator is granted by {by}, is classified \
+             neither root-granting nor ordinary"
+        )]
+        Unclassified {
+            /// The action.
+            action: String,
+            /// What grants it: its defaults, or a rule's reason.
+            by: String,
+        },
+        /// An action on no row of the classification that a person who is no
+        /// administrator could be granted through an action that implies it.
+        #[error(
+            "{action}, implied by {implying}, which a person who is no administrator is granted by \
+             {by}, is classified neither root-granting nor ordinary"
+        )]
+        Implied {
+            /// The action.
+            action: String,
+            /// The action that implies it.
+            implying: String,
+            /// What grants the implying action: its defaults, or a rule's
+            /// reason.
+            by: String,
+        },
+        /// An ordinary row that names an action granting root.
+        #[error("{0} is classified ordinary, and grants root")]
+        Twice(String),
+        /// A table that could not be written as JSON.
+        #[error("the authority's table could not be written as JSON")]
+        Written(#[source] atomos_json::Error),
+        /// A table that is no JSON of the table's form.
+        #[error("the authority's table is no JSON of its form")]
+        Json(#[source] atomos_json::Error),
+        /// A table naming an action by no action's identifier.
+        #[error("the authority's table names the action {0:?}, which is no identifier")]
+        Identifier(String),
+    }
 }
 
 /// What the image declares of its accounts and groups, by name.

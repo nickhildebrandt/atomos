@@ -56,27 +56,29 @@ use atomos_syscall::signal::{Masking, SignalSet, pthread_sigmask};
 use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
 use atomos_syscall_process::process::{Signal, set_parent_process_death_signal};
 
-/// Why the service could not serve.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    #[error("it takes no argument but --version")]
-    Arguments,
-    #[error("the folders the service manager kept could not be taken")]
-    Kept(#[source] atomos_syscall::io::Inheritance),
-    #[error("where the program itself is could not be read")]
-    Program(#[source] std::io::Error),
-    #[error(transparent)]
-    NoBus(#[from] address::Unnamed),
-    #[error("there is no place to keep the work")]
-    NoState(#[source] atomos_directories::Error),
-    #[error(transparent)]
-    Boot(#[from] Unnamed),
-    #[error(transparent)]
-    Loop(#[from] atomos_event_loop::Error),
-    #[error(transparent)]
-    Bus(#[from] connection::Error),
-    #[error(transparent)]
-    Serving(#[from] serving::Error),
+atomos_error::error! {
+    /// Why the service could not serve.
+    #[derive(Debug)]
+    enum Error {
+        #[error("it takes no argument but --version")]
+        Arguments,
+        #[error("the folders the service manager kept could not be taken")]
+        Kept(#[source] atomos_syscall::io::Inheritance),
+        #[error("where the program itself is could not be read")]
+        Program(#[source] std::io::Error),
+        #[error(transparent)]
+        NoBus(#[from] address::Unnamed),
+        #[error("there is no place to keep the work")]
+        NoState(#[source] atomos_directories::Error),
+        #[error(transparent)]
+        Boot(#[from] Unnamed),
+        #[error(transparent)]
+        Loop(#[from] atomos_event_loop::Error),
+        #[error(transparent)]
+        Bus(#[from] connection::Error),
+        #[error(transparent)]
+        Serving(#[from] serving::Error),
+    }
 }
 
 fn main() -> ExitCode {

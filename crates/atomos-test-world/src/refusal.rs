@@ -212,41 +212,43 @@ pub struct Record {
     pub body: String,
 }
 
-/// Why a text that says it is a record of the kernel's, or a field of one,
-/// does not read as one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unreadable {
-    /// Not `type=<type> audit(<seconds>.<millis>:<serial>): `.
-    #[error("its head is not type=<type> audit(<seconds>.<millis>:<serial>): {0}")]
-    Head(String),
-    /// A field that is no `<name>=<value>`.
-    #[error("a field is no name=value: {0}")]
-    Field(String),
-    /// A quoted value whose quote is never closed.
-    #[error("a quoted value is never closed: {0}")]
-    Unclosed(String),
-    /// An unquoted value of a field the kernel writes in hexadecimal that
-    /// is no hexadecimal.
-    #[error("{name}={value} is neither quoted nor hexadecimal")]
-    Encoding {
-        /// The field.
-        name: String,
-        /// What stands there.
-        value: String,
-    },
-    /// A record of `AppArmor`'s type without `AppArmor`'s verdict, or a
-    /// `USER_AVC` without the program's text.
-    #[error("a record of type {kind} without AppArmor's verdict: {body}")]
-    NoVerdict {
-        /// Its type.
-        kind: u32,
-        /// Its fields.
-        body: String,
-    },
-    /// A record of a system-call filter's decision without the fields the
-    /// kernel writes in every one ([`Filtered::read`]).
-    #[error("a record of a system-call filter's decision lacks or misshapes a field: {0}")]
-    Filtered(String),
+atomos_error::error! {
+    /// Why a text that says it is a record of the kernel's, or a field of one,
+    /// does not read as one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unreadable {
+        /// Not `type=<type> audit(<seconds>.<millis>:<serial>): `.
+        #[error("its head is not type=<type> audit(<seconds>.<millis>:<serial>): {0}")]
+        Head(String),
+        /// A field that is no `<name>=<value>`.
+        #[error("a field is no name=value: {0}")]
+        Field(String),
+        /// A quoted value whose quote is never closed.
+        #[error("a quoted value is never closed: {0}")]
+        Unclosed(String),
+        /// An unquoted value of a field the kernel writes in hexadecimal that
+        /// is no hexadecimal. It names the field, never the value: an
+        /// untrusted field -- a PROCTITLE among them -- may hold a command
+        /// line, and a command line a secret (C-SECRET-1).
+        #[error("the value of {name} is neither quoted nor hexadecimal")]
+        Encoding {
+            /// The field.
+            name: String,
+        },
+        /// A record of `AppArmor`'s type without `AppArmor`'s verdict, or a
+        /// `USER_AVC` without the program's text.
+        #[error("a record of type {kind} without AppArmor's verdict: {body}")]
+        NoVerdict {
+            /// Its type.
+            kind: u32,
+            /// Its fields.
+            body: String,
+        },
+        /// A record of a system-call filter's decision without the fields the
+        /// kernel writes in every one ([`Filtered::read`]).
+        #[error("a record of a system-call filter's decision lacks or misshapes a field: {0}")]
+        Filtered(String),
+    }
 }
 
 impl Record {
@@ -458,7 +460,6 @@ impl Fields {
                 let value = if UNTRUSTED.contains(&name) && !UNWRITTEN.contains(&value) {
                     unhexed(value).ok_or_else(|| Unreadable::Encoding {
                         name: name.to_owned(),
-                        value: value.to_owned(),
                     })?
                 } else {
                     value.to_owned()
@@ -1722,21 +1723,18 @@ mod tests {
                 "name=2F7",
                 Unreadable::Encoding {
                     name: "name".to_owned(),
-                    value: "2F7".to_owned(),
                 },
             ),
             (
                 "name=/etc",
                 Unreadable::Encoding {
                     name: "name".to_owned(),
-                    value: "/etc".to_owned(),
                 },
             ),
             (
                 "comm=",
                 Unreadable::Encoding {
                     name: "comm".to_owned(),
-                    value: String::new(),
                 },
             ),
             (
@@ -1749,6 +1747,12 @@ mod tests {
         ] {
             assert_eq!(Fields::read(body), Err(unreadable), "{body}");
         }
+        // An untrusted field's value is never said: it may hold a secret.
+        let refused = Fields::read("comm=73656372657 x").expect_err("no hexadecimal");
+        assert_eq!(
+            refused.to_string(),
+            "the value of comm is neither quoted nor hexadecimal"
+        );
         // The longest name a path may have, 4095 bytes, in hexadecimal.
         let long = format!("/{}", "a".repeat(4094));
         let hex = atomos_hexadecimal::encode_upper(format!("{long} "));

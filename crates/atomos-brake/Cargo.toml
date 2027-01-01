@@ -35,7 +35,6 @@ atomos-setting-lines = { workspace = true }
 # An approval's signatures, each an administrator's, read and checked as
 # every signature of an administrator is (decisions 0057 and 0060).
 atomos-vault = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

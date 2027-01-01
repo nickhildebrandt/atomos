@@ -71,59 +71,63 @@ pub enum Host {
     Named(String),
 }
 
-/// Why a text is no `file` URI.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It does not begin with `file:`.
-    #[error("a file URI begins with `file:`, and at byte {offset} this one does not")]
-    Scheme {
-        /// The first byte that differs from `file:` in any case, or the
-        /// text's length where it is shorter.
-        offset: usize,
-    },
-    /// Its path is not absolute.
-    #[error("a file URI's path is absolute, and at byte {offset} it is not")]
-    Relative {
-        /// Where the path begins, or would.
-        offset: usize,
-    },
-    /// Its host is no registered name or IPv6 address in brackets.
-    #[error("the host at byte {offset} is no host name or address")]
-    Host {
-        /// Where the host begins.
-        offset: usize,
-    },
-    /// It holds a `?` or a `#`.
-    #[error("a file URI has no query or fragment, and byte {offset} begins one")]
-    Delimiter {
-        /// Where the `?` or the `#` stands.
-        offset: usize,
-    },
-    /// A `%` is not followed by two hexadecimal digits.
-    #[error("the `%` at byte {offset} is not followed by two hexadecimal digits")]
-    Escape {
-        /// Where the `%` stands.
-        offset: usize,
-    },
-    /// An escape stands for a slash, which only parts the path's segments.
-    #[error("the escape at byte {offset} is a slash, which only parts a path's segments")]
-    Slash {
-        /// Where the escape stands.
-        offset: usize,
-    },
-    /// A zero byte, escaped or not, which no path holds.
-    #[error("byte {offset} is a zero byte, escaped or not, which no path holds")]
-    Zero {
-        /// Where it, or its escape, stands.
-        offset: usize,
-    },
+atomos_error::error! {
+    /// Why a text is no `file` URI.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// It does not begin with `file:`.
+        #[error("a file URI begins with `file:`, and at byte {offset} this one does not")]
+        Scheme {
+            /// The first byte that differs from `file:` in any case, or the
+            /// text's length where it is shorter.
+            offset: usize,
+        },
+        /// Its path is not absolute.
+        #[error("a file URI's path is absolute, and at byte {offset} it is not")]
+        Relative {
+            /// Where the path begins, or would.
+            offset: usize,
+        },
+        /// Its host is no registered name or IPv6 address in brackets.
+        #[error("the host at byte {offset} is no host name or address")]
+        Host {
+            /// Where the host begins.
+            offset: usize,
+        },
+        /// It holds a `?` or a `#`.
+        #[error("a file URI has no query or fragment, and byte {offset} begins one")]
+        Delimiter {
+            /// Where the `?` or the `#` stands.
+            offset: usize,
+        },
+        /// A `%` is not followed by two hexadecimal digits.
+        #[error("the `%` at byte {offset} is not followed by two hexadecimal digits")]
+        Escape {
+            /// Where the `%` stands.
+            offset: usize,
+        },
+        /// An escape stands for a slash, which only parts the path's segments.
+        #[error("the escape at byte {offset} is a slash, which only parts a path's segments")]
+        Slash {
+            /// Where the escape stands.
+            offset: usize,
+        },
+        /// A zero byte, escaped or not, which no path holds.
+        #[error("byte {offset} is a zero byte, escaped or not, which no path holds")]
+        Zero {
+            /// Where it, or its escape, stands.
+            offset: usize,
+        },
+    }
 }
 
-/// Why a path has no `file` URI: it is not absolute
-/// (`g_filename_to_uri`'s `G_CONVERT_ERROR_NOT_ABSOLUTE_PATH`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a file URI names an absolute path, and this path is relative")]
-pub struct NotAbsolute;
+atomos_error::error! {
+    /// Why a path has no `file` URI: it is not absolute
+    /// (`g_filename_to_uri`'s `G_CONVERT_ERROR_NOT_ABSOLUTE_PATH`).
+    #[error("a file URI names an absolute path, and this path is relative")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct NotAbsolute;
+}
 
 /// A `file` URI's scheme and its colon.
 const SCHEME: &str = "file:";

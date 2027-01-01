@@ -47,27 +47,31 @@ pub mod vendored;
 
 use std::path::PathBuf;
 
-/// A line of the resolved features' file this reading cannot be sure of.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}, {text:?}, is {form}, which the reading of what a crate links does not know")]
-pub struct Error {
-    /// Which, counting from one.
-    pub line: usize,
-    /// What it says.
-    pub text: String,
-    /// What it is.
-    pub form: &'static str,
+atomos_error::error! {
+    /// A line of the resolved features' file this reading cannot be sure of.
+    #[error("line {line}, {text:?}, is {form}, which the reading of what a crate links does not know")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// Which, counting from one.
+        pub line: usize,
+        /// What it says.
+        pub text: String,
+        /// What it is.
+        pub form: &'static str,
+    }
 }
 
-/// A file or a directory that cannot be read: the one error of reading
-/// one, for the inputs of the resolved features here and for every file
-/// a cache epoch reads.
-#[derive(Debug, thiserror::Error)]
-#[error("{} cannot be read", path.display())]
-pub struct Unread {
-    /// The file or directory.
-    pub path: PathBuf,
-    /// Why not.
-    #[source]
-    pub source: std::io::Error,
+atomos_error::error! {
+    /// A file or a directory that cannot be read: the one error of reading
+    /// one, for the inputs of the resolved features here and for every file
+    /// a cache epoch reads.
+    #[error("{} cannot be read", path.display())]
+    #[derive(Debug)]
+    pub struct Unread {
+        /// The file or directory.
+        pub path: PathBuf,
+        /// Why not.
+        #[source]
+        pub source: std::io::Error,
+    }
 }

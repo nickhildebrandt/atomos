@@ -108,14 +108,16 @@ pub struct World {
     pub clock: String,
 }
 
-/// What signing could not do.
-#[derive(Debug, thiserror::Error)]
-#[error("signing the test's world: {what} failed: {why}")]
-pub struct Error {
-    /// What was being done.
-    what: &'static str,
-    /// What OpenSSL said.
-    why: String,
+atomos_error::error! {
+    /// What signing could not do.
+    #[error("signing the test's world: {what} failed: {why}")]
+    #[derive(Debug)]
+    pub struct Error {
+        /// What was being done.
+        what: &'static str,
+        /// What OpenSSL said.
+        why: String,
+    }
 }
 
 /// One record: whose, of which type, and what it says -- on the wire, and as
@@ -613,12 +615,14 @@ pub struct Provided {
     pub hosts: Vec<String>,
 }
 
-/// What a provider could not be stood for with.
-#[derive(Debug, thiserror::Error)]
-#[error("standing for the provider of {domain}: {why}")]
-pub struct Unprovided {
-    domain: String,
-    why: &'static str,
+atomos_error::error! {
+    /// What a provider could not be stood for with.
+    #[error("standing for the provider of {domain}: {why}")]
+    #[derive(Debug)]
+    pub struct Unprovided {
+        domain: String,
+        why: &'static str,
+    }
 }
 
 /// The provider `keeper` names, as the prober stands for it, with `secret`,

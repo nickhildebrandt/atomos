@@ -78,13 +78,15 @@ pub struct Part {
     count: usize,
 }
 
-/// A part that is none.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "a part is <index>/<count>, the index from 1 to the count and the count from 1 to \
-     {MOST_PARTS}: not {0:?}"
-)]
-pub struct Unparted(pub String);
+atomos_error::error! {
+    /// A part that is none.
+    #[error(
+        "a part is <index>/<count>, the index from 1 to the count and the count from 1 to \
+         {MOST_PARTS}: not {0:?}"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unparted(pub String);
+}
 
 impl Part {
     /// Part `index` of `count`.
@@ -145,34 +147,36 @@ pub struct Times {
 /// The columns of a row of the times' file, as its header declares them.
 const TIMES_FORM: atomos_tsv::Form<3> = atomos_tsv::Form::new(["target", "test", "seconds"]);
 
-/// A line of the times' file out of its form, or its header.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Untimed {
-    /// A line that is no row of a target, a test and its seconds: a column
-    /// missing, empty or one too many.
-    #[error("a line is not a target, a test and its seconds")]
-    Form(#[source] atomos_tsv::Refused),
-    /// The header declares other columns than a row's.
-    #[error("the header does not declare a target, a test and its seconds")]
-    Undeclared(#[source] atomos_tsv::Undeclared),
-    /// A row whose target or seconds are out of their form.
-    #[error("line {line}: not a target, a test and its seconds: {text:?}")]
-    Row {
-        /// The line's number.
-        line: usize,
-        /// The line.
-        text: String,
-    },
-    /// A test written twice.
-    #[error("line {line}: {target} {test} is written twice")]
-    Twice {
-        /// The line's number.
-        line: usize,
-        /// The target.
-        target: String,
-        /// The test.
-        test: String,
-    },
+atomos_error::error! {
+    /// A line of the times' file out of its form, or its header.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Untimed {
+        /// A line that is no row of a target, a test and its seconds: a column
+        /// missing, empty or one too many.
+        #[error("a line is not a target, a test and its seconds")]
+        Form(#[source] atomos_tsv::Refused),
+        /// The header declares other columns than a row's.
+        #[error("the header does not declare a target, a test and its seconds")]
+        Undeclared(#[source] atomos_tsv::Undeclared),
+        /// A row whose target or seconds are out of their form.
+        #[error("line {line}: not a target, a test and its seconds: {text:?}")]
+        Row {
+            /// The line's number.
+            line: usize,
+            /// The line.
+            text: String,
+        },
+        /// A test written twice.
+        #[error("line {line}: {target} {test} is written twice")]
+        Twice {
+            /// The line's number.
+            line: usize,
+            /// The target.
+            target: String,
+            /// The test.
+            test: String,
+        },
+    }
 }
 
 impl Times {
@@ -305,43 +309,45 @@ impl Division {
     }
 }
 
-/// A division that is not one of the tests listed.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unpartitioned {
-    /// The listing names a test twice, which no part can run twice.
-    #[error("{target}: the listing names {test} twice")]
-    Listed {
-        /// The target.
-        target: String,
-        /// The test.
-        test: String,
-    },
-    /// A test listed in no part, in more than one, or a part's test that
-    /// is not listed.
-    #[error(
-        "{target}: not a division of the tests listed: in no part {missing:?}, in more than one \
-         {twice:?}, not listed {foreign:?}"
-    )]
-    Uneven {
-        /// The target.
-        target: String,
-        /// Listed, and in no part.
-        missing: Vec<String>,
-        /// In more than one part.
-        twice: Vec<String>,
-        /// In a part, and not listed.
-        foreign: Vec<String>,
-    },
-    /// A division into another number of parts than asked.
-    #[error("{target}: divided into {found} parts, where {asked} were asked")]
-    Counted {
-        /// The target.
-        target: String,
-        /// The parts asked.
-        asked: usize,
-        /// The parts there are.
-        found: usize,
-    },
+atomos_error::error! {
+    /// A division that is not one of the tests listed.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unpartitioned {
+        /// The listing names a test twice, which no part can run twice.
+        #[error("{target}: the listing names {test} twice")]
+        Listed {
+            /// The target.
+            target: String,
+            /// The test.
+            test: String,
+        },
+        /// A test listed in no part, in more than one, or a part's test that
+        /// is not listed.
+        #[error(
+            "{target}: not a division of the tests listed: in no part {missing:?}, in more than one \
+             {twice:?}, not listed {foreign:?}"
+        )]
+        Uneven {
+            /// The target.
+            target: String,
+            /// Listed, and in no part.
+            missing: Vec<String>,
+            /// In more than one part.
+            twice: Vec<String>,
+            /// In a part, and not listed.
+            foreign: Vec<String>,
+        },
+        /// A division into another number of parts than asked.
+        #[error("{target}: divided into {found} parts, where {asked} were asked")]
+        Counted {
+            /// The target.
+            target: String,
+            /// The parts asked.
+            asked: usize,
+            /// The parts there are.
+            found: usize,
+        },
+    }
 }
 
 /// The tests `listed` of `target` divided into `count` parts by `times`:
@@ -548,61 +554,63 @@ const USAGE_WORDS: &str = "parts takes: select <index>/<count> <crate>/<target> 
                            ran <crate>/<target>, verdict <run>..., or times <history> <tier> \
                            <crate>/<target>...";
 
-/// Why a task of `parts` could not do what it was asked.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    /// Arguments it does not take.
-    #[error("{USAGE_WORDS}")]
-    Usage,
-    /// A part that is none.
-    #[error(transparent)]
-    Part(#[from] Unparted),
-    /// A target that is none.
-    #[error("not a target, <crate>/<target>: {0:?}")]
-    Target(String),
-    /// The times' file out of its form, named as it was handed.
-    #[error("{}", path.display())]
-    Times {
-        /// The file.
-        path: PathBuf,
-        /// What is out of form in it.
-        #[source]
-        source: Untimed,
-    },
-    /// No division of the tests listed.
-    #[error(transparent)]
-    Division(#[from] Unpartitioned),
-    /// `select` or `ran` outside a run of a part.
-    #[error(
-        "a part's tests are selected and said within a run of the part, which names where its \
-         division is written (ATOMOS_CI_DIVISION)"
-    )]
-    Unrun,
-    /// A file that could not be read or written.
-    #[error("{} could not be {what}", path.display())]
-    File {
-        /// It.
-        path: PathBuf,
-        /// Read, or written.
-        what: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The division could not be written as JSON: said without `atomos-json`'s
-    /// cause, whose message may say the input it was handed (§6 secret
-    /// causes); a division of names and lists has none to give.
-    #[error("the division could not be written as JSON")]
-    Json,
-    /// The tests could not be read from standard input.
-    #[error("the tests could not be read from standard input")]
-    Listing(#[source] std::io::Error),
-    /// A history could not be read.
-    #[error(transparent)]
-    History(#[from] crate::history::Error),
-    /// A test's time that is no row of the times' file.
-    #[error("the times could not be written as rows of {TIMES}")]
-    Unwritable(#[source] atomos_tsv::Unwritable),
+atomos_error::error! {
+    /// Why a task of `parts` could not do what it was asked.
+    #[derive(Debug)]
+    enum Error {
+        /// Arguments it does not take.
+        #[error("{USAGE_WORDS}")]
+        Usage,
+        /// A part that is none.
+        #[error(transparent)]
+        Part(#[from] Unparted),
+        /// A target that is none.
+        #[error("not a target, <crate>/<target>: {0:?}")]
+        Target(String),
+        /// The times' file out of its form, named as it was handed.
+        #[error("{}", path.display())]
+        Times {
+            /// The file.
+            path: PathBuf,
+            /// What is out of form in it.
+            #[source]
+            source: Untimed,
+        },
+        /// No division of the tests listed.
+        #[error(transparent)]
+        Division(#[from] Unpartitioned),
+        /// `select` or `ran` outside a run of a part.
+        #[error(
+            "a part's tests are selected and said within a run of the part, which names where its \
+             division is written (ATOMOS_CI_DIVISION)"
+        )]
+        Unrun,
+        /// A file that could not be read or written.
+        #[error("{} could not be {what}", path.display())]
+        File {
+            /// It.
+            path: PathBuf,
+            /// Read, or written.
+            what: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The division could not be written as JSON: said without `atomos-json`'s
+        /// cause, whose message may say the input it was handed (§6 secret
+        /// causes); a division of names and lists has none to give.
+        #[error("the division could not be written as JSON")]
+        Json,
+        /// The tests could not be read from standard input.
+        #[error("the tests could not be read from standard input")]
+        Listing(#[source] std::io::Error),
+        /// A history could not be read.
+        #[error(transparent)]
+        History(#[from] crate::history::Error),
+        /// A test's time that is no row of the times' file.
+        #[error("the times could not be written as rows of {TIMES}")]
+        Unwritable(#[source] atomos_tsv::Unwritable),
+    }
 }
 
 /// `parts select <part> <target> <times>`: the tests on standard input, a

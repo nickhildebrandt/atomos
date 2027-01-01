@@ -67,35 +67,39 @@ pub enum Said {
     Failure,
 }
 
-/// Why a line of the helper's does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line longer than [`LINE_LIMIT`].
-    #[error("the authentication helper said a line longer than {LINE_LIMIT} bytes")]
-    TooLong,
-    /// A line that ends in a lone backslash.
-    #[error("the authentication helper said a line that ends in an unfinished escape")]
-    Unfinished,
-    /// A line whose message holds a NUL.
-    #[error("the authentication helper said a message that holds a NUL")]
-    Nul,
-    /// A line that is none of the protocol's.
-    #[error("the authentication helper said a line the protocol has no word for: {0:?}")]
-    Unknown(String),
+atomos_error::error! {
+    /// Why a line of the helper's does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line longer than [`LINE_LIMIT`].
+        #[error("the authentication helper said a line longer than {LINE_LIMIT} bytes")]
+        TooLong,
+        /// A line that ends in a lone backslash.
+        #[error("the authentication helper said a line that ends in an unfinished escape")]
+        Unfinished,
+        /// A line whose message holds a NUL.
+        #[error("the authentication helper said a message that holds a NUL")]
+        Nul,
+        /// A line that is none of the protocol's.
+        #[error("the authentication helper said a line the protocol has no word for: {0:?}")]
+        Unknown(String),
+    }
 }
 
-/// Why the opening or an answer cannot be written.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unwritable {
-    /// An empty account or cookie: the helper refuses an empty line.
-    #[error("an empty line cannot be written to the authentication helper")]
-    Empty,
-    /// A line break or a NUL in it, which would end the line early.
-    #[error("a line break or a NUL cannot be written to the authentication helper")]
-    Break,
-    /// Longer than the helper reads.
-    #[error("the line is longer than the authentication helper reads")]
-    TooLong,
+atomos_error::error! {
+    /// Why the opening or an answer cannot be written.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unwritable {
+        /// An empty account or cookie: the helper refuses an empty line.
+        #[error("an empty line cannot be written to the authentication helper")]
+        Empty,
+        /// A line break or a NUL in it, which would end the line early.
+        #[error("a line break or a NUL cannot be written to the authentication helper")]
+        Break,
+        /// Longer than the helper reads.
+        #[error("the line is longer than the authentication helper reads")]
+        TooLong,
+    }
 }
 
 /// The characters of an unknown line an error repeats at most.

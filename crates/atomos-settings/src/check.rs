@@ -16,153 +16,155 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{Naming, Settings};
 
-/// Why a settings file is not settings.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is not this file at all.
-    #[error("this is not a settings file: {why}")]
-    Unreadable {
-        /// What the parser said.
-        why: String,
-        /// Where, as a line and a column, when the parser knew.
-        at: Option<(u64, u64)>,
-    },
+atomos_error::error! {
+    /// Why a settings file is not settings.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Error {
+        /// It is not this file at all.
+        #[error("this is not a settings file: {why}")]
+        Unreadable {
+            /// What the parser said.
+            why: String,
+            /// Where, as a line and a column, when the parser knew.
+            at: Option<(u64, u64)>,
+        },
 
-    /// A single machine's settings that do not name it.
-    #[error(
-        "hostname is not written, and this is a single machine's: its settings name it, one \
-         label of a-z, 0-9 and hyphen"
-    )]
-    Unnamed,
+        /// A single machine's settings that do not name it.
+        #[error(
+            "hostname is not written, and this is a single machine's: its settings name it, one \
+             label of a-z, 0-9 and hyphen"
+        )]
+        Unnamed,
 
-    /// A class's device's settings that name it.
-    #[error(
-        "hostname is {name:?}, and this machine is a device of a class, which its image names at \
-         boot by the class's name and its machine ID (Q-273): a name written here would be one \
-         device's in the image every device boots. Leave `hostname` out"
-    )]
-    NamedInAClass {
-        /// The name written.
-        name: String,
-    },
+        /// A class's device's settings that name it.
+        #[error(
+            "hostname is {name:?}, and this machine is a device of a class, which its image names at \
+             boot by the class's name and its machine ID (Q-273): a name written here would be one \
+             device's in the image every device boots. Leave `hostname` out"
+        )]
+        NamedInAClass {
+            /// The name written.
+            name: String,
+        },
 
-    /// A value nothing can be made of.
-    #[error("{field} is {value:?}, and has to be {expected}")]
-    Unusable {
-        /// Which field.
-        field: &'static str,
-        /// What it said.
-        value: String,
-        /// What it has to be.
-        expected: &'static str,
-    },
+        /// A value nothing can be made of.
+        #[error("{field} is {value:?}, and has to be {expected}")]
+        Unusable {
+            /// Which field.
+            field: &'static str,
+            /// What it said.
+            value: String,
+            /// What it has to be.
+            expected: &'static str,
+        },
 
-    /// One thing said twice.
-    #[error(
-        "{what} {name:?} appears twice. Two entries for one thing are the same thing only by \
-         coincidence, so this is refused rather than merged"
-    )]
-    Twice {
-        /// What kind of thing.
-        what: Named,
-        /// Its name.
-        name: String,
-    },
+        /// One thing said twice.
+        #[error(
+            "{what} {name:?} appears twice. Two entries for one thing are the same thing only by \
+             coincidence, so this is refused rather than merged"
+        )]
+        Twice {
+            /// What kind of thing.
+            what: Named,
+            /// Its name.
+            name: String,
+        },
 
-    /// A socket with no network of its own.
-    #[error(
-        "the socket {socket} carries {tagged} tagged network(s) and none untagged. Every socket \
-         carries exactly one untagged network -- that is what gives the socket a name for the \
-         tagged ones to sit on (§11c) -- unless it carries only PPPoE sessions, each tagged, \
-         and is named after the first (Q-121)"
-    )]
-    NoNativeNetwork {
-        /// The socket, or the bond.
-        socket: String,
-        /// How many tagged networks are on it.
-        tagged: usize,
-    },
+        /// A socket with no network of its own.
+        #[error(
+            "the socket {socket} carries {tagged} tagged network(s) and none untagged. Every socket \
+             carries exactly one untagged network -- that is what gives the socket a name for the \
+             tagged ones to sit on (§11c) -- unless it carries only PPPoE sessions, each tagged, \
+             and is named after the first (Q-121)"
+        )]
+        NoNativeNetwork {
+            /// The socket, or the bond.
+            socket: String,
+            /// How many tagged networks are on it.
+            tagged: usize,
+        },
 
-    /// A socket with two networks claiming to be its own.
-    #[error(
-        "the socket {socket} carries {first:?} and {second:?}, both untagged. Untagged traffic has \
-         no tag to tell it apart, so one socket cannot be two networks (§11c)"
-    )]
-    TwoNativeNetworks {
-        /// The socket, or the bond.
-        socket: String,
-        /// The first untagged network on it.
-        first: String,
-        /// And the second.
-        second: String,
-    },
+        /// A socket with two networks claiming to be its own.
+        #[error(
+            "the socket {socket} carries {first:?} and {second:?}, both untagged. Untagged traffic has \
+             no tag to tell it apart, so one socket cannot be two networks (§11c)"
+        )]
+        TwoNativeNetworks {
+            /// The socket, or the bond.
+            socket: String,
+            /// The first untagged network on it.
+            first: String,
+            /// And the second.
+            second: String,
+        },
 
-    /// One disk in two pools.
-    #[error(
-        "the disk {disk:?} is in the pool {first:?} and in {second:?}. A disk belongs to one pool; \
-         two pools writing to one disk is the data of both gone"
-    )]
-    DiskTwice {
-        /// The serial number.
-        disk: String,
-        /// The first pool claiming it.
-        first: String,
-        /// And the second.
-        second: String,
-    },
+        /// One disk in two pools.
+        #[error(
+            "the disk {disk:?} is in the pool {first:?} and in {second:?}. A disk belongs to one pool; \
+             two pools writing to one disk is the data of both gone"
+        )]
+        DiskTwice {
+            /// The serial number.
+            disk: String,
+            /// The first pool claiming it.
+            first: String,
+            /// And the second.
+            second: String,
+        },
 
-    /// A pool with nothing in it.
-    #[error("the pool {pool:?} is made of no disks, which is not a pool")]
-    NoDisks {
-        /// The pool.
-        pool: String,
-    },
+        /// A pool with nothing in it.
+        #[error("the pool {pool:?} is made of no disks, which is not a pool")]
+        NoDisks {
+            /// The pool.
+            pool: String,
+        },
 
-    /// A bond with the name of a network.
-    #[error(
-        "the bond {name:?} has the name of a network. A network's `socket` names a bond or a \
-         hardware socket, so a bond's name and a network's are kept apart"
-    )]
-    BondLikeANetwork {
-        /// The name both have.
-        name: String,
-    },
+        /// A bond with the name of a network.
+        #[error(
+            "the bond {name:?} has the name of a network. A network's `socket` names a bond or a \
+             hardware socket, so a bond's name and a network's are kept apart"
+        )]
+        BondLikeANetwork {
+            /// The name both have.
+            name: String,
+        },
 
-    /// A bond of one socket, or of none.
-    #[error(
-        "the bond {bond:?} bundles {sockets} socket(s), and a bond is two or more: one socket is \
-         written on its own, by its hardware address or its PCI slot"
-    )]
-    TooFewSockets {
-        /// The bond.
-        bond: String,
-        /// How many sockets it names.
-        sockets: usize,
-    },
+        /// A bond of one socket, or of none.
+        #[error(
+            "the bond {bond:?} bundles {sockets} socket(s), and a bond is two or more: one socket is \
+             written on its own, by its hardware address or its PCI slot"
+        )]
+        TooFewSockets {
+            /// The bond.
+            bond: String,
+            /// How many sockets it names.
+            sockets: usize,
+        },
 
-    /// One socket in two places.
-    #[error(
-        "the socket {socket} is in {first:?} and in {second:?}. A socket in a bond carries the \
-         bond and nothing else, and belongs to one bond"
-    )]
-    SocketTwice {
-        /// The socket, by hardware address or PCI slot.
-        socket: String,
-        /// The bond that names it first.
-        first: String,
-        /// The bond, or the network, that names it again.
-        second: String,
-    },
+        /// One socket in two places.
+        #[error(
+            "the socket {socket} is in {first:?} and in {second:?}. A socket in a bond carries the \
+             bond and nothing else, and belongs to one bond"
+        )]
+        SocketTwice {
+            /// The socket, by hardware address or PCI slot.
+            socket: String,
+            /// The bond that names it first.
+            first: String,
+            /// The bond, or the network, that names it again.
+            second: String,
+        },
 
-    /// A bond no network is on.
-    #[error(
-        "the bond {bond:?} carries no network: nothing would use the sockets it bundles. Bind a \
-         network to it with `socket: {bond}`, or leave it out"
-    )]
-    IdleBond {
-        /// The bond.
-        bond: String,
-    },
+        /// A bond no network is on.
+        #[error(
+            "the bond {bond:?} carries no network: nothing would use the sockets it bundles. Bind a \
+             network to it with `socket: {bond}`, or leave it out"
+        )]
+        IdleBond {
+            /// The bond.
+            bond: String,
+        },
+    }
 }
 
 /// What a settings file names, and so may name twice.

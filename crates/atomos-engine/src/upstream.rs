@@ -54,200 +54,204 @@ use crate::store::{Cache, Remembered, Unstored};
 /// are asked at once (§13).
 pub type Fetch<'a> = &'a (dyn Fn(&str) -> Result<Vec<u8>, Unfetched> + Sync);
 
-/// Why a file the archive publishes could not be had.
-#[derive(Debug, thiserror::Error)]
-pub enum Unfetched {
-    /// The archive, or snapshot.debian.org, did not serve it.
-    #[error(transparent)]
-    Archive(#[from] atomos_oci::fetch::Error),
-    /// A file apt keeps in its lists could not be read.
-    #[error("{url}: {why}")]
-    Unkept {
-        /// The address it was fetched from.
-        url: String,
-        /// What reading it said.
-        why: std::io::Error,
-    },
-    /// It cannot be had as the record names it.
-    #[error(transparent)]
-    Snapshot(#[from] Box<crate::snapshot::Error>),
-    /// The programs want a package the record does not name.
-    #[error(
-        "not as recorded: the programs want {path}, which the record does not name among its \
-         packages"
-    )]
-    Unrecorded {
-        /// The package's path below the archives' root.
-        path: String,
-    },
+atomos_error::error! {
+    /// Why a file the archive publishes could not be had.
+    #[derive(Debug)]
+    pub enum Unfetched {
+        /// The archive, or snapshot.debian.org, did not serve it.
+        #[error(transparent)]
+        Archive(#[from] atomos_oci::fetch::Error),
+        /// A file apt keeps in its lists could not be read.
+        #[error("{url}: {why}")]
+        Unkept {
+            /// The address it was fetched from.
+            url: String,
+            /// What reading it said.
+            why: std::io::Error,
+        },
+        /// It cannot be had as the record names it.
+        #[error(transparent)]
+        Snapshot(#[from] Box<crate::snapshot::Error>),
+        /// The programs want a package the record does not name.
+        #[error(
+            "not as recorded: the programs want {path}, which the record does not name among its \
+             packages"
+        )]
+        Unrecorded {
+            /// The package's path below the archives' root.
+            path: String,
+        },
+    }
 }
 
-/// Why the archive could not be asked, or the state a record names not had.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// What the module says of why its archive cannot be asked.
-    #[error("{why}")]
-    Undescribed {
-        /// The module's words.
-        why: String,
-    },
-    /// A release file could not be fetched.
-    #[error(transparent)]
-    Unfetched(#[from] Unfetched),
-    /// The keys a module carries to check its archive with do not read.
-    #[error("the keys the archive is checked against could not be read: {why}")]
-    Keyring {
-        /// What reading them said.
-        why: crate::openpgp::Error,
-    },
-    /// A release file larger than one is.
-    #[error("{path} is {size} bytes, past what a release file is")]
-    TooLarge {
-        /// Its path below the archives' root.
-        path: String,
-        /// Its size.
-        size: usize,
-    },
-    /// A release file that does not verify.
-    #[error("{path}: {why}")]
-    Unverified {
-        /// Its path below the archives' root.
-        path: String,
-        /// What verifying it said.
-        why: crate::openpgp::Error,
-    },
-    /// A release file that does not read as one, its signature good.
-    #[error("{path} does not read as a release file")]
-    Unread {
-        /// Its path below the archives' root.
-        path: String,
-        /// Why it does not.
-        #[source]
-        why: atomos_debian::release::Error,
-    },
-    /// A release file of another suite than its path names: Debian's keys
-    /// sign every suite, and one served in another's place would pass
-    /// every other check (apt refuses it the same way).
-    #[error(
-        "{path} says it is of the suite `{said}`, not `{suite}`: another suite's release file \
-         served in its place"
-    )]
-    OtherSuite {
-        /// Its path below the archives' root.
-        path: String,
-        /// The suite its path names.
-        suite: String,
-        /// What its `Suite` and `Codename` say, between slashes.
-        said: String,
-    },
-    /// A release file without a date that reads.
-    #[error("{path} has no date that reads as one")]
-    Undated {
-        /// Its path below the archives' root.
-        path: String,
-    },
-    /// A release file dated after the moment it is verified as of.
-    #[error("{path} is dated {}, which has not come yet", crate::moment::readable(*date))]
-    NotYet {
-        /// Its path below the archives' root.
-        path: String,
-        /// Its date.
-        date: SystemTime,
-    },
-    /// A release file whose `Valid-Until` does not read.
-    #[error("{path} says it is good until a date that does not read")]
-    UnreadableUntil {
-        /// Its path below the archives' root.
-        path: String,
-    },
-    /// A release file served past its `Valid-Until`.
-    #[error(
-        "{path} was good until {} and is served still: a mirror that stopped following the \
-         archive",
-        crate::moment::readable(*until)
-    )]
-    Expired {
-        /// Its path below the archives' root.
-        path: String,
-        /// When it stopped being good.
-        until: SystemTime,
-    },
-    /// A release file older than one of its path this build machine
-    /// verified before, or the lock list or record names: a mirror that
-    /// froze or withholds what Debian published since, or a rollback.
-    #[error(
-        "{path} is dated {}, older than the {} {held}: a mirror that froze or withholds what \
-         Debian published since",
-        crate::moment::readable(seconds(*date)),
-        crate::moment::readable(seconds(*floor))
-    )]
-    Older {
-        /// Its path below the archives' root.
-        path: String,
-        /// Its date, in seconds since the epoch.
-        date: u64,
-        /// The date it is held to, the same way.
-        floor: u64,
-        /// What holds it there, in words.
-        held: &'static str,
-    },
-    /// An index could not be had.
-    #[error(transparent)]
-    Index(#[from] crate::index::Error),
-    /// The build asks for a release file the record does not name.
-    #[error(
-        "this build asks for {path}, which the record does not name: the modules are not those \
-         it was built with"
-    )]
-    Unrecorded {
-        /// The release file's path below the archives' root.
-        path: String,
-    },
-    /// The record names a release file the build does not ask for.
-    #[error(
-        "the record names {path}, which this build does not ask for: the modules are not those \
-         it was built with"
-    )]
-    Unasked {
-        /// The release file's path below the archives' root.
-        path: String,
-    },
-    /// The imports of snapshot.debian.org the record's files are in could not
-    /// be found.
-    #[error(transparent)]
-    Snapshot(#[from] crate::snapshot::Error),
-    /// Release files of the record's state could not be had or read.
-    #[error("{}", said(refused))]
-    Refused {
-        /// Why each could not.
-        refused: Vec<Error>,
-    },
-    /// A release file says otherwise than the record's.
-    #[error(
-        "{path}, as snapshot.debian.org keeps it at {at}, says `{said}` where the record says \
-         `{named}`: that is not the state it names"
-    )]
-    Differs {
-        /// Its path below the archives' root.
-        path: String,
-        /// Where snapshot.debian.org keeps it.
-        at: String,
-        /// The line it says.
-        said: String,
-        /// The line the record says.
-        named: String,
-    },
-    /// The release files say another state than the record names.
-    #[error(
-        "the release files snapshot.debian.org keeps say the state {found}, and the record \
-         names {recorded}"
-    )]
-    OtherState {
-        /// The state they say, in hexadecimal.
-        found: String,
-        /// The state the record names, in hexadecimal.
-        recorded: String,
-    },
+atomos_error::error! {
+    /// Why the archive could not be asked, or the state a record names not had.
+    #[derive(Debug)]
+    pub enum Error {
+        /// What the module says of why its archive cannot be asked.
+        #[error("{why}")]
+        Undescribed {
+            /// The module's words.
+            why: String,
+        },
+        /// A release file could not be fetched.
+        #[error(transparent)]
+        Unfetched(#[from] Unfetched),
+        /// The keys a module carries to check its archive with do not read.
+        #[error("the keys the archive is checked against could not be read: {why}")]
+        Keyring {
+            /// What reading them said.
+            why: crate::openpgp::Error,
+        },
+        /// A release file larger than one is.
+        #[error("{path} is {size} bytes, past what a release file is")]
+        TooLarge {
+            /// Its path below the archives' root.
+            path: String,
+            /// Its size.
+            size: usize,
+        },
+        /// A release file that does not verify.
+        #[error("{path}: {why}")]
+        Unverified {
+            /// Its path below the archives' root.
+            path: String,
+            /// What verifying it said.
+            why: crate::openpgp::Error,
+        },
+        /// A release file that does not read as one, its signature good.
+        #[error("{path} does not read as a release file")]
+        Unread {
+            /// Its path below the archives' root.
+            path: String,
+            /// Why it does not.
+            #[source]
+            why: atomos_debian::release::Error,
+        },
+        /// A release file of another suite than its path names: Debian's keys
+        /// sign every suite, and one served in another's place would pass
+        /// every other check (apt refuses it the same way).
+        #[error(
+            "{path} says it is of the suite `{said}`, not `{suite}`: another suite's release file \
+             served in its place"
+        )]
+        OtherSuite {
+            /// Its path below the archives' root.
+            path: String,
+            /// The suite its path names.
+            suite: String,
+            /// What its `Suite` and `Codename` say, between slashes.
+            said: String,
+        },
+        /// A release file without a date that reads.
+        #[error("{path} has no date that reads as one")]
+        Undated {
+            /// Its path below the archives' root.
+            path: String,
+        },
+        /// A release file dated after the moment it is verified as of.
+        #[error("{path} is dated {}, which has not come yet", crate::moment::readable(*date))]
+        NotYet {
+            /// Its path below the archives' root.
+            path: String,
+            /// Its date.
+            date: SystemTime,
+        },
+        /// A release file whose `Valid-Until` does not read.
+        #[error("{path} says it is good until a date that does not read")]
+        UnreadableUntil {
+            /// Its path below the archives' root.
+            path: String,
+        },
+        /// A release file served past its `Valid-Until`.
+        #[error(
+            "{path} was good until {} and is served still: a mirror that stopped following the \
+             archive",
+            crate::moment::readable(*until)
+        )]
+        Expired {
+            /// Its path below the archives' root.
+            path: String,
+            /// When it stopped being good.
+            until: SystemTime,
+        },
+        /// A release file older than one of its path this build machine
+        /// verified before, or the lock list or record names: a mirror that
+        /// froze or withholds what Debian published since, or a rollback.
+        #[error(
+            "{path} is dated {}, older than the {} {held}: a mirror that froze or withholds what \
+             Debian published since",
+            crate::moment::readable(seconds(*date)),
+            crate::moment::readable(seconds(*floor))
+        )]
+        Older {
+            /// Its path below the archives' root.
+            path: String,
+            /// Its date, in seconds since the epoch.
+            date: u64,
+            /// The date it is held to, the same way.
+            floor: u64,
+            /// What holds it there, in words.
+            held: &'static str,
+        },
+        /// An index could not be had.
+        #[error(transparent)]
+        Index(#[from] crate::index::Error),
+        /// The build asks for a release file the record does not name.
+        #[error(
+            "this build asks for {path}, which the record does not name: the modules are not those \
+             it was built with"
+        )]
+        Unrecorded {
+            /// The release file's path below the archives' root.
+            path: String,
+        },
+        /// The record names a release file the build does not ask for.
+        #[error(
+            "the record names {path}, which this build does not ask for: the modules are not those \
+             it was built with"
+        )]
+        Unasked {
+            /// The release file's path below the archives' root.
+            path: String,
+        },
+        /// The imports of snapshot.debian.org the record's files are in could not
+        /// be found.
+        #[error(transparent)]
+        Snapshot(#[from] crate::snapshot::Error),
+        /// Release files of the record's state could not be had or read.
+        #[error("{}", said(refused))]
+        Refused {
+            /// Why each could not.
+            refused: Vec<Error>,
+        },
+        /// A release file says otherwise than the record's.
+        #[error(
+            "{path}, as snapshot.debian.org keeps it at {at}, says `{said}` where the record says \
+             `{named}`: that is not the state it names"
+        )]
+        Differs {
+            /// Its path below the archives' root.
+            path: String,
+            /// Where snapshot.debian.org keeps it.
+            at: String,
+            /// The line it says.
+            said: String,
+            /// The line the record says.
+            named: String,
+        },
+        /// The release files say another state than the record names.
+        #[error(
+            "the release files snapshot.debian.org keeps say the state {found}, and the record \
+             names {recorded}"
+        )]
+        OtherState {
+            /// The state they say, in hexadecimal.
+            found: String,
+            /// The state the record names, in hexadecimal.
+            recorded: String,
+        },
+    }
 }
 
 /// The moment `seconds` after the epoch names.

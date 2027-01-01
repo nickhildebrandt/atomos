@@ -11,73 +11,77 @@ use crate::statement::{Malformed, Statement};
 /// bytes (`atomos_ledger::bundle::LONGEST`).
 pub const LONGEST: usize = 65_535;
 
-/// Why bytes are no signed statement.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Longer than a ledger's entry is.
-    #[error("a statement of {length} bytes is longer than the {LONGEST} a ledger's entry holds")]
-    Long {
-        /// How long it is.
-        length: usize,
-    },
-    /// Not printable ASCII and newlines, or its last line unended.
-    #[error("a statement is printable ASCII, a line each, every line ended by a newline")]
-    Text,
-    /// A line that is not the statement's.
-    #[error("line {line} of the statement is not what its form writes there")]
-    Line {
-        /// Its number, from one.
-        line: usize,
-        /// What is wrong with it, where it is a namespace or a field.
-        #[source]
-        why: Option<Malformed>,
-    },
-    /// No signature after the lines: nobody vouches for them.
-    #[error("the statement carries no signature: nobody vouches for it")]
-    Unsigned,
-    /// The signatures after the lines do not read.
-    #[error("the statement's signatures do not read")]
-    Signatures(#[source] administrator::Malformed),
-    /// Signatures that read, written another way than their one: indented,
-    /// wrapped otherwise or with a blank line. A ledger keeps one entry for
-    /// one statement and its signatures.
-    #[error("the statement's signatures are not written in their one way")]
-    Written,
+atomos_error::error! {
+    /// Why bytes are no signed statement.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Longer than a ledger's entry is.
+        #[error("a statement of {length} bytes is longer than the {LONGEST} a ledger's entry holds")]
+        Long {
+            /// How long it is.
+            length: usize,
+        },
+        /// Not printable ASCII and newlines, or its last line unended.
+        #[error("a statement is printable ASCII, a line each, every line ended by a newline")]
+        Text,
+        /// A line that is not the statement's.
+        #[error("line {line} of the statement is not what its form writes there")]
+        Line {
+            /// Its number, from one.
+            line: usize,
+            /// What is wrong with it, where it is a namespace or a field.
+            #[source]
+            why: Option<Malformed>,
+        },
+        /// No signature after the lines: nobody vouches for them.
+        #[error("the statement carries no signature: nobody vouches for it")]
+        Unsigned,
+        /// The signatures after the lines do not read.
+        #[error("the statement's signatures do not read")]
+        Signatures(#[source] administrator::Malformed),
+        /// Signatures that read, written another way than their one: indented,
+        /// wrapped otherwise or with a blank line. A ledger keeps one entry for
+        /// one statement and its signatures.
+        #[error("the statement's signatures are not written in their one way")]
+        Written,
+    }
 }
 
-/// Why a signed statement's signatures do not hold.
-#[derive(Debug, thiserror::Error)]
-pub enum Unverified {
-    /// A signature that is not over the statement, in its namespace.
-    #[error("signature {place} is not over the statement in its namespace")]
-    Signature {
-        /// Its place in the list, from one.
-        place: usize,
-        /// Why.
-        #[source]
-        why: administrator::Error,
-    },
-    /// A signature of a scheme a statement is not signed in yet: the
-    /// composite of an administrator's seed (decision 0452), which roadmap
-    /// M4.20 has every reader take.
-    #[error(
-        "signature {place} is a {scheme} signature, and a statement is signed by an \
-         administrator's Ed25519 key"
-    )]
-    Scheme {
-        /// Its place in the list, from one.
-        place: usize,
-        /// The scheme its line names.
-        scheme: &'static str,
-    },
-    /// A key that signed twice: one signer counted as two.
-    #[error("signature {place} is by {fingerprint}, which signed it before")]
-    Twice {
-        /// Its place in the list, from one.
-        place: usize,
-        /// The key's fingerprint.
-        fingerprint: String,
-    },
+atomos_error::error! {
+    /// Why a signed statement's signatures do not hold.
+    #[derive(Debug)]
+    pub enum Unverified {
+        /// A signature that is not over the statement, in its namespace.
+        #[error("signature {place} is not over the statement in its namespace")]
+        Signature {
+            /// Its place in the list, from one.
+            place: usize,
+            /// Why.
+            #[source]
+            why: administrator::Error,
+        },
+        /// A signature of a scheme a statement is not signed in yet: the
+        /// composite of an administrator's seed (decision 0452), which roadmap
+        /// M4.20 has every reader take.
+        #[error(
+            "signature {place} is a {scheme} signature, and a statement is signed by an \
+             administrator's Ed25519 key"
+        )]
+        Scheme {
+            /// Its place in the list, from one.
+            place: usize,
+            /// The scheme its line names.
+            scheme: &'static str,
+        },
+        /// A key that signed twice: one signer counted as two.
+        #[error("signature {place} is by {fingerprint}, which signed it before")]
+        Twice {
+            /// Its place in the list, from one.
+            place: usize,
+            /// The key's fingerprint.
+            fingerprint: String,
+        },
+    }
 }
 
 /// A statement and the signatures over it, the actor's first and each

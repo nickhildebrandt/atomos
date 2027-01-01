@@ -161,30 +161,37 @@ pub enum Named {
     Prefix(&'static str),
 }
 
-/// Why the scan refused a word, as glibc's getopt says it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{}", String::from_utf8_lossy(&self.text()))]
-pub enum Refused {
-    /// A letter no switch has: `invalid option -- 'x'`.
-    InvalidShort(u8),
-    /// A letter that requires an argument, at the end of the words.
-    ShortArgumentMissing(u8),
-    /// A long name no switch's name begins with: the word after `--`, its
-    /// argument and all.
-    Unrecognised(OsString),
-    /// A prefix of switches that differ: the word after `--`, its argument
-    /// and all, and glibc's list -- the first match, then each later match
-    /// that differs from the first, in the table's order.
-    Ambiguous {
-        /// The word after `--`.
-        given: OsString,
-        /// The names listed.
-        candidates: Vec<&'static str>,
-    },
-    /// A long option that requires an argument, at the end of the words.
-    LongArgumentMissing(&'static str),
-    /// A long option that takes none, given one after `=`.
-    LongArgumentUnexpected(&'static str),
+atomos_error::error! {
+    /// Why the scan refused a word, as glibc's getopt says it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// A letter no switch has: `invalid option -- 'x'`.
+        InvalidShort(u8),
+        /// A letter that requires an argument, at the end of the words.
+        ShortArgumentMissing(u8),
+        /// A long name no switch's name begins with: the word after `--`, its
+        /// argument and all.
+        Unrecognised(OsString),
+        /// A prefix of switches that differ: the word after `--`, its argument
+        /// and all, and glibc's list -- the first match, then each later match
+        /// that differs from the first, in the table's order.
+        Ambiguous {
+            /// The word after `--`.
+            given: OsString,
+            /// The names listed.
+            candidates: Vec<&'static str>,
+        },
+        /// A long option that requires an argument, at the end of the words.
+        LongArgumentMissing(&'static str),
+        /// A long option that takes none, given one after `=`.
+        LongArgumentUnexpected(&'static str),
+    }
+}
+
+impl std::fmt::Display for Refused {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(formatter, "{}", String::from_utf8_lossy(&self.text()))
+    }
 }
 
 impl Refused {

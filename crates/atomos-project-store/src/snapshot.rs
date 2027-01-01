@@ -94,95 +94,97 @@ pub struct Selection {
     absolute: BTreeSet<(String, Reading)>,
 }
 
-/// Why a version could not be taken.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The build's reader of sources could not read an input.
-    #[error("a source the build reads could not be read")]
-    Source {
-        /// Why.
-        #[source]
-        why: sources::Error,
-    },
-    /// An input in a place beside the project's file no version holds.
-    #[error(
-        "{path} is in {place}, which no version holds: the replica, the register, the brake's \
-         records, the vault and the keys stay where they are"
-    )]
-    Withheld {
-        /// The input, in the project's directory.
-        path: String,
-        /// The place.
-        place: String,
-    },
-    /// A path of a Git repository, which no version holds (Q-491).
-    #[error(
-        "{path} is in a Git repository, which no version holds: atomos never reads one, and a \
-         version written out never writes into one"
-    )]
-    Git {
-        /// The path, in the project's directory.
-        path: String,
-    },
-    /// A link the build copies as a link, leading out of the project.
-    #[error(
-        "{path} is a link to {target:?}, which leads out of the project: a version holds a link \
-         to a place inside it alone"
-    )]
-    LeadsOut {
-        /// The link, in the project's directory.
-        path: String,
-        /// Where it leads.
-        target: String,
-    },
-    /// A path reached through more links than [`MOST_LINKS`].
-    #[error("{path} is reached through more than {MOST_LINKS} links")]
-    Links {
-        /// The path, in the project's directory.
-        path: String,
-    },
-    /// A directory, where the build reads one file.
-    #[error("{path} is a directory, where the build reads a file")]
-    Directory {
-        /// The path, in the project's directory.
-        path: String,
-    },
-    /// A file, where the build reads a directory or a path below one.
-    #[error("{path} is a file, where the build reads a directory or a path below one")]
-    File {
-        /// The path, in the project's directory.
-        path: String,
-    },
-    /// A name no tree can hold.
-    #[error("{path} cannot be named in a version")]
-    Name {
-        /// The path, in the project's directory.
-        path: String,
-        /// Why.
-        #[source]
-        why: tree::Misnamed,
-    },
-    /// An object of the version could not be written.
-    #[error("the version could not be written")]
-    Object(#[source] object::Error),
-    /// Where a link of the project leads could not be read.
-    #[error("where the link {path} leads could not be read")]
-    Resolving {
-        /// The link, in the project's directory.
-        path: String,
-        /// Why.
-        #[source]
-        why: io::Error,
-    },
-    /// A directory of the project could not be listed.
-    #[error("{path} could not be listed")]
-    Listing {
-        /// The directory.
-        path: String,
-        /// Why.
-        #[source]
-        why: io::Error,
-    },
+atomos_error::error! {
+    /// Why a version could not be taken.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The build's reader of sources could not read an input.
+        #[error("a source the build reads could not be read")]
+        Source {
+            /// Why.
+            #[source]
+            why: sources::Error,
+        },
+        /// An input in a place beside the project's file no version holds.
+        #[error(
+            "{path} is in {place}, which no version holds: the replica, the register, the brake's \
+             records, the vault and the keys stay where they are"
+        )]
+        Withheld {
+            /// The input, in the project's directory.
+            path: String,
+            /// The place.
+            place: String,
+        },
+        /// A path of a Git repository, which no version holds (Q-491).
+        #[error(
+            "{path} is in a Git repository, which no version holds: atomos never reads one, and a \
+             version written out never writes into one"
+        )]
+        Git {
+            /// The path, in the project's directory.
+            path: String,
+        },
+        /// A link the build copies as a link, leading out of the project.
+        #[error(
+            "{path} is a link to {target:?}, which leads out of the project: a version holds a link \
+             to a place inside it alone"
+        )]
+        LeadsOut {
+            /// The link, in the project's directory.
+            path: String,
+            /// Where it leads.
+            target: String,
+        },
+        /// A path reached through more links than [`MOST_LINKS`].
+        #[error("{path} is reached through more than {MOST_LINKS} links")]
+        Links {
+            /// The path, in the project's directory.
+            path: String,
+        },
+        /// A directory, where the build reads one file.
+        #[error("{path} is a directory, where the build reads a file")]
+        Directory {
+            /// The path, in the project's directory.
+            path: String,
+        },
+        /// A file, where the build reads a directory or a path below one.
+        #[error("{path} is a file, where the build reads a directory or a path below one")]
+        File {
+            /// The path, in the project's directory.
+            path: String,
+        },
+        /// A name no tree can hold.
+        #[error("{path} cannot be named in a version")]
+        Name {
+            /// The path, in the project's directory.
+            path: String,
+            /// Why.
+            #[source]
+            why: tree::Misnamed,
+        },
+        /// An object of the version could not be written.
+        #[error("the version could not be written")]
+        Object(#[source] object::Error),
+        /// Where a link of the project leads could not be read.
+        #[error("where the link {path} leads could not be read")]
+        Resolving {
+            /// The link, in the project's directory.
+            path: String,
+            /// Why.
+            #[source]
+            why: io::Error,
+        },
+        /// A directory of the project could not be listed.
+        #[error("{path} could not be listed")]
+        Listing {
+            /// The directory.
+            path: String,
+            /// Why.
+            #[source]
+            why: io::Error,
+        },
+    }
 }
 
 impl Selection {

@@ -98,16 +98,18 @@ impl Colour {
     }
 }
 
-/// Why an image was not made of samples.
-#[derive(Debug, thiserror::Error)]
-pub enum Unencoded {
-    /// The samples, or the alpha plane's, are not as many as the image's
-    /// size and colour say, or there are none.
-    #[error("the samples are not as many as the image's size and colour say")]
-    Samples,
-    /// zlib could not compress them.
-    #[error("the samples could not be compressed")]
-    Compressed(#[source] io::Error),
+atomos_error::error! {
+    /// Why an image was not made of samples.
+    #[derive(Debug)]
+    pub enum Unencoded {
+        /// The samples, or the alpha plane's, are not as many as the image's
+        /// size and colour say, or there are none.
+        #[error("the samples are not as many as the image's size and colour say")]
+        Samples,
+        /// zlib could not compress them.
+        #[error("the samples could not be compressed")]
+        Compressed(#[source] io::Error),
+    }
 }
 
 /// A page's image, encoded as the file holds it.
@@ -254,40 +256,42 @@ pub struct ImageDocument {
     pub information: Information,
 }
 
-/// Why a document of image pages was not written.
-#[derive(Debug, thiserror::Error)]
-pub enum Unwritten {
-    /// It has no page.
-    #[error("a document of no pages is not written")]
-    Empty,
-    /// Page `page`, from one, is not 3 to 14 400 points each way at its
-    /// resolution, or is wider or higher in pixels than a PDF/A integer
-    /// says.
-    #[error("page {page} is not 3 to 14 400 points each way at its resolution")]
-    Size {
-        /// The page, from one.
-        page: usize,
-    },
-    /// The entry `key` of the document information holds a character XML
-    /// 1.0 cannot hold, or is longer than a PDF/A string.
-    #[error("the document's {key} cannot be written in PDF/A's metadata")]
-    Text {
-        /// The entry: `Title` or `Creator`.
-        key: &'static str,
-    },
-    /// The date is none a PDF writes: a field out of its range, or an
-    /// offset's hours and minutes of two signs.
-    #[error("the document's date is no date a PDF writes")]
-    Date,
-    /// The output intent's profile could not be written.
-    #[error("the output intent's profile could not be written")]
-    Profile(#[source] atomos_colour::Unusable),
-    /// The file's streams could not be compressed.
-    #[error("the document could not be compressed")]
-    Compressed(#[source] io::Error),
-    /// The fresh read did not hold the file as it was written.
-    #[error("the document does not read back as it was written")]
-    Unproven(#[source] Uncopied),
+atomos_error::error! {
+    /// Why a document of image pages was not written.
+    #[derive(Debug)]
+    pub enum Unwritten {
+        /// It has no page.
+        #[error("a document of no pages is not written")]
+        Empty,
+        /// Page `page`, from one, is not 3 to 14 400 points each way at its
+        /// resolution, or is wider or higher in pixels than a PDF/A integer
+        /// says.
+        #[error("page {page} is not 3 to 14 400 points each way at its resolution")]
+        Size {
+            /// The page, from one.
+            page: usize,
+        },
+        /// The entry `key` of the document information holds a character XML
+        /// 1.0 cannot hold, or is longer than a PDF/A string.
+        #[error("the document's {key} cannot be written in PDF/A's metadata")]
+        Text {
+            /// The entry: `Title` or `Creator`.
+            key: &'static str,
+        },
+        /// The date is none a PDF writes: a field out of its range, or an
+        /// offset's hours and minutes of two signs.
+        #[error("the document's date is no date a PDF writes")]
+        Date,
+        /// The output intent's profile could not be written.
+        #[error("the output intent's profile could not be written")]
+        Profile(#[source] atomos_colour::Unusable),
+        /// The file's streams could not be compressed.
+        #[error("the document could not be compressed")]
+        Compressed(#[source] io::Error),
+        /// The fresh read did not hold the file as it was written.
+        #[error("the document does not read back as it was written")]
+        Unproven(#[source] Uncopied),
+    }
 }
 
 /// `document` written to PDF/A-2b's rules, proven by `reopen`.

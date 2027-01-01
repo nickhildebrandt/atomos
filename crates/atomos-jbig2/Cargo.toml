@@ -29,11 +29,9 @@ version = "abc33a272b68c018b12c9f56b918925fe97e54d4"
 atomos-budget = { workspace = true }
 # A generic region coded by MMR is a Group 4 fax picture (T.88 §6.2.6).
 atomos-ccitt = { workspace = true }
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
-# A test's failure says an error whole, its causes with it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

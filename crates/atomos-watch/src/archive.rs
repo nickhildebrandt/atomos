@@ -117,92 +117,94 @@ pub enum Packing<'a> {
 /// archive.
 pub type Contents = BTreeMap<String, Vec<u8>>;
 
-/// Why an upstream's archive is not read: each refusal names the member,
-/// the kind or the bound that refused it.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The `.crate`'s gzip expands past its ratio.
-    #[error("its gzip expands to more than {ratio} times its {compressed} bytes")]
-    Ratio {
-        /// What the gzip is.
-        compressed: u64,
-        /// The most it may expand per byte.
-        ratio: u64,
-    },
-    /// The bounded decoder refused the gzip around the tar: it decodes past
-    /// [`EXPANDED_BYTES`], is no gzip, or is followed by other bytes.
-    #[error("its gzip is refused")]
-    Compression(#[source] decoder::Error),
-    /// The tar does not read, or holds more than a bound of [`LIMITS`].
-    #[error("its tar does not read")]
-    Tar(#[source] tar::Error),
-    /// The crate's directory, as asked, is no name a member may have.
-    #[error("the crate's directory {top} is no name a member may have")]
-    Top {
-        /// The directory, as asked.
-        top: String,
-        /// Why it is none.
-        #[source]
-        refusal: Refusal,
-    },
-    /// A member's name is no path of a file of the archive.
-    #[error("its member {name} is named as no file of it can be")]
-    Name {
-        /// The member, as a person reads its name.
-        name: String,
-        /// Why its name is none.
-        #[source]
-        refusal: Refusal,
-    },
-    /// A member's name is no UTF-8.
-    #[error("its member {name} is named in bytes that are no UTF-8")]
-    NotText {
-        /// The member, a byte that is not UTF-8 shown as the replacement
-        /// character.
-        name: String,
-    },
-    /// A member that is no regular file, directory or global header.
-    #[error("its member {name} is a {kind}, and the watch reads regular files alone")]
-    Kind {
-        /// The member.
-        name: String,
-        /// Its kind.
-        kind: Kind,
-    },
-    /// A regular file stored sparse, its holes in no byte of the archive.
-    #[error(
-        "its member {name} is stored sparse, its holes in no byte of the archive, as neither \
-         Cargo nor git archive stores a file"
-    )]
-    Sparse {
-        /// The member.
-        name: String,
-    },
-    /// A global header with a record other than the commit's name.
-    #[error(
-        "its global header holds the record {keyword}, which an extractor applies to every member \
-         after it"
-    )]
-    Global {
-        /// The record's keyword.
-        keyword: String,
-    },
-    /// A member declaring more bytes than the archive can hold.
-    #[error("its member {name} declares {size} bytes, more than the {most} the archive can hold")]
-    Declared {
-        /// The member.
-        name: String,
-        /// The size its header declares.
-        size: u64,
-        /// The most the archive's bytes can hold of it.
-        most: u64,
-    },
-    /// A path named twice, or as a file and as a folder.
-    #[error("{path} is named twice in it, or as a file and as a folder")]
-    Twice {
-        /// The path, below the crate's directory or from the root.
-        path: String,
-    },
+atomos_error::error! {
+    /// Why an upstream's archive is not read: each refusal names the member,
+    /// the kind or the bound that refused it.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The `.crate`'s gzip expands past its ratio.
+        #[error("its gzip expands to more than {ratio} times its {compressed} bytes")]
+        Ratio {
+            /// What the gzip is.
+            compressed: u64,
+            /// The most it may expand per byte.
+            ratio: u64,
+        },
+        /// The bounded decoder refused the gzip around the tar: it decodes past
+        /// [`EXPANDED_BYTES`], is no gzip, or is followed by other bytes.
+        #[error("its gzip is refused")]
+        Compression(#[source] decoder::Error),
+        /// The tar does not read, or holds more than a bound of [`LIMITS`].
+        #[error("its tar does not read")]
+        Tar(#[source] tar::Error),
+        /// The crate's directory, as asked, is no name a member may have.
+        #[error("the crate's directory {top} is no name a member may have")]
+        Top {
+            /// The directory, as asked.
+            top: String,
+            /// Why it is none.
+            #[source]
+            refusal: Refusal,
+        },
+        /// A member's name is no path of a file of the archive.
+        #[error("its member {name} is named as no file of it can be")]
+        Name {
+            /// The member, as a person reads its name.
+            name: String,
+            /// Why its name is none.
+            #[source]
+            refusal: Refusal,
+        },
+        /// A member's name is no UTF-8.
+        #[error("its member {name} is named in bytes that are no UTF-8")]
+        NotText {
+            /// The member, a byte that is not UTF-8 shown as the replacement
+            /// character.
+            name: String,
+        },
+        /// A member that is no regular file, directory or global header.
+        #[error("its member {name} is a {kind}, and the watch reads regular files alone")]
+        Kind {
+            /// The member.
+            name: String,
+            /// Its kind.
+            kind: Kind,
+        },
+        /// A regular file stored sparse, its holes in no byte of the archive.
+        #[error(
+            "its member {name} is stored sparse, its holes in no byte of the archive, as neither \
+             Cargo nor git archive stores a file"
+        )]
+        Sparse {
+            /// The member.
+            name: String,
+        },
+        /// A global header with a record other than the commit's name.
+        #[error(
+            "its global header holds the record {keyword}, which an extractor applies to every member \
+             after it"
+        )]
+        Global {
+            /// The record's keyword.
+            keyword: String,
+        },
+        /// A member declaring more bytes than the archive can hold.
+        #[error("its member {name} declares {size} bytes, more than the {most} the archive can hold")]
+        Declared {
+            /// The member.
+            name: String,
+            /// The size its header declares.
+            size: u64,
+            /// The most the archive's bytes can hold of it.
+            most: u64,
+        },
+        /// A path named twice, or as a file and as a folder.
+        #[error("{path} is named twice in it, or as a file and as a folder")]
+        Twice {
+            /// The path, below the crate's directory or from the root.
+            path: String,
+        },
+    }
 }
 
 /// The files of `archive`, packed as `packing` says, within [`LIMITS`]:

@@ -97,50 +97,52 @@ pub const RESYNC_REQUIRED: &str =
 /// How much of a file is read at a time.
 const CHUNK: usize = 16 * 1024;
 
-/// Why a service's word could not be taken.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The Varlink call failed.
-    #[error("the service could not be asked")]
-    Varlink(#[from] varlink::Error),
-    /// The power service's state could not be read.
-    #[error("the power service's state could not be read")]
-    Power(#[from] power::Error),
-    /// The Network Manager's answer could not be read.
-    #[error("the network manager's answer could not be read")]
-    Network(#[from] network::Error),
-    /// The Bluetooth service's answer could not be read.
-    #[error("the Bluetooth service's answer could not be read")]
-    Bluetooth(#[from] bluetooth::Error),
-    /// A file could not be opened, or asked what it is.
-    #[error("the file could not be opened")]
-    Opened(#[source] Errno),
-    /// A file could not be read.
-    #[error("the file could not be read")]
-    File(#[source] glib::Error),
-    /// A file is longer than what is read of it.
-    #[error("the file is longer than {0} bytes")]
-    TooLong(usize),
-    /// The sound server could not be spoken to.
-    #[error("the sound server could not be followed")]
-    Sound(#[from] crate::pulse::Error),
-    /// A service on the bus could not be asked.
-    #[error("the service on the bus could not be asked")]
-    Bus(#[source] glib::Error),
-    /// A file is not a regular file: a directory, a device or a pipe.
-    #[error("the file is not a regular file")]
-    Irregular,
-    /// The decode helper made no picture of it: it refused it, broke its
-    /// protocol, did not answer in time or ended before it answered
-    /// (decision 0247).
-    #[error("the picture could not be decoded")]
-    Picture(#[source] atomos_picture::client::Error),
-    /// A picture's side the decode helper is never asked for.
-    #[error("the picture cannot be asked for at that size")]
-    Side(#[source] atomos_picture::protocol::Malformed),
-    /// Work on GIO's pool of threads panicked (the rulebook, R12.2).
-    #[error("work on a worker thread panicked")]
-    Panicked,
+atomos_error::error! {
+    /// Why a service's word could not be taken.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The Varlink call failed.
+        #[error("the service could not be asked")]
+        Varlink(#[from] varlink::Error),
+        /// The power service's state could not be read.
+        #[error("the power service's state could not be read")]
+        Power(#[from] power::Error),
+        /// The Network Manager's answer could not be read.
+        #[error("the network manager's answer could not be read")]
+        Network(#[from] network::Error),
+        /// The Bluetooth service's answer could not be read.
+        #[error("the Bluetooth service's answer could not be read")]
+        Bluetooth(#[from] bluetooth::Error),
+        /// A file could not be opened, or asked what it is.
+        #[error("the file could not be opened")]
+        Opened(#[source] Errno),
+        /// A file could not be read.
+        #[error("the file could not be read")]
+        File(#[source] glib::Error),
+        /// A file is longer than what is read of it.
+        #[error("the file is longer than {0} bytes")]
+        TooLong(usize),
+        /// The sound server could not be spoken to.
+        #[error("the sound server could not be followed")]
+        Sound(#[from] crate::pulse::Error),
+        /// A service on the bus could not be asked.
+        #[error("the service on the bus could not be asked")]
+        Bus(#[source] glib::Error),
+        /// A file is not a regular file: a directory, a device or a pipe.
+        #[error("the file is not a regular file")]
+        Irregular,
+        /// The decode helper made no picture of it: it refused it, broke its
+        /// protocol, did not answer in time or ended before it answered
+        /// (decision 0247).
+        #[error("the picture could not be decoded")]
+        Picture(#[source] atomos_picture::client::Error),
+        /// A picture's side the decode helper is never asked for.
+        #[error("the picture cannot be asked for at that size")]
+        Side(#[source] atomos_picture::protocol::Malformed),
+        /// Work on GIO's pool of threads panicked (the rulebook, R12.2).
+        #[error("work on a worker thread panicked")]
+        Panicked,
+    }
 }
 
 impl Error {

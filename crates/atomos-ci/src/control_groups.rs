@@ -200,110 +200,112 @@ pub fn settings(processors: NonZeroUsize) -> Vec<Setting> {
     ]
 }
 
-/// What went wrong with a run's control groups.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file of the hierarchy, or a process's, could not be read.
-    #[error("{} could not be read", path.display())]
-    Read {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file of a group could not be written.
-    #[error("{} could not be written", path.display())]
-    Write {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A group could not be made.
-    #[error("the group {} could not be made", path.display())]
-    Made {
-        /// The group.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A word that names no process.
-    #[error("{word:?} is no process's ID")]
-    Unparsed {
-        /// The word.
-        word: String,
-    },
-    /// A word that names no count of processors.
-    #[error("{word:?} is no count of processors")]
-    Uncounted {
-        /// The word.
-        word: String,
-    },
-    /// A process is in no group of the unified hierarchy.
-    #[error("process {pid} is in no group of the unified hierarchy (cgroup v2)")]
-    Ungrouped {
-        /// The process.
-        pid: u32,
-    },
-    /// The group is no scope of a run.
-    #[error(
-        "{} is no scope of a run of acceptance tests ({SCOPE_PREFIX}<n>{SCOPE_SUFFIX}), and nothing is laid in it",
-        path.display()
-    )]
-    Foreign {
-        /// The group.
-        path: PathBuf,
-    },
-    /// A controller the run hands down was not delegated to its scope.
-    #[error(
-        "the scope {} was not delegated the {missing} controller (it has: {available}); the user's service manager hands it down where its user@.service delegates it",
-        scope.display()
-    )]
-    Undelegated {
-        /// The scope.
-        scope: PathBuf,
-        /// The controller.
-        missing: &'static str,
-        /// Those it was given.
-        available: String,
-    },
-    /// The scope still holds processes of its own once the driver left it.
-    #[error(
-        "the scope {} still holds processes {pids} once its driver moved to {RUNNER}/, and no controller can be handed down past them",
-        scope.display()
-    )]
-    Occupied {
-        /// The scope.
-        scope: PathBuf,
-        /// The processes, as the scope lists them.
-        pids: String,
-    },
-    /// A tree that was not laid.
-    #[error("{} holds no tree of a run: no {TESTS}/ and {BUILDS}/ in it", scope.display())]
-    Unlaid {
-        /// The scope.
-        scope: PathBuf,
-    },
-    /// A test's name that cannot name a group.
-    #[error("{name:?} names no group: a name of a test is one path's step, of up to 255 bytes")]
-    Unnamed {
-        /// The name.
-        name: String,
-    },
-    /// A test's group did not empty once its processes were killed.
-    #[error(
-        "{} still held processes {within:?} after they were killed",
-        group.display()
-    )]
-    Unemptied {
-        /// The group.
-        group: PathBuf,
-        /// How long it was waited for.
-        within: Duration,
-    },
+atomos_error::error! {
+    /// What went wrong with a run's control groups.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file of the hierarchy, or a process's, could not be read.
+        #[error("{} could not be read", path.display())]
+        Read {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file of a group could not be written.
+        #[error("{} could not be written", path.display())]
+        Write {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A group could not be made.
+        #[error("the group {} could not be made", path.display())]
+        Made {
+            /// The group.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A word that names no process.
+        #[error("{word:?} is no process's ID")]
+        Unparsed {
+            /// The word.
+            word: String,
+        },
+        /// A word that names no count of processors.
+        #[error("{word:?} is no count of processors")]
+        Uncounted {
+            /// The word.
+            word: String,
+        },
+        /// A process is in no group of the unified hierarchy.
+        #[error("process {pid} is in no group of the unified hierarchy (cgroup v2)")]
+        Ungrouped {
+            /// The process.
+            pid: u32,
+        },
+        /// The group is no scope of a run.
+        #[error(
+            "{} is no scope of a run of acceptance tests ({SCOPE_PREFIX}<n>{SCOPE_SUFFIX}), and nothing is laid in it",
+            path.display()
+        )]
+        Foreign {
+            /// The group.
+            path: PathBuf,
+        },
+        /// A controller the run hands down was not delegated to its scope.
+        #[error(
+            "the scope {} was not delegated the {missing} controller (it has: {available}); the user's service manager hands it down where its user@.service delegates it",
+            scope.display()
+        )]
+        Undelegated {
+            /// The scope.
+            scope: PathBuf,
+            /// The controller.
+            missing: &'static str,
+            /// Those it was given.
+            available: String,
+        },
+        /// The scope still holds processes of its own once the driver left it.
+        #[error(
+            "the scope {} still holds processes {pids} once its driver moved to {RUNNER}/, and no controller can be handed down past them",
+            scope.display()
+        )]
+        Occupied {
+            /// The scope.
+            scope: PathBuf,
+            /// The processes, as the scope lists them.
+            pids: String,
+        },
+        /// A tree that was not laid.
+        #[error("{} holds no tree of a run: no {TESTS}/ and {BUILDS}/ in it", scope.display())]
+        Unlaid {
+            /// The scope.
+            scope: PathBuf,
+        },
+        /// A test's name that cannot name a group.
+        #[error("{name:?} names no group: a name of a test is one path's step, of up to 255 bytes")]
+        Unnamed {
+            /// The name.
+            name: String,
+        },
+        /// A test's group did not empty once its processes were killed.
+        #[error(
+            "{} still held processes {within:?} after they were killed",
+            group.display()
+        )]
+        Unemptied {
+            /// The group.
+            group: PathBuf,
+            /// How long it was waited for.
+            within: Duration,
+        },
+    }
 }
 
 /// The slice a person's apps run in, directly in the person's service

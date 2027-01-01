@@ -149,26 +149,28 @@ pub struct Answer {
     pub texts: Vec<String>,
 }
 
-/// Why no answer could be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// What came is no DNS message, or the name no question carries.
-    #[error("what was answered is no DNS answer to the question: {0}")]
-    Malformed(atomos_dns::Error),
-    /// What came answers another question.
-    #[error("what was answered is the answer to another question")]
-    Stranger,
-    /// What came is a question, not an answer.
-    #[error("what was answered is a question, not an answer")]
-    Question,
-    /// Nothing that could be read came.
-    #[error("{server} did not answer: {why}")]
-    Unanswered {
-        /// Who was asked.
-        server: SocketAddrV4,
-        /// What happened instead.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why no answer could be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// What came is no DNS message, or the name no question carries.
+        #[error("what was answered is no DNS answer to the question: {0}")]
+        Malformed(atomos_dns::Error),
+        /// What came answers another question.
+        #[error("what was answered is the answer to another question")]
+        Stranger,
+        /// What came is a question, not an answer.
+        #[error("what was answered is a question, not an answer")]
+        Question,
+        /// Nothing that could be read came.
+        #[error("{server} did not answer: {why}")]
+        Unanswered {
+            /// Who was asked.
+            server: SocketAddrV4,
+            /// What happened instead.
+            why: String,
+        },
+    }
 }
 
 /// The question `id` puts: `kind` of `name`, of class IN, recursion

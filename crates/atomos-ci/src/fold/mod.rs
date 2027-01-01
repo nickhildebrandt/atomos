@@ -103,24 +103,26 @@ pub enum Command {
     },
 }
 
-/// What is wrong with a command line of `fold`.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Misused {
-    /// No tool named.
-    #[error("fold names no tool: rows, locks, numbers, derived or check")]
-    Untooled,
-    /// A tool no one knows.
-    #[error("fold has no tool {0}: rows, locks, numbers, derived or check")]
-    Unknown(String),
-    /// A driver's command line without Git's four arguments.
-    #[error("fold {0} --driver takes Git's four: the base's file, ours's, theirs' and the path")]
-    Undriven(&'static str),
-    /// A merge given no path.
-    #[error("fold {0} names no path to merge")]
-    Unpathed(&'static str),
-    /// A check without what it checks.
-    #[error("fold check takes --onto <stack> and the block's commit, or --base <base> and a pin")]
-    Unchecked,
+atomos_error::error! {
+    /// What is wrong with a command line of `fold`.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Misused {
+        /// No tool named.
+        #[error("fold names no tool: rows, locks, numbers, derived or check")]
+        Untooled,
+        /// A tool no one knows.
+        #[error("fold has no tool {0}: rows, locks, numbers, derived or check")]
+        Unknown(String),
+        /// A driver's command line without Git's four arguments.
+        #[error("fold {0} --driver takes Git's four: the base's file, ours's, theirs' and the path")]
+        Undriven(&'static str),
+        /// A merge given no path.
+        #[error("fold {0} names no path to merge")]
+        Unpathed(&'static str),
+        /// A check without what it checks.
+        #[error("fold check takes --onto <stack> and the block's commit, or --base <base> and a pin")]
+        Unchecked,
+    }
 }
 
 /// A command line of `fold`, read: `rows|locks|numbers|derived <path>...`,
@@ -178,97 +180,99 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
     }
 }
 
-/// Why a fold could not be made or checked.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Git could not be asked, or refused.
-    #[error(transparent)]
-    Repository(#[from] repository::Error),
-    /// The path holds no conflict, or one side's version is not there.
-    #[error(
-        "{path}: both sides cannot be read from the index ({held}): a fold merges a path a pick left in conflict, changed on both sides"
-    )]
-    Sideless {
-        /// The path.
-        path: String,
-        /// Which stages the index holds of it.
-        held: String,
-    },
-    /// A version Git handed a driver could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A path the table names another merge for, or none.
-    #[error(
-        "{path}: .gitattributes names {}, not merge={}: a path is merged as the table says",
-        .named.as_deref().map_or_else(|| "no merge of the fold's".to_owned(), |named| format!("merge={named}")),
-        .merge.driver()
-    )]
-    Unattributed {
-        /// The path.
-        path: String,
-        /// The driver the table names for it, where it names one.
-        named: Option<String>,
-        /// The merge asked.
-        merge: Merge,
-    },
-    /// A version that is no text.
-    #[error("{path}: {side}'s version is not UTF-8")]
-    Unreadable {
-        /// The path.
-        path: String,
-        /// Whose.
-        side: &'static str,
-    },
-    /// A version of a lock that is none.
-    #[error("{path}: {side}'s version is no lock")]
-    Unlocked {
-        /// The path.
-        path: String,
-        /// Whose.
-        side: &'static str,
-        /// Why.
-        #[source]
-        source: locks::Error,
-    },
-    /// The work tree is not the index, which the check reads.
-    #[error(
-        "the work tree is not the index: {paths}; stage or remove each, so that the compile sees the tree the checks read"
-    )]
-    Unsettled {
-        /// Each path, as `git status` says it.
-        paths: String,
-    },
-    /// A commit that is no pick's: a merge, or a root.
-    #[error("{commit} has {parents} parent(s): a pick's commit has one, its base")]
-    Unpicked {
-        /// The commit, as named.
-        commit: String,
-        /// How many parents it has.
-        parents: usize,
-    },
-    /// The merged file could not be written.
-    #[error("{} could not be written", path.display())]
-    Unwritten {
-        /// It.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A merged lock Cargo refuses.
-    #[error("cargo metadata --locked refuses the merged {path}, written and not staged: {said}")]
-    Refused {
-        /// The lock's path.
-        path: String,
-        /// What Cargo said.
-        said: String,
-    },
+atomos_error::error! {
+    /// Why a fold could not be made or checked.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Git could not be asked, or refused.
+        #[error(transparent)]
+        Repository(#[from] repository::Error),
+        /// The path holds no conflict, or one side's version is not there.
+        #[error(
+            "{path}: both sides cannot be read from the index ({held}): a fold merges a path a pick left in conflict, changed on both sides"
+        )]
+        Sideless {
+            /// The path.
+            path: String,
+            /// Which stages the index holds of it.
+            held: String,
+        },
+        /// A version Git handed a driver could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A path the table names another merge for, or none.
+        #[error(
+            "{path}: .gitattributes names {}, not merge={}: a path is merged as the table says",
+            named.as_deref().map_or_else(|| "no merge of the fold's".to_owned(), |named| format!("merge={named}")),
+            merge.driver()
+        )]
+        Unattributed {
+            /// The path.
+            path: String,
+            /// The driver the table names for it, where it names one.
+            named: Option<String>,
+            /// The merge asked.
+            merge: Merge,
+        },
+        /// A version that is no text.
+        #[error("{path}: {side}'s version is not UTF-8")]
+        Unreadable {
+            /// The path.
+            path: String,
+            /// Whose.
+            side: &'static str,
+        },
+        /// A version of a lock that is none.
+        #[error("{path}: {side}'s version is no lock")]
+        Unlocked {
+            /// The path.
+            path: String,
+            /// Whose.
+            side: &'static str,
+            /// Why.
+            #[source]
+            source: locks::Error,
+        },
+        /// The work tree is not the index, which the check reads.
+        #[error(
+            "the work tree is not the index: {paths}; stage or remove each, so that the compile sees the tree the checks read"
+        )]
+        Unsettled {
+            /// Each path, as `git status` says it.
+            paths: String,
+        },
+        /// A commit that is no pick's: a merge, or a root.
+        #[error("{commit} has {parents} parent(s): a pick's commit has one, its base")]
+        Unpicked {
+            /// The commit, as named.
+            commit: String,
+            /// How many parents it has.
+            parents: usize,
+        },
+        /// The merged file could not be written.
+        #[error("{} could not be written", path.display())]
+        Unwritten {
+            /// It.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A merged lock Cargo refuses.
+        #[error("cargo metadata --locked refuses the merged {path}, written and not staged: {said}")]
+        Refused {
+            /// The lock's path.
+            path: String,
+            /// What Cargo said.
+            said: String,
+        },
+    }
 }
 
 /// The three versions, as a person names them.
@@ -653,7 +657,7 @@ fn resolved(root: &Path, merge: Merge, paths: &[String], output: &Output) -> boo
 
 #[cfg(test)]
 mod tests {
-    use super::{Command, Merge, Misused, counted, merged, read_command};
+    use super::{Command, Error, Merge, Misused, counted, merged, read_command};
     use crate::fold::merge::Piece;
 
     fn words(line: &str) -> Vec<String> {
@@ -802,6 +806,36 @@ mod tests {
                 &["a 1".to_owned()]
             ),
             ["counted: a 3"]
+        );
+    }
+
+    /// A path `.gitattributes` names no merge or another merge for says
+    /// which, and the merge the table asks. Oracle: the words the fold
+    /// says for each.
+    #[test]
+    fn a_path_merged_otherwise_than_the_table_says_names_both_merges() {
+        let unattributed = |named: Option<&str>| {
+            Error::Unattributed {
+                path: "ci/owners.tsv".to_owned(),
+                named: named.map(str::to_owned),
+                merge: Merge::Rows,
+            }
+            .to_string()
+        };
+        let asked = Merge::Rows.driver();
+        assert_eq!(
+            unattributed(None),
+            format!(
+                "ci/owners.tsv: .gitattributes names no merge of the fold's, not merge={asked}: a \
+                 path is merged as the table says"
+            )
+        );
+        assert_eq!(
+            unattributed(Some("binary")),
+            format!(
+                "ci/owners.tsv: .gitattributes names merge=binary, not merge={asked}: a path is \
+                 merged as the table says"
+            )
         );
     }
 }

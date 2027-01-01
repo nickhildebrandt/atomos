@@ -49,6 +49,8 @@ harness = false
 name = "descriptors"
 
 [dependencies]
+# Its error type (CONTRIBUTING.md 5d, rule 22).
+atomos-error = { workspace = true }
 # The one reading of now (§5d rule 28): the clock the loop's timers and
 # waits are reckoned on, the machine's or a test's, which the test moves.
 atomos-monotonic = { workspace = true }
@@ -60,15 +62,11 @@ atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's ID and signals
 # (decision 0200).
 atomos-syscall-process = { workspace = true }
-# Its error type (CONTRIBUTING.md 5d, rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A watched file appended to, as a program appends: by the one leaf of the
 # append form (§5d rule 52).
 atomos-append = { workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The one definition of a median and its spread the measured rounds of the
 # store of deadlines are said in (decision 0343).
 atomos-statistics = { workspace = true }

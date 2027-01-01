@@ -45,171 +45,175 @@ use crate::sys;
 /// are loaded: a USB stick takes seconds to be counted, a virtual disk none.
 const PATIENCE: Duration = Duration::from_secs(15);
 
-/// Why the ID, or the name from it, could not be kept.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// A file could not be read.
-    #[error("reading {}: {why}", path.display())]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// A file could not be written.
-    #[error("writing {}: {why}", path.display())]
-    Unwritten {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// A file could not be created.
-    #[error("creating {}: {why}", path.display())]
-    Uncreated {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// A directory could not be made.
-    #[error("making {}: {why}", path.display())]
-    Unmade {
-        /// The directory.
-        path: PathBuf,
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// The kernel's release could not be read.
-    #[error("reading the kernel's release: {why}")]
-    Release {
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// The ESP could not be mounted.
-    #[error("mounting {}: {why}", partition.display())]
-    Unmounted {
-        /// Its device.
-        partition: PathBuf,
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// The ESP could not be let go of once its ID could not be kept on it.
-    #[error(
-        "{unkept}; and {} stays at {}, as unmounting it failed: {why}",
-        partition.display(),
-        esp::RUNNING_AT
-    )]
-    StillMounted {
-        /// Its device.
-        partition: PathBuf,
-        /// Why the ID could not be kept on it.
-        unkept: Box<Error>,
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// The file holds no machine ID.
-    #[error("{} is not a machine ID, and is left as it is", path.display())]
-    NotAnId {
-        /// The file.
-        path: PathBuf,
-    },
-    /// The kernel's randomness could not be drawn.
-    #[error("drawing the kernel's randomness: {why}")]
-    Undrawn {
-        /// What the kernel answered.
-        why: atomos_syscall_process::Errno,
-    },
-    /// The EFI variables could not be mounted.
-    #[error("mounting the EFI variables: {why}")]
-    VariablesUnmounted {
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// The EFI variables could not be let go of.
-    #[error("unmounting the EFI variables: {why}")]
-    VariablesStillMounted {
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// The firmware's variable could not be read: said by the variable's
-    /// own file.
-    #[error("{}", atomos_error::said(.0))]
-    VariableUnread(atomos_uefi_variables::Error),
-    /// The firmware's variable holds no partition's GUID.
-    #[error(
-        "{} does not hold a partition's GUID",
-        Variable::LOADER_DEVICE_PART_UUID
-    )]
-    Unguided,
-    /// The disk of the verified slot carries no partition with the GUID
-    /// the firmware names.
-    #[error(
-        "{}, the disk of the slot verified at this start, holds no partition with the GUID the \
-         firmware names ({}): the machine has no ESP of its own",
-        disk.display(),
-        Variable::LOADER_DEVICE_PART_UUID
-    )]
-    NotOnTheStartedDisk {
-        /// The disk, as `/dev` names it.
-        disk: PathBuf,
-    },
-    /// No disk showed a slot holding the system in time.
-    #[error(
-        "no disk shows a slot whose verity partition's top block hashes to the root hash within \
-         {} s: the system the command line names is on no disk here",
-        PATIENCE.as_secs()
-    )]
-    NoSlot,
-    /// The system on another disk than the one the machine started from.
-    #[error(
-        "the system the command line names is on a disk the machine did not start from -- an \
-         installation medium of the same build, or another machine's disk -- and on none it did \
-         within {} s: it is not started from there",
-        PATIENCE.as_secs()
-    )]
-    NotOnTheBootedDisk,
-    /// The system on two disks whose ESPs both carry the GUID the firmware
-    /// names.
-    #[error(
-        "the system the command line names is on two disks whose ESPs both carry the GUID of \
-         the one the machine started from -- two copies of one image: which it started from is \
-         not known, and neither is started, as an update would write the other"
-    )]
-    TwoDisks,
-    /// The kernel's hash could not be asked.
-    #[error("hashing a slot's top block with the kernel's SHA-256: {why}")]
-    Unhashed {
-        /// What the kernel said.
-        why: atomos_syscall_process::Errno,
-    },
-    /// A file of `depmod`'s is not of its form.
-    #[error("reading {}: {why}", path.display())]
-    Unformed {
-        /// The file.
-        path: PathBuf,
-        /// What is wrong with it, said whole.
-        why: String,
-    },
-    /// A module could not be loaded.
-    #[error(transparent)]
-    Unloaded(#[from] Unloaded),
-    /// The kernel's announcements of its devices could not be heard.
-    #[error("hearing the kernel's announcements of its devices: {why}")]
-    Unheard {
-        /// What the system said.
-        why: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the ID, or the name from it, could not be kept.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// A file could not be read.
+        #[error("reading {}: {why}", path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// A file could not be written.
+        #[error("writing {}: {why}", path.display())]
+        Unwritten {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// A file could not be created.
+        #[error("creating {}: {why}", path.display())]
+        Uncreated {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// A directory could not be made.
+        #[error("making {}: {why}", path.display())]
+        Unmade {
+            /// The directory.
+            path: PathBuf,
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// The kernel's release could not be read.
+        #[error("reading the kernel's release: {why}")]
+        Release {
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// The ESP could not be mounted.
+        #[error("mounting {}: {why}", partition.display())]
+        Unmounted {
+            /// Its device.
+            partition: PathBuf,
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// The ESP could not be let go of once its ID could not be kept on it.
+        #[error(
+            "{unkept}; and {} stays at {}, as unmounting it failed: {why}",
+            partition.display(),
+            esp::RUNNING_AT
+        )]
+        StillMounted {
+            /// Its device.
+            partition: PathBuf,
+            /// Why the ID could not be kept on it.
+            unkept: Box<Error>,
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// The file holds no machine ID.
+        #[error("{} is not a machine ID, and is left as it is", path.display())]
+        NotAnId {
+            /// The file.
+            path: PathBuf,
+        },
+        /// The kernel's randomness could not be drawn.
+        #[error("drawing the kernel's randomness: {why}")]
+        Undrawn {
+            /// What the kernel answered.
+            why: atomos_syscall_process::Errno,
+        },
+        /// The EFI variables could not be mounted.
+        #[error("mounting the EFI variables: {why}")]
+        VariablesUnmounted {
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// The EFI variables could not be let go of.
+        #[error("unmounting the EFI variables: {why}")]
+        VariablesStillMounted {
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// The firmware's variable could not be read: said by the variable's
+        /// own file.
+        #[error("{}", atomos_error::said(.0))]
+        VariableUnread(atomos_uefi_variables::Error),
+        /// The firmware's variable holds no partition's GUID.
+        #[error(
+            "{} does not hold a partition's GUID",
+            Variable::LOADER_DEVICE_PART_UUID
+        )]
+        Unguided,
+        /// The disk of the verified slot carries no partition with the GUID
+        /// the firmware names.
+        #[error(
+            "{}, the disk of the slot verified at this start, holds no partition with the GUID the \
+             firmware names ({}): the machine has no ESP of its own",
+            disk.display(),
+            Variable::LOADER_DEVICE_PART_UUID
+        )]
+        NotOnTheStartedDisk {
+            /// The disk, as `/dev` names it.
+            disk: PathBuf,
+        },
+        /// No disk showed a slot holding the system in time.
+        #[error(
+            "no disk shows a slot whose verity partition's top block hashes to the root hash within \
+             {} s: the system the command line names is on no disk here",
+            PATIENCE.as_secs()
+        )]
+        NoSlot,
+        /// The system on another disk than the one the machine started from.
+        #[error(
+            "the system the command line names is on a disk the machine did not start from -- an \
+             installation medium of the same build, or another machine's disk -- and on none it did \
+             within {} s: it is not started from there",
+            PATIENCE.as_secs()
+        )]
+        NotOnTheBootedDisk,
+        /// The system on two disks whose ESPs both carry the GUID the firmware
+        /// names.
+        #[error(
+            "the system the command line names is on two disks whose ESPs both carry the GUID of \
+             the one the machine started from -- two copies of one image: which it started from is \
+             not known, and neither is started, as an update would write the other"
+        )]
+        TwoDisks,
+        /// The kernel's hash could not be asked.
+        #[error("hashing a slot's top block with the kernel's SHA-256: {why}")]
+        Unhashed {
+            /// What the kernel said.
+            why: atomos_syscall_process::Errno,
+        },
+        /// A file of `depmod`'s is not of its form.
+        #[error("reading {}: {why}", path.display())]
+        Unformed {
+            /// The file.
+            path: PathBuf,
+            /// What is wrong with it, said whole.
+            why: String,
+        },
+        /// A module could not be loaded.
+        #[error(transparent)]
+        Unloaded(#[from] Unloaded),
+        /// The kernel's announcements of its devices could not be heard.
+        #[error("hearing the kernel's announcements of its devices: {why}")]
+        Unheard {
+            /// What the system said.
+            why: std::io::Error,
+        },
+    }
 }
 
-/// A module the kernel did not load.
-#[derive(Debug, thiserror::Error)]
-#[error("loading {file}: {why}")]
-pub(crate) struct Unloaded {
-    /// The module's file.
-    file: String,
-    /// What the system said, its error number kept.
-    why: std::io::Error,
+atomos_error::error! {
+    /// A module the kernel did not load.
+    #[error("loading {file}: {why}")]
+    #[derive(Debug)]
+    pub(crate) struct Unloaded {
+        /// The module's file.
+        file: String,
+        /// What the system said, its error number kept.
+        why: std::io::Error,
+    }
 }
 
 /// The kernel's announcements of its devices, heard on a socket of the

@@ -192,319 +192,308 @@ pub struct Built {
     pub containers: Option<crate::containers::Packed>,
 }
 
-/// What can go wrong building.
-///
-/// One variant per piece, so that a failure says which piece it was
-/// before it says anything else (§6).
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The root filesystem could not be turned into what the packer writes.
-    #[error(transparent)]
-    Tree(#[from] bootstrap::Error),
+atomos_error::error! {
+    /// What can go wrong building.
+    ///
+    /// One variant per piece, so that a failure says which piece it was
+    /// before it says anything else (§6).
+    #[derive(Debug)]
+    pub enum Error {
+        /// The root filesystem could not be turned into what the packer writes.
+        #[error(transparent)]
+        Tree(#[from] bootstrap::Error),
 
-    /// The configuration could not be turned into a plan.
-    #[error(transparent)]
-    Plan(#[from] plan::Error),
+        /// The configuration could not be turned into a plan.
+        #[error(transparent)]
+        Plan(#[from] plan::Error),
 
-    /// A finding the build raised holds it (decision 0154): held and not
-    /// acknowledged, or refused -- said before anything is packed.
-    #[error(transparent)]
-    Held(Box<atomos_config::error::Error>),
+        /// A finding the build raised holds it (decision 0154): held and not
+        /// acknowledged, or refused -- said before anything is packed.
+        #[error(transparent)]
+        Held(Box<atomos_config::error::Error>),
 
-    /// A declared account's id is held by one the image already had, on a
-    /// machine whose files outlive it, or the project's lock list kept
-    /// another for it (REQ-PERM-184, REQ-PERM-185) -- said at its line.
-    #[error(transparent)]
-    Accounts(Box<atomos_config::error::Error>),
+        /// A declared account's id is held by one the image already had, on a
+        /// machine whose files outlive it, or the project's lock list kept
+        /// another for it (REQ-PERM-184, REQ-PERM-185) -- said at its line.
+        #[error(transparent)]
+        Accounts(Box<atomos_config::error::Error>),
 
-    /// A step failed.
-    #[error(transparent)]
-    Run(#[from] Box<run::Error>),
+        /// A step failed.
+        #[error(transparent)]
+        Run(#[from] Box<run::Error>),
 
-    /// The container images of atomos's own services could not be packed
-    /// ([`crate::containers`]).
-    #[error(transparent)]
-    Containers(#[from] crate::containers::Error),
+        /// The container images of atomos's own services could not be packed
+        /// ([`crate::containers`]).
+        #[error(transparent)]
+        Containers(#[from] crate::containers::Error),
 
-    /// A step installs a package the archive does not have (Q-090).
-    #[error(
-        "the archive has no package called {}: nothing was installed. A name is the package's \
-         own, as packages.debian.org shows it",
-        .0.iter().map(ToString::to_string).collect::<Vec<_>>().join(", nor ")
-    )]
-    Unknown(Vec<crate::index::Unknown>),
+        /// A step installs a package the archive does not have (Q-090).
+        #[error(
+            "the archive has no package called {}: nothing was installed. A name is the package's \
+             own, as packages.debian.org shows it", .0.iter().map(ToString::to_string).collect::<Vec<_>>().join(", nor ")
+        )]
+        Unknown(Vec<crate::index::Unknown>),
 
-    /// The image's packages are another Debian than the one this atomos
-    /// builds on, or say none (round 15's 3.5, decision 0044): what
-    /// `base-files` wrote into [`atomos_config::debian::VERSION_FILE`].
-    #[error(
-        "the image is {}, and this atomos builds on Debian {} ({}) alone (decision 0044): a new \
-         Debian is a port, and the atomos that builds on it the one to build with",
-        if .0.is_empty() { format!("no Debian release {} names", atomos_config::debian::VERSION_FILE) } else { format!("Debian {}", .0) },
-        atomos_config::debian::NUMBER,
-        atomos_config::debian::RELEASE
-    )]
-    Debian(String),
+        /// The image's packages are another Debian than the one this atomos
+        /// builds on, or say none (round 15's 3.5, decision 0044): what
+        /// `base-files` wrote into [`atomos_config::debian::VERSION_FILE`].
+        #[error(
+            "the image is {}, and this atomos builds on Debian {} ({}) alone (decision 0044): a new \
+             Debian is a port, and the atomos that builds on it the one to build with", if .0.is_empty() { format!("no Debian release {} names", atomos_config::debian::VERSION_FILE) } else { format!("Debian {}", .0) }, atomos_config::debian::NUMBER, atomos_config::debian::RELEASE
+        )]
+        Debian(String),
 
-    /// A stage went past its limit (decision 0051).
-    #[error("{0}")]
-    Overran(Box<crate::watchdog::Overran>),
+        /// A stage went past its limit (decision 0051).
+        #[error("{0}")]
+        Overran(Box<crate::watchdog::Overran>),
 
-    /// A step the cache does not hold installs packages, and the build
-    /// sandbox its programs run in cannot be made on this machine: said
-    /// before a package of it is fetched. What the cache holds is laid from
-    /// it, without the sandbox, all the same (decision 0055).
-    #[error(
-        "step {position} of {total} ({module}) installs packages and the cache does not hold \
-         it, so its programs run in the build sandbox, which cannot be made on this machine"
-    )]
-    Sandbox {
-        /// The step, counted from 1.
-        position: usize,
-        /// How many steps the plan has.
-        total: usize,
-        /// The module that installs.
-        module: atomos_modulekit::module::ModuleId,
-        /// Why the sandbox cannot be made, and what to do.
-        #[source]
-        refusal: atomos_modulekit::sandbox::Refusal,
-    },
-
-    /// The archive's indexes could not be read, and a step installs
-    /// packages, which come only from what a verified index names.
-    #[error(
-        "the archive's package indexes could not be read ({0}), and a step installs packages: \
-         the programs reach no network, and are given only what an index this build verified \
-         names (§15.5). Build again once the archive can be reached"
-    )]
-    IndexesUnread(String),
-
-    /// The tree could not be packed.
-    #[error("packing the image")]
-    Pack(#[from] squashfs::Error),
-
-    /// The packed tree could not be made bootable.
-    #[error("making it bootable")]
-    Deliver(#[from] deliver::Error),
-
-    /// The networks file a test of the image reads is no table of its
-    /// form: a field of a network is empty.
-    #[error("writing the networks a test of the image reads")]
-    Networks(#[source] atomos_tsv::Unwritable),
-
-    /// The packed tree could not be held by a hash tree.
-    #[error("holding the system image to a hash tree")]
-    Verity(#[from] atomos_image::verity::Error),
-
-    /// The system image does not fit its slot (decision 0061).
-    #[error("placing the system image in its slot")]
-    Slot(#[source] atomos_image::disk::Error),
-
-    /// The cryptographic material could not be produced.
-    #[error(transparent)]
-    Material(#[from] material::Error),
-
-    /// The image could not be signed for Secure Boot.
-    #[error("signing it for Secure Boot")]
-    Signing(#[from] crate::secure_boot::Error),
-
-    /// The image carries something no image may.
-    #[error(transparent)]
-    Carries(#[from] audit::Carries),
-
-    /// The finished tree's dpkg database, which the record of what it holds
-    /// and the notices of what it leaves disabled read, does not read.
-    #[error(
-        "the finished image's dpkg database, {}, does not read as Debian Policy writes it: a \
-         step wrote it after dpkg, or a package's control file holds what the policy does not \
-         allow, which dpkg may take",
-        atomos_debian::status::PATH
-    )]
-    Database(#[from] atomos_debian::status::Error),
-
-    /// The image holds an account or a group nothing derives, or lacks one
-    /// something does (roadmap M15.108).
-    #[error(transparent)]
-    Undeclared(#[from] crate::derived::Undeclared),
-
-    /// No step of the build noted how the image's base was laid
-    /// (`run::Report::base`): nothing says which accounts and groups the
-    /// base fixes, so none is taken for fixed (roadmap M15.108).
-    #[error(
-        "no step of the build laid the image's base, so nothing says which accounts and groups \
-         it fixes: the `apt` module's root step lays one from Debian's packages"
-    )]
-    Unbased,
-
-    /// What the store kept of an index holds a package whose relationships
-    /// or source do not read, found where the build first read them
-    /// ([`crate::index::Entry::relationships`]): no table this build's code
-    /// makes, said with the index it was kept for.
-    #[error(transparent)]
-    Unread(#[from] crate::index::Unread),
-
-    /// The image is to hold udisks, which its configuration does not
-    /// install (decision 0203).
-    #[error(transparent)]
-    Udisks(#[from] udisks::Refusal),
-    /// The image is to hold a sound server other than PipeWire (Q-593).
-    #[error(transparent)]
-    SoundServer(#[from] sound::Refusal),
-
-    /// The package tooling could not be taken out (Q-402).
-    #[error(transparent)]
-    Tooling(#[from] tooling::Refusal),
-
-    /// The image's caches could not be made over the finished tree
-    /// (CONTRIBUTING §15.18, roadmap M15.102).
-    #[error(transparent)]
-    Caches(#[from] crate::image_caches::Error),
-
-    /// The UKI could not be written.
-    #[error(transparent)]
-    Output(#[from] crate::outputs::Error),
-
-    /// The vault could not be put into the image.
-    #[error("putting the vault into the image: {0}")]
-    Vault(Box<rootfs::Error>),
-
-    /// What the configuration copied could not be recorded: a document
-    /// attached to a copy that does not read, or a file of a copy the
-    /// finished tree does not hold.
-    #[error(transparent)]
-    Copied(#[from] copied::Error),
-
-    /// A licence table of the firmware the image holds that is not of its
-    /// form: the bill of materials cannot name its files with their
-    /// licences (`laid::Unread`).
-    #[error(transparent)]
-    FirmwareTable(#[from] laid::Unread),
-
-    /// A program of atomos's own could not be put where the table of
-    /// programs places it ([`atomos_programs::Program::path`]).
-    #[error("putting {0} into the image: {1}")]
-    ProgramLaid(&'static str, Box<rootfs::Error>),
-
-    /// A module the configuration turns on runs a program of atomos's own
-    /// ([`atomos_modulekit::module::Module::runs`]) and the build was handed
-    /// none of that name, or the build was handed a program no module runs.
-    #[error(
-        "{}, and the build was handed {}",
-        if *.1 { format!("the configuration runs {}", .0) } else { format!("the configuration runs no {}", .0) },
-        if *.1 { "none" } else { "one" }
-    )]
-    Program(String, bool),
-
-    /// A module the configuration turns on runs a component of the atomos
-    /// Management Plane ([`atomos_programs::Program::plane`]) on a machine
-    /// that is not the plane's: a consumer of a managed project, or a
-    /// machine of an image project, which has no plane (Q-511, roadmap
-    /// M9.61). REQ-PLANE-29, class C (construction): the build's one laying
-    /// path cannot lay it there.
-    #[error(
-        "plane:consumers-lean: {0} is a component of the atomos Management Plane, which the \
-         plane's machine alone carries, and this machine is {1}"
-    )]
-    PlaneProgram(&'static str, &'static str),
-
-    /// No version for the image: none was asked for, and nothing the build
-    /// takes in has a moment -- no archive was asked -- so the image would
-    /// say no version, which no machine takes (decision 0078).
-    #[error(
-        "the image has no version: none was asked for, and nothing this build takes in has a \
-         moment of its own -- no archive's release file was read -- to be the version"
-    )]
-    Unversioned,
-
-    /// A version asked for that is not written as a version is
-    /// (`atomos_init::esp::is_version`, REQ-BOOT-207): no image is stamped
-    /// with it, as no machine would read it.
-    #[error(
-        "the version asked for, {0:?}, is no version: a version is its moment to the minute in \
-         digits and small letters, 20261209t0130z"
-    )]
-    Misversioned(String),
-
-    /// The image's `os-release`, or the greeting of a login, could not be
-    /// stated in.
-    #[error("stating the version in the image's os-release and its greeting")]
-    Stated(#[source] Box<rootfs::Error>),
-
-    /// The certificate of the key the build signs with could not be laid
-    /// into the image (roadmap M8.51).
-    #[error("laying the db certificate the image's UKIs are believed by into the image")]
-    Signers(#[source] Box<rootfs::Error>),
-
-    /// The atomos Manual could not be laid where every app's Help opens
-    /// it (M12.16).
-    #[error("laying the atomos Manual into the image, where Help opens it: {0}")]
-    ManualLaid(Box<rootfs::Error>),
-
-    /// The configuration has a desktop session and the build was handed no
-    /// atomos Manual for it, or the build was handed one for a configuration
-    /// that has none (Q-465).
-    #[error(
-        "the configuration {}, and the build was handed {}",
-        if *.0 { "has a desktop session" } else { "has no desktop session" },
-        if *.0 { "no atomos Manual for it" } else { "the atomos Manual for it" }
-    )]
-    Manual(bool),
-
-    /// The atomos Desktop could not be laid into the image (M12.1).
-    #[error("laying the atomos Desktop into the image: {0}")]
-    DesktopLaid(Box<rootfs::Error>),
-
-    /// The index of the apps' types cannot be written: an entry's desktop
-    /// file ID holds a character no key file writes (decision 0342).
-    #[error("the index of the apps' types cannot be written")]
-    MimeCache(#[source] atomos_desktop_entry::keyfile::Unwritable),
-
-    /// The configuration shows the atomos Desktop -- a desktop session, or
-    /// a kiosk in its compositor -- and the build was handed no atomos
-    /// Desktop for it, or the build was handed one for a configuration that
-    /// shows none (Q-465).
-    #[error(
-        "the configuration {}, and the build was handed {}",
-        if *.0 {
-            "shows the atomos Desktop, a session or a kiosk in its compositor"
-        } else {
-            "shows no atomos Desktop"
+        /// A step the cache does not hold installs packages, and the build
+        /// sandbox its programs run in cannot be made on this machine: said
+        /// before a package of it is fetched. What the cache holds is laid from
+        /// it, without the sandbox, all the same (decision 0055).
+        #[error(
+            "step {position} of {total} ({module}) installs packages and the cache does not hold \
+             it, so its programs run in the build sandbox, which cannot be made on this machine"
+        )]
+        Sandbox {
+            /// The step, counted from 1.
+            position: usize,
+            /// How many steps the plan has.
+            total: usize,
+            /// The module that installs.
+            module: atomos_modulekit::module::ModuleId,
+            /// Why the sandbox cannot be made, and what to do.
+            #[source]
+            refusal: atomos_modulekit::sandbox::Refusal,
         },
-        if *.0 { "no atomos Desktop for it" } else { "the atomos Desktop for it" }
-    )]
-    Desktop(bool),
 
-    /// The configuration's vault opens at boot, and the build was handed no
-    /// vault to carry; or the build was handed one for a configuration that
-    /// has no vault that opens at boot.
-    #[error(
-        "{}, and the build was handed {}",
-        if *.0 {
-            "the configuration's vault opens at boot"
-        } else {
-            "the configuration has no vault that opens at boot"
-        },
-        if *.0 { "no vault for it" } else { "a vault for it" }
-    )]
-    Vaulting(bool),
+        /// The archive's indexes could not be read, and a step installs
+        /// packages, which come only from what a verified index names.
+        #[error(
+            "the archive's package indexes could not be read ({0}), and a step installs packages: \
+             the programs reach no network, and are given only what an index this build verified \
+             names (§15.5). Build again once the archive can be reached"
+        )]
+        IndexesUnread(String),
 
-    /// The finished image could not be written where it goes.
-    #[error("writing the image out")]
-    Writing(#[source] std::io::Error),
+        /// The tree could not be packed.
+        #[error("packing the image")]
+        Pack(#[from] squashfs::Error),
 
-    /// An input of a build from a record could not be had as recorded
-    /// (Q-328).
-    #[error(transparent)]
-    Recorded(#[from] crate::recorded::Refusal),
+        /// The packed tree could not be made bootable.
+        #[error("making it bootable")]
+        Deliver(#[from] deliver::Error),
 
-    /// An input of a build of a lock list could not be had as it names it,
-    /// or the image holds what it does not pin ([`crate::lock`]).
-    #[error(transparent)]
-    Locked(#[from] crate::lock::Unlocked),
+        /// The networks file a test of the image reads is no table of its
+        /// form: a field of a network is empty.
+        #[error("writing the networks a test of the image reads")]
+        Networks(#[source] atomos_tsv::Unwritable),
 
-    /// A download a step wants could not be pinned ([`crate::download`]).
-    #[error(transparent)]
-    Download(#[from] crate::download::Error),
+        /// The packed tree could not be held by a hash tree.
+        #[error("holding the system image to a hash tree")]
+        Verity(#[from] atomos_image::verity::Error),
+
+        /// The system image does not fit its slot (decision 0061).
+        #[error("placing the system image in its slot")]
+        Slot(#[source] atomos_image::disk::Error),
+
+        /// The cryptographic material could not be produced.
+        #[error(transparent)]
+        Material(#[from] material::Error),
+
+        /// The image could not be signed for Secure Boot.
+        #[error("signing it for Secure Boot")]
+        Signing(#[from] crate::secure_boot::Error),
+
+        /// The image carries something no image may.
+        #[error(transparent)]
+        Carries(#[from] audit::Carries),
+
+        /// The finished tree's dpkg database, which the record of what it holds
+        /// and the notices of what it leaves disabled read, does not read.
+        #[error(
+            "the finished image's dpkg database, {}, does not read as Debian Policy writes it: a \
+             step wrote it after dpkg, or a package's control file holds what the policy does not \
+             allow, which dpkg may take", atomos_debian::status::PATH
+        )]
+        Database(#[from] atomos_debian::status::Error),
+
+        /// The image holds an account or a group nothing derives, or lacks one
+        /// something does (roadmap M15.108).
+        #[error(transparent)]
+        Undeclared(#[from] crate::derived::Undeclared),
+
+        /// No step of the build noted how the image's base was laid
+        /// (`run::Report::base`): nothing says which accounts and groups the
+        /// base fixes, so none is taken for fixed (roadmap M15.108).
+        #[error(
+            "no step of the build laid the image's base, so nothing says which accounts and groups \
+             it fixes: the `apt` module's root step lays one from Debian's packages"
+        )]
+        Unbased,
+
+        /// What the store kept of an index holds a package whose relationships
+        /// or source do not read, found where the build first read them
+        /// ([`crate::index::Entry::relationships`]): no table this build's code
+        /// makes, said with the index it was kept for.
+        #[error(transparent)]
+        Unread(#[from] crate::index::Unread),
+
+        /// The image is to hold udisks, which its configuration does not
+        /// install (decision 0203).
+        #[error(transparent)]
+        Udisks(#[from] udisks::Refusal),
+        /// The image is to hold a sound server other than PipeWire (Q-593).
+        #[error(transparent)]
+        SoundServer(#[from] sound::Refusal),
+
+        /// The package tooling could not be taken out (Q-402).
+        #[error(transparent)]
+        Tooling(#[from] tooling::Refusal),
+
+        /// The image's caches could not be made over the finished tree
+        /// (CONTRIBUTING §15.18, roadmap M15.102).
+        #[error(transparent)]
+        Caches(#[from] crate::image_caches::Error),
+
+        /// The UKI could not be written.
+        #[error(transparent)]
+        Output(#[from] crate::outputs::Error),
+
+        /// The vault could not be put into the image.
+        #[error("putting the vault into the image: {0}")]
+        Vault(Box<rootfs::Error>),
+
+        /// What the configuration copied could not be recorded: a document
+        /// attached to a copy that does not read, or a file of a copy the
+        /// finished tree does not hold.
+        #[error(transparent)]
+        Copied(#[from] copied::Error),
+
+        /// A licence table of the firmware the image holds that is not of its
+        /// form: the bill of materials cannot name its files with their
+        /// licences (`laid::Unread`).
+        #[error(transparent)]
+        FirmwareTable(#[from] laid::Unread),
+
+        /// A program of atomos's own could not be put where the table of
+        /// programs places it ([`atomos_programs::Program::path`]).
+        #[error("putting {0} into the image: {1}")]
+        ProgramLaid(&'static str, Box<rootfs::Error>),
+
+        /// A module the configuration turns on runs a program of atomos's own
+        /// ([`atomos_modulekit::module::Module::runs`]) and the build was handed
+        /// none of that name, or the build was handed a program no module runs.
+        #[error(
+            "{}, and the build was handed {}", if *.1 { format!("the configuration runs {}", .0) } else { format!("the configuration runs no {}", .0) }, if *.1 { "none" } else { "one" }
+        )]
+        Program(String, bool),
+
+        /// A module the configuration turns on runs a component of the atomos
+        /// Management Plane ([`atomos_programs::Program::plane`]) on a machine
+        /// that is not the plane's: a consumer of a managed project, or a
+        /// machine of an image project, which has no plane (Q-511, roadmap
+        /// M9.61). REQ-PLANE-29, class C (construction): the build's one laying
+        /// path cannot lay it there.
+        #[error(
+            "plane:consumers-lean: {0} is a component of the atomos Management Plane, which the \
+             plane's machine alone carries, and this machine is {1}"
+        )]
+        PlaneProgram(&'static str, &'static str),
+
+        /// No version for the image: none was asked for, and nothing the build
+        /// takes in has a moment -- no archive was asked -- so the image would
+        /// say no version, which no machine takes (decision 0078).
+        #[error(
+            "the image has no version: none was asked for, and nothing this build takes in has a \
+             moment of its own -- no archive's release file was read -- to be the version"
+        )]
+        Unversioned,
+
+        /// A version asked for that is not written as a version is
+        /// (`atomos_init::esp::is_version`, REQ-BOOT-207): no image is stamped
+        /// with it, as no machine would read it.
+        #[error(
+            "the version asked for, {0:?}, is no version: a version is its moment to the minute in \
+             digits and small letters, 20261209t0130z"
+        )]
+        Misversioned(String),
+
+        /// The image's `os-release`, or the greeting of a login, could not be
+        /// stated in.
+        #[error("stating the version in the image's os-release and its greeting")]
+        Stated(#[source] Box<rootfs::Error>),
+
+        /// The certificate of the key the build signs with could not be laid
+        /// into the image (roadmap M8.51).
+        #[error("laying the db certificate the image's UKIs are believed by into the image")]
+        Signers(#[source] Box<rootfs::Error>),
+
+        /// The atomos Manual could not be laid where every app's Help opens
+        /// it (M12.16).
+        #[error("laying the atomos Manual into the image, where Help opens it: {0}")]
+        ManualLaid(Box<rootfs::Error>),
+
+        /// The configuration has a desktop session and the build was handed no
+        /// atomos Manual for it, or the build was handed one for a configuration
+        /// that has none (Q-465).
+        #[error(
+            "the configuration {}, and the build was handed {}", if *.0 { "has a desktop session" } else { "has no desktop session" }, if *.0 { "no atomos Manual for it" } else { "the atomos Manual for it" }
+        )]
+        Manual(bool),
+
+        /// The atomos Desktop could not be laid into the image (M12.1).
+        #[error("laying the atomos Desktop into the image: {0}")]
+        DesktopLaid(Box<rootfs::Error>),
+
+        /// The index of the apps' types cannot be written: an entry's desktop
+        /// file ID holds a character no key file writes (decision 0342).
+        #[error("the index of the apps' types cannot be written")]
+        MimeCache(#[source] atomos_desktop_entry::keyfile::Unwritable),
+
+        /// The configuration shows the atomos Desktop -- a desktop session, or
+        /// a kiosk in its compositor -- and the build was handed no atomos
+        /// Desktop for it, or the build was handed one for a configuration that
+        /// shows none (Q-465).
+        #[error(
+            "the configuration {}, and the build was handed {}", if *.0 {
+                "shows the atomos Desktop, a session or a kiosk in its compositor"
+            } else {
+                "shows no atomos Desktop"
+            }, if *.0 { "no atomos Desktop for it" } else { "the atomos Desktop for it" }
+        )]
+        Desktop(bool),
+
+        /// The configuration's vault opens at boot, and the build was handed no
+        /// vault to carry; or the build was handed one for a configuration that
+        /// has no vault that opens at boot.
+        #[error(
+            "{}, and the build was handed {}", if *.0 {
+                "the configuration's vault opens at boot"
+            } else {
+                "the configuration has no vault that opens at boot"
+            }, if *.0 { "no vault for it" } else { "a vault for it" }
+        )]
+        Vaulting(bool),
+
+        /// The finished image could not be written where it goes.
+        #[error("writing the image out")]
+        Writing(#[source] std::io::Error),
+
+        /// An input of a build from a record could not be had as recorded
+        /// (Q-328).
+        #[error(transparent)]
+        Recorded(#[from] crate::recorded::Refusal),
+
+        /// An input of a build of a lock list could not be had as it names it,
+        /// or the image holds what it does not pin ([`crate::lock`]).
+        #[error(transparent)]
+        Locked(#[from] crate::lock::Unlocked),
+
+        /// A download a step wants could not be pinned ([`crate::download`]).
+        #[error(transparent)]
+        Download(#[from] crate::download::Error),
+    }
 }
 
 /// What a build needs that no configuration can say.

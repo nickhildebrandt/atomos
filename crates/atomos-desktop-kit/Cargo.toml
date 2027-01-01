@@ -152,7 +152,6 @@ futures-channel = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The one launcher of D-Bus activation, which the tests ask the app by

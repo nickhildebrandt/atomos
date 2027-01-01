@@ -92,95 +92,97 @@ const ANONYMOUS: &str = "_bindgen_ty_";
 /// The directories the C headers are under, the architecture's first.
 const INCLUDES: [&str; 2] = ["/usr/include/x86_64-linux-gnu", "/usr/include"];
 
-/// Why bindgen's output could not be made the binding: a construct none of
-/// the steps places, named.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unannotated {
-    /// A header outside every directory a header is included from.
-    #[error("{path} is outside every directory a header is included from")]
-    Outside {
-        /// The header's path.
-        path: String,
-    },
-    /// An item no header declares or defines, as the index and the
-    /// definitions place them.
-    #[error("no header declares or defines the {kind} {name}")]
-    Unplaced {
-        /// The item's kind, as bindgen writes it (`const`, `struct`, ...).
-        kind: String,
-        /// Its name.
-        name: String,
-    },
-    /// A parameter named `e` or `err` whose type the binding gives no name
-    /// for.
-    #[error("a parameter {parameter} of type {kind} has no name in the binding's renames")]
-    Unnamed {
-        /// The parameter's name.
-        parameter: String,
-        /// Its type.
-        kind: String,
-    },
-    /// An attribute that lifts a lint, on something other than a layout
-    /// assertion, or one no step knows.
-    #[error("an allow no step places: {line}")]
-    Allowed {
-        /// The line.
-        line: String,
-    },
-    /// A derive of a trait std does not derive.
-    #[error("a derive of a trait std does not derive: {traits:?}")]
-    Underived {
-        /// The traits.
-        traits: Vec<String>,
-    },
-    /// Attributes at the end of bindgen's output, on no item.
-    #[error("attributes on no item: {attributes:?}")]
-    Unattached {
-        /// The attributes.
-        attributes: Vec<String>,
-    },
-    /// A Rust enumeration, which no C enumeration is made: a value outside
-    /// it would be undefined behaviour (decision 0422 §3.3).
-    #[error(
-        "bindgen's output declares the Rust enum {name}, where a C enumeration is constants of \
-         its type"
-    )]
-    Enumeration {
-        /// Its name.
-        name: String,
-    },
-    /// A function the list marks `safe` that takes what only `unsafe` can
-    /// be trusted with.
-    #[error("{symbol} is marked safe in bindings.list, but it takes {taken} (decision 0422 §3.4)")]
-    Unsafe {
-        /// The function.
-        symbol: String,
-        /// What it takes: a pointer, a callback, a handle, a variadic
-        /// argument.
-        taken: String,
-    },
-    /// A function the list marks `safe` that bindgen's output does not
-    /// declare as a function.
-    #[error("{symbol} is marked safe in bindings.list, but no function of that name is declared")]
-    Unfunctioned {
-        /// The symbol.
-        symbol: String,
-    },
-    /// The C library's `__va_list_tag` where no step places it: not the one
-    /// structure bindgen writes for a `va_list`.
-    #[error("__va_list_tag where no step places it: {line}")]
-    VaList {
-        /// The line.
-        line: String,
-    },
-    /// Not exactly one block of foreign declarations.
-    #[error(
-        "bindgen's output holds {count} blocks of foreign declarations, where it is told to merge them into one"
-    )]
-    Blocks {
-        /// How many it holds.
-        count: usize,
-    },
+atomos_error::error! {
+    /// Why bindgen's output could not be made the binding: a construct none of
+    /// the steps places, named.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unannotated {
+        /// A header outside every directory a header is included from.
+        #[error("{path} is outside every directory a header is included from")]
+        Outside {
+            /// The header's path.
+            path: String,
+        },
+        /// An item no header declares or defines, as the index and the
+        /// definitions place them.
+        #[error("no header declares or defines the {kind} {name}")]
+        Unplaced {
+            /// The item's kind, as bindgen writes it (`const`, `struct`, ...).
+            kind: String,
+            /// Its name.
+            name: String,
+        },
+        /// A parameter named `e` or `err` whose type the binding gives no name
+        /// for.
+        #[error("a parameter {parameter} of type {kind} has no name in the binding's renames")]
+        Unnamed {
+            /// The parameter's name.
+            parameter: String,
+            /// Its type.
+            kind: String,
+        },
+        /// An attribute that lifts a lint, on something other than a layout
+        /// assertion, or one no step knows.
+        #[error("an allow no step places: {line}")]
+        Allowed {
+            /// The line.
+            line: String,
+        },
+        /// A derive of a trait std does not derive.
+        #[error("a derive of a trait std does not derive: {traits:?}")]
+        Underived {
+            /// The traits.
+            traits: Vec<String>,
+        },
+        /// Attributes at the end of bindgen's output, on no item.
+        #[error("attributes on no item: {attributes:?}")]
+        Unattached {
+            /// The attributes.
+            attributes: Vec<String>,
+        },
+        /// A Rust enumeration, which no C enumeration is made: a value outside
+        /// it would be undefined behaviour (decision 0422 §3.3).
+        #[error(
+            "bindgen's output declares the Rust enum {name}, where a C enumeration is constants of \
+             its type"
+        )]
+        Enumeration {
+            /// Its name.
+            name: String,
+        },
+        /// A function the list marks `safe` that takes what only `unsafe` can
+        /// be trusted with.
+        #[error("{symbol} is marked safe in bindings.list, but it takes {taken} (decision 0422 §3.4)")]
+        Unsafe {
+            /// The function.
+            symbol: String,
+            /// What it takes: a pointer, a callback, a handle, a variadic
+            /// argument.
+            taken: String,
+        },
+        /// A function the list marks `safe` that bindgen's output does not
+        /// declare as a function.
+        #[error("{symbol} is marked safe in bindings.list, but no function of that name is declared")]
+        Unfunctioned {
+            /// The symbol.
+            symbol: String,
+        },
+        /// The C library's `__va_list_tag` where no step places it: not the one
+        /// structure bindgen writes for a `va_list`.
+        #[error("__va_list_tag where no step places it: {line}")]
+        VaList {
+            /// The line.
+            line: String,
+        },
+        /// Not exactly one block of foreign declarations.
+        #[error(
+            "bindgen's output holds {count} blocks of foreign declarations, where it is told to merge them into one"
+        )]
+        Blocks {
+            /// How many it holds.
+            count: usize,
+        },
+    }
 }
 
 /// Where a binding's headers are: the directories that hold the library's

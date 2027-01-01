@@ -120,7 +120,6 @@ gtk = { workspace = true }
 # The clock's and the calendar's instants and dates, which the engine
 # takes.
 jiff = { workspace = true }
-thiserror = { workspace = true }
 # A Wayland client on the pure-Rust backend: atomos_desktop_shell_v1 on the
 # compositor's private socket (decision 0112).
 wayland-client = { workspace = true }

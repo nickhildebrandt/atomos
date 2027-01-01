@@ -36,7 +36,6 @@ atomos-output = { workspace = true }
 # The answer line every test daemon says of a claim, read by its one
 # definition.
 atomos-test-world = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A record's transcript packed as the test kit packs it, by the workspace's

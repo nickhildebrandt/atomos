@@ -120,13 +120,15 @@ pub struct Asked {
     pub base: Option<String>,
 }
 
-/// A command line of `verdict` that does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "verdict takes a job, the repository, the run's directory and the repetitions' share of \
-     the job's deadline in seconds: verdict <job> <root> <run> <share>"
-)]
-pub struct Misused;
+atomos_error::error! {
+    /// A command line of `verdict` that does not read.
+    #[error(
+        "verdict takes a job, the repository, the run's directory and the repetitions' share of \
+         the job's deadline in seconds: verdict <job> <root> <run> <share>"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Misused;
+}
 
 /// `arguments` read, the run's base `base` where it named one.
 ///
@@ -150,20 +152,23 @@ pub fn read(arguments: &[String], base: Option<String>) -> Result<Asked, Misused
     })
 }
 
-/// Why a job's tests were not judged.
-#[derive(Debug, thiserror::Error)]
-pub enum Unjudged {
-    /// The signals that end a repetition at once could not be noted.
-    #[error("the signals that end the repetitions could not be noted")]
-    Unnoted(#[source] atomos_syscall_process::Errno),
-    /// The verdict could not be written.
-    #[error("the verdict could not be written to {}", path.display())]
-    Unwritten {
-        /// Where it was to be.
-        path: PathBuf,
-        /// Why.
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a job's tests were not judged.
+    #[derive(Debug)]
+    pub enum Unjudged {
+        /// The signals that end a repetition at once could not be noted.
+        #[error("the signals that end the repetitions could not be noted")]
+        Unnoted(#[source] atomos_syscall_process::Errno),
+        /// The verdict could not be written.
+        #[error("the verdict could not be written to {}", path.display())]
+        Unwritten {
+            /// Where it was to be.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// `cargo xtask verdict`.
@@ -284,20 +289,23 @@ fn written(path: &Path, verdict: &Verdict) -> Result<(), Unjudged> {
     })
 }
 
-/// Why the quarantine honours no row although rows may be held.
-#[derive(Debug, thiserror::Error)]
-pub enum Unhonoured {
-    /// The change has no base to compare with.
-    #[error(transparent)]
-    Baseless(#[from] crate::base::Baseless),
-    /// The list at the base could not be read.
-    #[error("{LIST} at the base {commit} could not be read")]
-    Unread {
-        /// The base's commit.
-        commit: String,
-        /// Why.
-        source: crate::repository::Error,
-    },
+atomos_error::error! {
+    /// Why the quarantine honours no row although rows may be held.
+    #[derive(Debug)]
+    pub enum Unhonoured {
+        /// The change has no base to compare with.
+        #[error(transparent)]
+        Baseless(#[from] crate::base::Baseless),
+        /// The list at the base could not be read.
+        #[error("{LIST} at the base {commit} could not be read")]
+        Unread {
+            /// The base's commit.
+            commit: String,
+            /// Why.
+            #[source]
+            source: crate::repository::Error,
+        },
+    }
 }
 
 impl Unhonoured {

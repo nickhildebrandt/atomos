@@ -37,40 +37,42 @@ use atomos_vault::administrator::Day;
 
 use crate::floor::{Lost, Proven};
 
-/// Why the TPM's indices were not read, raised or recorded.
-#[derive(Debug, thiserror::Error)]
-pub enum Unkept {
-    /// The TPM, or an index of it, refused.
-    #[error(transparent)]
-    Tpm(#[from] atomos_tpm::Error),
-    /// The minimum's counter, defined by atomos Setup and counted by it to
-    /// the installed version's day, was never counted.
-    #[error(
-        "{} was never counted: atomos Setup counts it to the installed version's day as it \
-         installs the machine, and nothing counts it here for the first time",
-        NvIndex::Minimum
-    )]
-    Uncounted,
-    /// The TPM answered no value for PCR 7.
-    #[error("the TPM answered no value for PCR 7, which the record's write policy is bound to")]
-    Pcr7,
-    /// The ledger anchor's begin record holds no count where the ledger
-    /// asks for a raise: a raise before it would leave a begun counter read
-    /// as counted on.
-    #[error(
-        "{} holds no count yet, and {} is not raised before it does",
-        NvIndex::AnchorBegun,
-        NvIndex::LedgerAnchor
-    )]
-    Unbegun,
-    /// The TPM was not reached: what every reading of a start then says.
-    #[error("{0}")]
-    Unopened(String),
-    /// The record of the last version marked good is not one a version is
-    /// written into: missing -- atomos Setup defines it --, of its shape
-    /// under another write policy, which is never taken away, or not read.
-    #[error("{index} is not written: {0}", index = NvIndex::Proven)]
-    Unrecordable(Lost),
+atomos_error::error! {
+    /// Why the TPM's indices were not read, raised or recorded.
+    #[derive(Debug)]
+    pub enum Unkept {
+        /// The TPM, or an index of it, refused.
+        #[error(transparent)]
+        Tpm(#[from] atomos_tpm::Error),
+        /// The minimum's counter, defined by atomos Setup and counted by it to
+        /// the installed version's day, was never counted.
+        #[error(
+            "{} was never counted: atomos Setup counts it to the installed version's day as it \
+             installs the machine, and nothing counts it here for the first time",
+            NvIndex::Minimum
+        )]
+        Uncounted,
+        /// The TPM answered no value for PCR 7.
+        #[error("the TPM answered no value for PCR 7, which the record's write policy is bound to")]
+        Pcr7,
+        /// The ledger anchor's begin record holds no count where the ledger
+        /// asks for a raise: a raise before it would leave a begun counter read
+        /// as counted on.
+        #[error(
+            "{} holds no count yet, and {} is not raised before it does",
+            NvIndex::AnchorBegun,
+            NvIndex::LedgerAnchor
+        )]
+        Unbegun,
+        /// The TPM was not reached: what every reading of a start then says.
+        #[error("{0}")]
+        Unopened(String),
+        /// The record of the last version marked good is not one a version is
+        /// written into: missing -- atomos Setup defines it --, of its shape
+        /// under another write policy, which is never taken away, or not read.
+        #[error("{index} is not written: {0}", .0, index = NvIndex::Proven)]
+        Unrecordable(Lost),
+    }
 }
 
 impl From<atomos_cryptography::tpm::Error> for Unkept {
@@ -443,15 +445,17 @@ pub fn anchor_taken_away(directory: &Path) -> Result<(), std::io::Error> {
     taken_away(directory, &[ANCHOR_READING, ANCHOR_FAILED])
 }
 
-/// Why what the brake's clock unit left of the anchor is no reading.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Unleft {
-    /// The unit could not read the anchor, as it said.
-    #[error("the TPM's ledger anchor was not read: {0}")]
-    Refused(String),
-    /// What it left does not read as a reading.
-    #[error("{0:?} is no reading of the ledger's anchor")]
-    Unread(String),
+atomos_error::error! {
+    /// Why what the brake's clock unit left of the anchor is no reading.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Unleft {
+        /// The unit could not read the anchor, as it said.
+        #[error("the TPM's ledger anchor was not read: {0}")]
+        Refused(String),
+        /// What it left does not read as a reading.
+        #[error("{0:?} is no reading of the ledger's anchor")]
+        Unread(String),
+    }
 }
 
 /// The reading [`left_anchor`] left, `reading` the text of

@@ -310,10 +310,12 @@ pub struct Item {
     pub what: String,
 }
 
-/// No item of the key a person said read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the upstream watch keeps no item of {} {} {}", .0.directory, .0.upstream, .0.release)]
-pub struct NoItem(pub Key);
+atomos_error::error! {
+    /// No item of the key a person said read.
+    #[error("the upstream watch keeps no item of {} {} {}", .0.directory, .0.upstream, .0.release)]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NoItem(pub Key);
+}
 
 /// `items` with the one of `key` said read by a person on `today`: the day
 /// it was first said so, if it was before.
@@ -642,14 +644,16 @@ pub fn written(items: &[Item]) -> String {
     text
 }
 
-/// A line of a file the watch keeps that is out of its form.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line} is not {what}")]
-pub struct Malformed {
-    /// The line, from one.
-    pub line: usize,
-    /// What it should be.
-    pub what: &'static str,
+atomos_error::error! {
+    /// A line of a file the watch keeps that is out of its form.
+    #[error("line {line} is not {what}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed {
+        /// The line, from one.
+        pub line: usize,
+        /// What it should be.
+        pub what: &'static str,
+    }
 }
 
 /// What a line of the nine or eleven fields an earlier watch wrote is

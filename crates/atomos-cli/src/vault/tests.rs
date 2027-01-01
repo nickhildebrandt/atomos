@@ -16,9 +16,9 @@ use atomos_vault::{DeviceVault, Vault, project};
 use super::{
     Asking, BuiltWith, Given, Guard, Kept, MACHINE_PASSPHRASE, MACHINE_VAULT, MACHINE_VAULT_KEPT,
     Reason, anchor_now, beside, carried, delete, existing, generations, held_to,
-    kept_off_the_machine, key_file_from, locked, made_by, names, of_the_machine, opened,
-    opened_as_read, read_secret, rename, secret_of, set, shadow, strong, unasked, verify, witness,
-    witnessed_as_kept,
+    kept_off_the_machine, key_file_from, locked, machine_own, made_by, names, of_the_machine,
+    opened, opened_as_read, read_secret, rename, secret_of, set, shadow, strong, unasked, verify,
+    witness, witnessed_as_kept,
 };
 use crate::material::tests::let_go_while_waited;
 
@@ -2667,4 +2667,32 @@ mod written {
             Standing::InStep
         );
     }
+}
+
+/// The vault of a project whose compartment of the machine keeps no vault
+/// of its own is refused where a test of an image built already asks the
+/// machine's vault from it; once a build kept one there, it is the one
+/// given. Oracle: the refusal names the project's vault, the machine and
+/// its compartment; the vault and passphrase given are the build's.
+#[test]
+fn a_project_vault_gives_the_machine_vault_its_compartment_keeps_and_none_without() {
+    let (_at, project, asking, _) = a_project_s_vault();
+    let refused = machine_own(&as_read(&project), &asking, "gw")
+        .map(|_| ())
+        .expect_err("no vault of gw's");
+    assert_eq!(
+        refused.to_string(),
+        format!(
+            "{} keeps no vault of gw's, in {}, though the version it runs carries one: the \
+             project's vault is not the one its build kept it in",
+            beside(&project).display(),
+            Compartment::machine("gw").expect("a compartment")
+        )
+    );
+    // Once a build kept gw's vault in it, the vault and its passphrase are
+    // the ones the build kept.
+    let made = of_the_machine(&as_read(&project), &asking, "gw", &wanted(&["tsig"])).expect("made");
+    let (written, own) = machine_own(&as_read(&project), &asking, "gw").expect("kept");
+    assert_eq!(written, made.written);
+    assert_eq!(own.expose_secret(), made.passphrase.expose_secret());
 }

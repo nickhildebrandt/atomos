@@ -43,43 +43,45 @@ pub const STAGING: &str = ".key-";
 /// The file the stand-in's key is kept in, in the provider's directory.
 pub const FILE: &str = "key";
 
-/// Why no key was had.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The key's file could not be read or made.
-    #[error("the store's key {path} could not be {doing}")]
-    File {
-        /// `read` or `made`.
-        doing: &'static str,
-        /// The file.
-        path: String,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The file is not a key: another length than a key's.
-    #[error("the store's key {path} is {length} bytes long, not a key's {KEY}")]
-    Length {
-        /// The file.
-        path: String,
-        /// Its length.
-        length: usize,
-    },
-    /// The file is readable or writable by others than the person: the
-    /// key is no longer theirs alone, and is not used.
-    #[error("the store's key {path} has the mode {mode:o}: others than the person may reach it")]
-    Exposed {
-        /// The file.
-        path: String,
-        /// Its permissions.
-        mode: u32,
-    },
-    /// No randomness for the key's file's name.
-    #[error(transparent)]
-    Unrandom(#[from] random::Unavailable),
-    /// No key could be made.
-    #[error(transparent)]
-    Unmade(#[from] random::Unmade),
+atomos_error::error! {
+    /// Why no key was had.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The key's file could not be read or made.
+        #[error("the store's key {path} could not be {doing}")]
+        File {
+            /// `read` or `made`.
+            doing: &'static str,
+            /// The file.
+            path: String,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The file is not a key: another length than a key's.
+        #[error("the store's key {path} is {length} bytes long, not a key's {KEY}")]
+        Length {
+            /// The file.
+            path: String,
+            /// Its length.
+            length: usize,
+        },
+        /// The file is readable or writable by others than the person: the
+        /// key is no longer theirs alone, and is not used.
+        #[error("the store's key {path} has the mode {mode:o}: others than the person may reach it")]
+        Exposed {
+            /// The file.
+            path: String,
+            /// Its permissions.
+            mode: u32,
+        },
+        /// No randomness for the key's file's name.
+        #[error(transparent)]
+        Unrandom(#[from] random::Unavailable),
+        /// No key could be made.
+        #[error(transparent)]
+        Unmade(#[from] random::Unmade),
+    }
 }
 
 /// The key kept in `directory`, the provider's kept place, made there at

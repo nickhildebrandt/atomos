@@ -43,8 +43,8 @@
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
 use atomos_config::schema::administrators::change::{self, Admission, Change};
+use atomos_error::{Context as _, Error};
 use atomos_output::{Output, Summary, Verbatim};
 use atomos_secret::SecretBox;
 use atomos_vault::administrator::{self, Administrator, Day, PrivateKey, PublicKey};
@@ -333,11 +333,11 @@ fn whose(
             return Ok((record, listing));
         }
     }
-    anyhow::bail!(
+    Err(Error::message(format!(
         "your key, {}, is no administrator's of {display}, nor is one renewed before it: an \
          administrator admits it with `atomos admin add`",
         held.current.public()?.fingerprint()
-    );
+    )))
 }
 
 /// `atomos key retire administrator`: the key before `held`'s taken
@@ -355,16 +355,17 @@ fn forgotten(project: &Path, held: &Held, listing: &Listed, output: &Output) -> 
          administrator` there first, and then retire the key before",
         project.display()
     );
-    anyhow::ensure!(
-        matches!(listing, Listed::Current) && held.renewing.is_none(),
-        unfinished
-    );
+    if !(matches!(listing, Listed::Current) && held.renewing.is_none()) {
+        return Err(Error::message(unfinished));
+    }
     let lags = format!(
         "the admission register beside {} lists the key before, which signs the renewal there: \
          `atomos key rotate administrator` finishes it first, and then retire the key before",
         project.display()
     );
-    anyhow::ensure!(!lagging(project, held)?, lags);
+    if lagging(project, held)? {
+        return Err(Error::message(lags));
+    }
     taken_away(&previous)?;
     let mut summary = Summary::new("Key before forgotten");
     summary.row(["Taken away", &previous.display().to_string()]);
@@ -564,10 +565,11 @@ fn rekeyed<'guard>(
 /// a vault encrypted anew that lost or changed one.
 pub(super) fn alike(before: &project::Vault, again: &project::Vault) -> Result<(), Error> {
     let same_names = again.names().eq(before.names());
-    anyhow::ensure!(
-        same_names,
-        "the vault encrypted anew holds other entries than it did"
-    );
+    if !same_names {
+        return Err(Error::message(
+            "the vault encrypted anew holds other entries than it did",
+        ));
+    }
     for name in before.names() {
         let generations = before.generations(name);
         let mut same = again.generations(name) == generations
@@ -581,24 +583,27 @@ pub(super) fn alike(before: &project::Vault, again: &project::Vault) -> Result<(
                         .expose_secret(),
                 );
         }
-        anyhow::ensure!(
-            same,
-            "the entry {name:?} of the vault encrypted anew is another"
-        );
+        if !same {
+            return Err(Error::message(format!(
+                "the entry {name:?} of the vault encrypted anew is another"
+            )));
+        }
     }
     // And what it keeps of its own, compartment by compartment (Q-489).
-    anyhow::ensure!(
-        again.compartments().eq(before.compartments()),
-        "the vault encrypted anew holds other compartments than it did"
-    );
+    if !again.compartments().eq(before.compartments()) {
+        return Err(Error::message(
+            "the vault encrypted anew holds other compartments than it did",
+        ));
+    }
     for compartment in before.compartments() {
-        anyhow::ensure!(
-            atomos_cryptography::secret::equal(
-                again.compartment(compartment)?.bytes().expose_secret(),
-                before.compartment(compartment)?.bytes().expose_secret(),
-            ),
-            "the compartment {compartment} of the vault encrypted anew is another"
-        );
+        if !atomos_cryptography::secret::equal(
+            again.compartment(compartment)?.bytes().expose_secret(),
+            before.compartment(compartment)?.bytes().expose_secret(),
+        ) {
+            return Err(Error::message(format!(
+                "the compartment {compartment} of the vault encrypted anew is another"
+            )));
+        }
     }
     Ok(())
 }

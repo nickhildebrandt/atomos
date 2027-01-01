@@ -25,18 +25,20 @@ use netlink_packet_route::link::{LinkAttribute, LinkFlags, LinkMessage};
 
 use crate::netlink::{self, Socket};
 
-/// Why a card's address could not be read or set.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The kernel refused, or its socket failed.
-    #[error("the card's address could not be read or set")]
-    Netlink(#[from] netlink::Error),
-    /// The kernel holds no link of the card's name.
-    #[error("there is no link named {card}")]
-    Absent {
-        /// The card's name.
-        card: String,
-    },
+atomos_error::error! {
+    /// Why a card's address could not be read or set.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The kernel refused, or its socket failed.
+        #[error("the card's address could not be read or set")]
+        Netlink(#[from] netlink::Error),
+        /// The kernel holds no link of the card's name.
+        #[error("there is no link named {card}")]
+        Absent {
+            /// The card's name.
+            card: String,
+        },
+    }
 }
 
 /// A card's addresses, as the kernel says them.

@@ -97,84 +97,86 @@ const ASKED_WITHIN: Duration = Duration::from_mins(1);
 /// The variable that sets how many test programs run at once.
 const JOBS: &str = "ATOMOS_TEST_PROGRAMS_JOBS";
 
-/// Why the first answer could not be given.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The directory it was started in could not be read.
-    #[error("the working directory could not be read")]
-    Unplaced(#[source] std::io::Error),
-    /// The repository could not be read.
-    #[error(transparent)]
-    Repository(#[from] crate::repository::Error),
-    /// The change has no base to compare with.
-    #[error("the change has no base to compare with")]
-    Baseless(#[from] crate::base::Baseless),
-    /// The base names no commit.
-    #[error(
-        "the base {base} names no commit: name one in ATOMOS_AFFECTED_BASE, as stage 2 is given it"
-    )]
-    NoCommit {
-        /// The base.
-        base: String,
-    },
-    /// The crates the change affects could not be said.
-    #[error(transparent)]
-    Affected(#[from] affected::Error),
-    /// Cargo could not say the workspace's members.
-    #[error(transparent)]
-    Members(#[from] metadata::Error),
-    /// A program of its own -- cargo, rustc, git -- could not be started,
-    /// or ran past its bound.
-    #[error(transparent)]
-    Program(#[from] process::Error),
-    /// `rustc -vV` named no host.
-    #[error("rustc -vV names no host, whose runner records the test programs")]
-    Hostless,
-    /// The run's directory could not be made.
-    #[error(transparent)]
-    Run(#[from] Box<crate::task::Error>),
-    /// A file of the run could not be made, written or read.
-    #[error("{} could not be {what}", path.display())]
-    File {
-        /// The file.
-        path: PathBuf,
-        /// Made, written or read.
-        what: &'static str,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The test programs' starts could not be recorded or read.
-    #[error(transparent)]
-    Recorded(#[from] recorded::Error),
-    /// Cargo's messages named no target of a program.
-    #[error(transparent)]
-    Targets(#[from] targets::Error),
-    /// `ci/machine-bound.tsv` could not be read.
-    #[error(transparent)]
-    Bound(#[from] bound::Error),
-    /// The machine could not be measured.
-    #[error(transparent)]
-    Machine(#[from] crate::machine::Error),
-    /// The machine's history could not be found.
-    #[error(transparent)]
-    History(#[from] crate::history::Error),
-    /// What the run leaves out by `ci/obsolete.tsv` could not be said.
-    #[error(transparent)]
-    Obsolete(#[from] crate::obsolete::Error),
-    /// The runner could not run the programs.
-    #[error(transparent)]
-    Schedule(#[from] schedule::Error),
-    /// `ATOMOS_TEST_PROGRAMS_JOBS` holds no count.
-    #[error("{JOBS} is {0:?}, not a count of programs at once of at least 1")]
-    Jobs(String),
-    /// The descriptors the driver was started with could not be kept from
-    /// the test programs.
-    #[error("the descriptors the driver was started with could not be kept from its programs")]
-    Descriptors(#[source] atomos_syscall_process::Errno),
-    /// The signals that end a run could not be noted.
-    #[error("the signals that end a run could not be noted")]
-    Unnoted(#[source] atomos_syscall_process::Errno),
+atomos_error::error! {
+    /// Why the first answer could not be given.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The directory it was started in could not be read.
+        #[error("the working directory could not be read")]
+        Unplaced(#[source] std::io::Error),
+        /// The repository could not be read.
+        #[error(transparent)]
+        Repository(#[from] crate::repository::Error),
+        /// The change has no base to compare with.
+        #[error("the change has no base to compare with")]
+        Baseless(#[from] crate::base::Baseless),
+        /// The base names no commit.
+        #[error(
+            "the base {base} names no commit: name one in ATOMOS_AFFECTED_BASE, as stage 2 is given it"
+        )]
+        NoCommit {
+            /// The base.
+            base: String,
+        },
+        /// The crates the change affects could not be said.
+        #[error(transparent)]
+        Affected(#[from] affected::Error),
+        /// Cargo could not say the workspace's members.
+        #[error(transparent)]
+        Members(#[from] metadata::Error),
+        /// A program of its own -- cargo, rustc, git -- could not be started,
+        /// or ran past its bound.
+        #[error(transparent)]
+        Program(#[from] process::Error),
+        /// `rustc -vV` named no host.
+        #[error("rustc -vV names no host, whose runner records the test programs")]
+        Hostless,
+        /// The run's directory could not be made.
+        #[error(transparent)]
+        Run(#[from] Box<crate::task::Error>),
+        /// A file of the run could not be made, written or read.
+        #[error("{} could not be {what}", path.display())]
+        File {
+            /// The file.
+            path: PathBuf,
+            /// Made, written or read.
+            what: &'static str,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The test programs' starts could not be recorded or read.
+        #[error(transparent)]
+        Recorded(#[from] recorded::Error),
+        /// Cargo's messages named no target of a program.
+        #[error(transparent)]
+        Targets(#[from] targets::Error),
+        /// `ci/machine-bound.tsv` could not be read.
+        #[error(transparent)]
+        Bound(#[from] bound::Error),
+        /// The machine could not be measured.
+        #[error(transparent)]
+        Machine(#[from] crate::machine::Error),
+        /// The machine's history could not be found.
+        #[error(transparent)]
+        History(#[from] crate::history::Error),
+        /// What the run leaves out by `ci/obsolete.tsv` could not be said.
+        #[error(transparent)]
+        Obsolete(#[from] crate::obsolete::Error),
+        /// The runner could not run the programs.
+        #[error(transparent)]
+        Schedule(#[from] schedule::Error),
+        /// `ATOMOS_TEST_PROGRAMS_JOBS` holds no count.
+        #[error("{JOBS} is {0:?}, not a count of programs at once of at least 1")]
+        Jobs(String),
+        /// The descriptors the driver was started with could not be kept from
+        /// the test programs.
+        #[error("the descriptors the driver was started with could not be kept from its programs")]
+        Descriptors(#[source] atomos_syscall_process::Errno),
+        /// The signals that end a run could not be noted.
+        #[error("the signals that end a run could not be noted")]
+        Unnoted(#[source] atomos_syscall_process::Errno),
+    }
 }
 
 /// A crate of the workspace, as the distances read it.
@@ -724,10 +726,12 @@ fn own_program() -> Result<PathBuf, Error> {
     std::env::current_exe().map_err(file(Path::new("/proc/self/exe"), "read"))
 }
 
-/// A word `cargo xtask first-answer` was given: it takes none.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{TASK} takes no {0}: its base is ATOMOS_AFFECTED_BASE, or the driver's own")]
-pub struct Misused(pub String);
+atomos_error::error! {
+    /// A word `cargo xtask first-answer` was given: it takes none.
+    #[error("{TASK} takes no {0}: its base is ATOMOS_AFFECTED_BASE, or the driver's own")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Misused(pub String);
+}
 
 /// `first-answer`'s command line read: it takes no word.
 ///

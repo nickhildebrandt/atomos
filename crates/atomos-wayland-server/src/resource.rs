@@ -129,21 +129,23 @@ pub trait Resource: Clone + std::fmt::Debug + Sized {
     fn __set_object_data(&mut self, data: Arc<dyn Any + Send + Sync + 'static>);
 }
 
-/// A request the generated code could not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// Its arguments are not those of its message: a string that is no
-    /// UTF-8, an enumeration's value it does not have, an object of another
-    /// interface.
-    #[error("a malformed message for {interface}@{sender_id} of opcode {opcode}")]
-    BadMessage {
-        /// The object it was sent on.
-        sender_id: ObjectId,
-        /// Its interface.
-        interface: &'static str,
-        /// Its opcode.
-        opcode: u16,
-    },
+atomos_error::error! {
+    /// A request the generated code could not read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// Its arguments are not those of its message: a string that is no
+        /// UTF-8, an enumeration's value it does not have, an object of another
+        /// interface.
+        #[error("a malformed message for {interface}@{sender_id} of opcode {opcode}")]
+        BadMessage {
+            /// The object it was sent on.
+            sender_id: ObjectId,
+            /// Its interface.
+            interface: &'static str,
+            /// Its opcode.
+            opcode: u16,
+        },
+    }
 }
 
 /// A reference to an object that keeps nothing alive.

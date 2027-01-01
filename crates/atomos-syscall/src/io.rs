@@ -251,144 +251,146 @@ impl Inherited {
     }
 }
 
-/// Why [`take_inherited`] or [`take_counted`] took nothing.
-#[derive(Debug, thiserror::Error)]
-pub enum Inheritance {
-    /// The process took what it was handed already.
-    #[error("the process took what it was handed already")]
-    Taken,
-    /// The process runs more threads than the one that asks: a thread
-    /// could read the environment the call changes, or a library could
-    /// have made a descriptor the call would take.
-    #[error("the process runs {count} threads, and what it was handed is taken on its first alone")]
-    Threads {
-        /// How many it runs.
-        count: usize,
-    },
-    /// The kernel could not say how many threads the process runs.
-    #[error("the process's threads could not be counted from /proc/self/status")]
-    Unknown(#[source] std::io::Error),
-    /// `/proc/self/status` holds no count of threads.
-    #[error("/proc/self/status says no count of threads")]
-    Uncounted,
-    /// A variable is no number of a descriptor above the standard streams,
-    /// or `LISTEN_FDS` no count.
-    #[error("{variable}={value:?} names no descriptor a process is handed")]
-    Number {
-        /// The variable.
-        variable: &'static str,
-        /// What it says.
-        value: String,
-    },
-    /// `LISTEN_FDNAMES` names another number of descriptors than
-    /// `LISTEN_FDS` counts.
-    #[error("LISTEN_FDNAMES names {names} descriptors, and LISTEN_FDS counts {count}")]
-    Names {
-        /// How many it names.
-        names: usize,
-        /// How many `LISTEN_FDS` counts.
-        count: usize,
-    },
-    /// Two variables, or a variable and systemd's count, name one number.
-    #[error("descriptor {number} is named twice")]
-    Twice {
-        /// The number.
-        number: i32,
-    },
-    /// A number is no open descriptor.
-    #[error("descriptor {number} is not open")]
-    Closed {
-        /// The number.
-        number: i32,
-    },
-    /// A number is a descriptor the process made itself: close-on-exec,
-    /// which nothing handed across an `execve` is.
-    #[error("descriptor {number} is close-on-exec: the process made it, nobody handed it")]
-    Own {
-        /// The number.
-        number: i32,
-    },
-    /// A number is a descriptor the process was not handed at its start:
-    /// not open then, close-on-exec then, or open now on another file --
-    /// one made since, which no `execve` handed (SC-21).
-    #[error("descriptor {number} is not the one open at the program's start: nobody handed it")]
-    Unrecorded {
-        /// The number.
-        number: i32,
-    },
-    /// A number the record of the program's start does not hold, where the
-    /// start handed more descriptors than the record holds.
-    #[error("descriptor {number} is beyond the {capacity} the program's start was recorded with")]
-    Overflowed {
-        /// The number.
-        number: i32,
-        /// How many the record holds.
-        capacity: usize,
-    },
-    /// A variable names a descriptor that is no socket, or [`COUNTED`]
-    /// counts one the program takes as a socket.
-    #[error("{variable} names descriptor {number}, which is no socket")]
-    NoSocket {
-        /// The variable.
-        variable: &'static str,
-        /// The number.
-        number: i32,
-    },
-    /// [`COUNTED`] counts another number of descriptors than the program
-    /// takes.
-    #[error("ATOMOS_HANDED counts {count} descriptors, and the program takes {kinds}")]
-    Count {
-        /// How many it counts.
-        count: i32,
-        /// How many the program takes.
-        kinds: usize,
-    },
-    /// A descriptor the program takes as a folder is no directory.
-    #[error("descriptor {number} is no folder")]
-    NoFolder {
-        /// The number.
-        number: i32,
-    },
-    /// A descriptor the program takes as a file is no regular file.
-    #[error("descriptor {number} is no regular file")]
-    NoFile {
-        /// The number.
-        number: i32,
-    },
-    /// A descriptor the program takes as a folder or a file is open as a
-    /// path alone (`O_PATH`), through which it can be neither read nor
-    /// written.
-    #[error("descriptor {number} is open as a path alone (O_PATH)")]
-    PathAlone {
-        /// The number.
-        number: i32,
-    },
-    /// A file the program takes is open otherwise than it takes it.
-    #[error("descriptor {number} is not open as the program takes it: {access:?}")]
-    Access {
-        /// The number.
-        number: i32,
-        /// How the program takes it.
-        access: Access,
-    },
-    /// A descriptor's status could not be read through `/proc/self/fd`.
-    #[error("descriptor {number}'s status could not be read")]
-    Status {
-        /// The number.
-        number: i32,
-        /// What reading it answered.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A call on a descriptor failed.
-    #[error("descriptor {number} could not be taken")]
-    Call {
-        /// The number.
-        number: i32,
-        /// What the kernel answered.
-        #[source]
-        source: Errno,
-    },
+atomos_error::error! {
+    /// Why [`take_inherited`] or [`take_counted`] took nothing.
+    #[derive(Debug)]
+    pub enum Inheritance {
+        /// The process took what it was handed already.
+        #[error("the process took what it was handed already")]
+        Taken,
+        /// The process runs more threads than the one that asks: a thread
+        /// could read the environment the call changes, or a library could
+        /// have made a descriptor the call would take.
+        #[error("the process runs {count} threads, and what it was handed is taken on its first alone")]
+        Threads {
+            /// How many it runs.
+            count: usize,
+        },
+        /// The kernel could not say how many threads the process runs.
+        #[error("the process's threads could not be counted from /proc/self/status")]
+        Unknown(#[source] std::io::Error),
+        /// `/proc/self/status` holds no count of threads.
+        #[error("/proc/self/status says no count of threads")]
+        Uncounted,
+        /// A variable is no number of a descriptor above the standard streams,
+        /// or `LISTEN_FDS` no count.
+        #[error("{variable}={value:?} names no descriptor a process is handed")]
+        Number {
+            /// The variable.
+            variable: &'static str,
+            /// What it says.
+            value: String,
+        },
+        /// `LISTEN_FDNAMES` names another number of descriptors than
+        /// `LISTEN_FDS` counts.
+        #[error("LISTEN_FDNAMES names {names} descriptors, and LISTEN_FDS counts {count}")]
+        Names {
+            /// How many it names.
+            names: usize,
+            /// How many `LISTEN_FDS` counts.
+            count: usize,
+        },
+        /// Two variables, or a variable and systemd's count, name one number.
+        #[error("descriptor {number} is named twice")]
+        Twice {
+            /// The number.
+            number: i32,
+        },
+        /// A number is no open descriptor.
+        #[error("descriptor {number} is not open")]
+        Closed {
+            /// The number.
+            number: i32,
+        },
+        /// A number is a descriptor the process made itself: close-on-exec,
+        /// which nothing handed across an `execve` is.
+        #[error("descriptor {number} is close-on-exec: the process made it, nobody handed it")]
+        Own {
+            /// The number.
+            number: i32,
+        },
+        /// A number is a descriptor the process was not handed at its start:
+        /// not open then, close-on-exec then, or open now on another file --
+        /// one made since, which no `execve` handed (SC-21).
+        #[error("descriptor {number} is not the one open at the program's start: nobody handed it")]
+        Unrecorded {
+            /// The number.
+            number: i32,
+        },
+        /// A number the record of the program's start does not hold, where the
+        /// start handed more descriptors than the record holds.
+        #[error("descriptor {number} is beyond the {capacity} the program's start was recorded with")]
+        Overflowed {
+            /// The number.
+            number: i32,
+            /// How many the record holds.
+            capacity: usize,
+        },
+        /// A variable names a descriptor that is no socket, or [`COUNTED`]
+        /// counts one the program takes as a socket.
+        #[error("{variable} names descriptor {number}, which is no socket")]
+        NoSocket {
+            /// The variable.
+            variable: &'static str,
+            /// The number.
+            number: i32,
+        },
+        /// [`COUNTED`] counts another number of descriptors than the program
+        /// takes.
+        #[error("ATOMOS_HANDED counts {count} descriptors, and the program takes {kinds}")]
+        Count {
+            /// How many it counts.
+            count: i32,
+            /// How many the program takes.
+            kinds: usize,
+        },
+        /// A descriptor the program takes as a folder is no directory.
+        #[error("descriptor {number} is no folder")]
+        NoFolder {
+            /// The number.
+            number: i32,
+        },
+        /// A descriptor the program takes as a file is no regular file.
+        #[error("descriptor {number} is no regular file")]
+        NoFile {
+            /// The number.
+            number: i32,
+        },
+        /// A descriptor the program takes as a folder or a file is open as a
+        /// path alone (`O_PATH`), through which it can be neither read nor
+        /// written.
+        #[error("descriptor {number} is open as a path alone (O_PATH)")]
+        PathAlone {
+            /// The number.
+            number: i32,
+        },
+        /// A file the program takes is open otherwise than it takes it.
+        #[error("descriptor {number} is not open as the program takes it: {access:?}")]
+        Access {
+            /// The number.
+            number: i32,
+            /// How the program takes it.
+            access: Access,
+        },
+        /// A descriptor's status could not be read through `/proc/self/fd`.
+        #[error("descriptor {number}'s status could not be read")]
+        Status {
+            /// The number.
+            number: i32,
+            /// What reading it answered.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A call on a descriptor failed.
+        #[error("descriptor {number} could not be taken")]
+        Call {
+            /// The number.
+            number: i32,
+            /// What the kernel answered.
+            #[source]
+            source: Errno,
+        },
+    }
 }
 
 /// What the process was handed at its start, taken whole, once, on its one

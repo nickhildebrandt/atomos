@@ -93,15 +93,17 @@ pub fn read_own(text: &str) -> Result<Own, Unowned> {
     })
 }
 
-/// Why what a machine holds of its own could not be read from the image.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unowned {
-    /// A line that is none of the words, or says a word twice.
-    #[error("the line `{0}` says no number of the machine's own")]
-    Line(String),
-    /// A word no line says.
-    #[error("no line says `{0}`")]
-    Missing(&'static str),
+atomos_error::error! {
+    /// Why what a machine holds of its own could not be read from the image.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unowned {
+        /// A line that is none of the words, or says a word twice.
+        #[error("the line `{0}` says no number of the machine's own")]
+        Line(String),
+        /// A word no line says.
+        #[error("no line says `{0}`")]
+        Missing(&'static str),
+    }
 }
 
 /// What the image's top-level slices beside the base and the workload keep
@@ -196,29 +198,31 @@ fn share(value: &str) -> Option<u8> {
         .filter(|percent| *percent <= 100)
 }
 
-/// Why what the image's other slices keep could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unkept {
-    /// A directory or a drop-in could not be read.
-    #[error("{path}")]
-    Unread {
-        /// Where.
-        path: String,
-        /// Why not.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A floor or a protection is said as no share of the memory.
-    #[error("{path} says {line}, which is no share of the memory (`<n>%`)")]
-    NoShare {
-        /// Where.
-        path: String,
-        /// The line.
-        line: String,
-    },
-    /// The slices keep more than all of the memory together.
-    #[error("the slices beside the base and the workload keep {0}% of the memory")]
-    Above(u64),
+atomos_error::error! {
+    /// Why what the image's other slices keep could not be read.
+    #[derive(Debug)]
+    pub enum Unkept {
+        /// A directory or a drop-in could not be read.
+        #[error("{path}")]
+        Unread {
+            /// Where.
+            path: String,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A floor or a protection is said as no share of the memory.
+        #[error("{path} says {line}, which is no share of the memory (`<n>%`)")]
+        NoShare {
+            /// Where.
+            path: String,
+            /// The line.
+            line: String,
+        },
+        /// The slices keep more than all of the memory together.
+        #[error("the slices beside the base and the workload keep {0}% of the memory")]
+        Above(u64),
+    }
 }
 
 /// `text`, a drop-in the image carries ([`BASE_MEMORY_TEXT`],
@@ -255,11 +259,13 @@ pub fn filled(memory: &Memory, text: &str) -> Result<String, Unfilled> {
     Ok(out)
 }
 
-/// A directive of a drop-in the image carries that says no value, and is
-/// none [`filled`] gives one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0}= says no value, and no number of the memory's is for it")]
-pub struct Unfilled(pub String);
+atomos_error::error! {
+    /// A directive of a drop-in the image carries that says no value, and is
+    /// none [`filled`] gives one.
+    #[error("{0}= says no value, and no number of the memory's is for it")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unfilled(pub String);
+}
 
 /// What the image under `root` carries of what the machine holds of its own
 /// ([`OWN_MEMORY_TEXT`]), read.
@@ -278,28 +284,32 @@ pub fn own(root: &std::path::Path) -> Result<Own, Disowned> {
     read_own(&text).map_err(|error| disowned(OwnUnread::Text(error)))
 }
 
-/// Why what the machine holds of its own could not be read from the image,
-/// naming the file.
-#[derive(Debug, thiserror::Error)]
-#[error("{path}")]
-pub struct Disowned {
-    /// Where.
-    pub path: String,
-    /// Why not.
-    #[source]
-    pub source: OwnUnread,
+atomos_error::error! {
+    /// Why what the machine holds of its own could not be read from the image,
+    /// naming the file.
+    #[error("{path}")]
+    #[derive(Debug)]
+    pub struct Disowned {
+        /// Where.
+        pub path: String,
+        /// Why not.
+        #[source]
+        pub source: OwnUnread,
+    }
 }
 
-/// Why what the machine holds of its own could not be read: the file, or
-/// its text.
-#[derive(Debug, thiserror::Error)]
-pub enum OwnUnread {
-    /// The file could not be read.
-    #[error(transparent)]
-    File(std::io::Error),
-    /// Its text says no number of it.
-    #[error(transparent)]
-    Text(Unowned),
+atomos_error::error! {
+    /// Why what the machine holds of its own could not be read: the file, or
+    /// its text.
+    #[derive(Debug)]
+    pub enum OwnUnread {
+        /// The file could not be read.
+        #[error(transparent)]
+        File(std::io::Error),
+        /// Its text says no number of it.
+        #[error(transparent)]
+        Text(Unowned),
+    }
 }
 
 #[cfg(test)]

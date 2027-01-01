@@ -18,27 +18,29 @@ use std::time::SystemTime;
 
 use atomos_engine::programs::toolchain::{self, RUST, Refused};
 
-/// Why a release was not verified.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// A file handed over could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The manifest is not believed.
-    #[error("{} is not a release of Rust's as its project signs one", path.display())]
-    Refused {
-        /// The manifest.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        why: Refused,
-    },
+atomos_error::error! {
+    /// Why a release was not verified.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// A file handed over could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The manifest is not believed.
+        #[error("{} is not a release of Rust's as its project signs one", path.display())]
+        Refused {
+            /// The manifest.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            why: Refused,
+        },
+    }
 }
 
 /// The manifest at `manifest`, verified as of `now` by the signature at

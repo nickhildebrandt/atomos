@@ -87,7 +87,6 @@ gtk = { workspace = true }
 # The instants and zones the engine is handed the time in, and the system's
 # zone the welcome page offers a city of (decision 0107).
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The object path an app's name makes, which the provider test holds the

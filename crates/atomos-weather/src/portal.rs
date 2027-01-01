@@ -55,18 +55,20 @@ pub const TIME_THRESHOLD: u32 = 600;
 /// since an absent portal is refused at once.
 pub const CALL_TIMEOUT: i32 = 1000;
 
-/// Why no position comes.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The portal could not be asked: none runs, or it refused the call.
-    #[error("the desktop portal's location could not be asked")]
-    Absent(#[source] glib::Error),
-    /// The portal answered with something else than its interface says.
-    #[error("the desktop portal's location answered {0}, which its interface does not")]
-    Malformed(String),
-    /// The person, or the portal, refused the location.
-    #[error("the desktop portal refused the location, answering {0}")]
-    Refused(u32),
+atomos_error::error! {
+    /// Why no position comes.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The portal could not be asked: none runs, or it refused the call.
+        #[error("the desktop portal's location could not be asked")]
+        Absent(#[source] glib::Error),
+        /// The portal answered with something else than its interface says.
+        #[error("the desktop portal's location answered {0}, which its interface does not")]
+        Malformed(String),
+        /// The person, or the portal, refused the location.
+        #[error("the desktop portal refused the location, answering {0}")]
+        Refused(u32),
+    }
 }
 
 /// What the portal says, as it says it: a position, or why none comes.

@@ -66,13 +66,15 @@ impl<K: Kind> std::fmt::Debug for Code<K> {
     }
 }
 
-/// No code could be drawn: the machine gave no randomness.
-#[derive(Debug, thiserror::Error)]
-#[error("no recovery code could be made")]
-pub struct Unmade {
-    /// Why.
-    #[from]
-    pub why: atomos_cryptography::random::Unavailable,
+atomos_error::error! {
+    /// No code could be drawn: the machine gave no randomness.
+    #[error("no recovery code could be made")]
+    #[derive(Debug)]
+    pub struct Unmade {
+        /// Why.
+        #[from]
+        pub why: atomos_cryptography::random::Unavailable,
+    }
 }
 
 impl<K: Kind> Code<K> {
@@ -225,12 +227,14 @@ fn label(kind: KindName, scope: &Scope, key: KeyName) -> Vec<u8> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Scope(String);
 
-/// A scope that cannot be one.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "a recovery code's scope is a name of one line, without a control character, and {0:?} is not"
-)]
-pub struct Unscoped(String);
+atomos_error::error! {
+    /// A scope that cannot be one.
+    #[error(
+        "a recovery code's scope is a name of one line, without a control character, and {0:?} is not"
+    )]
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Unscoped(String);
+}
 
 impl Scope {
     /// The scope `name`: a name of one line, not empty, without a control
@@ -311,30 +315,42 @@ impl Construction for atomos_cryptography::identity::Identity {
     }
 }
 
-/// A code that did not verify.
-#[derive(Debug, thiserror::Error)]
-pub enum Unverified<E: std::error::Error + 'static> {
-    /// It makes another key than the record holds.
-    #[error(
-        "these words are {kind}, and not the one of {scope:?}: compare the paper's title with \
+atomos_error::error! {
+    /// A code that did not verify.
+    #[derive(Debug)]
+    pub enum Unverified<E: std::error::Error + 'static> {
+        /// It makes another key than the record holds.
+        Other {
+            /// The kind it was read as.
+            kind: KindName,
+            /// The scope it was asked for.
+            scope: String,
+        },
+        /// The key could not be derived.
+        Underived(#[from] Underived),
+        /// The key could not be made of its seed.
+        Unmade {
+            /// Why.
+            #[source]
+            why: E,
+        },
+    }
+}
+
+impl<E: std::error::Error + 'static> std::fmt::Display for Unverified<E> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Other { kind, scope } => write!(
+                formatter,
+                "these words are {kind}, and not the one of {scope:?}: compare the paper's title with \
          what you are recovering"
-    )]
-    Other {
-        /// The kind it was read as.
-        kind: KindName,
-        /// The scope it was asked for.
-        scope: String,
-    },
-    /// The key could not be derived.
-    #[error("the key of these words could not be derived")]
-    Underived(#[from] Underived),
-    /// The key could not be made of its seed.
-    #[error("the key of these words could not be made")]
-    Unmade {
-        /// Why.
-        #[source]
-        why: E,
-    },
+            ),
+            Self::Underived(..) => {
+                formatter.write_str("the key of these words could not be derived")
+            }
+            Self::Unmade { .. } => formatter.write_str("the key of these words could not be made"),
+        }
+    }
 }
 
 /// A code read and verified for its scope: what proves it is the one in
@@ -398,9 +414,11 @@ pub(crate) mod tests {
     /// A construction that makes no key of any seed.
     struct Refusing;
 
-    #[derive(Debug, thiserror::Error)]
-    #[error("a refused seed")]
-    struct Refused;
+    atomos_error::error! {
+        #[error("a refused seed")]
+        #[derive(Debug)]
+        struct Refused;
+    }
 
     impl Construction for Halved {
         const KEY: KeyName = KeyName::SshEd25519;
@@ -618,5 +636,21 @@ pub(crate) mod tests {
             .expect_err("refused");
         assert!(matches!(said, Unverified::Unmade { .. }));
         assert_eq!(said.to_string(), "the key of these words could not be made");
+    }
+
+    /// Words whose key OpenSSL would not derive say so, the refusal
+    /// beneath them: HKDF gives no more than 255 of its digest's lengths.
+    /// Oracle: the words, and OpenSSL's refusal as their cause.
+    #[test]
+    fn words_whose_key_is_not_derived_say_so() {
+        let mut too_long = vec![0_u8; 255 * 32 + 1];
+        let refused = atomos_cryptography::derive::subkey(b"a key", b"a label", &mut too_long)
+            .expect_err("more than HKDF gives");
+        let said: Unverified<std::io::Error> = refused.into();
+        assert_eq!(
+            said.to_string(),
+            "the key of these words could not be derived"
+        );
+        assert!(std::error::Error::source(&said).is_some());
     }
 }

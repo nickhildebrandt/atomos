@@ -65,41 +65,43 @@ pub struct Reading {
     pub warnings: Vec<Warning>,
 }
 
-/// What a reading warns of.
-#[derive(Debug, thiserror::Error)]
-pub enum Warning {
-    /// A part that could not be read: marked unread, never reported
-    /// removed ([`super::changes`]).
-    #[error("the {kind} {key} could not be read, and is marked unread")]
-    Unread {
-        /// Its kind.
-        kind: Kind,
-        /// Its key, written as a record writes it.
-        key: String,
-        /// Why.
-        #[source]
-        source: Unread,
-    },
-    /// A kind whose parts could not be listed: each of them marked unread
-    /// as a whole.
-    #[error("no {kind} could be listed, and every {kind} is marked unread")]
-    Kind {
-        /// The kind.
-        kind: Kind,
-        /// Why.
-        #[source]
-        source: Unread,
-    },
-    /// Disks that say one identity -- two disks given one serial, or two
-    /// of a vendor's default: each kept under its identity and its kernel
-    /// name, `<identity>@<name>`, neither in the other's place.
-    #[error("the disks {} each say they are {identity}", names.join(", "))]
-    Repeated {
-        /// The identity, written as a record writes it.
-        identity: String,
-        /// The disks' kernel names.
-        names: Vec<String>,
-    },
+atomos_error::error! {
+    /// What a reading warns of.
+    #[derive(Debug)]
+    pub enum Warning {
+        /// A part that could not be read: marked unread, never reported
+        /// removed ([`super::changes`]).
+        #[error("the {kind} {key} could not be read, and is marked unread")]
+        Unread {
+            /// Its kind.
+            kind: Kind,
+            /// Its key, written as a record writes it.
+            key: String,
+            /// Why.
+            #[source]
+            source: Unread,
+        },
+        /// A kind whose parts could not be listed: each of them marked unread
+        /// as a whole.
+        #[error("no {kind} could be listed, and every {kind} is marked unread")]
+        Kind {
+            /// The kind.
+            kind: Kind,
+            /// Why.
+            #[source]
+            source: Unread,
+        },
+        /// Disks that say one identity -- two disks given one serial, or two
+        /// of a vendor's default: each kept under its identity and its kernel
+        /// name, `<identity>@<name>`, neither in the other's place.
+        #[error("the disks {} each say they are {identity}", names.join(", "))]
+        Repeated {
+            /// The identity, written as a record writes it.
+            identity: String,
+            /// The disks' kernel names.
+            names: Vec<String>,
+        },
+    }
 }
 
 impl Parts {

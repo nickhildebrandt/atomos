@@ -18,7 +18,7 @@ kind = "own"
 
 [dependencies]
 # The error of the store's reader, a type of the crate's own (§5d rule 22).
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 # Unicode's canonical and compatibility decompositions and its marks, which
 # the one folding and the order of names' accents are made of (decision
 # 0205).

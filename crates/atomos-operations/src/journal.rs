@@ -82,10 +82,12 @@ impl Boot {
     }
 }
 
-/// A file that does not say which boot this is.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0} does not say which boot this is")]
-pub struct Unnamed(pub String);
+atomos_error::error! {
+    /// A file that does not say which boot this is.
+    #[error("{0} does not say which boot this is")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unnamed(pub String);
+}
 
 /// The longest app identifier a journal holds: a bus name's (the D-Bus
 /// specification's 255 bytes).
@@ -228,30 +230,32 @@ pub enum Record {
     Ended(Outcome),
 }
 
-/// Why a journal could not be read at all.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It holds no whole record, or its first does not decode or says no
-    /// work.
-    #[error("the journal does not begin with the work it records")]
-    Unbegun,
-    /// A record of it no crash leaves: one that fails its CRC-32C with
-    /// bytes behind it, or says it is longer than a record may be.
-    #[error("the journal holds a record no crash leaves")]
-    Damaged(#[source] atomos_append::Fault),
-    /// A whole record of it, after the first, does not decode whole.
-    #[error("the journal's record at byte {at} does not decode")]
-    Undecoded {
-        /// Where its frame begins.
-        at: usize,
-    },
-    /// A whole record of it, after the first, does not follow the order a
-    /// journal is written in.
-    #[error("the journal's record at byte {at} does not follow the one before it")]
-    Unordered {
-        /// Where its frame begins.
-        at: usize,
-    },
+atomos_error::error! {
+    /// Why a journal could not be read at all.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It holds no whole record, or its first does not decode or says no
+        /// work.
+        #[error("the journal does not begin with the work it records")]
+        Unbegun,
+        /// A record of it no crash leaves: one that fails its CRC-32C with
+        /// bytes behind it, or says it is longer than a record may be.
+        #[error("the journal holds a record no crash leaves")]
+        Damaged(#[source] atomos_append::Fault),
+        /// A whole record of it, after the first, does not decode whole.
+        #[error("the journal's record at byte {at} does not decode")]
+        Undecoded {
+            /// Where its frame begins.
+            at: usize,
+        },
+        /// A whole record of it, after the first, does not follow the order a
+        /// journal is written in.
+        #[error("the journal's record at byte {at} does not follow the one before it")]
+        Unordered {
+            /// Where its frame begins.
+            at: usize,
+        },
+    }
 }
 
 /// A journal read: its records, and how many of its bytes hold them.
@@ -405,11 +409,13 @@ impl Record {
     }
 }
 
-/// A record whose payload is larger than [`RECORD`], refused before it is
-/// written: how large.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a journal's record of {0} bytes is larger than {RECORD}")]
-pub struct TooLarge(pub usize);
+atomos_error::error! {
+    /// A record whose payload is larger than [`RECORD`], refused before it is
+    /// written: how large.
+    #[error("a journal's record of {0} bytes is larger than {RECORD}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct TooLarge(pub usize);
+}
 
 /// `work`, written.
 fn write_work(out: &mut Vec<u8>, work: &Work) {

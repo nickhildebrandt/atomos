@@ -33,31 +33,33 @@ use atomos_journal::message::camera::{CAMERA_CODE_NOT_READ, CAMERA_FRAME_NOT_REA
 use atomos_qr::{CharacterSet, Payload};
 use glib::Unichar as _;
 
-/// Why a frame was not read for codes, or a code found in it not shown.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The codes' sink has no caps a video frame is read by.
-    #[error("the frames read for QR codes have no caps of a video frame")]
-    Uncapped(#[source] glib::BoolError),
-    /// A frame could not be mapped as its caps and its video meta say.
-    #[error("a frame read for QR codes could not be mapped as its caps say")]
-    Unmapped(#[source] glib::BoolError),
-    /// The reader of QR codes refused the frame.
-    #[error("a frame was refused by the reader of QR codes")]
-    Refused(#[source] atomos_qr::Refused),
-    /// A code was found in the frame and not read.
-    #[error("a QR code was found and could not be read")]
-    Code(#[source] atomos_qr::Error),
-    /// A run of a code's bytes does not convert to UTF-8 from its
-    /// character set.
-    #[error("a QR code's text in {} does not convert to UTF-8", .character_set.word())]
-    Unconverted {
-        /// The character set the run is in.
-        character_set: CharacterSet,
-        /// GLib's failure.
-        #[source]
-        source: glib::CvtError,
-    },
+atomos_error::error! {
+    /// Why a frame was not read for codes, or a code found in it not shown.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The codes' sink has no caps a video frame is read by.
+        #[error("the frames read for QR codes have no caps of a video frame")]
+        Uncapped(#[source] glib::BoolError),
+        /// A frame could not be mapped as its caps and its video meta say.
+        #[error("a frame read for QR codes could not be mapped as its caps say")]
+        Unmapped(#[source] glib::BoolError),
+        /// The reader of QR codes refused the frame.
+        #[error("a frame was refused by the reader of QR codes")]
+        Refused(#[source] atomos_qr::Refused),
+        /// A code was found in the frame and not read.
+        #[error("a QR code was found and could not be read")]
+        Code(#[source] atomos_qr::Error),
+        /// A run of a code's bytes does not convert to UTF-8 from its
+        /// character set.
+        #[error("a QR code's text in {} does not convert to UTF-8", character_set.word())]
+        Unconverted {
+            /// The character set the run is in.
+            character_set: CharacterSet,
+            /// GLib's failure.
+            #[source]
+            source: glib::CvtError,
+        },
+    }
 }
 
 /// What makes two of [`Unread`] the same reason: its kind -- the variant,

@@ -34,7 +34,6 @@ atomos-syscall = { workspace = true }
 # The service Settings and the shell call, as the Network Manager's model
 # is called (decisions 0136, 0226): a Varlink message is a JSON object.
 atomos-varlink = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The limit of open descriptors lowered to the standard three, read and set

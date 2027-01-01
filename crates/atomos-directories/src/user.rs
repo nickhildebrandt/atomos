@@ -102,53 +102,59 @@ impl Directory {
     }
 }
 
-/// Why the file is refused whole.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is larger than [`BOUND`].
-    #[error("it is larger than {BOUND} bytes")]
-    Large,
+atomos_error::error! {
+    /// Why the file is refused whole.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is larger than [`BOUND`].
+        #[error("it is larger than {BOUND} bytes")]
+        Large,
+    }
 }
 
-/// What makes a line of the file no line of the format.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// It is no assignment `XDG_<NAME>_DIR=` at its start, after blanks.
-    #[error("it is no assignment XDG_<NAME>_DIR=\"<value>\"")]
-    Statement,
-    /// It names a directory xdg-user-dirs does not know.
-    #[error("it names XDG_{0}_DIR, a directory xdg-user-dirs does not know")]
-    Unknown(String),
-    /// The value is not in double quotes.
-    #[error("its value is not in double quotes")]
-    Unquoted,
-    /// The value's double quotes are not closed on the line.
-    #[error("its value's double quotes are not closed on the line")]
-    Unterminated,
-    /// The value holds an unescaped `$` or `` ` `` but a leading `$HOME`:
-    /// an expansion, or a character only the shell's rules keep as itself.
-    #[error("its value asks the shell for an expansion other than a leading $HOME")]
-    Expansion,
-    /// The value is neither `$HOME`, `$HOME/<path>` nor an absolute path.
-    #[error("its value is neither $HOME, $HOME/<path> nor an absolute path")]
-    Relative,
-    /// Text other than blanks and a comment follows the closing quote.
-    #[error("text other than a comment follows its value")]
-    Trailing,
-    /// The value holds a NUL, which no path holds.
-    #[error("its value holds a NUL byte, which no path holds")]
-    Nul,
+atomos_error::error! {
+    /// What makes a line of the file no line of the format.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// It is no assignment `XDG_<NAME>_DIR=` at its start, after blanks.
+        #[error("it is no assignment XDG_<NAME>_DIR=\"<value>\"")]
+        Statement,
+        /// It names a directory xdg-user-dirs does not know.
+        #[error("it names XDG_{0}_DIR, a directory xdg-user-dirs does not know")]
+        Unknown(String),
+        /// The value is not in double quotes.
+        #[error("its value is not in double quotes")]
+        Unquoted,
+        /// The value's double quotes are not closed on the line.
+        #[error("its value's double quotes are not closed on the line")]
+        Unterminated,
+        /// The value holds an unescaped `$` or `` ` `` but a leading `$HOME`:
+        /// an expansion, or a character only the shell's rules keep as itself.
+        #[error("its value asks the shell for an expansion other than a leading $HOME")]
+        Expansion,
+        /// The value is neither `$HOME`, `$HOME/<path>` nor an absolute path.
+        #[error("its value is neither $HOME, $HOME/<path> nor an absolute path")]
+        Relative,
+        /// Text other than blanks and a comment follows the closing quote.
+        #[error("text other than a comment follows its value")]
+        Trailing,
+        /// The value holds a NUL, which no path holds.
+        #[error("its value holds a NUL byte, which no path holds")]
+        Nul,
+    }
 }
 
-/// A line of the file refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line} of {FILE} is refused")]
-pub struct Refusal {
-    /// The line's number, the first 1.
-    pub line: usize,
-    /// What is wrong with it.
-    #[source]
-    pub fault: Malformed,
+atomos_error::error! {
+    /// A line of the file refused.
+    #[error("line {line} of {FILE} is refused")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Refusal {
+        /// The line's number, the first 1.
+        pub line: usize,
+        /// What is wrong with it.
+        #[source]
+        pub fault: Malformed,
+    }
 }
 
 /// The user directories a file names, and the lines it refused.

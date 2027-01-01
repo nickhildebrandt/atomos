@@ -589,84 +589,86 @@ pub enum Task {
     Headless(headless::Headless),
 }
 
-/// Why a command line does not read: a usage error.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No command.
-    #[error("hardware names no command (run, reboot, capture, compare, headless or help)")]
-    NoCommand,
-    /// A command that is none.
-    #[error("unknown hardware command: {0}")]
-    Command(String),
-    /// A word the command does not take, or takes once.
-    #[error("hardware {command} does not take {word}")]
-    Word {
-        /// The command.
-        command: &'static str,
-        /// The word.
-        word: String,
-    },
-    /// An option with nothing after it.
-    #[error("{0} names nothing")]
-    NoValue(String),
-    /// An option whose value is no whole number from 1 to its most.
-    #[error("{option} takes a whole number from 1 to {most}, not {value}")]
-    Number {
-        /// The option.
-        option: String,
-        /// The most it takes.
-        most: u32,
-        /// What it was given.
-        value: String,
-    },
-    /// A sleep shorter than its alarm can be trusted to wake.
-    #[error(
-        "suspend takes --seconds of at least {LEAST_SLEEP}, not {0}: an alarm that fires before the sleep is entered leaves the machine asleep with nothing to wake it"
-    )]
-    Short(u32),
-    /// What the command must be given, missing.
-    #[error("hardware {command} needs {what}")]
-    Missing {
-        /// The command.
-        command: &'static str,
-        /// What it needs.
-        what: &'static str,
-    },
-    /// An app the at-once claims do not open.
-    #[error("--app takes files or weather, and was given {0:?}")]
-    App(String),
-    /// `--app` given to a claim that opens no app.
-    #[error("--app is taken by typed-at-once and clicked-at-once alone, not by {0}")]
-    AppUntaken(&'static str),
-    /// A claim the harness does not ask.
-    #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, typed-at-once, clicked-at-once, app-motion, click-after-drag, lid, camera, camera-path, camera-record, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, app-starts, app-starts-uncached, app-searches, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening, restore-rate or undriven-graphics)"
-    )]
-    Claim(String),
-    /// A topic the harness does not capture.
-    #[error(
-        "no capture is called {0:?} (firmware, display, frames, input, power, kms, suspend, gestures, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
-    )]
-    Topic(String),
-    /// A number a capture's topic does not take: `frames` and `suspend`
-    /// take the numbers of the claims they run, `gestures` the seconds it
-    /// records.
-    #[error(
-        "capture {topic} takes no {option} (frames takes --samples and --cycles, suspend --cycles and --seconds, gestures --seconds, the other captures none)"
-    )]
-    Untaken {
-        /// The topic.
-        topic: &'static str,
-        /// The option.
-        option: &'static str,
-    },
-    /// A machine SSH could take for an option, or one no file can be
-    /// named by.
-    #[error("{0:?} is no machine: a user@host or a host, not beginning with -, without / or space")]
-    Machine(String),
-    /// A file to restore that is no runtime file of the machine's.
-    #[error("{0:?} is no file to restore: a runtime file under /run/, without .. or a line end")]
-    Restore(String),
+atomos_error::error! {
+    /// Why a command line does not read: a usage error.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No command.
+        #[error("hardware names no command (run, reboot, capture, compare, headless or help)")]
+        NoCommand,
+        /// A command that is none.
+        #[error("unknown hardware command: {0}")]
+        Command(String),
+        /// A word the command does not take, or takes once.
+        #[error("hardware {command} does not take {word}")]
+        Word {
+            /// The command.
+            command: &'static str,
+            /// The word.
+            word: String,
+        },
+        /// An option with nothing after it.
+        #[error("{0} names nothing")]
+        NoValue(String),
+        /// An option whose value is no whole number from 1 to its most.
+        #[error("{option} takes a whole number from 1 to {most}, not {value}")]
+        Number {
+            /// The option.
+            option: String,
+            /// The most it takes.
+            most: u32,
+            /// What it was given.
+            value: String,
+        },
+        /// A sleep shorter than its alarm can be trusted to wake.
+        #[error(
+            "suspend takes --seconds of at least {LEAST_SLEEP}, not {0}: an alarm that fires before the sleep is entered leaves the machine asleep with nothing to wake it"
+        )]
+        Short(u32),
+        /// What the command must be given, missing.
+        #[error("hardware {command} needs {what}")]
+        Missing {
+            /// The command.
+            command: &'static str,
+            /// What it needs.
+            what: &'static str,
+        },
+        /// An app the at-once claims do not open.
+        #[error("--app takes files or weather, and was given {0:?}")]
+        App(String),
+        /// `--app` given to a claim that opens no app.
+        #[error("--app is taken by typed-at-once and clicked-at-once alone, not by {0}")]
+        AppUntaken(&'static str),
+        /// A claim the harness does not ask.
+        #[error(
+            "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, typed-at-once, clicked-at-once, app-motion, click-after-drag, lid, camera, camera-path, camera-record, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, app-starts, app-starts-uncached, app-searches, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening, restore-rate or undriven-graphics)"
+        )]
+        Claim(String),
+        /// A topic the harness does not capture.
+        #[error(
+            "no capture is called {0:?} (firmware, display, frames, input, power, kms, suspend, gestures, tpm, variables, sound, camera, wifi, bluetooth, devices or kdf)"
+        )]
+        Topic(String),
+        /// A number a capture's topic does not take: `frames` and `suspend`
+        /// take the numbers of the claims they run, `gestures` the seconds it
+        /// records.
+        #[error(
+            "capture {topic} takes no {option} (frames takes --samples and --cycles, suspend --cycles and --seconds, gestures --seconds, the other captures none)"
+        )]
+        Untaken {
+            /// The topic.
+            topic: &'static str,
+            /// The option.
+            option: &'static str,
+        },
+        /// A machine SSH could take for an option, or one no file can be
+        /// named by.
+        #[error("{0:?} is no machine: a user@host or a host, not beginning with -, without / or space")]
+        Machine(String),
+        /// A file to restore that is no runtime file of the machine's.
+        #[error("{0:?} is no file to restore: a runtime file under /run/, without .. or a line end")]
+        Restore(String),
+    }
 }
 
 /// The options of `command` with a value, and the option each value goes
@@ -945,113 +947,115 @@ fn read_reboot(rest: &[String]) -> Result<Reboot, Error> {
     })
 }
 
-/// Why a run stopped before its claim had a record.
-#[derive(Debug, thiserror::Error)]
-pub enum Fault {
-    /// The machine did not answer.
-    #[error("{machine} could not be reached: {said}")]
-    Unreachable {
-        /// The machine.
-        machine: String,
-        /// What SSH said.
-        said: String,
-    },
-    /// The machine answered with a host key other than the one known.
-    #[error("{machine} answered with a host key other than the one it is known by: {said}")]
-    HostKey {
-        /// The machine.
-        machine: String,
-        /// What SSH said.
-        said: String,
-    },
-    /// A command on the machine failed.
-    #[error("`{command}` failed on {machine} with status {status}: {said}")]
-    Refused {
-        /// The machine.
-        machine: String,
-        /// The command.
-        command: String,
-        /// Its status.
-        status: i32,
-        /// What it said on its standard error.
-        said: String,
-    },
-    /// A program could not be started, or ran past its time.
-    #[error(transparent)]
-    Program(#[from] process::Error),
-    /// The claim's unit did not end within its time.
-    #[error("{unit} did not end within {} s; it was stopped where the machine still answered", within.as_secs())]
-    Overdue {
-        /// The unit.
-        unit: String,
-        /// Its time.
-        within: Duration,
-    },
-    /// What is asked starts the person's apps anew, and the machine carries
-    /// no test machine's mark.
-    #[error(
-        "{machine} carries no test machine's mark, {MARK}: {asked} starts its person's apps anew, which loses what is unsaved in them, and is asked of a test machine alone"
-    )]
-    Unmarked {
-        /// The machine.
-        machine: String,
-        /// What was asked.
-        asked: String,
-    },
-    /// The machine's boot and image could not be read.
-    #[error(transparent)]
-    Unidentified(#[from] remote::Unidentified),
-    /// The harness said no record.
-    #[error("{claim} said no record (status {status}; it said {errors:?})")]
-    Unrecorded {
-        /// The claim.
-        claim: String,
-        /// The harness's status.
-        status: i32,
-        /// What it said on its standard error.
-        errors: String,
-        /// Why its output is no record.
-        #[source]
-        source: record::Error,
-    },
-    /// The harness's program could not be read to be copied.
-    #[error("the harness's program {} could not be read", path.display())]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Nothing says where the user's state is, and no `--trend` was named.
-    #[error("no place for the trend: name one with --trend")]
-    Homeless(#[source] atomos_directories::Error),
-    /// The trend file could not be written.
-    #[error("the trend {} could not be written", path.display())]
-    Trend {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The trend file could not be read, to combine a claim's runs.
-    #[error("the trend {} could not be read", path.display())]
-    TrendUnread {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A line of the trend file is no row.
-    #[error("line {line} of the trend {} is no row", path.display())]
-    TrendMalformed {
-        /// The file.
-        path: PathBuf,
-        /// The line, from one.
-        line: usize,
-    },
+atomos_error::error! {
+    /// Why a run stopped before its claim had a record.
+    #[derive(Debug)]
+    pub enum Fault {
+        /// The machine did not answer.
+        #[error("{machine} could not be reached: {said}")]
+        Unreachable {
+            /// The machine.
+            machine: String,
+            /// What SSH said.
+            said: String,
+        },
+        /// The machine answered with a host key other than the one known.
+        #[error("{machine} answered with a host key other than the one it is known by: {said}")]
+        HostKey {
+            /// The machine.
+            machine: String,
+            /// What SSH said.
+            said: String,
+        },
+        /// A command on the machine failed.
+        #[error("`{command}` failed on {machine} with status {status}: {said}")]
+        Refused {
+            /// The machine.
+            machine: String,
+            /// The command.
+            command: String,
+            /// Its status.
+            status: i32,
+            /// What it said on its standard error.
+            said: String,
+        },
+        /// A program could not be started, or ran past its time.
+        #[error(transparent)]
+        Program(#[from] process::Error),
+        /// The claim's unit did not end within its time.
+        #[error("{unit} did not end within {} s; it was stopped where the machine still answered", within.as_secs())]
+        Overdue {
+            /// The unit.
+            unit: String,
+            /// Its time.
+            within: Duration,
+        },
+        /// What is asked starts the person's apps anew, and the machine carries
+        /// no test machine's mark.
+        #[error(
+            "{machine} carries no test machine's mark, {MARK}: {asked} starts its person's apps anew, which loses what is unsaved in them, and is asked of a test machine alone"
+        )]
+        Unmarked {
+            /// The machine.
+            machine: String,
+            /// What was asked.
+            asked: String,
+        },
+        /// The machine's boot and image could not be read.
+        #[error(transparent)]
+        Unidentified(#[from] remote::Unidentified),
+        /// The harness said no record.
+        #[error("{claim} said no record (status {status}; it said {errors:?})")]
+        Unrecorded {
+            /// The claim.
+            claim: String,
+            /// The harness's status.
+            status: i32,
+            /// What it said on its standard error.
+            errors: String,
+            /// Why its output is no record.
+            #[source]
+            source: record::Error,
+        },
+        /// The harness's program could not be read to be copied.
+        #[error("the harness's program {} could not be read", path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Nothing says where the user's state is, and no `--trend` was named.
+        #[error("no place for the trend: name one with --trend")]
+        Homeless(#[source] atomos_directories::Error),
+        /// The trend file could not be written.
+        #[error("the trend {} could not be written", path.display())]
+        Trend {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The trend file could not be read, to combine a claim's runs.
+        #[error("the trend {} could not be read", path.display())]
+        TrendUnread {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A line of the trend file is no row.
+        #[error("line {line} of the trend {} is no row", path.display())]
+        TrendMalformed {
+            /// The file.
+            path: PathBuf,
+            /// The line, from one.
+            line: usize,
+        },
+    }
 }
 
 impl Fault {

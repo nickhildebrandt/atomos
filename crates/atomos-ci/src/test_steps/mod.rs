@@ -170,91 +170,93 @@ impl Step {
     }
 }
 
-/// Why the tests could not be run, as the job's failure says it.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A program the tests start is not on the machine.
-    #[error(
-        "L1-L2 tests: {0} is not installed, and the workspace's tests start it: run \
-         ci/host-setup.sh"
-    )]
-    Uninstalled(String),
-    /// The change has no base: said whole, its cause and how to give one.
-    #[error("{}", .0.reported())]
-    Baseless(base::Baseless),
-    /// The crates the change reaches could not be said.
-    #[error("affected tests: the crates the change reaches could not be said")]
-    Unselected(#[from] affected::Error),
-    /// cargo could not be asked.
-    #[error("cargo could not be asked {what}")]
-    Unasked {
-        /// What it was asked.
-        what: &'static str,
-        /// Why.
-        #[source]
-        source: crate::process::Error,
-    },
-    /// cargo named no host.
-    #[error("cargo -vV names no host")]
-    Hostless,
-    /// The workspace's crates could not be read.
-    #[error("the workspace's crates could not be read")]
-    Members(#[from] crate::deps::metadata::Error),
-    /// The test programs did not build.
-    #[error("the test programs did not build")]
-    Unbuilt,
-    /// The build ran programs past the recorder, or ran doc tests.
-    #[error("{0}")]
-    Unrecorded(String),
-    /// A recording could not be made, read or written.
-    #[error(transparent)]
-    Recorded(#[from] recorded::Error),
-    /// cargo's messages named no target of a program.
-    #[error(transparent)]
-    Targets(#[from] targets::Error),
-    /// The suites of the workspace's targets could not be read.
-    #[error("the suites of the workspace's targets could not be read")]
-    Suites(#[from] suites::Error),
-    /// A program's target is in no suite.
-    #[error("{0}")]
-    Unsuited(String),
-    /// Git could not read the crates.
-    #[error(transparent)]
-    Git(#[from] crate::repository::Error),
-    /// A file of the run could not be made or written.
-    #[error("{} could not be written", path.display())]
-    Written {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The list of the tests that need the machine could not be read.
-    #[error(transparent)]
-    Bound(#[from] crate::programs::bound::Error),
-    /// The run's jobserver could not be drawn on.
-    #[error(transparent)]
-    Pool(#[from] pool::Error),
-    /// The job was told to draw on the run's jobserver, and none is named.
-    #[error(
-        "told to draw on the run's jobserver, and none of {} names one",
-        atomos_syscall_process::jobserver::VARIABLES.join(", ")
-    )]
-    Unpooled,
-    /// The runner could not run the steps.
-    #[error(transparent)]
-    Schedule(#[from] schedule::Error),
-    /// The descriptors the job was started with could not be kept from the
-    /// programs.
-    #[error("the descriptors the job was started with could not be kept from its programs")]
-    Descriptors(#[source] atomos_syscall_process::Errno),
-    /// The oracle groups could not be resolved.
-    #[error(transparent)]
-    Oracles(#[from] oracles::Error),
-    /// The list of the skips allowed is no list.
-    #[error(transparent)]
-    Skips(#[from] crate::skips::Unreadable),
+atomos_error::error! {
+    /// Why the tests could not be run, as the job's failure says it.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A program the tests start is not on the machine.
+        #[error(
+            "L1-L2 tests: {0} is not installed, and the workspace's tests start it: run \
+             ci/host-setup.sh"
+        )]
+        Uninstalled(String),
+        /// The change has no base: said whole, its cause and how to give one.
+        #[error("{}", .0.reported())]
+        Baseless(base::Baseless),
+        /// The crates the change reaches could not be said.
+        #[error("affected tests: the crates the change reaches could not be said")]
+        Unselected(#[from] affected::Error),
+        /// cargo could not be asked.
+        #[error("cargo could not be asked {what}")]
+        Unasked {
+            /// What it was asked.
+            what: &'static str,
+            /// Why.
+            #[source]
+            source: crate::process::Error,
+        },
+        /// cargo named no host.
+        #[error("cargo -vV names no host")]
+        Hostless,
+        /// The workspace's crates could not be read.
+        #[error("the workspace's crates could not be read")]
+        Members(#[from] crate::deps::metadata::Error),
+        /// The test programs did not build.
+        #[error("the test programs did not build")]
+        Unbuilt,
+        /// The build ran programs past the recorder, or ran doc tests.
+        #[error("{0}")]
+        Unrecorded(String),
+        /// A recording could not be made, read or written.
+        #[error(transparent)]
+        Recorded(#[from] recorded::Error),
+        /// cargo's messages named no target of a program.
+        #[error(transparent)]
+        Targets(#[from] targets::Error),
+        /// The suites of the workspace's targets could not be read.
+        #[error("the suites of the workspace's targets could not be read")]
+        Suites(#[from] suites::Error),
+        /// A program's target is in no suite.
+        #[error("{0}")]
+        Unsuited(String),
+        /// Git could not read the crates.
+        #[error(transparent)]
+        Git(#[from] crate::repository::Error),
+        /// A file of the run could not be made or written.
+        #[error("{} could not be written", path.display())]
+        Written {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The list of the tests that need the machine could not be read.
+        #[error(transparent)]
+        Bound(#[from] crate::programs::bound::Error),
+        /// The run's jobserver could not be drawn on.
+        #[error(transparent)]
+        Pool(#[from] pool::Error),
+        /// The job was told to draw on the run's jobserver, and none is named.
+        #[error(
+            "told to draw on the run's jobserver, and none of {} names one",
+            atomos_syscall_process::jobserver::VARIABLES.join(", ")
+        )]
+        Unpooled,
+        /// The runner could not run the steps.
+        #[error(transparent)]
+        Schedule(#[from] schedule::Error),
+        /// The descriptors the job was started with could not be kept from the
+        /// programs.
+        #[error("the descriptors the job was started with could not be kept from its programs")]
+        Descriptors(#[source] atomos_syscall_process::Errno),
+        /// The oracle groups could not be resolved.
+        #[error(transparent)]
+        Oracles(#[from] oracles::Error),
+        /// The list of the skips allowed is no list.
+        #[error(transparent)]
+        Skips(#[from] crate::skips::Unreadable),
+    }
 }
 
 /// The job of `stage` -- affected or mechanism -- over the repository at

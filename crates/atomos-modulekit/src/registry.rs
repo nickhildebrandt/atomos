@@ -200,70 +200,71 @@ pub struct Cycle {
     pub path: Vec<Link>,
 }
 
-/// Why a registry cannot be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Two modules under one name.
-    #[error("two modules are registered as {0}; one of them would never be reached")]
-    Duplicate(ModuleId),
+atomos_error::error! {
+    /// Why a registry cannot be made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Two modules under one name.
+        #[error("two modules are registered as {0}; one of them would never be reached")]
+        Duplicate(ModuleId),
 
-    /// A module names one that is not there.
-    #[error(
-        "a module names a module that is not registered, as a need or in its after list. Either \
-         that module belongs in the build or the declaration is stale"
-    )]
-    Unregistered(#[source] atomos_graph::Error<ModuleId>),
+        /// A module names one that is not there.
+        #[error(
+            "a module names a module that is not registered, as a need or in its after list. Either \
+             that module belongs in the build or the declaration is stale"
+        )]
+        Unregistered(#[source] atomos_graph::Error<ModuleId>),
 
-    /// A module names another twice where one declaration already says the
-    /// other: as a need on its machine and in its `after` list, or as a
-    /// need on its machine and in its project. An `after` and a need in the
-    /// project say two things -- the order where both are on one machine,
-    /// and that the project has it -- and are no such pair.
-    #[error("{module} names {named} twice, {first} and {second}: one is enough -- {why}")]
-    Twice {
-        /// The module that names it.
-        module: ModuleId,
-        /// The module it names twice.
-        named: ModuleId,
-        /// The first way it names it.
-        first: Declaration,
-        /// The second.
-        second: Declaration,
-        /// What the one says of the other.
-        why: &'static str,
-    },
+        /// A module names another twice where one declaration already says the
+        /// other: as a need on its machine and in its `after` list, or as a
+        /// need on its machine and in its project. An `after` and a need in the
+        /// project say two things -- the order where both are on one machine,
+        /// and that the project has it -- and are no such pair.
+        #[error("{module} names {named} twice, {first} and {second}: one is enough -- {why}")]
+        Twice {
+            /// The module that names it.
+            module: ModuleId,
+            /// The module it names twice.
+            named: ModuleId,
+            /// The first way it names it.
+            first: Declaration,
+            /// The second.
+            second: Declaration,
+            /// What the one says of the other.
+            why: &'static str,
+        },
 
-    /// The declared needs and orders cannot be satisfied.
-    #[error(
-        "the modules' needs and after lists go round: {}. No order satisfies all of them; one \
-         declaration in each is wrong",
-        paths(.0)
-    )]
-    Cycles(Vec<Cycle>),
+        /// The declared needs and orders cannot be satisfied.
+        #[error(
+            "the modules' needs and after lists go round: {}. No order satisfies all of them; one \
+             declaration in each is wrong", paths(.0)
+        )]
+        Cycles(Vec<Cycle>),
 
-    /// The modules' migrations do not hold together: each finding with its
-    /// rule and the line that declares it.
-    #[error("the modules' migrations do not hold together:\n{}", said(.0))]
-    Migrations(Vec<Finding>),
+        /// The modules' migrations do not hold together: each finding with its
+        /// rule and the line that declares it.
+        #[error("the modules' migrations do not hold together:\n{}", said(.0))]
+        Migrations(Vec<Finding>),
 
-    /// A base module's framing names a module that is not registered.
-    #[error("a framing frames as {0}, which is not registered: it would frame nothing")]
-    Unbased(ModuleId),
+        /// A base module's framing names a module that is not registered.
+        #[error("a framing frames as {0}, which is not registered: it would frame nothing")]
+        Unbased(ModuleId),
 
-    /// Two framings frame as one base module.
-    #[error("two framings frame as {0}: a base module frames by its one")]
-    BasedTwice(ModuleId),
+        /// Two framings frame as one base module.
+        #[error("two framings frame as {0}: a base module frames by its one")]
+        BasedTwice(ModuleId),
 
-    /// Two base modules own one kind of resource.
-    #[error("{first} and {second} both own the kind {kind}: one kind, one base module")]
-    OwnedTwice {
-        /// The kind, by its word.
-        kind: &'static str,
-        /// The base module that owned it first.
-        first: ModuleId,
-        /// The other.
-        second: ModuleId,
-    },
+        /// Two base modules own one kind of resource.
+        #[error("{first} and {second} both own the kind {kind}: one kind, one base module")]
+        OwnedTwice {
+            /// The kind, by its word.
+            kind: &'static str,
+            /// The base module that owned it first.
+            first: ModuleId,
+            /// The other.
+            second: ModuleId,
+        },
+    }
 }
 
 /// Each finding, or each unmet need, on a line of its own.
@@ -333,10 +334,12 @@ impl fmt::Display for Unplaced {
     }
 }
 
-/// Every need across machines a project leaves unmet, refused together.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{}", said(.0))]
-pub struct Unmet(pub Vec<Unplaced>);
+atomos_error::error! {
+    /// Every need across machines a project leaves unmet, refused together.
+    #[error("{}", said(.0))]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unmet(pub Vec<Unplaced>);
+}
 
 impl Registry {
     /// The registry of these modules, what each is worked out to be taken

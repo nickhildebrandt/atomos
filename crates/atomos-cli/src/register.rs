@@ -78,8 +78,8 @@ use std::io::{Read as _, Write as _};
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
-use anyhow::{Context as _, Error};
 use atomos_cryptography::identity::Public as SeedKeys;
+use atomos_error::{Context as _, Error};
 use atomos_ledger::key::{self, Composite, Verifier};
 use atomos_output::{Output, Summary};
 use atomos_register::act::{Act, ActId, Admission, Body, Kind, Person, Role, Signed};
@@ -135,23 +135,25 @@ pub(crate) const ENTRIES: &[&str] = &[
 ///
 /// An entry of [`ENTRIES`].
 pub(crate) fn untouched(entry: &str) -> Result<(), Error> {
-    anyhow::ensure!(
-        !ENTRIES.contains(&entry) || entry == SEED || entry == BEGUN,
-        "{entry:?}: atomos keeps this entry for the project ledger; deleting it would make the \
+    if !(!ENTRIES.contains(&entry) || entry == SEED || entry == BEGUN) {
+        return Err(Error::message(format!(
+            "{entry:?}: atomos keeps this entry for the project ledger; deleting it would make the \
          ledger read as never begun, and renaming or overwriting it would take from the ledger \
          the trust its replica is held to (the coordinator's ruling of 2026-12-29 on decision \
          0349). No command ends or resets a ledger: a ledger begun again, or held to another \
          key, would let a replica rewritten or put back pass. Nothing was written"
-    );
-    anyhow::ensure!(
-        !ENTRIES.contains(&entry),
-        "{entry:?}: atomos keeps this entry for the project's register; deleting it would make \
+        )));
+    }
+    if ENTRIES.contains(&entry) {
+        return Err(Error::message(format!(
+            "{entry:?}: atomos keeps this entry for the project's register; deleting it would make \
          the register read as never begun, and renaming or overwriting it would take it from \
          the register alike (D-20261225-0413-3). No command ends or resets a register: it is \
          the project's one record of every machine's admission and standing (decision 0379), \
          and a register begun again would undo every lock, wipe and revocation it logged. \
          Nothing was written"
-    );
+        )));
+    }
     Ok(())
 }
 
@@ -252,13 +254,12 @@ impl Project {
     fn without_plane(project: &Path) -> Result<Self, Error> {
         let read = Self::read(project)?;
         if let Some(plane) = &read.read.plane {
-            anyhow::bail!(
+            return Err(Error::message(format!(
                 "{} runs its plane on {}, and the register of a project with a plane is the \
                  plane's, written by the majority of its sites (decision 0379 item 4): `atomos \
                  device` writes the register of a project without one (item 15)",
-                read.name,
-                plane.value
-            );
+                read.name, plane.value
+            )));
         }
         Ok(read)
     }
@@ -338,14 +339,15 @@ fn seeded(project: &Path) -> Result<Seeded, Error> {
 /// A directory there, and one whose presence cannot be told.
 fn unseeded(project: &Path) -> Result<(), Error> {
     let root = directory(project);
-    anyhow::ensure!(
-        !there(&root)?,
-        "{} holds a register the project's vault {} keeps no {SEED} for: it was begun with \
+    if there(&root)? {
+        return Err(Error::message(format!(
+            "{} holds a register the project's vault {} keeps no {SEED} for: it was begun with \
          another vault, and no act is logged in it until the vault that keeps its {SEED} is put \
          back. Nothing was written",
-        root.display(),
-        vault::beside(project).display()
-    );
+            root.display(),
+            vault::beside(project).display()
+        )));
+    }
     Ok(())
 }
 
@@ -392,37 +394,39 @@ pub(crate) enum Missing {
     Log,
 }
 
-/// A register the project's vault proves was begun -- it keeps [`SEED`] --
-/// whose directory, verifier or log is not there: never read as none and
-/// never begun again (D-20261225-0413-3, the coordinator's ruling of
-/// 2026-12-27 13:35). Every push and every act of the register is refused
-/// until it is put back, so that a machine it holds as locked, to be
-/// wiped or revoked stays so.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the admission register of {project} is lost: {what}, and the project's vault {kept_in} \
-     keeps {seed}, so a register was begun (D-20261225-0413-3). Until it is put back, nothing is \
-     pushed to any machine and no act of the register is logged, and a machine it holds as \
-     locked, to be wiped or revoked stays so. Put {at} back whole, its {verifier} and its log, from the newest copy \
-     the project keeps -- its version control, or another copy of its directory: an older copy \
-     undoes the acts logged after it, and nothing tells it apart. A push reads it by its \
-     {verifier}; the next act holds it to the key the vault's {seed} makes. No command begins a \
-     new register in its place",
-    what = .missing.said(.directory),
-    kept_in = .vault.display(),
-    at = .directory.display(),
-    seed = SEED,
-    verifier = VERIFIER
-)]
-pub(crate) struct Lost {
-    /// The project's name.
-    pub(crate) project: String,
-    /// The register's directory.
-    pub(crate) directory: PathBuf,
-    /// The project's vault, which keeps [`SEED`].
-    pub(crate) vault: PathBuf,
-    /// What is not there.
-    pub(crate) missing: Missing,
+atomos_error::error! {
+    /// A register the project's vault proves was begun -- it keeps [`SEED`] --
+    /// whose directory, verifier or log is not there: never read as none and
+    /// never begun again (D-20261225-0413-3, the coordinator's ruling of
+    /// 2026-12-27 13:35). Every push and every act of the register is refused
+    /// until it is put back, so that a machine it holds as locked, to be
+    /// wiped or revoked stays so.
+    #[error(
+        "the admission register of {project} is lost: {what}, and the project's vault {kept_in} \
+         keeps {seed}, so a register was begun (D-20261225-0413-3). Until it is put back, nothing is \
+         pushed to any machine and no act of the register is logged, and a machine it holds as \
+         locked, to be wiped or revoked stays so. Put {at} back whole, its {verifier} and its log, from the newest copy \
+         the project keeps -- its version control, or another copy of its directory: an older copy \
+         undoes the acts logged after it, and nothing tells it apart. A push reads it by its \
+         {verifier}; the next act holds it to the key the vault's {seed} makes. No command begins a \
+         new register in its place",
+        what = missing.said(directory),
+        kept_in = vault.display(),
+        at = directory.display(),
+        seed = SEED,
+        verifier = VERIFIER
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(crate) struct Lost {
+        /// The project's name.
+        pub(crate) project: String,
+        /// The register's directory.
+        pub(crate) directory: PathBuf,
+        /// The project's vault, which keeps [`SEED`].
+        pub(crate) vault: PathBuf,
+        /// What is not there.
+        pub(crate) missing: Missing,
+    }
 }
 
 impl Lost {
@@ -461,11 +465,12 @@ pub(crate) fn seed_of(
     path: &Path,
 ) -> Result<atomos_secret::Key, Error> {
     let held = opened.get(name)?;
-    anyhow::ensure!(
-        held.expose_secret().len() == KEY,
-        "{name} in {} is no seed of {KEY} bytes, and a checkpoint key is made from one",
-        path.display()
-    );
+    if held.expose_secret().len() != KEY {
+        return Err(Error::message(format!(
+            "{name} in {} is no seed of {KEY} bytes, and a checkpoint key is made from one",
+            path.display()
+        )));
+    }
     Ok(atomos_secret::Key::init_with_mut(|seed| {
         seed.copy_from_slice(held.expose_secret());
     }))
@@ -540,12 +545,13 @@ fn verifier_kept(root: &Path, verifier: &str, entry: &str) -> Result<bool, Error
         written => written
             .with_context(|| format!("reading {}, the register's verifier", file.display()))?,
     };
-    anyhow::ensure!(
-        written.trim_end() == verifier,
-        "{} is not the verifier of the checkpoint key the vault's {entry} makes: the register is \
+    if written.trim_end() != verifier {
+        return Err(Error::message(format!(
+            "{} is not the verifier of the checkpoint key the vault's {entry} makes: the register is \
          read with the key it was written with",
-        file.display()
-    );
+            file.display()
+        )));
+    }
     Ok(true)
 }
 
@@ -1008,13 +1014,14 @@ fn identity(file: &Path, subject: Subject) -> Result<Vec<u8>, Error> {
             });
     }
     let read = std::fs::read(file).with_context(|| format!("reading {}", file.display()))?;
-    anyhow::ensure!(
-        !read.is_empty() && read.len() <= atomos_register::act::IDENTITY,
-        "{} is {} bytes, and an endorsement key's public area is 1 to {}",
-        file.display(),
-        read.len(),
-        atomos_register::act::IDENTITY
-    );
+    if read.is_empty() || read.len() > atomos_register::act::IDENTITY {
+        return Err(Error::message(format!(
+            "{} is {} bytes, and an endorsement key's public area is 1 to {}",
+            file.display(),
+            read.len(),
+            atomos_register::act::IDENTITY
+        )));
+    }
     Ok(read)
 }
 
@@ -1030,12 +1037,13 @@ fn admission(
     admitting: &Admitting<'_>,
 ) -> Result<Admission, Error> {
     let name = |what: &str, written: &str| {
-        anyhow::ensure!(
-            atomos_register::act::is_name(written),
-            "{what} {written:?} is no name the register writes: lowercase letters, digits and \
+        if !atomos_register::act::is_name(written) {
+            return Err(Error::message(format!(
+                "{what} {written:?} is no name the register writes: lowercase letters, digits and \
              dashes, at most {} bytes",
-            atomos_register::act::NAME
-        );
+                atomos_register::act::NAME
+            )));
+        }
         Ok(written.to_owned())
     };
     let site = admitting
@@ -1047,14 +1055,15 @@ fn admission(
     let mut keys: Vec<[u8; 32]> = Vec::new();
     for written in admitting.keys {
         let key: [u8; 32] = atomos_hexadecimal::decode(written).map_err(|_| {
-            anyhow::anyhow!(
+            Error::message(format!(
                 "--key-sha256 {written:?} is no key's SHA-256: 64 lowercase hexadecimal digits"
-            )
+            ))
         })?;
-        anyhow::ensure!(
-            !keys.contains(&key),
-            "--key-sha256 {written} is given twice"
-        );
+        if keys.contains(&key) {
+            return Err(Error::message(format!(
+                "--key-sha256 {written} is given twice"
+            )));
+        }
         keys.push(key);
     }
     Ok(Admission {
@@ -1151,11 +1160,11 @@ pub(crate) fn decide(
         )?;
     } else if let Some(given) = named {
         // A name nothing reads is a confirmation nobody checked.
-        anyhow::bail!(
+        return Err(Error::message(format!(
             "--yes={given} confirms the lock of an infrastructure machine by its name, and \
              {machine} serves no others, whose lock reads none: --yes alone says nobody is \
              there. Nothing was locked"
-        );
+        )));
     }
     let act = Act {
         project: read.name.clone(),
@@ -1223,13 +1232,17 @@ fn confirmed(
     if yes {
         return match named {
             Some(given) if given == machine => Ok(()),
-            Some(given) => anyhow::bail!(
-                "--yes={given} names another machine than {machine}: {said} Nothing was locked"
-            ),
-            None => anyhow::bail!(
-                "locking {machine} is confirmed by its name, under --yes as well: \
+            Some(given) => {
+                return Err(Error::message(format!(
+                    "--yes={given} names another machine than {machine}: {said} Nothing was locked"
+                )));
+            }
+            None => {
+                return Err(Error::message(format!(
+                    "locking {machine} is confirmed by its name, under --yes as well: \
                  --yes={machine}. {said} Nothing was locked"
-            ),
+                )));
+            }
         };
     }
     let unattended = format!(
@@ -1237,7 +1250,9 @@ fn confirmed(
          --yes={machine} where nobody is asked: {said} Nothing was locked"
     );
     if performance.rehearsed() {
-        anyhow::ensure!(atomos_tui::attended(), unattended);
+        if !atomos_tui::attended() {
+            return Err(Error::message(unattended));
+        }
         output.note(&format!(
             "{said} A run is confirmed by its name, typed on this terminal or given as \
              --yes={machine}"
@@ -1396,12 +1411,11 @@ pub(crate) fn pushable(project: &Path, machine: &str, output: &Output) -> Result
             return Ok(());
         }
     };
-    anyhow::bail!(
+    Err(Error::message(format!(
         "the admission register of {} says {machine} is {}, and nothing is pushed to it: {ended} \
          (decision 0379)",
-        read.name,
-        held.standing
-    )
+        read.name, held.standing
+    )))
 }
 
 /// The administrator whose key is `key` in `register`, where it lists the
@@ -1557,12 +1571,14 @@ pub(crate) fn pended(pending: Option<&Pending>) -> Result<(), Error> {
     let lock =
         Locked::exclusive(file.try_clone().context(writing.clone())?).context(writing.clone())?;
     match staged.commit() {
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => anyhow::bail!(
-            "another command's act of the register waits in {} to be logged once that command \
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+            return Err(Error::message(format!(
+                "another command's act of the register waits in {} to be logged once that command \
              has written the project's file, and nothing was written: run this again once it \
              ends",
-            path.display()
-        ),
+                path.display()
+            )));
+        }
         committed => committed.context(writing.clone())?,
     }
     // Set once: a pending act is kept once, right before the file's write.

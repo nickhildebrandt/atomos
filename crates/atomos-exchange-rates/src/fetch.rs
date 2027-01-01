@@ -46,24 +46,26 @@ pub const DEADLINE: Duration = atomos_http_agent::policy::EXCHANGE_RATES.deadlin
 /// time of the whole fetch (atomos-https's one bounded read).
 const TRANSFER: atomos_http_agent::Bound = atomos_http_agent::Bound::new(LARGEST as u64, DEADLINE);
 
-/// Why the ECB gave no document.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The ECB could not be asked, or did not answer in time.
-    #[error("the ECB could not be asked")]
-    Unasked(#[source] atomos_http_agent::Failure),
-    /// Its answer was cut short, or did not come whole in time.
-    #[error("the ECB's answer could not be read whole")]
-    Unread(#[source] atomos_http_agent::Unread),
-    /// It answered with another status than a document's.
-    #[error("the ECB answered {0}")]
-    Status(u16),
-    /// Its answer is packed, which was not asked for.
-    #[error("the ECB's answer is packed, which was not asked for")]
-    Encoding(#[source] atomos_http_agent::Unread),
-    /// Its answer is longer than [`LARGEST`].
-    #[error("the ECB's answer is longer than the 64 KiB read")]
-    TooLarge,
+atomos_error::error! {
+    /// Why the ECB gave no document.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The ECB could not be asked, or did not answer in time.
+        #[error("the ECB could not be asked")]
+        Unasked(#[source] atomos_http_agent::Failure),
+        /// Its answer was cut short, or did not come whole in time.
+        #[error("the ECB's answer could not be read whole")]
+        Unread(#[source] atomos_http_agent::Unread),
+        /// It answered with another status than a document's.
+        #[error("the ECB answered {0}")]
+        Status(u16),
+        /// Its answer is packed, which was not asked for.
+        #[error("the ECB's answer is packed, which was not asked for")]
+        Encoding(#[source] atomos_http_agent::Unread),
+        /// Its answer is longer than [`LARGEST`].
+        #[error("the ECB's answer is longer than the 64 KiB read")]
+        TooLarge,
+    }
 }
 
 /// The ECB, asked over one client.

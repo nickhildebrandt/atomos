@@ -142,62 +142,64 @@ pub const CURSOR_STAGING: &str = ".cursor-";
 /// The file the machine's ID is in.
 pub const MACHINE_ID: &str = "/etc/machine-id";
 
-/// Why the program could not start.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file it needs could not be read.
-    #[error("{} cannot be read", path.display())]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// Its credential could not be read by the one reader of a credential.
-    #[error("{} cannot be read", path.display())]
-    Uncredentialed {
-        /// The credential's file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: atomos_secret::credential::Error,
-    },
-    /// Its settings are not.
-    #[error("{} is not the shipper's settings", path.display())]
-    Unsettled {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: settings::Malformed,
-    },
-    /// systemd gave it no credentials, or no state directory.
-    #[error(
-        "systemd gave the program no {0}; its unit gives it one, and it runs as its unit runs it"
-    )]
-    Ungiven(&'static str),
-    /// The credential is no certificate and key the shipper can show.
-    #[error("the credential {} is no certificate and key to show", path.display())]
-    Uncertified {
-        /// The credential's file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: tls::Error,
-    },
-    /// The machine's ID is not one.
-    #[error("{MACHINE_ID} holds no machine ID")]
-    Unidentified,
-    /// The kernel did not say the machine's name.
-    #[error("the kernel does not say the machine's name")]
-    Unnamed(#[source] atomos_syscall_process::Errno),
-    /// The state directory systemd named could not be opened.
-    #[error("the state directory cannot be opened")]
-    Stateless(#[source] std::io::Error),
-    /// No client could be made to show the certificate with.
-    #[error("no client to ship with")]
-    Clientless(#[source] tls::Error),
+atomos_error::error! {
+    /// Why the program could not start.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file it needs could not be read.
+        #[error("{} cannot be read", path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// Its credential could not be read by the one reader of a credential.
+        #[error("{} cannot be read", path.display())]
+        Uncredentialed {
+            /// The credential's file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: atomos_secret::credential::Error,
+        },
+        /// Its settings are not.
+        #[error("{} is not the shipper's settings", path.display())]
+        Unsettled {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: settings::Malformed,
+        },
+        /// systemd gave it no credentials, or no state directory.
+        #[error(
+            "systemd gave the program no {0}; its unit gives it one, and it runs as its unit runs it"
+        )]
+        Ungiven(&'static str),
+        /// The credential is no certificate and key the shipper can show.
+        #[error("the credential {} is no certificate and key to show", path.display())]
+        Uncertified {
+            /// The credential's file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: tls::Error,
+        },
+        /// The machine's ID is not one.
+        #[error("{MACHINE_ID} holds no machine ID")]
+        Unidentified,
+        /// The kernel did not say the machine's name.
+        #[error("the kernel does not say the machine's name")]
+        Unnamed(#[source] atomos_syscall_process::Errno),
+        /// The state directory systemd named could not be opened.
+        #[error("the state directory cannot be opened")]
+        Stateless(#[source] std::io::Error),
+        /// No client could be made to show the certificate with.
+        #[error("no client to ship with")]
+        Clientless(#[source] tls::Error),
+    }
 }
 
 /// Where the program finds what its unit gives it.

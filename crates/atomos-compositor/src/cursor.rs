@@ -53,30 +53,32 @@ pub struct Image {
     pub pixels: Vec<u8>,
 }
 
-/// Why no cursor image was had.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The theme has no such cursor.
-    #[error("the cursor theme {THEME} has no cursor {NAME}")]
-    Missing,
-    /// Its file could not be read.
-    #[error("the cursor file {path} could not be read")]
-    Unreadable {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: io::Error,
-    },
-    /// Its file is larger than a cursor's is.
-    #[error("the cursor file {path} is larger than {FILE_BYTES} bytes")]
-    Large {
-        /// The file.
-        path: PathBuf,
-    },
-    /// Its content is no X cursor.
-    #[error("the cursor file is no X cursor with an image")]
-    Malformed,
+atomos_error::error! {
+    /// Why no cursor image was had.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The theme has no such cursor.
+        #[error("the cursor theme {THEME} has no cursor {NAME}")]
+        Missing,
+        /// Its file could not be read.
+        #[error("the cursor file {path} could not be read", path = path.display())]
+        Unreadable {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: io::Error,
+        },
+        /// Its file is larger than a cursor's is.
+        #[error("the cursor file {path} is larger than {FILE_BYTES} bytes", path = path.display())]
+        Large {
+            /// The file.
+            path: PathBuf,
+        },
+        /// Its content is no X cursor.
+        #[error("the cursor file is no X cursor with an image")]
+        Malformed,
+    }
 }
 
 /// A cursor's images, one for each nominal size it has, the smallest

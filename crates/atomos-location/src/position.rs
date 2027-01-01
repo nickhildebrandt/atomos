@@ -19,18 +19,20 @@ pub const EARTH_RADIUS: f64 = 6_371_008.8;
 /// the distance between any two places on it.
 pub const LARGEST_RADIUS: f64 = std::f64::consts::PI * EARTH_RADIUS;
 
-/// What makes a position no place.
-#[derive(Debug, Clone, Copy, PartialEq, thiserror::Error)]
-pub enum Error {
-    /// A latitude beyond the poles, or not a number.
-    #[error("the latitude {0} is not between -90 and 90 degrees")]
-    Latitude(f64),
-    /// A longitude beyond the antimeridian, or not a number.
-    #[error("the longitude {0} is not between -180 and 180 degrees")]
-    Longitude(f64),
-    /// A radius that is no distance on the Earth, or not a number.
-    #[error("the radius {0} m is not a distance on the Earth")]
-    Radius(f64),
+atomos_error::error! {
+    /// What makes a position no place.
+    #[derive(Debug, Clone, Copy, PartialEq)]
+    pub enum Error {
+        /// A latitude beyond the poles, or not a number.
+        #[error("the latitude {0} is not between -90 and 90 degrees")]
+        Latitude(f64),
+        /// A longitude beyond the antimeridian, or not a number.
+        #[error("the longitude {0} is not between -180 and 180 degrees")]
+        Longitude(f64),
+        /// A radius that is no distance on the Earth, or not a number.
+        #[error("the radius {0} m is not a distance on the Earth")]
+        Radius(f64),
+    }
 }
 
 /// A position, and the radius around it the true place is within.

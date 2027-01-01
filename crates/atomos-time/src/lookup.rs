@@ -55,24 +55,26 @@ impl Family {
     }
 }
 
-/// Why a name could not be asked, or an answer is none.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A name DNS cannot carry, or none a host is named by.
-    #[error("{0:?} is no name DNS carries")]
-    Name(String),
-    /// An answer that is no DNS message.
-    #[error("the answer is no DNS message")]
-    Unreadable(#[source] atomos_dns::Error),
-    /// An answer to another query.
-    #[error("an answer to another query")]
-    Unasked,
-    /// The resolver's refusal, its response code.
-    #[error("the resolver answered with response code {0}")]
-    Refused(u8),
-    /// An answer the resolver cut short, to be asked again over TCP.
-    #[error("the answer was cut short, to be asked again over TCP")]
-    Truncated,
+atomos_error::error! {
+    /// Why a name could not be asked, or an answer is none.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A name DNS cannot carry, or none a host is named by.
+        #[error("{0:?} is no name DNS carries")]
+        Name(String),
+        /// An answer that is no DNS message.
+        #[error("the answer is no DNS message")]
+        Unreadable(#[source] atomos_dns::Error),
+        /// An answer to another query.
+        #[error("an answer to another query")]
+        Unasked,
+        /// The resolver's refusal, its response code.
+        #[error("the resolver answered with response code {0}")]
+        Refused(u8),
+        /// An answer the resolver cut short, to be asked again over TCP.
+        #[error("the answer was cut short, to be asked again over TCP")]
+        Truncated,
+    }
 }
 
 /// A query: the message, and its bytes as they are sent.
@@ -173,28 +175,30 @@ pub fn read(answer: &[u8], asked: &Query) -> Result<Vec<IpAddr>, Malformed> {
         .collect())
 }
 
-/// Why no address was found.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// No resolver is named.
-    #[error("no resolver is named in {RESOLV_CONF}")]
-    Unnamed,
-    /// The name is none DNS carries, or every resolver's answer was none.
-    #[error(transparent)]
-    Malformed(#[from] Malformed),
-    /// A resolver could not be asked, or did not answer in time.
-    #[error("the resolver could not be asked")]
-    Unasked(#[from] std::io::Error),
-    /// Every resolver answered, and none with an address.
-    #[error("{name} has no address")]
-    Addressless {
-        /// The name asked.
-        name: String,
-    },
-    /// No identifier could be drawn for a query (RFC 5452): nothing is
-    /// asked with one foretold, and the next round asks again.
-    #[error("no query was asked")]
-    Unrandom(#[from] atomos_cryptography::random::Unavailable),
+atomos_error::error! {
+    /// Why no address was found.
+    #[derive(Debug)]
+    pub enum Error {
+        /// No resolver is named.
+        #[error("no resolver is named in {RESOLV_CONF}")]
+        Unnamed,
+        /// The name is none DNS carries, or every resolver's answer was none.
+        #[error(transparent)]
+        Malformed(#[from] Malformed),
+        /// A resolver could not be asked, or did not answer in time.
+        #[error("the resolver could not be asked")]
+        Unasked(#[from] std::io::Error),
+        /// Every resolver answered, and none with an address.
+        #[error("{name} has no address")]
+        Addressless {
+            /// The name asked.
+            name: String,
+        },
+        /// No identifier could be drawn for a query (RFC 5452): nothing is
+        /// asked with one foretold, and the next round asks again.
+        #[error("no query was asked")]
+        Unrandom(#[from] atomos_cryptography::random::Unavailable),
+    }
 }
 
 /// `name`'s addresses, IPv4's then IPv6's, asked of each of `resolvers` in

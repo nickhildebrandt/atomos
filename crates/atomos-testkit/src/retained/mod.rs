@@ -258,60 +258,62 @@ pub struct Memcheck {
     directory: tempfile::TempDir,
 }
 
-/// Why a program's retention could not be measured.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The instrument's directory could not be made.
-    #[error("memcheck's directory could not be made")]
-    Directory(#[source] std::io::Error),
-    /// `vgdb` could not be run to its end.
-    #[error("vgdb could not ask process {pid} for {question}")]
-    Asked {
-        /// The program's process.
-        pid: u32,
-        /// What it was to be asked for.
-        question: Question,
-        /// Why, boxed: the error a run says is larger than the others,
-        /// and every result of the instrument carries its size.
-        #[source]
-        source: Box<run::Error>,
-    },
-    /// `vgdb` ended without the answer.
-    #[error(
-        "vgdb asked process {pid} for {question} and ended {status}: {said}; memcheck's log: {log}"
-    )]
-    Refused {
-        /// The program's process.
-        pid: u32,
-        /// What it was asked for.
-        question: Question,
-        /// How `vgdb` ended.
-        status: std::process::ExitStatus,
-        /// What it said.
-        said: String,
-        /// What memcheck wrote to its log until then.
-        log: String,
-    },
-    /// What memcheck answered is not what it was asked for.
-    #[error("what process {pid} answered for {question} could not be read")]
-    Unread {
-        /// The program's process.
-        pid: u32,
-        /// What it was asked for.
-        question: Question,
-        /// Why.
-        #[source]
-        source: Unread,
-    },
-    /// The kernel's list of the program's threads could not be read.
-    #[error("process {pid}'s threads could not be counted")]
-    Threads {
-        /// The program's process.
-        pid: u32,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a program's retention could not be measured.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The instrument's directory could not be made.
+        #[error("memcheck's directory could not be made")]
+        Directory(#[source] std::io::Error),
+        /// `vgdb` could not be run to its end.
+        #[error("vgdb could not ask process {pid} for {question}")]
+        Asked {
+            /// The program's process.
+            pid: u32,
+            /// What it was to be asked for.
+            question: Question,
+            /// Why, boxed: the error a run says is larger than the others,
+            /// and every result of the instrument carries its size.
+            #[source]
+            source: Box<run::Error>,
+        },
+        /// `vgdb` ended without the answer.
+        #[error(
+            "vgdb asked process {pid} for {question} and ended {status}: {said}; memcheck's log: {log}"
+        )]
+        Refused {
+            /// The program's process.
+            pid: u32,
+            /// What it was asked for.
+            question: Question,
+            /// How `vgdb` ended.
+            status: std::process::ExitStatus,
+            /// What it said.
+            said: String,
+            /// What memcheck wrote to its log until then.
+            log: String,
+        },
+        /// What memcheck answered is not what it was asked for.
+        #[error("what process {pid} answered for {question} could not be read")]
+        Unread {
+            /// The program's process.
+            pid: u32,
+            /// What it was asked for.
+            question: Question,
+            /// Why.
+            #[source]
+            source: Unread,
+        },
+        /// The kernel's list of the program's threads could not be read.
+        #[error("process {pid}'s threads could not be counted")]
+        Threads {
+            /// The program's process.
+            pid: u32,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// What memcheck is asked for through `vgdb`.
@@ -348,61 +350,63 @@ impl fmt::Display for Question {
     }
 }
 
-/// Why a leak search's text, or a list of open descriptors, is none
-/// memcheck wrote.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// A line that begins a loss record says it otherwise than memcheck.
-    #[error("line {line}: {text:?} is no loss record of a search that counts changes")]
-    Record {
-        /// The line's number, from 1.
-        line: usize,
-        /// The line.
-        text: String,
-    },
-    /// A line of the summary says its figures otherwise than memcheck.
-    #[error("line {line}: {text:?} is no line of a leak summary that counts changes")]
-    Summary {
-        /// The line's number, from 1.
-        line: usize,
-        /// The line.
-        text: String,
-    },
-    /// The text has no leak summary, which every search ends with.
-    #[error("the text has no leak summary: memcheck ends every leak search with one")]
-    Unsummed,
-    /// A line that begins a descriptor's entry says it otherwise than
-    /// memcheck.
-    #[error("line {line}: {text:?} is no open descriptor memcheck lists")]
-    Descriptor {
-        /// The line's number, from 1.
-        line: usize,
-        /// The line.
-        text: String,
-    },
-    /// The line that heads a list of descriptors says it otherwise than
-    /// memcheck.
-    #[error("line {line}: {text:?} is no head of a list of open descriptors")]
-    Head {
-        /// The line's number, from 1.
-        line: usize,
-        /// The line.
-        text: String,
-    },
-    /// The text has no head, which every list of descriptors begins with.
-    #[error("the text has no head of a list of open descriptors: memcheck begins every one so")]
-    Headless,
-    /// The list holds another number of descriptors than its head says it
-    /// lists: every one open past the standard three.
-    #[error(
-        "the list's head says {said} descriptors past the standard three, and it lists {listed}"
-    )]
-    Miscounted {
-        /// What the head says.
-        said: usize,
-        /// The entries listed.
-        listed: usize,
-    },
+atomos_error::error! {
+    /// Why a leak search's text, or a list of open descriptors, is none
+    /// memcheck wrote.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// A line that begins a loss record says it otherwise than memcheck.
+        #[error("line {line}: {text:?} is no loss record of a search that counts changes")]
+        Record {
+            /// The line's number, from 1.
+            line: usize,
+            /// The line.
+            text: String,
+        },
+        /// A line of the summary says its figures otherwise than memcheck.
+        #[error("line {line}: {text:?} is no line of a leak summary that counts changes")]
+        Summary {
+            /// The line's number, from 1.
+            line: usize,
+            /// The line.
+            text: String,
+        },
+        /// The text has no leak summary, which every search ends with.
+        #[error("the text has no leak summary: memcheck ends every leak search with one")]
+        Unsummed,
+        /// A line that begins a descriptor's entry says it otherwise than
+        /// memcheck.
+        #[error("line {line}: {text:?} is no open descriptor memcheck lists")]
+        Descriptor {
+            /// The line's number, from 1.
+            line: usize,
+            /// The line.
+            text: String,
+        },
+        /// The line that heads a list of descriptors says it otherwise than
+        /// memcheck.
+        #[error("line {line}: {text:?} is no head of a list of open descriptors")]
+        Head {
+            /// The line's number, from 1.
+            line: usize,
+            /// The line.
+            text: String,
+        },
+        /// The text has no head, which every list of descriptors begins with.
+        #[error("the text has no head of a list of open descriptors: memcheck begins every one so")]
+        Headless,
+        /// The list holds another number of descriptors than its head says it
+        /// lists: every one open past the standard three.
+        #[error(
+            "the list's head says {said} descriptors past the standard three, and it lists {listed}"
+        )]
+        Miscounted {
+            /// What the head says.
+            said: usize,
+            /// The entries listed.
+            listed: usize,
+        },
+    }
 }
 
 /// A figure of a leak search: what it is now, and how much it changed

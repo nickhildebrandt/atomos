@@ -467,15 +467,17 @@ impl Judged {
     }
 }
 
-/// A unit's report that could not be read.
-#[derive(Debug, thiserror::Error)]
-#[error("{} could not be read", path.display())]
-pub struct Unread {
-    /// The report's file, or the unit's directory.
-    pub path: PathBuf,
-    /// What the file system answered.
-    #[source]
-    pub source: std::io::Error,
+atomos_error::error! {
+    /// A unit's report that could not be read.
+    #[error("{} could not be read", path.display())]
+    #[derive(Debug)]
+    pub struct Unread {
+        /// The report's file, or the unit's directory.
+        pub path: PathBuf,
+        /// What the file system answered.
+        #[source]
+        pub source: std::io::Error,
+    }
 }
 
 /// The reports of `units`, read from their directories, `root` the
@@ -946,18 +948,20 @@ fn waited(
     }
 }
 
-/// Why the revision `HEAD` names could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unrevised {
-    /// Git could not be asked.
-    #[error("git could not be asked for the revision of HEAD")]
-    Git(#[source] process::Error),
-    /// Git named none.
-    #[error("git names no revision of HEAD: {said}")]
-    Unnamed {
-        /// What git said.
-        said: String,
-    },
+atomos_error::error! {
+    /// Why the revision `HEAD` names could not be read.
+    #[derive(Debug)]
+    pub enum Unrevised {
+        /// Git could not be asked.
+        #[error("git could not be asked for the revision of HEAD")]
+        Git(#[source] process::Error),
+        /// Git named none.
+        #[error("git names no revision of HEAD: {said}")]
+        Unnamed {
+            /// What git said.
+            said: String,
+        },
+    }
 }
 
 /// The revision `HEAD` names in the repository at `root`.

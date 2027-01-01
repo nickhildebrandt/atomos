@@ -257,20 +257,23 @@ struct Guest {
 /// What a key exchange's thread hands back.
 type Exchanged = (usize, Result<(Agreed, SocketAddr), Unexchanged>);
 
-/// Why a key exchange's thread came back with nothing.
-#[derive(Debug, thiserror::Error)]
-pub enum Unexchanged {
-    /// The server's name has no address.
-    #[error("{name} could not be resolved")]
-    Unresolved {
-        /// The name.
-        name: String,
-        /// Why.
-        source: lookup::Error,
-    },
-    /// No address of it agreed keys.
-    #[error(transparent)]
-    Exchange(#[from] key_exchange::Error),
+atomos_error::error! {
+    /// Why a key exchange's thread came back with nothing.
+    #[derive(Debug)]
+    pub enum Unexchanged {
+        /// The server's name has no address.
+        #[error("{name} could not be resolved")]
+        Unresolved {
+            /// The name.
+            name: String,
+            /// Why.
+            #[source]
+            source: lookup::Error,
+        },
+        /// No address of it agreed keys.
+        #[error(transparent)]
+        Exchange(#[from] key_exchange::Error),
+    }
 }
 
 /// The synchronising process.

@@ -64,20 +64,22 @@ pub struct Subset {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Inclusive(BTreeSet<Option<String>>);
 
-/// A `PrefixList` that names more prefixes than a document read within its
-/// bounds can hold declared in scope at once: the list comes with the
-/// document, before any signature over it is verified, and every element
-/// rendered looks its prefixes up in it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the InclusiveNamespaces PrefixList names {named} prefixes, more than the {most} namespace \
-     declarations a document may hold in scope"
-)]
-pub struct Overlong {
-    /// The distinct prefixes it names.
-    pub named: usize,
-    /// The most declarations in scope the document's bounds allow.
-    pub most: usize,
+atomos_error::error! {
+    /// A `PrefixList` that names more prefixes than a document read within its
+    /// bounds can hold declared in scope at once: the list comes with the
+    /// document, before any signature over it is verified, and every element
+    /// rendered looks its prefixes up in it.
+    #[error(
+        "the InclusiveNamespaces PrefixList names {named} prefixes, more than the {most} namespace \
+         declarations a document may hold in scope"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Overlong {
+        /// The distinct prefixes it names.
+        pub named: usize,
+        /// The most declarations in scope the document's bounds allow.
+        pub most: usize,
+    }
 }
 
 impl Inclusive {

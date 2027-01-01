@@ -94,7 +94,6 @@ glib = { workspace = true }
 gtk = { workspace = true }
 # The engine's instants and zones, which the program hands it the time in.
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The name and path an app is reached at by D-Bus activation, where its

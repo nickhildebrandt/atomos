@@ -15,7 +15,7 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
 # Whether the run compares with its golden files or blesses them: the one

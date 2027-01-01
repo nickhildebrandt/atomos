@@ -145,77 +145,79 @@ impl Verified {
     }
 }
 
-/// Why a release is not taken.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unverified {
-    /// The file is not the one pinned.
-    #[error(
-        "{url} is {size} bytes with the SHA-256 {found}, and the recipe pins {pinned_size} bytes with {pinned}"
-    )]
-    NotPinned {
-        /// The release's address.
-        url: String,
-        /// Its size found.
-        size: usize,
-        /// Its SHA-256 found.
-        found: String,
-        /// The size pinned.
-        pinned_size: u64,
-        /// The SHA-256 pinned.
-        pinned: String,
-    },
-    /// What the file holds is not the content pinned: a branch's commit.
-    #[error(
-        "{url} holds the tree {tree} with the content SHA-256 {sha256}, and the recipe pins the \
-         tree {pinned_tree} with {pinned}"
-    )]
-    ContentNotPinned {
-        /// The release's address.
-        url: String,
-        /// The git tree found.
-        tree: String,
-        /// The content's SHA-256 found.
-        sha256: String,
-        /// The git tree pinned.
-        pinned_tree: String,
-        /// The content's SHA-256 pinned.
-        pinned: String,
-    },
-    /// The evidence its kind asks for, or the key, is missing.
-    #[error("{url}: the {kind} its project publishes is missing")]
-    Missing {
-        /// The release's address.
-        url: String,
-        /// What is missing.
-        kind: &'static str,
-    },
-    /// The key carried is not the one pinned, alone.
-    #[error("{key} is not the key whose SHA-256 is {pin}, which atomos pins: {why}")]
-    Key {
-        /// The key, as its carrier names it: `the key openssl.asc`.
-        key: String,
-        /// The pin.
-        pin: String,
-        /// What its file holds instead, every cause said.
-        why: String,
-    },
-    /// The project's signature does not hold.
-    #[error("{url}: {why}")]
-    Signature {
-        /// The release's address.
-        url: String,
-        /// Why, as the verifier says it.
-        why: String,
-    },
-    /// The evidence holds and does not say what the recipe or finished
-    /// release says.
-    #[error("{url}: {why}")]
-    Disagrees {
-        /// The release's address.
-        url: String,
-        /// What it says instead.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why a release is not taken.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unverified {
+        /// The file is not the one pinned.
+        #[error(
+            "{url} is {size} bytes with the SHA-256 {found}, and the recipe pins {pinned_size} bytes with {pinned}"
+        )]
+        NotPinned {
+            /// The release's address.
+            url: String,
+            /// Its size found.
+            size: usize,
+            /// Its SHA-256 found.
+            found: String,
+            /// The size pinned.
+            pinned_size: u64,
+            /// The SHA-256 pinned.
+            pinned: String,
+        },
+        /// What the file holds is not the content pinned: a branch's commit.
+        #[error(
+            "{url} holds the tree {tree} with the content SHA-256 {sha256}, and the recipe pins the \
+             tree {pinned_tree} with {pinned}"
+        )]
+        ContentNotPinned {
+            /// The release's address.
+            url: String,
+            /// The git tree found.
+            tree: String,
+            /// The content's SHA-256 found.
+            sha256: String,
+            /// The git tree pinned.
+            pinned_tree: String,
+            /// The content's SHA-256 pinned.
+            pinned: String,
+        },
+        /// The evidence its kind asks for, or the key, is missing.
+        #[error("{url}: the {kind} its project publishes is missing")]
+        Missing {
+            /// The release's address.
+            url: String,
+            /// What is missing.
+            kind: &'static str,
+        },
+        /// The key carried is not the one pinned, alone.
+        #[error("{key} is not the key whose SHA-256 is {pin}, which atomos pins: {why}")]
+        Key {
+            /// The key, as its carrier names it: `the key openssl.asc`.
+            key: String,
+            /// The pin.
+            pin: String,
+            /// What its file holds instead, every cause said.
+            why: String,
+        },
+        /// The project's signature does not hold.
+        #[error("{url}: {why}")]
+        Signature {
+            /// The release's address.
+            url: String,
+            /// Why, as the verifier says it.
+            why: String,
+        },
+        /// The evidence holds and does not say what the recipe or finished
+        /// release says.
+        #[error("{url}: {why}")]
+        Disagrees {
+            /// The release's address.
+            url: String,
+            /// What it says instead.
+            why: String,
+        },
+    }
 }
 
 /// `file`, fetched for `source`, a release atomos has pinned, held to its pin

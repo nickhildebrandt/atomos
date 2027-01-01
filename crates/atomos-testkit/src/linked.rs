@@ -21,25 +21,27 @@ pub struct Linked {
     pub libraries: Vec<String>,
 }
 
-/// Why a program's links could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The program could not be read.
-    #[error("cannot read {program}: {why}")]
-    Unreadable {
-        /// The program.
-        program: String,
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// The program is no ELF program for this machine.
-    #[error("{program} is no program for this machine: {why}")]
-    Foreign {
-        /// The program.
-        program: String,
-        /// What its header said.
-        why: atomos_elf::Error,
-    },
+atomos_error::error! {
+    /// Why a program's links could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The program could not be read.
+        #[error("cannot read {program}: {why}")]
+        Unreadable {
+            /// The program.
+            program: String,
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// The program is no ELF program for this machine.
+        #[error("{program} is no program for this machine: {why}")]
+        Foreign {
+            /// The program.
+            program: String,
+            /// What its header said.
+            why: atomos_elf::Error,
+        },
+    }
 }
 
 /// What the program at `program` is linked against.

@@ -52,39 +52,41 @@ use crate::gvdb;
 /// bound on what a file costs to read.
 pub const LARGEST: u64 = 16 << 20;
 
-/// Why the person's settings could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A source of a kind dconf has and the portal does not read.
-    #[error("the dconf profile names {0:?}, a kind of database the portal does not read")]
-    Unsupported(String),
-    /// A database's name that is no file's name.
-    #[error("the dconf profile names the database {0:?}, which is no file's name")]
-    Name(String),
-    /// A file that could not be read.
-    #[error("{path} could not be read")]
-    Unreadable {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file larger than [`LARGEST`].
-    #[error("{path} is larger than a dconf file is")]
-    TooLarge {
-        /// The file.
-        path: PathBuf,
-    },
-    /// A database that is no GVDB file.
-    #[error("the dconf database {path} is damaged")]
-    Damaged {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: gvdb::Error,
-    },
+atomos_error::error! {
+    /// Why the person's settings could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A source of a kind dconf has and the portal does not read.
+        #[error("the dconf profile names {0:?}, a kind of database the portal does not read")]
+        Unsupported(String),
+        /// A database's name that is no file's name.
+        #[error("the dconf profile names the database {0:?}, which is no file's name")]
+        Name(String),
+        /// A file that could not be read.
+        #[error("{path} could not be read", path = path.display())]
+        Unreadable {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file larger than [`LARGEST`].
+        #[error("{path} is larger than a dconf file is", path = path.display())]
+        TooLarge {
+            /// The file.
+            path: PathBuf,
+        },
+        /// A database that is no GVDB file.
+        #[error("the dconf database {path} is damaged", path = path.display())]
+        Damaged {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: gvdb::Error,
+        },
+    }
 }
 
 /// One database a profile lists.

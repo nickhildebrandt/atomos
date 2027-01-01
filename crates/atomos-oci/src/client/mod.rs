@@ -90,73 +90,75 @@ fn whole(limit: u64) -> Duration {
     REGISTRY.step_times().total() * (1 + REGISTRY.redirects()) + body_budget(limit)
 }
 
-/// What can go wrong talking to a registry.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Nothing came back in time: the client's sentence -- what was under
-    /// way, of which host, the time it was given and how much came.
-    #[error(
-        "{doing}: {late}. The registry is not reachable from here, or not answering; a \
-         firewall that drops connections rather than refusing them looks exactly like this"
-    )]
-    Unanswered {
-        /// What was being asked for, in words.
-        doing: String,
-        /// What the client said of the time that ended it.
-        late: atomos_http_agent::Late,
-    },
+atomos_error::error! {
+    /// What can go wrong talking to a registry.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Nothing came back in time: the client's sentence -- what was under
+        /// way, of which host, the time it was given and how much came.
+        #[error(
+            "{doing}: {late}. The registry is not reachable from here, or not answering; a \
+             firewall that drops connections rather than refusing them looks exactly like this"
+        )]
+        Unanswered {
+            /// What was being asked for, in words.
+            doing: String,
+            /// What the client said of the time that ended it.
+            late: atomos_http_agent::Late,
+        },
 
-    /// The request could not be made or was not answered.
-    #[error("{doing}")]
-    Request {
-        /// What was being asked for, in words.
-        doing: String,
-        /// What the HTTP client said, without the address, which a registry
-        /// names and atomos does not vouch for.
-        #[source]
-        source: Box<atomos_http_agent::Failure>,
-    },
+        /// The request could not be made or was not answered.
+        #[error("{doing}")]
+        Request {
+            /// What was being asked for, in words.
+            doing: String,
+            /// What the HTTP client said, without the address, which a registry
+            /// names and atomos does not vouch for.
+            #[source]
+            source: Box<atomos_http_agent::Failure>,
+        },
 
-    /// The answer's body was not read within its bound.
-    #[error("{doing}")]
-    Unreceived {
-        /// What was being asked for, in words.
-        doing: String,
-        /// What the bounded read said, without the address.
-        #[source]
-        source: Box<atomos_http_agent::Unread>,
-    },
+        /// The answer's body was not read within its bound.
+        #[error("{doing}")]
+        Unreceived {
+            /// What was being asked for, in words.
+            doing: String,
+            /// What the bounded read said, without the address.
+            #[source]
+            source: Box<atomos_http_agent::Unread>,
+        },
 
-    /// The registry answered, and not with what was asked for.
-    #[error("{doing}: the registry answered {status}{detail}")]
-    Status {
-        /// What was being asked for.
-        doing: String,
-        /// The status it answered with.
-        status: u16,
-        /// Anything it said about why, prefixed with a separator or empty.
-        detail: String,
-    },
+        /// The registry answered, and not with what was asked for.
+        #[error("{doing}: the registry answered {status}{detail}")]
+        Status {
+            /// What was being asked for.
+            doing: String,
+            /// The status it answered with.
+            status: u16,
+            /// Anything it said about why, prefixed with a separator or empty.
+            detail: String,
+        },
 
-    /// The registry wants credentials atomos does not have.
-    #[error(
-        "{registry} wants authentication atomos cannot provide: {header:?}. \
-         Only anonymous pulls through a bearer challenge are supported"
-    )]
-    Unauthenticated {
-        /// Which registry.
-        registry: String,
-        /// What it asked for.
-        header: String,
-    },
+        /// The registry wants credentials atomos does not have.
+        #[error(
+            "{registry} wants authentication atomos cannot provide: {header:?}. \
+             Only anonymous pulls through a bearer challenge are supported"
+        )]
+        Unauthenticated {
+            /// Which registry.
+            registry: String,
+            /// What it asked for.
+            header: String,
+        },
 
-    /// What came back does not parse.
-    #[error(transparent)]
-    Manifest(#[from] manifest::Error),
+        /// What came back does not parse.
+        #[error(transparent)]
+        Manifest(#[from] manifest::Error),
 
-    /// A blob is not the blob that was asked for.
-    #[error(transparent)]
-    Digest(#[from] digest::Error),
+        /// A blob is not the blob that was asked for.
+        #[error(transparent)]
+        Digest(#[from] digest::Error),
+    }
 }
 
 /// A conversation with one registry about one repository.

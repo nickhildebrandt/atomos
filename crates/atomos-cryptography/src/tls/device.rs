@@ -128,11 +128,13 @@ impl fmt::Debug for Fingerprint {
     }
 }
 
-/// A text that is no fingerprint: not `SHA256:` and 43 characters of
-/// base64 that hold 32 bytes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} is no fingerprint of a key: SHA256: and 43 characters of base64 are")]
-pub struct Unfingerprinted(pub String);
+atomos_error::error! {
+    /// A text that is no fingerprint: not `SHA256:` and 43 characters of
+    /// base64 that hold 32 bytes.
+    #[error("{0:?} is no fingerprint of a key: SHA256: and 43 characters of base64 are")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unfingerprinted(pub String);
+}
 
 impl FromStr for Fingerprint {
     type Err = Unfingerprinted;

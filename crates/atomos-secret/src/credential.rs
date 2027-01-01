@@ -55,118 +55,120 @@ const OTHERS: u32 = 0o007;
 /// A file's permission bits for its group.
 const GROUP: u32 = 0o070;
 
-/// Why a credential could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The service was started with no credentials directory: its unit
-    /// loads none, or it was started by hand.
-    #[error("no credentials directory was handed over (${DIRECTORY} is not set)")]
-    Ungiven,
-    /// The directory holds no credential of the name.
-    #[error("the credential `{name}` was not handed over")]
-    Absent {
-        /// The credential's name.
-        name: String,
-    },
-    /// The name is no file's name in one directory: empty, `.`, `..`, or
-    /// holding a `/` or a NUL.
-    #[error("`{name}` is no credential's name")]
-    Unnamed {
-        /// The name as it was asked for.
-        name: String,
-    },
-    /// It is there and could not be read.
-    #[error("the credential `{name}` could not be read")]
-    Unread {
-        /// The credential's name.
-        name: String,
-        /// Why.
-        #[source]
-        source: io::Error,
-    },
-    /// It says it is longer than systemd lets a credential be.
-    #[error("the credential `{name}` is longer than {LONGEST} bytes")]
-    Oversized {
-        /// The credential's name.
-        name: String,
-    },
-    /// It held more than its descriptor said when it was opened: it grew
-    /// while it was read, or it is a file of the kernel's that says less
-    /// than it holds. What is past what it said is never read.
-    #[error("the credential `{name}` holds more than its descriptor said")]
-    Grown {
-        /// The credential's name.
-        name: String,
-    },
-    /// It is no regular file -- a directory, a named pipe, a socket, a
-    /// device -- which systemd never hands over: said by its open
-    /// descriptor, or by the open itself where the kernel opens no such
-    /// file (`ENXIO`: a socket, a device without its driver).
-    #[error("the credential `{name}` is no regular file")]
-    Irregular {
-        /// The credential's name.
-        name: String,
-    },
-    /// Its name is a symbolic link, which is never followed: the kernel's
-    /// `ELOOP` at an open that follows no link at the name (open(2),
-    /// `O_NOFOLLOW`). A loop of links on the way to the directory is
-    /// answered with the same number, and said the same.
-    #[error("the credential `{name}` is a symbolic link, which is never followed")]
-    Linked {
-        /// The credential's name.
-        name: String,
-    },
-    /// A key's file is open to others than its owner and its group: a bit
-    /// of others', which no reader allows.
-    #[error(
-        "the credential `{name}` is open to others than its owner and its group (mode {mode:04o})"
-    )]
-    Exposed {
-        /// The credential's name.
-        name: String,
-        /// Its permission bits, as its descriptor says them.
-        mode: u32,
-    },
-    /// A key's file is open to its group further than its reader allows.
-    #[error(
-        "the credential `{name}` is open to its group (mode {mode:04o}) further than its reader allows ({allowed:04o})"
-    )]
-    Shared {
-        /// The credential's name.
-        name: String,
-        /// Its permission bits, as its descriptor says them.
-        mode: u32,
-        /// The group's bits its reader allows ([`Access::group`]).
-        allowed: u32,
-    },
-    /// A key's file is another account's than its reader names.
-    #[error("the credential `{name}` is the account {uid}'s, where it is to be {owner}'s")]
-    Owned {
-        /// The credential's name.
-        name: String,
-        /// Whose it is.
-        uid: u32,
-        /// Whose it is to be ([`Access::owner`]).
-        owner: u32,
-    },
-    /// A key's file holds another number of bytes than its reader names --
-    /// by what its descriptor says, or by what was read where it shrank
-    /// while it was read.
-    #[error("the credential `{name}` holds {length} bytes, where it is to hold {expected}")]
-    Length {
-        /// The credential's name.
-        name: String,
-        /// How many it holds.
-        length: u64,
-        /// How many it is to hold.
-        expected: usize,
-    },
-    /// A credential read as text is not UTF-8.
-    #[error("the credential `{name}` is no text")]
-    Untext {
-        /// The credential's name.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why a credential could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The service was started with no credentials directory: its unit
+        /// loads none, or it was started by hand.
+        #[error("no credentials directory was handed over (${DIRECTORY} is not set)")]
+        Ungiven,
+        /// The directory holds no credential of the name.
+        #[error("the credential `{name}` was not handed over")]
+        Absent {
+            /// The credential's name.
+            name: String,
+        },
+        /// The name is no file's name in one directory: empty, `.`, `..`, or
+        /// holding a `/` or a NUL.
+        #[error("`{name}` is no credential's name")]
+        Unnamed {
+            /// The name as it was asked for.
+            name: String,
+        },
+        /// It is there and could not be read.
+        #[error("the credential `{name}` could not be read")]
+        Unread {
+            /// The credential's name.
+            name: String,
+            /// Why.
+            #[source]
+            source: io::Error,
+        },
+        /// It says it is longer than systemd lets a credential be.
+        #[error("the credential `{name}` is longer than {LONGEST} bytes")]
+        Oversized {
+            /// The credential's name.
+            name: String,
+        },
+        /// It held more than its descriptor said when it was opened: it grew
+        /// while it was read, or it is a file of the kernel's that says less
+        /// than it holds. What is past what it said is never read.
+        #[error("the credential `{name}` holds more than its descriptor said")]
+        Grown {
+            /// The credential's name.
+            name: String,
+        },
+        /// It is no regular file -- a directory, a named pipe, a socket, a
+        /// device -- which systemd never hands over: said by its open
+        /// descriptor, or by the open itself where the kernel opens no such
+        /// file (`ENXIO`: a socket, a device without its driver).
+        #[error("the credential `{name}` is no regular file")]
+        Irregular {
+            /// The credential's name.
+            name: String,
+        },
+        /// Its name is a symbolic link, which is never followed: the kernel's
+        /// `ELOOP` at an open that follows no link at the name (open(2),
+        /// `O_NOFOLLOW`). A loop of links on the way to the directory is
+        /// answered with the same number, and said the same.
+        #[error("the credential `{name}` is a symbolic link, which is never followed")]
+        Linked {
+            /// The credential's name.
+            name: String,
+        },
+        /// A key's file is open to others than its owner and its group: a bit
+        /// of others', which no reader allows.
+        #[error(
+            "the credential `{name}` is open to others than its owner and its group (mode {mode:04o})"
+        )]
+        Exposed {
+            /// The credential's name.
+            name: String,
+            /// Its permission bits, as its descriptor says them.
+            mode: u32,
+        },
+        /// A key's file is open to its group further than its reader allows.
+        #[error(
+            "the credential `{name}` is open to its group (mode {mode:04o}) further than its reader allows ({allowed:04o})"
+        )]
+        Shared {
+            /// The credential's name.
+            name: String,
+            /// Its permission bits, as its descriptor says them.
+            mode: u32,
+            /// The group's bits its reader allows ([`Access::group`]).
+            allowed: u32,
+        },
+        /// A key's file is another account's than its reader names.
+        #[error("the credential `{name}` is the account {uid}'s, where it is to be {owner}'s")]
+        Owned {
+            /// The credential's name.
+            name: String,
+            /// Whose it is.
+            uid: u32,
+            /// Whose it is to be ([`Access::owner`]).
+            owner: u32,
+        },
+        /// A key's file holds another number of bytes than its reader names --
+        /// by what its descriptor says, or by what was read where it shrank
+        /// while it was read.
+        #[error("the credential `{name}` holds {length} bytes, where it is to hold {expected}")]
+        Length {
+            /// The credential's name.
+            name: String,
+            /// How many it holds.
+            length: u64,
+            /// How many it is to hold.
+            expected: usize,
+        },
+        /// A credential read as text is not UTF-8.
+        #[error("the credential `{name}` is no text")]
+        Untext {
+            /// The credential's name.
+            name: String,
+        },
+    }
 }
 
 /// Whom a key's file may be open to beside its owner, and whose it is to

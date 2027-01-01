@@ -15,11 +15,11 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
+# The runtime's refusal, which says its cause once (§5d rule 22).
+atomos-error = { workspace = true }
 # A key of text is written in the one quoted form of another's text
 # (CONTRIBUTING §6b), since it is often a file's or an entry's name.
 atomos-terminal-text = { workspace = true }
-# The runtime's refusal, which says its cause once (§5d rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

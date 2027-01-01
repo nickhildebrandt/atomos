@@ -14,33 +14,35 @@ use atomos_clocks_model::record;
 use atomos_clocks_model::schedule::Schedule;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
-/// Why the file could not be read or written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The file could not be read.
-    #[error("{path:?} could not be read")]
-    Read {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The file is not an `(aa{sv}aa{sv})` in its normal form.
-    #[error("{path:?} is no (aa{{sv}}aa{{sv}}) in GVariant's normal form")]
-    NotNormal {
-        /// The file.
-        path: PathBuf,
-    },
-    /// The file could not be written.
-    #[error("{path:?} could not be written")]
-    Written {
-        /// The file.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the file could not be read or written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The file could not be read.
+        #[error("{path:?} could not be read")]
+        Read {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The file is not an `(aa{sv}aa{sv})` in its normal form.
+        #[error("{path:?} is no (aa{{sv}}aa{{sv}}) in GVariant's normal form")]
+        NotNormal {
+            /// The file.
+            path: PathBuf,
+        },
+        /// The file could not be written.
+        #[error("{path:?} could not be written")]
+        Written {
+            /// The file.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// The value of the file at `path`; none where there is no file.
