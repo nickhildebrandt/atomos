@@ -37,7 +37,8 @@
 //! 3. **The destination** ([`Place::Destination`], under
 //!    [`super::plan::DESTINATION`]): the headers, the C library built again
 //!    by the whole GCC, as glibc's own tooling builds the C library it tests,
-//!    and the runtime every program links -- what the line ships and every
+//!    with C.UTF-8 compiled by its own `localedef` ([`Pass::locale`]), and
+//!    the runtime every program links -- what the line ships and every
 //!    later recipe is compiled against (`--sysroot`). No image carries a
 //!    compiler: GCC's programs stay tools.
 //!
@@ -75,9 +76,10 @@ use atomos_cryptography::digest::Framed;
 use serde::Deserialize;
 
 use super::key::{self, Digest};
-use super::outputs::Outputs;
+use super::outputs::{Kind, Outputs};
 use super::plan::{self, Machines, Placement, Plan, Root, Step};
 use super::proof;
+use super::reason::Reason;
 use super::source::Source;
 use super::system::{Build, ReleasePath, Switch, Targets, Unbuildable, Written};
 use super::value::{Citations, Name, Version, Word};
@@ -317,10 +319,70 @@ pub struct Pass {
     /// library do: only once a pass has laid it.
     #[serde(default)]
     pub cxx: bool,
+    /// The locale the C library's pass into the destination compiles into
+    /// the root after its install, which its install lays none of.
+    #[serde(default)]
+    pub locale: Option<Locale>,
 }
 
 fn own() -> bool {
     true
+}
+
+/// A locale the C library's pass compiles into the root after its install,
+/// by the library's own make target for its locales as files
+/// (`localedata/install-locale-files`, glibc's `INSTALL`): the program
+/// `localedef` of the pass's own build, run by the build's own loader,
+/// from the release's `localedata`, into `/usr/lib/locale` under the
+/// destination. The target compiles every locale its list names; the
+/// step names the one ([`LocaleName::supported`]).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Locale {
+    /// Which locale.
+    pub name: LocaleName,
+    /// Where the release says the target and the locale.
+    pub verified_in: Citations,
+    /// Why the root carries it.
+    pub reason: Reason,
+}
+
+/// The locales the root carries: C.UTF-8 alone, the locale every build's
+/// sandbox and every image's services name (`LC_ALL`, `LANG`), which the
+/// C library builds in none of (glibc's `NEWS` of 2.35: "The locale is not
+/// built into glibc, and must be installed"). A language is an image's
+/// matter, never the root's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub enum LocaleName {
+    /// C.UTF-8: the C locale's rules with UTF-8 as its character set.
+    #[serde(rename = "C.UTF-8")]
+    CUtf8,
+}
+
+impl LocaleName {
+    /// Every locale the root may carry.
+    pub const ALL: [Self; 1] = [Self::CUtf8];
+
+    /// The locale and its character set, as the C library's list of the
+    /// locales it builds names them (`localedata/SUPPORTED`) and its
+    /// Makefile reads them (`SUPPORTED-LOCALES`).
+    #[must_use]
+    pub fn supported(self) -> &'static str {
+        match self {
+            Self::CUtf8 => "C.UTF-8/UTF-8",
+        }
+    }
+
+    /// The directory the locale is laid as in the root: below the C
+    /// library's locale directory (`/usr/lib/locale`, its library
+    /// directory's `locale`), under the name `localedef` gives it, the
+    /// character set's normalised (`utf8`), where `setlocale` looks for it.
+    #[must_use]
+    pub fn laid(self) -> &'static str {
+        match self {
+            Self::CUtf8 => "/usr/lib/locale/C.utf8",
+        }
+    }
 }
 
 impl Pass {
@@ -419,6 +481,29 @@ pub enum Unplanned {
         /// The pass's place in the order, from 1.
         pass: usize,
     },
+    /// A pass that lays a locale but is not the C library's last pass into
+    /// the destination: an autotools build apart from its source, by its
+    /// Makefile's default targets, whose make target lays it, of a recipe
+    /// whose outputs ship the locale's directory.
+    #[error(
+        "pass {pass} lays the locale {laid}, which only its recipe's last pass into the \
+         destination lays, an autotools build apart by its default targets, of a recipe that \
+         ships it"
+    )]
+    LocaleMisplaced {
+        /// The pass's place in the order, from 1.
+        pass: usize,
+        /// The directory the locale is laid as.
+        laid: &'static str,
+    },
+    /// A recipe that ships a locale no pass of it lays.
+    #[error("{recipe} ships the locale {laid}, which no pass of it lays")]
+    LocaleUnlaid {
+        /// The recipe.
+        recipe: String,
+        /// The directory it ships.
+        laid: &'static str,
+    },
     /// A switch of the pass that its recipe's build does not take.
     #[error("pass {pass} has a switch its recipe's build does not take")]
     Switch {
@@ -469,10 +554,13 @@ impl Toolchain {
     /// [`Unplanned`], for the first pass that names no recipe of `recipes`,
     /// one of a kind no pass builds, a `CMake` pass not into the destination
     /// or with make's targets, what only a `CMake` pass takes named by
-    /// another, one whose recipe declares inputs, or one without its
-    /// reason; a
-    /// requirement of a recipe no pass builds or of a package the
-    /// environment lacks; or when none builds into the destination.
+    /// another, one whose recipe declares inputs, one that lays a locale
+    /// and is not its recipe's last pass into the destination by an
+    /// autotools build apart from its source and its Makefile's default
+    /// targets, of a recipe that ships the locale, or one without its
+    /// reason; a requirement of a recipe no pass builds or of a package the
+    /// environment lacks; when none builds into the destination; or for a
+    /// recipe that ships a locale no pass of it lays.
     pub fn passes<'a>(&'a self, recipes: &'a [Recipe]) -> Result<Vec<Planned<'a>>, Unplanned> {
         let mut passes = Vec::with_capacity(self.passes.len());
         for (index, pass) in self.passes.iter().enumerate() {
@@ -526,6 +614,7 @@ impl Toolchain {
             {
                 return Err(Unplanned::Headers { pass: number });
             }
+            self.held_locale(index, recipe)?;
             if pass.because.trim().is_empty() {
                 return Err(Unplanned::Unreasoned { pass: number });
             }
@@ -571,6 +660,7 @@ impl Toolchain {
         {
             return Err(Unplanned::NothingShipped);
         }
+        laid_locales(&passes)?;
         Ok(passes)
     }
 
@@ -596,6 +686,42 @@ impl Toolchain {
         }
         plans.push(("probe".to_owned(), probed(line, (&rooted, &cxx))));
         Ok(plans)
+    }
+
+    /// The pass at `index`, of `recipe`, held to what a pass that lays a
+    /// locale is: the C library's own make target lays it, run in the
+    /// build directory its Makefile's default targets built, after its
+    /// install into the destination by the last pass of its recipe there,
+    /// which declares the recipe's outputs, and it is shipped as they
+    /// declare it. Returns nothing where the pass lays none.
+    ///
+    /// # Errors
+    ///
+    /// [`Unplanned::LocaleMisplaced`], where it lays one and is not such a
+    /// pass.
+    fn held_locale(&self, index: usize, recipe: &Recipe) -> Result<(), Unplanned> {
+        let pass = &self.passes[index];
+        let Some(locale) = &pass.locale else {
+            return Ok(());
+        };
+        let laid = locale.name.laid();
+        let apart =
+            matches!(&recipe.build, Build::Autotools(autotools) if autotools.apart().is_some());
+        let last = !(self.passes[index + 1..].iter())
+            .any(|later| later.recipe == pass.recipe && later.place == Place::Destination);
+        if pass.place == Place::Destination
+            && last
+            && apart
+            && pass.make.is_none()
+            && ships(recipe, laid)
+        {
+            Ok(())
+        } else {
+            Err(Unplanned::LocaleMisplaced {
+                pass: index + 1,
+                laid,
+            })
+        }
     }
 
     /// The link line, after the profile's, for what is built by the
@@ -732,6 +858,9 @@ fn placed(passes: &[Planned<'_>], line: &Line, (rooted, cxx): (&[String], &[Stri
             Place::Destination => ("", Some(plan::DESTINATION), TARGET),
         };
         let cmake = matches!(recipe.build, Build::Cmake(_));
+        let completing: Vec<Step> = (pass.locale.iter())
+            .map(|locale| compiled(locale.name))
+            .collect();
         let placement = Placement {
             prefix,
             destination,
@@ -756,6 +885,7 @@ fn placed(passes: &[Planned<'_>], line: &Line, (rooted, cxx): (&[String], &[Stri
                 directory: pass.directory.as_ref(),
                 components: &pass.components,
             }),
+            completing: &completing,
         };
         let mut placed = plan::placed(recipe, line, &placement);
         if pass.place == Place::Destination && !laid {
@@ -771,6 +901,57 @@ fn placed(passes: &[Planned<'_>], line: &Line, (rooted, cxx): (&[String], &[Stri
         plans.push(placed);
     }
     plans
+}
+
+/// Every locale a recipe of `passes` ships, held to being laid by a pass of
+/// that recipe.
+///
+/// # Errors
+///
+/// [`Unplanned::LocaleUnlaid`], for the first recipe that ships a locale no
+/// pass of it lays.
+fn laid_locales(passes: &[Planned<'_>]) -> Result<(), Unplanned> {
+    for name in LocaleName::ALL {
+        let laid = name.laid();
+        let unlaid = passes.iter().find(|planned| {
+            ships(planned.recipe, laid)
+                && !passes.iter().any(|other| {
+                    other.recipe.name == planned.recipe.name
+                        && other.pass.locale.as_ref().map(|locale| locale.name) == Some(name)
+                })
+        });
+        if let Some(planned) = unlaid {
+            return Err(Unplanned::LocaleUnlaid {
+                recipe: planned.recipe.name.to_string(),
+                laid,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Whether `recipe`'s outputs ship the directory `laid` in the image.
+fn ships(recipe: &Recipe, laid: &str) -> bool {
+    (recipe.outputs.runtime.iter())
+        .any(|output| matches!(output.kind, Kind::Directory) && output.path.as_str() == laid)
+}
+
+/// The step that compiles `locale` into the destination: the C library's
+/// own make target for its locales as files, in its build directory,
+/// limited by the list it reads to the one locale -- its `localedef`, as
+/// its build made it, run by its build's loader under the C locale, from
+/// the release's `localedata`, `--no-archive`, into `/usr/lib/locale`
+/// under `DESTDIR`, whose directory it makes first.
+fn compiled(locale: LocaleName) -> Step {
+    Step::Run {
+        directory: plan::BUILD.to_owned(),
+        command: vec![
+            "make".to_owned(),
+            "localedata/install-locale-files".to_owned(),
+            format!("SUPPORTED-LOCALES={}", locale.supported()),
+            format!("DESTDIR={}", plan::DESTINATION),
+        ],
+    }
 }
 
 /// The sysroot's links, which no recipe makes.

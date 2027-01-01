@@ -1493,13 +1493,25 @@ line's compile line against the system, and run with it as root):
 
 | Proof | The library as the line builds it | Its breaker |
 | --- | --- | --- |
-| glibc | `formatting.c` 51 cases, `conversion.c` 41, `memory.c` 1,455,132, `threads.c` 22, `loader.c` 12: each holds. `locale.c` fails: `setlocale(LC_ALL, "C.UTF-8")` is refused -- glibc's `make install` installs no locale, and the root the line lays has no `/usr/lib/locale/C.utf8` | with C.UTF-8 compiled into the root by its own `localedef` from its own `localedata`, `locale.c`'s 22 cases hold; with that root less `/usr/lib/gconv` -- a split that left the converters out -- 5 of them fail (`iconv_open` refused for ISO-8859-1, ISO-8859-15, UTF-16LE and EUC-JP) |
+| glibc | `formatting.c` 51 cases, `conversion.c` 41, `memory.c` 1,455,132, `threads.c` 22, `loader.c` 12: each holds. `locale.c` 22: each holds on a root with C.UTF-8 as the toolchain's pass lays it since M24.94 -- glibc configured as pass 7 configures it but built by Debian's GCC 14.2.0, and `locale.c` compiled by it ([measurement 0585](../measurements/0585-c-utf8-laid-by-glibc-s-own-make-target.md)); before M24.94, `setlocale(LC_ALL, "C.UTF-8")` was refused, glibc's `make install` installing no locale | that root less `/usr/lib/locale/C.utf8`: `setlocale(LC_ALL, "C.UTF-8")` refused; less `/usr/lib/gconv` -- a split that left the converters out -- 5 of the 22 fail (`iconv_open` refused for ISO-8859-1, ISO-8859-15, UTF-16LE and EUC-JP) |
 | openssl | `algorithms.c` 39 cases -- the known answers of AES-256-GCM-SIV, AES-128-SIV, AES-256-SIV, TLS13-KDF, ML-KEM-1024, ML-DSA-87 and DH among them (atomos-build2) -- and `handshake.c` 6 (TLS 1.3 by `TLS_AES_256_GCM_SHA384` over X25519MLKEM768, 1.2, 1.1 and 1.0): each holds | built `no-legacy`: 4 fail -- the legacy provider, MD4, DES and RC4 -- and the handshakes hold; built `no-tls1`: the TLS 1.0 handshake fails, `no protocols available`, and the 39 known answers hold |
 
-So the proof of glibc fails the line's run until the root carries
-C.UTF-8 -- what the sandbox's `LC_ALL` names for every build and the
-locale module calls the C library's own ([locale](../modules/locale.md))
--- which is the toolchain's glibc pass's to lay (roadmap M24.94).
+The root carries C.UTF-8 since roadmap M24.94: the toolchain's glibc
+pass compiles it by the library's own `localedef`
+([the toolchain](toolchain.md#the-passes)), and the proof of glibc held on
+such a root -- a stand-in, measured outside the line's run (above); on the
+line's own root it is held once M24.92's proofs run through the line, and
+REQ-BUILD-752 is not met until then. One output changes by it: glibc's
+runtime package gains `/usr/lib/locale/C.utf8`, one directory of 12 files
+(374,805 bytes). Every other recipe is built again under the toolchain's
+new key and, as read from the code, to the same bytes: the line's run
+lays no recipe's build in the root, whose programs run on the Debian
+environment, and that environment's `libc-bin` lays its own
+`/usr/lib/locale/C.utf8`, so the sandbox's `LC_ALL=C.UTF-8` held for them
+before. The packages before and after are compared once the line is laid
+whole (roadmap M24.94). What lacked it was every program run in the
+line's root -- the proofs, and the images the base line is laid into
+([locale](../modules/locale.md)).
 
 **What a proof does not reach.** A case that needs a privilege the
 sandbox does not give -- a credential changed to another id, which

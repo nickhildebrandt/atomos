@@ -238,7 +238,7 @@ fn a_locale_that_has_to_be_compiled_brings_the_package_that_compiles_it() {
     assert!(installed("locale: de_DE.UTF-8\n"));
     assert!(
         !installed(""),
-        "C.UTF-8 is built into the C library and needs nothing"
+        "C.UTF-8 comes compiled with the C library and needs nothing"
     );
 }
 
