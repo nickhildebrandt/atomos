@@ -1,0 +1,3 @@
+time	round	bench	label	score	seconds	busy_before	busy_run	wall	exit	ended	peak_pss_kib	peak_kinds	unread	error
+08:00:30	1	js3	jit	308.102	-	0.0	2.8	71	0	term	2457384	{"browser": 249645, "gpu-process": 142416, "renderer": 1980681, "utility:NetworkService": 43713, "utility:StorageService": 8888, "zygote": 32041}	0	-
+08:06:01	1	js3	noopt	107.277	-	0.3	2.4	326	0	term	2090824	{"browser": 248938, "gpu-process": 132212, "renderer": 1624035, "utility:NetworkService": 43665, "utility:StorageService": 8903, "zygote": 33071}	0	-
