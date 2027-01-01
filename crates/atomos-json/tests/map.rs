@@ -10,7 +10,7 @@
 //!
 //! Technique: partition -- each method on an empty map, on a key present
 //! and on one absent -- and differential, the map as a deserializer held
-//! to the unchanged `serde_json` 1.0.157's `Map`. Oracle: `BTreeMap`'s
+//! to the unchanged `serde_json` 1.0.158's `Map`. Oracle: `BTreeMap`'s
 //! documented behaviour, which the map delegates to, and `serde_json`.
 
 use std::collections::BTreeMap;

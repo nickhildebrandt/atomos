@@ -12,8 +12,8 @@
 //! `continues` and `error`. A message with a `method` is a call; one
 //! without, a reply.
 
-use atomos_json::{Map, Value};
-use atomos_secret::{Buffer, Zeroize as _};
+use atomos_json::{Map, Value, wiped};
+use atomos_secret::Buffer;
 use serde::Deserialize as _;
 
 /// A call: the method called, its parameters, and how it is to be
@@ -149,34 +149,6 @@ fn parameters(object: &mut Map<String, Value>) -> Result<Map<String, Value>, Err
     }
 }
 
-/// `value` dropped with every text in it -- each string, each key of an
-/// object -- wiped first, so that nothing of it is left in memory given
-/// back: for what a message carried that may be a secret, a password a
-/// person typed, and that is not kept.
-pub fn wiped(value: Value) {
-    texts(value, &mut |mut text| text.zeroize());
-}
-
-/// Every text `value` holds -- each string, each key of an object --
-/// handed to `each` as it is taken out, the value dropped around them.
-fn texts(value: Value, each: &mut dyn FnMut(String)) {
-    match value {
-        Value::String(text) => each(text),
-        Value::Array(values) => {
-            for value in values {
-                texts(value, each);
-            }
-        }
-        Value::Object(object) => {
-            for (key, value) in object {
-                each(key);
-                texts(value, each);
-            }
-        }
-        Value::Null | Value::Bool(_) | Value::Number(_) => {}
-    }
-}
-
 /// A name `object` holds in `field`, checked to be an interface's and a
 /// member's.
 fn name(object: &Map<String, Value>, field: &'static str) -> Result<Option<String>, Error> {
@@ -203,11 +175,11 @@ fn unknown(object: &Map<String, Value>, known: &[&str], kind: &'static str) -> R
 ///
 /// Whatever of it is not handed on -- a message refused whole, the fields
 /// of its envelope -- is [`wiped`] as it goes: a message may carry a
-/// secret. What atomos-json leaves itself stays unwiped: what it had read
-/// where the bytes are no JSON, the scratch it unescapes a text with
-/// escapes into, the value of a member named twice, which the second
-/// replaces, and the pieces of the input its vectorised search for an
-/// error's line leaves on the stack (roadmap M3.104 is its carrier).
+/// secret. What atomos-json copies or drops itself it wipes: the scratch
+/// it unescapes a text into, the value of a member named twice, which the
+/// second replaces, and what it had read where the bytes are no JSON. The
+/// pieces of the input its vectorised search for an error's line leaves on
+/// the stack stay (roadmap M3.104 names them).
 ///
 /// # Errors
 ///
@@ -534,25 +506,6 @@ mod tests {
             "the message is not JSON: its reading stopped at line 1, column 4"
         );
         assert!(read(b"{\"parameters\":{}} \n").is_ok());
-    }
-
-    /// Every text a value holds is handed over to be wiped -- each string
-    /// at any depth, each key of every object -- and nothing else
-    /// (equivalence partitioning over JSON's kinds; the oracle is the
-    /// texts the value was written with).
-    #[test]
-    fn every_text_a_value_holds_is_handed_over_to_be_wiped() {
-        let value = json!({
-            "answer": "secret",
-            "nested": [null, true, 1.5, "deep", {"key": ["deeper"]}],
-        });
-        let mut handed = Vec::new();
-        super::texts(value, &mut |text| handed.push(text));
-        handed.sort();
-        assert_eq!(
-            handed,
-            ["answer", "deep", "deeper", "key", "nested", "secret"]
-        );
     }
 
     #[test]

@@ -19,16 +19,27 @@ use crate::error::{Error, ErrorCode};
 use crate::lexical;
 use crate::number::Number;
 use crate::read::{self, Reference};
+use crate::scratch::Bytes;
 
 pub(crate) use crate::read::Read;
 
 //////////////////////////////////////////////////////////////////////////////
 
+/// How deep arrays and objects nest, each `[` and `{` a level, before a
+/// reader refuses the level that reaches it and a writer refuses to open
+/// it: 127 levels are read and written, the 128th is refused. The bound of
+/// the recursion that reads and writes them, so that no input and no value
+/// exhausts the stack; one bound for both, so that what atomos writes it
+/// reads back.
+pub(crate) const NESTING: u8 = 128;
+
 /// A structure that deserializes JSON into Rust values.
 #[derive(Debug)]
 pub struct Deserializer<R> {
     read: R,
-    scratch: Vec<u8>,
+    /// What a string or a number's digits are copied into, wiped before it
+    /// is written again and when the deserializer goes.
+    scratch: Bytes,
     remaining_depth: u8,
     single_precision: bool,
     /// Whether the caller asked for numbers as written
@@ -59,8 +70,8 @@ where
     pub(crate) fn new(read: R) -> Self {
         Deserializer {
             read,
-            scratch: Vec::new(),
-            remaining_depth: 128,
+            scratch: Bytes::default(),
+            remaining_depth: NESTING,
             single_precision: false,
             numbers_as_written: false,
             recording: false,
@@ -253,10 +264,58 @@ fn saturated_exponent(wide: i64) -> i32 {
     i32::try_from(wide).unwrap_or(if wide < 0 { i32::MIN } else { i32::MAX })
 }
 
-/// Whether `value * 10 + digit` exceeds `i32::MAX`, the exponent's bound.
+/// A written exponent, `exponent` so far, with its next digit `digit` (an
+/// ASCII digit), in the `i64` the count of a fraction's digits is kept in,
+/// saturating at `i64::MAX`. The exponent and the count are summed in the
+/// one wide integer before either is bounded, so that a number's value is
+/// never lost to its exponent's width: `0.`, 2^31 + 10 zeros, a one and
+/// `e2147483650` is 1e-9, and `1`, 2^31 + 1 zeros and `e-2147483649` is 1,
+/// where an exponent judged past `i32::MAX` alone, as upstream judges it,
+/// refused the one and read the other as 0. Saturating holds the value:
+/// the count of digits the exponent is summed with stays below 2^62 for any
+/// input of fewer than 2^62 bytes, so an exponent of 2^63 or more puts the
+/// sum beyond an `i32` on the exponent's own side, where the value is
+/// beyond a float or below its least as the exponent written whole puts
+/// it.
 #[inline]
-fn exponent_overflows(value: i32, digit: i32) -> bool {
-    value >= i32::MAX / 10 && (value > i32::MAX / 10 || digit > i32::MAX % 10)
+fn exponent_digit(exponent: i64, digit: u8) -> i64 {
+    exponent
+        .saturating_mul(10)
+        .saturating_add(i64::from(digit - b'0'))
+}
+
+/// Whether a number whose digits, a significand that is not nought, are
+/// scaled by `shift` and then by the positive `exponent` written after
+/// them is beyond every float, as soon as the exponent's digit read last
+/// tells: the sum past the greatest `i32` scales a digit that is not
+/// nought past 10^309 whatever the digits are. Refused there, where
+/// upstream refused an exponent past the greatest `i32` with no regard to
+/// the digits before it, so that a number too large is refused where
+/// upstream refuses it, and a fraction of 2^31 digits is read.
+#[inline]
+fn beyond_every_float(shift: i64, exponent: i64) -> bool {
+    shift.saturating_add(exponent) > i64::from(i32::MAX)
+}
+
+/// The point of a number's `digits` on the long path, after the
+/// integer's `integer_end` of them, moved `exponent` places -- as far as
+/// the digits reach -- and the exponent left past them, bounded by
+/// [`saturated_exponent`]: the same value, in the form `lexical` takes,
+/// whose exponent is an `i32`. A number of more than 2^31 digits and an
+/// exponent beyond an `i32` of the other sign make a value within a
+/// float's range -- `1`, 2^31 + 1 zeros and `e-2147483649` is 1 -- which
+/// the exponent bounded alone read as 0. Past the digits, what is left
+/// beyond an `i32` is a value beyond a float or below its least, as its
+/// bound is: the first digit on the long path is never a zero.
+fn point_moved(integer_end: usize, digits: usize, exponent: i64) -> (usize, i32) {
+    let point = i64::try_from(integer_end)
+        .unwrap_or(i64::MAX)
+        .saturating_add(exponent);
+    let moved = point.clamp(0, i64::try_from(digits).unwrap_or(i64::MAX));
+    (
+        usize::try_from(moved).unwrap_or(digits),
+        saturated_exponent(point - moved),
+    )
 }
 
 /// A number as the parser reads it, before a visitor takes it.
@@ -320,9 +379,10 @@ impl<'de, R: Read<'de>> Deserializer<R> {
     }
 
     /// Goes one level deeper into nested arrays and objects: refused at
-    /// the 128th, the bound of the recursion that reads them, the depth
-    /// left as it was, so that a deserializer read again after the refusal
-    /// refuses again rather than counting below its bound.
+    /// the 128th, [`NESTING`], the bound of the recursion that reads them,
+    /// the depth left as it was, so that a deserializer read again after
+    /// the refusal refuses again rather than counting below its bound.
+    /// See `serde_json` pull request 1409.
     #[inline]
     fn descend(&mut self) -> Result<(), Error> {
         if self.remaining_depth <= 1 {
@@ -764,7 +824,7 @@ impl<'de, R: Read<'de>> Deserializer<R> {
 
         // Make sure a digit follows the exponent place.
         let mut exp = match next {
-            c @ b'0'..=b'9' => i32::from(c - b'0'),
+            c @ b'0'..=b'9' => i64::from(c - b'0'),
             _ => {
                 return Err(self.error(ErrorCode::InvalidNumber));
             }
@@ -772,20 +832,16 @@ impl<'de, R: Read<'de>> Deserializer<R> {
 
         while let c @ b'0'..=b'9' = self.peek_or_null()? {
             self.eat_number_char();
-            let digit = i32::from(c - b'0');
-
-            if exponent_overflows(exp, digit) {
-                let zero_significand = significand == 0;
-                return self.parse_exponent_overflow(positive, zero_significand, positive_exp);
+            exp = exponent_digit(exp, c);
+            if positive_exp && significand != 0 && beyond_every_float(starting_exp, exp) {
+                return Err(self.error(ErrorCode::NumberOutOfRange));
             }
-
-            exp = exp * 10 + digit;
         }
 
         let final_exp = if positive_exp {
-            starting_exp.saturating_add(i64::from(exp))
+            starting_exp.saturating_add(exp)
         } else {
-            starting_exp.saturating_sub(i64::from(exp))
+            starting_exp.saturating_sub(exp)
         };
 
         self.f64_from_parts(positive, significand, final_exp)
@@ -834,28 +890,50 @@ impl<'de, R: Read<'de>> Deserializer<R> {
         // first requirement is already handled by the integer parsing logic.
         // The second requirement will be enforced just before passing the
         // slices to lexical in f64_long_from_parts.
+        //
+        // The integer's zeros after its last other digit are counted rather
+        // than written, and kept as a shift of the exponent where no
+        // fraction follows, as a fraction's leading zeros are: `1`, 2^31
+        // zeros and `e-2147483647` costs the scratch space 20 bytes, not
+        // 2 GiB. Zeros another digit or a fraction follows are written.
         self.scratch.clear();
         self.scratch
             .extend_from_slice(itoa::Buffer::new().format(partial_significand).as_bytes());
+        let mut zeros: usize = 0;
 
         loop {
             match self.peek_or_null()? {
-                c @ b'0'..=b'9' => {
+                b'0' => {
+                    zeros += 1;
+                    self.eat_number_char();
+                }
+                c @ b'1'..=b'9' => {
+                    self.zeros_written(&mut zeros);
                     self.scratch.push(c);
                     self.eat_number_char();
                 }
                 b'.' => {
                     self.eat_number_char();
+                    self.zeros_written(&mut zeros);
                     return self.parse_long_decimal(positive, self.scratch.len(), 0);
                 }
                 b'e' | b'E' => {
-                    return self.parse_long_exponent(positive, self.scratch.len(), 0);
+                    let shift = i64::try_from(zeros).unwrap_or(i64::MAX);
+                    return self.parse_long_exponent(positive, self.scratch.len(), shift);
                 }
                 _ => {
-                    return self.f64_long_from_parts(positive, self.scratch.len(), 0);
+                    let shift = i64::try_from(zeros).unwrap_or(i64::MAX);
+                    return self.f64_long_from_parts(positive, self.scratch.len(), shift);
                 }
             }
         }
+    }
+
+    /// The integer's `zeros` counted and not yet written, written into the
+    /// scratch space after its digits, and none left counted.
+    fn zeros_written(&mut self, zeros: &mut usize) {
+        self.scratch.extend_repeated(b'0', *zeros);
+        *zeros = 0;
     }
 
     /// Reads the rest of a fraction whose digits no longer fit the
@@ -891,7 +969,9 @@ impl<'de, R: Read<'de>> Deserializer<R> {
 
     /// Reads the exponent of a number whose digits are in the scratch
     /// space, scaled by `shift` as [`Deserializer::parse_long_decimal`]
-    /// has it, the sum bounded once by [`saturated_exponent`].
+    /// and [`Deserializer::parse_long_integer`] have it: the written
+    /// exponent added to it in the `i64` ([`exponent_digit`]), the sum
+    /// bounded once by [`Deserializer::f64_long_from_parts`].
     fn parse_long_exponent(
         &mut self,
         positive: bool,
@@ -918,7 +998,7 @@ impl<'de, R: Read<'de>> Deserializer<R> {
 
         // Make sure a digit follows the exponent place.
         let mut exp = match next {
-            c @ b'0'..=b'9' => i32::from(c - b'0'),
+            c @ b'0'..=b'9' => i64::from(c - b'0'),
             _ => {
                 return Err(self.error(ErrorCode::InvalidNumber));
             }
@@ -926,18 +1006,15 @@ impl<'de, R: Read<'de>> Deserializer<R> {
 
         while let c @ b'0'..=b'9' = self.peek_or_null()? {
             self.eat_number_char();
-            let digit = i32::from(c - b'0');
-
-            if exponent_overflows(exp, digit) {
-                let zero_significand = self.scratch.iter().all(|&digit| digit == b'0');
-                return self.parse_exponent_overflow(positive, zero_significand, positive_exp);
+            exp = exponent_digit(exp, c);
+            // The digits on the long path begin with one that is not nought.
+            if positive_exp && beyond_every_float(shift, exp) {
+                return Err(self.error(ErrorCode::NumberOutOfRange));
             }
-
-            exp = exp * 10 + digit;
         }
 
         let final_exp = if positive_exp { exp } else { -exp };
-        let exponent = i64::from(final_exp).saturating_add(shift);
+        let exponent = final_exp.saturating_add(shift);
 
         self.f64_long_from_parts(positive, integer_end, exponent)
     }
@@ -970,38 +1047,17 @@ impl<'de, R: Read<'de>> Deserializer<R> {
         self.parse_long_decimal(positive, integer_end, shift)
     }
 
-    // This cold code should not be inlined into the middle of the hot
-    // exponent-parsing loop above.
-    #[cold]
-    #[inline(never)]
-    fn parse_exponent_overflow(
-        &mut self,
-        positive: bool,
-        zero_significand: bool,
-        positive_exp: bool,
-    ) -> Result<f64, Error> {
-        // Error instead of +/- infinity.
-        if !zero_significand && positive_exp {
-            return Err(self.error(ErrorCode::NumberOutOfRange));
-        }
-
-        while let b'0'..=b'9' = self.peek_or_null()? {
-            self.eat_number_char();
-        }
-        Ok(if positive { 0.0 } else { -0.0 })
-    }
-
     /// The float of the digits in the scratch space, the integer's before
-    /// `integer_end`, and their exponent, as read, bounded here once by
-    /// [`saturated_exponent`], as [`Deserializer::f64_from_parts`] bounds
-    /// its own.
+    /// `integer_end`, and their exponent, as read: the point moved by it
+    /// ([`point_moved`]), and what is left bounded there once, as
+    /// [`Deserializer::f64_from_parts`] bounds its own.
     fn f64_long_from_parts(
         &mut self,
         positive: bool,
         integer_end: usize,
         exponent: i64,
     ) -> Result<f64, Error> {
-        let exponent = saturated_exponent(exponent);
+        let (integer_end, exponent) = point_moved(integer_end, self.scratch.len(), exponent);
         let integer = &self.scratch[..integer_end];
         let fraction = &self.scratch[integer_end..];
 
@@ -1151,182 +1207,6 @@ impl<'de, R: Read<'de>> Deserializer<R> {
             Some(_) => Err(self.peek_error(ErrorCode::TrailingCharacters)),
             None => Err(self.peek_error(ErrorCode::EofWhileParsingObject)),
         }
-    }
-
-    fn ignore_value(&mut self) -> Result<(), Error> {
-        self.scratch.clear();
-        let mut enclosing = None;
-
-        loop {
-            let Some(peek) = self.parse_whitespace()? else {
-                return Err(self.peek_error(ErrorCode::EofWhileParsingValue));
-            };
-
-            let frame = match peek {
-                b'n' => {
-                    self.eat_char();
-                    self.parse_ident(b"ull")?;
-                    None
-                }
-                b't' => {
-                    self.eat_char();
-                    self.parse_ident(b"rue")?;
-                    None
-                }
-                b'f' => {
-                    self.eat_char();
-                    self.parse_ident(b"alse")?;
-                    None
-                }
-                b'-' => {
-                    self.eat_char();
-                    self.ignore_integer()?;
-                    None
-                }
-                b'0'..=b'9' => {
-                    self.ignore_integer()?;
-                    None
-                }
-                b'"' => {
-                    self.eat_char();
-                    self.read.ignore_str()?;
-                    None
-                }
-                frame @ (b'[' | b'{') => {
-                    self.scratch.extend(enclosing.take());
-                    self.eat_char();
-                    Some(frame)
-                }
-                _ => return Err(self.peek_error(ErrorCode::ExpectedSomeValue)),
-            };
-
-            let (mut accept_comma, mut frame) = match frame {
-                Some(frame) => (false, frame),
-                None => match enclosing.take() {
-                    Some(frame) => (true, frame),
-                    None => return Ok(()),
-                },
-            };
-
-            loop {
-                match self.parse_whitespace()? {
-                    Some(b',') if accept_comma => {
-                        self.eat_char();
-                        break;
-                    }
-                    Some(b']') if frame == b'[' => {}
-                    Some(b'}') if frame == b'{' => {}
-                    Some(_) => {
-                        if accept_comma {
-                            // A frame is the `[` or the `{` that opened it.
-                            return Err(self.peek_error(if frame == b'[' {
-                                ErrorCode::ExpectedListCommaOrEnd
-                            } else {
-                                ErrorCode::ExpectedObjectCommaOrEnd
-                            }));
-                        }
-                        break;
-                    }
-                    None => {
-                        return Err(self.peek_error(if frame == b'[' {
-                            ErrorCode::EofWhileParsingList
-                        } else {
-                            ErrorCode::EofWhileParsingObject
-                        }));
-                    }
-                }
-
-                self.eat_char();
-                frame = match self.scratch.pop() {
-                    Some(frame) => frame,
-                    None => return Ok(()),
-                };
-                accept_comma = true;
-            }
-
-            if frame == b'{' {
-                match self.parse_whitespace()? {
-                    Some(b'"') => self.eat_char(),
-                    Some(_) => return Err(self.peek_error(ErrorCode::KeyMustBeAString)),
-                    None => return Err(self.peek_error(ErrorCode::EofWhileParsingObject)),
-                }
-                self.read.ignore_str()?;
-                match self.parse_whitespace()? {
-                    Some(b':') => self.eat_char(),
-                    Some(_) => return Err(self.peek_error(ErrorCode::ExpectedColon)),
-                    None => return Err(self.peek_error(ErrorCode::EofWhileParsingObject)),
-                }
-            }
-
-            enclosing = Some(frame);
-        }
-    }
-
-    fn ignore_integer(&mut self) -> Result<(), Error> {
-        match self.next_char_or_null()? {
-            b'0' => {
-                // There can be only one leading '0'.
-                if let b'0'..=b'9' = self.peek_or_null()? {
-                    return Err(self.peek_error(ErrorCode::InvalidNumber));
-                }
-            }
-            b'1'..=b'9' => {
-                while let b'0'..=b'9' = self.peek_or_null()? {
-                    self.eat_char();
-                }
-            }
-            _ => {
-                return Err(self.error(ErrorCode::InvalidNumber));
-            }
-        }
-
-        match self.peek_or_null()? {
-            b'.' => self.ignore_decimal(),
-            b'e' | b'E' => self.ignore_exponent(),
-            _ => Ok(()),
-        }
-    }
-
-    fn ignore_decimal(&mut self) -> Result<(), Error> {
-        self.eat_char();
-
-        let mut at_least_one_digit = false;
-        while let b'0'..=b'9' = self.peek_or_null()? {
-            self.eat_char();
-            at_least_one_digit = true;
-        }
-
-        if !at_least_one_digit {
-            return Err(self.peek_error(ErrorCode::InvalidNumber));
-        }
-
-        match self.peek_or_null()? {
-            b'e' | b'E' => self.ignore_exponent(),
-            _ => Ok(()),
-        }
-    }
-
-    fn ignore_exponent(&mut self) -> Result<(), Error> {
-        self.eat_char();
-
-        match self.peek_or_null()? {
-            b'+' | b'-' => self.eat_char(),
-            _ => {}
-        }
-
-        // Make sure a digit follows the exponent place.
-        match self.next_char_or_null()? {
-            b'0'..=b'9' => {}
-            _ => {
-                return Err(self.error(ErrorCode::InvalidNumber));
-            }
-        }
-
-        while let b'0'..=b'9' = self.peek_or_null()? {
-            self.eat_char();
-        }
-
-        Ok(())
     }
 }
 
@@ -1814,11 +1694,18 @@ impl<'de, R: Read<'de>> de::Deserializer<'de> for &mut Deserializer<R> {
         self.deserialize_str(visitor)
     }
 
+    /// A value passed over, read as a value is read to be kept: the one
+    /// way a value is read, so that a value passed over is refused exactly
+    /// where the same value kept is -- text that is no UTF-8, a lone
+    /// surrogate, a number beyond a float, nesting 128 deep -- and read
+    /// past where it is not. Upstream's own way over a value, which took
+    /// all four, is gone: a document its first typed reader took, a later
+    /// strict reader of the same bytes refused.
     fn deserialize_ignored_any<V>(self, visitor: V) -> Result<V::Value, Error>
     where
         V: de::Visitor<'de>,
     {
-        self.ignore_value()?;
+        de::Deserializer::deserialize_any(&mut *self, de::IgnoredAny)?;
         visitor.visit_unit()
     }
 }
@@ -2504,7 +2391,12 @@ where
 
 #[cfg(test)]
 mod tests {
-    use super::{Deserializer, exponent_overflows, saturated_exponent, significand_overflows};
+    use serde::Deserialize as _;
+
+    use super::{
+        Deserializer, exponent_digit, point_moved, saturated_exponent, significand_overflows,
+    };
+    use crate::Value;
 
     /// The count of a fraction's digits after 2^31 + 1 of them: one past
     /// the least `i32`, where an `i32` count stopped the program.
@@ -2546,7 +2438,7 @@ mod tests {
             .parse_decimal_overflow(true, 12_345_678_901_234_567_890, PAST_THE_LEAST - 20)
             .unwrap();
         assert_eq!(read, "1.2345678901234567890123e-3".parse::<f64>().unwrap());
-        assert_eq!(deserializer.scratch, b"12345678901234567890123");
+        assert_eq!(&*deserializer.scratch, b"12345678901234567890123");
     }
 
     #[test]
@@ -2571,7 +2463,7 @@ mod tests {
     }
 
     #[test]
-    fn a_significand_and_an_exponent_overflow_exactly_past_their_bounds() {
+    fn a_significand_overflows_exactly_past_its_bound() {
         // Technique: boundary values. Oracle: `checked_mul` and
         // `checked_add` of the standard library.
         for (value, digit) in [
@@ -2589,19 +2481,145 @@ mod tests {
                 "{value} {digit}"
             );
         }
-        for (value, digit) in [
-            (i32::MAX / 10, i32::MAX % 10),
-            (i32::MAX / 10, i32::MAX % 10 + 1),
-            (i32::MAX / 10 - 1, 9),
-            (i32::MAX / 10 + 1, 0),
-        ] {
-            let checked = value
-                .checked_mul(10)
-                .and_then(|tens| tens.checked_add(digit));
+    }
+
+    /// Requirement: R173-3 (c) and M3.104 -- a written exponent is read
+    /// into the one wide integer whole, past `i32::MAX`, and saturates only
+    /// at `i64::MAX`, where no sum with a count of digits comes back within
+    /// an `i32`. Technique: boundary values, `i32::MAX` and one past it,
+    /// and the last digit before `i64::MAX` and past it. Oracle:
+    /// `checked_mul` and `checked_add`, and the bound where they fail.
+    #[test]
+    fn a_written_exponent_is_read_whole_and_saturates_past_the_greatest_i64() {
+        let greatest_i32 = i64::from(i32::MAX);
+        assert_eq!(exponent_digit(greatest_i32 / 10, b'7'), greatest_i32);
+        assert_eq!(exponent_digit(greatest_i32 / 10, b'8'), greatest_i32 + 1);
+        assert_eq!(exponent_digit(0, b'0'), 0);
+        assert_eq!(exponent_digit(i64::MAX / 10, b'7'), i64::MAX);
+        assert_eq!(exponent_digit(i64::MAX / 10, b'8'), i64::MAX);
+        assert_eq!(exponent_digit(i64::MAX, b'9'), i64::MAX);
+        for (value, digit) in [(12_i64, b'3'), (i64::MAX / 10 - 1, b'9')] {
             assert_eq!(
-                exponent_overflows(value, digit),
-                checked.is_none(),
-                "{value} {digit}"
+                Some(exponent_digit(value, digit)),
+                value
+                    .checked_mul(10)
+                    .and_then(|tens| tens.checked_add(i64::from(digit - b'0'))),
+            );
+        }
+    }
+
+    /// Requirement: R173-3 (c) and M3.104 -- a fraction of 2^31 digits and
+    /// more scales by a written exponent at `i32::MAX` and past it, the
+    /// two summed before either is bounded, so that its value is read,
+    /// never refused as out of range. Technique: boundary value, the count
+    /// started as `0.` and 2^31, 2^31 + 1 or 2^31 + 9 zeros would leave
+    /// it, then `1e2147483647`, `1e2147483648` and `1e2147483650`. Oracle:
+    /// the values written short, 10^-(2^31 + 1) * 10^(2^31 - 1) = 0.01,
+    /// 10^-(2^31 + 1) * 10^(2^31) = 0.1, 10^-(2^31 + 2) * 10^(2^31 + 2) =
+    /// 1 and 10^-(2^31 + 10) * 10^(2^31 + 2) = 1e-8; past every float,
+    /// 10^-2^31 * 10^42949672960, refused where the sum passes the
+    /// greatest `i32`. The breaker, an exponent judged past `i32::MAX`
+    /// alone, refuses all but the first.
+    #[test]
+    fn a_fraction_of_2_31_digits_scales_by_an_exponent_past_the_greatest_i32() {
+        let zeros = 1_i64 << 31;
+        for (exponent, count, expected) in [
+            ("1e2147483647", -zeros, 1e-2),
+            ("1e2147483648", -zeros, 1e-1),
+            ("1e2147483650", -zeros - 1, 1.0),
+            ("1e2147483650", -zeros - 9, 1e-8),
+        ] {
+            let mut deserializer = Deserializer::from_str(exponent);
+            let read = deserializer.parse_fraction(true, 0, count).unwrap();
+            assert_eq!(read, expected, "{exponent}");
+        }
+        // Past every float: refused at the exponent's digit that puts the
+        // sum past the greatest `i32`, the tenth, not at the number's end.
+        let mut deserializer = Deserializer::from_str("1e42949672960");
+        let refused = deserializer.parse_fraction(true, 0, 1 - zeros).unwrap_err();
+        assert_eq!(
+            refused.to_string(),
+            "number out of range at line 1 column 12"
+        );
+    }
+
+    /// Requirement: R173-3 (c) and M3.104 -- an integer of 2^31 digits and
+    /// more, its zeros after its last other digit kept as a shift of the
+    /// exponent and never written, scales by a written exponent at
+    /// `-i32::MAX` and past it to the value it is. Technique: boundary
+    /// value, the scratch space and the shift as `1`, 2^31 + 1 zeros would
+    /// leave them -- the significand's 20 digits written, the 2^31 - 18
+    /// zeros after them a shift -- then `e-2147483647`, `e-2147483648`,
+    /// `e-2147483649` and `e-2147483650`. Oracle: the values written short,
+    /// 10^(2^31 + 1) * 10^-(2^31 - 1) = 100 and on to 0.1. The breaker, an
+    /// exponent judged past `i32::MAX` alone, reads the last two as 0.
+    #[test]
+    fn an_integer_of_2_31_digits_scales_by_an_exponent_past_the_least_i32() {
+        let shift = (1_i64 << 31) - 18;
+        for (exponent, expected) in [
+            ("e-2147483647", 1e2),
+            ("e-2147483648", 1e1),
+            ("e-2147483649", 1.0),
+            ("e-2147483650", 1e-1),
+        ] {
+            let mut deserializer = Deserializer::from_str(exponent);
+            deserializer
+                .scratch
+                .extend_from_slice(b"10000000000000000000");
+            let read = deserializer.parse_long_exponent(true, 20, shift).unwrap();
+            assert_eq!(read, expected, "{exponent}");
+        }
+    }
+
+    /// Requirement: R173-3 (c) and M3.104 -- the long path's point moved
+    /// by the exponent, within the digits and past either end, and only
+    /// what is left past them bounded by an `i32`. Technique: equivalence
+    /// classes -- within, past the last digit, before the first -- and the
+    /// boundary of 2^31 + 2 digits and an exponent of -(2^31 + 1); the
+    /// bounds of the wide exponent. Oracle: the digits and the point,
+    /// counted by hand.
+    #[test]
+    fn the_long_point_moves_by_the_exponent_before_what_is_left_is_bounded() {
+        let digits = (1_usize << 31) + 2;
+        assert_eq!(point_moved(digits, digits, -(1_i64 << 31) - 1), (1, 0));
+        assert_eq!(point_moved(3, 5, 1), (4, 0));
+        assert_eq!(point_moved(3, 5, 2), (5, 0));
+        assert_eq!(point_moved(3, 5, 10), (5, 8));
+        assert_eq!(point_moved(3, 5, -3), (0, 0));
+        assert_eq!(point_moved(3, 5, -10), (0, -7));
+        assert_eq!(point_moved(0, 5, 0), (0, 0));
+        assert_eq!(point_moved(1, 20, i64::MAX), (20, i32::MAX));
+        assert_eq!(point_moved(1, 20, i64::MIN), (0, i32::MIN));
+    }
+
+    /// Requirement: forgottenjoin J0858 (B7-42) and M3.104 -- a frame with
+    /// an escaped password, a member named twice and a malformed tail
+    /// leaves no copy of the password in the reader's scratch: what one
+    /// string left there is wiped before the next is written, by the
+    /// reader of a slice, which copies a string with escapes, and by the
+    /// stream's, which copies every string. Technique: example, the frame
+    /// atomos-varlink reads a person's password in. Oracle: the password's
+    /// bytes, found nowhere in the scratch's room, which holds the last
+    /// string read and zeros.
+    #[test]
+    fn a_frame_s_password_leaves_no_copy_in_the_reader_s_scratch() {
+        let frame = br#"{"answer":"p\u0061ssw\u00f6rd","answer":"other","x":[1,"#;
+        let password = "passw\u{f6}rd";
+        let mut slice = Deserializer::from_slice(frame);
+        assert!(Value::deserialize(&mut slice).is_err());
+        let mut stream = Deserializer::from_reader(&frame[..]);
+        assert!(Value::deserialize(&mut stream).is_err());
+        for room in [slice.scratch.room(), stream.scratch.room()] {
+            assert_ne!(room, [0_u8; 0]);
+            assert!(
+                !room
+                    .windows(password.len())
+                    .any(|window| window == password.as_bytes()),
+                "{room:02x?}"
+            );
+            assert!(
+                room.windows(3).all(|window| window != b"ssw"),
+                "{room:02x?}"
             );
         }
     }
