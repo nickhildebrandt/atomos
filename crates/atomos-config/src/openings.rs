@@ -722,29 +722,36 @@ pub const CLOCK: Limit = Limit {
              (iburst)",
 };
 
-/// How often one client may agree the keys of its clock with this machine
-/// (Q-263).
+/// How often one address may agree the keys of its clock with this
+/// machine (Q-263).
 ///
 /// A client agrees them when it starts, and again when it has used up the
 /// cookies they gave it -- eight, one an exchange, most of a day at its most
-/// eager. Thirty a minute is a machine restarting its NTP client in a loop
-/// and still being served, and a handshake of TLS each is a cost a flood
-/// would pay. Ten at once: the audit of the key exchange opens eight, one
-/// after another within a second (`atomos-testd`'s TLS checker: TLS 1.3,
-/// three older versions, a refused suite, a refused group and two offers
-/// of the key's group), and the clock's own exchange and a restart's come
-/// beside it -- a connection past the burst is refused with a reset
+/// eager. One address is many such clients (decision 0465): the machines
+/// of an office, the phones behind a carrier's address translation, all
+/// starting at once after a power cut. Six hundred a minute and 32 at once
+/// let twenty of them begin at once; a handshake of TLS each is still a
+/// cost a flood pays. The numbers are the key exchange's own, not SSH's:
+/// what bounds one address's share of the server here is the server's own,
+/// `atomos-time`, which runs at most four exchanges of one address at once
+/// (its `serve::PER_PEER`), of 32 in all, and closes one more at once -- a
+/// bound SSH's server has no equal of yet (question sshd-1). The burst
+/// holds the audit of the key exchange too, which opens eight one after
+/// another within a second (`atomos-testd`'s TLS checker: TLS 1.3, three
+/// older versions, a refused suite, a refused group and two offers of the
+/// key's group), beside the clock's own exchange and a restart's -- a
+/// connection past the burst is refused with a reset
 /// ([`Counting::CompletedConnection`]), never kept waiting.
 pub const CLOCK_KEYS: Limit = Limit {
     by: Source::Address,
     counting: Counting::CompletedConnection,
-    rate: count(30),
+    rate: count(600),
     per: Interval::Minute,
-    burst: count(10),
-    counts: "key exchanges for the clock from one client",
-    reason: "a machine restarting its clock in a loop is still served, and the eight \
-             connections an audit of the exchange opens at once; each exchange is a TLS handshake \
-             a flood pays for",
+    burst: count(32),
+    counts: "key exchanges for the clock from one address",
+    reason: "the clients of an address many share, all starting at once, still served; each \
+             exchange is a TLS handshake a flood pays for, four of an address at once in the \
+             server",
 };
 
 /// How often one client may start an SSH connection, and how many at once.
@@ -756,6 +763,14 @@ pub const CLOCK_KEYS: Limit = Limit {
 /// prober waits on it after an SSH audit, which opens four connections
 /// (atomos-testd's `AUDIT_REFILL`), and a test holds the two to the same
 /// numbers.
+///
+/// Where the SYN proxy answers, the ceiling is kept once the proxy has
+/// checked the handshake (`firewall::senders`' `proven` in atomos-modules),
+/// and SSH is the administrators' way in, which no set the machine fills
+/// itself may cut (A-8 (a)): no address is remembered past the ceiling
+/// there, and each handshake past it is dropped alone. A ceiling for an
+/// address many share waits with a bound of `sshd`'s per address, asked
+/// of the owner (question sshd-1, decision 0465).
 pub const SSH: Limit = Limit {
     by: Source::Address,
     counting: Counting::CompletedConnection,

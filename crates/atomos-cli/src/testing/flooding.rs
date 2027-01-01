@@ -7,12 +7,12 @@
 //! proxy's thresholds keep a flood below every one of them to. The prober
 //! sees what answers a flood; only the machine sees what it kept. Each
 //! daemon is asked on its line ([`Asked`]), as a machine under QEMU is and
-//! a test's scripted one is too. Where the claim fails when asked once
-//! more, what the machine's kernel counted of the handshakes it was sent
-//! meanwhile -- the SYN proxy's cookies, what overflowed a listener's queue
-//! -- and the claim's port's accept queue are said beside its reason
-//! ([`moved`]): the prober sees which client was lost, only the machine
-//! where.
+//! a test's scripted one is too. Whether the claim holds or fails when
+//! asked once more, what the machine's kernel counted of the handshakes it
+//! was sent meanwhile -- the SYN proxy's cookies, what overflowed a
+//! listener's queue -- and the claim's port's accept queue are said beside
+//! its reason ([`moved`]): the prober sees which client was lost, only the
+//! machine where, and a pass keeps it as a failure does (decision 0465).
 
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -71,7 +71,9 @@ fn tracked(line: &str) -> Result<(u64, u64), Error> {
 /// Each claim of `ids` the prober held, as it said in `prober_said`, asked
 /// of `prober` again, between two counts of `image`'s table: the prober's
 /// line for each that no longer held, and one of the prober's kind, failed,
-/// for each whose flood left more in the table than it may. The lines are
+/// for each whose flood left more in the table than it may -- and for each
+/// that held, its line with what the machine counted beside it, where the
+/// daemon says its counters. The lines are
 /// the prober's answers from then on, as a claim is answered by its last
 /// line.
 ///
@@ -100,9 +102,11 @@ pub(crate) fn counted(
             (&counters(&before_said), &counters(&after_said)),
             id.rsplit('/').next(),
         );
-        if let Some(claim) = super::report::answered(&asked, Speaker::Prober)
-            .filter(|claim| claim.given != super::report::Given::Held)
-        {
+        let answered = super::report::answered(&asked, Speaker::Prober);
+        let held = answered
+            .as_ref()
+            .is_some_and(|claim| claim.given == super::report::Given::Held);
+        if let Some(claim) = answered.filter(|_| !held) {
             match kernel {
                 Some(kernel) => out.push_str(&beside(claim.said, &kernel).written()),
                 None => out.push_str(asked.trim_end_matches('\r')),
@@ -118,6 +122,15 @@ pub(crate) fn counted(
                 None => answer,
             };
             out.push_str(&answer.written());
+            out.push('\n');
+        } else if let Some((claim, kernel)) = super::report::answered(&asked, Speaker::Prober)
+            .filter(|_| held)
+            .zip(kernel)
+        {
+            // Held: what the machine counted said beside it all the same,
+            // so that a pass keeps who drew the guard's tokens too (the
+            // ruling of 2026-12-31, decision 0465).
+            out.push_str(&beside(claim.said, &kernel).written());
             out.push('\n');
         }
     }
@@ -281,6 +294,33 @@ mod tests {
         assert_eq!(image.done, ["tracked", "tracked"]);
         // The claim the prober did not hold is not asked again.
         assert_eq!(prober.done, ["ask firewall:synproxy/fibre/22"]);
+    }
+
+    #[test]
+    fn a_flood_held_again_keeps_what_the_machine_counted_beside_it() {
+        // Technique: state transition, a held flood whose daemon says its
+        // counters. Oracle: the ruling of 2026-12-31 (decision 0465): the
+        // counters belong to a pass as well as to a failure.
+        let mut image = scripted(&[
+            "TESTD tracked 212 167772\tsynproxy.syn_received=10 listen.22=0",
+            "TESTD tracked 300 167772\tsynproxy.syn_received=50022 listen.22=0",
+        ]);
+        let mut prober =
+            scripted(&["TESTD probed ok firewall:synproxy/fibre/22 [networks.internet:9]"]);
+        let said = asked(
+            &mut image,
+            &mut prober,
+            &held(&["firewall:synproxy/fibre/22"]),
+        )
+        .expect("asked");
+        assert!(
+            said.starts_with("TESTD probed ok firewall:synproxy/fibre/22 [networks.internet:9]\t")
+                && said.contains(
+                    "the machine counted over the flood: synproxy.syn_received +50012; port \
+                     22's accept queue 0 before, 0 after"
+                ),
+            "{said}"
+        );
     }
 
     #[test]

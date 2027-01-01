@@ -45,6 +45,18 @@ users:
     shell: /bin/bash  # the login shell of the person
     service: false
 
+# A service of the operator's on both ways out, behind the same SYN proxy:
+# the flood's twenty connections from one address are asked of it, one of
+# SSH, whose ceiling is still a person's (decision 0465). socat, Debian's,
+# answers nothing; `forever` listens again where its fork is refused -- a
+# fork bomb holding the workload's tasks -- rather than ending.
+services:
+  - name: answers
+    package: socat
+    command: [/usr/bin/socat, "TCP-LISTEN:8080,fork,reuseaddr,backlog=128,forever", "OPEN:/dev/null"]
+    speaks: [tcp/8080]
+    reachable_from: [fibre, lte]
+
 ssh:
   reachable_from: [fibre, lte]
   users:
@@ -60,6 +72,14 @@ acknowledge:
     subject: ssh
     digest: 92a5420089f393dfad6475eb86a81f0a9afc919aa2ba75a3db2b491ee5722a65
     because: the test asks the SYN proxy on a port the internet reaches
+  - warning: reached-from-the-internet
+    subject: service answers
+    digest: e90537009b6ab18b72510902f069e70ea58577aa1d45698598c3739a55b97811
+    because: the test asks the SYN proxy's hand-on of twenty connections from one address at a port whose server bounds no address; socat answers nothing
+  - warning: application-without-tests
+    subject: answers
+    digest: 09ed6702532916be78a658d7ef1d0803f40c8fe97c086baec9e6e321fa23ebf4
+    because: a test's stand-in that answers nothing; the flood's claims ask what it is for, the SYN proxy's hand-on at its port
 keyboard: us  # the console's layout, for a passphrase typed at boot
 locale: C.UTF-8  # messages and formats; a person's language where people use it
 updates: { reachable_from: [lan] }  # the networks a pushed version may arrive on; [] for versions by stick alone
