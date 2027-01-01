@@ -1303,7 +1303,8 @@ fn a_departure_in_a_rule_s_terms_is_refused_at_its_line() {
         ),
         (
             "reject with icmpx port-unreachable",
-            "line 3: `icmpx` where `tcp` belongs",
+            "line 3: a `reject` other than `reject with tcp reset`, which the proof does not \
+             model",
         ),
     ];
     for (rule, expected) in cases {
