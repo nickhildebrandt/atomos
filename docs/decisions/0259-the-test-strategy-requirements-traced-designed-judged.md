@@ -38,7 +38,10 @@ its last day seven days after entry, security refused by the registry
 class); [0424](0424-how-a-change-lands.md), 2026-12-28 (section 9: the list honoured by the
 landing's verdict, a run whose every failure is classified exits 2 and
 lands; past its last day a row holds only the landings that change its
-test's crate)
+test's crate); the coordinator's ruling of 2026-12-31 06:45 on
+assurance-r14 D3 (D-20261231-0645-6; section 10: a confined helper's own
+tests judged by stage 2 alone, counted by the sanitizers' job under that
+cause)
 
 ## Context
 
@@ -617,6 +620,13 @@ fails all the same, so that a foreign red, too, is never made green.
   is ASan's and the tests'; the C libraries atomos links are Debian's,
   tested by Debian. Not Miri: nightly, and the system calls and foreign
   libraries where atomos's `unsafe` is are outside what it executes.
+  **Amended 2026-12-31** (the coordinator's ruling of 06:45 on
+  assurance-r14 D3, D-20261231-0645-6): a confined helper bounds its own
+  address space first thing (decision 0139 §1), which AddressSanitizer's
+  shadow memory cannot fit, so its own tests are judged by stage 2 alone:
+  the sanitizers' job counts them as not judged under that cause, never a
+  find, and the parsers those helpers run stay fuzzed in process under
+  AddressSanitizer.
 - **Concurrency**: Rust's types exclude data races from safe code; what
   remains is deadlock, atomicity and order. Every atomic ordering weaker
   than `SeqCst` says why where it is written (about 120 today, phase 2
