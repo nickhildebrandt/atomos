@@ -182,7 +182,8 @@ fn utf8_has_one_spelling() {
             .unwrap_or_else(|error| panic!("{good} should parse: {}", atomos_error::said(&error)));
     }
     // The same codeset to the C library, and said so: `C.utf8` is not the
-    // C.UTF-8 built into it, and would install a package to compile it again.
+    // C.UTF-8 every image carries compiled, and would install a package to
+    // compile it again.
     for other in ["de_DE.utf8", "de_DE.utf-8", "C.utf8", "de_DE.UTF8"] {
         let invalid = expect_invalid(&format!("locale: {other}\n"));
         assert_eq!(invalid.field, "locale");

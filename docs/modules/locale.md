@@ -34,7 +34,7 @@ is the installation's choice among the project's `languages` and
 
 | Field | Type | Default | Required | Meaning |
 | --- | --- | --- | --- | --- |
-| `locale` | string | none: a choice | yes | `language_TERRITORY.UTF-8` — `de_DE.UTF-8`, `en_GB.UTF-8` — or `C.UTF-8`, with an optional modifier last, as glibc writes it: `sr_RS.UTF-8@latin`. The codeset is required and must be UTF-8, spelt so — `utf8` is refused with its right spelling, since `C.utf8` is not the `C.UTF-8` the C library carries; the part before it is letters, digits and `_`. `C.UTF-8` is recommended, the same messages and formats on every machine and in every log; a person's language where a desktop session is configured ([decision 0100](../decisions/0100-no-implicit-choices.md)). |
+| `locale` | string | none: a choice | yes | `language_TERRITORY.UTF-8` — `de_DE.UTF-8`, `en_GB.UTF-8` — or `C.UTF-8`, with an optional modifier last, as glibc writes it: `sr_RS.UTF-8@latin`. The codeset is required and must be UTF-8, spelt so — `utf8` is refused with its right spelling, since `C.utf8` is not the `C.UTF-8` every image carries compiled and would install a package to compile it again; the part before it is letters, digits and `_`. `C.UTF-8` is recommended, the same messages and formats on every machine and in every log; a person's language where a desktop session is configured ([decision 0100](../decisions/0100-no-implicit-choices.md)). |
 
 What it writes, for `locale: de_DE.UTF-8`:
 
@@ -44,9 +44,15 @@ What it writes, for `locale: de_DE.UTF-8`:
 | `/etc/default/locale` | A relative link, `../locale.conf` | PAM, at login |
 | `/etc/locale.gen` | `de_DE.UTF-8 UTF-8` | `locale-gen`, run by the `locales` package when it is installed — the locale and its charset separately, which is the format it wants. The package rewrites the file in its own layout afterwards, which the module declares as expected |
 
-`C.UTF-8` gets no `locale.gen`. It is built into the C library and has nothing
-to generate, and asking for it there would be asking for a locale that is not
-in the list of ones that can be built.
+`C.UTF-8` gets no `locale.gen`: every image carries it compiled already. It
+is not built into the C library -- glibc added it in 2.35 as a locale that
+"must be installed" -- but laid as files in `/usr/lib/locale/C.utf8`: on a
+Debian image by Debian's `libc-bin`, on the base line's by glibc's own
+recipe, whose pass in the toolchain compiles it with the library's own
+`localedef` ([the toolchain](../build/toolchain.md#the-passes); roadmap
+M24.94). Debian's list of the locales `locale-gen` can build names it too,
+so listing it in `locale.gen` would compile a second copy into the archive
+and cost the `locales` package for nothing.
 
 ## Prerequisites
 
