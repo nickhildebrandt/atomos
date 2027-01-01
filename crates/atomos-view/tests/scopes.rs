@@ -6,7 +6,7 @@
 
 mod common;
 
-use atomos_view::{Cause, Change, Element, Node, Runtime, StateContext};
+use atomos_view::{Cause, Change, Element, NodeElement, Runtime, StateContext};
 
 use common::kinds::{Button, Column, Label, Text};
 use common::mirror::{Mirror, picture};
@@ -20,10 +20,10 @@ struct Table {
 
 /// The table: a row scope for each row, its props the row's number and
 /// whether it is selected.
-fn table(view: &mut StateContext<'_, Table>) -> Node {
+fn table(view: &mut StateContext<'_, Table>) -> NodeElement {
     let rows = view.select(|table: &Table| table.rows.clone());
     let selected = view.select(|table: &Table| table.selected);
-    Node::new(Column).keyed(
+    NodeElement::new(Column).keyed(
         rows.into_iter()
             .map(|row| (row, view.scope((row, selected == Some(row)), self::row))),
     )
@@ -40,11 +40,11 @@ fn row(view: &mut StateContext<'_, Table, (u32, bool)>) -> Element {
         number.to_string()
     };
     if buttons {
-        Node::new(Button).set(Text, text).into()
+        NodeElement::new(Button).set(Text, text).into()
     } else {
-        Node::new(Label)
+        NodeElement::new(Label)
             .set(Text, text)
-            .child(Node::new(Label).set(Text, "detail".to_owned()))
+            .child(NodeElement::new(Label).set(Text, "detail".to_owned()))
             .into()
     }
 }
@@ -125,23 +125,23 @@ fn outer(view: &mut StateContext<'_, Nested>) -> Element {
     if inner {
         view.scope((), self::inner)
     } else {
-        Node::new(Button).into()
+        NodeElement::new(Button).into()
     }
 }
 
 /// Shows the text, as a label or, where it is empty, a button.
-fn inner(view: &mut StateContext<'_, Nested>) -> Node {
+fn inner(view: &mut StateContext<'_, Nested>) -> NodeElement {
     let text = view.select(|nested: &Nested| nested.text.clone());
     if text.is_empty() {
-        Node::new(Button)
+        NodeElement::new(Button)
     } else {
-        Node::new(Label).set(Text, text)
+        NodeElement::new(Label).set(Text, text)
     }
 }
 
 /// A column around the outer scope.
-fn around(view: &mut StateContext<'_, Nested>) -> Node {
-    Node::new(Column).child(view.scope((), outer))
+fn around(view: &mut StateContext<'_, Nested>) -> NodeElement {
+    NodeElement::new(Column).child(view.scope((), outer))
 }
 
 /// Verifies: R4.3. Technique: state-transition. Oracle: specification.

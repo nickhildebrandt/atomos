@@ -411,7 +411,7 @@ impl<S: 'static> WriteContext<'_, S> {
     /// cancels it as it is dropped: `on_done` never runs, and the work is
     /// told so by the [`Cancelled`] it is given. The work is an owned closure
     /// that can be sent, so it holds no state of the window's, which is
-    /// not ([`crate::Model`]; R12.5 by construction). A work that panics
+    /// not ([`crate::Signal`]; R12.5 by construction). A work that panics
     /// takes the process's one crash path: a release build aborts, and a
     /// build that unwinds ends the loop's thread with the panic at the turn
     /// its value was due ([`MainLoop::turn`](super::MainLoop::turn)).
