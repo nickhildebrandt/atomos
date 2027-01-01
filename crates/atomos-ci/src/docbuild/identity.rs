@@ -135,6 +135,39 @@ pub fn run(setting: &Setting, said: &mut Said) {
     identified(setting, said, &programs, (commit, date), restated);
 }
 
+/// The job's builds alone, as a run that builds alone asks them: every
+/// program a release ships that says its version built as the job builds
+/// it, with the revision the run states, and none asked.
+pub fn built_alone(setting: &Setting, said: &mut Said) {
+    let Some(programs) = shipped(setting, said) else {
+        return;
+    };
+    if built_programs(setting, said, &programs).is_none() {
+        return;
+    }
+    // Each built again as the job's `cargo run` builds it, its package
+    // alone, whose features may be fewer than the packages' together.
+    let mut built = 0;
+    for (package, program) in &programs {
+        let cargo = setting.cargo(["build", "--quiet", "--package", package, "--bin", program]);
+        if let Some(done) = said.ran(&format!("{program}: its run's build"), &cargo, BUILT_WITHIN) {
+            if done.exit.success() {
+                built += 1;
+            } else {
+                said.shown(&done);
+                said.fail(&format!(
+                    "version identity: {program} did not build as its run builds it"
+                ));
+            }
+        }
+    }
+    if built == programs.len() {
+        said.note(&format!(
+            "version identity: {built} program(s) built, none asked its version"
+        ));
+    }
+}
+
 /// Whether `ci/revision.py`, asked again in the repository at `root`,
 /// states what the run's environment says was stated: it refuses where the
 /// tree no longer is what was stated.

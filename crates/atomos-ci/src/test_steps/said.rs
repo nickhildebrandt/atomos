@@ -109,6 +109,16 @@ pub struct Said {
     pub kept: Option<(f64, &'static str)>,
 }
 
+/// What the job says where the run builds alone and it built `programs`
+/// test programs of every crate, none of them run.
+#[must_use]
+pub fn built_alone(programs: usize) -> String {
+    format!(
+        "        every crate's test programs built, {programs} of them, and none run: the run \
+         builds alone"
+    )
+}
+
 /// How many tests libtest's summaries in `log` say passed.
 #[must_use]
 pub fn passed(log: &str) -> u64 {
@@ -310,5 +320,83 @@ pub fn concluded(
     match outcome {
         Outcome::Failed(_) if !failures.is_empty() => Outcome::Failed(failures.join("; ")),
         other => other,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::run::Outcome;
+
+    /// Verifies: REQ-CI-6274. Technique: scenario -- the affected stage's job
+    /// in a run that builds alone, on a workspace of one crate, with no base
+    /// and a recorder of the test's that notes each program cargo hands it.
+    /// Oracle: specification (docs/ci.md, "A run that builds alone"): the job
+    /// builds every crate's test programs through its recorder, whatever the
+    /// change -- it asks no base -- and ends there, saying how many it built
+    /// and that it ran none, and passes.
+    #[test]
+    fn the_affected_tests_built_alone_build_every_crate_s_programs_and_run_none() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("workspace");
+        for (path, text) in [
+            (
+                "Cargo.toml",
+                "[package]\nname = \"atomos-built-alone\"\nversion = \"0.1.0\"\n\
+                 edition = \"2024\"\n\n[workspace]\n",
+            ),
+            (
+                "Cargo.lock",
+                "version = 4\n\n[[package]]\nname = \"atomos-built-alone\"\nversion = \"0.1.0\"\n",
+            ),
+            (
+                "src/lib.rs",
+                "#[cfg(test)]\nmod tests {\n    #[test]\n    fn t() {}\n}\n",
+            ),
+        ] {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+            std::fs::write(path, text).expect("written");
+        }
+        // The recorder as cargo starts it: `programs record <recording>
+        // <program>`, noting the program as the driver's recorder does.
+        let recorder = directory.path().join("recorder");
+        atomos_testkit::executable::write(
+            &recorder,
+            "#!/bin/sh\nprintf '{\"program\":\"%s\",\"arguments\":[],\"directory\":\"%s\",\
+             \"environment\":{}}\\n' \"$4\" \"$PWD\" >>\"$3\"\n",
+            0o755,
+        );
+        let run = directory.path().join("run");
+        std::fs::create_dir_all(&run).expect("the run's directory");
+        let within = crate::task::Within {
+            tier: crate::model::Tier::Commit,
+            strict: false,
+            run,
+            history: directory.path().join("history"),
+            driver: recorder,
+            base: None,
+            handed: crate::base::Handed::default(),
+            cores: None,
+            record: None,
+            built_only: true,
+        };
+        let path = directory.path().join("log");
+        let log = std::fs::File::create(&path).expect("made");
+        let (outcome, counted) = crate::task::ran(
+            &crate::plan::Work::Tests { affected: true },
+            &root,
+            log,
+            &within,
+        );
+        let said = std::fs::read_to_string(&path).expect("its log");
+        assert_eq!(outcome, Outcome::Passed, "{said}");
+        assert_eq!(counted, None);
+        assert!(
+            said.ends_with(
+                "        every crate's test programs built, 1 of them, and none run: the run \
+                 builds alone\n"
+            ),
+            "{said}"
+        );
     }
 }

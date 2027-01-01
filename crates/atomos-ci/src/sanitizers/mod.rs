@@ -2262,4 +2262,68 @@ fn main() {
             ]
         );
     }
+
+    // Requirement: the sanitizers' targets' check is a job of the driver's
+    // own (REQ-CI-6198). Technique: scenario -- a repository of no commit,
+    // then a manifest cargo cannot read added. Oracle: specification --
+    // nothing a build for the sanitizers' targets is made by changed, so it
+    // passes, counts no work and says so in its log; the manifest is checked,
+    // and fails as cargo's graph of it does.
+    #[test]
+    fn the_sanitizers_targets_check_is_a_job_of_the_driver_s_own() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let repository = tempfile::tempdir().expect("a directory of the test's own");
+        atomos_testkit::repository::made(repository.path(), &[]);
+        let within = crate::task::Within {
+            tier: crate::model::Tier::Feature,
+            strict: false,
+            run: directory.path().join("run"),
+            history: directory.path().join("history"),
+            driver: std::path::PathBuf::from("/driver"),
+            base: None,
+            handed: crate::base::Handed::default(),
+            cores: None,
+            record: None,
+            built_only: false,
+        };
+        let log = std::fs::File::create(directory.path().join("log")).expect("made");
+        let (outcome, counted) = crate::task::ran(
+            &crate::plan::Work::SanitizerTargets,
+            repository.path(),
+            log,
+            &within,
+        );
+        assert_eq!(outcome, Outcome::Passed);
+        assert_eq!(counted, None);
+        let said = std::fs::read_to_string(directory.path().join("log")).expect("said");
+        assert!(
+            said.contains("nothing a build for the sanitizers' targets is made by changed since"),
+            "{said}"
+        );
+        // A manifest the change brings is checked: one cargo cannot read fails
+        // as cargo's graph of it does.
+        std::fs::write(repository.path().join("Cargo.toml"), "no manifest [").expect("written");
+        let added = atomos_testkit::run::Run::new("git")
+            .args(["add", "Cargo.toml"])
+            .current_dir(repository.path())
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_INDEX_FILE")
+            .timeout(atomos_testkit::timeout::Timeout::Start)
+            .output()
+            .expect("git asked");
+        assert!(added.status.success());
+        let log = std::fs::File::create(directory.path().join("log")).expect("made");
+        let (outcome, _) = crate::task::ran(
+            &crate::plan::Work::SanitizerTargets,
+            repository.path(),
+            log,
+            &within,
+        );
+        assert!(
+            outcome.failure().is_some_and(
+                |why| why.starts_with("cargo metadata could not say what the workspace")
+            ),
+            "{outcome:?}"
+        );
+    }
 }

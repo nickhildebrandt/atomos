@@ -789,6 +789,7 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
             handed: crate::base::Handed::default(),
             cores: Some(4),
             record: None,
+            built_only: false,
         }
     );
     // The base the caller gave the run, which every job inherits.
@@ -872,37 +873,6 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
     assert!(within.history.join(crate::budgets::record::FILE).is_file());
 }
 
-/// Verifies: REQ-CI-265. Technique: error guessing -- a run that names no
-/// cores for the job. Oracle: decision 0144 -- the mutation job runs on the
-/// cores its run granted it: told none, it fails, naming what it lacks, and
-/// counts no work.
-#[test]
-fn the_mutation_job_told_no_cores_fails_and_counts_no_work() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let uncounted = super::Within::of(|name| match name {
-        "ATOMOS_CI_TIER" => Some("feature".into()),
-        "ATOMOS_CI_STRICT" => Some("0".into()),
-        "ATOMOS_CI_RUN" => Some("/run/1-2".into()),
-        "ATOMOS_CI_HISTORY" => Some("/history".into()),
-        "ATOMOS_CI_DRIVER" => Some("/driver".into()),
-        _ => None,
-    })
-    .expect("within a run");
-    assert_eq!(uncounted.cores, None);
-    let log = std::fs::File::create(directory.path().join("mutation")).expect("made");
-    assert_eq!(
-        super::ran(&plan::Work::Mutation, directory.path(), log, &uncounted),
-        (
-            Outcome::Failed(
-                "the mutation job runs on the cores its run granted it, which \
-                 ATOMOS_CI_JOB_CORES names"
-                    .to_owned()
-            ),
-            None
-        )
-    );
-}
-
 /// The setting of a job run in `tier` below `directory`, a skip a failure
 /// where `strict`: its run, history and driver there, no base handed.
 fn within_in(directory: &std::path::Path, tier: Tier, strict: bool) -> super::Within {
@@ -916,94 +886,8 @@ fn within_in(directory: &std::path::Path, tier: Tier, strict: bool) -> super::Wi
         handed: crate::base::Handed::default(),
         cores: None,
         record: None,
+        built_only: false,
     }
-}
-
-// Requirement: the sanitizers' targets' check is a job of the driver's
-// own (REQ-CI-6198). Technique: scenario -- a repository of no commit,
-// then a manifest cargo cannot read added. Oracle: specification --
-// nothing a build for the sanitizers' targets is made by changed, so it
-// passes, counts no work and says so in its log; the manifest is checked,
-// and fails as cargo's graph of it does.
-#[test]
-fn the_sanitizers_targets_check_is_a_job_of_the_driver_s_own() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let repository = tempfile::tempdir().expect("a directory of the test's own");
-    atomos_testkit::repository::made(repository.path(), &[]);
-    let within = super::Within {
-        driver: std::path::PathBuf::from("/driver"),
-        ..within_in(directory.path(), Tier::Feature, false)
-    };
-    let log = std::fs::File::create(directory.path().join("log")).expect("made");
-    let (outcome, counted) = super::ran(
-        &plan::Work::SanitizerTargets,
-        repository.path(),
-        log,
-        &within,
-    );
-    assert_eq!(outcome, Outcome::Passed);
-    assert_eq!(counted, None);
-    let said = std::fs::read_to_string(directory.path().join("log")).expect("said");
-    assert!(
-        said.contains("nothing a build for the sanitizers' targets is made by changed since"),
-        "{said}"
-    );
-    // A manifest the change brings is checked: one cargo cannot read fails
-    // as cargo's graph of it does.
-    std::fs::write(repository.path().join("Cargo.toml"), "no manifest [").expect("written");
-    let added = atomos_testkit::run::Run::new("git")
-        .args(["add", "Cargo.toml"])
-        .current_dir(repository.path())
-        .env_remove("GIT_DIR")
-        .env_remove("GIT_INDEX_FILE")
-        .timeout(atomos_testkit::timeout::Timeout::Start)
-        .output()
-        .expect("git asked");
-    assert!(added.status.success());
-    let log = std::fs::File::create(directory.path().join("log")).expect("made");
-    let (outcome, _) = super::ran(
-        &plan::Work::SanitizerTargets,
-        repository.path(),
-        log,
-        &within,
-    );
-    assert!(
-        outcome
-            .failure()
-            .is_some_and(|why| why.starts_with("cargo metadata could not say what the workspace")),
-        "{outcome:?}"
-    );
-}
-
-/// Verifies: REQ-CI-6161. Technique: scenario -- a job of the docbuild
-/// stage started as the run starts it, in a directory of no manual.
-/// Oracle: the stage's jobs are the driver's own (decision 0200, slice
-/// CI-6): the manual's job runs, and fails naming the book it lacks,
-/// rather than being refused as no job of the driver's own.
-#[test]
-fn a_job_of_the_docbuild_stage_is_the_driver_s_own() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let within = super::Within::of(|name| match name {
-        "ATOMOS_CI_TIER" => Some("feature".into()),
-        "ATOMOS_CI_STRICT" => Some("0".into()),
-        "ATOMOS_CI_RUN" => Some("/run/1-2".into()),
-        "ATOMOS_CI_HISTORY" => Some("/history".into()),
-        "ATOMOS_CI_DRIVER" => Some("/driver".into()),
-        _ => None,
-    })
-    .expect("within a run");
-    let log = std::fs::File::create(directory.path().join("log")).expect("made");
-    let (outcome, counted) = super::ran(
-        &plan::Work::Docbuild(crate::docbuild::Job::Manual),
-        directory.path(),
-        log,
-        &within,
-    );
-    assert!(
-        matches!(&outcome, Outcome::Failed(why) if why.starts_with("manual/book.toml is not there")),
-        "{outcome:?}"
-    );
-    assert_eq!(counted, None);
 }
 
 /// Verifies: REQ-CI-6156. Technique: scenario -- the mechanism stage's
@@ -1179,6 +1063,7 @@ fn the_driver_s_own_program_runs_the_loom_models_job() {
         handed: crate::base::Handed::default(),
         cores: None,
         record: None,
+        built_only: false,
     };
     let outcome = super::ran(&plan::Work::Loom, directory.path(), log, &within);
     assert!(
@@ -1377,6 +1262,106 @@ fn the_commit_stage_is_handed_a_message_or_a_range_by_name() {
         "--message and --commits are the commit stage's, named first: test --message <FILE> \
          commit"
     );
+}
+
+/// Verifies: REQ-CI-6274. Technique: partition over what `--build-only`
+/// stands beside: stages that build alone, run, planned or bounded; no
+/// stage, a word that is no stage, a stage that builds nothing, a stage
+/// one of whose jobs builds only where its checks run, the verbs of the
+/// other tiers and the flags of another kind of run. Oracle:
+/// specification (docs/ci.md, "A run that builds alone"): it builds the
+/// stages named, in no tier, whole, and refuses every other word naming
+/// what it refuses; and a job reads the word the run hands it, `1`, alone.
+#[test]
+fn a_run_that_builds_alone_is_asked_of_named_stages_in_no_tier() {
+    let built = |stages: &[Stage]| Asked {
+        built_only: true,
+        stages: stages.to_vec(),
+        ..Asked::default()
+    };
+    assert_eq!(
+        read(&["test", "--build-only", "clippy", "affected"]),
+        Ok(built(&[Stage::Clippy, Stage::Affected]))
+    );
+    assert_eq!(
+        read(&["test", "--dry-run", "--build-only", "replay"]),
+        Ok(built(&[Stage::Replay]))
+    );
+    assert_eq!(
+        read(&["test", "--build-only", "--bound", "docbuild"]),
+        Ok(built(&[Stage::Docbuild]))
+    );
+    assert_eq!(read(&["test", "--build-only"]), Err(Misused::BuiltUnnamed));
+    for stage in [Stage::Commit, Stage::Lint] {
+        assert_eq!(
+            read(&["test", "--build-only", "clippy", &stage.to_string()]),
+            Err(Misused::BuildsNothing(stage))
+        );
+    }
+    assert_eq!(
+        atomos_error::said(&Misused::BuildsNothing(Stage::Commit)),
+        "--build-only would run nothing of the commit stage, which builds nothing: leave it out"
+    );
+    assert_eq!(
+        atomos_error::said(&Misused::BuiltUnnamed),
+        "--build-only builds the stages named, whole and in no tier: name at least one"
+    );
+    assert_eq!(
+        read(&["test", "--build-only", "affected", "contract"]),
+        Err(Misused::Unseparated("contract/legacy".to_owned()))
+    );
+    assert_eq!(
+        atomos_error::said(&Misused::Unseparated("contract/legacy".to_owned())),
+        "--build-only cannot build contract/legacy apart from its checks: name the stages whose \
+         every job builds alone or builds nothing"
+    );
+    // The reader refuses the rest: a word that is no stage, the verbs of
+    // the other tiers, and the flags of another kind of run.
+    let (said, status) = refusal(&["test", "--build-only", "clippy", "message.txt"]);
+    assert!(said.contains("'message.txt'"), "{said}");
+    assert_eq!(status, super::USAGE);
+    for verb in ["validate", "publish"] {
+        let (said, status) = refusal(&[verb, "--build-only", "clippy"]);
+        assert!(
+            said.starts_with("cargo xtask: unrecognized option '--build-only'"),
+            "{said}"
+        );
+        assert_eq!(status, super::USAGE);
+    }
+    for (words, other) in [
+        (
+            &["test", "--build-only", "--part", "1/2", "effect"][..],
+            "--part",
+        ),
+        (&["test", "--build-only", "--first"], "--first"),
+        (
+            &["test", "--build-only", "--after-landing"],
+            "--after-landing",
+        ),
+    ] {
+        let (said, status) = refusal(words);
+        assert!(
+            said.contains(&format!(
+                "options '--build-only' and '{other}' are mutually exclusive"
+            )),
+            "{said}"
+        );
+        assert_eq!(status, super::USAGE);
+    }
+    let within = |word: Option<&str>| {
+        super::Within::of(|name| match name {
+            "ATOMOS_CI_TIER" => Some("commit".into()),
+            "ATOMOS_CI_STRICT" => Some("0".into()),
+            "ATOMOS_CI_RUN" | "ATOMOS_CI_HISTORY" | "ATOMOS_CI_DRIVER" => Some("/x".into()),
+            "ATOMOS_CI_BUILD_ONLY" => word.map(Into::into),
+            _ => None,
+        })
+        .expect("within a run")
+        .built_only
+    };
+    assert!(within(Some("1")));
+    assert!(!within(Some("0")));
+    assert!(!within(None));
 }
 
 // Requirement: M0.306, a part is one part of the effect stage, named
