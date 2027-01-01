@@ -488,9 +488,8 @@ fn each_bound_of_the_reader_is_held_and_named() {
     assert_eq!(
         with(&|limits| limits.depth = 2),
         format!(
-            "the project's layer stack is refused: the layer stack is no XML the reader takes: \
-             the XML document, at line {line}, column {column}: the document nests its elements \
-             deeper than the 2 levels it may"
+            "the project's layer stack is refused: line {line}, column {column}: the document \
+             nests its elements deeper than the 2 levels it may"
         )
     );
     let wide = replaced(&bytes, "data/3.png", Some(&picture(65, 1, |_, _| [0; 4])));
@@ -615,9 +614,8 @@ fn each_bound_of_the_documents_is_held_and_named() {
             }
         ),
         format!(
-            "the project's layer stack is refused: the layer stack is no XML the reader takes: \
-             the XML document, at line {line}, column {column}: the document holds more than the \
-             22 elements it may"
+            "the project's layer stack is refused: line {line}, column {column}: the document \
+             holds more than the 22 elements it may"
         )
     );
 }

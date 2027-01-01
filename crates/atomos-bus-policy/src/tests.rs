@@ -688,10 +688,14 @@ fn held_to_golden(case: &str, written: &str) {
 #[test]
 fn what_is_malformed_otherwise_is_refused_at_its_place() {
     let table: [(&str, &str); 12] = [
-        ("<busconfig>", "it is no XML document atomos reads"),
+        (
+            "<busconfig>",
+            "line 1, column 12: the document has no root element, or leaves one open",
+        ),
         (
             "<!DOCTYPE busconfig [<!ENTITY a \"b\">]><busconfig/>",
-            "it is no XML document atomos reads",
+            "line 1, column 22: the document type declares an entity of the document's own, \
+             which is not read",
         ),
         (
             "<busconfig xmlns:o=\"urn:o\"><o:policy/></busconfig>",

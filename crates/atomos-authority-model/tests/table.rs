@@ -716,12 +716,10 @@ fn a_malformed_file_or_an_owner_who_is_no_account_fails_the_build() {
         ..bare()
     })
     .expect_err("refused");
-    assert!(
-        atomos_error::said(&broken).starts_with(
-            "the actions' file broken.policy does not read: it is no XML of polkit's actions"
-        ),
-        "{}",
-        atomos_error::said(&broken)
+    assert_eq!(
+        atomos_error::said(&broken),
+        "the actions' file broken.policy does not read: line 1, column 15: the document has no \
+         root element, or leaves one open"
     );
     let mechanism = fixture("org.example.Mechanism.policy");
     let owner = compile(&Sources {

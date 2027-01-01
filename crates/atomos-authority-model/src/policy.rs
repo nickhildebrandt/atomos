@@ -45,7 +45,9 @@ pub const IMPLY: &str = "org.freedesktop.policykit.imply";
 pub const OWNER: &str = "org.freedesktop.policykit.owner";
 
 /// What an actions' file may make its reader hold: polkit's own files are
-/// a few kilobytes, its largest (udisks2's) under 64.
+/// a few kilobytes, its largest (udisks2's) under 64, and declare their
+/// document type by its external identifier alone, with room for an
+/// internal subset of some attribute definitions.
 const BOUNDS: Bounds = Bounds {
     bytes: 1 << 20,
     depth: 4,
@@ -53,6 +55,8 @@ const BOUNDS: Bounds = Bounds {
     attributes: 4,
     declarations: 4,
     text: 1 << 13,
+    namespaces: 4,
+    definitions: 64,
 };
 
 /// The namespaces an actions' file uses: none, and XML's own, of
@@ -92,9 +96,11 @@ pub struct Declared {
 /// Why an actions' file does not read.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// No XML that reads, or none of the document type.
-    #[error("it is no XML of polkit's actions")]
-    Xml(#[source] atomos_xml::Error),
+    /// No well-formed XML, or none the reader takes -- of another document
+    /// type among it: said as the reader says it, the place and then the
+    /// reason, whose file it is said by the caller.
+    #[error(transparent)]
+    Xml(atomos_xml::Error),
     /// The root element is not `policyconfig`.
     #[error("its root element is {0:?}, where polkit's is policyconfig")]
     Root(String),

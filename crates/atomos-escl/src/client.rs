@@ -167,8 +167,9 @@ pub enum Error {
         /// The status.
         status: u16,
     },
-    /// A document that could not be read, or a job's address.
-    #[error("the scanner's answer could not be read")]
+    /// A document that could not be read, or a job's address: said as
+    /// [`Malformed`] says it, its caller saying once whose answer it was.
+    #[error(transparent)]
     Malformed(#[from] Malformed),
     /// A condition of the scanner's that stops the job.
     #[error("{0}")]
