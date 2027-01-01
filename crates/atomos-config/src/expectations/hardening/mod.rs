@@ -1678,22 +1678,32 @@ const SHARING: AddedUnit<'static> = AddedUnit::new("atomos-broken-pids.service")
 
 /// Every service unit written for the machine that runs as root runs each
 /// process the first of a PID namespace of its own (§12b), or says why it
-/// needs the machine's -- asked of systemd on the running machine, every
-/// one that does neither named.
+/// needs the machine's -- a reason of at least one character that is no
+/// space -- asked of systemd on the running machine, every one that does
+/// neither named; and no unit written for the machine both runs in a PID
+/// namespace of its own and says why it needs the machine's, which
+/// contradicts itself (the coordinator, 2027-01-01, on block tracereds):
+/// each such unit named too. Whether a reason is true is its reviewer's to
+/// read.
 fn root_in_its_own_pids(out: &mut Vec<Expectation>) {
     let script = format!(
-        "shared=''\n\
+        "shared=''; both=''\n\
          for file in /etc/systemd/system/*.service; do\n\
          \x20 [ -f \"$file\" ] && [ ! -L \"$file\" ] || continue\n\
          \x20 unit=${{file##*/}}\n\
          \x20 case \"$unit\" in *@.service) continue ;; esac\n\
+         \x20 own=''; [ \"$(systemctl show -P PrivatePIDs \"$unit\")\" = yes ] && own=yes\n\
+         \x20 said=''; grep -q '^{MACHINE_PIDS}=[[:space:]]*[^[:space:]]' \"$file\" && said=yes\n\
+         \x20 if [ -n \"$own\" ] && [ -n \"$said\" ]; then both=\"$both $unit\"; continue; fi\n\
          \x20 [ \"$(systemctl show -P DynamicUser \"$unit\")\" = yes ] && continue\n\
          \x20 case \"$(systemctl show -P User \"$unit\")\" in ''|root|0) ;; *) continue ;; esac\n\
-         \x20 [ \"$(systemctl show -P PrivatePIDs \"$unit\")\" = yes ] && continue\n\
-         \x20 grep -q '^{MACHINE_PIDS}=.' \"$file\" && continue\n\
+         \x20 [ -n \"$own\" ] || [ -n \"$said\" ] && continue\n\
          \x20 shared=\"$shared $unit\"\n\
          done\n\
-         test -z \"$shared\" || {{ echo \"root in the machine's PID namespace:$shared\"; exit 1; }}\n"
+         test -z \"$shared\" || echo \"root in the machine's PID namespace:$shared\"\n\
+         test -z \"$both\" || echo \"in a PID namespace of its own and saying why it needs the \
+         machine's, {MACHINE_PIDS}=:$both\"\n\
+         test -z \"$shared$both\"\n"
     );
     out.push(Expectation {
         // A unit of root's that says nothing of PID namespaces.

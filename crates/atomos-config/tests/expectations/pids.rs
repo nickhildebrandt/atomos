@@ -2,7 +2,9 @@
 
 //! The claim that every unit of root's written for the machine runs each
 //! process the first of a PID namespace of its own, or says why it needs
-//! the machine's (CONTRIBUTING §12b).
+//! the machine's (CONTRIBUTING §12b) -- a reason of spaces alone is none --,
+//! and that none both runs in a namespace of its own and says why it needs
+//! the machine's, which contradicts itself.
 
 use atomos_config::expectations::Check;
 use atomos_test_world::answer::Outcome;
@@ -108,18 +110,52 @@ fn every_unit_of_roots_written_for_the_machine_is_claimed_in_a_pid_namespace_of_
     ];
     assert_eq!(pids_against(&fine), (true, String::new()));
     // Root in the machine's, by name, by number or by no name; and a
-    // declaration that says nothing is none: each named.
+    // declaration that says nothing, or only spaces, is none: each named.
     let mut shared = fine.to_vec();
     shared.extend([
         ("a.service", "", "no", "no", ""),
         ("b.service", "root", "no", "no", "X-AtomosMachinePIDs=\n"),
         ("c.service", "0", "no", "no", ""),
+        ("d.service", "root", "no", "no", "X-AtomosMachinePIDs=   \n"),
     ]);
     assert_eq!(
         pids_against(&shared),
         (
             false,
-            "root in the machine's PID namespace: a.service b.service c.service\n".to_owned()
+            "root in the machine's PID namespace: a.service b.service c.service d.service\n"
+                .to_owned()
+        )
+    );
+    // A unit in a PID namespace of its own that says why it needs the
+    // machine's contradicts itself, whoever it runs as: named apart, and
+    // beside a unit that shares the machine's, each said (the coordinator,
+    // 2027-01-01, on block tracereds).
+    let mut both = fine.to_vec();
+    both.extend([
+        (
+            "e.service",
+            "root",
+            "no",
+            "yes",
+            "X-AtomosMachinePIDs=it reads /proc\n",
+        ),
+        (
+            "f.service",
+            "www-data",
+            "no",
+            "yes",
+            "X-AtomosMachinePIDs=it reads /proc\n",
+        ),
+    ]);
+    let said = "in a PID namespace of its own and saying why it needs the machine's, \
+                X-AtomosMachinePIDs=: e.service f.service\n";
+    assert_eq!(pids_against(&both), (false, said.to_owned()));
+    both.push(("a.service", "", "no", "no", ""));
+    assert_eq!(
+        pids_against(&both),
+        (
+            false,
+            format!("root in the machine's PID namespace: a.service\n{said}")
         )
     );
 }

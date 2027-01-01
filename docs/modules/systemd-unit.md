@@ -1117,13 +1117,16 @@ drop-in over it from both directories (the unit's, its prefixes', and
   user manager's) are not read.
 
 The test layer's unit, `atomos-testd`, is outside the image's tree; it is
-root's, and none of the first four. The claim `hardening:root_in_its_own_pids`
-asks the third of systemd on the running machine, and a unit of root's
-written there without either breaks it; `hardening:stops_reach_their_services`
-asks the fourth of every service unit systemd knows there, with every
-drop-in it reads -- `/run`'s and an instance's among them, which the image
-does not hold -- and a unit written there in a namespace of its own and
-stopped by `SIGTERM` breaks it.
+root's, and none of the first four. The claim
+`hardening:root_in_its_own_pids` asks the third of systemd on the running
+machine, and a unit of root's written there without either breaks it -- a
+reason of spaces alone is none --, as does one written there that both runs
+in a namespace of its own and says why it needs the machine's, which
+contradicts itself; `hardening:stops_reach_their_services` asks the fourth
+of every service unit systemd knows there, with every drop-in it reads --
+`/run`'s and an instance's among them, which the image does not hold -- and
+a unit written there in a namespace of its own and stopped by `SIGTERM`
+breaks it.
 
 ## Tests
 
