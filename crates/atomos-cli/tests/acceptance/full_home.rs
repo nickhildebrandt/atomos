@@ -108,8 +108,10 @@ fn secret_service_unit(port: u16, key: &Path) -> String {
     )
 }
 
-/// `secret` asked to be kept by `secret-tool` with the attribute
-/// `purpose`: what it said, and its exit status, the line `stored=`.
+/// `secret` asked to be kept by `secret-tool` -- libsecret's client, which
+/// the test lays on its machine ([`super::secrets::CLIENT`]), never the
+/// product -- with the attribute `purpose`: what it said, and its exit
+/// status, the line `stored=`.
 fn secret_asked_to_be_kept(port: u16, key: &Path, secret: &str, purpose: &str) -> String {
     as_ada(
         port,

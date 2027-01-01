@@ -258,6 +258,10 @@ pub enum Error {
     /// The store could not be sealed.
     #[error("the store could not be sealed")]
     Unsealed(#[source] seal::Error),
+    /// The store's key is not proven on the disk, and nothing is sealed
+    /// under it ([`crate::unlock::Kept::proven`]).
+    #[error(transparent)]
+    Unproven(#[from] crate::unlock::Error),
 }
 
 /// One secret of the person's, with what describes it.
