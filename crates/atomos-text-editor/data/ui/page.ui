@@ -234,8 +234,16 @@
                               </object>
                             </child>
                             <child>
-                              <object class="GtkLabel">
+                              <object class="GtkLabel" id="changed_said">
                                 <property name="label" translatable="yes">The file has been changed by another program.</property>
+                                <property name="xalign">0</property>
+                                <property name="wrap">true</property>
+                                <property name="wrap-mode">word-char</property>
+                              </object>
+                            </child>
+                            <child>
+                              <object class="GtkLabel" id="renamed_said">
+                                <property name="visible">false</property>
                                 <property name="xalign">0</property>
                                 <property name="wrap">true</property>
                                 <property name="wrap-mode">word-char</property>
@@ -268,7 +276,7 @@
                             </property>
                             <property name="halign">end</property>
                             <property name="valign">center</property>
-                            <property name="action-name">page.reload</property>
+                            <property name="action-name">page.discard-changes</property>
                           </object>
                         </child>
                         <child>

@@ -538,8 +538,7 @@ fn undiscovered_line_ends() {
     fresh_settings()
         .set_boolean(setting::DISCOVER_SETTINGS, false)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    // Read again as a first read is, the text having nothing to lose:
-    // Reload is offered only while the file changed on disk.
+    // Read again as a first read is, the text having nothing to lose.
     let reading = document.clone();
     completed("the file read again", async move {
         reading
