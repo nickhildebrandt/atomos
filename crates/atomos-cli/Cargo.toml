@@ -539,6 +539,11 @@ atomos-report-oracles = { workspace = true }
 # pages the sleep test holds to no fault under memory pressure (decision
 # 0400).
 atomos-resident-interface = { workspace = true }
+# The base policy, whose print the oracle's guest compiled into the
+# policy a QEMU test's image loads with SELinux first, held to that print
+# by its SHA-256 (roadmap M4.327): a development dependency only, as no
+# program of the command line links the compiler.
+atomos-selinux-compiler = { workspace = true }
 # The device signer's admissions and protocol, for the image a QEMU test
 # lays the signer in with its callers (roadmap M4.69).
 # The one paused accept, atomos-serving's, by which a test's own broker of

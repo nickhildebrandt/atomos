@@ -829,7 +829,7 @@ fn a_refusing_and_a_peer_removed_breaker_are_read_with_the_outcome_their_fault_m
     // them. Oracle: docs/boot/testd.md's breakers file.
     let read = declared(
         "hardening:x\trefusing\tdeny\tallow\totherwise\tapparmor\t/usr/sbin/unbound\tcapable\n\
-         hardening:y\trefusing\tdeny\tallow\totherwise\tselinux\tx\ty\n\
+         hardening:y\trefusing\tdeny\tallow\totherwise\tsmack\tx\ty\n\
          wireguard:joined/vpn/camera\twireguard-peer-removed\tvpn\t\
          AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\tsilent\n\
          wireguard:joined/vpn/phone\twireguard-peer-removed\tvpn\tsilent\n\
