@@ -180,6 +180,12 @@ fn each_network_opens_its_own_families_and_its_namespace_and_addresses_follow() 
         (Network::Interfaces, "none", false, true),
         (Network::Kernel, "AF_NETLINK", false, true),
         (Network::KernelAndUnix, "AF_UNIX AF_NETLINK", false, true),
+        (
+            Network::KernelUnixAndFrames,
+            "AF_UNIX AF_NETLINK AF_PACKET",
+            false,
+            true,
+        ),
         (Network::Link, "AF_UNIX AF_INET AF_PACKET", false, false),
         (Network::Ipv4, "AF_UNIX AF_INET", false, false),
     ];

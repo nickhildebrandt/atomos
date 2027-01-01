@@ -138,6 +138,14 @@ fn what_a_service_may_reach_decides_the_families_it_may_open() {
         // told over local sockets, in the machine's own namespace: the
         // observer of the networks kept apart (roadmap M5.74).
         (Network::KernelAndUnix, "AF_UNIX AF_NETLINK", false),
+        // The same and the links' frames, nothing over IP: the atomos
+        // Network Manager's reconciler, which makes each link's packet
+        // socket for that link's engine (decision 0139).
+        (
+            Network::KernelUnixAndFrames,
+            "AF_UNIX AF_NETLINK AF_PACKET",
+            false,
+        ),
         // A resolver: IPv4 and the local sockets, and nothing of IPv6's,
         // which every machine has off as a stack.
         (Network::Ipv4, "AF_UNIX AF_INET", false),
