@@ -272,7 +272,8 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
          ## Checks after\n\n## Automatic or a person's\n\n## Undo\n\n\
          ## Records written\n\n## Signs of failure\n\n## Deadlines\n\n## Examples\n",
     ),
-    // The brain's entry, every page above linked from it (C-DOCS-1).
+    // The brain's entry, every page above linked from it, and the page of
+    // the dependency tables the deps fixture writes (C-DOCS-1).
     (
         "docs/README.md",
         "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap.md), \
@@ -282,7 +283,8 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
          [the database's design](database/design.md), [its access](database/access.md), \
          [its review](database/review.md), [the test kinds](test-kinds.md), \
          [the specification](specification/README.md), \
-         [its sources](specification/sources.md), [the upkeep](upkeep/README.md), [the escape ledger](escapes.md)\n",
+         [its sources](specification/sources.md), [the upkeep](upkeep/README.md), [the escape ledger](escapes.md), \
+         [the dependency tables](dependencies.md)\n",
     ),
     // The specification's book at its least (CONTRIBUTING §7a): an area, the
     // deps fixture's crates levelled, and an inventory of one source.
