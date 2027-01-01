@@ -1000,6 +1000,85 @@ fn run_on(
     )
 }
 
+/// Verifies: REQ-CLUSTER-322. The sites' agreement member's step short of
+/// its settings, with settings that do not read, its download refused, or
+/// a place it writes taken, is refused, saying which; seats whose settings
+/// hold no line plan no step. Technique: error guessing. Oracle: the
+/// refusal's words.
+#[test]
+fn the_sites_member_s_step_short_of_its_settings_download_or_places_is_refused() {
+    use atomos_modulekit::rootfs::{Entry, Rootfs};
+
+    let mut laid = common::linked_router_planed("plane: gw-hamburg\n");
+    if let Some(seat) = laid.sites_group.as_mut() {
+        seat.laid = true;
+    }
+    let step = atomos_modules::sitesgroup::steps(&laid)
+        .expect("planned")
+        .remove(0);
+    // The seat's own step run alone: the k3s module hands it a step only
+    // where its settings are there.
+    let refused = |image: &mut Rootfs, step: &atomos_modulekit::step::Step, downloads| {
+        let recording = common::sandboxes::Recording::default();
+        let sandbox: &dyn atomos_modulekit::sandbox::Sandbox = if downloads {
+            &recording
+        } else {
+            &Undownloading
+        };
+        let ran = atomos_modules::sitesgroup::run(
+            step,
+            &mut atomos_modulekit::build::Build {
+                image,
+                sources: &common::nothing_to_read(),
+                sandbox,
+                written: &atomos_modulekit::written::Written::default(),
+            },
+        );
+        atomos_error::said(&ran.expect_err("refused"))
+    };
+    let mut bare = step.clone();
+    bare.inputs.remove("settings");
+    let said = refused(&mut Rootfs::new(), &bare, true);
+    assert!(
+        said.contains("a step with no settings in it, which the planner does not produce"),
+        "{said}"
+    );
+    bare.inputs
+        .insert("settings".to_owned(), "seat\n".to_owned());
+    let said = refused(&mut Rootfs::new(), &bare, true);
+    assert!(
+        said.contains("settings the planner wrote and that do not read"),
+        "{said}"
+    );
+    let said = refused(&mut Rootfs::new(), &step, false);
+    assert!(
+        said.contains(atomos_modules::sitesgroup::ARCHIVE.name),
+        "{said}"
+    );
+    for (taken, doing) in [
+        (
+            atomos_modules::sitesgroup::PATH,
+            "laying /usr/bin/etcd down",
+        ),
+        (atomos_node::sites::SETTINGS, "the group's seats"),
+    ] {
+        let mut image = Rootfs::new();
+        image.put(taken, Entry::directory(0o755)).expect("taken");
+        let said = refused(&mut image, &step, true);
+        assert!(said.contains(doing), "{taken}: {said}");
+    }
+    // Seats whose settings hold no line: no step.
+    if let Some(seat) = laid.sites_group.as_mut() {
+        seat.seats[0].site = "two\nlines".to_owned();
+    }
+    let refused = atomos_modules::sitesgroup::steps(&laid).expect_err("no line");
+    assert!(
+        atomos_error::said(&refused).contains("the group's seats hold no line"),
+        "{}",
+        atomos_error::said(&refused)
+    );
+}
+
 #[test]
 fn a_step_short_of_an_input_or_of_its_download_or_its_places_is_refused() {
     use atomos_modulekit::rootfs::{Entry, Rootfs};

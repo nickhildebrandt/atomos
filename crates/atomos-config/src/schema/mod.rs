@@ -408,6 +408,12 @@ pub struct Config {
     /// address on it and its own. Never in a machine's file, derived from
     /// its site's `cluster` block as the project is assembled.
     pub cluster: Option<crate::project::Cluster>,
+
+    /// Its seat of the sites' agreement group, where it holds one: each
+    /// site's member, and its learner, of a project with a plane (decision
+    /// 0081 as amended 2026-12-31). Never in a file, derived as the project
+    /// is assembled ([`crate::project::sitesgroup`]).
+    pub sites_group: Option<crate::project::sitesgroup::SitesGroup>,
 }
 
 /// Where a filesystem mounted at one path meets a person's home.

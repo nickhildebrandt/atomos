@@ -148,6 +148,12 @@ pub enum TpmRole {
     /// that reaches the TPM, so that the one that talks to the network
     /// reaches none.
     ClockFloor,
+    /// The sites' agreement member's anchor, `atomos-sites-anchor`, which
+    /// holds the member's state to its NV counter before etcd starts
+    /// (decision 0081 as amended 2026-12-31, decision 0065 as amended
+    /// 2026-12-31) -- the one process of the member that reaches the TPM,
+    /// so that etcd, which talks to the network, reaches none.
+    SitesAnchor,
 }
 
 impl TpmRole {
