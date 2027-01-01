@@ -127,6 +127,31 @@
 //!   They read and write only the memory the KDF holds for the call, and
 //!   the calling thread writes its output after the last join, so nothing
 //!   lent to `EVP_KDF_derive` is reached once it has returned.
+//! - **OS-13** A provider's function OpenSSL calls runs on the thread
+//!   that made the call into OpenSSL it serves: libcrypto dispatches to
+//!   the provider of an operation's object synchronously
+//!   (`crypto/evp/m_sigver.c`, `crypto/evp/keymgmt_meth.c`), and an
+//!   asynchronous job of libssl's runs on the thread that started or
+//!   resumed it, on a stack of its own (`crypto/async/async.c`,
+//!   `ASYNC_start_job`), until it pauses or ends -- so what such a function
+//!   keeps for its caller in a thread-local slot is read again by the
+//!   caller on its thread once the call has returned. A paused job is
+//!   resumed on the thread it started on alone, as it ends on that
+//!   thread's stack (`async_start_func`): a session refuses a step on
+//!   another (`ssl::Error::Moved`), and let go there leaves its job paused.
+//!   The jobs' stacks are this crate's, of a mebibyte, set before OpenSSL
+//!   makes the first (`forwarding::job_stacks`), as OpenSSL's own 32 KiB
+//!   have no guard page. The provider's tables are static and read alone,
+//!   and the keys and contexts it makes are freed once, by the free
+//!   function of their table, which OpenSSL calls once for each it was
+//!   handed (`forwarding`).
+//! - **OS-14** A descriptor a forwarded key's wait registers on its
+//!   asynchronous job (`ASYNC_WAIT_CTX_set_wait_fd`) stays open while the
+//!   job is paused: the frame that registered it owns it, on the job's
+//!   stack, and clears it from the job's wait context once the job is
+//!   resumed, before it lets it go (`forwarding::Job::pause_until_readable`'s
+//!   caller); a session resumes its job only through a call that borrows it
+//!   mutably.
 
 // The one place this crate lifts the lint, and the reason §3 names this module.
 #![expect(
@@ -159,6 +184,24 @@ pub(crate) mod util;
     )
 )]
 pub(crate) mod ffi;
+/// The binding's subject `provider` (decision 0422 section 3.8): a provider
+/// of atomos's own and the asynchronous jobs its signatures pause, generated
+/// from `bindings/provider.list` beside `ffi`, whose declarations it takes in.
+#[expect(
+    non_camel_case_types,
+    unreachable_pub,
+    reason = "bindgen's declarations, generated, under OpenSSL's own names and in its own \
+              style; the module is the crate's alone"
+)]
+#[cfg_attr(
+    not(test),
+    expect(
+        dead_code,
+        reason = "the declarations bindings/provider.list holds for the crate's tests alone, \
+                  which the library does not call"
+    )
+)]
+pub(crate) mod ffi_provider;
 mod header_macros;
 /// The header probe of what `header_macros` writes by hand (decision 0422
 /// section 7.2), generated from `probe.list` by `cargo xtask build binding`.
@@ -168,6 +211,7 @@ mod probe;
 /// declarations and the header macros written by hand.
 pub(crate) mod sys {
     pub(crate) use super::ffi::*;
+    pub(crate) use super::ffi_provider::*;
     pub(crate) use super::header_macros::*;
     pub(crate) use super::init;
 }
@@ -184,6 +228,7 @@ pub mod ec;
 pub mod ecdsa;
 pub mod error;
 pub mod ex_data;
+pub mod forwarding;
 pub mod hash;
 pub mod kdf;
 pub mod mac;
@@ -399,21 +444,45 @@ mod tests {
         rand, sha, supported,
     };
 
-    /// The symbols `bindings.list` names, without its comments.
-    fn listed() -> BTreeSet<&'static str> {
-        include_str!("../../bindings.list")
-            .lines()
+    /// Each of the binding's lists and the file generated from it:
+    /// `bindings.list` and `ffi.rs`, and its subject `provider`'s
+    /// (decision 0422 section 3.8).
+    const LISTS: [(&str, &str, &str, &str); 2] = [
+        (
+            "bindings.list",
+            include_str!("../../bindings.list"),
+            "ffi.rs",
+            include_str!("ffi.rs"),
+        ),
+        (
+            "bindings/provider.list",
+            include_str!("../../bindings/provider.list"),
+            "ffi_provider.rs",
+            include_str!("ffi_provider.rs"),
+        ),
+    ];
+
+    /// The symbols `list` names, without its comments.
+    fn named(list: &'static str) -> BTreeSet<&'static str> {
+        list.lines()
             .map(str::trim)
             .filter(|line| !line.is_empty() && !line.starts_with('#'))
             .collect()
     }
 
-    /// The items `ffi.rs` declares, read from its text as bindgen writes
+    /// The symbols every list of the binding names.
+    fn listed() -> BTreeSet<&'static str> {
+        LISTS
+            .iter()
+            .flat_map(|(_, list, _, _)| named(list))
+            .collect()
+    }
+
+    /// The items `file` declares, read from its text as bindgen writes
     /// them: `pub fn`, `pub type`, `pub struct`, `pub union`, `pub const`,
     /// `pub static`, one per line.
-    fn declared() -> BTreeSet<&'static str> {
-        include_str!("ffi.rs")
-            .lines()
+    fn declared(file: &'static str) -> BTreeSet<&'static str> {
+        file.lines()
             .filter_map(|line| {
                 let rest = line.trim_start().strip_prefix("pub ")?;
                 let rest = [
@@ -435,21 +504,23 @@ mod tests {
             .collect()
     }
 
-    /// Verifies: OS-1. Technique: exhaustive. Oracle: specification.
+    /// Verifies: OS-1. Technique: exhaustive. Oracle: specification --
+    /// each file declares exactly its own list's symbols.
     #[test]
     fn every_listed_symbol_is_declared_and_nothing_else() {
-        let listed = listed();
-        let declared = declared();
-        let missing: Vec<_> = listed.difference(&declared).collect();
-        let extra: Vec<_> = declared.difference(&listed).collect();
-        assert!(
-            missing.is_empty(),
-            "listed in bindings.list, not declared in ffi.rs: {missing:?}"
-        );
-        assert!(
-            extra.is_empty(),
-            "declared in ffi.rs, not listed in bindings.list: {extra:?}"
-        );
+        for (list_name, list, file_name, file) in LISTS {
+            let (listed, declared) = (named(list), declared(file));
+            let missing: Vec<_> = listed.difference(&declared).collect();
+            let extra: Vec<_> = declared.difference(&listed).collect();
+            assert!(
+                missing.is_empty(),
+                "listed in {list_name}, not declared in {file_name}: {missing:?}"
+            );
+            assert!(
+                extra.is_empty(),
+                "declared in {file_name}, not listed in {list_name}: {extra:?}"
+            );
+        }
     }
 
     /// What a symbol of an algorithm is in the binding for (decision 0261,
@@ -772,17 +843,24 @@ mod tests {
         assert!(!algorithmic("SSL_CTRL_SET_MIN_PROTO_VERSION"));
     }
 
-    /// Verifies: OS-1. Technique: exhaustive. Oracle: invariant.
+    /// Verifies: OS-1. Technique: exhaustive. Oracle: invariant -- each
+    /// list sorted, and every symbol named by one list once: the lists
+    /// split by subject name together what the one list did, none twice.
     #[test]
     fn the_list_is_sorted_and_names_each_symbol_once() {
-        let lines: Vec<&str> = include_str!("../../bindings.list")
-            .lines()
-            .filter(|line| !line.is_empty() && !line.starts_with('#'))
-            .collect();
-        let mut sorted = lines.clone();
-        sorted.sort_unstable();
-        sorted.dedup();
-        assert_eq!(lines, sorted);
+        let mut every = 0;
+        for (name, list, _, _) in LISTS {
+            let lines: Vec<&str> = list
+                .lines()
+                .filter(|line| !line.is_empty() && !line.starts_with('#'))
+                .collect();
+            let mut sorted = lines.clone();
+            sorted.sort_unstable();
+            sorted.dedup();
+            assert_eq!(lines, sorted, "{name}");
+            every += lines.len();
+        }
+        assert_eq!(listed().len(), every, "a symbol two lists name");
     }
 
     /// Verifies: OS-1. Technique: boundary. Oracle: specification.
