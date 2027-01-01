@@ -223,6 +223,10 @@ struct Booted {
     manual: Option<atomos_engine::manual::Manual>,
     /// The atomos Desktop, for a machine with a desktop session (M12.1).
     desktop: Option<atomos_engine::desktop::Desktop>,
+    /// The base line, whose recipes' outputs the steps' needs resolve to
+    /// (roadmap M24.21): the line atomos carries, with no build of it
+    /// handed until the command that runs the line hands one.
+    line: atomos_engine::taken::Line,
 }
 
 /// The vault an image carries, which the keyring opens at boot (Q-115).
@@ -472,15 +476,13 @@ fn ready(
     if let reading::Secrets::Held { unmade, .. } = &mut read.secrets {
         unmade.clear();
     }
-    // The signer beside the build, which holds the two keys a build of
-    // `place` signs with and opens them: the project's db key, from its
-    // keys directory alone -- every build signs with it, and none is built
-    // without it (Q-405, decision 0063), the command that makes it said
-    // where there is none -- and the machine's own two PCR policy keys
-    // (decision 0065), from `kept_in`, which `atomos key create pcr-policy`
-    // makes where they are not. Started before the key material, whose
-    // accounts' SSH pairs it makes and keeps in `kept_in`; asked for both
-    // keys where the build read them before, below.
+    // The signer beside the build, which holds the two keys a build of `place` signs with and opens
+    // them: the project's db key, from its keys directory alone -- every build signs with it, and
+    // none is built without it (Q-405, decision 0063), the command that makes it said where there
+    // is none -- and the machine's own two PCR policy keys (decision 0065), from `kept_in`, which
+    // `atomos key create pcr-policy` makes where they are not. Started before the key material,
+    // whose accounts' SSH pairs it makes and keeps in `kept_in`; asked for both keys where the
+    // build read them before, below.
     let keys = crate::signer::beside_a_build(place, &kept_in)?;
     let binding = binding_of(place, asked, &kept_in, machine.settings());
     let given: Vec<&Path> = binding.keys.iter().map(PathBuf::as_path).collect();
@@ -527,6 +529,7 @@ fn ready(
                 init: asked.programs.program(&atomos_programs::INIT)?,
                 manual: manual_tree(config, asked.programs)?,
                 desktop: desktop_tree(config, asked.programs)?,
+                line: atomos_engine::taken::Line::carried()?,
             };
             testable(wanted, asked.programs)?;
             let vaulted = opens.map(|way| Carried::of(way, own, place)).transpose()?;
@@ -835,6 +838,7 @@ fn delivery<'a>(
         // The release's base layer is servicebase's (roadmap M15.132): no
         // build makes it yet.
         service_base: None,
+        line: &booted.line,
     }
 }
 
