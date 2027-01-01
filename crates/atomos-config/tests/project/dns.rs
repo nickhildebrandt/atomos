@@ -637,7 +637,8 @@ fn a_machine_that_asks_the_project_alone_claims_a_name_resolved_through_its_own_
     // address -- beside `dns:reaches/<address>`, which asks the router
     // straight. Broken by its resolver stopped. A machine told a resolver
     // by somebody else's network claims none of it.
-    use atomos_config::expectations::{Breaker, Check, Level};
+    use atomos_config::expectations::{Breaker, Check, Level, Lookup, Resolver};
+    use atomos_test_world::answer::Outcome;
     let alone = office(&[("gw", ROUTER), ("files", SERVER)]).expect("the office assembles");
     let claims = atomos_config::expectations::derive(&alone[1]);
     let claim = claims
@@ -645,45 +646,54 @@ fn a_machine_that_asks_the_project_alone_claims_a_name_resolved_through_its_own_
         .find(|claim| claim.id == "dns:resolves_by_the_project")
         .expect("claimed");
     assert_eq!(claim.level, Level::Four);
+    // Asked by the test daemon itself, of the resolver the machine is told,
+    // as the C library asks it: no program's words to read an answer from.
     assert_eq!(
         claim.check,
-        Check::CommandSucceeds {
-            argv: [
-                "sh",
-                "-c",
-                "dig +short +time=3 +tries=1 \"$0\" A | grep -qxF -e '192.168.10.1'",
-                "gw.lan.office.example.com",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
-        }
+        Check::ResolvedHere(Lookup {
+            name: "gw.lan.office.example.com".to_owned(),
+            of: Resolver::Told,
+            among: vec!["192.168.10.1".to_owned()],
+        })
     );
     let Breaker::Stopped(stopped) = &claim.breaker else {
         panic!("{:?}", claim.breaker);
     };
     assert_eq!(stopped.units, ["unbound.service"]);
-    // And the router asked straight, over TLS under its name: held by its
-    // address on a line of its own, never by a needle -- `dig` names the
-    // address in its own words where nothing answers (`communications
-    // error to 192.168.10.1#853`), which passed the claim while the router
-    // served no TLS (the machine test `served_over_tls`, 2026-12-28).
+    // The resolver stopped, the loopback's port refuses the question.
+    assert_eq!(stopped.outcome, Outcome::Refused);
+    // And the router asked straight, over TLS under its name, by the test
+    // daemon itself: held by an address of the answer's, never by a needle
+    // in a program's words -- `dig` named the address where nothing
+    // answered (`communications error to 192.168.10.1#853`), which passed
+    // the claim while the router served no TLS (the machine test
+    // `served_over_tls`, 2026-12-28).
     let reached = claims
         .iter()
         .find(|claim| claim.id == "dns:reaches/192.168.10.1")
         .expect("claimed");
     assert_eq!(
         reached.check,
-        Check::CommandSucceeds {
-            argv: [
-                "sh",
-                "-c",
-                "dig +time=3 +tries=1 +short +tls +tls-ca +tls-hostname=\"$0\" @'192.168.10.1' \
-                 \"$0\" A | grep -qxF '192.168.10.1'",
-                "gw.lan.office.example.com",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
-        }
+        Check::ResolvedHere(Lookup {
+            name: "gw.lan.office.example.com".to_owned(),
+            of: Resolver::OverTls {
+                address: "192.168.10.1".to_owned(),
+                name: "gw.lan.office.example.com".to_owned(),
+            },
+            among: vec!["192.168.10.1".to_owned()],
+        })
+    );
+    // Dropped on its way out, the connection is never made: no answer.
+    assert!(
+        matches!(
+            &reached.breaker,
+            Breaker::Commands {
+                outcome: Outcome::Silent,
+                ..
+            }
+        ),
+        "{:?}",
+        reached.breaker
     );
     let told = office(&[
         ("gw", ROUTER),
