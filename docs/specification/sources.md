@@ -1214,6 +1214,7 @@ entered by the block that adds it.
 | M0.756 | - | in force | REQ-CI-6235, REQ-CI-6236, REQ-CI-6240 |
 | M0.763 | - | in force | REQ-TEST-904, REQ-TESTIMAGE-17 |
 | M0.792 | - | in force | REQ-CI-6247, REQ-CI-6248 |
+| M0.817 | - | in force | REQ-CI-6274 |
 | M1.1 | - | in force | none: recording decisions and questions, bookkeeping |
 | M1.2 | - | in force | none: bookkeeping of decided.md |
 | M1.3 | 2026-12-22 | in force | none: writing rules into CONTRIBUTING, bookkeeping |

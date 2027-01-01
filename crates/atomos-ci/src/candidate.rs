@@ -1133,6 +1133,7 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
             handed: crate::base::Handed::default(),
             cores: None,
             record: None,
+            built_only: false,
         };
         let setting = |snapshots: &Snapshots| {
             Setting::of_run(
