@@ -393,6 +393,34 @@ fn a_renewal_that_fails_leaves_every_file_as_it_was() {
     assert!(opens(&at, &opened(&ada)));
 }
 
+/// The files the vault's own write keeps beside it in the keys directory
+/// of the project in `at` -- its copies, and the keys it took out -- as
+/// they are: one written in the same write as the vault, so that a run cut
+/// short before the vault was written leaves them as they were.
+fn kept_beside_the_vault(at: &Path) -> Vec<(std::path::PathBuf, Option<Vec<u8>>)> {
+    let keys = at.join("atomos.project.keys");
+    ["1", "2", "3", "taken-out"]
+        .iter()
+        .map(|suffix| keys.join(format!("atomos.project.vault.{suffix}")))
+        .map(|path| {
+            let bytes = std::fs::read(&path).ok();
+            (path, bytes)
+        })
+        .collect()
+}
+
+/// `files` put back as [`kept_beside_the_vault`] read them: each there as
+/// it was, and one that was not there taken away.
+fn laid_back(files: &[(std::path::PathBuf, Option<Vec<u8>>)]) {
+    for (path, bytes) in files {
+        match bytes {
+            Some(bytes) => std::fs::write(path, bytes).expect("written"),
+            None if path.exists() => std::fs::remove_file(path).expect("taken away"),
+            None => {}
+        }
+    }
+}
+
 #[test]
 fn a_renewal_cut_short_is_finished_by_the_next_or_begun_anew() {
     let at = project_with("renew-cut", "");
@@ -402,9 +430,11 @@ fn a_renewal_cut_short_is_finished_by_the_next_or_begun_anew() {
     common::asks(&at, &anna, "anna", PHRASE);
     admits(&at, &anna, "anna");
     let before = files_of(&at);
+    let kept_before = kept_beside_the_vault(&at);
     let (ok, said) = run(&at, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(ok, "{said}");
     let after = files_of(&at);
+    let kept_after = kept_beside_the_vault(&at);
     let new = opened(&ada);
     let [project, vault, key, public] =
         [0, 1, 2, 3].map(|index| (before[index].clone(), after[index].clone()));
@@ -420,6 +450,7 @@ fn a_renewal_cut_short_is_finished_by_the_next_or_begun_anew() {
             let text = if written { is } else { was };
             std::fs::write(file, text.as_deref().expect("there")).expect("written");
         }
+        laid_back(if which[1] { &kept_after } else { &kept_before });
         let public_text = if which[2] { &public.1 } else { &public.0 };
         std::fs::write(public_of(&ada), public_text.as_deref().expect("there")).expect("written");
         std::fs::write(beside(&ada, ".renewing"), key.1.as_deref().expect("there"))
@@ -2102,6 +2133,8 @@ fn a_recovery_block_put_back_from_before_its_rotation_is_refused_at_build() {
     assert!(ok, "{said}");
     let before_rotation =
         std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+    let vault = at.join("atomos.project.vault");
+    let vault_before = std::fs::read_to_string(&vault).expect("the vault");
     let (ok, said) = run(
         &at,
         &[
@@ -2142,9 +2175,133 @@ fn a_recovery_block_put_back_from_before_its_rotation_is_refused_at_build() {
     );
     let (ok, said) = stored(&at, &["vault", "set", "other"], (PHRASE, "x"));
     assert!(!ok && said.contains("says other administrators"), "{said}");
+    // Its vault of before put back with it, as a revert of the rotation
+    // puts both back: sealed to the key this computer took out of it.
+    let vault_rotated = std::fs::read_to_string(&vault).expect("the vault");
+    std::fs::write(&vault, &vault_before).expect("put back");
+    let said = built_to_its_init(&at);
+    assert!(
+        said.contains(&format!(
+            "is sealed to the recovery key ({old}), which a write on this computer took out of it"
+        )),
+        "{said}"
+    );
+    std::fs::write(&vault, &vault_rotated).expect("as it is");
     std::fs::write(at.join("atomos.project.yaml"), &rotated).expect("as it is");
     let (ok, said) = stored(&at, &["vault", "set", "other"], (PHRASE, "x"));
     assert!(ok, "{said}");
+}
+
+/// What Git does not keep of a project: the keys directory, which its
+/// `.gitignore` names, where a test keeps its administrators' own keys, and
+/// the program a build's stand-ins are laid from.
+const UNCOMMITTED: [&str; 4] = ["atomos.project.keys", ".administrator", "carl", "program"];
+
+/// Whether `name`, a path in a project, is none Git keeps: [`UNCOMMITTED`],
+/// or the stand-ins of a build's programs
+/// ([`common::stand_ins_named`]).
+fn uncommitted(name: &Path) -> bool {
+    UNCOMMITTED.iter().any(|not| name == Path::new(not))
+        || name
+            .to_str()
+            .is_some_and(|name| name.starts_with("programs-"))
+}
+
+/// The files of the project in `at` a repository keeps, each by its path
+/// in it, as they are: every one but [`UNCOMMITTED`].
+fn committed(at: &Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    let mut files = Vec::new();
+    let mut directories = vec![at.to_path_buf()];
+    while let Some(directory) = directories.pop() {
+        for entry in std::fs::read_dir(&directory).expect("a directory") {
+            let path = entry.expect("an entry").path();
+            let name = path.strip_prefix(at).expect("in it").to_path_buf();
+            if uncommitted(&name) {
+                continue;
+            }
+            if path.is_dir() {
+                directories.push(path);
+            } else {
+                files.push((name, std::fs::read(&path).expect("read")));
+            }
+        }
+    }
+    files.sort();
+    files
+}
+
+/// The project in `to` made what `files` say, as a pull or a revert
+/// leaves it: each file written as it is there, and one that is not there
+/// taken away.
+fn as_committed_in(to: &Path, files: &[(std::path::PathBuf, Vec<u8>)]) {
+    for (name, _) in committed(to) {
+        if !files.iter().any(|(there, _)| *there == name) {
+            std::fs::remove_file(to.join(name)).expect("taken away");
+        }
+    }
+    for (name, bytes) in files {
+        let path = to.join(name);
+        std::fs::create_dir_all(path.parent().expect("in a directory")).expect("made");
+        std::fs::write(path, bytes).expect("written");
+    }
+}
+
+/// Verifies: REQ-VAULT-368; decision 0057 ("leaving rotates what the leaver
+/// could read") and decision 0096 as amended 2027-01-01 (realuse-r35-2).
+/// Technique: realuse-r35's story across two computers and one repository
+/// -- ada founds the project and admits carl; carl, on another computer,
+/// removes ada and pushes; ada, removed, reverts that commit and pushes,
+/// and carl pulls. A pull and a revert are the committed files put as the
+/// commit says (Git itself is an external command, CONTRIBUTING section 3).
+/// Oracle: carl's build past the vault after the removal; after the revert,
+/// refused before it fetches anything, in the one sentence naming ada's key
+/// and both ways out; the restore asking for the project's file; past the
+/// vault again once the revert is reverted. Escape: ESC-64.
+#[test]
+fn a_removal_the_one_removed_puts_back_is_refused_where_it_was_written() {
+    let ada_s = vaulted_gw("put-back-removed");
+    let ada = founded(&ada_s);
+    let carl = ada_s.join("carl/id_atomos");
+    common::asks(&ada_s, &carl, "carl", PHRASE);
+    admits(&ada_s, &carl, "carl");
+    let before = committed(&ada_s);
+    let carl_s = Workspace::new("put-back-removed-carl");
+    as_committed_in(&carl_s, &before);
+    let (ok, said) = run_as(&carl_s, &carl, &["admin", "remove", "ada"], &[PHRASE]);
+    assert!(ok, "{said}");
+    let reached_its_init = |said: &str| {
+        said.contains("Bring the machine's vault") && said.contains("atomos-init is not in")
+    };
+    let said = built_to_its_init_as(&carl_s, &carl);
+    assert!(reached_its_init(&said), "past the vault: {said}");
+    // What carl commits and pushes: the removal and what the build wrote.
+    let removed = committed(&carl_s);
+    as_committed_in(&ada_s, &removed);
+    as_committed_in(&ada_s, &before);
+    as_committed_in(&carl_s, &committed(&ada_s));
+    let said = built_to_its_init_as(&carl_s, &carl);
+    let fingerprint = opened(&ada).public().expect("public").fingerprint();
+    for words in [
+        format!("is sealed to ada ({fingerprint}), which a write on this computer took out of it"),
+        "by a revert or a copy put back, or by an admission made on another computer".to_owned(),
+        "`atomos vault restore -p ".to_owned(),
+        "`atomos vault accept -p ".to_owned(),
+    ] {
+        assert!(said.contains(&words), "{words}: {said}");
+    }
+    // The restore asks for the project's file the revert put back too --
+    // carl is the first administrator of the vault it would put back.
+    let (ok, said) = run_as(&carl_s, &carl, &["vault", "restore"], &[PHRASE]);
+    assert!(
+        !ok && said.contains(
+            "this project's vault from after a change of its administrators, which the \
+             project's file was put back from, and nothing was put back"
+        ),
+        "{said}"
+    );
+    // The revert reverted: the build goes on past the vault.
+    as_committed_in(&carl_s, &removed);
+    assert!(reached_its_init(&built_to_its_init_as(&carl_s, &carl)));
 }
 
 #[test]
@@ -2339,13 +2496,16 @@ fn a_renewal_of_another_than_the_first_cut_short_is_finished_by_the_next() {
         read(&anna),
         read(&public_of(&anna)),
     );
+    let kept = kept_beside_the_vault(&at);
     let (ok, said) = run_as(&at, &anna, &["key", "rotate", "administrator"], &[PHRASE]);
     assert!(ok, "{said}");
     let new = read(&anna);
 
-    // Cut short once the project named her new key: the vault and her key
-    // as they were, the new one kept beside it.
+    // Cut short once the project named her new key: the vault, what its
+    // write keeps beside it and her key as they were, the new one kept
+    // beside it.
     std::fs::write(at.join("atomos.project.vault"), &vault).expect("written");
+    laid_back(&kept);
     std::fs::write(&anna, &key).expect("written");
     std::fs::write(public_of(&anna), &public).expect("written");
     std::fs::write(beside(&anna, ".renewing"), &new).expect("written");
