@@ -20,6 +20,7 @@ use std::collections::BTreeSet;
 use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::{LazyLock, Mutex};
 
 use atomos_journal::message::time::{
     CLOCK_STATE_UNREADABLE, JOURNAL_FILE_NOT_REMOVED, JOURNAL_FILE_REMOVED, JOURNAL_FILES_HELD,
@@ -36,6 +37,8 @@ use atomos_testkit::stepped::{
 use atomos_time::program::{self, Directory, HELD, Keeper, Reading, Retained};
 use atomos_time::record::{self, Record};
 use atomos_time::retention::{self, Clocks, DAY, Dated, Newest, Steerer, Unnumbered, Unreadable};
+use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+use atomos_user_database::{Database, WITHIN};
 
 use common::directory::workspace;
 
@@ -43,10 +46,41 @@ use common::directory::workspace;
 /// number, the one its name leads to (decision 0295).
 const STEERER: Steerer = Steerer::numbered(retention::STEERER_NUMBER);
 
-/// The machine's accounts, the steerer's among them, as `/etc/passwd`
-/// holds them.
-const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
-                      atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin\n";
+/// The multiplexer's socket in a test's directory, as systemd names it.
+const SOCKET: &str = "io.systemd.Multiplexer";
+
+/// The machine's user database, the steerer's account at its number among
+/// root's (decision 0317): one test multiplexer, which answers every test
+/// of this file for as long as the process runs.
+fn accounts() -> Database {
+    static SERVED: LazyLock<(atomos_testkit::shallow::Directory, Mutex<Multiplexer>)> =
+        LazyLock::new(|| {
+            let directory =
+                atomos_testkit::shallow::directory("time-retention").expect("a directory");
+            let multiplexer = multiplexer_serving(
+                directory.path(),
+                users([
+                    ("root", 0),
+                    (retention::STEERER_ACCOUNT, retention::STEERER_NUMBER),
+                ]),
+            );
+            (directory, Mutex::new(multiplexer))
+        });
+    Database::at(SERVED.0.path().join(SOCKET), WITHIN)
+}
+
+/// A test multiplexer in `directory` answering with `records`.
+fn multiplexer_serving(directory: &Path, records: Records) -> Multiplexer {
+    Multiplexer::serving(&directory.join(SOCKET), records).expect("the multiplexer serving")
+}
+
+/// The records of `users`, no group's.
+fn users<const N: usize>(users: [(&str, u32); N]) -> Records {
+    Records {
+        users: users.iter().map(|(name, uid)| user(name, *uid)).collect(),
+        ..Records::default()
+    }
+}
 
 /// The machine ID the fixtures were written under.
 const MACHINE: &str = "0a70f1c5f1c5f1c5f1c5f1c5f1c5f1c5";
@@ -229,7 +263,7 @@ fn machine(root: &Path) -> (Retained, PathBuf) {
             },
         ],
         machine: root.join("machine-id"),
-        accounts: put(root, "passwd", PASSWD.as_bytes()),
+        accounts: accounts(),
         namespaces: Vec::new(),
     };
     (retained, journal)
@@ -763,47 +797,47 @@ fn a_machine_whose_accounts_do_not_name_the_steerer_judges_nothing() {
     // judge nothing and remove nothing.
     let workspace = workspace();
     let (mut retained, journal) = machine(workspace.path());
-    retained.accounts = workspace.path().join("no-passwd");
+    // A database that cannot be reached.
+    retained.accounts = Database::at(workspace.path().join(SOCKET), WITHIN);
     let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
     assert_eq!(exit, ExitCode::FAILURE);
     let text = unread_account(&said);
     assert!(
         text.starts_with(&format!(
-            "the steerer, whose records date the journal: {} could not be read: ",
-            retained.accounts.display()
+            "the steerer, whose records date the journal: the user database at {} cannot be \
+             reached: ",
+            retained.accounts.socket().display()
         )) && text.ends_with("; nothing is judged"),
         "{said:?}"
     );
-    retained.accounts = put(
-        workspace.path(),
-        "others",
-        b"root:x:0:0:root:/root:/bin/bash\n",
-    );
+    let others = workspace.path().join("others");
+    std::fs::create_dir(&others).expect("a directory");
+    let _others = multiplexer_serving(&others, users([("root", 0)]));
+    retained.accounts = Database::at(others.join(SOCKET), WITHIN);
     let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
     assert_eq!(exit, ExitCode::FAILURE);
     assert_eq!(
         unread_account(&said),
         format!(
-            "the steerer, whose records date the journal: {} has no account \
-             atomos-time-steer, whose number the time service's records are taken by; nothing \
-             is judged",
-            retained.accounts.display()
+            "the steerer, whose records date the journal: the user database at {} has no \
+             account atomos-time-steer, whose number the time service's records are taken by; \
+             nothing is judged",
+            retained.accounts.socket().display()
         )
     );
-    retained.accounts = put(
-        workspace.path(),
-        "renumbered",
-        b"atomos-time-steer:x:470:470::/:/usr/sbin/nologin\n",
-    );
+    let renumbered = workspace.path().join("renumbered");
+    std::fs::create_dir(&renumbered).expect("a directory");
+    let _renumbered = multiplexer_serving(&renumbered, users([(retention::STEERER_ACCOUNT, 470)]));
+    retained.accounts = Database::at(renumbered.join(SOCKET), WITHIN);
     let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
     assert_eq!(exit, ExitCode::FAILURE);
     assert_eq!(
         unread_account(&said),
         format!(
-            "the steerer, whose records date the journal: {} gives the account \
-             atomos-time-steer the number 470, not 469, the number its name leads to and older \
-             boots' records were taken by; nothing is judged",
-            retained.accounts.display()
+            "the steerer, whose records date the journal: the user database at {} gives the \
+             account atomos-time-steer the number 470, not 469, the number its name leads to and \
+             older boots' records were taken by; nothing is judged",
+            retained.accounts.socket().display()
         )
     );
     assert_eq!(left(&journal).len(), 4);
@@ -846,19 +880,14 @@ fn a_record_is_the_steerer_s_by_its_unit_its_transport_and_its_account_s_number(
             stepped: Some(STEP),
         })
     );
-    assert_eq!(Steerer::in_passwd(PASSWD), Ok(STEERER));
     assert_eq!(
-        Steerer::in_passwd("a line that is no entry\natomos-time-steer:x:469:469::/:/bin/sh\n"),
-        Ok(STEERER),
-        "a line that is no entry is passed"
+        Steerer::numbered_as(Some(retention::STEERER_NUMBER)),
+        Ok(STEERER)
     );
-    assert_eq!(
-        Steerer::in_passwd("atomos-time:x:823:823::/:/bin/sh\n"),
-        Err(Unnumbered::Absent)
-    );
+    assert_eq!(Steerer::numbered_as(None), Err(Unnumbered::Absent));
     // Boundary of the kept number: one beside it is another's.
     assert_eq!(
-        Steerer::in_passwd("atomos-time-steer:x:470:470::/:/bin/sh\n"),
+        Steerer::numbered_as(Some(470)),
         Err(Unnumbered::Renumbered(470))
     );
 }
@@ -1680,7 +1709,7 @@ fn a_line_whose_unit_was_altered_is_no_record() {
 
 /// A machine's two journald directories under `root`, each holding this
 /// machine's journal directory, empty, its clock kept by the steerer, whose
-/// account its accounts number ([`PASSWD`]), and its journal one day: the
+/// account its accounts number ([`accounts`]), and its journal one day: the
 /// pool's named first, memory's last. With the journal directories of the
 /// pool and of memory.
 fn two_directories(root: &Path) -> (Retained, PathBuf, PathBuf) {
@@ -1704,7 +1733,7 @@ fn two_directories(root: &Path) -> (Retained, PathBuf, PathBuf) {
             },
         ],
         machine: root.join("machine-id"),
-        accounts: put(root, "passwd", PASSWD.as_bytes()),
+        accounts: accounts(),
         namespaces: Vec::new(),
     };
     (retained, pool, memory)

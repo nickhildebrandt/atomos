@@ -166,7 +166,7 @@ impl Rights {
                 return Err(refused("no printer's name"));
             }
             // An account by Debian's rule of a system account's name, the
-            // rule the machine's accounts are read by (`atomos_peer::accounts`).
+            // rule the machine's accounts are read by (`atomos_user_database::accounts`).
             if !atomos_accounts::name::Rule::System.admits(account) {
                 return Err(refused("no account's name"));
             }

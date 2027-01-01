@@ -20,16 +20,18 @@ use atomos_cryptography::tls::Uninterrupted;
 use atomos_ipp::message::{self, Attribute, Value};
 use atomos_journal::Priority;
 use atomos_journal::message::printd::PRINT_CONNECTION_TURNED_AWAY;
+use atomos_journal::message::user_database::USER_DATABASE_NOT_ANSWERING;
 use atomos_printd::serving::{self, CONNECTIONS_A_USER, Ended};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_testkit::ipp::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
+use atomos_user_database::multiplexer::Records;
 
 use common::{
-    PAGE, QUICK, Served, alice, answered, answered_unread, job_id, on_a_socket, posted, print_job,
-    request, status_message,
+    OnASocket, PAGE, QUICK, Served, alice, alice_named, answered, answered_unread, job_id,
+    on_a_socket, posted, print_job, request, status_message,
 };
 
 /// How long the service on a socket of a test may go without a connection
@@ -55,7 +57,11 @@ fn the_service_ends_when_idle_and_not_while_a_job_is_left() {
     let served = Served::office(&simulated, QUICK);
     let directory = atomos_testkit::shallow::directory("printd-serving")
         .expect("a directory of the test's own");
-    let (socket, serving) = on_a_socket(&served, directory.path(), true, IDLE);
+    let OnASocket {
+        socket,
+        accounts: _accounts,
+        serving,
+    } = on_a_socket(&served, directory.path(), alice_named(), IDLE);
     // A job created, its document never sent: a job left.
     let ask = |request| {
         let (status, body) = answered(
@@ -98,10 +104,14 @@ fn a_caller_that_is_no_account_of_the_machine_is_refused() {
     let served = Served::office(&simulated, QUICK);
     let directory = atomos_testkit::shallow::directory("printd-serving")
         .expect("a directory of the test's own");
-    let (socket, _serving) = on_a_socket(
+    let OnASocket {
+        socket,
+        accounts: _accounts,
+        ..
+    } = on_a_socket(
         &served,
         directory.path(),
-        false,
+        Records::default(),
         Timeout::Scenario.duration(),
     );
     let (status, body) = answered(
@@ -118,6 +128,64 @@ fn a_caller_that_is_no_account_of_the_machine_is_refused() {
     assert_eq!(simulated.jobs(), []);
 }
 
+/// Verifies: decision 0317 point 4 (a user database that does not answer
+/// names no account: its caller prints nothing, and the outage is said
+/// once, not each connection, and again once it answered in between).
+/// Technique: state transition of the database -- failing, answering,
+/// failing. Oracle: IPP's client-error-forbidden and successful-ok, and
+/// the lines said.
+#[test]
+fn a_user_database_that_does_not_answer_is_said_once_and_its_callers_print_nothing() {
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let served = Served::office(&simulated, QUICK);
+    let directory = atomos_testkit::shallow::directory("printd-serving")
+        .expect("a directory of the test's own");
+    let failing = || Records {
+        failing: Some("io.systemd.UserDatabase.ServiceNotAvailable".to_owned()),
+        ..alice_named()
+    };
+    let OnASocket {
+        socket, accounts, ..
+    } = on_a_socket(
+        &served,
+        directory.path(),
+        failing(),
+        Timeout::Scenario.duration(),
+    );
+    let print = || {
+        let (status, body) = answered(
+            UnixStream::connect(&socket).expect("connected"),
+            &posted(&print_job("office", PAGE)),
+        );
+        assert_eq!(status, 200);
+        message::read(&body).expect("an answer").code
+    };
+    // Each said at the warning level, naming what its callers are counted
+    // with.
+    let outages = || {
+        let said = served.said();
+        let outages = said.of(&USER_DATABASE_NOT_ANSWERING);
+        for outage in &outages {
+            assert_eq!(outage.priority, Priority::Warning);
+            assert!(
+                outage
+                    .text
+                    .starts_with("a caller is counted with the users no account names, "),
+                "{outage:?}"
+            );
+        }
+        outages.len()
+    };
+    assert_eq!((print(), print()), (0x0401, 0x0401));
+    assert_eq!(outages(), 1, "{:?}", served.said());
+    accounts.answer(alice_named());
+    assert_eq!(print(), 0x0000);
+    assert_eq!(outages(), 1, "{:?}", served.said());
+    accounts.answer(failing());
+    assert_eq!(print(), 0x0401);
+    assert_eq!(outages(), 2, "{:?}", served.said());
+}
+
 /// Verifies: M12.72 (each user's connections bounded: one past the bound
 /// is answered that the service is busy, said, and closed). Technique:
 /// boundary value analysis. Oracle: RFC 9110's 503, and the line said.
@@ -127,10 +195,14 @@ fn a_connection_past_a_user_s_bound_is_answered_503() {
     let served = Served::office(&simulated, QUICK);
     let directory = atomos_testkit::shallow::directory("printd-serving")
         .expect("a directory of the test's own");
-    let (socket, _serving) = on_a_socket(
+    let OnASocket {
+        socket,
+        accounts: _accounts,
+        ..
+    } = on_a_socket(
         &served,
         directory.path(),
-        true,
+        alice_named(),
         Timeout::Scenario.duration(),
     );
     // Each held open, saying nothing: admitted, and answered in turn.
@@ -175,10 +247,14 @@ fn a_caller_past_its_bound_that_writes_after_the_close_reads_503() {
     let served = Served::office(&simulated, QUICK);
     let directory = atomos_testkit::shallow::directory("printd-serving")
         .expect("a directory of the test's own");
-    let (socket, _serving) = on_a_socket(
+    let OnASocket {
+        socket,
+        accounts: _accounts,
+        serving: _serving,
+    } = on_a_socket(
         &served,
         directory.path(),
-        true,
+        alice_named(),
         Timeout::Scenario.duration(),
     );
     let held: Vec<UnixStream> = (0..CONNECTIONS_A_USER)

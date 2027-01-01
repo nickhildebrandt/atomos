@@ -715,7 +715,7 @@ fn a_packet_is_explained_by_the_image_s_ruleset() {
         plan: &elsewhere,
         container: &elsewhere,
         socket: &path,
-        passwd: &elsewhere,
+        accounts: &elsewhere,
         devices: &elsewhere,
         profiles: None,
         engines: &elsewhere,
@@ -1778,10 +1778,9 @@ fn two_changes_in_one_round_are_each_sent_as_its_generation_made_it() {
 #[test]
 fn enforcement_is_refused_where_the_image_has_no_firewall_s_writer() {
     let uid = atomos_syscall::process::geteuid().as_raw();
-    let mut socket = Socket::with(Scopes::of(
-        &format!("tester:x:{uid}:{uid}::/:/bin/false\n"),
-        &[("tester", EVERYTHING)],
-    ));
+    let mut socket = Socket::with(Scopes::of(&[("tester", EVERYTHING)], |account| {
+        (account == "tester").then_some(uid)
+    }));
     let mut client = socket.client();
     client
         .send(

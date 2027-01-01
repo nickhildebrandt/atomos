@@ -76,7 +76,9 @@
 //! logind's directory on a machine, a test's own directories in a test.
 //!
 //! A service that judges or records a caller by its account names the
-//! [`User`] by the machine's [`accounts`].
+//! [`User`] by the machine's accounts, as systemd's user database names
+//! them (`atomos_user_database::accounts`, decision 0317): asked of the
+//! database's crate, since Varlink's server stands on this one.
 //!
 //! A message bus names a connection whole -- its user and group, its
 //! supplementary groups, its process -- by its [`Credentials`]: the bus's
@@ -100,7 +102,6 @@
 
 #![forbid(unsafe_code)]
 
-pub mod accounts;
 pub mod admission;
 pub mod fdinfo;
 pub mod logind;

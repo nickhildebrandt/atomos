@@ -22,9 +22,6 @@ source = "git+https://gitlab.gnome.org/GNOME/gnome-system-monitor"
 version = "d464bed88296cf219564e28a1232d151f801ab50"
 
 [dependencies]
-# The accounts' lines of passwd(5), read by the one reader of them
-# (decision 0290): a process's user named.
-atomos-accounts = { workspace = true }
 # The one reader of command lines, whose model the program's tree is
 # declared in (D-20261223-0659-4).
 atomos-arguments = { workspace = true }
@@ -49,6 +46,9 @@ atomos-syscall = { workspace = true }
 # the machine's memory, read by the one reader of /proc/meminfo (§5d rule
 # 28).
 atomos-syscall-process = { workspace = true }
+# The names of the accounts the processes run as, asked of systemd's user
+# database (decision 0317).
+atomos-user-database = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
@@ -56,6 +56,9 @@ thiserror = { workspace = true }
 atomos-error = { workspace = true }
 # The bounds of the tests' waits for a signalled process (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The user database a test's root holds, answering from the test's
+# accounts.
+atomos-user-database = { features = ["multiplexer"], workspace = true }
 proptest = { workspace = true }
 # The directories the tests lay a /proc of their own in (§5d rule 31).
 tempfile = { workspace = true }

@@ -375,7 +375,7 @@ pub fn role(invocation: &Invocation) -> Option<Role> {
             keeper,
             directories,
             machine: PathBuf::from(MACHINE_ID),
-            accounts: PathBuf::from(atomos_accounts::Database::Passwd.path()),
+            accounts: atomos_user_database::Database::machine(),
             namespaces,
         }))
     } else {
@@ -443,7 +443,7 @@ mod tests {
                     keeper: Keeper::Nothing,
                     directories: vec![directory("/run/log/journal", true)],
                     machine: PathBuf::from(MACHINE_ID),
-                    accounts: PathBuf::from(atomos_accounts::Database::Passwd.path()),
+                    accounts: atomos_user_database::Database::machine(),
                     namespaces: Vec::new(),
                 }),
             ),
@@ -463,7 +463,7 @@ mod tests {
                         directory("/run/log/journal", false),
                     ],
                     machine: PathBuf::from(MACHINE_ID),
-                    accounts: PathBuf::from(atomos_accounts::Database::Passwd.path()),
+                    accounts: atomos_user_database::Database::machine(),
                     namespaces: Vec::new(),
                 }),
             ),
@@ -480,7 +480,7 @@ mod tests {
                     keeper: Keeper::Steerer,
                     directories: vec![directory("/var/log/journal", true)],
                     machine: PathBuf::from(MACHINE_ID),
-                    accounts: PathBuf::from(atomos_accounts::Database::Passwd.path()),
+                    accounts: atomos_user_database::Database::machine(),
                     namespaces: vec![Namespace {
                         name: "atomos-record".to_owned(),
                         days: 7,

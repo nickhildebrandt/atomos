@@ -28,7 +28,8 @@ use atomos_dbus::connection::Connection;
 use atomos_journal::message::authority::{AUTHORITY_BUS_ENDED, AUTHORITY_NOT_SERVING};
 use atomos_journal::notify::{Supervisor as _, Systemd};
 use atomos_journal::{Priority, Process};
-use atomos_peer::accounts::{Accounts, PASSWD};
+use atomos_user_database::Database;
+use atomos_user_database::accounts::Accounts;
 
 /// How long a call of the service's own to the bus is waited for.
 const PATIENCE: Duration = Duration::from_secs(25);
@@ -45,9 +46,6 @@ enum Error {
     /// The table does not read.
     #[error("the authority's table {0} does not read")]
     Table(String, #[source] Box<atomos_authority_model::table::Error>),
-    /// The machine's accounts could not be read.
-    #[error("the machine's accounts {PASSWD} could not be read")]
-    Accounts(#[source] std::io::Error),
     /// The system bus's address, as the process's environment names it,
     /// does not read: no address is guessed in its place.
     #[error("the system bus's address could not be read")]
@@ -73,15 +71,42 @@ fn settings(path: Option<&Path>) -> Result<Settings, Error> {
     let table = std::fs::read(path).map_err(|why| Error::Unread(named(), why))?;
     let table = atomos_authority_model::table::read(&table)
         .map_err(|why| Error::Table(named(), Box::new(why)))?;
-    let accounts = std::fs::read_to_string(PASSWD).map_err(Error::Accounts)?;
     Ok(Settings {
         table,
-        accounts: Accounts::read(&accounts),
+        accounts: accounts(&Database::machine()),
         machine: Machine::own(),
         patience: PATIENCE,
         bounds: Bounds::SERVICE,
         clock: now,
     })
+}
+
+/// The machine's accounts, as systemd's user database lists them at the
+/// start (decision 0317): a record it refuses is left out and said. Where
+/// the database does not answer, none, and that is said: the accounts only
+/// name a subject's user in a check's record, which then says `-`, and no
+/// check waits on them or is refused for them.
+fn accounts(database: &Database) -> Accounts {
+    match database.users() {
+        Ok(listing) => {
+            if let Some(left_out) = listing.left_out() {
+                atomos_journal::say(
+                    Priority::Warning,
+                    atomos_journal::message::user_records_refused(),
+                    left_out,
+                );
+            }
+            Accounts::of(&listing.users)
+        }
+        Err(silent) => {
+            atomos_journal::say(
+                Priority::Warning,
+                atomos_journal::message::user_database_not_answering(),
+                atomos_error::said(&silent),
+            );
+            Accounts::default()
+        }
+    }
 }
 
 fn main() -> ExitCode {
