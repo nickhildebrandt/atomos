@@ -1090,7 +1090,7 @@ fn taken_from(firmware: Option<&std::path::Path>) -> (Vec<(Priority, &'static st
     world.session.take_said();
     world
         .session
-        .take_screen_from(firmware, true, world.now_us());
+        .take_screen_from(firmware, (true, true), world.now_us());
     let said = named(world.session.take_said());
     (said, world.session.desktop().handover_frame().is_some())
 }
@@ -1142,25 +1142,31 @@ fn the_screen_is_taken_with_the_logo_the_firmware_s_table_describes_and_what_was
     assert!(covered, "taken all the same, black");
 }
 
-/// Requirement: a session that awaits a client of its own -- a desktop's,
-/// its shell -- holds an application's window for its top bar, and one
-/// that awaits none -- a kiosk's -- holds none. Technique: partition, the
-/// two values of `awaits_a_client`. Oracle: the bar's deadline,
-/// [`BAR_AWAITED_US`] after the screen was taken, or none.
+/// Requirement: a session that awaits its bar -- a desktop's, whose shell
+/// draws one -- holds an application's window for it, and one that awaits
+/// none -- a greeter's, whose login screen it awaits and which draws no
+/// bar, and a kiosk's -- holds none (M22.420: a greeter's start said its
+/// bar late at every start). Technique: partition, the three profiles'
+/// pairs. Oracle: the bar's deadline, [`BAR_AWAITED_US`] after the screen
+/// was taken, or none. Escape: ESC-98.
 #[test]
-fn only_a_session_that_awaits_its_own_client_awaits_its_bar() {
+fn only_a_session_that_awaits_its_bar_awaits_it() {
     let table = tempfile::tempdir().expect("a directory");
     let firmware = table.path().join("absent");
-    for (awaits_a_client, held) in [(true, Some(BAR_AWAITED_US)), (false, None)] {
+    // A desktop's, a greeter's -- whose login screen draws no bar -- and a
+    // kiosk's.
+    for (awaits, held) in [
+        ((true, true), Some(BAR_AWAITED_US)),
+        ((true, false), None),
+        ((false, false), None),
+    ] {
         let (mut world, _frames) = handed_over(None);
         let now = world.now_us();
-        world
-            .session
-            .take_screen_from(Some(&firmware), awaits_a_client, now);
+        world.session.take_screen_from(Some(&firmware), awaits, now);
         assert_eq!(
             world.session.desktop().bar_deadline(),
             held.map(|wait| now + wait),
-            "awaiting a client: {awaits_a_client}"
+            "awaiting a client and its bar: {awaits:?}"
         );
     }
 }
@@ -1168,7 +1174,9 @@ fn only_a_session_that_awaits_its_own_client_awaits_its_bar() {
 #[test]
 fn a_screen_nobody_handed_over_is_not_taken() {
     let mut world = World::new(60_000);
-    world.session.take_screen_from(None, true, world.now_us());
+    world
+        .session
+        .take_screen_from(None, (true, true), world.now_us());
     assert_eq!(world.session.take_said(), []);
     assert!(world.session.desktop().handover_frame().is_none());
 }

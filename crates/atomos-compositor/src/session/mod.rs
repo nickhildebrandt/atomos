@@ -758,14 +758,16 @@ impl<S: Screen> Session<S> {
     /// its logo read from `firmware`, the directory of its BGRT
     /// ([`firmware_logo::DIRECTORY`]), and drawn in the handover frame
     /// ([`Session::take_screen`]), covering the content until a client
-    /// draws where the compositor `awaits_a_client` of its own -- its
-    /// shell, whose top bar an application's window then waits for
+    /// draws where the compositor `awaits_a_client` of its own -- a
+    /// desktop's shell, a greeter's login screen --, and where it
+    /// `awaits_its_bar` -- a desktop's, whose shell draws one -- an
+    /// application's window then waits for that bar
     /// ([`Desktop::await_the_bar`]). `None` is a screen nobody handed over
     /// -- the headless one --, left as it is. What was read is said.
     pub fn take_screen_from(
         &mut self,
         firmware: Option<&Path>,
-        awaits_a_client: bool,
+        (awaits_a_client, awaits_its_bar): (bool, bool),
         now_us: i64,
     ) {
         let Some(directory) = firmware else {
@@ -795,8 +797,9 @@ impl<S: Screen> Session<S> {
         };
         self.take_screen(logo, awaits_a_client, now_us);
         // A desktop's own client is its shell, whose bar takes its room
-        // from the work area: an application's window waits for it.
-        if awaits_a_client {
+        // from the work area: an application's window waits for it. A
+        // greeter's login screen draws no bar, and waits for none.
+        if awaits_its_bar {
             self.desktop.await_the_bar(now_us);
         }
     }
