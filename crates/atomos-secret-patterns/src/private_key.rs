@@ -101,12 +101,6 @@ pub(crate) const AGE_PREFIX: &str = "AGE-SECRET-KEY-1";
 /// Bech32's five bits a character (52) and its checksum (6).
 pub(crate) const AGE_BODY: usize = 58;
 
-/// The characters of an age identity's body, as a character class's body
-/// of the scan's expression: the digits and the upper-case letters, a
-/// superset of Bech32's 32. The same set as [`is_age_character`].
-#[cfg(feature = "scan")]
-pub(crate) const AGE_CHARACTERS: &str = "0-9A-Z";
-
 /// What `PuTTY`'s key file begins with, before its version (`PuTTY`'s
 /// `sshpubk.c`, which reads versions 1 to 3).
 const PUTTY_BEGINS: &[u8] = b"PuTTY-User-Key-File-";
@@ -456,9 +450,9 @@ pub(crate) fn age_identities(text: &[u8]) -> impl Iterator<Item = usize> + '_ {
 }
 
 /// Whether `byte` is a character of an age identity's body as the scan
-/// finds one: a digit or an upper-case letter. The same set as the scan's
-/// character class of it, `AGE_CHARACTERS`.
-pub(crate) fn is_age_character(byte: u8) -> bool {
+/// finds one, through [`age_identities`]: a digit or an upper-case letter,
+/// a superset of Bech32's 32.
+fn is_age_character(byte: u8) -> bool {
     byte.is_ascii_digit() || byte.is_ascii_uppercase()
 }
 
