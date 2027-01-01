@@ -17,6 +17,7 @@ use atomos_text_location::Location;
 
 use crate::error::{Error, ErrorCode};
 use crate::iter::LineColIterator;
+use crate::scratch::{Bytes, Text};
 
 /// Trait used by the deserializer for iterating over input. This is manually
 /// "specialized" for iterating over `&[u8]`. Once feature(specialization) is
@@ -60,7 +61,7 @@ pub trait Read<'de>: private::Sealed {
     #[doc(hidden)]
     fn parse_str<'s>(
         &'s mut self,
-        scratch: &'s mut Vec<u8>,
+        scratch: &'s mut Bytes,
     ) -> Result<Reference<'de, 's, str>, Error>;
 
     /// Assumes the previous byte was a quotation mark. Parses a JSON-escaped
@@ -72,13 +73,8 @@ pub trait Read<'de>: private::Sealed {
     #[doc(hidden)]
     fn parse_str_raw<'s>(
         &'s mut self,
-        scratch: &'s mut Vec<u8>,
+        scratch: &'s mut Bytes,
     ) -> Result<Reference<'de, 's, [u8]>, Error>;
-
-    /// Assumes the previous byte was a quotation mark. Parses a JSON-escaped
-    /// string until the next quotation mark but discards the data.
-    #[doc(hidden)]
-    fn ignore_str(&mut self) -> Result<(), Error>;
 
     /// Assumes the previous byte was a hex escape sequence ('\u') in a string.
     /// Parses next hexadecimal sequence.
@@ -166,13 +162,14 @@ pub struct StrRead<'a> {
     /// A string with escapes, decoded: the runs between them taken as the
     /// input's text and each escape as a character, so that what is read
     /// is text without being checked again.
-    decoded: String,
+    decoded: Text,
 }
 
 /// Where a string's content is gathered once it has an escape: the bytes
-/// of a slice or a stream, or the text of a `&str`. `Source` is what a run
-/// between escapes is taken from.
-trait Scratch {
+/// of a slice or a stream, or the text of a `&str`, each wiped before it
+/// is gathered again (`crate::scratch`). `Source` is what a run between
+/// escapes is taken from.
+trait Gathering {
     /// The input a run is copied from.
     type Source: ?Sized;
     /// Emptied, for a string's first escape: an earlier string's content
@@ -189,12 +186,12 @@ trait Scratch {
     fn code_point(&mut self, n: u32);
 }
 
-impl Scratch for Vec<u8> {
+impl Gathering for Bytes {
     type Source = [u8];
 
     #[inline]
     fn clear(&mut self) {
-        Vec::clear(self);
+        Bytes::clear(self);
     }
 
     #[inline]
@@ -224,12 +221,12 @@ impl Scratch for Vec<u8> {
     }
 }
 
-impl Scratch for String {
+impl Gathering for Text {
     type Source = str;
 
     #[inline]
     fn clear(&mut self) {
-        String::clear(self);
+        Text::clear(self);
     }
 
     #[inline]
@@ -288,7 +285,7 @@ where
 {
     fn parse_str_bytes<'s, T, F>(
         &'s mut self,
-        scratch: &'s mut Vec<u8>,
+        scratch: &'s mut Bytes,
         validate: bool,
         result: F,
     ) -> Result<T, Error>
@@ -296,28 +293,29 @@ where
         T: 's,
         F: FnOnce(&'s Self, &'s [u8]) -> Result<T, Error>,
     {
-        let start = scratch.len();
-        let mut escapes = Escapes {
+        let mut string = InString {
             continued: 0,
-            raw: start,
+            run: scratch.len(),
         };
-        match self.string_bytes(scratch, validate, &mut escapes) {
-            Ok(()) => {
-                self.iter.continued(escapes.continued(scratch, start));
-                result(self, scratch)
-            }
-            Err(error) => Err(escapes.in_string(scratch, start).place(error)),
+        let read = self.string_bytes(scratch, validate, &mut string);
+        // The string's bytes on the line the counter stands on that
+        // continue a character: no column of their own, whether the string
+        // ended or was refused.
+        self.iter.continued(string.counted(scratch));
+        match read {
+            Ok(()) => result(self, scratch),
+            Err(error) => Err(error.placed_again(self.iter.location_of(string.trailing(scratch)))),
         }
     }
 
     /// A string's content, up to and with its closing quotation mark, into
-    /// `scratch`, what its escapes decode to noted in `escapes`.
+    /// `scratch`, counted in `string` as it stands in the input.
     #[inline]
     fn string_bytes(
         &mut self,
-        scratch: &mut Vec<u8>,
+        scratch: &mut Bytes,
         validate: bool,
-        escapes: &mut Escapes,
+        string: &mut InString,
     ) -> Result<(), Error> {
         loop {
             let ch = next_or_eof(self)?;
@@ -329,16 +327,30 @@ where
                 b'"' => return Ok(()),
                 b'\\' => {
                     let decoded = scratch.len();
+                    let line = self.iter.line_start();
                     let unescaped = parse_escape(self, validate, scratch);
-                    escapes.decoded(scratch, decoded);
+                    if self.iter.line_start() == line {
+                        string.run_ended(scratch, decoded);
+                    } else {
+                        // The escape read a line's end, where a character
+                        // of it was awaited or after a lone surrogate: what
+                        // the string holds before it lies on the line ended.
+                        string.line_ended(scratch);
+                    }
                     unescaped?;
                 }
                 _ => {
-                    if validate {
+                    if ch == b'\n' || ch == b'\r' {
+                        // The counter ended its line at this byte: what the
+                        // string holds before it lies on the line ended.
+                        string.line_ended(scratch);
+                    } else {
                         // The control character, read last, is a character
                         // of its own: the refusal names it, not the
                         // character before it.
-                        escapes.raw = scratch.len();
+                        string.run_ended(scratch, scratch.len());
+                    }
+                    if validate {
                         return error(self, ErrorCode::ControlCharacterWhileParsingString);
                     }
                     scratch.push(ch);
@@ -346,117 +358,72 @@ where
             }
         }
     }
-
-    /// A string passed over, up to and with its closing quotation mark,
-    /// each byte that continues a character counted in `text`.
-    fn ignore_string(&mut self, text: &mut InString) -> Result<(), Error> {
-        loop {
-            let ch = next_or_eof(self)?;
-            if !is_escape(ch, true) {
-                text.byte(ch);
-                continue;
-            }
-            match ch {
-                b'"' => return Ok(()),
-                b'\\' => {
-                    text.escape();
-                    ignore_escape(self)?;
-                }
-                _ => {
-                    text.escape();
-                    return error(self, ErrorCode::ControlCharacterWhileParsingString);
-                }
-            }
-        }
-    }
 }
 
-/// A stream's string as it is read: only inside a string may a byte beyond
-/// ASCII stand, so the stream's counter counts bytes and the string's
-/// reader the bytes that continue a character, handed to the counter when
-/// the string ends; a refusal inside it is moved back by them. Measured by
+/// A stream's string as it is read into the scratch space: only inside a
+/// string may a byte beyond ASCII stand, so the stream's counter counts
+/// bytes and the string's reader the bytes that continue a character,
+/// handed to the counter when the string ends or is refused. Measured by
 /// measurement 0444: the counter taking every byte apart made reading a
-/// stream up to 11 % slower than `serde_json`. A string read is counted
-/// once it is in the scratch space, its bytes at once (`Escapes`); a
-/// string passed over, byte by byte as it is read.
-#[derive(Default)]
+/// stream up to 11 % slower than `serde_json`. The scratch space holds the
+/// string's own bytes but where an escape stood, so the string is counted
+/// there, run by run -- the bytes between two escapes, or a line's end and
+/// an escape -- in one pass over each, rather than byte by byte as it is
+/// read (which cost reading a stream a twelfth more instructions than
+/// `serde_json`'s, measurement 0444, the profile of 2026-12-28).
+///
+/// What it counts lies on the line the counter stands on, by construction:
+/// where a string that is not checked holds a line's end, or an escape
+/// reads one, its count starts again there, as the counter's count of the
+/// line does. So the count handed never exceeds the bytes the counter has
+/// read on its line, and the column the counter takes it from never falls
+/// below nought.
 struct InString {
-    /// The string's bytes so far that continue a character.
+    /// The bytes of the string's runs ended so far, on its last line, that
+    /// continue a character.
     continued: usize,
-    /// Those of them at its end so far: the bytes after the start of the
-    /// character read last.
-    trailing: usize,
+    /// Where in the scratch space the run read since begins.
+    run: usize,
 }
 
 impl InString {
-    /// A byte of the string as it stands in the input.
+    /// The run ended at `end` of `scratch` by an escape, or by a control
+    /// character, each ASCII in the input: its bytes counted, and a run
+    /// begun after what `scratch` holds -- the escape decoded, which is no
+    /// byte of the input.
     #[inline]
-    fn byte(&mut self, byte: u8) {
-        let continues = is_continuation(byte);
-        self.continued += usize::from(continues);
-        self.trailing = if continues { self.trailing + 1 } else { 0 };
-    }
-
-    /// An escape, or a control character, read: ASCII, a character of its
-    /// own.
-    #[inline]
-    fn escape(&mut self) {
-        self.trailing = 0;
-    }
-
-    /// `error`, refused inside the string, at the character read last.
-    #[cold]
-    fn place(&self, error: Error) -> Error {
-        error.within_string(self.continued, self.trailing)
-    }
-}
-
-/// What the escapes of a stream's string read into the scratch space
-/// decoded to: the scratch space holds the string's own bytes but where an
-/// escape stood, so the string is counted there, in one pass when it ends,
-/// less the escapes' bytes, rather than byte by byte as it is read (which
-/// cost reading a stream a twelfth more instructions than `serde_json`'s,
-/// measurement 0444, the profile of 2026-12-28).
-struct Escapes {
-    /// The bytes the escapes decoded to that continue a character.
-    continued: usize,
-    /// Where in the scratch space the string's bytes after its last
-    /// escape begin.
-    raw: usize,
-}
-
-impl Escapes {
-    /// An escape read, or refused, into `scratch` from `decoded` on. What
-    /// one byte holds is ASCII and continues nothing; only a `\u` escape
-    /// beyond ASCII decodes to more, and is counted.
-    #[inline]
-    fn decoded(&mut self, scratch: &[u8], decoded: usize) {
-        let escape = &scratch[decoded..];
-        if escape.len() > 1 {
-            self.continued += continuations(escape);
+    fn run_ended(&mut self, scratch: &[u8], end: usize) {
+        if self.run < end {
+            self.continued += continuations(&scratch[self.run..end]);
         }
-        self.raw = scratch.len();
+        self.run = scratch.len();
     }
 
-    /// The bytes of the string in `scratch` from `start` on that continue
-    /// a character as it stands in the input.
+    /// A line's end read, not yet in `scratch`: the string's bytes before
+    /// it lie on the line it ends, and are counted no more.
     #[inline]
-    fn continued(&self, scratch: &[u8], start: usize) -> usize {
-        continuations(&scratch[start..]) - self.continued
+    fn line_ended(&mut self, scratch: &[u8]) {
+        self.continued = 0;
+        self.run = scratch.len();
     }
 
-    /// The string in `scratch` from `start` on, counted as it stands in
-    /// the input, for a refusal inside it.
+    /// The bytes of the string on its last line that continue a character,
+    /// `scratch` as the string's reading left it.
+    #[inline]
+    fn counted(&self, scratch: &[u8]) -> usize {
+        self.continued + continuations(&scratch[self.run..])
+    }
+
+    /// The bytes read last of the run read since that continue a
+    /// character: the count from the character they continue, whose start
+    /// a refusal at the end of the input names.
     #[cold]
-    fn in_string(&self, scratch: &[u8], start: usize) -> InString {
-        InString {
-            continued: self.continued(scratch, start),
-            trailing: scratch[self.raw..]
-                .iter()
-                .rev()
-                .take_while(|byte| is_continuation(**byte))
-                .count(),
-        }
+    fn trailing(&self, scratch: &[u8]) -> usize {
+        scratch[self.run..]
+            .iter()
+            .rev()
+            .take_while(|byte| is_continuation(**byte))
+            .count()
     }
 }
 
@@ -520,7 +487,7 @@ where
 
     fn parse_str<'s>(
         &'s mut self,
-        scratch: &'s mut Vec<u8>,
+        scratch: &'s mut Bytes,
     ) -> Result<Reference<'de, 's, str>, Error> {
         self.parse_str_bytes(scratch, true, as_str)
             .map(Reference::Copied)
@@ -528,21 +495,10 @@ where
 
     fn parse_str_raw<'s>(
         &'s mut self,
-        scratch: &'s mut Vec<u8>,
+        scratch: &'s mut Bytes,
     ) -> Result<Reference<'de, 's, [u8]>, Error> {
         self.parse_str_bytes(scratch, false, |_, bytes| Ok(bytes))
             .map(Reference::Copied)
-    }
-
-    fn ignore_str(&mut self) -> Result<(), Error> {
-        let mut text = InString::default();
-        match self.ignore_string(&mut text) {
-            Ok(()) => {
-                self.iter.continued(text.continued);
-                Ok(())
-            }
-            Err(error) => Err(text.place(error)),
-        }
     }
 }
 
@@ -641,7 +597,7 @@ impl<'a> SliceRead<'a> {
     /// data so we avoid copying into the scratch space.
     fn parse_str_bytes<'s, T, F>(
         &'s mut self,
-        scratch: &'s mut Vec<u8>,
+        scratch: &'s mut Bytes,
         validate: bool,
         result: F,
     ) -> Result<Reference<'a, 's, T>, Error>
@@ -670,7 +626,7 @@ impl<'a> SliceRead<'a> {
         reason = "measured: left to the optimiser, it stays a call of its own"
     )]
     #[inline(always)]
-    fn parse_str_place<S: Scratch>(
+    fn parse_str_place<S: Gathering>(
         &mut self,
         source: &S::Source,
         scratch: &mut S,
@@ -769,38 +725,16 @@ impl<'a> Read<'a> for SliceRead<'a> {
 
     fn parse_str<'s>(
         &'s mut self,
-        scratch: &'s mut Vec<u8>,
+        scratch: &'s mut Bytes,
     ) -> Result<Reference<'a, 's, str>, Error> {
         self.parse_str_bytes(scratch, true, as_str)
     }
 
     fn parse_str_raw<'s>(
         &'s mut self,
-        scratch: &'s mut Vec<u8>,
+        scratch: &'s mut Bytes,
     ) -> Result<Reference<'a, 's, [u8]>, Error> {
         self.parse_str_bytes(scratch, false, |_, bytes| Ok(bytes))
-    }
-
-    fn ignore_str(&mut self) -> Result<(), Error> {
-        loop {
-            self.skip_to_escape(true);
-            if self.index == self.slice.len() {
-                return error(self, ErrorCode::EofWhileParsingString);
-            }
-            match self.slice[self.index] {
-                b'"' => {
-                    self.index += 1;
-                    return Ok(());
-                }
-                b'\\' => {
-                    self.index += 1;
-                    ignore_escape(self)?;
-                }
-                _ => {
-                    return error(self, ErrorCode::ControlCharacterWhileParsingString);
-                }
-            }
-        }
     }
 
     #[inline]
@@ -826,7 +760,7 @@ impl<'a> StrRead<'a> {
         StrRead {
             delegate: SliceRead::new(s.as_bytes()),
             text: s,
-            decoded: String::new(),
+            decoded: Text::default(),
         }
     }
 }
@@ -863,25 +797,21 @@ impl<'a> Read<'a> for StrRead<'a> {
     /// the reader's own, its runs the input's text and each escape a
     /// character, where `scratch`'s bytes would need checking again
     /// (measurement 0444).
-    fn parse_str<'s>(&'s mut self, _: &'s mut Vec<u8>) -> Result<Reference<'a, 's, str>, Error> {
+    fn parse_str<'s>(&'s mut self, _: &'s mut Bytes) -> Result<Reference<'a, 's, str>, Error> {
         match self
             .delegate
             .parse_str_place(self.text, &mut self.decoded, true)?
         {
             Place::Borrowed(start, end) => Ok(Reference::Borrowed(&self.text[start..end])),
-            Place::Copied => Ok(Reference::Copied(&self.decoded)),
+            Place::Copied => Ok(Reference::Copied(&*self.decoded)),
         }
     }
 
     fn parse_str_raw<'s>(
         &'s mut self,
-        scratch: &'s mut Vec<u8>,
+        scratch: &'s mut Bytes,
     ) -> Result<Reference<'a, 's, [u8]>, Error> {
         self.delegate.parse_str_raw(scratch)
-    }
-
-    fn ignore_str(&mut self) -> Result<(), Error> {
-        self.delegate.ignore_str()
     }
 }
 
@@ -972,7 +902,7 @@ fn as_str<'de, 's, R: Read<'de>>(read: &R, slice: &'s [u8]) -> Result<&'s str, E
 
 /// Parses a JSON escape sequence and appends it into the scratch space. Assumes
 /// the previous byte read was a backslash.
-fn parse_escape<'de, R: Read<'de>, S: Scratch + ?Sized>(
+fn parse_escape<'de, R: Read<'de>, S: Gathering + ?Sized>(
     read: &mut R,
     validate: bool,
     scratch: &mut S,
@@ -998,7 +928,7 @@ fn parse_escape<'de, R: Read<'de>, S: Scratch + ?Sized>(
 /// Parses a JSON \u escape and appends it into the scratch space. Assumes `\u`
 /// has just been read.
 #[cold]
-fn parse_unicode_escape<'de, R: Read<'de>, S: Scratch + ?Sized>(
+fn parse_unicode_escape<'de, R: Read<'de>, S: Gathering + ?Sized>(
     read: &mut R,
     validate: bool,
     scratch: &mut S,
@@ -1074,14 +1004,14 @@ fn parse_unicode_escape<'de, R: Read<'de>, S: Scratch + ?Sized>(
 }
 
 /// Adds a WTF-8 code point beyond ASCII to the end of the buffer, an ASCII
-/// one being its byte (`Scratch::code_point`). This is a more efficient
+/// one being its byte (`Gathering::code_point`). This is a more efficient
 /// implementation of `String::push`. The code point may be a surrogate.
 #[inline]
 #[expect(
     clippy::cast_possible_truncation,
     reason = "each cast takes bits UTF-8 puts in one byte, shifted and masked below 256 first"
 )]
-fn push_wtf8_codepoint(n: u32, scratch: &mut Vec<u8>) {
+fn push_wtf8_codepoint(n: u32, scratch: &mut Bytes) {
     // UTF-8's encoding, applied to every code point from 0x80 to below
     // 0x11_0000 -- surrogates too, which only a reader that does not
     // validate passes on (WTF-8).
@@ -1103,33 +1033,6 @@ fn push_wtf8_codepoint(n: u32, scratch: &mut Vec<u8>) {
         ],
     };
     scratch.extend_from_slice(encoded);
-}
-
-/// Parses a JSON escape sequence and discards the value. Assumes the previous
-/// byte read was a backslash.
-fn ignore_escape<'de, R>(read: &mut R) -> Result<(), Error>
-where
-    R: ?Sized + Read<'de>,
-{
-    let ch = next_or_eof(read)?;
-
-    match ch {
-        b'"' | b'\\' | b'/' | b'b' | b'f' | b'n' | b'r' | b't' => {}
-        b'u' => {
-            // At this point we don't care if the codepoint is valid. We just
-            // want to consume it. We don't actually know what is valid or not
-            // at this point, because that depends on if this string will
-            // ultimately be parsed into a string or a byte buffer in the "real"
-            // parse.
-
-            read.decode_hex_escape()?;
-        }
-        _ => {
-            return error(read, ErrorCode::InvalidEscape);
-        }
-    }
-
-    Ok(())
 }
 
 /// Each byte's value as a hexadecimal digit, or -1 where it is none, for
@@ -1220,7 +1123,7 @@ mod tests {
         // scratch that would be checked as UTF-8 again; one without is the
         // input's own text; each string read anew.
         let mut read = StrRead::new("\u{e9}\\u00e9\\ud83d\\ude00\\n\" \"c\\td\" \"plain\"");
-        let mut scratch = Vec::new();
+        let mut scratch = crate::scratch::Bytes::default();
         let first = read.parse_str(&mut scratch).expect("text");
         assert!(
             matches!(first, Reference::Copied("\u{e9}\u{e9}\u{1f600}\n")),
