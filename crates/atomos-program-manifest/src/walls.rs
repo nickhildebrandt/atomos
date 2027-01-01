@@ -110,12 +110,18 @@ pub enum Network {
     /// machine's network namespace, netlink, and the sockets bound to paths
     /// -- what a service is that watches the kernel's tables and tells
     /// systemd and the journal what it found, each over a local socket
-    /// (`atomos-node observe-isolation`), and what the atomos Network
-    /// Manager is, which writes the machine's links, addresses and routes
-    /// over netlink and answers whoever asks about them over a local socket
-    /// (decision 0121; decided.md's "with `CAP_NET_ADMIN` and `AF_NETLINK`
-    /// and `AF_UNIX` alone"). No socket a packet leaves by.
+    /// (`atomos-node observe-isolation`). No socket a packet leaves by.
     KernelAndUnix,
+    /// The kernel's own view of the network, local sockets and the links'
+    /// frames: the machine's network namespace, netlink, the sockets bound
+    /// to paths, and packet sockets, and nothing over IP -- what the atomos
+    /// Network Manager's reconciler is, which writes the machine's links,
+    /// addresses and routes over netlink, answers whoever asks about them
+    /// over a local socket (decision 0121), and makes the packet socket of
+    /// each link it hands that link's engine, which reads the link's frames
+    /// confined (decision 0139; roadmap M21.6). A packet can leave by such
+    /// a socket, which is why it is this one service's network alone.
+    KernelUnixAndFrames,
     /// The machine's interfaces down to their frames, over IPv4: the
     /// machine's network namespace, local sockets, IPv4's, and packet
     /// sockets -- what a DHCP server is, which answers a client that has no
@@ -1047,6 +1053,11 @@ impl Network {
             ],
             Self::Kernel => &[AddressFamily::Netlink],
             Self::KernelAndUnix => &[AddressFamily::Unix, AddressFamily::Netlink],
+            Self::KernelUnixAndFrames => &[
+                AddressFamily::Unix,
+                AddressFamily::Netlink,
+                AddressFamily::Packet,
+            ],
             Self::Link => &[
                 AddressFamily::Unix,
                 AddressFamily::Inet,
