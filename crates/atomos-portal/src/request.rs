@@ -4,13 +4,11 @@
 //! Desktop Portal specification, `org.freedesktop.portal.Request`): the
 //! one module through which every asking portal answers.
 //!
-//! **What a request is.** A portal whose answer waits for a person -- a
-//! file picked, a location allowed, a screen chosen -- does not keep its
-//! caller's call open: it makes a request object, returns its path at once
-//! and answers later on it, with the signal `Response(u response, a{sv}
-//! results)` ([`Response`]). The caller names the path's last element in
-//! its options (`handle_token`, [`TOKEN`]), so that it follows the signal
-//! before it calls; the path and the token's grammar are [`crate::handle`]'s.
+//! **What a request is** is the protocol's, written once for the portal
+//! and its client in `atomos_portal_interface::request`: an object at the
+//! path the caller's token makes, answered later by `Response(u response,
+//! a{sv} results)` to its caller alone, its codes and the one rule of which
+//! code a refusal answers (`Ending::response`) among it.
 //!
 //! **What the module does, and what the asking portal does.** An asking
 //! portal [`Requests::open`]s a request for its caller with a value of its
@@ -34,47 +32,15 @@ use std::num::NonZeroU32;
 use atomos_dbus::message::{self, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::value::{Array, Value};
-use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_portal_interface::handle::Kind;
+use atomos_portal_interface::request::{INTERFACE, RESPONSE, Response, TOKEN};
 
 use crate::call::RequestMethod;
 use crate::caller::Caller;
 use crate::handle::{self, Answered, Error, Handles};
 
-/// The interface of a request's object.
-pub const INTERFACE: ReverseDomainName =
-    ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.portal.Request");
-
-/// The path every request's object lies below.
-pub const ROOT: &str = "/org/freedesktop/portal/desktop/request";
-
-/// The option a caller names its request's token by.
-pub const TOKEN: &str = "handle_token";
-
 /// What introspection of a request's object answers.
 pub const INTROSPECTION: &str = include_str!("../data/introspection/request.xml");
-
-/// How a request ended, as `Response` says it to the caller.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Response {
-    /// The person answered, and the results say what: `0`.
-    Success,
-    /// The person cancelled: `1`.
-    Cancelled,
-    /// It ended in some other way -- refused, or failed: `2`.
-    Other,
-}
-
-impl Response {
-    /// The number the specification gives it.
-    #[must_use]
-    pub const fn code(self) -> u32 {
-        match self {
-            Self::Success => 0,
-            Self::Cancelled => 1,
-            Self::Other => 2,
-        }
-    }
-}
 
 /// The live requests, each with the value of the asking portal's that
 /// waits on it.
@@ -89,7 +55,7 @@ impl<P> Requests<P> {
     #[must_use]
     pub(crate) const fn new() -> Self {
         Self {
-            handles: Handles::new(ROOT),
+            handles: Handles::new(Kind::Request),
         }
     }
 
@@ -99,7 +65,7 @@ impl<P> Requests<P> {
     ///
     /// # Errors
     ///
-    /// [`handle::token`]'s for the option, and [`Error::Unnamed`],
+    /// [`handle::token`]'s for the option, and [`Error::Handle`],
     /// [`Error::Limit`] and [`Error::Live`]; each answered as
     /// [`Error::refusal`] names.
     pub fn open(
@@ -131,7 +97,7 @@ impl<P> Requests<P> {
             return Ok(None);
         };
         let results = Value::Array(Array::variant_dictionary(results));
-        let signal = Message::signal(path, INTERFACE, "Response")
+        let signal = Message::signal(path, INTERFACE, RESPONSE)
             .and_then(|signal| signal.with_destination(&owner.name))
             .and_then(|signal| signal.with_body(vec![response.code().into(), results]))?;
         // Written once here, so that a signal that cannot be sent ends
@@ -192,8 +158,10 @@ mod tests {
     use atomos_dbus::message::{Kind, Message};
     use atomos_dbus::specified::{INVALID_ARGS, UNKNOWN_OBJECT};
     use atomos_dbus::value::{Array, Value};
+    use atomos_portal_interface::handle;
+    use atomos_portal_interface::request::{INTERFACE, ROOT, Response, TOKEN};
 
-    use super::{INTERFACE, INTROSPECTION, ROOT, Requests, Response, TOKEN};
+    use super::{INTROSPECTION, Requests};
     use crate::call::{self, Call, RequestMethod};
     use crate::caller::{App, Caller};
     use crate::handle::Error;
@@ -238,14 +206,9 @@ mod tests {
         (answered.reply, answered.ended)
     }
 
-    #[test]
-    fn the_response_codes_are_the_specification_s() {
-        assert_eq!(
-            [Response::Success, Response::Cancelled, Response::Other].map(Response::code),
-            [0, 1, 2]
-        );
-    }
-
+    /// Verifies: REQ-PERM-174, REQ-PERM-177. Technique: state transition
+    /// (opened, responded, responded again). Oracle: specification --
+    /// `Response` to the caller's unique name alone, before the object ends.
     #[test]
     fn an_opened_request_lives_at_its_token_s_path_until_it_responds_to_its_caller_alone() {
         let mut requests = Requests::new();
@@ -296,12 +259,14 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PERM-175. Technique: partition (empty, a dash, another
+    /// type). Oracle: specification -- invalid arguments, and no object.
     #[test]
     fn a_token_that_breaks_its_grammar_opens_no_request() {
         let mut requests = Requests::new();
         for (options, error) in [
-            (token(""), Error::Empty),
-            (token("a-b"), Error::Character('-')),
+            (token(""), Error::Handle(handle::Error::Empty)),
+            (token("a-b"), Error::Handle(handle::Error::Character('-'))),
             (
                 Array::variant_dictionary([(TOKEN.to_owned(), Value::Uint32(7))]),
                 Error::Kind {
@@ -319,6 +284,8 @@ mod tests {
         assert!(requests.owners().is_empty());
     }
 
+    /// Verifies: REQ-PERM-178. Technique: state transition (introspected,
+    /// closed, closed again). Oracle: specification -- `Request.Close`.
     #[test]
     fn its_caller_closes_it_and_no_response_follows() {
         let mut requests = Requests::new();
@@ -351,6 +318,9 @@ mod tests {
         assert_eq!(ended, None);
     }
 
+    /// Verifies: REQ-PERM-176. Technique: decision table (another
+    /// connection's `Close` and introspection, a path of nothing). Oracle:
+    /// specification -- `UnknownObject`, as for no object.
     #[test]
     fn another_connection_finds_no_object_at_a_caller_s_request() {
         let mut requests = Requests::new();
@@ -384,6 +354,8 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PERM-179. Technique: state transition (two callers, one
+    /// departed). Oracle: specification.
     #[test]
     fn a_departed_caller_s_requests_end_and_respond_no_more() {
         let mut requests = Requests::new();
@@ -412,6 +384,9 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PERM-177. Technique: fault injection (results nested
+    /// past a message's depth). Oracle: specification -- the object ends only
+    /// once its signal is made.
     #[test]
     fn a_response_that_cannot_be_written_ends_nothing() {
         let mut requests = Requests::new();
@@ -435,6 +410,8 @@ mod tests {
         ));
     }
 
+    /// Verifies: REQ-PERM-176. Technique: boundary (a call with no sender).
+    /// Oracle: specification -- `UnknownObject`.
     #[test]
     fn a_call_from_no_sender_is_answered_as_absent() {
         let mut requests = Requests::<()>::new();

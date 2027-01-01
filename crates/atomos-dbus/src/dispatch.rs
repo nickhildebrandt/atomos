@@ -152,6 +152,8 @@ struct Inner {
     served: BTreeMap<String, Served>,
     /// The number of the next subscription.
     next: u64,
+    /// The last number the connection counted ([`Dispatcher::counted`]).
+    counted: u64,
     /// The loop's timers: a deadline, and what it fires.
     timer: Timing,
     /// A timer taken out of the loop.
@@ -275,6 +277,7 @@ impl Dispatcher {
             subscriptions: BTreeMap::new(),
             served: BTreeMap::new(),
             next: 0,
+            counted: 0,
             timer: Box::new(move |within, fired: Box<dyn FnOnce()>| {
                 let mut fired = Some(fired);
                 timers.insert_source(Timer::from_duration(within), move |_, _| {
@@ -356,6 +359,31 @@ impl Dispatcher {
     #[must_use]
     pub fn ended(&self) -> bool {
         self.inner.borrow().end
+    }
+
+    /// The unique name the bus gave the connection (`Hello`): none for a
+    /// connection to a peer without a bus, which has no name. What a
+    /// protocol builds an object path of the caller's from -- a portal's
+    /// request and session objects -- before the connection sends the call
+    /// that makes them.
+    #[must_use]
+    pub fn unique_name(&self) -> Option<BusName> {
+        match &self.inner.borrow().endpoint {
+            Endpoint::Bus(connection) => Some(connection.unique_name().clone()),
+            Endpoint::Peer(_) => None,
+        }
+    }
+
+    /// The next number of the connection's own count, from 1: unique on
+    /// the connection, however many parts of a program ask it, as long as
+    /// the connection lives -- what a protocol names the objects it makes of
+    /// the connection's by, a portal's handle tokens among them, which two
+    /// clients on one connection must never name twice.
+    #[must_use]
+    pub fn counted(&self) -> u64 {
+        let mut inner = self.inner.borrow_mut();
+        inner.counted += 1;
+        inner.counted
     }
 
     /// `message` sent, queued behind what waits already, never waited for:
@@ -1558,6 +1586,42 @@ mod tests {
         );
         drop(never);
         assert_eq!(*ended.borrow(), None);
+    }
+
+    /// Verifies: REQ-BUS-175. Technique: partition -- a connection to a bus,
+    /// one to a peer without one. Oracle: specification -- the name is the
+    /// one the bus's `Hello` gave, and a peer without a bus names none.
+    #[test]
+    fn a_connection_to_a_bus_is_named_by_its_hello_and_one_to_a_peer_by_none() {
+        let bus = Bus::start("dbus-dispatch");
+        let event_loop = event_loop();
+        let handle = event_loop.handle();
+        let ended = Rc::default();
+        let connection = connected(&bus);
+        let name = connection.unique_name().clone();
+        assert!(name.is_unique());
+        let on_bus = dispatched(connection, &handle, &ended);
+        assert_eq!(on_bus.unique_name(), Some(name));
+        let (peer, _other) = crate::peer_to_peer::tests::pair();
+        let to_peer = Dispatcher::to_peer(peer, &handle, |_| {}).expect("dispatched");
+        assert_eq!(to_peer.unique_name(), None);
+    }
+
+    /// Verifies: REQ-BUS-174. Technique: partition -- two handles of one
+    /// connection, and another connection. Oracle: specification -- the
+    /// count is the connection's: no number twice on one connection,
+    /// whichever handle asks, and each connection counts from 1.
+    #[test]
+    fn a_connection_counts_each_number_once_whichever_handle_asks() {
+        let (peer, _other) = crate::peer_to_peer::tests::pair();
+        let (second, _its_other) = crate::peer_to_peer::tests::pair();
+        let event_loop = event_loop();
+        let handle = event_loop.handle();
+        let one = Dispatcher::to_peer(peer, &handle, |_| {}).expect("dispatched");
+        let clone = one.clone();
+        assert_eq!([one.counted(), clone.counted(), one.counted()], [1, 2, 3]);
+        let another = Dispatcher::to_peer(second, &handle, |_| {}).expect("dispatched");
+        assert_eq!(another.counted(), 1);
     }
 
     /// Verifies: REQ-BUS-165. Technique: example. Oracle: specification --

@@ -30,7 +30,12 @@
 //! or a file, a location allowed, a screen picked -- answer through request
 //! objects ([`request`]), and those that serve a caller over time keep
 //! session objects ([`session`]): one module each, which every asking
-//! portal calls, its path, token and owner [`handle`]'s. No asking portal
+//! portal calls, its owner and its count [`handle`]'s. What the portal and
+//! its callers share -- its name and object, a handle's path and token, a
+//! request's `Response` and its codes, a session's `Closed` and its
+//! signals, the Settings' and the Trash's answers -- is the protocol's,
+//! written once in `atomos-portal-interface` beside the one client every
+//! library program calls the portal by (§5d rule 4). No asking portal
 //! is served yet: the file chooser and opening a link or a file need the
 //! desktop's dialogs, its launcher and the document store (roadmap M22.98
 //! and M22.43), the others the permission service (M22.175); until one is,
