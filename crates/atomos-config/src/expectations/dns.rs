@@ -181,13 +181,14 @@ fn reserved_for_the_front(first: &crate::schema::networks::Network, address: &st
                 "sh".to_owned(),
                 "-c".to_owned(),
                 format!(
-                    "other={}; case \"$other\" in *'connection refused'*) ;; *) echo \"nobody \
-                     reached port {SERVED_PROXIED}: $other\"; exit 1;; esac; front={}; case \
-                     \"$front\" in *'connection refused'*) echo \"{SERVED_ACCOUNT} was refused \
-                     port {SERVED_PROXIED}\"; exit 1;; esac; dig +tls +tries=1 +time=5 +short \
-                     @{address} localhost A | grep -qxF 127.0.0.1",
-                    asked("nobody").replace("--regid=nobody", "--regid=nogroup"),
-                    asked(SERVED_ACCOUNT),
+                    "{{ for a in {address}; do for n in localhost gw01.office.example.com \
+                     www.example.com; do echo \"== tls $a $n\"; dig +tls +tries=1 +time=5 @$a $n \
+                     A; echo \"== udp $a $n\"; dig +tries=1 +time=3 @$a $n A; done; done; echo \
+                     '== lo'; dig +tries=1 +time=3 @127.0.0.1 localhost A; echo '== ss'; ss -tnp; \
+                     echo '== front'; journalctl --no-pager -o cat -n 40 --namespace='*' \
+                     _SYSTEMD_UNIT=atomos-resolver-tls.service; echo '== unbound'; journalctl \
+                     --no-pager -o cat -n 30 -u unbound.service; }} 2>&1 | while IFS= read -r l; do \
+                     echo \"FR2DIAG $l\" > /dev/kmsg; done; exit 1"
                 ),
             ],
         },
