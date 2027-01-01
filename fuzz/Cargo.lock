@@ -605,8 +605,6 @@ name = "atomos-config"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
- "atomos-archive-decoder",
- "atomos-archive-methods",
  "atomos-backup-moment",
  "atomos-brake",
  "atomos-catalogue",
