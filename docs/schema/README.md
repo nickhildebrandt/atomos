@@ -2065,7 +2065,7 @@ and a network it does not run is the safe reading -- it serves nothing there.
 
 | Role | Means | Then it may have |
 | --- | --- | --- |
-| `consumer` | somebody else runs this network and we are on it | `wifi` to join it, `internet` where the internet is behind it (`outbound`) or reaches in by it (`exposed`), `range` beside an address its DHCP server hands out, `vlan` if the provider asks for one |
+| `consumer` | somebody else runs this network and we are on it | `wifi` to join it, `internet` where the internet is behind it (`outbound`) or reaches in by it (`exposed`), `range` beside an address its DHCP server hands out -- where the internet is behind it, what an inward service is accepted from; where it is not, the subnet its lease's own table answers for (`to <range> table T`, beside the private ranges), no wider than a /8 -- `vlan` if the provider asks for one |
 | `provider` | we run it: we address it, serve DHCP, answer DNS | `subdomain`, `dhcp`, and a `vlan` it must have |
 
 **A network this machine runs says which VLAN it is.** Not optionally: the

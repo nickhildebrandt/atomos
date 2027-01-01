@@ -183,6 +183,25 @@ fn console(line: &str) {
 }
 
 #[cfg(test)]
+impl Transcript {
+    /// A transcript of a test's own, and what was said into it so far, line
+    /// by line, as its judge reads it back
+    /// ([`atomos_test_world::transcript::read`]).
+    pub(crate) fn kept() -> (Self, impl Fn() -> String) {
+        let kept = tests::Kept::default();
+        let transcript = Self::on(Box::new(kept.clone()));
+        let said = move || {
+            let written = kept.written.lock().expect("kept").clone();
+            atomos_test_world::transcript::read(&written)
+                .expect("whole records")
+                .said()
+                .to_owned()
+        };
+        (transcript, said)
+    }
+}
+
+#[cfg(test)]
 mod tests {
     use std::sync::{Arc, Mutex};
 
@@ -190,8 +209,8 @@ mod tests {
 
     /// A port that keeps what is written to it, or refuses every write.
     #[derive(Clone, Default)]
-    struct Kept {
-        written: Arc<Mutex<Vec<u8>>>,
+    pub(super) struct Kept {
+        pub(super) written: Arc<Mutex<Vec<u8>>>,
         refuses: bool,
     }
 

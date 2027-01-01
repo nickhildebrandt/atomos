@@ -1245,6 +1245,37 @@ pub enum Check {
         /// The address it is sent to.
         destination: std::net::Ipv4Addr,
     },
+    /// A lease on `network`, a network that is no way out, answers for no
+    /// more than it may (Q-330; finding acts-r5-1): the address it gave the
+    /// machine lies in the private ranges or in `range`, the subnet the
+    /// configuration says the network is numbered from, and that range is
+    /// no wider than the lease's own subnet; `away`, an address only a
+    /// default route leads to, and the router it leads to are answered by
+    /// the machine's first way out, `way_out` -- each asked of the kernel's
+    /// rules and tables as a packet would be -- or, on a machine with no
+    /// way out, `away` by no route at all.
+    LeaseAside {
+        /// The network the lease is on, by its link's name.
+        network: String,
+        /// The machine's first way out, by its link's name; none where it
+        /// has none.
+        way_out: Option<String>,
+        /// An address only a default route leads to.
+        away: std::net::IpAddr,
+        /// The network's written range, where it says one.
+        range: Option<atomos_ip_address::Prefix>,
+        /// The machine's other networks learnt by DHCP that are no way out,
+        /// by their links' names: the only links but its own that may
+        /// answer its own subnet -- by a wider private route of theirs,
+        /// asked first on today's NetworkManager path (decision 0137's note
+        /// of 2026-12-31, G3, accepted until 12-netswitch).
+        beside: Vec<String>,
+        /// The networks the machine serves, by their links' names: a packet
+        /// arriving on each, from a host of it, to the address only a
+        /// default route leads to is forwarded by the way out -- or, with
+        /// none, by no route.
+        served: Vec<String>,
+    },
     /// The build produced this artefact.
     ///
     /// Checked offline against what the build wrote, not inside the image:

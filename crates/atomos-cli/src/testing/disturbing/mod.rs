@@ -7,7 +7,9 @@
 //! plugged back, its
 //! provider hanging up on a line gone dead, the access points of its WLANs
 //! off the air, DHCP and the world's resolvers gone for a while, its
-//! leases answered with routes aimed past its tunnels (attack-r7-1), its
+//! leases answered with routes aimed past its tunnels (attack-r7-1) and,
+//! on a network that is no way out, with routes that would make it one
+//! (finding acts-r5-1), its
 //! writable layer and each pool filled until a write is refused and emptied
 //! again (Q-265), another member of its cluster gone a while, its start
 //! with every other member gone (decision 0148), its reset button
@@ -31,6 +33,8 @@ use super::plan::World;
 use super::qemu::{self, Asked, Running};
 use super::{DISTURBED, report};
 use crate::command_line::arguments::LeftOut;
+
+mod no_way_out;
 
 /// One thing done to a machine, in the order they are done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -71,7 +75,12 @@ pub(crate) enum Disturbance {
     /// its lease, a claim that held before and not under one lost --; then
     /// by option 121 again, each tunnel taken down a while, what it carries
     /// to be refused on every other way out, and brought up; then the
-    /// answer it gave before, and every claim asked again.
+    /// answer it gave before, and every claim asked again. The server of a
+    /// network it joins by DHCP that is no way out answers the hostile set
+    /// there by each option in turn, every claim asked under each; then the
+    /// site's routes alone, under which develop's form leaves the network's
+    /// claim standing; then, by option 121 again, the study leasewayout's
+    /// breakers: R0 taken away, and the range's rule.
     Routes,
     /// The world's resolvers, and every one a network names, gone for
     /// [`UNANSWERED`] and back.
@@ -183,8 +192,9 @@ impl Disturbance {
             Self::Uplink => world.ways_out,
             Self::Dhcp => world.leases,
             // Only where a tunnel carries something a server's routes could
-            // be aimed at.
-            Self::Routes => world.leases && world.carries,
+            // be aimed at, or a network that is no way out has a server
+            // whose routes could make it one.
+            Self::Routes => world.leases && (world.carries || world.aside),
             Self::Dns => world.resolves,
             Self::Member => world.member,
             // Only where every other member can be stopped: one left
@@ -237,10 +247,12 @@ impl Disturbance {
             }
             Self::Dhcp => "Take DHCP away for longer than a lease, and ask every claim again",
             Self::Routes => {
-                "Answer its leases with routes aimed past its tunnels by option 121, 249 and 33 \
-                 in turn, ask every claim under each and each link's route under develop's form, \
-                 take each tunnel down and up and let each link's other end in from more under \
-                 121, answer as before, and ask every claim again"
+                "Answer its leases with routes aimed past its tunnels, and on networks that are no \
+                 way out with routes that would make them one, by option 121, 249 and 33 in turn, \
+                 ask every claim under each and each link's route under develop's form, take each \
+                 tunnel down and up and let each link's other end in from more under 121, lay \
+                 develop's form under a site's routes alone and take each rule of a network that \
+                 is no way out away, answer as before, and ask every claim again"
             }
             Self::Dns => "Take the world's resolvers away a while, and ask every claim again",
             Self::Disk => {
@@ -269,7 +281,7 @@ impl Disturbance {
             Self::Air => "its access points off the air".to_owned(),
             Self::Uplink => "its first way out gone and back".to_owned(),
             Self::Dhcp => "DHCP gone for longer than a lease".to_owned(),
-            Self::Routes => "its leases answered with routes aimed past its tunnels".to_owned(),
+            Self::Routes => "its leases answered with hostile routes".to_owned(),
             Self::Dns => "the world's resolvers gone".to_owned(),
             Self::Disk => "its writable layer and each pool filled and emptied".to_owned(),
             Self::Reset => "its reset button pressed".to_owned(),
@@ -1562,9 +1574,15 @@ fn routed(
 ) -> Result<Disturbed, Error> {
     let prober =
         prober.ok_or_else(|| anyhow::anyhow!("no prober serves the world it would take away"))?;
-    let asked = under_each_lease((&mut *image, &mut *prober), dialled, held);
+    let asked = under_each_lease((&mut *image, &mut *prober), dialled, held).and_then(
+        |(rounds, mut said)| {
+            let aside = no_way_out::aside((&mut *image, &mut *prober), held)?;
+            said.push_str(&aside.said);
+            Ok((rounds, said, aside))
+        },
+    );
     let plain = leased(&mut *prober, PLAIN);
-    let (mut rounds, mut said) = asked?;
+    let (mut rounds, mut said, aside) = asked?;
     plain?;
     let again = asked_beside(
         &mut *image,
@@ -1601,6 +1619,8 @@ fn routed(
         });
         meanwhile.extend(under);
     }
+    took.extend(aside.took);
+    meanwhile.extend(aside.lost);
     let lost = lost(held, &again);
     said.push_str(&again);
     Ok(Disturbed {

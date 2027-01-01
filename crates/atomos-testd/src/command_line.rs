@@ -154,8 +154,9 @@ pub static VERIFY: Command = Command {
 pub static SERVE_DHCP: Command = Command {
     description: "Serves DHCP on DEVICE from OWN, handing out ADDRESS with PREFIX, and writes \
                   the lease taken to TAKEN: the network a machine joins, or a breaker's rogue \
-                  server. Where ROUTE words follow -- classless, microsoft or classful, then \
-                  each route's network -- it says those routes beside its router.",
+                  server. Where the first ROUTE word is a number, it hands the address out for \
+                  that many seconds. Where ROUTE words follow -- classless, microsoft or \
+                  classful, then each route's network -- it says those routes beside its router.",
     operands: &[
         Operand::new(
             Argument::new("DEVICE", Kind::Text),
@@ -177,7 +178,8 @@ pub static SERVE_DHCP: Command = Command {
         Operand::new(
             Argument::new("ROUTE", Kind::Text),
             Arity::Any,
-            "the routes' carrier, then each route's network",
+            "how long a lease lasts, in seconds, where a number comes first; then the routes' \
+             carrier and each route's network",
         ),
     ],
     exits: &EXITS,

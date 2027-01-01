@@ -370,6 +370,21 @@ fn networks(plan: &Plan, links: &BTreeMap<&InterfaceName, &Link>) -> Result<(), 
             table(&what(), place.table)?;
         }
     }
+    // Each learnt network's routing has a table and rules of its own, asked
+    // before what they are to be asked before, for so many and no more.
+    if let Some(past) = plan
+        .networks
+        .iter()
+        .filter(|network| network.addressing == Addressing::Learnt)
+        .nth(usize::try_from(crate::LEARNT_AT_MOST).unwrap_or(usize::MAX))
+    {
+        return Err(Error::Unbounded {
+            what: format!("the network {}", past.name),
+            why: "it is past the machine's forty-fourth learnt network: forty-four have a table \
+                  and rules of their own, asked before main or the ways out's places, and no \
+                  more",
+        });
+    }
     Ok(())
 }
 

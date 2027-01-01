@@ -1357,7 +1357,16 @@ fn a_build_counts_a_settings_file_s_bond_card_by_card_where_the_ingress_program_
                 "  - name: n{number}\n    vlan: {number}\n    internet: none"
             )
             .expect("a string takes what is written");
-            writeln!(joined, "  - network: n{number}").expect("a string takes what is written");
+            // At a fixed address each: a machine learns its address by DHCP
+            // on forty-four networks at most (`LEARNT_AT_MOST`), each
+            // lease's rules of their own.
+            writeln!(
+                joined,
+                "  - network: n{number}\n    address: 10.{}.{}.2/24",
+                number / 256,
+                number % 256
+            )
+            .expect("a string takes what is written");
             writeln!(
                 wired,
                 "  - network: n{number}\n    socket: trunk\n    tagged: {}",

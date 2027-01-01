@@ -21,6 +21,7 @@ crates/atomos-modules/tests/ipv6.rs	its test sends frames on a packet socket to 
 crates/atomos-netlink/tests/kernel.rs	its test asks the kernel over netlink, the crate's own family
 crates/atomos-netlink/tests/owned.rs	its test asks the kernel over netlink, the crate's own family
 crates/atomos-network-manager/src/netlink/mod.rs	the network manager's requests to the kernel's route family, netlink
+crates/atomos-network-manager/tests/aside.rs	its test asks the kernel's route family which route it finds, a netlink request, as the claims ask it
 crates/atomos-network-manager/tests/common/mod.rs	its tests load a table into nftables as nft does, a netlink batch
 crates/atomos-network-manager/tests/engine.rs	its test sends a raw LLDP frame by sendto beside sendmsg, the forms a card's slot is judged by
 crates/atomos-network-manager/tests/kernel.rs	its test plays udev's monitor, a kernel uevent sent to the manager's filtered socket

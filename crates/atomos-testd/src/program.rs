@@ -212,6 +212,7 @@ fn verify(path: &str) -> ExitCode {
         journal: JOURNAL,
         restart: RESTART,
         reboot: REBOOT,
+        nmcli: crate::routes::NETWORK_MANAGER,
         alone: &alone::MACHINE,
         transcript: &transcript,
     };
@@ -257,10 +258,40 @@ struct Line<'a> {
     restart: &'a dyn Fn(&str) -> Result<(), String>,
     /// What reboots the machine, a program and its arguments.
     reboot: &'a [&'a str],
+    /// The program NetworkManager is asked through.
+    nmcli: &'a str,
     /// What marks a start alone, and reads a unit's state and start.
     alone: &'a alone::Machine<'a>,
     /// What the daemon says its lines into.
     transcript: &'a transcript::Transcript,
+}
+
+/// What `command` does to the profile of a network that is no way out
+/// through NetworkManager's `nmcli` -- a rule taken away, the profile
+/// brought up again, or brought up before the way out's -- as its reply's
+/// word, what it names and how it went; none for another command.
+fn aside(
+    command: &asked::Command,
+    nmcli: &str,
+) -> Option<(&'static str, String, Result<(), String>)> {
+    Some(match command {
+        asked::Command::Unrule(network, rule) => (
+            "unruled",
+            format!("{network} {}", rule.word()),
+            crate::routes::unrule(nmcli, network, *rule),
+        ),
+        asked::Command::Rule(network) => (
+            "ruled",
+            network.clone(),
+            crate::routes::rule(nmcli, network),
+        ),
+        asked::Command::UpFirst(network) => (
+            "upped-first",
+            network.clone(),
+            crate::routes::up_first(nmcli, network),
+        ),
+        _ => return None,
+    })
 }
 
 /// The daemon's answer to `command` on its line, where whoever runs the
@@ -346,6 +377,22 @@ fn on_the_line(command: asked::Command, line: &mut Line<'_>) {
         asked::Command::Full => full::fill_each(line.transcript),
         // Which way out the world is reached by now (Q-272).
         asked::Command::Way(address) => way::tell(address, line.transcript),
+        // A rule of a network that is no way out taken away alone, and its
+        // profile brought up again (the study leasewayout's breakers); a
+        // route the kernel finds, measured.
+        asked::Command::Unrule(..) | asked::Command::Rule(_) | asked::Command::UpFirst(_) => {
+            if let Some((word, id, came)) = aside(&command, line.nmcli) {
+                reply(word, &id, came, line.transcript);
+            }
+        }
+        asked::Command::Lookup(destination, arriving) => {
+            line.transcript.say(&crate::routes::looked(
+                destination,
+                arriving
+                    .as_ref()
+                    .map(|(link, source)| (link.as_str(), *source)),
+            ));
+        }
         // What woke a unit over a span of the machine's own time
         // (measurement 0373), said once the span is out.
         asked::Command::Woken(unit, seconds) => line.transcript.say(&woken::said(
@@ -480,13 +527,21 @@ fn served(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
             verify(&optional::<String>(invocation, 0)?.unwrap_or_else(|| CLAIMS.to_owned()))
         }
         ["serve-dhcp"] => {
-            // The routes it says beside its router, where a carrier's word
+            // How long it hands the address out for, where a number comes
+            // first -- else [`dhcp::LEASE`]: no carrier's word is one --, and
+            // the routes it says beside its router, where a carrier's word
             // follows ([`dhcp::Routes::read`]): refused before it binds.
-            let routes = invocation.operand::<String>(5)?;
+            let words = invocation.operand::<String>(5)?;
+            let (lease, routes) = match &words[..] {
+                [seconds, routes @ ..] if seconds.parse::<u32>().is_ok() => {
+                    (seconds.parse().unwrap_or(dhcp::LEASE), routes)
+                }
+                routes => (dhcp::LEASE, routes),
+            };
             let routes = if routes.is_empty() {
                 Ok(None)
             } else {
-                dhcp::Routes::read(&routes).map(Some)
+                dhcp::Routes::read(routes).map(Some)
             };
             let device = one::<String>(invocation, 0)?;
             let taken = one::<PathBuf>(invocation, 4)?;
@@ -502,6 +557,7 @@ fn served(path: &[&str], invocation: &Invocation) -> Result<Option<ExitCode>, Un
                         own,
                         address: given,
                         prefix,
+                        lease,
                         routes,
                     };
                     dhcp::serve(&device, &offer, &taken)
@@ -1403,6 +1459,7 @@ pub(crate) mod tests {
             journal: "/nonexistent/journalctl",
             restart: &restart,
             reboot: &["/nonexistent/systemctl", "reboot"],
+            nmcli: "/nonexistent/nmcli",
             alone: &NOWHERE_ALONE,
             transcript: &crate::transcript::Transcript::default(),
         };
@@ -1475,6 +1532,7 @@ pub(crate) mod tests {
             journal: "/nonexistent/journalctl",
             restart: &unasked,
             reboot: &reboots,
+            nmcli: "/nonexistent/nmcli",
             alone: &marks,
             transcript: &crate::transcript::Transcript::default(),
         };
@@ -1565,6 +1623,113 @@ pub(crate) mod tests {
             &|_: &str| {},
         );
         (held, failed, asked.into_inner(), clock.now() - started)
+    }
+
+    /// Verifies: REQ-NET-872, REQ-NET-875 (the study leasewayout's breakers,
+    /// asked on the line): `unrule` of R0 and of the range's rule, `rule`,
+    /// `up-first` and `lookup`, each taken by the line, NetworkManager asked
+    /// through a stand-in for `nmcli` that keeps what it is asked and says
+    /// a profile's rules as NetworkManager says them. Technique: partition
+    /// of the four commands, a lookup sent and one arriving on a link.
+    /// Oracle: the stand-in's own record of each ask, in order -- the rules
+    /// read, then written back without the one taken away; the profile
+    /// brought up; the network's profile down and up, after the way out's
+    /// down where the test's network has one -- and the line each command
+    /// is answered by, as the transcript's judge reads it back.
+    #[test]
+    fn the_line_takes_a_network_aside_s_rules_away_and_brings_its_profile_up() {
+        let (transcript, said) = crate::transcript::Transcript::kept();
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let (nmcli, log) = (directory.path().join("nmcli"), directory.path().join("log"));
+        let (main, private, range) = (
+            "priority 32500 from 0.0.0.0/0 suppress_prefixlength 0 table 254",
+            "priority 32501 to 10.0.0.0/8 suppress_prefixlength 7 table 2000",
+            "priority 32505 to 198.19.2.0/24 suppress_prefixlength 23 table 2000",
+        );
+        atomos_testkit::executable::write(
+            &nmcli,
+            format!(
+                "#!/bin/sh\necho \"$*\" >> {log}\n[ \"$1\" != -g ] || echo '{main}, {private}, \
+                 {range}'\n",
+                log = log.display()
+            ),
+            0o755,
+        );
+        let unasked = |_: &str| -> Result<(), String> {
+            panic!("no step restarts a unit here");
+        };
+        let mut line = super::Line {
+            rounds: 1,
+            claims: &[],
+            rounded: &[],
+            held: &[],
+            failing: "",
+            breaking: "",
+            one_by_one: crate::breaking::OneByOne::new("", crate::systemd::MACHINE),
+            stepping: crate::asked::Stepping::default(),
+            journal: "/nonexistent/journalctl",
+            restart: &unasked,
+            reboot: &["/nonexistent/systemctl", "reboot"],
+            nmcli: nmcli.to_str().expect("a path in UTF-8"),
+            alone: &NOWHERE_ALONE,
+            transcript: &transcript,
+        };
+        for command in [
+            crate::asked::Command::Unrule("storage".to_owned(), crate::routes::Unruled::Main),
+            crate::asked::Command::Unrule("storage".to_owned(), crate::routes::Unruled::Range),
+            crate::asked::Command::Rule("storage".to_owned()),
+            crate::asked::Command::UpFirst("storage".to_owned()),
+            crate::asked::Command::Lookup(std::net::Ipv4Addr::new(127, 0, 0, 2).into(), None),
+            crate::asked::Command::Lookup(
+                std::net::Ipv4Addr::new(127, 0, 0, 2).into(),
+                Some(("lo".to_owned(), None)),
+            ),
+        ] {
+            super::on_the_line(command, &mut line);
+        }
+        let asked = std::fs::read_to_string(&log).expect("the stand-in ran");
+        let read = "-g ipv4.routing-rules connection show storage";
+        assert!(
+            asked.starts_with(&format!(
+                "{read}\ndevice modify storage ipv4.routing-rules {private}, {range}\n{read}\n\
+                 device modify storage ipv4.routing-rules {main}, {private}\nconnection up \
+                 storage\n"
+            )),
+            "{asked}"
+        );
+        assert!(
+            asked.contains("connection down storage\nconnection up storage\n"),
+            "{asked}"
+        );
+        assert_eq!(line.rounds, 1, "no round was asked");
+        // Each answered by its own word: the four by what was done, each
+        // lookup by what was asked -- the destination, and the link it
+        // arrives on -- and the route found, or why none was.
+        let said = said();
+        let lines: Vec<&str> = said.lines().collect();
+        assert_eq!(lines.len(), 6, "{said}");
+        assert_eq!(
+            lines[..4],
+            [
+                "TESTD unruled storage r0",
+                "TESTD unruled storage range",
+                "TESTD ruled storage",
+                "TESTD upped-first storage",
+            ],
+            "{said}"
+        );
+        let looked = |line: &str, asked: &str| {
+            line.strip_prefix("TESTD looked-up ")
+                .and_then(|rest| rest.strip_prefix(asked))
+                .is_some_and(|rest| rest.starts_with([' ', '\t']))
+        };
+        assert!(looked(lines[4], "127.0.0.2"), "{said}");
+        assert!(!lines[4].contains(" from "), "{said}");
+        assert!(
+            lines[5].starts_with("TESTD looked-up 127.0.0.2 from "),
+            "{said}"
+        );
+        assert!(lines[5].contains(" on lo"), "{said}");
     }
 
     /// A machine of its own hardware, whose answers say nothing of a host.
@@ -2014,6 +2179,27 @@ pub(crate) mod tests {
                 "/nonexistent/taken",
                 "classless",
                 "10.0.0.1/24",
+            ],
+            // How long a lease lasts first, with routes and without.
+            &[
+                "serve-dhcp",
+                "atomos-none0",
+                "10.0.0.1",
+                "10.0.0.2",
+                "24",
+                "/nonexistent/taken",
+                "20",
+                "classless",
+                "10.0.0.0/25",
+            ],
+            &[
+                "serve-dhcp",
+                "atomos-none0",
+                "10.0.0.1",
+                "10.0.0.2",
+                "24",
+                "/nonexistent/taken",
+                "20",
             ],
             &["ask-time", "255.255.255.255"],
             &["serve-update", "127.0.0.1:0", "/nonexistent/provider"],

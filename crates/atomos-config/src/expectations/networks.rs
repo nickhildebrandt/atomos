@@ -319,6 +319,7 @@ fn held_by_networkmanager(config: &Config) -> Vec<Expectation> {
         out.extend(vlan(config, network));
         out.extend(bonded(config, network));
         out.extend(way_out(config, network, Subsystem::NetworkManager));
+        out.extend(no_way_out(config, network));
         out.extend(wifi(network));
         out.extend(pppoe(config, network));
         out.extend(secret_from_vault(config, network));
@@ -1426,6 +1427,91 @@ fn congestion(network: &Network) -> Option<Expectation> {
     })
 }
 
+/// A network learnt by DHCP that is no way out (Q-330; finding acts-r5-1,
+/// the study leasewayout): its lease answers for the private ranges and its
+/// written range alone, by routes wholly inside one, after the machine's
+/// own routes -- so that neither an address only a default route leads to
+/// nor the way out's own router is answered by it, however wide or narrow
+/// the routes its server sends -- and the address it gave the machine lies
+/// where it may answer for it. Of every such network, the way out's own
+/// network and router are asked through the first way out.
+///
+/// Broken by develop's form laid on the running machine: the network's
+/// profile, its routing table and rules kept in [`UNRULED`]'s file first,
+/// changed in memory alone to have neither and brought up again -- `nmcli`
+/// returns once its lease is taken, so that the lease's routes stand in
+/// `main` beside the way out's when the claim is asked (a live reapply of
+/// the device moves them there only later: three runs, 2026-12-31); the
+/// profile itself, never a copy, whose secrets an agent hands by its
+/// identity (a copy of a WLAN's was refused its passphrase, 2026-12-31) --;
+/// under a lease that routes `0.0.0.0/1` and a piece of the way out's
+/// network, as the test world's server on such a network sends, the claim
+/// fails, naming what answered instead. Mended by the table and rules kept
+/// set again, in memory, and the profile brought up again.
+/// Where the breaker of a network that is no way out keeps its profile's
+/// routing table and rules while it is broken, the network's name after it.
+const UNRULED: &str = "/run/atomos-unruled-";
+
+fn no_way_out(config: &Config, network: &Network) -> Option<Expectation> {
+    if network.is_way_out() || network.address.value != Addressing::Dhcp {
+        return None;
+    }
+    let name = &network.name.value;
+    let profile = quoted(name);
+    let kept = quoted(&format!("{UNRULED}{name}"));
+    Some(Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "{{ nmcli -g ipv4.route-table connection show {profile} && nmcli -g \
+                 ipv4.routing-rules connection show {profile}; }} > {kept} && nmcli connection \
+                 modify --temporary {profile} ipv4.route-table 0 ipv4.routing-rules '' && nmcli \
+                 connection up {profile}"
+            ),
+            mends: format!(
+                "{{ read -r table && read -r rules; }} < {kept} && nmcli connection modify \
+                 --temporary {profile} ipv4.route-table \"$table\" ipv4.routing-rules \"$rules\" \
+                 && nmcli connection up {profile} && rm {kept}"
+            ),
+        },
+        id: format!("networks:no_way_out/{name}"),
+        level: Level::Three,
+        // Of its range, where it says one; else of the line that has it
+        // learn its address.
+        origin: network.range.as_ref().map_or_else(
+            || Origin::placed("networks.address", &network.address),
+            |range| Origin::placed("networks.range", range),
+        ),
+        check: Check::LeaseAside {
+            network: name.clone(),
+            way_out: config
+                .ways_out()
+                .first()
+                .map(|way_out| way_out.name.value.clone()),
+            away: nobodys(config),
+            range: network
+                .range
+                .as_ref()
+                .and_then(|range| range.value.parse::<atomos_ip_address::Prefix>().ok()),
+            beside: config
+                .networks
+                .iter()
+                .filter(|other| {
+                    other.name.value != *name
+                        && !other.is_way_out()
+                        && other.address.value == Addressing::Dhcp
+                })
+                .map(|other| other.name.value.clone())
+                .collect(),
+            served: config
+                .networks
+                .iter()
+                .filter(|served| served.role.value == Role::Provider)
+                .map(|served| served.name.value.clone())
+                .collect(),
+        },
+    })
+}
+
 /// Each of several ways out in its place (Q-272): its default route in its
 /// own table at the metric its `priority` derives, the table asked in the
 /// order the priorities say, so that the kernel takes the first while it is
@@ -1490,8 +1576,8 @@ fn ordered(config: &Config, network: &Network) -> Vec<Expectation> {
 
 /// An address only the default route leads to: the first of the three the
 /// documentation ranges keep for nobody (RFC 5737) that no declared network
-/// holds -- one that does is answered on that network, or by the machine
-/// itself.
+/// holds -- by its fixed address or its written range -- as one that does
+/// is answered on that network, or by the machine itself.
 fn nobodys(config: &Config) -> std::net::IpAddr {
     const NOBODYS: [[u8; 4]; 3] = [[192, 0, 2, 1], [198, 51, 100, 1], [203, 0, 113, 1]];
     let held = |address: [u8; 4]| {
@@ -1500,7 +1586,14 @@ fn nobodys(config: &Config) -> std::net::IpAddr {
                 .address
                 .value
                 .fixed()
-                .is_some_and(|fixed| fixed.holds(address.into()))
+                .into_iter()
+                .chain(
+                    network
+                        .range
+                        .as_ref()
+                        .and_then(|range| crate::schema::networks::parse_cidr(&range.value)),
+                )
+                .any(|fixed| fixed.holds(address.into()))
         })
     };
     NOBODYS
