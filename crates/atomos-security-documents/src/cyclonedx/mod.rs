@@ -395,92 +395,94 @@ pub enum Target {
     Link(Link),
 }
 
-/// Why a document is no CycloneDX atomos reads.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is larger than any document read.
-    #[error("it is {bytes} bytes, more than the {limit} a CycloneDX document is read to")]
-    Large {
-        /// How large it is.
-        bytes: usize,
-        /// The most read.
-        limit: usize,
-    },
-    /// It is no JSON, or not of CycloneDX's shape.
-    #[error("it is no CycloneDX document: {why}")]
-    Unread {
-        /// What the reader said.
-        why: String,
-    },
-    /// Its `bomFormat` is not CycloneDX.
-    #[error("its bomFormat is `{0}`, not CycloneDX")]
-    Format(String),
-    /// It names no version of the specification.
-    #[error("it names no specVersion, which CycloneDX requires")]
-    Unversioned,
-    /// It names a version of the specification not read.
-    #[error("its specVersion is `{0}`, none of the 1.4 to 1.7 read")]
-    Version(String),
-    /// Its moment is none RFC 3339 writes.
-    #[error("its timestamp `{0}` is no moment as RFC 3339 writes one")]
-    Moment(String),
-    /// It nests components, their ancestors or services deeper than read.
-    #[error("it nests components, their ancestors or services deeper than {limit}")]
-    Deep {
-        /// The deepest read.
-        limit: usize,
-    },
-    /// It holds more entries than read.
-    #[error("it holds more than {limit} entries")]
-    Many {
-        /// The most read.
-        limit: usize,
-    },
-    /// A component's or an ancestor's package URL does not read.
-    #[error("the package URL of `{component}`")]
-    Purl {
-        /// The component, by its name.
-        component: String,
-        /// Why it does not read.
-        #[source]
-        error: purl::Error,
-    },
-    /// An ancestor of a document atomos wrote that says no relation atomos
-    /// writes.
-    #[error(
-        "an ancestor of `{component}` says no relation of source, built-using or \
-         static-built-using"
-    )]
-    Relation {
-        /// The component, by its name.
-        component: String,
-    },
-    /// A vulnerability affects what is no BOM-Link.
-    #[error("what the vulnerability `{vulnerability}` affects")]
-    Link {
-        /// The vulnerability, by its identifier.
-        vulnerability: String,
-        /// Why the link does not read.
-        #[source]
-        error: Malformed,
-    },
-    /// A vulnerability of a document atomos wrote whose justification in
-    /// CISA's words does not read.
-    #[error("the justification of `{vulnerability}` in CISA's words")]
-    Justification {
-        /// The vulnerability, by its identifier.
-        vulnerability: String,
-        /// Why it does not read.
-        #[source]
-        error: Unjustified,
-    },
-    /// A vulnerability of a document atomos wrote that justifies in CISA's
-    /// words a state other than `not_affected`.
-    #[error("`{vulnerability}` is justified in CISA's words, but its state is not `not_affected`")]
-    Unaffected {
-        /// The vulnerability, by its identifier.
-        vulnerability: String,
-    },
+atomos_error::error! {
+    /// Why a document is no CycloneDX atomos reads.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is larger than any document read.
+        #[error("it is {bytes} bytes, more than the {limit} a CycloneDX document is read to")]
+        Large {
+            /// How large it is.
+            bytes: usize,
+            /// The most read.
+            limit: usize,
+        },
+        /// It is no JSON, or not of CycloneDX's shape.
+        #[error("it is no CycloneDX document: {why}")]
+        Unread {
+            /// What the reader said.
+            why: String,
+        },
+        /// Its `bomFormat` is not CycloneDX.
+        #[error("its bomFormat is `{0}`, not CycloneDX")]
+        Format(String),
+        /// It names no version of the specification.
+        #[error("it names no specVersion, which CycloneDX requires")]
+        Unversioned,
+        /// It names a version of the specification not read.
+        #[error("its specVersion is `{0}`, none of the 1.4 to 1.7 read")]
+        Version(String),
+        /// Its moment is none RFC 3339 writes.
+        #[error("its timestamp `{0}` is no moment as RFC 3339 writes one")]
+        Moment(String),
+        /// It nests components, their ancestors or services deeper than read.
+        #[error("it nests components, their ancestors or services deeper than {limit}")]
+        Deep {
+            /// The deepest read.
+            limit: usize,
+        },
+        /// It holds more entries than read.
+        #[error("it holds more than {limit} entries")]
+        Many {
+            /// The most read.
+            limit: usize,
+        },
+        /// A component's or an ancestor's package URL does not read.
+        #[error("the package URL of `{component}`")]
+        Purl {
+            /// The component, by its name.
+            component: String,
+            /// Why it does not read.
+            #[source]
+            error: purl::Error,
+        },
+        /// An ancestor of a document atomos wrote that says no relation atomos
+        /// writes.
+        #[error(
+            "an ancestor of `{component}` says no relation of source, built-using or \
+             static-built-using"
+        )]
+        Relation {
+            /// The component, by its name.
+            component: String,
+        },
+        /// A vulnerability affects what is no BOM-Link.
+        #[error("what the vulnerability `{vulnerability}` affects")]
+        Link {
+            /// The vulnerability, by its identifier.
+            vulnerability: String,
+            /// Why the link does not read.
+            #[source]
+            error: Malformed,
+        },
+        /// A vulnerability of a document atomos wrote whose justification in
+        /// CISA's words does not read.
+        #[error("the justification of `{vulnerability}` in CISA's words")]
+        Justification {
+            /// The vulnerability, by its identifier.
+            vulnerability: String,
+            /// Why it does not read.
+            #[source]
+            error: Unjustified,
+        },
+        /// A vulnerability of a document atomos wrote that justifies in CISA's
+        /// words a state other than `not_affected`.
+        #[error("`{vulnerability}` is justified in CISA's words, but its state is not `not_affected`")]
+        Unaffected {
+            /// The vulnerability, by its identifier.
+            vulnerability: String,
+        },
+    }
 }
 
 /// The CycloneDX document `input` holds, bounded and not yet attributed.

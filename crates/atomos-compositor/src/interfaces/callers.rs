@@ -69,99 +69,101 @@ pub const ALLOWED: &[UserUnit<'static>] = &[PORTAL];
 /// allowed unit's fragment and drop-ins are read from it alone.
 pub const INSTALLED: &str = "/usr";
 
-/// Why a caller was not judged one that may call.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus refused to say who the sender is: as for a sender gone.
-    #[error("the bus did not say who {sender} is: {name}: {text}")]
-    Untold {
-        /// The sender.
-        sender: String,
-        /// The error the bus answered.
-        name: String,
-        /// What it said.
-        text: String,
-    },
-    /// The bus's answer is not of `GetConnectionCredentials`' shape.
-    #[error("the bus's answer of who {sender} is is not of its method's shape")]
-    Unexpected {
-        /// The sender.
-        sender: String,
-    },
-    /// The bus named the sender's user, but no pidfd of its process.
-    #[error("the bus named no pidfd of {sender}'s process")]
-    NoProcessFd {
-        /// The sender.
-        sender: String,
-    },
-    /// The sender's process is not one that may call: in no unit allowed,
-    /// or of another user than the session's person.
-    #[error("{sender} may not call")]
-    Refused {
-        /// The sender.
-        sender: String,
-        /// Why.
-        #[source]
-        source: atomos_peer::Refusal,
-    },
-    /// The bus named no owner of the manager's name, or refused to.
-    #[error("the bus named no manager of {sender}'s unit {unit}")]
-    NoManager {
-        /// The sender.
-        sender: String,
-        /// The unit it was judged in.
-        unit: String,
-        /// The error the bus answered.
-        #[source]
-        source: Refusal,
-    },
-    /// The manager, or the bus for it, refused to say what the unit is.
-    #[error("the person's manager did not say what {sender}'s unit {unit} is")]
-    Unsaid {
-        /// The sender.
-        sender: String,
-        /// The unit.
-        unit: String,
-        /// The error answered.
-        #[source]
-        source: Refusal,
-    },
-    /// An answer of the bus or the manager not of its method's shape.
-    #[error("the answer of what {sender}'s unit {unit} is is not of its method's shape")]
-    Shapeless {
-        /// The sender.
-        sender: String,
-        /// The unit.
-        unit: String,
-    },
-    /// The unit was made at run time, not installed.
-    #[error("{sender}'s unit {unit} is transient: made at run time, not installed")]
-    Transient {
-        /// The sender.
-        sender: String,
-        /// The unit.
-        unit: String,
-    },
-    /// The sender's process left the unit it was judged in while the unit
-    /// was asked about, for another allowed.
-    #[error("{sender} left its unit {unit} while it was asked about")]
-    Moved {
-        /// The sender.
-        sender: String,
-        /// The unit it was judged in.
-        unit: String,
-    },
-    /// The unit, or a part of it, is read from a file outside the image's
-    /// own tree.
-    #[error("{sender}'s unit {unit} is read from {path:?}, not from under {INSTALLED}")]
-    Uninstalled {
-        /// The sender.
-        sender: String,
-        /// The unit.
-        unit: String,
-        /// Its fragment or a drop-in.
-        path: String,
-    },
+atomos_error::error! {
+    /// Why a caller was not judged one that may call.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus refused to say who the sender is: as for a sender gone.
+        #[error("the bus did not say who {sender} is: {name}: {text}")]
+        Untold {
+            /// The sender.
+            sender: String,
+            /// The error the bus answered.
+            name: String,
+            /// What it said.
+            text: String,
+        },
+        /// The bus's answer is not of `GetConnectionCredentials`' shape.
+        #[error("the bus's answer of who {sender} is is not of its method's shape")]
+        Unexpected {
+            /// The sender.
+            sender: String,
+        },
+        /// The bus named the sender's user, but no pidfd of its process.
+        #[error("the bus named no pidfd of {sender}'s process")]
+        NoProcessFd {
+            /// The sender.
+            sender: String,
+        },
+        /// The sender's process is not one that may call: in no unit allowed,
+        /// or of another user than the session's person.
+        #[error("{sender} may not call")]
+        Refused {
+            /// The sender.
+            sender: String,
+            /// Why.
+            #[source]
+            source: atomos_peer::Refusal,
+        },
+        /// The bus named no owner of the manager's name, or refused to.
+        #[error("the bus named no manager of {sender}'s unit {unit}")]
+        NoManager {
+            /// The sender.
+            sender: String,
+            /// The unit it was judged in.
+            unit: String,
+            /// The error the bus answered.
+            #[source]
+            source: Refusal,
+        },
+        /// The manager, or the bus for it, refused to say what the unit is.
+        #[error("the person's manager did not say what {sender}'s unit {unit} is")]
+        Unsaid {
+            /// The sender.
+            sender: String,
+            /// The unit.
+            unit: String,
+            /// The error answered.
+            #[source]
+            source: Refusal,
+        },
+        /// An answer of the bus or the manager not of its method's shape.
+        #[error("the answer of what {sender}'s unit {unit} is is not of its method's shape")]
+        Shapeless {
+            /// The sender.
+            sender: String,
+            /// The unit.
+            unit: String,
+        },
+        /// The unit was made at run time, not installed.
+        #[error("{sender}'s unit {unit} is transient: made at run time, not installed")]
+        Transient {
+            /// The sender.
+            sender: String,
+            /// The unit.
+            unit: String,
+        },
+        /// The sender's process left the unit it was judged in while the unit
+        /// was asked about, for another allowed.
+        #[error("{sender} left its unit {unit} while it was asked about")]
+        Moved {
+            /// The sender.
+            sender: String,
+            /// The unit it was judged in.
+            unit: String,
+        },
+        /// The unit, or a part of it, is read from a file outside the image's
+        /// own tree.
+        #[error("{sender}'s unit {unit} is read from {path:?}, not from under {INSTALLED}")]
+        Uninstalled {
+            /// The sender.
+            sender: String,
+            /// The unit.
+            unit: String,
+            /// Its fragment or a drop-in.
+            path: String,
+        },
+    }
 }
 
 impl Error {

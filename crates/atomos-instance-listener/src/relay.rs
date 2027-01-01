@@ -29,21 +29,23 @@ pub enum Ended {
     Exhausted,
 }
 
-/// Why an exchange ended early.
-#[derive(Debug, thiserror::Error)]
-pub enum Fault {
-    /// The instance sent bytes that are no request of the channel.
-    #[error("the instance sent no request of the instance channel")]
-    Request(#[source] atomos_instance_channel::Error),
-    /// The issuer's reply is no answer of the channel.
-    #[error("the issuer's reply is no answer of the instance channel")]
-    Answer(#[source] Unanswered),
-    /// The instance's connection failed, its bound passed among the ways.
-    #[error("the instance's connection failed")]
-    Instance(#[source] io::Error),
-    /// The issuer's connection failed, ended or did not answer in time.
-    #[error("the issuer's connection failed")]
-    Issuer(#[source] atomos_varlink::connection::Error),
+atomos_error::error! {
+    /// Why an exchange ended early.
+    #[derive(Debug)]
+    pub enum Fault {
+        /// The instance sent bytes that are no request of the channel.
+        #[error("the instance sent no request of the instance channel")]
+        Request(#[source] atomos_instance_channel::Error),
+        /// The issuer's reply is no answer of the channel.
+        #[error("the issuer's reply is no answer of the instance channel")]
+        Answer(#[source] Unanswered),
+        /// The instance's connection failed, its bound passed among the ways.
+        #[error("the instance's connection failed")]
+        Instance(#[source] io::Error),
+        /// The issuer's connection failed, ended or did not answer in time.
+        #[error("the issuer's connection failed")]
+        Issuer(#[source] atomos_varlink::connection::Error),
+    }
 }
 
 /// A request of the channel read whole from `stream`: `None` where the

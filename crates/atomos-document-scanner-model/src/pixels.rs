@@ -150,26 +150,28 @@ pub struct Pixels {
     pub samples: Vec<u8>,
 }
 
-/// What a page's bytes could not be decoded for.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Undecodable {
-    /// It is in a format the app does not decode.
-    #[error("a page in {media} cannot be shown")]
-    Format {
-        /// Its media type.
-        media: String,
-    },
-    /// It declares more pixels than [`MAXIMUM_PIXELS`].
-    #[error("a page of {width} by {height} pixels is larger than the app takes")]
-    TooLarge {
-        /// Its width.
-        width: u32,
-        /// Its height.
-        height: u32,
-    },
-    /// The decoder refused it: cut short, or breaking its format.
-    #[error("a page's {} could not be decoded", .0.word())]
-    Corrupt(Format),
+atomos_error::error! {
+    /// What a page's bytes could not be decoded for.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Undecodable {
+        /// It is in a format the app does not decode.
+        #[error("a page in {media} cannot be shown")]
+        Format {
+            /// Its media type.
+            media: String,
+        },
+        /// It declares more pixels than [`MAXIMUM_PIXELS`].
+        #[error("a page of {width} by {height} pixels is larger than the app takes")]
+        TooLarge {
+            /// Its width.
+            width: u32,
+            /// Its height.
+            height: u32,
+        },
+        /// The decoder refused it: cut short, or breaking its format.
+        #[error("a page's {} could not be decoded", .0.word())]
+        Corrupt(Format),
+    }
 }
 
 /// The header of a page: its size and samples, read without its pixels.

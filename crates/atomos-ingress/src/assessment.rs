@@ -379,9 +379,11 @@ mod tests {
     use crate::statement;
     use crate::xdp::Mode;
 
-    #[derive(Debug, thiserror::Error)]
-    #[error("{0}")]
-    struct Refused(&'static str);
+    atomos_error::error! {
+        #[error("{0}")]
+        #[derive(Debug)]
+        struct Refused(&'static str);
+    }
 
     /// The kernel's tables as a stand-in says them, or its refusal.
     #[derive(Debug, Default)]

@@ -57,15 +57,17 @@ pub fn kept_file(set: &Path, word: &str) -> PathBuf {
     set.join(format!("{word}.kept"))
 }
 
-/// Why a file's name is none a set may hold.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{name:?} is no name of a set's file: one to 64 lower-case letters, digits, `-` and `.`, \
-     not starting with `.`"
-)]
-pub struct Unnamed {
-    /// The name.
-    pub name: String,
+atomos_error::error! {
+    /// Why a file's name is none a set may hold.
+    #[error(
+        "{name:?} is no name of a set's file: one to 64 lower-case letters, digits, `-` and `.`, \
+         not starting with `.`"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unnamed {
+        /// The name.
+        pub name: String,
+    }
 }
 
 /// Whether `name` may name a file of a set: a single component, never one

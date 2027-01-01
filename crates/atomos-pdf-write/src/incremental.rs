@@ -46,23 +46,25 @@ pub(crate) struct Appended {
     pub(crate) identifier: [String; 2],
 }
 
-/// Why no update can be appended to a file.
-#[derive(Debug, thiserror::Error)]
-pub enum Unappendable {
-    /// The file's cross-reference data was rebuilt by a scan: an update
-    /// whose `/Prev` names a section that cannot be read would be read by
-    /// every reader's own repair, each its own way. A clean copy is
-    /// written instead.
-    #[error(
-        "the file's cross-reference data is damaged and was rebuilt; save a clean copy instead"
-    )]
-    Damaged,
-    /// No number is left for the cross-reference stream.
-    #[error(transparent)]
-    Exhausted(#[from] Exhausted),
-    /// The cross-reference stream could not be compressed.
-    #[error("the cross-reference stream could not be compressed")]
-    Compressed(#[source] io::Error),
+atomos_error::error! {
+    /// Why no update can be appended to a file.
+    #[derive(Debug)]
+    pub enum Unappendable {
+        /// The file's cross-reference data was rebuilt by a scan: an update
+        /// whose `/Prev` names a section that cannot be read would be read by
+        /// every reader's own repair, each its own way. A clean copy is
+        /// written instead.
+        #[error(
+            "the file's cross-reference data is damaged and was rebuilt; save a clean copy instead"
+        )]
+        Damaged,
+        /// No number is left for the cross-reference stream.
+        #[error(transparent)]
+        Exhausted(#[from] Exhausted),
+        /// The cross-reference stream could not be compressed.
+        #[error("the cross-reference stream could not be compressed")]
+        Compressed(#[source] io::Error),
+    }
 }
 
 /// The kinds of cross-reference section (section 7.5.4 and 7.5.8).

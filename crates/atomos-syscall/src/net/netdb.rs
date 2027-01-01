@@ -17,27 +17,29 @@ use atomos_syscall_process::Errno;
 use crate::net::SocketAddrAny;
 use crate::raw;
 
-/// Why the C library's resolver gave a host no address.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It could not ask now (`EAI_AGAIN`): a name server that did not
-    /// answer, or answered that it could not; asked again, it may. Said in
-    /// the C library's words for it.
-    #[error("Temporary failure in name resolution")]
-    Again,
-    /// A system call beneath it failed (`EAI_SYSTEM`).
-    #[error("the resolver's system call failed")]
-    System(#[source] Errno),
-    /// Any other failure: the name unknown (`EAI_NONAME`), a failure for
-    /// good (`EAI_FAIL`) -- its code, in the C library's words for it
-    /// (`gai_strerror(3)`).
-    #[error("{said}")]
-    Resolver {
-        /// The `EAI_*` code.
-        code: i32,
-        /// The C library's words for it.
-        said: String,
-    },
+atomos_error::error! {
+    /// Why the C library's resolver gave a host no address.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It could not ask now (`EAI_AGAIN`): a name server that did not
+        /// answer, or answered that it could not; asked again, it may. Said in
+        /// the C library's words for it.
+        #[error("Temporary failure in name resolution")]
+        Again,
+        /// A system call beneath it failed (`EAI_SYSTEM`).
+        #[error("the resolver's system call failed")]
+        System(#[source] Errno),
+        /// Any other failure: the name unknown (`EAI_NONAME`), a failure for
+        /// good (`EAI_FAIL`) -- its code, in the C library's words for it
+        /// (`gai_strerror(3)`).
+        #[error("{said}")]
+        Resolver {
+            /// The `EAI_*` code.
+            code: i32,
+            /// The C library's words for it.
+            said: String,
+        },
+    }
 }
 
 impl Error {

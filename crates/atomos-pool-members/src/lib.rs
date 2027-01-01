@@ -100,15 +100,17 @@ impl Places {
     }
 }
 
-/// Why the disks could not be looked at.
-#[derive(Debug, thiserror::Error)]
-#[error("{}", path.display())]
-pub struct Unread {
-    /// What could not be read or written.
-    pub path: PathBuf,
-    /// What the system said.
-    #[source]
-    pub source: std::io::Error,
+atomos_error::error! {
+    /// Why the disks could not be looked at.
+    #[error("{}", path.display())]
+    #[derive(Debug)]
+    pub struct Unread {
+        /// What could not be read or written.
+        pub path: PathBuf,
+        /// What the system said.
+        #[source]
+        pub source: std::io::Error,
+    }
 }
 
 /// `path`'s error, as [`Unread`].

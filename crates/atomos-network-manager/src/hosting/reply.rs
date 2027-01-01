@@ -100,24 +100,26 @@ pub enum Told {
     Gone(NeighbourKey),
 }
 
-/// Why a reply breaks the engine's interface.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Broken {
-    /// The engine refused its call, saying why.
-    #[error("the engine refused its call: {reason}")]
-    Refused {
-        /// What it said, held to the bounds of a text it shows.
-        reason: String,
-    },
-    /// The reply ends the stream the one call opened.
-    #[error("the engine's reply ends the stream of its one call")]
-    Ended,
-    /// A value of the reply is none the interface allows.
-    #[error("the engine's reply breaks its interface at {0}")]
-    Value(&'static str),
-    /// More facts than one reply tells.
-    #[error("the engine's reply tells {0} facts, and one tells {MOST_FACTS} at most")]
-    Many(usize),
+atomos_error::error! {
+    /// Why a reply breaks the engine's interface.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Broken {
+        /// The engine refused its call, saying why.
+        #[error("the engine refused its call: {reason}")]
+        Refused {
+            /// What it said, held to the bounds of a text it shows.
+            reason: String,
+        },
+        /// The reply ends the stream the one call opened.
+        #[error("the engine's reply ends the stream of its one call")]
+        Ended,
+        /// A value of the reply is none the interface allows.
+        #[error("the engine's reply breaks its interface at {0}")]
+        Value(&'static str),
+        /// More facts than one reply tells.
+        #[error("the engine's reply tells {0} facts, and one tells {MOST_FACTS} at most")]
+        Many(usize),
+    }
 }
 
 /// What `reply`, an engine's answer to its one call, tells.

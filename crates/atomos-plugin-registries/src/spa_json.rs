@@ -94,71 +94,75 @@ impl Value {
     }
 }
 
-/// Why a text is no SPA JSON.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line}, column {column}: {why}")]
-pub struct Error {
-    /// The line, from 1.
-    pub line: usize,
-    /// The column, in bytes from 1.
-    pub column: usize,
-    /// What is wrong there.
-    pub why: Refusal,
+atomos_error::error! {
+    /// Why a text is no SPA JSON.
+    #[error("line {line}, column {column}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The line, from 1.
+        pub line: usize,
+        /// The column, in bytes from 1.
+        pub column: usize,
+        /// What is wrong there.
+        pub why: Refusal,
+    }
 }
 
-/// What is wrong, in the tokenizer's words where it refuses it
-/// (`json-core.h:355-370`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// `:` or `=` inside an array.
-    #[error("Invalid array separator")]
-    ArraySeparator,
-    /// A separator or a container where a key belongs.
-    #[error("Expected object key")]
-    ObjectKey,
-    /// An object closed, or the file ended, after a key.
-    #[error("Expected object value")]
-    ObjectValue,
-    /// A container opened deeper than the tokenizer counts.
-    #[error("Too deep nesting")]
-    Nesting,
-    /// `}` where an array is open.
-    #[error("Expected array close bracket")]
-    ArrayClose,
-    /// `]` where an object is open.
-    #[error("Expected object close brace")]
-    ObjectClose,
-    /// A closer with nothing open, or the file's end with something open.
-    #[error("Mismatched bracket")]
-    Mismatched,
-    /// A backslash outside a string.
-    #[error("Escape not allowed")]
-    Escape,
-    /// A byte the tokenizer reads in no token there.
-    #[error("Character not allowed")]
-    Character,
-    /// A backslash in a string before a byte no escape begins with.
-    #[error("Invalid escape")]
-    InvalidEscape,
-    /// The file ends inside a string.
-    #[error("Unfinished string")]
-    UnfinishedString,
-    /// The file is an array, where a configuration is an object
-    /// (`properties.c:222-226`: "Invalid object").
-    #[error("Invalid object: the file is an array")]
-    Array,
-    /// Text after a braced file's closing brace, which PipeWire never reads.
-    #[error("text after the closing brace, which PipeWire does not read")]
-    Trailing,
-    /// A key of 1,024 bytes or more, which PipeWire passes by.
-    #[error("a key of 1024 bytes or more, which PipeWire passes by")]
-    LongKey,
-    /// A string whose escapes decode to no UTF-8 text.
-    #[error("a string that decodes to no UTF-8 text")]
-    Encoding,
-    /// A string whose escapes decode to a NUL, at which PipeWire's C cuts it.
-    #[error("a string that decodes to a NUL, where PipeWire would cut it")]
-    Nul,
+atomos_error::error! {
+    /// What is wrong, in the tokenizer's words where it refuses it
+    /// (`json-core.h:355-370`).
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// `:` or `=` inside an array.
+        #[error("Invalid array separator")]
+        ArraySeparator,
+        /// A separator or a container where a key belongs.
+        #[error("Expected object key")]
+        ObjectKey,
+        /// An object closed, or the file ended, after a key.
+        #[error("Expected object value")]
+        ObjectValue,
+        /// A container opened deeper than the tokenizer counts.
+        #[error("Too deep nesting")]
+        Nesting,
+        /// `}` where an array is open.
+        #[error("Expected array close bracket")]
+        ArrayClose,
+        /// `]` where an object is open.
+        #[error("Expected object close brace")]
+        ObjectClose,
+        /// A closer with nothing open, or the file's end with something open.
+        #[error("Mismatched bracket")]
+        Mismatched,
+        /// A backslash outside a string.
+        #[error("Escape not allowed")]
+        Escape,
+        /// A byte the tokenizer reads in no token there.
+        #[error("Character not allowed")]
+        Character,
+        /// A backslash in a string before a byte no escape begins with.
+        #[error("Invalid escape")]
+        InvalidEscape,
+        /// The file ends inside a string.
+        #[error("Unfinished string")]
+        UnfinishedString,
+        /// The file is an array, where a configuration is an object
+        /// (`properties.c:222-226`: "Invalid object").
+        #[error("Invalid object: the file is an array")]
+        Array,
+        /// Text after a braced file's closing brace, which PipeWire never reads.
+        #[error("text after the closing brace, which PipeWire does not read")]
+        Trailing,
+        /// A key of 1,024 bytes or more, which PipeWire passes by.
+        #[error("a key of 1024 bytes or more, which PipeWire passes by")]
+        LongKey,
+        /// A string whose escapes decode to no UTF-8 text.
+        #[error("a string that decodes to no UTF-8 text")]
+        Encoding,
+        /// A string whose escapes decode to a NUL, at which PipeWire's C cuts it.
+        #[error("a string that decodes to a NUL, where PipeWire would cut it")]
+        Nul,
+    }
 }
 
 /// The most containers open at once below the file's object: a value's own

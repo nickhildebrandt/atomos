@@ -52,24 +52,26 @@ const SESSIONS: &str = "/org/freedesktop/login1/session";
 /// How long logind is waited on for one answer: it answers from memory.
 const PATIENCE: Duration = Duration::from_secs(2);
 
-/// Why logind could not be heard.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The system bus refused or failed.
-    #[error("the system bus failed")]
-    Bus(#[from] connection::Error),
-    /// A rule the service asks the bus for broke its grammar.
-    #[error("a match rule broke its grammar")]
-    Rule(#[from] matching::Error),
-    /// Nobody holds logind's name.
-    #[error("nobody holds {LOGIND} on the system bus")]
-    NoLogind,
-    /// logind answered in a shape systemd's does not have.
-    #[error("logind's {what} is not what systemd's logind answers")]
-    Unexpected {
-        /// What was asked.
-        what: &'static str,
-    },
+atomos_error::error! {
+    /// Why logind could not be heard.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The system bus refused or failed.
+        #[error("the system bus failed")]
+        Bus(#[from] connection::Error),
+        /// A rule the service asks the bus for broke its grammar.
+        #[error("a match rule broke its grammar")]
+        Rule(#[from] matching::Error),
+        /// Nobody holds logind's name.
+        #[error("nobody holds {LOGIND} on the system bus")]
+        NoLogind,
+        /// logind answered in a shape systemd's does not have.
+        #[error("logind's {what} is not what systemd's logind answers")]
+        Unexpected {
+            /// What was asked.
+            what: &'static str,
+        },
+    }
 }
 
 /// logind, heard on one connection.

@@ -114,14 +114,16 @@ pub struct Item {
     identifier: String,
 }
 
-/// Why a text names no [`Item`].
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "an item of a search is named by 1 to {LONGEST_ITEM} bytes without a control character, not by these {bytes} bytes"
-)]
-pub struct Unidentified {
-    /// How many bytes the text has.
-    bytes: usize,
+atomos_error::error! {
+    /// Why a text names no [`Item`].
+    #[error(
+        "an item of a search is named by 1 to {LONGEST_ITEM} bytes without a control character, not by these {bytes} bytes"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unidentified {
+        /// How many bytes the text has.
+        bytes: usize,
+    }
 }
 
 impl FromStr for Item {

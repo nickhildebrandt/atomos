@@ -20,59 +20,61 @@ use atomos_dbus::value::{self, Value};
 use crate::interface::{ACCESS_DENIED, INTERACTIVE_AUTHORIZATION_REQUIRED, NAME, NO_SUCH_UNIT};
 use crate::unit::UnitPath;
 
-/// Why systemd's manager did not do what it was asked, or could not be
-/// asked.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The manager has no unit of the name loaded, or found none
-    /// (`org.freedesktop.systemd1.NoSuchUnit`).
-    #[error("systemd's manager has no such unit: {text}")]
-    NoSuchUnit {
-        /// What the manager said, the unit's name in it.
-        text: String,
-    },
-    /// The manager refused the call to its caller
-    /// (`org.freedesktop.DBus.Error.AccessDenied`): its policy does not let
-    /// the caller ask it.
-    #[error("the call was denied to its caller: {text}")]
-    AccessDenied {
-        /// What the manager said.
-        text: String,
-    },
-    /// The manager would have its caller authorised by asking a person,
-    /// which the call did not allow
-    /// (`org.freedesktop.DBus.Error.InteractiveAuthorizationRequired`).
-    #[error("systemd's manager would have the call authorised by asking a person: {text}")]
-    AuthorisationRequired {
-        /// What the manager said.
-        text: String,
-    },
-    /// The manager, or the bus for it, refused the call otherwise.
-    #[error("the call was refused as {name}: {text}")]
-    Refused {
-        /// The error's name.
-        name: String,
-        /// What it said.
-        text: String,
-    },
-    /// An answer of another shape than its method's.
-    #[error("systemd's manager's answer to {method} is not of its method's shape")]
-    Unexpected {
-        /// The method.
-        method: &'static str,
-    },
-    /// The manager could not be reached, or its connection failed.
-    #[error("systemd's manager could not be asked")]
-    Bus(#[source] connection::Error),
-    /// A message to the manager could not be made, or its answer read.
-    #[error("a message to or from systemd's manager broke the protocol")]
-    Message(#[from] message::Error),
-    /// A value of a call could not be made.
-    #[error("a value of a call to systemd's manager could not be made")]
-    Value(#[from] value::Error),
-    /// A match rule of the manager's signals could not be made.
-    #[error("a match rule of systemd's manager's signals could not be made")]
-    Rule(#[from] matching::Error),
+atomos_error::error! {
+    /// Why systemd's manager did not do what it was asked, or could not be
+    /// asked.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The manager has no unit of the name loaded, or found none
+        /// (`org.freedesktop.systemd1.NoSuchUnit`).
+        #[error("systemd's manager has no such unit: {text}")]
+        NoSuchUnit {
+            /// What the manager said, the unit's name in it.
+            text: String,
+        },
+        /// The manager refused the call to its caller
+        /// (`org.freedesktop.DBus.Error.AccessDenied`): its policy does not let
+        /// the caller ask it.
+        #[error("the call was denied to its caller: {text}")]
+        AccessDenied {
+            /// What the manager said.
+            text: String,
+        },
+        /// The manager would have its caller authorised by asking a person,
+        /// which the call did not allow
+        /// (`org.freedesktop.DBus.Error.InteractiveAuthorizationRequired`).
+        #[error("systemd's manager would have the call authorised by asking a person: {text}")]
+        AuthorisationRequired {
+            /// What the manager said.
+            text: String,
+        },
+        /// The manager, or the bus for it, refused the call otherwise.
+        #[error("the call was refused as {name}: {text}")]
+        Refused {
+            /// The error's name.
+            name: String,
+            /// What it said.
+            text: String,
+        },
+        /// An answer of another shape than its method's.
+        #[error("systemd's manager's answer to {method} is not of its method's shape")]
+        Unexpected {
+            /// The method.
+            method: &'static str,
+        },
+        /// The manager could not be reached, or its connection failed.
+        #[error("systemd's manager could not be asked")]
+        Bus(#[source] connection::Error),
+        /// A message to the manager could not be made, or its answer read.
+        #[error("a message to or from systemd's manager broke the protocol")]
+        Message(#[from] message::Error),
+        /// A value of a call could not be made.
+        #[error("a value of a call to systemd's manager could not be made")]
+        Value(#[from] value::Error),
+        /// A match rule of the manager's signals could not be made.
+        #[error("a match rule of systemd's manager's signals could not be made")]
+        Rule(#[from] matching::Error),
+    }
 }
 
 impl From<connection::Error> for Error {

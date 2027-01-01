@@ -41,18 +41,20 @@ pub struct Modinfo {
     pub firmware: Vec<String>,
 }
 
-/// Why an object is not a module whose `.modinfo` can be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is no ELF object for this machine whose sections can be read.
-    #[error("its ELF object cannot be read")]
-    Object(#[source] atomos_elf::Error),
-    /// No section of it is named `.modinfo`.
-    #[error("it has no .modinfo section")]
-    NoModinfo,
-    /// An entry of its `.modinfo` is not text.
-    #[error("an entry of its .modinfo is not UTF-8")]
-    NotText,
+atomos_error::error! {
+    /// Why an object is not a module whose `.modinfo` can be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is no ELF object for this machine whose sections can be read.
+        #[error("its ELF object cannot be read")]
+        Object(#[source] atomos_elf::Error),
+        /// No section of it is named `.modinfo`.
+        #[error("it has no .modinfo section")]
+        NoModinfo,
+        /// An entry of its `.modinfo` is not text.
+        #[error("an entry of its .modinfo is not UTF-8")]
+        NotText,
+    }
 }
 
 /// The section whose strings this reads.

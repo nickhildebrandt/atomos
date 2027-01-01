@@ -18,10 +18,10 @@ kind = "own"
 # A module's `.modinfo` found by its name among the object's sections, by
 # the one reader of ELF (atomos-elf, a leaf as this crate is).
 atomos-elf = { workspace = true }
+atomos-error = { workspace = true }
 # An alias matched as kmod matches it, fnmatch(3) with no flags: the one
 # matcher of shell patterns.
 atomos-fnmatch = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The running kernel's modules, compressed as Debian's are, read by the
@@ -31,8 +31,6 @@ atomos-archive-decoder = { features = ["xz"], workspace = true }
 # The compression methods' names, the one type of each, which the encoder
 # and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
 atomos-archive-methods = { workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # A module's object as Kbuild writes one, for the reader of its `.modinfo`.
 atomos-testkit = { workspace = true }
 # The readers held to what they read back, over any input (§7).

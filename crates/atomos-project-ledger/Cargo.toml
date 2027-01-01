@@ -15,6 +15,7 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # A tree's root written as hexadecimal (decision 0053).
 atomos-hexadecimal = { workspace = true }
 # The log the entries are kept in: its tree, its checkpoints, its proofs
@@ -29,13 +30,10 @@ atomos-statement = { workspace = true }
 # The administrators' keys, their days and the catalogue of rights
 # (decisions 0060 and 0096).
 atomos-vault = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The velocity brake's limits a test's register is written under.
 atomos-brake = { workspace = true }
-# What a test or an oracle says of an error, whole (§5d rule 39).
-atomos-error = { workspace = true }
 # The seed a replica's checkpoint signer is made from in a test, held as
 # every seed is (decision 0156).
 atomos-secret = { workspace = true }

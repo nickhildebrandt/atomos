@@ -117,101 +117,103 @@ pub fn asked(name: &[u8]) -> Option<(&str, &str)> {
         .then_some((unit, credential))
 }
 
-/// Why a unit was not given its credential.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    /// Who asked was refused before anything else was asked of it: not
-    /// named, or gone, or its group not read.
-    #[error(transparent)]
-    Untold(#[from] atomos_peer::Refusal),
-    /// Asked as another user than systemd's.
-    #[error(
-        "process {pid} of user {user} asked, and systemd sets a unit's credentials up as user \
-         {expected}"
-    )]
-    Stranger {
-        /// The process, as numbered while it was judged.
-        pid: u32,
-        /// Its user.
-        user: u32,
-        /// systemd's.
-        expected: u32,
-    },
-    /// Where systemd asked from could not be told.
-    #[error("where systemd asked from could not be told: {why}")]
-    Unaddressed {
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// systemd's end of the connection names nothing.
-    #[error("systemd's end of the connection names no unit and credential")]
-    Unnamed,
-    /// Asked for another unit's credential than its own.
-    #[error(
-        "process {pid} asked for {unit}'s credential {credential}, and is in {}",
-        within.as_deref().unwrap_or("no unit of the system's manager")
-    )]
-    Elsewhere {
-        /// The process, as numbered while it was judged.
-        pid: u32,
-        /// The unit it named.
-        unit: String,
-        /// The credential.
-        credential: String,
-        /// The unit it is in.
-        within: Option<String>,
-    },
-    /// A credential no entry is for.
-    #[error("{unit} asked for its credential {credential}, which no entry is for")]
-    Ungiven {
-        /// The unit.
-        unit: String,
-        /// The credential.
-        credential: String,
-    },
-    /// The internal CA's, which was not issued.
-    #[error(
-        "{unit}'s credential {credential} is the internal CA's {entry}, which was not issued: the \
-         journal said why when the keyring started"
-    )]
-    Unissued {
-        /// The unit.
-        unit: String,
-        /// The credential.
-        credential: String,
-        /// The CA's entry.
-        entry: String,
-    },
-    /// Its entry is the device vault's, which is not open at this start.
-    #[error("{unit}'s credential {credential}: {}", atomos_error::said(why))]
-    Shut {
-        /// The unit.
-        unit: String,
-        /// The credential.
-        credential: String,
-        /// Why the device vault is not open.
-        why: crate::device_vault::Failure,
-    },
-    /// The entry could not be had.
-    #[error("{unit}'s credential {credential}: {why}")]
-    Unopened {
-        /// The unit.
-        unit: String,
-        /// The credential.
-        credential: String,
-        /// What the vault said.
-        why: atomos_vault::Error,
-    },
-    /// The unit did not take it.
-    #[error("{unit}'s credential {credential} was not taken: {why}")]
-    Untaken {
-        /// The unit.
-        unit: String,
-        /// The credential.
-        credential: String,
-        /// What the system said.
-        why: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why a unit was not given its credential.
+    #[derive(Debug)]
+    enum Error {
+        /// Who asked was refused before anything else was asked of it: not
+        /// named, or gone, or its group not read.
+        #[error(transparent)]
+        Untold(#[from] atomos_peer::Refusal),
+        /// Asked as another user than systemd's.
+        #[error(
+            "process {pid} of user {user} asked, and systemd sets a unit's credentials up as user \
+             {expected}"
+        )]
+        Stranger {
+            /// The process, as numbered while it was judged.
+            pid: u32,
+            /// Its user.
+            user: u32,
+            /// systemd's.
+            expected: u32,
+        },
+        /// Where systemd asked from could not be told.
+        #[error("where systemd asked from could not be told: {why}")]
+        Unaddressed {
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// systemd's end of the connection names nothing.
+        #[error("systemd's end of the connection names no unit and credential")]
+        Unnamed,
+        /// Asked for another unit's credential than its own.
+        #[error(
+            "process {pid} asked for {unit}'s credential {credential}, and is in {}",
+            within.as_deref().unwrap_or("no unit of the system's manager")
+        )]
+        Elsewhere {
+            /// The process, as numbered while it was judged.
+            pid: u32,
+            /// The unit it named.
+            unit: String,
+            /// The credential.
+            credential: String,
+            /// The unit it is in.
+            within: Option<String>,
+        },
+        /// A credential no entry is for.
+        #[error("{unit} asked for its credential {credential}, which no entry is for")]
+        Ungiven {
+            /// The unit.
+            unit: String,
+            /// The credential.
+            credential: String,
+        },
+        /// The internal CA's, which was not issued.
+        #[error(
+            "{unit}'s credential {credential} is the internal CA's {entry}, which was not issued: the \
+             journal said why when the keyring started"
+        )]
+        Unissued {
+            /// The unit.
+            unit: String,
+            /// The credential.
+            credential: String,
+            /// The CA's entry.
+            entry: String,
+        },
+        /// Its entry is the device vault's, which is not open at this start.
+        #[error("{unit}'s credential {credential}: {}", atomos_error::said(why))]
+        Shut {
+            /// The unit.
+            unit: String,
+            /// The credential.
+            credential: String,
+            /// Why the device vault is not open.
+            why: crate::device_vault::Failure,
+        },
+        /// The entry could not be had.
+        #[error("{unit}'s credential {credential}: {why}")]
+        Unopened {
+            /// The unit.
+            unit: String,
+            /// The credential.
+            credential: String,
+            /// What the vault said.
+            why: atomos_vault::Error,
+        },
+        /// The unit did not take it.
+        #[error("{unit}'s credential {credential} was not taken: {why}")]
+        Untaken {
+            /// The unit.
+            unit: String,
+            /// The credential.
+            credential: String,
+            /// What the system said.
+            why: std::io::Error,
+        },
+    }
 }
 
 /// Gives the unit on the other end of `stream` its credential, and says so:

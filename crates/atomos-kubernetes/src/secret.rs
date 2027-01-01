@@ -83,12 +83,14 @@ impl fmt::Display for Key {
     }
 }
 
-/// Why a Secret is not written: its values are more than the API admits.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the Secret's values are {length} bytes, more than the API's {MOST_DATA}")]
-pub struct TooLarge {
-    /// How many bytes its values are, all together.
-    pub length: usize,
+atomos_error::error! {
+    /// Why a Secret is not written: its values are more than the API admits.
+    #[error("the Secret's values are {length} bytes, more than the API's {MOST_DATA}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct TooLarge {
+        /// How many bytes its values are, all together.
+        pub length: usize,
+    }
 }
 
 /// A Secret as its writer wants it: what a server-side apply of it writes.
@@ -218,33 +220,35 @@ fn strings(map: &BTreeMap<String, String>) -> Value {
     )
 }
 
-/// Why an answer is no Secret this client reads.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is no JSON, or JSON of no form a Secret has -- a member missing,
-    /// or of another type: where, and never what it holds.
-    #[error(transparent)]
-    NotJson(#[from] NotJson),
-    /// It is an object of another kind.
-    #[error("the answer is a {kind}, no Secret")]
-    OtherKind {
-        /// The kind it says it is.
-        kind: String,
-    },
-    /// Its name or namespace is none the API admits.
-    #[error("the Secret's {member} {name:?} is no name the API admits")]
-    Unnamed {
-        /// Which.
-        member: &'static str,
-        /// What it says.
-        name: String,
-    },
-    /// A key of its data is none the API admits.
-    #[error("the Secret's key {key:?} is none the API admits")]
-    Unkeyed {
-        /// The key.
-        key: String,
-    },
+atomos_error::error! {
+    /// Why an answer is no Secret this client reads.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is no JSON, or JSON of no form a Secret has -- a member missing,
+        /// or of another type: where, and never what it holds.
+        #[error(transparent)]
+        NotJson(#[from] NotJson),
+        /// It is an object of another kind.
+        #[error("the answer is a {kind}, no Secret")]
+        OtherKind {
+            /// The kind it says it is.
+            kind: String,
+        },
+        /// Its name or namespace is none the API admits.
+        #[error("the Secret's {member} {name:?} is no name the API admits")]
+        Unnamed {
+            /// Which.
+            member: &'static str,
+            /// What it says.
+            name: String,
+        },
+        /// A key of its data is none the API admits.
+        #[error("the Secret's key {key:?} is none the API admits")]
+        Unkeyed {
+            /// The key.
+            key: String,
+        },
+    }
 }
 
 /// A Secret as the API answered it, without its values.

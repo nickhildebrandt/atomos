@@ -79,12 +79,14 @@ pub enum ContentSha256 {
     Ecdsa,
 }
 
-/// The value is none of `SigV4`'s.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "x-amz-content-sha256 is 64 lower-case hexadecimal digits, UNSIGNED-PAYLOAD or a streaming form"
-)]
-pub struct Malformed;
+atomos_error::error! {
+    /// The value is none of `SigV4`'s.
+    #[error(
+        "x-amz-content-sha256 is 64 lower-case hexadecimal digits, UNSIGNED-PAYLOAD or a streaming form"
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Malformed;
+}
 
 impl ContentSha256 {
     /// The value `text` writes.
@@ -136,10 +138,12 @@ pub struct Trailers {
     names: Vec<String>,
 }
 
-/// The declaration is no list of header names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("x-amz-trailer is one to eight header names apart by commas, each once")]
-pub struct Undeclared;
+atomos_error::error! {
+    /// The declaration is no list of header names.
+    #[error("x-amz-trailer is one to eight header names apart by commas, each once")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Undeclared;
+}
 
 impl Trailers {
     /// The names `text` declares.
@@ -178,10 +182,12 @@ pub struct DigestCheck {
     running: digest::Hashing,
 }
 
-/// The body is not the one signed.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the body's SHA-256 is not the one x-amz-content-sha256 signed")]
-pub struct Mismatch;
+atomos_error::error! {
+    /// The body is not the one signed.
+    #[error("the body's SHA-256 is not the one x-amz-content-sha256 signed")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Mismatch;
+}
 
 impl DigestCheck {
     /// A check of a body against `expected`.

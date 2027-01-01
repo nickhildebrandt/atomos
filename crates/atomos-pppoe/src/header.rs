@@ -22,38 +22,42 @@ pub const LONGEST: usize = 1500;
 /// section 5.1).
 pub const LONGEST_LARGER: usize = crate::ppp::lcp::DEFAULT_MRU as usize + 2 + LENGTH;
 
-/// A payload longer than a header's length field says: more than 65535
-/// bytes.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a PPPoE payload of {length} bytes, where its header can say 65535 at the most")]
-pub struct Overlong {
-    /// How long it was.
-    pub length: usize,
+atomos_error::error! {
+    /// A payload longer than a header's length field says: more than 65535
+    /// bytes.
+    #[error("a PPPoE payload of {length} bytes, where its header can say 65535 at the most")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Overlong {
+        /// How long it was.
+        pub length: usize,
+    }
 }
 
-/// A header that cannot be read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Shorter than the header.
-    #[error("a PPPoE packet of {length} bytes is shorter than its header of 6")]
-    Short {
-        /// How long it was.
-        length: usize,
-    },
-    /// Another version or type than the one there is.
-    #[error("a PPPoE packet of version and type {found:#04x}, not 0x11")]
-    Version {
-        /// The byte found.
-        found: u8,
-    },
-    /// A length past the end of what arrived.
-    #[error("a PPPoE packet says it carries {said} bytes, and {left} follow its header")]
-    Length {
-        /// The length the header says.
-        said: usize,
-        /// What followed it.
-        left: usize,
-    },
+atomos_error::error! {
+    /// A header that cannot be read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Shorter than the header.
+        #[error("a PPPoE packet of {length} bytes is shorter than its header of 6")]
+        Short {
+            /// How long it was.
+            length: usize,
+        },
+        /// Another version or type than the one there is.
+        #[error("a PPPoE packet of version and type {found:#04x}, not 0x11")]
+        Version {
+            /// The byte found.
+            found: u8,
+        },
+        /// A length past the end of what arrived.
+        #[error("a PPPoE packet says it carries {said} bytes, and {left} follow its header")]
+        Length {
+            /// The length the header says.
+            said: usize,
+            /// What followed it.
+            left: usize,
+        },
+    }
 }
 
 /// The code, the session and what the header says follows it -- what

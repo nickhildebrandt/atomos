@@ -67,80 +67,83 @@ pub struct Opened {
     pub lacking: Vec<(PathBuf, Lack)>,
 }
 
-/// Why the TPM opened no unlock key of the vault: each the keyring's state
-/// at this start, said as it stands.
-#[derive(Debug, thiserror::Error)]
-pub enum Unopened {
-    /// No place of the boot set keeps a seal that reads.
-    #[error("no ESP keeps a seal of the vault that reads: {}", said(.0))]
-    NoSeal(Vec<(PathBuf, Lack)>),
-    /// The image's PCR public key or its signature of PCR 11 could not be
-    /// read or is unfit.
-    #[error("the image's {what} at {path} cannot be used: {why}")]
-    Image {
-        /// Which of the two.
-        what: &'static str,
-        /// Where it was read.
-        path: String,
-        /// Why not.
-        why: String,
-    },
-    /// The TPM could not be asked, or this start is not the moment the
-    /// seal opens in -- PCR 12 configured from outside the image.
-    #[error(transparent)]
-    Tpm(#[from] atomos_tpm::Error),
-    /// Each seal found was refused: not atomos's, sealed for another
-    /// Secure Boot state, or refused by the TPM.
-    #[error("each seal of the vault was refused: {}", refused(.0))]
-    Refused(Vec<(PathBuf, atomos_tpm::Error)>),
-    /// The secret the TPM opened is not an unlock key's length.
-    #[error("what the TPM opened is {0} bytes, where the vault's unlock key is {UNLOCK_KEY}")]
-    NotAKey(usize),
-    /// The early unit handed the keyring no unlock key, and the seals at
-    /// these places are this image's and this Secure Boot state's: the
-    /// keyring never opens one itself (REQ-VAULT-117), so the cause stands
-    /// in what the early unit said.
-    #[error(
-        "the early unit handed the keyring no unlock key, which opens the vault, and the keyring \
-         never opens the seal itself; the seal at {} is this image's and this Secure Boot \
-         state's: atomos-early-unlock.service says why it handed nothing",
-        places(.0)
-    )]
-    Unhanded(Vec<PathBuf>),
-    /// The seal opened, and the vault's master wrap beside it could not be
-    /// read, or does not open with the key the seal opened to: an
-    /// installation that wrote it is the one that seals, so this is a file
-    /// taken away or changed since. The next place is tried first.
-    #[error(
-        "the seal at {} opened, and the vault's master wrap beside it does not read or open: \
-         {why}",
-        .place.display()
-    )]
-    NoMasterWrap {
-        /// The seal's place.
-        place: PathBuf,
-        /// Why it does not read.
-        why: Unwrapped,
-    },
+atomos_error::error! {
+    /// Why the TPM opened no unlock key of the vault: each the keyring's state
+    /// at this start, said as it stands.
+    #[derive(Debug)]
+    pub enum Unopened {
+        /// No place of the boot set keeps a seal that reads.
+        #[error("no ESP keeps a seal of the vault that reads: {}", said(.0))]
+        NoSeal(Vec<(PathBuf, Lack)>),
+        /// The image's PCR public key or its signature of PCR 11 could not be
+        /// read or is unfit.
+        #[error("the image's {what} at {path} cannot be used: {why}")]
+        Image {
+            /// Which of the two.
+            what: &'static str,
+            /// Where it was read.
+            path: String,
+            /// Why not.
+            why: String,
+        },
+        /// The TPM could not be asked, or this start is not the moment the
+        /// seal opens in -- PCR 12 configured from outside the image.
+        #[error(transparent)]
+        Tpm(#[from] atomos_tpm::Error),
+        /// Each seal found was refused: not atomos's, sealed for another
+        /// Secure Boot state, or refused by the TPM.
+        #[error("each seal of the vault was refused: {}", refused(.0))]
+        Refused(Vec<(PathBuf, atomos_tpm::Error)>),
+        /// The secret the TPM opened is not an unlock key's length.
+        #[error("what the TPM opened is {0} bytes, where the vault's unlock key is {UNLOCK_KEY}")]
+        NotAKey(usize),
+        /// The early unit handed the keyring no unlock key, and the seals at
+        /// these places are this image's and this Secure Boot state's: the
+        /// keyring never opens one itself (REQ-VAULT-117), so the cause stands
+        /// in what the early unit said.
+        #[error(
+            "the early unit handed the keyring no unlock key, which opens the vault, and the keyring \
+             never opens the seal itself; the seal at {} is this image's and this Secure Boot \
+             state's: atomos-early-unlock.service says why it handed nothing", places(.0)
+        )]
+        Unhanded(Vec<PathBuf>),
+        /// The seal opened, and the vault's master wrap beside it could not be
+        /// read, or does not open with the key the seal opened to: an
+        /// installation that wrote it is the one that seals, so this is a file
+        /// taken away or changed since. The next place is tried first.
+        #[error(
+            "the seal at {} opened, and the vault's master wrap beside it does not read or open: \
+             {why}",
+            place.display()
+        )]
+        NoMasterWrap {
+            /// The seal's place.
+            place: PathBuf,
+            /// Why it does not read.
+            why: Unwrapped,
+        },
+    }
 }
 
-/// Why a wrap a device keeps beside the seal's place -- its master wrap,
-/// or its key wrap -- does not read, or does not open.
-#[derive(Debug, thiserror::Error)]
-pub enum Unwrapped {
-    /// The file could not be opened or read: what the file system said.
-    #[error("{}", atomos_error::said(.0))]
-    Unread(std::io::Error),
-    /// Its bytes are not text.
-    #[error("it is not text")]
-    NotText,
-    /// Its text is no such wrap: what is wrong with it.
-    #[error(transparent)]
-    Damaged(atomos_vault::Error),
-    /// It reads, and does not open with the key the seal beside it opened
-    /// to: changed since it was written, or another installation's.
-    #[error(transparent)]
-    Unopened(atomos_vault::Error),
+atomos_error::error! {
+    /// Why a wrap a device keeps beside the seal's place -- its master wrap,
+    /// or its key wrap -- does not read, or does not open.
+    #[derive(Debug)]
+    pub enum Unwrapped {
+        /// The file could not be opened or read: what the file system said.
+        #[error("{}", atomos_error::said(.0))]
+        Unread(std::io::Error),
+        /// Its bytes are not text.
+        #[error("it is not text")]
+        NotText,
+        /// Its text is no such wrap: what is wrong with it.
+        #[error(transparent)]
+        Damaged(atomos_vault::Error),
+        /// It reads, and does not open with the key the seal beside it opened
+        /// to: changed since it was written, or another installation's.
+        #[error(transparent)]
+        Unopened(atomos_vault::Error),
+    }
 }
 
 impl Unopened {

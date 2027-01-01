@@ -37,7 +37,6 @@ atomos-secret = { workspace = true }
 # date, the days since 1970 and a year later, as the one time home of
 # atomos reckons them (decision 0107).
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a

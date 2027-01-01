@@ -141,28 +141,30 @@ const fn holds(text: &[u8], index: usize, word: &[u8]) -> bool {
     true
 }
 
-/// An error of the service interface's, said by its name and what it
-/// names.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Failure {
-    /// The interface called is not the service's.
-    #[error("org.varlink.service.InterfaceNotFound ({0})")]
-    InterfaceNotFound(String),
-    /// The method called is not its interface's.
-    #[error("org.varlink.service.MethodNotFound ({0})")]
-    MethodNotFound(String),
-    /// The method is its interface's, and the service does not do it.
-    #[error("org.varlink.service.MethodNotImplemented ({0})")]
-    MethodNotImplemented(String),
-    /// A parameter, by its name, that the method does not take as given.
-    #[error("org.varlink.service.InvalidParameter ({0})")]
-    InvalidParameter(String),
-    /// The caller may not call the method.
-    #[error("org.varlink.service.PermissionDenied")]
-    PermissionDenied,
-    /// The method answers only a call that asks for more replies.
-    #[error("org.varlink.service.ExpectedMore")]
-    ExpectedMore,
+atomos_error::error! {
+    /// An error of the service interface's, said by its name and what it
+    /// names.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Failure {
+        /// The interface called is not the service's.
+        #[error("org.varlink.service.InterfaceNotFound ({0})")]
+        InterfaceNotFound(String),
+        /// The method called is not its interface's.
+        #[error("org.varlink.service.MethodNotFound ({0})")]
+        MethodNotFound(String),
+        /// The method is its interface's, and the service does not do it.
+        #[error("org.varlink.service.MethodNotImplemented ({0})")]
+        MethodNotImplemented(String),
+        /// A parameter, by its name, that the method does not take as given.
+        #[error("org.varlink.service.InvalidParameter ({0})")]
+        InvalidParameter(String),
+        /// The caller may not call the method.
+        #[error("org.varlink.service.PermissionDenied")]
+        PermissionDenied,
+        /// The method answers only a call that asks for more replies.
+        #[error("org.varlink.service.ExpectedMore")]
+        ExpectedMore,
+    }
 }
 
 impl Failure {

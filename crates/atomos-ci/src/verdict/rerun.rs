@@ -92,46 +92,49 @@ pub fn line(run: &str, test: &str, program: Option<&str>) -> String {
     )
 }
 
-/// Why a test's start is not found in a run's logs, each condition a
-/// variant.
-#[derive(Debug, thiserror::Error)]
-pub enum Unfound {
-    /// The run's directory does not read.
-    #[error("{} cannot be read", path.display())]
-    Record {
-        /// The run's directory.
-        path: PathBuf,
-        /// Why.
-        source: std::io::Error,
-    },
-    /// No test of the name in the record, or in the program chosen.
-    #[error("the run's logs name no test {test}{}", chosen(program.as_deref()))]
-    NoTest {
-        /// The test's name.
-        test: String,
-        /// The program chosen.
-        program: Option<String>,
-    },
-    /// The test in more than one program, none chosen.
-    #[error(
-        "the run's logs name {test} in {} programs: choose one with --program ({})",
-        programs.len(),
-        programs.join(", ")
-    )]
-    Programs {
-        /// The test's name.
-        test: String,
-        /// The programs.
-        programs: Vec<String>,
-    },
-    /// No start kept of the program.
-    #[error("the run kept no start of {file}, which ran {test}")]
-    NoStart {
-        /// The program's file.
-        file: String,
-        /// The test's name.
-        test: String,
-    },
+atomos_error::error! {
+    /// Why a test's start is not found in a run's logs, each condition a
+    /// variant.
+    #[derive(Debug)]
+    pub enum Unfound {
+        /// The run's directory does not read.
+        #[error("{} cannot be read", path.display())]
+        Record {
+            /// The run's directory.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// No test of the name in the record, or in the program chosen.
+        #[error("the run's logs name no test {test}{}", chosen(program.as_deref()))]
+        NoTest {
+            /// The test's name.
+            test: String,
+            /// The program chosen.
+            program: Option<String>,
+        },
+        /// The test in more than one program, none chosen.
+        #[error(
+            "the run's logs name {test} in {} programs: choose one with --program ({})",
+            programs.len(),
+            programs.join(", ")
+        )]
+        Programs {
+            /// The test's name.
+            test: String,
+            /// The programs.
+            programs: Vec<String>,
+        },
+        /// No start kept of the program.
+        #[error("the run kept no start of {file}, which ran {test}")]
+        NoStart {
+            /// The program's file.
+            file: String,
+            /// The test's name.
+            test: String,
+        },
+    }
 }
 
 /// The start of the program that ran `test` in the run at `run`, in the

@@ -74,15 +74,17 @@ impl Places {
     }
 }
 
-/// Why the watch cannot go on.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It cannot wait for the kernel.
-    #[error(transparent)]
-    Kernel(#[from] kernel::Error),
-    /// The monitors or the controllers cannot be listed.
-    #[error(transparent)]
-    Unread(#[from] Unread),
+atomos_error::error! {
+    /// Why the watch cannot go on.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It cannot wait for the kernel.
+        #[error(transparent)]
+        Kernel(#[from] kernel::Error),
+        /// The monitors or the controllers cannot be listed.
+        #[error(transparent)]
+        Unread(#[from] Unread),
+    }
 }
 
 /// The program as its unit runs it, with nothing else: the watch over the

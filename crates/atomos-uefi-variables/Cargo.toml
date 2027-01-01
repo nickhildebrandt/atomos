@@ -19,6 +19,7 @@ testing-only = ["stand-in"]
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The immutable flag read and set (FS_IOC_GETFLAGS, FS_IOC_SETFLAGS), and a
 # variable's file made with its mode, through the kernel's interface.
 atomos-syscall = { workspace = true }
@@ -26,7 +27,6 @@ atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 # The attributes, a set of UEFI's bits.
 bitflags = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

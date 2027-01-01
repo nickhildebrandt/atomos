@@ -73,97 +73,99 @@ pub struct Subject {
     pub kind: String,
 }
 
-/// What is wrong with a list's declaration, each condition a variant.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// No line says the kind.
-    #[error(
-        "declares no kind: write `# kind: data` (each row a fact a rule needs, with why) or `# kind: \
-         exceptions` (each row a breach: a debt or the owner's grant) before its first row, with \
-         `# columns:` beside it, and in its prose why (CONTRIBUTING §10)"
-    )]
-    NoKind,
-    /// A kind that is neither.
-    #[error(
-        "declares the kind `{0}`: a list is `data` or `exceptions`, written `# kind: data` or `# \
-         kind: exceptions`"
-    )]
-    UnknownKind(String),
-    /// Two lines say the kind.
-    #[error("declares its kind twice: keep one `# kind:` line")]
-    KindTwice,
-    /// No line says the columns.
-    #[error(
-        "declares no columns: write `# columns:` and its rows' columns, a tab before each -- a name, \
-         `#<unit>` for a figure, `[key:]` for one a row may have, and `why` -- before its first \
-         row, as `# columns:<TAB>path<TAB>why` (CONTRIBUTING §10)"
-    )]
-    NoColumns,
-    /// Two lines say the columns.
-    #[error("declares its columns twice: keep one `# columns:` line")]
-    ColumnsTwice,
-    /// A key that is not lower-case letters.
-    #[error("declares the column `{0}`: a key is lower-case letters, `[key:]`; write it so")]
-    KeyNotLowerCase(String),
-    /// A debt's or a grant's key declared.
-    #[error(
-        "declares `{0}`, a debt's or a grant's column, which every list has without declaring it: \
-         take it out of `# columns:`; a debt's row writes `until: <YYYY-MM-DD>` and `row: \
-         M<milestone>.<item>`, a grant's `granted: Q-<n>`, each a column before its why"
-    )]
-    DebtColumnDeclared(String),
-    /// A figure whose unit is not lower-case letters.
-    #[error(
-        "declares the figure `{0}`: a figure is `#` and its unit, lower-case letters, as `#lines`"
-    )]
-    FigureUnit(String),
-    /// A key's column written without its brackets.
-    #[error(
-        "declares the column `{0}`: a key's column is written `[key:]` -- a column a row may have, \
-         `key: value` in its rows -- a figure `#<unit>`, and a name without `:`, `[` or `]`"
-    )]
-    KeyUnbracketed(String),
-    /// A column declared twice.
-    #[error("declares the column `{0}` twice: name each column once")]
-    ColumnTwice(String),
-    /// No column says what a row is about.
-    #[error(
-        "declares no column that says what a row is about: name it first in `# columns:`, as `path`"
-    )]
-    NoSubject,
-    /// More than one figure.
-    #[error("declares more than one figure: a list counts one unit, a `#<unit>` column")]
-    FiguresTwice,
-    /// No column for the rows' reason.
-    #[error(
-        "declares no column `{WHY}`: every row of a list says why it stands -- add `{WHY}` to `# \
-         columns:` and a reason to each row"
-    )]
-    NoReason,
-    /// Two lines say the unit a row excepts whole.
-    #[error("declares twice what a row excepts whole: keep one `# whole:` line")]
-    WholeTwice,
-    /// A unit a row excepts whole not written as a figure's.
-    #[error("declares `{0}` excepted whole: write `# whole: #<unit>`, lower-case letters")]
-    WholeUnit(String),
-    /// Two lines say what the columns name.
-    #[error("declares twice what its columns name: keep one `# subjects:` line")]
-    SubjectsTwice,
-    /// A subject not written `<column>: <kind>`.
-    #[error(
-        "declares the subject `{0}`: write each as `<column>: <kind>`, a tab before each, as \
-         `# subjects:<TAB>path: path`"
-    )]
-    SubjectUnwritten(String),
-    /// A subject of a column the list does not declare by its name.
-    #[error(
-        "declares what `{0}` names, which is no named column of `# columns:`: name a column it \
-         declares, never `why`, a figure or a key"
-    )]
-    SubjectOfNoColumn(String),
-    /// Two subjects of one column.
-    #[error("declares what `{0}` names twice: one kind a column")]
-    SubjectTwice(String),
+atomos_error::error! {
+    /// What is wrong with a list's declaration, each condition a variant.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// No line says the kind.
+        #[error(
+            "declares no kind: write `# kind: data` (each row a fact a rule needs, with why) or `# kind: \
+             exceptions` (each row a breach: a debt or the owner's grant) before its first row, with \
+             `# columns:` beside it, and in its prose why (CONTRIBUTING §10)"
+        )]
+        NoKind,
+        /// A kind that is neither.
+        #[error(
+            "declares the kind `{0}`: a list is `data` or `exceptions`, written `# kind: data` or `# \
+             kind: exceptions`"
+        )]
+        UnknownKind(String),
+        /// Two lines say the kind.
+        #[error("declares its kind twice: keep one `# kind:` line")]
+        KindTwice,
+        /// No line says the columns.
+        #[error(
+            "declares no columns: write `# columns:` and its rows' columns, a tab before each -- a name, \
+             `#<unit>` for a figure, `[key:]` for one a row may have, and `why` -- before its first \
+             row, as `# columns:<TAB>path<TAB>why` (CONTRIBUTING §10)"
+        )]
+        NoColumns,
+        /// Two lines say the columns.
+        #[error("declares its columns twice: keep one `# columns:` line")]
+        ColumnsTwice,
+        /// A key that is not lower-case letters.
+        #[error("declares the column `{0}`: a key is lower-case letters, `[key:]`; write it so")]
+        KeyNotLowerCase(String),
+        /// A debt's or a grant's key declared.
+        #[error(
+            "declares `{0}`, a debt's or a grant's column, which every list has without declaring it: \
+             take it out of `# columns:`; a debt's row writes `until: <YYYY-MM-DD>` and `row: \
+             M<milestone>.<item>`, a grant's `granted: Q-<n>`, each a column before its why"
+        )]
+        DebtColumnDeclared(String),
+        /// A figure whose unit is not lower-case letters.
+        #[error(
+            "declares the figure `{0}`: a figure is `#` and its unit, lower-case letters, as `#lines`"
+        )]
+        FigureUnit(String),
+        /// A key's column written without its brackets.
+        #[error(
+            "declares the column `{0}`: a key's column is written `[key:]` -- a column a row may have, \
+             `key: value` in its rows -- a figure `#<unit>`, and a name without `:`, `[` or `]`"
+        )]
+        KeyUnbracketed(String),
+        /// A column declared twice.
+        #[error("declares the column `{0}` twice: name each column once")]
+        ColumnTwice(String),
+        /// No column says what a row is about.
+        #[error(
+            "declares no column that says what a row is about: name it first in `# columns:`, as `path`"
+        )]
+        NoSubject,
+        /// More than one figure.
+        #[error("declares more than one figure: a list counts one unit, a `#<unit>` column")]
+        FiguresTwice,
+        /// No column for the rows' reason.
+        #[error(
+            "declares no column `{WHY}`: every row of a list says why it stands -- add `{WHY}` to `# \
+             columns:` and a reason to each row"
+        )]
+        NoReason,
+        /// Two lines say the unit a row excepts whole.
+        #[error("declares twice what a row excepts whole: keep one `# whole:` line")]
+        WholeTwice,
+        /// A unit a row excepts whole not written as a figure's.
+        #[error("declares `{0}` excepted whole: write `# whole: #<unit>`, lower-case letters")]
+        WholeUnit(String),
+        /// Two lines say what the columns name.
+        #[error("declares twice what its columns name: keep one `# subjects:` line")]
+        SubjectsTwice,
+        /// A subject not written `<column>: <kind>`.
+        #[error(
+            "declares the subject `{0}`: write each as `<column>: <kind>`, a tab before each, as \
+             `# subjects:<TAB>path: path`"
+        )]
+        SubjectUnwritten(String),
+        /// A subject of a column the list does not declare by its name.
+        #[error(
+            "declares what `{0}` names, which is no named column of `# columns:`: name a column it \
+             declares, never `why`, a figure or a key"
+        )]
+        SubjectOfNoColumn(String),
+        /// Two subjects of one column.
+        #[error("declares what `{0}` names twice: one kind a column")]
+        SubjectTwice(String),
+    }
 }
 
 /// The keys of a debt's and a grant's columns, in the order they stand.

@@ -59,23 +59,25 @@ pub struct Instances {
     members: Vec<(ModuleId, Presence)>,
 }
 
-/// Why a module cannot be taken off a machine.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Removal {
-    /// Modules that stay need it on their machine (Q-488).
-    #[error(
-        "{module} cannot be removed: {} on this machine, and would lose it",
-        users_of(*.module, .users)
-    )]
-    Needed {
-        /// The module that was to go.
-        module: ModuleId,
-        /// The modules on the machine that need it, directly.
-        users: Vec<ModuleId>,
-    },
-    /// It is not on the machine.
-    #[error("{0} is not on this machine, so there is nothing to remove")]
-    Absent(ModuleId),
+atomos_error::error! {
+    /// Why a module cannot be taken off a machine.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Removal {
+        /// Modules that stay need it on their machine (Q-488).
+        #[error(
+            "{module} cannot be removed: {} on this machine, and would lose it",
+            users_of(*module, users)
+        )]
+        Needed {
+            /// The module that was to go.
+            module: ModuleId,
+            /// The modules on the machine that need it, directly.
+            users: Vec<ModuleId>,
+        },
+        /// It is not on the machine.
+        #[error("{0} is not on this machine, so there is nothing to remove")]
+        Absent(ModuleId),
+    }
 }
 
 /// "a and b need m", in words.

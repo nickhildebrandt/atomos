@@ -176,48 +176,50 @@ pub struct SessionLocations {
     pub bus: Option<String>,
 }
 
-/// Why the session could not start or go on.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The Wayland display could not be made.
-    #[error("the Wayland display could not be made")]
-    Display(#[from] atomos_wayland_server::Unmade),
-    /// The renderer failed.
-    #[error(transparent)]
-    Graphics(#[from] atomos_graphics::Error),
-    /// The DRM device failed.
-    #[error(transparent)]
-    Kms(#[from] kms::Error),
-    /// The event loop failed.
-    #[error("the event loop failed")]
-    Loop(#[from] atomos_event_loop::Error),
-    /// A file descriptor could not be duplicated or read.
-    #[error("the display's file descriptor failed")]
-    Io(#[from] io::Error),
-    /// The keymap's file could not be made.
-    #[error("the keymap's file could not be made")]
-    Keymap(#[source] io::Error),
-    /// logind failed.
-    #[error(transparent)]
-    Logind(#[from] logind::Error),
-    /// The seat's devices could not be read.
-    #[error(transparent)]
-    Devices(#[from] input::Error),
-    /// The screen is another session's now: logind took its device before
-    /// it said the session left the front.
-    #[error("the screen is another session's now")]
-    Away,
-    /// The device refused the flip of a frame held for its blank that
-    /// showed a client's buffer as it is ([`crate::kms::scanout`]): the
-    /// frame was never shown, and its head is drawn again, composited.
-    #[error("the device refused a client's buffer that a frame showed as it is")]
-    ScanoutRefused,
-    /// The monotonic clock, which every frame is timed by, did not read.
-    #[error("the monotonic clock could not be read")]
-    Clock(#[from] atomos_syscall_process::Errno),
-    /// The clients could not be dispatched at all.
-    #[error(transparent)]
-    Clients(#[from] clients::Error),
+atomos_error::error! {
+    /// Why the session could not start or go on.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The Wayland display could not be made.
+        #[error("the Wayland display could not be made")]
+        Display(#[from] atomos_wayland_server::Unmade),
+        /// The renderer failed.
+        #[error(transparent)]
+        Graphics(#[from] atomos_graphics::Error),
+        /// The DRM device failed.
+        #[error(transparent)]
+        Kms(#[from] kms::Error),
+        /// The event loop failed.
+        #[error("the event loop failed")]
+        Loop(#[from] atomos_event_loop::Error),
+        /// A file descriptor could not be duplicated or read.
+        #[error("the display's file descriptor failed")]
+        Io(#[from] io::Error),
+        /// The keymap's file could not be made.
+        #[error("the keymap's file could not be made")]
+        Keymap(#[source] io::Error),
+        /// logind failed.
+        #[error(transparent)]
+        Logind(#[from] logind::Error),
+        /// The seat's devices could not be read.
+        #[error(transparent)]
+        Devices(#[from] input::Error),
+        /// The screen is another session's now: logind took its device before
+        /// it said the session left the front.
+        #[error("the screen is another session's now")]
+        Away,
+        /// The device refused the flip of a frame held for its blank that
+        /// showed a client's buffer as it is ([`crate::kms::scanout`]): the
+        /// frame was never shown, and its head is drawn again, composited.
+        #[error("the device refused a client's buffer that a frame showed as it is")]
+        ScanoutRefused,
+        /// The monotonic clock, which every frame is timed by, did not read.
+        #[error("the monotonic clock could not be read")]
+        Clock(#[from] atomos_syscall_process::Errno),
+        /// The clients could not be dispatched at all.
+        #[error(transparent)]
+        Clients(#[from] clients::Error),
+    }
 }
 
 /// A frame on its way to the screen, or a frame that drew nothing waiting

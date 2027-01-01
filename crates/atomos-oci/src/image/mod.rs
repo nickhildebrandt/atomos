@@ -114,116 +114,118 @@ const BLOBS: &str = "blobs/sha256";
 /// a document of a few hundred bytes for every image and layer.
 const DOCUMENT: u64 = 4 << 20;
 
-/// Why an image could not be written or read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A path that is no canonical name of a member: absolute, empty, with
-    /// an empty, `.` or `..` component, a zero byte or a trailing slash.
-    #[error("the layer would name {path:?}, which is no member's canonical name")]
-    Path {
-        /// The path as given, escaped.
-        path: String,
-    },
+atomos_error::error! {
+    /// Why an image could not be written or read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A path that is no canonical name of a member: absolute, empty, with
+        /// an empty, `.` or `..` component, a zero byte or a trailing slash.
+        #[error("the layer would name {path:?}, which is no member's canonical name")]
+        Path {
+            /// The path as given, escaped.
+            path: String,
+        },
 
-    /// A path given twice in one layer.
-    #[error("the layer would name {path:?} twice; a layer names each path once")]
-    Twice {
-        /// The path.
-        path: String,
-    },
+        /// A path given twice in one layer.
+        #[error("the layer would name {path:?} twice; a layer names each path once")]
+        Twice {
+            /// The path.
+            path: String,
+        },
 
-    /// A hard link to no file earlier in the layer.
-    #[error(
-        "the layer would link {path:?} to {target:?}, which is no file laid before it in the \
-         layer; a hard link names a file of its own layer laid before it"
-    )]
-    Unlinked {
-        /// The link.
-        path: String,
-        /// What it names.
-        target: String,
-    },
+        /// A hard link to no file earlier in the layer.
+        #[error(
+            "the layer would link {path:?} to {target:?}, which is no file laid before it in the \
+             layer; a hard link names a file of its own layer laid before it"
+        )]
+        Unlinked {
+            /// The link.
+            path: String,
+            /// What it names.
+            target: String,
+        },
 
-    /// An entry with extended attributes, which atomos's own layers carry
-    /// none of: a file capability is one, and no file of atomos's raises a
-    /// privilege ([decision 0325]).
-    ///
-    /// [decision 0325]: ../../../../docs/decisions/0325-no-file-of-an-image-raises-a-privilege.md
-    #[error(
-        "the layer would give {path:?} extended attributes; atomos's own layers carry none, \
-         as no file of atomos's raises a privilege (decision 0325)"
-    )]
-    Attributes {
-        /// Where.
-        path: String,
-    },
+        /// An entry with extended attributes, which atomos's own layers carry
+        /// none of: a file capability is one, and no file of atomos's raises a
+        /// privilege ([decision 0325]).
+        ///
+        /// [decision 0325]: ../../../../docs/decisions/0325-no-file-of-an-image-raises-a-privilege.md
+        #[error(
+            "the layer would give {path:?} extended attributes; atomos's own layers carry none, \
+             as no file of atomos's raises a privilege (decision 0325)"
+        )]
+        Attributes {
+            /// Where.
+            path: String,
+        },
 
-    /// A file set-user-ID or set-group-ID, which no file of atomos's is
-    /// ([decision 0325]).
-    ///
-    /// [decision 0325]: ../../../../docs/decisions/0325-no-file-of-an-image-raises-a-privilege.md
-    #[error(
-        "the layer would make {path:?} set-user-ID or set-group-ID (mode {mode:o}); no file of \
-         atomos's raises a privilege (decision 0325)"
-    )]
-    Privileged {
-        /// Where.
-        path: String,
-        /// The mode given.
-        mode: u32,
-    },
+        /// A file set-user-ID or set-group-ID, which no file of atomos's is
+        /// ([decision 0325]).
+        ///
+        /// [decision 0325]: ../../../../docs/decisions/0325-no-file-of-an-image-raises-a-privilege.md
+        #[error(
+            "the layer would make {path:?} set-user-ID or set-group-ID (mode {mode:o}); no file of \
+             atomos's raises a privilege (decision 0325)"
+        )]
+        Privileged {
+            /// Where.
+            path: String,
+            /// The mode given.
+            mode: u32,
+        },
 
-    /// A member the tar writer cannot write.
-    #[error("writing a layer")]
-    Tar(#[source] atomos_archive::tar::Error),
+        /// A member the tar writer cannot write.
+        #[error("writing a layer")]
+        Tar(#[source] atomos_archive::tar::Error),
 
-    /// A document that could not be written as canonical JSON.
-    #[error("writing an image's {what}")]
-    Json {
-        /// The document.
-        what: &'static str,
-        /// What the writer said.
-        #[source]
-        source: atomos_json::canonical::Error,
-    },
+        /// A document that could not be written as canonical JSON.
+        #[error("writing an image's {what}")]
+        Json {
+            /// The document.
+            what: &'static str,
+            /// What the writer said.
+            #[source]
+            source: atomos_json::canonical::Error,
+        },
 
-    /// An image whose entry point is no program by its absolute path: one
-    /// no runtime can start.
-    #[error(
-        "the image {name:?} would start {entry_point:?}, and an image starts a program by its \
-         absolute path"
-    )]
-    Unstartable {
-        /// The image's name.
-        name: String,
-        /// Its entry point.
-        entry_point: Vec<String>,
-    },
+        /// An image whose entry point is no program by its absolute path: one
+        /// no runtime can start.
+        #[error(
+            "the image {name:?} would start {entry_point:?}, and an image starts a program by its \
+             absolute path"
+        )]
+        Unstartable {
+            /// The image's name.
+            name: String,
+            /// Its entry point.
+            entry_point: Vec<String>,
+        },
 
-    /// Two images of one layout under one reference name.
-    #[error("the layout would name two images {name:?}; an index names each image once")]
-    Named {
-        /// The name.
-        name: String,
-    },
+        /// Two images of one layout under one reference name.
+        #[error("the layout would name two images {name:?}; an index names each image once")]
+        Named {
+            /// The name.
+            name: String,
+        },
 
-    /// An archive that is no image layout atomos wrote, said by what is
-    /// wrong with it.
-    #[error("the image layout cannot be read: {why}")]
-    Unread {
-        /// What is wrong.
-        why: String,
-    },
+        /// An archive that is no image layout atomos wrote, said by what is
+        /// wrong with it.
+        #[error("the image layout cannot be read: {why}")]
+        Unread {
+            /// What is wrong.
+            why: String,
+        },
 
-    /// A layer of the layout that does not read.
-    #[error("the image layout's layer {digest}")]
-    Layer {
-        /// The layer.
-        digest: String,
-        /// Why.
-        #[source]
-        source: layer::Error,
-    },
+        /// A layer of the layout that does not read.
+        #[error("the image layout's layer {digest}")]
+        Layer {
+            /// The layer.
+            digest: String,
+            /// Why.
+            #[source]
+            source: layer::Error,
+        },
+    }
 }
 
 /// One layer: the tar of its entries, and its digest.

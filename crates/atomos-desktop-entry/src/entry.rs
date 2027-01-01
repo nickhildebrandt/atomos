@@ -139,81 +139,83 @@ pub enum Localised {
     Keywords,
 }
 
-/// Why a text is no desktop entry the specification allows.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It is no key file.
-    #[error("it is no key file")]
-    KeyFile(#[source] keyfile::Error),
-    /// Its first group is not `[Desktop Entry]`.
-    #[error("its first group is {0:?}, and a desktop entry's is [Desktop Entry]")]
-    FirstGroup(Option<String>),
-    /// A group named twice.
-    #[error("the group [{0}] is named twice")]
-    RepeatedGroup(String),
-    /// A key given twice in a group, with the same locale.
-    #[error("the key {key} is given twice in [{group}]")]
-    RepeatedKey {
-        /// The group.
-        group: String,
-        /// The key, with its locale.
-        key: String,
-    },
-    /// A group's name of other than ASCII.
-    #[error("the group [{0}] is named with other than ASCII")]
-    GroupName(String),
-    /// A key of other than `A-Za-z0-9-`, or a locale of no locale's form.
-    #[error("the key {key} in [{group}] is no key of the specification's form")]
-    KeyName {
-        /// The group.
-        group: String,
-        /// The key, with its locale.
-        key: String,
-    },
-    /// A value that does not read as its type.
-    #[error("the value of {key} in [{group}] does not read")]
-    Value {
-        /// The group.
-        group: String,
-        /// The key.
-        key: String,
-        /// Why.
-        #[source]
-        source: Malformed,
-    },
-    /// A boolean that is neither `true` nor `false`.
-    #[error("{key} in [{group}] is {value:?}, and a boolean is true or false")]
-    Boolean {
-        /// The group.
-        group: String,
-        /// The key.
-        key: String,
-        /// The value, as written.
-        value: String,
-    },
-    /// A `Type` the specification does not define.
-    #[error("the type {0:?} is none of Application, Link and Directory")]
-    Kind(String),
-    /// A key the entry must have.
-    #[error("[{group}] has no {key}")]
-    Missing {
-        /// The group.
-        group: String,
-        /// The key.
-        key: &'static str,
-    },
-    /// An action `Actions` names without its group.
-    #[error("Actions names {0}, and the entry has no [Desktop Action {0}]")]
-    Action(String),
-    /// An `Exec` the specification does not allow.
-    #[error("the Exec of [{group}] does not read")]
-    Exec {
-        /// The group.
-        group: String,
-        /// Why.
-        #[source]
-        source: exec::Error,
-    },
+atomos_error::error! {
+    /// Why a text is no desktop entry the specification allows.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It is no key file.
+        #[error("it is no key file")]
+        KeyFile(#[source] keyfile::Error),
+        /// Its first group is not `[Desktop Entry]`.
+        #[error("its first group is {0:?}, and a desktop entry's is [Desktop Entry]")]
+        FirstGroup(Option<String>),
+        /// A group named twice.
+        #[error("the group [{0}] is named twice")]
+        RepeatedGroup(String),
+        /// A key given twice in a group, with the same locale.
+        #[error("the key {key} is given twice in [{group}]")]
+        RepeatedKey {
+            /// The group.
+            group: String,
+            /// The key, with its locale.
+            key: String,
+        },
+        /// A group's name of other than ASCII.
+        #[error("the group [{0}] is named with other than ASCII")]
+        GroupName(String),
+        /// A key of other than `A-Za-z0-9-`, or a locale of no locale's form.
+        #[error("the key {key} in [{group}] is no key of the specification's form")]
+        KeyName {
+            /// The group.
+            group: String,
+            /// The key, with its locale.
+            key: String,
+        },
+        /// A value that does not read as its type.
+        #[error("the value of {key} in [{group}] does not read")]
+        Value {
+            /// The group.
+            group: String,
+            /// The key.
+            key: String,
+            /// Why.
+            #[source]
+            source: Malformed,
+        },
+        /// A boolean that is neither `true` nor `false`.
+        #[error("{key} in [{group}] is {value:?}, and a boolean is true or false")]
+        Boolean {
+            /// The group.
+            group: String,
+            /// The key.
+            key: String,
+            /// The value, as written.
+            value: String,
+        },
+        /// A `Type` the specification does not define.
+        #[error("the type {0:?} is none of Application, Link and Directory")]
+        Kind(String),
+        /// A key the entry must have.
+        #[error("[{group}] has no {key}")]
+        Missing {
+            /// The group.
+            group: String,
+            /// The key.
+            key: &'static str,
+        },
+        /// An action `Actions` names without its group.
+        #[error("Actions names {0}, and the entry has no [Desktop Action {0}]")]
+        Action(String),
+        /// An `Exec` the specification does not allow.
+        #[error("the Exec of [{group}] does not read")]
+        Exec {
+            /// The group.
+            group: String,
+            /// Why.
+            #[source]
+            source: exec::Error,
+        },
+    }
 }
 
 /// The desktop entry `text`.

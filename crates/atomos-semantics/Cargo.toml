@@ -15,16 +15,14 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
+# A query's error, which says its cause once (§5d rule 22).
+atomos-error = { workspace = true }
 # A name and a text are written in the one quoted form of another's text
 # (CONTRIBUTING §6b), so that a golden's line stays one line and no two
 # names read alike.
 atomos-terminal-text = { workspace = true }
-# A query's error, which says its cause once (§5d rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said whole (§5d rule 39).
-atomos-error = { workspace = true }
 # Whether a run blesses the golden files (§5d rule 32), and the property
 # tests' one configuration (§5d rule 51).
 atomos-testkit = { workspace = true }

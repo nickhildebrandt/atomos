@@ -85,46 +85,48 @@ impl Said {
     }
 }
 
-/// Why the watch could not read what it was asked.
-#[derive(Debug, thiserror::Error)]
-pub enum Failure {
-    /// Git could not read the repository.
-    #[error("the repository at {} could not be read", repository.display())]
-    Repository {
-        /// It.
-        repository: PathBuf,
-        /// What Git answered.
-        #[source]
-        source: crate::repository::Error,
-    },
-    /// The revision names no commit.
-    #[error("{revision} names no commit of the repository at {}", repository.display())]
-    NoCommit {
-        /// The repository.
-        repository: PathBuf,
-        /// The revision.
-        revision: String,
-    },
-    /// The commit holds no table.
-    #[error("the commit {revision} holds no {}", jobs::PATH)]
-    NoTable {
-        /// The revision.
-        revision: String,
-    },
-    /// The table is out of the form this program reads: a newer one, or a
-    /// broken one.
-    #[error(
-        "{} at {revision} is out of the form this program reads; renew this program from \
-         {revision} where the table is newer",
-        jobs::PATH
-    )]
-    Misread {
-        /// The revision.
-        revision: String,
-        /// Its first row out of the form.
-        #[source]
-        source: tables::Misread,
-    },
+atomos_error::error! {
+    /// Why the watch could not read what it was asked.
+    #[derive(Debug)]
+    pub enum Failure {
+        /// Git could not read the repository.
+        #[error("the repository at {} could not be read", repository.display())]
+        Repository {
+            /// It.
+            repository: PathBuf,
+            /// What Git answered.
+            #[source]
+            source: crate::repository::Error,
+        },
+        /// The revision names no commit.
+        #[error("{revision} names no commit of the repository at {}", repository.display())]
+        NoCommit {
+            /// The repository.
+            repository: PathBuf,
+            /// The revision.
+            revision: String,
+        },
+        /// The commit holds no table.
+        #[error("the commit {revision} holds no {}", jobs::PATH)]
+        NoTable {
+            /// The revision.
+            revision: String,
+        },
+        /// The table is out of the form this program reads: a newer one, or a
+        /// broken one.
+        #[error(
+            "{} at {revision} is out of the form this program reads; renew this program from \
+             {revision} where the table is newer",
+            jobs::PATH
+        )]
+        Misread {
+            /// The revision.
+            revision: String,
+            /// Its first row out of the form.
+            #[source]
+            source: tables::Misread,
+        },
+    }
 }
 
 /// A duration as the watch says an age: days and hours, hours and minutes,

@@ -29,13 +29,13 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context as _, Error};
 use atomos_config::project::LinkEnd;
 use atomos_config::schema::Config;
 use atomos_config::schema::backup;
 use atomos_config::schema::telemetry;
 use atomos_config::schema::vault::{self, CA_ROOT};
 use atomos_cryptography::policy::keys::KeyKind;
+use atomos_error::{Context as _, Error};
 use atomos_node::settings::RENEWED_WITHIN;
 use atomos_output::{Route, Summary};
 use atomos_pki::authority::{ISSUED_AGAIN_WITHIN, Root};
@@ -407,11 +407,10 @@ impl Key {
                 secret.extend_from_slice(client.key().expose_secret().as_bytes());
                 Ok((secret, client.certificate().to_owned()))
             }
-            other => anyhow::bail!(
+            other => Err(Error::message(format!(
                 "{} is {}, which the project does not derive: no build makes it into the vault",
-                self.entry,
-                other
-            ),
+                self.entry, other
+            ))),
         }
     }
 }
@@ -599,30 +598,32 @@ fn missing(vault: &Path, keys: &Path, needed: Vec<Key>) -> Result<Vec<Key>, Erro
             }
             continue;
         }
-        anyhow::ensure!(
-            !file.exists(),
-            "{} is there, and {} holds no {}: it is the public part of {} the vault no longer \
+        if file.exists() {
+            return Err(Error::message(format!(
+                "{} is there, and {} holds no {}: it is the public part of {} the vault no longer \
              holds, which whatever trusts it trusts still. {}",
-            file.display(),
-            vault.display(),
-            key.entry,
-            key.what,
-            match key.rotation() {
-                Rotation::By(rotation) =>
-                    format!("`{rotation}` makes both anew, and says what is to be built again"),
-                Rotation::Cluster => "A cluster's authorities are never made anew in its place: \
+                file.display(),
+                vault.display(),
+                key.entry,
+                key.what,
+                match key.rotation() {
+                    Rotation::By(rotation) =>
+                        format!("`{rotation}` makes both anew, and says what is to be built again"),
+                    Rotation::Cluster =>
+                        "A cluster's authorities are never made anew in its place: \
                                       every member of the cluster refuses another (roadmap M18.13)"
-                    .to_owned(),
-                Rotation::Leaving => format!(
-                    "Every key a machine deposited to it opens no more, so the backups of a \
+                            .to_owned(),
+                    Rotation::Leaving => format!(
+                        "Every key a machine deposited to it opens no more, so the backups of a \
                      machine that is lost or installed anew open nowhere (Q-397; record 0096: \
                      the vault's recipients are the only way to the pair's private half): take \
                      {} away, and the next build makes a new pair, which every machine built \
                      again deposits its keys to",
-                    file.display()
-                ),
-            }
-        );
+                        file.display()
+                    ),
+                }
+            )));
+        }
         out.push(key);
     }
     Ok(out)
@@ -687,11 +688,12 @@ fn issued_by_the_root(file: &Path, root: &Path) -> Result<bool, Error> {
 pub(crate) fn root_of(vault: &atomos_vault::project::Vault) -> Result<Root, Error> {
     let compartment = Compartment::signing(Signing::CaRoot);
     let body = vault.compartment(&compartment)?;
-    anyhow::ensure!(
-        !body.is_empty(),
-        "the project's vault keeps no {compartment}, the CA root that issues it: a build of a \
+    if body.is_empty() {
+        return Err(Error::message(format!(
+            "the project's vault keeps no {compartment}, the CA root that issues it: a build of a \
          machine that needs it makes it"
-    );
+        )));
+    }
     Ok(Root::read(body.get(Signing::ENTRY)?.expose_secret())?)
 }
 

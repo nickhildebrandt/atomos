@@ -35,7 +35,6 @@ atomos-peer = { workspace = true }
 # whether it is as the image installed it (R22.35), by which an app's
 # grant is remembered for its unit alone.
 atomos-systemd-client = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

@@ -95,17 +95,19 @@ pub struct Pin {
     pub source: String,
 }
 
-/// A line of the lock that is no pin.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{LOCK}, line {line}, is not a picture's id, the SHA-256 of its pixels and the SHA-256 of \
-     its source: {said:?}"
-)]
-pub struct Malformed {
-    /// Its number, from 1.
-    pub line: usize,
-    /// What it says.
-    pub said: String,
+atomos_error::error! {
+    /// A line of the lock that is no pin.
+    #[error(
+        "{LOCK}, line {line}, is not a picture's id, the SHA-256 of its pixels and the SHA-256 of \
+         its source: {said:?}"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed {
+        /// Its number, from 1.
+        pub line: usize,
+        /// What it says.
+        pub said: String,
+    }
 }
 
 /// The SHA-256 of a source's `bytes`, in lower-case hex: what the lock

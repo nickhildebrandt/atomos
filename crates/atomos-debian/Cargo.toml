@@ -15,7 +15,7 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
 # dpkg started as the oracle of the order of versions, with no bus of the

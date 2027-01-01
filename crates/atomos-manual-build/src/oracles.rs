@@ -127,82 +127,84 @@ pub(crate) fn mirrors() -> Result<Mirrors, Error> {
     Ok(race::Setting::of(named.as_deref(), None)?.mirrors())
 }
 
-/// Why the oracles' packages could not be pinned or laid out.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Error {
-    /// A file could not be read or written.
-    #[error("{doing} {path}")]
-    File {
-        /// What was being done.
-        doing: &'static str,
-        /// The path.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A line of the list of packages that names none.
-    #[error("{PACKAGES}, line {line}: {written:?} is not the name of a Debian package")]
-    Name {
-        /// Which, counting from one.
-        line: usize,
-        /// What it says.
-        written: String,
-    },
-    /// atomos's modules, which describe the archive, do not register.
-    #[error("atomos's modules do not register")]
-    Registry(#[source] atomos_modulekit::registry::Error),
-    /// The archive gave no answer its signature holds.
-    #[error("Debian's archive could not be asked: {0}")]
-    Unasked(String),
-    /// Its indexes could not be had or read.
-    #[error("the archive's indexes could not be read")]
-    Indexes(#[source] atomos_engine::index::Error),
-    /// The packages do not resolve from them.
-    #[error("the packages {PACKAGES} names do not resolve")]
-    Unresolved(#[source] atomos_engine::resolve::Error),
-    /// The build machine's word on its mirrors does not read.
-    #[error(transparent)]
-    Mirrors(#[from] race::Error),
-    /// The lock list does not read.
-    #[error("{0} does not read")]
-    Lock(PathBuf, #[source] atomos_engine::lock::Error),
-    /// A package could not be had as the lock list pins it.
-    #[error("{name} {version}, at {path}: {why}")]
-    Package {
-        /// Its name.
-        name: String,
-        /// Its version.
-        version: String,
-        /// Where the lock list says it is, below the root of Debian's
-        /// archives.
-        path: String,
-        /// Why.
-        why: String,
-    },
-    /// The packages could not be unpacked.
-    #[error("the packages do not unpack")]
-    Unpacked(#[source] atomos_engine::bootstrap::Error),
-    /// An earlier list's tree could not be taken away.
-    #[error("an earlier list's tree could not be taken away")]
-    Removed(#[source] atomos_removal::Error),
-    /// An alternative could not be made.
-    #[error("an alternative could not be made")]
-    Alternative(#[source] atomos_modulekit::rootfs::Error),
-    /// The accounts the packages make could not be written.
-    #[error("the accounts the packages make could not be written")]
-    Accounts(#[source] atomos_modulekit::rootfs::Error),
-    /// A file of the image's own could not be had as its download pins it,
-    /// or laid.
-    #[error("{path}, the image's own, at {url}: {why}")]
-    Own {
-        /// Where the image has it.
-        path: String,
-        /// Where it is fetched from.
-        url: String,
-        /// Why.
-        why: String,
-    },
+atomos_error::error! {
+    /// Why the oracles' packages could not be pinned or laid out.
+    #[derive(Debug)]
+    pub(crate) enum Error {
+        /// A file could not be read or written.
+        #[error("{doing} {path}", path = path.display())]
+        File {
+            /// What was being done.
+            doing: &'static str,
+            /// The path.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A line of the list of packages that names none.
+        #[error("{PACKAGES}, line {line}: {written:?} is not the name of a Debian package")]
+        Name {
+            /// Which, counting from one.
+            line: usize,
+            /// What it says.
+            written: String,
+        },
+        /// atomos's modules, which describe the archive, do not register.
+        #[error("atomos's modules do not register")]
+        Registry(#[source] atomos_modulekit::registry::Error),
+        /// The archive gave no answer its signature holds.
+        #[error("Debian's archive could not be asked: {0}")]
+        Unasked(String),
+        /// Its indexes could not be had or read.
+        #[error("the archive's indexes could not be read")]
+        Indexes(#[source] atomos_engine::index::Error),
+        /// The packages do not resolve from them.
+        #[error("the packages {PACKAGES} names do not resolve")]
+        Unresolved(#[source] atomos_engine::resolve::Error),
+        /// The build machine's word on its mirrors does not read.
+        #[error(transparent)]
+        Mirrors(#[from] race::Error),
+        /// The lock list does not read.
+        #[error("{0} does not read", .0.display())]
+        Lock(PathBuf, #[source] atomos_engine::lock::Error),
+        /// A package could not be had as the lock list pins it.
+        #[error("{name} {version}, at {path}: {why}")]
+        Package {
+            /// Its name.
+            name: String,
+            /// Its version.
+            version: String,
+            /// Where the lock list says it is, below the root of Debian's
+            /// archives.
+            path: String,
+            /// Why.
+            why: String,
+        },
+        /// The packages could not be unpacked.
+        #[error("the packages do not unpack")]
+        Unpacked(#[source] atomos_engine::bootstrap::Error),
+        /// An earlier list's tree could not be taken away.
+        #[error("an earlier list's tree could not be taken away")]
+        Removed(#[source] atomos_removal::Error),
+        /// An alternative could not be made.
+        #[error("an alternative could not be made")]
+        Alternative(#[source] atomos_modulekit::rootfs::Error),
+        /// The accounts the packages make could not be written.
+        #[error("the accounts the packages make could not be written")]
+        Accounts(#[source] atomos_modulekit::rootfs::Error),
+        /// A file of the image's own could not be had as its download pins it,
+        /// or laid.
+        #[error("{path}, the image's own, at {url}: {why}")]
+        Own {
+            /// Where the image has it.
+            path: String,
+            /// Where it is fetched from.
+            url: String,
+            /// Why.
+            why: String,
+        },
+    }
 }
 
 /// A file of the image's own the environment holds beside the packages'.

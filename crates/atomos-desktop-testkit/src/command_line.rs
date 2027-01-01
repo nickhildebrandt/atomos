@@ -126,20 +126,22 @@ fn start_line(line: &Program, exec: &str) -> Option<String> {
         .map(|unstarted| atomos_error::said(&unstarted))
 }
 
-/// A word of a start line that a launcher would not hand on as it stands.
-#[derive(Debug, thiserror::Error)]
-enum Unfilled {
-    /// The word is quoted, which no start line of an app's is.
-    #[error("its word {0} is quoted, which no start line here is")]
-    Quoted(String),
-    /// The word holds a field code other than a file's, a URL's or `%%`.
-    #[error("its word {word} holds the field code %{code}, which the app is not started with")]
-    Code {
-        /// The word as written.
-        word: String,
-        /// The code's letter, none where the word ends with `%`.
-        code: String,
-    },
+atomos_error::error! {
+    /// A word of a start line that a launcher would not hand on as it stands.
+    #[derive(Debug)]
+    enum Unfilled {
+        /// The word is quoted, which no start line of an app's is.
+        #[error("its word {0} is quoted, which no start line here is")]
+        Quoted(String),
+        /// The word holds a field code other than a file's, a URL's or `%%`.
+        #[error("its word {word} holds the field code %{code}, which the app is not started with")]
+        Code {
+            /// The word as written.
+            word: String,
+            /// The code's letter, none where the word ends with `%`.
+            code: String,
+        },
+    }
 }
 
 /// `word` with each field code filled as a launcher fills it: a file for

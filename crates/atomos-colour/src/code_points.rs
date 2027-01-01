@@ -14,15 +14,17 @@
 //! with its type, and the conversions made of them stay the crate's ([`crate::YcbcrConversion`],
 //! [`crate::rgb_of_planes`]).
 
-/// A number H.273 reserves: no code point of its kind, refused as such,
-/// never taken for an unspecified one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-#[error("{kind} {code} is reserved: no code point of ITU-T H.273")]
-pub struct Reserved {
-    /// The kind of code point, in words.
-    pub kind: &'static str,
-    /// The number.
-    pub code: u8,
+atomos_error::error! {
+    /// A number H.273 reserves: no code point of its kind, refused as such,
+    /// never taken for an unspecified one.
+    #[error("{kind} {code} is reserved: no code point of ITU-T H.273")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub struct Reserved {
+        /// The kind of code point, in words.
+        pub kind: &'static str,
+        /// The number.
+        pub code: u8,
+    }
 }
 
 /// H.273's `MatrixCoefficients` (table 4): how Y', Cb and Cr are formed

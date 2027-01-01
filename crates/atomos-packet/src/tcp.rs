@@ -164,15 +164,17 @@ impl Segment<'_> {
     }
 }
 
-/// Why bytes are no TCP segment.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Fewer bytes than twenty, or than the header's length.
-    #[error("{0} bytes are shorter than the TCP header")]
-    Short(usize),
-    /// A data offset below twenty bytes.
-    #[error("a TCP header of {0} bytes, shorter than 20")]
-    HeaderLength(usize),
+atomos_error::error! {
+    /// Why bytes are no TCP segment.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Fewer bytes than twenty, or than the header's length.
+        #[error("{0} bytes are shorter than the TCP header")]
+        Short(usize),
+        /// A data offset below twenty bytes.
+        #[error("a TCP header of {0} bytes, shorter than 20")]
+        HeaderLength(usize),
+    }
 }
 
 /// The TCP segment `bytes` are.

@@ -20,10 +20,12 @@ pub struct Meta {
     pub sha256: String,
 }
 
-/// Why a `.meta` file does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("NVD's .meta file does not say {0}")]
-pub struct Unsaid(pub &'static str);
+atomos_error::error! {
+    /// Why a `.meta` file does not read.
+    #[error("NVD's .meta file does not say {0}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unsaid(pub &'static str);
+}
 
 /// What the `.meta` file `input` says: lines of `key:value`.
 ///

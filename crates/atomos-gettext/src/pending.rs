@@ -27,31 +27,33 @@ pub struct Row {
     pub why: String,
 }
 
-/// Why a list does not read. Every variant names the line, counted from one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A row has not three columns.
-    #[error("line {line}: a row has three columns, context, identifier and why")]
-    Columns {
-        /// The line.
-        line: usize,
-    },
-    /// A row names no message, or does not say why.
-    #[error("line {line}: a row names its message and says why")]
-    Unexplained {
-        /// The line.
-        line: usize,
-    },
-    /// A backslash is no escape of the list's.
-    #[error(
-        "line {line}: a backslash before {following} is no escape of the list, which writes \\t, \\n and \\\\"
-    )]
-    Escape {
-        /// The line.
-        line: usize,
-        /// What follows the backslash.
-        following: String,
-    },
+atomos_error::error! {
+    /// Why a list does not read. Every variant names the line, counted from one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A row has not three columns.
+        #[error("line {line}: a row has three columns, context, identifier and why")]
+        Columns {
+            /// The line.
+            line: usize,
+        },
+        /// A row names no message, or does not say why.
+        #[error("line {line}: a row names its message and says why")]
+        Unexplained {
+            /// The line.
+            line: usize,
+        },
+        /// A backslash is no escape of the list's.
+        #[error(
+            "line {line}: a backslash before {following} is no escape of the list, which writes \\t, \\n and \\\\"
+        )]
+        Escape {
+            /// The line.
+            line: usize,
+            /// What follows the backslash.
+            following: String,
+        },
+    }
 }
 
 /// The rows of the list `text`, in its order.

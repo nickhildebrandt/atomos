@@ -46,30 +46,32 @@ pub struct Scanned {
     pub supplied: Joined,
 }
 
-/// Why a bill of materials cannot be scanned.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It does not read: none of it counts, its statements on
-    /// vulnerabilities neither, and its reader's error names why -- a
-    /// member CycloneDX requires that it lacks among them (decision 0281,
-    /// R2 as amended).
-    #[error("{named} is no bill of materials a scan reads, and none of its statements counted")]
-    Bill {
-        /// The bill, as it was named.
-        named: String,
-        /// Its reader's error.
-        #[source]
-        error: cyclonedx::Error,
-    },
-    /// Its packages cannot be matched.
-    #[error("{named} cannot be scanned")]
-    Matching {
-        /// The bill, as it was named.
-        named: String,
-        /// Why.
-        #[source]
-        error: matching::Error,
-    },
+atomos_error::error! {
+    /// Why a bill of materials cannot be scanned.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It does not read: none of it counts, its statements on
+        /// vulnerabilities neither, and its reader's error names why -- a
+        /// member CycloneDX requires that it lacks among them (decision 0281,
+        /// R2 as amended).
+        #[error("{named} is no bill of materials a scan reads, and none of its statements counted")]
+        Bill {
+            /// The bill, as it was named.
+            named: String,
+            /// Its reader's error.
+            #[source]
+            error: cyclonedx::Error,
+        },
+        /// Its packages cannot be matched.
+        #[error("{named} cannot be scanned")]
+        Matching {
+            /// The bill, as it was named.
+            named: String,
+            /// Why.
+            #[source]
+            error: matching::Error,
+        },
+    }
 }
 
 impl Scanned {

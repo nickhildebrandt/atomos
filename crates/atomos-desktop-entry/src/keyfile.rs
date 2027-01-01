@@ -112,114 +112,120 @@ pub struct Locale {
     modifier: Option<String>,
 }
 
-/// Why a text is no key file, at the line, counted from one, where GLib
-/// refuses it (or this reader does, where it is stricter).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Longer than [`LONGEST`].
-    #[error("the file is {length} bytes long, and a key file is read up to {LONGEST}")]
-    TooLong {
-        /// Its length in bytes.
-        length: usize,
-    },
-    /// A NUL character, which no text file holds.
-    #[error("line {line}: a NUL character")]
-    Nul {
-        /// The line.
-        line: usize,
-    },
-    /// A carriage return that ends no line.
-    #[error("line {line}: a carriage return that ends no line")]
-    CarriageReturn {
-        /// The line.
-        line: usize,
-    },
-    /// A key before the first group.
-    #[error("line {line}: a key before any group")]
-    Ungrouped {
-        /// The line.
-        line: usize,
-    },
-    /// A group's name that is empty or holds a bracket or a control
-    /// character.
-    #[error("line {line}: a group's name that is empty or holds a bracket or a control character")]
-    GroupName {
-        /// The line.
-        line: usize,
-    },
-    /// A key that is empty, holds `=`, `[` or `]`, begins or ends with a
-    /// space, or whose locale holds anything but letters, digits, `-`,
-    /// `_`, `.` and `@`.
-    #[error(
-        "line {line}: a key that is empty, holds `=`, `[` or `]` or begins or ends with a space, \
-         or a locale of other than letters, digits, `-`, `_`, `.` and `@`"
-    )]
-    KeyName {
-        /// The line.
-        line: usize,
-    },
-    /// An `Encoding` other than `UTF-8` in the first group.
-    #[error("line {line}: the encoding {encoding:?}, and a key file is UTF-8")]
-    Encoding {
-        /// The line.
-        line: usize,
-        /// The encoding named.
-        encoding: String,
-    },
-    /// A line that is no group's header, no key's line, no comment and not
-    /// blank.
-    #[error("line {line}: neither a group, a key nor a comment")]
-    Unreadable {
-        /// The line.
-        line: usize,
-    },
+atomos_error::error! {
+    /// Why a text is no key file, at the line, counted from one, where GLib
+    /// refuses it (or this reader does, where it is stricter).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Longer than [`LONGEST`].
+        #[error("the file is {length} bytes long, and a key file is read up to {LONGEST}")]
+        TooLong {
+            /// Its length in bytes.
+            length: usize,
+        },
+        /// A NUL character, which no text file holds.
+        #[error("line {line}: a NUL character")]
+        Nul {
+            /// The line.
+            line: usize,
+        },
+        /// A carriage return that ends no line.
+        #[error("line {line}: a carriage return that ends no line")]
+        CarriageReturn {
+            /// The line.
+            line: usize,
+        },
+        /// A key before the first group.
+        #[error("line {line}: a key before any group")]
+        Ungrouped {
+            /// The line.
+            line: usize,
+        },
+        /// A group's name that is empty or holds a bracket or a control
+        /// character.
+        #[error("line {line}: a group's name that is empty or holds a bracket or a control character")]
+        GroupName {
+            /// The line.
+            line: usize,
+        },
+        /// A key that is empty, holds `=`, `[` or `]`, begins or ends with a
+        /// space, or whose locale holds anything but letters, digits, `-`,
+        /// `_`, `.` and `@`.
+        #[error(
+            "line {line}: a key that is empty, holds `=`, `[` or `]` or begins or ends with a space, \
+             or a locale of other than letters, digits, `-`, `_`, `.` and `@`"
+        )]
+        KeyName {
+            /// The line.
+            line: usize,
+        },
+        /// An `Encoding` other than `UTF-8` in the first group.
+        #[error("line {line}: the encoding {encoding:?}, and a key file is UTF-8")]
+        Encoding {
+            /// The line.
+            line: usize,
+            /// The encoding named.
+            encoding: String,
+        },
+        /// A line that is no group's header, no key's line, no comment and not
+        /// blank.
+        #[error("line {line}: neither a group, a key nor a comment")]
+        Unreadable {
+            /// The line.
+            line: usize,
+        },
+    }
 }
 
-/// Why a value does not read as the type it is read as.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A backslash before a character no escape begins with.
-    #[error("the escape \\{0} is none of a key file's")]
-    Escape(char),
-    /// A backslash that ends the value.
-    #[error("a backslash ends the value")]
-    Trailing,
-    /// No boolean: `true`, `false`, `1` or `0`.
-    #[error("{0:?} is no boolean")]
-    Boolean(String),
-    /// No locale: a language, then `_COUNTRY`, `.ENCODING` and
-    /// `@MODIFIER`, each optional, none empty.
-    #[error("{0:?} is no locale")]
-    Locale(String),
+atomos_error::error! {
+    /// Why a value does not read as the type it is read as.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A backslash before a character no escape begins with.
+        #[error("the escape \\{0} is none of a key file's")]
+        Escape(char),
+        /// A backslash that ends the value.
+        #[error("a backslash ends the value")]
+        Trailing,
+        /// No boolean: `true`, `false`, `1` or `0`.
+        #[error("{0:?} is no boolean")]
+        Boolean(String),
+        /// No locale: a language, then `_COUNTRY`, `.ENCODING` and
+        /// `@MODIFIER`, each optional, none empty.
+        #[error("{0:?} is no locale")]
+        Locale(String),
+    }
 }
 
-/// Why a line or a value cannot be written so that it reads back.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unwritable {
-    /// A control character but a tab, a line feed and a carriage return,
-    /// which no escape writes, in a value's text.
-    #[error("the control character {0:?} has no escape in a key file")]
-    Control(char),
-    /// A comment with a line break, a carriage return or a NUL character.
-    #[error("a comment is one line without a carriage return or a NUL character")]
-    Comment,
-    /// A group's name that is empty or holds a bracket or a control
-    /// character.
-    #[error("the group's name {0:?} is empty or holds a bracket or a control character")]
-    GroupName(String),
-    /// A key or a locale [`Error::KeyName`] would refuse, or that begins
-    /// with `#` or a blank and so would be read as something else.
-    #[error("the key {0:?} or its locale is none a key file reads back")]
-    KeyName(String),
-    /// A key's line before any group.
-    #[error("a key's line before any group")]
-    Ungrouped,
-    /// An `Encoding` other than `UTF-8` in the first group.
-    #[error("an encoding other than UTF-8 in the first group")]
-    Encoding,
-    /// A place past the file's last line.
-    #[error("there is no line {0} to put a line before")]
-    Index(usize),
+atomos_error::error! {
+    /// Why a line or a value cannot be written so that it reads back.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unwritable {
+        /// A control character but a tab, a line feed and a carriage return,
+        /// which no escape writes, in a value's text.
+        #[error("the control character {0:?} has no escape in a key file")]
+        Control(char),
+        /// A comment with a line break, a carriage return or a NUL character.
+        #[error("a comment is one line without a carriage return or a NUL character")]
+        Comment,
+        /// A group's name that is empty or holds a bracket or a control
+        /// character.
+        #[error("the group's name {0:?} is empty or holds a bracket or a control character")]
+        GroupName(String),
+        /// A key or a locale [`Error::KeyName`] would refuse, or that begins
+        /// with `#` or a blank and so would be read as something else.
+        #[error("the key {0:?} or its locale is none a key file reads back")]
+        KeyName(String),
+        /// A key's line before any group.
+        #[error("a key's line before any group")]
+        Ungrouped,
+        /// An `Encoding` other than `UTF-8` in the first group.
+        #[error("an encoding other than UTF-8 in the first group")]
+        Encoding,
+        /// A place past the file's last line.
+        #[error("there is no line {0} to put a line before")]
+        Index(usize),
+    }
 }
 
 impl Error {

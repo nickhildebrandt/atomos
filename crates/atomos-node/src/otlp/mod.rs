@@ -227,95 +227,97 @@ pub struct Answer {
     pub error_message: String,
 }
 
-/// Why bytes are no request or answer the readers take. Each says where,
-/// as the message it is in and the byte it begins at, counted from 0 at the
-/// start of the input.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The bytes are no protocol buffer: cut, a varint too long, a length
-    /// past its message, a field number or wire type protobuf does not
-    /// allow, a field of the wrong wire type, a string not UTF-8.
-    #[error(transparent)]
-    Wire(#[from] atomos_protobuf::Error),
-    /// A value is of a kind atomos does not send: a bool, a number, an
-    /// array, a list of keys and values, a string by its index.
-    #[error("{within} at byte {at} is {kind}, where atomos sends a string or bytes")]
-    UnheldKind {
-        /// The value: a record's body, an attribute's value.
-        within: &'static str,
-        /// Where the field of its kind begins.
-        at: usize,
-        /// The kind.
-        kind: &'static str,
-    },
-    /// A record has no body, an attribute no value, or a data point no
-    /// number.
-    #[error("{within} at byte {at} holds no value")]
-    Valueless {
-        /// The record, the attribute or the data point.
-        within: &'static str,
-        /// Where it begins.
-        at: usize,
-    },
-    /// A record's severity number is none that syslog's priorities map to.
-    #[error(
-        "a log record has severity number {number} at byte {at}, none that syslog's priorities \
-         map to"
-    )]
-    UnheldSeverity {
-        /// Where the field begins.
-        at: usize,
-        /// The number, as the varint carries it.
-        number: u64,
-    },
-    /// A request has a second resource or scope, where the shipper writes
-    /// one.
-    #[error("the request has a second {what} at byte {at}, where the shipper writes one")]
-    Second {
-        /// The resource's logs, the scope's logs or a resource's scope's
-        /// metrics.
-        what: &'static str,
-        /// Where the field begins.
-        at: usize,
-    },
-    /// A metric holds neither a gauge, a sum nor a histogram.
-    #[error("a metric at byte {at} holds neither a gauge, a sum nor a histogram")]
-    Dataless {
-        /// Where the metric begins.
-        at: usize,
-    },
-    /// A metric is of a type atomos does not send: an exponential
-    /// histogram, a summary.
-    #[error("a metric at byte {at} is {kind}, where atomos sends a gauge, a sum or a histogram")]
-    UnheldData {
-        /// Where the field of its type begins.
-        at: usize,
-        /// The type.
-        kind: &'static str,
-    },
-    /// A sum's or a histogram's aggregation temporality is other than
-    /// cumulative, the one atomos sends -- absent, it is 0, unspecified.
-    #[error(
-        "{of} has aggregation temporality {number} at byte {at}, where atomos sends cumulative \
-         (2)"
-    )]
-    UnheldTemporality {
-        /// What it is: a sum, a histogram.
-        of: &'static str,
-        /// Where the field begins, or the sum or histogram where it has
-        /// none.
-        at: usize,
-        /// The number, as the varint carries it.
-        number: u64,
-    },
-    /// An answer says a negative number of records were rejected.
-    #[error("the answer says {count} log records were rejected at byte {at}, a negative count")]
-    NegativeCount {
-        /// Where the field begins.
-        at: usize,
-        /// The count.
-        count: i64,
-    },
+atomos_error::error! {
+    /// Why bytes are no request or answer the readers take. Each says where,
+    /// as the message it is in and the byte it begins at, counted from 0 at the
+    /// start of the input.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The bytes are no protocol buffer: cut, a varint too long, a length
+        /// past its message, a field number or wire type protobuf does not
+        /// allow, a field of the wrong wire type, a string not UTF-8.
+        #[error(transparent)]
+        Wire(#[from] atomos_protobuf::Error),
+        /// A value is of a kind atomos does not send: a bool, a number, an
+        /// array, a list of keys and values, a string by its index.
+        #[error("{within} at byte {at} is {kind}, where atomos sends a string or bytes")]
+        UnheldKind {
+            /// The value: a record's body, an attribute's value.
+            within: &'static str,
+            /// Where the field of its kind begins.
+            at: usize,
+            /// The kind.
+            kind: &'static str,
+        },
+        /// A record has no body, an attribute no value, or a data point no
+        /// number.
+        #[error("{within} at byte {at} holds no value")]
+        Valueless {
+            /// The record, the attribute or the data point.
+            within: &'static str,
+            /// Where it begins.
+            at: usize,
+        },
+        /// A record's severity number is none that syslog's priorities map to.
+        #[error(
+            "a log record has severity number {number} at byte {at}, none that syslog's priorities \
+             map to"
+        )]
+        UnheldSeverity {
+            /// Where the field begins.
+            at: usize,
+            /// The number, as the varint carries it.
+            number: u64,
+        },
+        /// A request has a second resource or scope, where the shipper writes
+        /// one.
+        #[error("the request has a second {what} at byte {at}, where the shipper writes one")]
+        Second {
+            /// The resource's logs, the scope's logs or a resource's scope's
+            /// metrics.
+            what: &'static str,
+            /// Where the field begins.
+            at: usize,
+        },
+        /// A metric holds neither a gauge, a sum nor a histogram.
+        #[error("a metric at byte {at} holds neither a gauge, a sum nor a histogram")]
+        Dataless {
+            /// Where the metric begins.
+            at: usize,
+        },
+        /// A metric is of a type atomos does not send: an exponential
+        /// histogram, a summary.
+        #[error("a metric at byte {at} is {kind}, where atomos sends a gauge, a sum or a histogram")]
+        UnheldData {
+            /// Where the field of its type begins.
+            at: usize,
+            /// The type.
+            kind: &'static str,
+        },
+        /// A sum's or a histogram's aggregation temporality is other than
+        /// cumulative, the one atomos sends -- absent, it is 0, unspecified.
+        #[error(
+            "{of} has aggregation temporality {number} at byte {at}, where atomos sends cumulative \
+             (2)"
+        )]
+        UnheldTemporality {
+            /// What it is: a sum, a histogram.
+            of: &'static str,
+            /// Where the field begins, or the sum or histogram where it has
+            /// none.
+            at: usize,
+            /// The number, as the varint carries it.
+            number: u64,
+        },
+        /// An answer says a negative number of records were rejected.
+        #[error("the answer says {count} log records were rejected at byte {at}, a negative count")]
+        NegativeCount {
+            /// Where the field begins.
+            at: usize,
+            /// The count.
+            count: i64,
+        },
+    }
 }
 
 impl Value {

@@ -195,44 +195,46 @@ pub struct LeftBehind {
     pub concentrator: Address,
 }
 
-/// Settings a client cannot dial with.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// An account longer than PAP carries.
-    #[error(
-        "a PPPoE account of {length} bytes: a session carries {most} at the most",
-        most = atomos_pppoe::ppp::pap::LONGEST
-    )]
-    Account {
-        /// Its length.
-        length: usize,
-    },
-    /// A password longer than PAP carries.
-    #[error(
-        "a PPPoE password of {length} bytes: a session carries {most} at the most",
-        most = atomos_pppoe::ppp::pap::LONGEST
-    )]
-    Password {
-        /// Its length.
-        length: usize,
-    },
-    /// A service name longer than a PADI holds.
-    #[error("a PPPoE service name of {length} bytes: a PADI holds 1400 at the most")]
-    Service {
-        /// Its length.
-        length: usize,
-    },
-    /// A watch that would never or always find the line dead.
-    #[error(
-        "a PPP link watched every {interval:?} and dead after {failures} unanswered echoes: \
-         at least a second, and at least one"
-    )]
-    Watch {
-        /// The interval.
-        interval: Duration,
-        /// The failures.
-        failures: u8,
-    },
+atomos_error::error! {
+    /// Settings a client cannot dial with.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// An account longer than PAP carries.
+        #[error(
+            "a PPPoE account of {length} bytes: a session carries {most} at the most",
+            most = atomos_pppoe::ppp::pap::LONGEST
+        )]
+        Account {
+            /// Its length.
+            length: usize,
+        },
+        /// A password longer than PAP carries.
+        #[error(
+            "a PPPoE password of {length} bytes: a session carries {most} at the most",
+            most = atomos_pppoe::ppp::pap::LONGEST
+        )]
+        Password {
+            /// Its length.
+            length: usize,
+        },
+        /// A service name longer than a PADI holds.
+        #[error("a PPPoE service name of {length} bytes: a PADI holds 1400 at the most")]
+        Service {
+            /// Its length.
+            length: usize,
+        },
+        /// A watch that would never or always find the line dead.
+        #[error(
+            "a PPP link watched every {interval:?} and dead after {failures} unanswered echoes: \
+             at least a second, and at least one"
+        )]
+        Watch {
+            /// The interval.
+            interval: Duration,
+            /// The failures.
+            failures: u8,
+        },
+    }
 }
 
 /// What happens to a client.

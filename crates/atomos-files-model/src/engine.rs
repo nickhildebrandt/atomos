@@ -33,23 +33,25 @@ use crate::search::{self, Hit, Indexed, Outcome, Query, SearchBounds};
 /// index answers from memory in milliseconds (measurement 0151).
 const ANSWER: Duration = Duration::from_secs(5);
 
-/// Why the service could not be asked.
-#[derive(Debug, thiserror::Error)]
-enum Unasked {
-    /// No session bus is named, as the bus's one reader says.
-    #[error(transparent)]
-    Unnamed(#[from] Unnamed),
-    /// The folder has no `file` URI: its path is not absolute. Its path is
-    /// not said: a person's folder is no text of the journal's (decision
-    /// 0122, the coordinator's ruling of 2026-12-31).
-    #[error("the folder is no absolute path")]
-    Relative,
-    /// The bus could not be reached.
-    #[error("the session bus could not be reached")]
-    Bus(#[from] atomos_dbus::connection::Error),
-    /// The service was not asked, refused, or answered what is no answer.
-    #[error(transparent)]
-    Find(#[from] find::Error),
+atomos_error::error! {
+    /// Why the service could not be asked.
+    #[derive(Debug)]
+    enum Unasked {
+        /// No session bus is named, as the bus's one reader says.
+        #[error(transparent)]
+        Unnamed(#[from] Unnamed),
+        /// The folder has no `file` URI: its path is not absolute. Its path is
+        /// not said: a person's folder is no text of the journal's (decision
+        /// 0122, the coordinator's ruling of 2026-12-31).
+        #[error("the folder is no absolute path")]
+        Relative,
+        /// The bus could not be reached.
+        #[error("the session bus could not be reached")]
+        Bus(#[from] atomos_dbus::connection::Error),
+        /// The service was not asked, refused, or answered what is no answer.
+        #[error(transparent)]
+        Find(#[from] find::Error),
+    }
 }
 
 /// The session bus [`searched`] asks the person's search on, as the bus's

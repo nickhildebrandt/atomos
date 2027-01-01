@@ -42,24 +42,26 @@ const OPENING: &str = "=?UTF-8?B?";
 /// How a word ends.
 const CLOSING: &str = "?=";
 
-/// Why a value cannot be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// More bytes than [`LONGEST`].
-    #[error("the value is longer than the {LONGEST} bytes a value may be")]
-    Long,
-    /// A word in a charset other than UTF-8.
-    #[error("an encoded word is in a charset other than UTF-8")]
-    Charset,
-    /// A word in an encoding other than `B` and `Q`.
-    #[error("an encoded word is in an encoding other than B and Q")]
-    Encoding,
-    /// A word whose text is not of its encoding.
-    #[error("an encoded word's text is not of its encoding")]
-    Text,
-    /// Words whose bytes, put together, are not UTF-8.
-    #[error("the encoded words' bytes are not UTF-8")]
-    Utf8,
+atomos_error::error! {
+    /// Why a value cannot be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// More bytes than [`LONGEST`].
+        #[error("the value is longer than the {LONGEST} bytes a value may be")]
+        Long,
+        /// A word in a charset other than UTF-8.
+        #[error("an encoded word is in a charset other than UTF-8")]
+        Charset,
+        /// A word in an encoding other than `B` and `Q`.
+        #[error("an encoded word is in an encoding other than B and Q")]
+        Encoding,
+        /// A word whose text is not of its encoding.
+        #[error("an encoded word's text is not of its encoding")]
+        Text,
+        /// Words whose bytes, put together, are not UTF-8.
+        #[error("the encoded words' bytes are not UTF-8")]
+        Utf8,
+    }
 }
 
 /// A value with its encoded words decoded (RFC 2047 sections 5 and 6): a

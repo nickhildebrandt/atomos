@@ -141,23 +141,25 @@ pub enum Verifier {
     Checkout(Program),
 }
 
-/// Why the verifier was not built.
-#[derive(Debug, thiserror::Error)]
-pub enum Unbuilt {
-    /// cargo could not be run.
-    #[error(transparent)]
-    Run(#[from] process::Error),
-    /// cargo failed.
-    #[error("cargo ended with status {status}: {said}")]
-    Failed {
-        /// Its exit status.
-        status: i32,
-        /// What it said.
-        said: String,
-    },
-    /// cargo named no program of the verifier's it built.
-    #[error("cargo named no program it built")]
-    Unnamed,
+atomos_error::error! {
+    /// Why the verifier was not built.
+    #[derive(Debug)]
+    pub enum Unbuilt {
+        /// cargo could not be run.
+        #[error(transparent)]
+        Run(#[from] process::Error),
+        /// cargo failed.
+        #[error("cargo ended with status {status}: {said}")]
+        Failed {
+            /// Its exit status.
+            status: i32,
+            /// What it said.
+            said: String,
+        },
+        /// cargo named no program of the verifier's it built.
+        #[error("cargo named no program it built")]
+        Unnamed,
+    }
 }
 
 /// The verifier built by `cargo` -- in the product's own debug profile,
@@ -409,40 +411,42 @@ pub const INSTALLED: &str = "lib/rustlib/multirust-config.toml";
 /// installed from, and checked each download against.
 pub const INSTALLED_FROM: &str = "lib/rustlib/multirust-channel-manifest.toml";
 
-/// Why a toolchain rustup installed is not the release recorded.
-#[derive(Debug, thiserror::Error)]
-pub enum Unmatched {
-    /// A file of rustup's could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// A file of rustup's is no TOML: what the reader said.
-    #[error("{} is no TOML: {said}", path.display())]
-    NoToml {
-        /// The file.
-        path: PathBuf,
-        /// What the reader said.
-        said: String,
-    },
-    /// rustup installed another release than the one recorded.
-    #[error("rustup installed Rust {installed:?}, not the release recorded, {recorded}")]
-    Released {
-        /// The release rustup's manifest names.
-        installed: String,
-        /// The release recorded.
-        recorded: String,
-    },
-    /// rustup's record of the toolchain names no artefact.
-    #[error("rustup's record of {} names no artefact", .0.display())]
-    Unrecorded(PathBuf),
-    /// An artefact installed is not the one recorded.
-    #[error("rustup installed other bytes than the release recorded: {}", .0.join("; "))]
-    Differing(Vec<String>),
+atomos_error::error! {
+    /// Why a toolchain rustup installed is not the release recorded.
+    #[derive(Debug)]
+    pub enum Unmatched {
+        /// A file of rustup's could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A file of rustup's is no TOML: what the reader said.
+        #[error("{} is no TOML: {said}", path.display())]
+        NoToml {
+            /// The file.
+            path: PathBuf,
+            /// What the reader said.
+            said: String,
+        },
+        /// rustup installed another release than the one recorded.
+        #[error("rustup installed Rust {installed:?}, not the release recorded, {recorded}")]
+        Released {
+            /// The release rustup's manifest names.
+            installed: String,
+            /// The release recorded.
+            recorded: String,
+        },
+        /// rustup's record of the toolchain names no artefact.
+        #[error("rustup's record of {} names no artefact", .0.display())]
+        Unrecorded(PathBuf),
+        /// An artefact installed is not the one recorded.
+        #[error("rustup installed other bytes than the release recorded: {}", .0.join("; "))]
+        Differing(Vec<String>),
+    }
 }
 
 /// The file at `path`, read as TOML.

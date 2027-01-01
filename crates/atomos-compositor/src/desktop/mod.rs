@@ -2209,49 +2209,51 @@ fn refresh(
     })
 }
 
-/// Why a buffer was not shown.
-#[derive(Debug, thiserror::Error)]
-enum Refused {
-    /// It is of no protocol the compositor serves buffers of.
-    #[error("it is neither a shared-memory, a DMA-BUF nor a single-pixel buffer")]
-    Foreign,
-    /// Its client destroyed it, a DMA-BUF buffer, before a frame showed it:
-    /// what was imported of it went with it.
-    #[error("its client destroyed it before it was shown")]
-    Destroyed,
-    /// It is larger than a texture GL takes.
-    #[error("its size, {}x{}, is larger than the largest texture, {largest}", size.width, size.height)]
-    Large {
-        /// Its size.
-        size: atomos_graphics::Size,
-        /// The largest side of a texture.
-        largest: u32,
-    },
-    /// Its rows hold more padding than a page.
-    #[error("its stride, {stride} bytes, is longer than its row of {row} bytes and a page")]
-    Padded {
-        /// Its stride.
-        stride: usize,
-        /// The bytes of its pixels in a row.
-        row: usize,
-    },
-    /// Its client's textures would hold more than a client may.
-    #[error(
-        "its client's textures hold {held} bytes, and a new one would pass the most a client may"
-    )]
-    Budget {
-        /// What they hold.
-        held: u64,
-    },
-    /// Its format is one the renderer does not draw.
-    #[error("its format is not one the renderer draws")]
-    Format,
-    /// Its pixels could not be read.
-    #[error(transparent)]
-    Unreadable(#[from] shm::Unreadable),
-    /// The renderer refused them.
-    #[error(transparent)]
-    Renderer(#[from] atomos_graphics::Error),
+atomos_error::error! {
+    /// Why a buffer was not shown.
+    #[derive(Debug)]
+    enum Refused {
+        /// It is of no protocol the compositor serves buffers of.
+        #[error("it is neither a shared-memory, a DMA-BUF nor a single-pixel buffer")]
+        Foreign,
+        /// Its client destroyed it, a DMA-BUF buffer, before a frame showed it:
+        /// what was imported of it went with it.
+        #[error("its client destroyed it before it was shown")]
+        Destroyed,
+        /// It is larger than a texture GL takes.
+        #[error("its size, {}x{}, is larger than the largest texture, {largest}", size.width, size.height)]
+        Large {
+            /// Its size.
+            size: atomos_graphics::Size,
+            /// The largest side of a texture.
+            largest: u32,
+        },
+        /// Its rows hold more padding than a page.
+        #[error("its stride, {stride} bytes, is longer than its row of {row} bytes and a page")]
+        Padded {
+            /// Its stride.
+            stride: usize,
+            /// The bytes of its pixels in a row.
+            row: usize,
+        },
+        /// Its client's textures would hold more than a client may.
+        #[error(
+            "its client's textures hold {held} bytes, and a new one would pass the most a client may"
+        )]
+        Budget {
+            /// What they hold.
+            held: u64,
+        },
+        /// Its format is one the renderer does not draw.
+        #[error("its format is not one the renderer draws")]
+        Format,
+        /// Its pixels could not be read.
+        #[error(transparent)]
+        Unreadable(#[from] shm::Unreadable),
+        /// The renderer refused them.
+        #[error(transparent)]
+        Renderer(#[from] atomos_graphics::Error),
+    }
 }
 
 /// The ids of the surfaces of `root`'s tree: it and its subsurfaces,
@@ -2653,15 +2655,17 @@ impl SeatHandler for Desktop {
     }
 }
 
-/// Why `zwp_linux_dmabuf_v1` is not served.
-#[derive(Debug, thiserror::Error)]
-enum NotServed {
-    /// The renderer has no importer.
-    #[error(transparent)]
-    Importer(#[from] atomos_graphics::Error),
-    /// Its formats make no table.
-    #[error(transparent)]
-    Table(#[from] linux_dmabuf::Untabled),
+atomos_error::error! {
+    /// Why `zwp_linux_dmabuf_v1` is not served.
+    #[derive(Debug)]
+    enum NotServed {
+        /// The renderer has no importer.
+        #[error(transparent)]
+        Importer(#[from] atomos_graphics::Error),
+        /// Its formats make no table.
+        #[error(transparent)]
+        Table(#[from] linux_dmabuf::Untabled),
+    }
 }
 
 impl DmabufHandler for Desktop {

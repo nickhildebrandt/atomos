@@ -148,39 +148,41 @@ impl Boundary {
     }
 }
 
-/// Why a body's content type declares no boundary a reader takes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Undeclared {
-    /// A content type that does not read as a media type.
-    #[error("the content type does not read as a media type")]
-    Type(#[source] Unreadable),
-    /// A content type other than `multipart/form-data`.
-    #[error("the content type is not multipart/form-data")]
-    Form,
-    /// A parameter other than `boundary` and `charset`.
-    #[error("the content type carries the parameter {name}, which multipart/form-data does not")]
-    Parameter {
-        /// The parameter's name, as it was given.
-        name: String,
-    },
-    /// A `charset` other than UTF-8 or US-ASCII.
-    #[error("the content type names a charset other than UTF-8 or US-ASCII")]
-    Charset,
-    /// No boundary, or one that is not one to 70 of RFC 2046's
-    /// characters without a space.
-    #[error(
-        "the content type declares no boundary of one to 70 of RFC 2046's characters without a space (section 5.1.1)"
-    )]
-    Boundary,
-    /// An escape in a quoted string, which some readers keep.
-    #[error("the content type holds an escape, which some readers keep and others take away")]
-    Escaped,
-    /// An empty parameter (`;;`, or a `;` last), which Go's reader refuses
-    /// and the others pass over.
-    #[error(
-        "the content type holds an empty parameter, which some readers refuse and others pass over"
-    )]
-    Empty,
+atomos_error::error! {
+    /// Why a body's content type declares no boundary a reader takes.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Undeclared {
+        /// A content type that does not read as a media type.
+        #[error("the content type does not read as a media type")]
+        Type(#[source] Unreadable),
+        /// A content type other than `multipart/form-data`.
+        #[error("the content type is not multipart/form-data")]
+        Form,
+        /// A parameter other than `boundary` and `charset`.
+        #[error("the content type carries the parameter {name}, which multipart/form-data does not")]
+        Parameter {
+            /// The parameter's name, as it was given.
+            name: String,
+        },
+        /// A `charset` other than UTF-8 or US-ASCII.
+        #[error("the content type names a charset other than UTF-8 or US-ASCII")]
+        Charset,
+        /// No boundary, or one that is not one to 70 of RFC 2046's
+        /// characters without a space.
+        #[error(
+            "the content type declares no boundary of one to 70 of RFC 2046's characters without a space (section 5.1.1)"
+        )]
+        Boundary,
+        /// An escape in a quoted string, which some readers keep.
+        #[error("the content type holds an escape, which some readers keep and others take away")]
+        Escaped,
+        /// An empty parameter (`;;`, or a `;` last), which Go's reader refuses
+        /// and the others pass over.
+        #[error(
+            "the content type holds an empty parameter, which some readers refuse and others pass over"
+        )]
+        Empty,
+    }
 }
 
 /// A part's head, read: the name of the field it carries, the name of the
@@ -248,192 +250,194 @@ pub struct Step {
     pub found: Found,
 }
 
-/// Why a body is refused, named by the byte of the body it stands at, the
-/// first byte 0.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A body that does not begin with its first delimiter.
-    #[error("the body does not begin with its first delimiter")]
-    Preamble,
-    /// A delimiter followed by neither a line's end nor `--`.
-    #[error("the delimiter before byte {at} is followed by neither a line's end nor `--`")]
-    Delimiter {
-        /// The byte after the delimiter.
-        at: u64,
-    },
-    /// The boundary, after its dashes, where no delimiter stands.
-    #[error("byte {at} begins the boundary where no delimiter stands")]
-    Stray {
-        /// Where its dashes begin.
-        at: u64,
-    },
-    /// Bytes after the closing delimiter and its line's end.
-    #[error("byte {at} follows the closing delimiter")]
-    After {
-        /// The first of them.
-        at: u64,
-    },
-    /// A body that ended before its closing delimiter.
-    #[error("the body ends at byte {at} before its closing delimiter")]
-    Unclosed {
-        /// Where it ended.
-        at: u64,
-    },
-    /// More parts than the limit.
-    #[error("the body holds more than {most} parts")]
-    Parts {
-        /// The limit.
-        most: usize,
-    },
-    /// A part's head that does not read as fields.
-    #[error("the head of the part at byte {at} does not read as fields")]
-    Head {
-        /// Where the head begins.
-        at: u64,
-        /// Why.
-        #[source]
-        source: crate::Error,
-    },
-    /// A field of a part's head other than `Content-Disposition` and
-    /// `Content-Type`.
-    #[error(
-        "the head of the part at byte {at} holds {name}, which a part of a form does not carry"
-    )]
-    Field {
-        /// Where the head begins.
-        at: u64,
-        /// The field's name, as it was given.
-        name: String,
-    },
-    /// A `Content-Transfer-Encoding` (RFC 7578 section 4.7).
-    #[error(
-        "the head of the part at byte {at} holds Content-Transfer-Encoding, which RFC 7578 section 4.7 no longer uses"
-    )]
-    TransferEncoding {
-        /// Where the head begins.
-        at: u64,
-    },
-    /// Not exactly one `Content-Disposition` of `form-data`.
-    #[error("the head of the part at byte {at} holds no one Content-Disposition of form-data")]
-    Disposition {
-        /// Where the head begins.
-        at: u64,
-    },
-    /// Two `Content-Type` fields.
-    #[error("the head of the part at byte {at} holds Content-Type twice")]
-    Types {
-        /// Where the head begins.
-        at: u64,
-    },
-    /// A field's value that is not UTF-8, or holds an escape in a quoted
-    /// string, or a name or a file's name holds the HTML Standard's escape
-    /// of a quote or a line's end (`%22`, `%0D`, `%0A`): escapes some
-    /// readers keep and others take away; or a name or a file's name
-    /// begins with `'`, which PHP reads as a quote.
-    #[error("the head of the part at byte {at} holds a value that is not UTF-8 or holds an escape")]
-    Escaped {
-        /// Where the head begins.
-        at: u64,
-    },
-    /// Parameters, or a media type, that do not read.
-    #[error("the head of the part at byte {at} holds parameters that do not read")]
-    Parameters {
-        /// Where the head begins.
-        at: u64,
-        /// Why.
-        #[source]
-        source: Unreadable,
-    },
-    /// A parameter other than `name` and `filename`.
-    #[error(
-        "the head of the part at byte {at} names the parameter {name}, which a part of a form does not carry"
-    )]
-    Parameter {
-        /// Where the head begins.
-        at: u64,
-        /// The parameter's name, as it was given.
-        name: String,
-    },
-    /// An empty parameter in a part's `Content-Disposition` (`;;`, or a
-    /// `;` last), which Go's reader refuses with the part and the others
-    /// pass over.
-    #[error(
-        "the head of the part at byte {at} holds an empty parameter, which some readers refuse and others pass over"
-    )]
-    Empty {
-        /// Where the head begins.
-        at: u64,
-    },
-    /// `name*` or `filename*`, RFC 2231's and RFC 5987's forms, which RFC
-    /// 7578 section 4.2 does not use.
-    #[error(
-        "the head of the part at byte {at} names a parameter in RFC 2231's form, which RFC 7578 section 4.2 does not use"
-    )]
-    Extended {
-        /// Where the head begins.
-        at: u64,
-    },
-    /// No name, or an empty one.
-    #[error("the part at byte {at} names no field")]
-    Unnamed {
-        /// Where the head begins.
-        at: u64,
-    },
-    /// A name, or a file's name, longer than the limit.
-    #[error("the part at byte {at} names a field or a file in more than {most} bytes")]
-    Name {
-        /// Where the head begins.
-        at: u64,
-        /// The limit.
-        most: usize,
-    },
-    /// A file's name some servers read as another file.
-    #[error(
-        "the part at byte {at} names a file with a path, a stream, `.` or `..`, or a trailing space or dot"
-    )]
-    Filename {
-        /// Where the head begins.
-        at: u64,
-    },
-    /// A part of a `multipart` type.
-    #[error("the part at byte {at} is itself multipart, which RFC 7578 section 4.3 no longer uses")]
-    Nested {
-        /// Where the head begins.
-        at: u64,
-    },
-    /// A `charset` other than UTF-8 or US-ASCII, given in a part's type or
-    /// as a `_charset_` field.
-    #[error("the part at byte {at} names a charset other than UTF-8 or US-ASCII")]
-    Charset {
-        /// Where the head, or the field's value, begins.
-        at: u64,
-    },
-    /// Content in a part whose file's name is empty.
-    #[error("byte {at} is content of a part whose file's name is empty")]
-    Unchosen {
-        /// The first byte of the content.
-        at: u64,
-    },
-    /// A part's content longer than the limit.
-    #[error("the part whose content begins at byte {at} holds more than {most} bytes")]
-    Long {
-        /// Where the content begins.
-        at: u64,
-        /// The limit.
-        most: u64,
-    },
-    /// A zero byte in a field's value.
-    #[error("byte {at} is a zero byte in a field's value")]
-    Zero {
-        /// The byte.
-        at: u64,
-    },
-    /// A field's value that is not UTF-8.
-    #[error("byte {at} begins no UTF-8 character of a field's value")]
-    Utf8 {
-        /// The first byte of the sequence that is no character.
-        at: u64,
-    },
+atomos_error::error! {
+    /// Why a body is refused, named by the byte of the body it stands at, the
+    /// first byte 0.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A body that does not begin with its first delimiter.
+        #[error("the body does not begin with its first delimiter")]
+        Preamble,
+        /// A delimiter followed by neither a line's end nor `--`.
+        #[error("the delimiter before byte {at} is followed by neither a line's end nor `--`")]
+        Delimiter {
+            /// The byte after the delimiter.
+            at: u64,
+        },
+        /// The boundary, after its dashes, where no delimiter stands.
+        #[error("byte {at} begins the boundary where no delimiter stands")]
+        Stray {
+            /// Where its dashes begin.
+            at: u64,
+        },
+        /// Bytes after the closing delimiter and its line's end.
+        #[error("byte {at} follows the closing delimiter")]
+        After {
+            /// The first of them.
+            at: u64,
+        },
+        /// A body that ended before its closing delimiter.
+        #[error("the body ends at byte {at} before its closing delimiter")]
+        Unclosed {
+            /// Where it ended.
+            at: u64,
+        },
+        /// More parts than the limit.
+        #[error("the body holds more than {most} parts")]
+        Parts {
+            /// The limit.
+            most: usize,
+        },
+        /// A part's head that does not read as fields.
+        #[error("the head of the part at byte {at} does not read as fields")]
+        Head {
+            /// Where the head begins.
+            at: u64,
+            /// Why.
+            #[source]
+            source: crate::Error,
+        },
+        /// A field of a part's head other than `Content-Disposition` and
+        /// `Content-Type`.
+        #[error(
+            "the head of the part at byte {at} holds {name}, which a part of a form does not carry"
+        )]
+        Field {
+            /// Where the head begins.
+            at: u64,
+            /// The field's name, as it was given.
+            name: String,
+        },
+        /// A `Content-Transfer-Encoding` (RFC 7578 section 4.7).
+        #[error(
+            "the head of the part at byte {at} holds Content-Transfer-Encoding, which RFC 7578 section 4.7 no longer uses"
+        )]
+        TransferEncoding {
+            /// Where the head begins.
+            at: u64,
+        },
+        /// Not exactly one `Content-Disposition` of `form-data`.
+        #[error("the head of the part at byte {at} holds no one Content-Disposition of form-data")]
+        Disposition {
+            /// Where the head begins.
+            at: u64,
+        },
+        /// Two `Content-Type` fields.
+        #[error("the head of the part at byte {at} holds Content-Type twice")]
+        Types {
+            /// Where the head begins.
+            at: u64,
+        },
+        /// A field's value that is not UTF-8, or holds an escape in a quoted
+        /// string, or a name or a file's name holds the HTML Standard's escape
+        /// of a quote or a line's end (`%22`, `%0D`, `%0A`): escapes some
+        /// readers keep and others take away; or a name or a file's name
+        /// begins with `'`, which PHP reads as a quote.
+        #[error("the head of the part at byte {at} holds a value that is not UTF-8 or holds an escape")]
+        Escaped {
+            /// Where the head begins.
+            at: u64,
+        },
+        /// Parameters, or a media type, that do not read.
+        #[error("the head of the part at byte {at} holds parameters that do not read")]
+        Parameters {
+            /// Where the head begins.
+            at: u64,
+            /// Why.
+            #[source]
+            source: Unreadable,
+        },
+        /// A parameter other than `name` and `filename`.
+        #[error(
+            "the head of the part at byte {at} names the parameter {name}, which a part of a form does not carry"
+        )]
+        Parameter {
+            /// Where the head begins.
+            at: u64,
+            /// The parameter's name, as it was given.
+            name: String,
+        },
+        /// An empty parameter in a part's `Content-Disposition` (`;;`, or a
+        /// `;` last), which Go's reader refuses with the part and the others
+        /// pass over.
+        #[error(
+            "the head of the part at byte {at} holds an empty parameter, which some readers refuse and others pass over"
+        )]
+        Empty {
+            /// Where the head begins.
+            at: u64,
+        },
+        /// `name*` or `filename*`, RFC 2231's and RFC 5987's forms, which RFC
+        /// 7578 section 4.2 does not use.
+        #[error(
+            "the head of the part at byte {at} names a parameter in RFC 2231's form, which RFC 7578 section 4.2 does not use"
+        )]
+        Extended {
+            /// Where the head begins.
+            at: u64,
+        },
+        /// No name, or an empty one.
+        #[error("the part at byte {at} names no field")]
+        Unnamed {
+            /// Where the head begins.
+            at: u64,
+        },
+        /// A name, or a file's name, longer than the limit.
+        #[error("the part at byte {at} names a field or a file in more than {most} bytes")]
+        Name {
+            /// Where the head begins.
+            at: u64,
+            /// The limit.
+            most: usize,
+        },
+        /// A file's name some servers read as another file.
+        #[error(
+            "the part at byte {at} names a file with a path, a stream, `.` or `..`, or a trailing space or dot"
+        )]
+        Filename {
+            /// Where the head begins.
+            at: u64,
+        },
+        /// A part of a `multipart` type.
+        #[error("the part at byte {at} is itself multipart, which RFC 7578 section 4.3 no longer uses")]
+        Nested {
+            /// Where the head begins.
+            at: u64,
+        },
+        /// A `charset` other than UTF-8 or US-ASCII, given in a part's type or
+        /// as a `_charset_` field.
+        #[error("the part at byte {at} names a charset other than UTF-8 or US-ASCII")]
+        Charset {
+            /// Where the head, or the field's value, begins.
+            at: u64,
+        },
+        /// Content in a part whose file's name is empty.
+        #[error("byte {at} is content of a part whose file's name is empty")]
+        Unchosen {
+            /// The first byte of the content.
+            at: u64,
+        },
+        /// A part's content longer than the limit.
+        #[error("the part whose content begins at byte {at} holds more than {most} bytes")]
+        Long {
+            /// Where the content begins.
+            at: u64,
+            /// The limit.
+            most: u64,
+        },
+        /// A zero byte in a field's value.
+        #[error("byte {at} is a zero byte in a field's value")]
+        Zero {
+            /// The byte.
+            at: u64,
+        },
+        /// A field's value that is not UTF-8.
+        #[error("byte {at} begins no UTF-8 character of a field's value")]
+        Utf8 {
+            /// The first byte of the sequence that is no character.
+            at: u64,
+        },
+    }
 }
 
 /// A reader of a `multipart/form-data` body over a stream.

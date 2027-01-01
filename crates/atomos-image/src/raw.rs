@@ -21,16 +21,18 @@ use std::path::Path;
 
 use crate::sparse::{Disk, Sink};
 
-/// Why a disk could not be written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A disk that could not be described.
-    #[error(transparent)]
-    Disk(#[from] crate::sparse::Error),
+atomos_error::error! {
+    /// Why a disk could not be written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A disk that could not be described.
+        #[error(transparent)]
+        Disk(#[from] crate::sparse::Error),
 
-    /// The output could not be written.
-    #[error("writing the disk image")]
-    Io(#[from] std::io::Error),
+        /// The output could not be written.
+        #[error("writing the disk image")]
+        Io(#[from] std::io::Error),
+    }
 }
 
 /// The endings of a raw disk's file, the first the one it is known by.

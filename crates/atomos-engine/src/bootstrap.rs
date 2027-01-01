@@ -35,71 +35,73 @@ use atomos_modulekit::rootfs::{
     key_of,
 };
 
-/// What can go wrong laying the essential packages, or packing the tree.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A package does not read as one.
-    #[error("{name}")]
-    Package {
-        /// Its file's name.
-        name: String,
-        /// Why.
-        #[source]
-        why: crate::deb::Error,
-    },
-    /// A member of a package, or the member a hard link of it names, is
-    /// named by no path of an image (`crate::deb::path_of`).
-    #[error("{name}")]
-    Named {
-        /// Its file's name.
-        name: String,
-        /// Why.
-        #[source]
-        why: crate::deb::Unnamed,
-    },
-    /// A package's contents stop being a tar part of the way.
-    #[error("{name}: its contents do not read")]
-    Contents {
-        /// Its file's name.
-        name: String,
-        /// What reading them said.
-        #[source]
-        why: tar::Error,
-    },
-    /// A package holds what a package may not: a device, a pipe, a sparse
-    /// file.
-    #[error("{name} holds /{path}, which is no file, directory or link: dpkg installs none")]
-    Unshippable {
-        /// Its file's name.
-        name: String,
-        /// The path.
-        path: String,
-    },
-    /// What a package holds could not be laid into the tree.
-    #[error("{name}: /{path}")]
-    Unlaid {
-        /// Its file's name.
-        name: String,
-        /// The path.
-        path: String,
-        /// Why.
-        #[source]
-        why: atomos_modulekit::rootfs::Error,
-    },
-    /// A path a package holds does not resolve through the links laid
-    /// before it: a loop among them, or a directory on the way that is not
-    /// there or is no directory.
-    #[error("{name}")]
-    Unresolved {
-        /// Its file's name.
-        name: String,
-        /// Why, naming the path.
-        #[source]
-        why: Unresolvable,
-    },
-    /// The tree holds something a packed filesystem cannot.
-    #[error("the root filesystem: {0}")]
-    Unpackable(String),
+atomos_error::error! {
+    /// What can go wrong laying the essential packages, or packing the tree.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A package does not read as one.
+        #[error("{name}")]
+        Package {
+            /// Its file's name.
+            name: String,
+            /// Why.
+            #[source]
+            why: crate::deb::Error,
+        },
+        /// A member of a package, or the member a hard link of it names, is
+        /// named by no path of an image (`crate::deb::path_of`).
+        #[error("{name}")]
+        Named {
+            /// Its file's name.
+            name: String,
+            /// Why.
+            #[source]
+            why: crate::deb::Unnamed,
+        },
+        /// A package's contents stop being a tar part of the way.
+        #[error("{name}: its contents do not read")]
+        Contents {
+            /// Its file's name.
+            name: String,
+            /// What reading them said.
+            #[source]
+            why: tar::Error,
+        },
+        /// A package holds what a package may not: a device, a pipe, a sparse
+        /// file.
+        #[error("{name} holds /{path}, which is no file, directory or link: dpkg installs none")]
+        Unshippable {
+            /// Its file's name.
+            name: String,
+            /// The path.
+            path: String,
+        },
+        /// What a package holds could not be laid into the tree.
+        #[error("{name}: /{path}")]
+        Unlaid {
+            /// Its file's name.
+            name: String,
+            /// The path.
+            path: String,
+            /// Why.
+            #[source]
+            why: atomos_modulekit::rootfs::Error,
+        },
+        /// A path a package holds does not resolve through the links laid
+        /// before it: a loop among them, or a directory on the way that is not
+        /// there or is no directory.
+        #[error("{name}")]
+        Unresolved {
+            /// Its file's name.
+            name: String,
+            /// Why, naming the path.
+            #[source]
+            why: Unresolvable,
+        },
+        /// The tree holds something a packed filesystem cannot.
+        #[error("the root filesystem: {0}")]
+        Unpackable(String),
+    }
 }
 
 /// The largest file of a package laid here: a firmware blob is tens of

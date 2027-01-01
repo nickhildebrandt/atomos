@@ -31,12 +31,14 @@ pub struct MemoryEvents {
     pub oom_group_kill: u64,
 }
 
-/// Why a text is no `memory.events` this reader can take: one of the keys
-/// the kernel always writes is missing, said twice or no count. The kernel
-/// never writes it so, and a test or a fuzzer may.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("it says no `{0}` as one count, once")]
-pub struct Error(&'static str);
+atomos_error::error! {
+    /// Why a text is no `memory.events` this reader can take: one of the keys
+    /// the kernel always writes is missing, said twice or no count. The kernel
+    /// never writes it so, and a test or a fuzzer may.
+    #[error("it says no `{0}` as one count, once")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error(&'static str);
+}
 
 /// What `text` counts. A key the reader does not know -- one a later
 /// kernel adds -- is passed over.

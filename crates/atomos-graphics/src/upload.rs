@@ -7,42 +7,44 @@
 use crate::format::Format;
 use crate::geometry::Size;
 
-/// Why pixels do not fit their geometry.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Misfit {
-    /// The size holds no pixel.
-    #[error("the size {size} holds no pixel")]
-    Empty {
-        /// The size.
-        size: Size,
-    },
-    /// A row's stride is shorter than its pixels.
-    #[error("a stride of {stride} bytes is shorter than a row of {row} bytes")]
-    StrideShort {
-        /// The stride.
-        stride: usize,
-        /// The bytes of a row's pixels.
-        row: usize,
-    },
-    /// The stride does not hold a whole number of pixels.
-    #[error("a stride of {stride} bytes is not a whole number of {bytes_per_pixel}-byte pixels")]
-    StrideUneven {
-        /// The stride.
-        stride: usize,
-        /// The bytes of a pixel.
-        bytes_per_pixel: usize,
-    },
-    /// The memory is shorter than its rows.
-    #[error("{length} bytes are short of the {needed} the rows take")]
-    Short {
-        /// The bytes there are.
-        length: usize,
-        /// The bytes the rows take.
-        needed: usize,
-    },
-    /// The rows' bytes do not fit a number.
-    #[error("the rows' bytes do not fit a number")]
-    Overflow,
+atomos_error::error! {
+    /// Why pixels do not fit their geometry.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Misfit {
+        /// The size holds no pixel.
+        #[error("the size {size} holds no pixel")]
+        Empty {
+            /// The size.
+            size: Size,
+        },
+        /// A row's stride is shorter than its pixels.
+        #[error("a stride of {stride} bytes is shorter than a row of {row} bytes")]
+        StrideShort {
+            /// The stride.
+            stride: usize,
+            /// The bytes of a row's pixels.
+            row: usize,
+        },
+        /// The stride does not hold a whole number of pixels.
+        #[error("a stride of {stride} bytes is not a whole number of {bytes_per_pixel}-byte pixels")]
+        StrideUneven {
+            /// The stride.
+            stride: usize,
+            /// The bytes of a pixel.
+            bytes_per_pixel: usize,
+        },
+        /// The memory is shorter than its rows.
+        #[error("{length} bytes are short of the {needed} the rows take")]
+        Short {
+            /// The bytes there are.
+            length: usize,
+            /// The bytes the rows take.
+            needed: usize,
+        },
+        /// The rows' bytes do not fit a number.
+        #[error("the rows' bytes do not fit a number")]
+        Overflow,
+    }
 }
 
 /// Whether `length` bytes hold `size` pixels of `format`, a row every

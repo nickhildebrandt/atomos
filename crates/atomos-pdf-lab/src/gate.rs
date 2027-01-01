@@ -124,35 +124,37 @@ pub struct Sorted {
     pub unlinked: Vec<String>,
 }
 
-/// Why the laid store fails a gate.
-#[derive(Debug, thiserror::Error)]
-pub enum Unheld {
-    /// Files the gate reads are not laid.
-    #[error(
-        "{} of the {chosen} files the gate reads are not laid; lay them with `{lay}`: {}",
-        .unlaid.len(),
-        .unlaid.join("; ")
-    )]
-    Unlaid {
-        /// How many files the gate chose.
-        chosen: usize,
-        /// The command that lays them.
-        lay: String,
-        /// Each file not laid, with why.
-        unlaid: Vec<String>,
-    },
-    /// Files laid are not the manifest's.
-    #[error(
-        "files laid that cannot be read as the manifest pins them; remove each place named, \
-         and `{lay}` lays them again: {}",
-        .unread.join("; ")
-    )]
-    Unread {
-        /// The command that lays them again.
-        lay: String,
-        /// Each file, with why.
-        unread: Vec<String>,
-    },
+atomos_error::error! {
+    /// Why the laid store fails a gate.
+    #[derive(Debug)]
+    pub enum Unheld {
+        /// Files the gate reads are not laid.
+        #[error(
+            "{} of the {chosen} files the gate reads are not laid; lay them with `{lay}`: {}",
+            unlaid.len(),
+            unlaid.join("; ")
+        )]
+        Unlaid {
+            /// How many files the gate chose.
+            chosen: usize,
+            /// The command that lays them.
+            lay: String,
+            /// Each file not laid, with why.
+            unlaid: Vec<String>,
+        },
+        /// Files laid are not the manifest's.
+        #[error(
+            "files laid that cannot be read as the manifest pins them; remove each place named, \
+             and `{lay}` lays them again: {}",
+            unread.join("; ")
+        )]
+        Unread {
+            /// The command that lays them again.
+            lay: String,
+            /// Each file, with why.
+            unread: Vec<String>,
+        },
+    }
 }
 
 impl Sorted {

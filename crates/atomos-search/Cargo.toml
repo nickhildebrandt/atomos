@@ -64,7 +64,6 @@ atomos-version = { workspace = true }
 # The scan of every folded name for a query's longest word, vectorised
 # (decision 0205).
 memchr = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # Files' model, this service's consumer: its search reads the names the

@@ -14,58 +14,60 @@ use super::{
     states,
 };
 
-/// Why a ruleset's text was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A quoted string the line ends inside.
-    #[error("line {line}: a quoted string the line ends inside")]
-    Unterminated {
-        /// The line.
-        line: usize,
-    },
-    /// Something where something else belongs.
-    #[error("line {line}: {found} where {expected} belongs")]
-    Unexpected {
-        /// The line.
-        line: usize,
-        /// What is there.
-        found: String,
-        /// What belongs there.
-        expected: String,
-    },
-    /// The text ends inside something.
-    #[error("the text ends where {expected} belongs")]
-    Ended {
-        /// What belongs there.
-        expected: String,
-    },
-    /// A construct of nftables' language the evaluation does not model:
-    /// read, it would be passed over by the proof.
-    #[error("line {line}: {what}, which the proof does not model")]
-    Unmodelled {
-        /// The line.
-        line: usize,
-        /// The construct.
-        what: String,
-    },
-    /// A value its field cannot hold.
-    #[error("line {line}: {value:?} is no {what}")]
-    Value {
-        /// The line.
-        line: usize,
-        /// The value, as written.
-        value: String,
-        /// What the field holds.
-        what: &'static str,
-    },
-    /// A name a table declares twice.
-    #[error("line {line}: {name} is declared twice in its table")]
-    Twice {
-        /// The line of the second.
-        line: usize,
-        /// The name.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why a ruleset's text was refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A quoted string the line ends inside.
+        #[error("line {line}: a quoted string the line ends inside")]
+        Unterminated {
+            /// The line.
+            line: usize,
+        },
+        /// Something where something else belongs.
+        #[error("line {line}: {found} where {expected} belongs")]
+        Unexpected {
+            /// The line.
+            line: usize,
+            /// What is there.
+            found: String,
+            /// What belongs there.
+            expected: String,
+        },
+        /// The text ends inside something.
+        #[error("the text ends where {expected} belongs")]
+        Ended {
+            /// What belongs there.
+            expected: String,
+        },
+        /// A construct of nftables' language the evaluation does not model:
+        /// read, it would be passed over by the proof.
+        #[error("line {line}: {what}, which the proof does not model")]
+        Unmodelled {
+            /// The line.
+            line: usize,
+            /// The construct.
+            what: String,
+        },
+        /// A value its field cannot hold.
+        #[error("line {line}: {value:?} is no {what}")]
+        Value {
+            /// The line.
+            line: usize,
+            /// The value, as written.
+            value: String,
+            /// What the field holds.
+            what: &'static str,
+        },
+        /// A name a table declares twice.
+        #[error("line {line}: {name} is declared twice in its table")]
+        Twice {
+            /// The line of the second.
+            line: usize,
+            /// The name.
+            name: String,
+        },
+    }
 }
 
 /// Read `input`, a ruleset as nftables reads a file.

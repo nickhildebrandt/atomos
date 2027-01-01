@@ -132,42 +132,46 @@ pub struct Machine {
     pub k3s: u64,
 }
 
-/// Why the machine could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file of the kernel's could not be read.
-    #[error("reading {path}")]
-    Read {
-        /// Where.
-        path: String,
-        /// Why not.
-        source: std::io::Error,
-    },
-    /// A control group's controllers could not be enabled
-    /// ([`crate::supervised::enabled`]).
-    #[error("writing {path}")]
-    Write {
-        /// Where.
-        path: String,
-        /// Why not.
-        source: std::io::Error,
-    },
-    /// What the image's other slices keep could not be read.
-    #[error("what the image's slices beside the base and the workload keep")]
-    Kept(#[source] atomos_init_interface::layers::Unkept),
-    /// What the machine holds of its own could not be read.
-    #[error("what the machine holds of its own")]
-    Own(#[source] atomos_init_interface::layers::Disowned),
-    /// A file of the kernel's says something else than it does.
-    #[error("{path} says {said:?}, not {what}")]
-    Unsaid {
-        /// Where.
-        path: String,
-        /// What it said, its first line.
-        said: String,
-        /// What was looked for.
-        what: &'static str,
-    },
+atomos_error::error! {
+    /// Why the machine could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file of the kernel's could not be read.
+        #[error("reading {path}")]
+        Read {
+            /// Where.
+            path: String,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A control group's controllers could not be enabled
+        /// ([`crate::supervised::enabled`]).
+        #[error("writing {path}")]
+        Write {
+            /// Where.
+            path: String,
+            /// Why not.
+            #[source]
+            source: std::io::Error,
+        },
+        /// What the image's other slices keep could not be read.
+        #[error("what the image's slices beside the base and the workload keep")]
+        Kept(#[source] atomos_init_interface::layers::Unkept),
+        /// What the machine holds of its own could not be read.
+        #[error("what the machine holds of its own")]
+        Own(#[source] atomos_init_interface::layers::Disowned),
+        /// A file of the kernel's says something else than it does.
+        #[error("{path} says {said:?}, not {what}")]
+        Unsaid {
+            /// Where.
+            path: String,
+            /// What it said, its first line.
+            said: String,
+            /// What was looked for.
+            what: &'static str,
+        },
+    }
 }
 
 impl Machine {

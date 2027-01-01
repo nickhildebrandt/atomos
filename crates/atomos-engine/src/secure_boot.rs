@@ -31,39 +31,41 @@ use atomos_cryptography::policy::keys::KeyKind;
 use atomos_error::said;
 use atomos_image::signed_data::{self, Signatory};
 
-/// What could not be signed, or signed with.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The key or the certificate is not one.
-    #[error("secure boot: {what}: {why}")]
-    Unusable {
-        /// Which of the two, and what of it.
-        what: &'static str,
-        /// What the reader said.
-        why: String,
-    },
+atomos_error::error! {
+    /// What could not be signed, or signed with.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The key or the certificate is not one.
+        #[error("secure boot: {what}: {why}")]
+        Unusable {
+            /// Which of the two, and what of it.
+            what: &'static str,
+            /// What the reader said.
+            why: String,
+        },
 
-    /// The key is not the certificate's.
-    #[error(
-        "secure boot: the db key is not the key of the db certificate beside it; a signature \
-         made with it is one no firmware that trusts the certificate believes"
-    )]
-    Mismatched,
+        /// The key is not the certificate's.
+        #[error(
+            "secure boot: the db key is not the key of the db certificate beside it; a signature \
+             made with it is one no firmware that trusts the certificate believes"
+        )]
+        Mismatched,
 
-    /// The image could not be signed, or the certificate is not one a
-    /// signature names.
-    #[error(transparent)]
-    Signature(#[from] signed_data::Error),
+        /// The image could not be signed, or the certificate is not one a
+        /// signature names.
+        #[error(transparent)]
+        Signature(#[from] signed_data::Error),
 
-    /// A key -- a project's, or a test run's -- could not be made: what
-    /// OpenSSL said, as words (decision 0074).
-    #[error("secure boot: a key could not be made")]
-    Unmade(#[from] Refused),
+        /// A key -- a project's, or a test run's -- could not be made: what
+        /// OpenSSL said, as words (decision 0074).
+        #[error("secure boot: a key could not be made")]
+        Unmade(#[from] Refused),
 
-    /// The signer's certificate could not be made by its profile (decision
-    /// 0346).
-    #[error("secure boot: the signer's certificate could not be made")]
-    Uncertified(#[from] atomos_pki::profile::Unissued),
+        /// The signer's certificate could not be made by its profile (decision
+        /// 0346).
+        #[error("secure boot: the signer's certificate could not be made")]
+        Uncertified(#[from] atomos_pki::profile::Unissued),
+    }
 }
 
 /// A day, in seconds.

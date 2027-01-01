@@ -248,24 +248,26 @@ impl std::str::FromStr for State {
     }
 }
 
-/// Why a record is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A line that holds a control character.
-    #[error("line {0}: a control character, which no record has")]
-    Control(usize),
-    /// A line that is none of the record's.
-    #[error("line {0}: no line of the record's")]
-    Unknown(usize),
-    /// A line said twice that is said once.
-    #[error("line {0}: said twice")]
-    Twice(usize),
-    /// A value that is not what its place takes.
-    #[error("{0:?} is not what its place in the record takes")]
-    Word(String),
-    /// A line the record must have, missing.
-    #[error("{0} is not said")]
-    Missing(&'static str),
+atomos_error::error! {
+    /// Why a record is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A line that holds a control character.
+        #[error("line {0}: a control character, which no record has")]
+        Control(usize),
+        /// A line that is none of the record's.
+        #[error("line {0}: no line of the record's")]
+        Unknown(usize),
+        /// A line said twice that is said once.
+        #[error("line {0}: said twice")]
+        Twice(usize),
+        /// A value that is not what its place takes.
+        #[error("{0:?} is not what its place in the record takes")]
+        Word(String),
+        /// A line the record must have, missing.
+        #[error("{0} is not said")]
+        Missing(&'static str),
+    }
 }
 
 impl Status {

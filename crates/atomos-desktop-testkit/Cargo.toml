@@ -118,7 +118,6 @@ atomos-xml = { workspace = true }
 gtk = { workspace = true }
 # The display's directory, removed with the display (§5d rule 31).
 tempfile = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The SHA-256 of a face and of a file of fontconfig's configuration, by

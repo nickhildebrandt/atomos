@@ -20,11 +20,13 @@ pub const TAG_LENGTH: usize = 16;
 /// section 5.3).
 const IV_LENGTH: usize = 12;
 
-/// A packet whose protection did not open: its tag does not check, or it is
-/// shorter than a tag.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error("a QUIC packet's protection did not open")]
-pub struct Unopened;
+atomos_error::error! {
+    /// A packet whose protection did not open: its tag does not check, or it is
+    /// shorter than a tag.
+    #[error("a QUIC packet's protection did not open")]
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Unopened;
+}
 
 /// What a traffic secret protects packets with: the AEAD, its hash and the
 /// block cipher of its header protection.

@@ -18,6 +18,7 @@ kind = "own"
 # The names of the services browsed for, as DNS's one codec holds them
 # (decision 0271).
 atomos-dns = { workspace = true }
+atomos-error = { workspace = true }
 # The one client's driver: its policy, its requests, its bounded read and
 # its failures, which the HTTPS client below asks with (decision 0405).
 atomos-http-agent = { workspace = true }
@@ -33,13 +34,10 @@ atomos-mdns = { workspace = true }
 # A resource path's segments percent-decoded by the one decoder (decision
 # 0366).
 atomos-uri = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The key a printer's certificate is taken by, which a test pins.
 atomos-cryptography = { workspace = true }
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # How long a test waits before it fails (§5d rule 35); and the IPP
 # Everywhere printer a test stands up, over HTTP and over TLS.
 atomos-testkit = { workspace = true }

@@ -72,13 +72,15 @@ pub fn context() -> xkb::Context {
     context
 }
 
-/// Why no keymap could be made.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// XKB could not compile the layout: it names no layout XKB's data
-    /// has, or the data is missing.
-    #[error("XKB could not compile a keymap for the layout {0}")]
-    Compile(Layout),
+atomos_error::error! {
+    /// Why no keymap could be made.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// XKB could not compile the layout: it names no layout XKB's data
+        /// has, or the data is missing.
+        #[error("XKB could not compile a keymap for the layout {0}")]
+        Compile(Layout),
+    }
 }
 
 /// The modifiers a key binding is held with: those held down or latched,

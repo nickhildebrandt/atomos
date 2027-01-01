@@ -25,14 +25,16 @@ use atomos_syscall_process::replacement::{Attributes, Existing};
 
 use super::file::FileId;
 
-/// Why a cursor's file is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line} of the cursor: {why}")]
-pub struct Malformed {
-    /// Its number, from one.
-    pub line: usize,
-    /// What is wrong with it.
-    pub why: &'static str,
+atomos_error::error! {
+    /// Why a cursor's file is not one.
+    #[error("line {line} of the cursor: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed {
+        /// Its number, from one.
+        pub line: usize,
+        /// What is wrong with it.
+        pub why: &'static str,
+    }
 }
 
 /// How many entries of each file are shipped, by the file's identity.

@@ -161,115 +161,119 @@ pub enum Notice {
     },
 }
 
-/// Why a project was refused.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The ZIP archive.
-    #[error("the project's archive is refused")]
-    Archive(#[from] atomos_archive_read::zip::Error),
-    /// No `mimetype` first, stored, saying `image/openraster`.
-    #[error("the project's first entry is no stored `mimetype` that says image/openraster")]
-    Mimetype,
-    /// A name the stack refers to that is no file inside the archive.
-    #[error("the project refers to {0:?}, which is no name of a file inside it")]
-    Name(String),
-    /// A name the stack refers to that the archive does not hold.
-    #[error("the project refers to `{0}`, which it does not hold")]
-    Missing(String),
-    /// A name the stack refers to twice.
-    #[error("the project refers to `{0}` twice, and each of its files has one place")]
-    Shared(String),
-    /// A name the stack refers to that is a directory's or a link's.
-    #[error("the project's entry `{0}` is a directory or a link, and no file")]
-    Special(String),
-    /// An entry compressed by a method OpenRaster does not allow.
-    #[error("the project's entry `{0}` is compressed by another method than stored or deflated")]
-    Method(String),
-    /// A document larger than the limit.
-    #[error("the project's document `{name}` is larger than the {limit} bytes it may be")]
-    Document {
-        /// The entry.
-        name: String,
-        /// The bound.
-        limit: usize,
-    },
-    /// Documents larger together than the limit.
-    #[error("the project's documents are larger together than the {limit} bytes they may be")]
-    Documents {
-        /// The bound.
-        limit: usize,
-    },
-    /// The layer stack.
-    #[error("the project's layer stack is refused")]
-    Stack(#[from] stack::Error),
-    /// A drawing.
-    #[error("the project's drawing `{name}` is refused")]
-    Drawing {
-        /// The entry.
-        name: String,
-        /// Why.
-        #[source]
-        source: svg::Error,
-    },
-    /// A PNG's framing.
-    #[error("the project's picture `{name}` is refused")]
-    Png {
-        /// The entry.
-        name: String,
-        /// Why.
-        #[source]
-        source: png::Error,
-    },
-    /// A picture of a side larger than the limit.
-    #[error(
-        "the project's picture `{name}` is {width} by {height} pixels, and a side may have {limit} at the most"
-    )]
-    Side {
-        /// The entry.
-        name: String,
-        /// Its width.
-        width: u32,
-        /// Its height.
-        height: u32,
-        /// The bound.
-        limit: u32,
-    },
-    /// Pictures that decode to more than the budget.
-    #[error("the project's pictures decode to more than the {limit} bytes they may")]
-    Pixels {
-        /// The bound.
-        limit: u64,
-    },
-    /// A picture that is not what its place requires.
-    #[error("the project's picture `{name}` {why}")]
-    Picture {
-        /// The entry.
-        name: String,
-        /// What it must be.
-        why: &'static str,
-    },
-    /// A drawing not the size of its layer.
-    #[error("the project's drawing `{0}` is not the size of its layer")]
-    Size(String),
-    /// What could not be written.
-    #[error("the project could not be written")]
-    Unwritable(#[from] Unwritable),
-    /// The archive it is written into.
-    #[error("the project could not be written into its archive")]
-    Write(#[source] atomos_archive::zip::Error),
-    /// A file written that its reader refuses under the same limits.
-    #[error("the project written would not be opened again")]
-    Unreadable(#[source] Box<Error>),
+atomos_error::error! {
+    /// Why a project was refused.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The ZIP archive.
+        #[error("the project's archive is refused")]
+        Archive(#[from] atomos_archive_read::zip::Error),
+        /// No `mimetype` first, stored, saying `image/openraster`.
+        #[error("the project's first entry is no stored `mimetype` that says image/openraster")]
+        Mimetype,
+        /// A name the stack refers to that is no file inside the archive.
+        #[error("the project refers to {0:?}, which is no name of a file inside it")]
+        Name(String),
+        /// A name the stack refers to that the archive does not hold.
+        #[error("the project refers to `{0}`, which it does not hold")]
+        Missing(String),
+        /// A name the stack refers to twice.
+        #[error("the project refers to `{0}` twice, and each of its files has one place")]
+        Shared(String),
+        /// A name the stack refers to that is a directory's or a link's.
+        #[error("the project's entry `{0}` is a directory or a link, and no file")]
+        Special(String),
+        /// An entry compressed by a method OpenRaster does not allow.
+        #[error("the project's entry `{0}` is compressed by another method than stored or deflated")]
+        Method(String),
+        /// A document larger than the limit.
+        #[error("the project's document `{name}` is larger than the {limit} bytes it may be")]
+        Document {
+            /// The entry.
+            name: String,
+            /// The bound.
+            limit: usize,
+        },
+        /// Documents larger together than the limit.
+        #[error("the project's documents are larger together than the {limit} bytes they may be")]
+        Documents {
+            /// The bound.
+            limit: usize,
+        },
+        /// The layer stack.
+        #[error("the project's layer stack is refused")]
+        Stack(#[from] stack::Error),
+        /// A drawing.
+        #[error("the project's drawing `{name}` is refused")]
+        Drawing {
+            /// The entry.
+            name: String,
+            /// Why.
+            #[source]
+            source: svg::Error,
+        },
+        /// A PNG's framing.
+        #[error("the project's picture `{name}` is refused")]
+        Png {
+            /// The entry.
+            name: String,
+            /// Why.
+            #[source]
+            source: png::Error,
+        },
+        /// A picture of a side larger than the limit.
+        #[error(
+            "the project's picture `{name}` is {width} by {height} pixels, and a side may have {limit} at the most"
+        )]
+        Side {
+            /// The entry.
+            name: String,
+            /// Its width.
+            width: u32,
+            /// Its height.
+            height: u32,
+            /// The bound.
+            limit: u32,
+        },
+        /// Pictures that decode to more than the budget.
+        #[error("the project's pictures decode to more than the {limit} bytes they may")]
+        Pixels {
+            /// The bound.
+            limit: u64,
+        },
+        /// A picture that is not what its place requires.
+        #[error("the project's picture `{name}` {why}")]
+        Picture {
+            /// The entry.
+            name: String,
+            /// What it must be.
+            why: &'static str,
+        },
+        /// A drawing not the size of its layer.
+        #[error("the project's drawing `{0}` is not the size of its layer")]
+        Size(String),
+        /// What could not be written.
+        #[error("the project could not be written")]
+        Unwritable(#[from] Unwritable),
+        /// The archive it is written into.
+        #[error("the project could not be written into its archive")]
+        Write(#[source] atomos_archive::zip::Error),
+        /// A file written that its reader refuses under the same limits.
+        #[error("the project written would not be opened again")]
+        Unreadable(#[source] Box<Error>),
+    }
 }
 
-/// Why a project, or a part of it, could not be written.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{what} {why}")]
-pub struct Unwritable {
-    /// What could not be written.
-    pub what: String,
-    /// Why.
-    pub why: &'static str,
+atomos_error::error! {
+    /// Why a project, or a part of it, could not be written.
+    #[error("{what} {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unwritable {
+        /// What could not be written.
+        pub what: String,
+        /// Why.
+        pub why: &'static str,
+    }
 }
 
 /// The refusal of `what`, cut to a hundred characters, which `why`.

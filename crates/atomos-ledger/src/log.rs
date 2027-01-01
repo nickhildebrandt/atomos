@@ -59,109 +59,111 @@ use crate::{
     tile::{self, HEIGHT, LEVELS, Level, Tile, WIDTH},
 };
 
-/// Why a log could not be opened, appended to or read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The store failed.
-    #[error("the log's store failed")]
-    Store(#[from] io::Error),
-    /// The origin cannot name a log.
-    #[error("{origin:?} cannot name a log: it is empty or holds a space or a plus")]
-    Origin {
-        /// The origin.
-        origin: String,
-    },
-    /// The signer's key is none a reader can check.
-    #[error("the log's signer has no key a reader can check")]
-    Key(#[source] key::Error),
-    /// The head is not the log's own checkpoint.
-    #[error("the log's head is no checkpoint its signer signed")]
-    Head(#[source] checkpoint::Error),
-    /// The head is not text.
-    #[error("the log's head is not UTF-8")]
-    Text,
-    /// The signer did not sign.
-    #[error("the log's checkpoint was not signed")]
-    Signed(#[source] Refused),
-    /// The head moved under the writer: another writer appended, or the
-    /// writer's own swap failed after its rename. The log reopened goes on
-    /// from the head the store holds.
-    #[error("the log's head moved under its writer, as another writer appended")]
-    Moved,
-    /// An entry is longer than a bundle holds.
-    #[error("an entry cannot be appended")]
-    Entry(#[source] bundle::Error),
-    /// A key the tree needs is not in the store.
-    #[error("{key} is not in the log's store: pruned, or lost")]
-    Absent {
-        /// The key.
-        key: String,
-    },
-    /// A tile does not read.
-    #[error("{key} in the log's store is no tile")]
-    Tile {
-        /// The key.
-        key: String,
-        /// Why.
-        #[source]
-        cause: tile::Error,
-    },
-    /// A bundle does not read.
-    #[error("{key} in the log's store is no bundle")]
-    Bundle {
-        /// The key.
-        key: String,
-        /// Why.
-        #[source]
-        cause: bundle::Error,
-    },
-    /// A tile or bundle holds another count than its path says.
-    #[error("{key} holds {found}, and its path says {expected}")]
-    Width {
-        /// The key.
-        key: String,
-        /// How many it holds.
-        found: usize,
-        /// How many its path says.
-        expected: u16,
-    },
-    /// What the store holds does not hash to the tree the head signs.
-    #[error("{key} does not hash to the tree the log's head signs")]
-    Mismatch {
-        /// The key whose content does not hash to what is above it.
-        key: String,
-    },
-    /// A position or size beyond the log.
-    #[error("the log has {size} leaves, and {asked} is beyond them")]
-    Beyond {
-        /// What was asked.
-        asked: u64,
-        /// The log's size.
-        size: u64,
-    },
-    /// The sizes take no proof.
-    #[error("no proof of those sizes")]
-    Proof(#[source] proof::Error),
-    /// More entries than one append takes.
-    #[error("an append of {entries} entries is more than the {MOST} one append takes")]
-    Batch {
-        /// How many were handed.
-        entries: usize,
-    },
-    /// The log is behind its anchor's counter, and the append does not
-    /// begin it anew.
-    #[error("the log's entries were not appended")]
-    Behind(#[from] anchor::Behind),
-    /// A log begun anew with no entry that says why.
-    #[error("a log is begun anew only with an entry that says why")]
-    Cause,
-    /// The entries were appended and the head moved, and the partial tiles
-    /// they made needless were not taken away: tlog-tiles lets them lie
-    /// beside the full tile, and the writer takes them away before its
-    /// next append or prune, or at its next opening. Appending them again
-    /// would append them twice.
-    #[error("the log's entries were appended, and the partial tiles they made needless were left")]
-    Untidied(#[source] io::Error),
+atomos_error::error! {
+    /// Why a log could not be opened, appended to or read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The store failed.
+        #[error("the log's store failed")]
+        Store(#[from] io::Error),
+        /// The origin cannot name a log.
+        #[error("{origin:?} cannot name a log: it is empty or holds a space or a plus")]
+        Origin {
+            /// The origin.
+            origin: String,
+        },
+        /// The signer's key is none a reader can check.
+        #[error("the log's signer has no key a reader can check")]
+        Key(#[source] key::Error),
+        /// The head is not the log's own checkpoint.
+        #[error("the log's head is no checkpoint its signer signed")]
+        Head(#[source] checkpoint::Error),
+        /// The head is not text.
+        #[error("the log's head is not UTF-8")]
+        Text,
+        /// The signer did not sign.
+        #[error("the log's checkpoint was not signed")]
+        Signed(#[source] Refused),
+        /// The head moved under the writer: another writer appended, or the
+        /// writer's own swap failed after its rename. The log reopened goes on
+        /// from the head the store holds.
+        #[error("the log's head moved under its writer, as another writer appended")]
+        Moved,
+        /// An entry is longer than a bundle holds.
+        #[error("an entry cannot be appended")]
+        Entry(#[source] bundle::Error),
+        /// A key the tree needs is not in the store.
+        #[error("{key} is not in the log's store: pruned, or lost")]
+        Absent {
+            /// The key.
+            key: String,
+        },
+        /// A tile does not read.
+        #[error("{key} in the log's store is no tile")]
+        Tile {
+            /// The key.
+            key: String,
+            /// Why.
+            #[source]
+            cause: tile::Error,
+        },
+        /// A bundle does not read.
+        #[error("{key} in the log's store is no bundle")]
+        Bundle {
+            /// The key.
+            key: String,
+            /// Why.
+            #[source]
+            cause: bundle::Error,
+        },
+        /// A tile or bundle holds another count than its path says.
+        #[error("{key} holds {found}, and its path says {expected}")]
+        Width {
+            /// The key.
+            key: String,
+            /// How many it holds.
+            found: usize,
+            /// How many its path says.
+            expected: u16,
+        },
+        /// What the store holds does not hash to the tree the head signs.
+        #[error("{key} does not hash to the tree the log's head signs")]
+        Mismatch {
+            /// The key whose content does not hash to what is above it.
+            key: String,
+        },
+        /// A position or size beyond the log.
+        #[error("the log has {size} leaves, and {asked} is beyond them")]
+        Beyond {
+            /// What was asked.
+            asked: u64,
+            /// The log's size.
+            size: u64,
+        },
+        /// The sizes take no proof.
+        #[error("no proof of those sizes")]
+        Proof(#[source] proof::Error),
+        /// More entries than one append takes.
+        #[error("an append of {entries} entries is more than the {MOST} one append takes")]
+        Batch {
+            /// How many were handed.
+            entries: usize,
+        },
+        /// The log is behind its anchor's counter, and the append does not
+        /// begin it anew.
+        #[error("the log's entries were not appended")]
+        Behind(#[from] anchor::Behind),
+        /// A log begun anew with no entry that says why.
+        #[error("a log is begun anew only with an entry that says why")]
+        Cause,
+        /// The entries were appended and the head moved, and the partial tiles
+        /// they made needless were not taken away: tlog-tiles lets them lie
+        /// beside the full tile, and the writer takes them away before its
+        /// next append or prune, or at its next opening. Appending them again
+        /// would append them twice.
+        #[error("the log's entries were appended, and the partial tiles they made needless were left")]
+        Untidied(#[source] io::Error),
+    }
 }
 
 impl From<Made<Error>> for Error {

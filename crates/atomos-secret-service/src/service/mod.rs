@@ -258,34 +258,36 @@ impl Audit {
 /// after each change, before the change is answered.
 pub type Keep = Box<dyn FnMut(&[u8]) -> Result<(), store::Error>>;
 
-/// Why a call is refused: the error it is answered with.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// No such object or method; gnome-keyring answers an object that is
-    /// not there so too, and libsecret makes the default collection on it.
-    #[error("{0}")]
-    UnknownMethod(String),
-    /// Arguments of another shape or value than the method's.
-    #[error("{0}")]
-    InvalidArgs(String),
-    /// Something the provider does not do.
-    #[error("{0}")]
-    NotSupported(String),
-    /// What could not be done.
-    #[error("{0}")]
-    Failed(String),
-    /// The caller may not.
-    #[error("{0}")]
-    AccessDenied(String),
-    /// Beyond a bound of the provider's.
-    #[error("{0}")]
-    LimitsExceeded(String),
-    /// The session named is none of the caller's.
-    #[error("{0}")]
-    NoSession(String),
-    /// The object named is not there.
-    #[error("{0}")]
-    NoSuchObject(String),
+atomos_error::error! {
+    /// Why a call is refused: the error it is answered with.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// No such object or method; gnome-keyring answers an object that is
+        /// not there so too, and libsecret makes the default collection on it.
+        #[error("{0}")]
+        UnknownMethod(String),
+        /// Arguments of another shape or value than the method's.
+        #[error("{0}")]
+        InvalidArgs(String),
+        /// Something the provider does not do.
+        #[error("{0}")]
+        NotSupported(String),
+        /// What could not be done.
+        #[error("{0}")]
+        Failed(String),
+        /// The caller may not.
+        #[error("{0}")]
+        AccessDenied(String),
+        /// Beyond a bound of the provider's.
+        #[error("{0}")]
+        LimitsExceeded(String),
+        /// The session named is none of the caller's.
+        #[error("{0}")]
+        NoSession(String),
+        /// The object named is not there.
+        #[error("{0}")]
+        NoSuchObject(String),
+    }
 }
 
 impl Refusal {

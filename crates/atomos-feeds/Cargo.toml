@@ -108,7 +108,6 @@ atomos-version = { workspace = true }
 # atomos's one time home (decision 0107, amended 2026-12-25).
 jiff = { workspace = true }
 netlink-packet-core = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A database packed with gzip, as DB-IP packs it, by the one encoder

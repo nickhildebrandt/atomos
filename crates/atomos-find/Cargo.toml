@@ -17,6 +17,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# Why a search stopped before its end, a type of the crate's own (§5d rule
+# 22).
+atomos-error = { workspace = true }
 # The one reading of a query and its refusals, and the fast runner of a
 # person's own text in memory the chunks are walked with, a byte at a time:
 # never regex-automata itself (the coordinator's ruling, 2026-12-31;
@@ -25,13 +28,8 @@ atomos-patterns = { workspace = true }
 # The bytes a search waits for in a state it stays in on every other byte,
 # found at memchr's speed (decision 0453).
 memchr = { workspace = true }
-# Why a search stopped before its end, a type of the crate's own (§5d rule
-# 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# The budget's failures said whole (§5d rule 39).
-atomos-error = { workspace = true }
 # The workspace's one seeded stream, which the budget's history is drawn
 # from (§5d rule 28).
 atomos-syscall-process = { workspace = true }

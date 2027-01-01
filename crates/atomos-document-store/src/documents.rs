@@ -164,77 +164,79 @@ impl Permissions {
     }
 }
 
-/// Why the store refused.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A permission's word the portal does not define.
-    #[error(
-        "{0:?} is no permission: the permissions are read, write, grant-permissions and delete"
-    )]
-    Permission(String),
-    /// No document has this id.
-    #[error("there is no document {0}")]
-    Unknown(String),
-    /// The caller may not do this.
-    #[error("{caller} may not {what}")]
-    Refused {
-        /// Who asked.
-        caller: Principal,
-        /// What it may not do.
-        what: String,
-    },
-    /// A descriptor opened for writing alone: nothing a document can be
-    /// read through.
-    #[error("the descriptor is opened for writing alone")]
-    Unreadable,
-    /// A confined app's descriptor opened as a path alone (`O_PATH`): it
-    /// proves nothing the app may do with the file.
-    #[error(
-        "the descriptor is opened as a path alone, which proves nothing an app may do: hand over one opened for reading, or for reading and writing; an app that writes a new file makes it itself and hands over that file's own descriptor, opened for reading and writing, with Add"
-    )]
-    PathAlone,
-    /// The kernel did not say what the descriptor is, or where.
-    #[error("what the descriptor is, or where, cannot be told")]
-    Unresolved(#[source] Errno),
-    /// The name, or its directory, could not be reached.
-    #[error("{path} cannot be reached")]
-    Unreached {
-        /// The name's path.
-        path: PathBuf,
-        /// What the kernel answered.
-        #[source]
-        source: Errno,
-    },
-    /// The name is another file than the descriptor by now.
-    #[error("{0} is not the file the descriptor names any more")]
-    Moved(PathBuf),
-    /// A confined app named, in a directory, a name that is there already:
-    /// it hands over the file's own descriptor instead.
-    #[error(
-        "{0} is there already: an app names a new file alone, and hands over the descriptor of one that is there"
-    )]
-    Exists(PathBuf),
-    /// The descriptor names no regular file: a document is one file.
-    #[error("{0} is not a regular file")]
-    NoFile(PathBuf),
-    /// A name that is no single component of a directory.
-    #[error("{0:?} is no name in a directory")]
-    Name(OsString),
-    /// An app id that is no D-Bus name, as an app's unit names its app.
-    #[error("{0:?} is no app's id")]
-    App(String),
-    /// The store holds [`LIMIT`] documents.
-    #[error("the store holds {LIMIT} documents, as many as it keeps")]
-    Full,
-    /// The app holds [`PER_APP`] documents and asked for one more.
-    #[error("app {0} holds {PER_APP} documents, as many as an app makes itself")]
-    AppFull(String),
-    /// The document is granted to [`GRANTS`] apps, and another was asked.
-    #[error("document {0} is granted to {GRANTS} apps, as many as one document is")]
-    Crowded(String),
-    /// The kernel gave no random number for a new document's id.
-    #[error("the kernel gave no random number for a document's id")]
-    Random(#[source] Errno),
+atomos_error::error! {
+    /// Why the store refused.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Error {
+        /// A permission's word the portal does not define.
+        #[error(
+            "{0:?} is no permission: the permissions are read, write, grant-permissions and delete"
+        )]
+        Permission(String),
+        /// No document has this id.
+        #[error("there is no document {0}")]
+        Unknown(String),
+        /// The caller may not do this.
+        #[error("{caller} may not {what}")]
+        Refused {
+            /// Who asked.
+            caller: Principal,
+            /// What it may not do.
+            what: String,
+        },
+        /// A descriptor opened for writing alone: nothing a document can be
+        /// read through.
+        #[error("the descriptor is opened for writing alone")]
+        Unreadable,
+        /// A confined app's descriptor opened as a path alone (`O_PATH`): it
+        /// proves nothing the app may do with the file.
+        #[error(
+            "the descriptor is opened as a path alone, which proves nothing an app may do: hand over one opened for reading, or for reading and writing; an app that writes a new file makes it itself and hands over that file's own descriptor, opened for reading and writing, with Add"
+        )]
+        PathAlone,
+        /// The kernel did not say what the descriptor is, or where.
+        #[error("what the descriptor is, or where, cannot be told")]
+        Unresolved(#[source] Errno),
+        /// The name, or its directory, could not be reached.
+        #[error("{path} cannot be reached", path = path.display())]
+        Unreached {
+            /// The name's path.
+            path: PathBuf,
+            /// What the kernel answered.
+            #[source]
+            source: Errno,
+        },
+        /// The name is another file than the descriptor by now.
+        #[error("{0} is not the file the descriptor names any more", .0.display())]
+        Moved(PathBuf),
+        /// A confined app named, in a directory, a name that is there already:
+        /// it hands over the file's own descriptor instead.
+        #[error(
+            "{0} is there already: an app names a new file alone, and hands over the descriptor of one that is there", .0.display()
+        )]
+        Exists(PathBuf),
+        /// The descriptor names no regular file: a document is one file.
+        #[error("{0} is not a regular file", .0.display())]
+        NoFile(PathBuf),
+        /// A name that is no single component of a directory.
+        #[error("{0:?} is no name in a directory")]
+        Name(OsString),
+        /// An app id that is no D-Bus name, as an app's unit names its app.
+        #[error("{0:?} is no app's id")]
+        App(String),
+        /// The store holds [`LIMIT`] documents.
+        #[error("the store holds {LIMIT} documents, as many as it keeps")]
+        Full,
+        /// The app holds [`PER_APP`] documents and asked for one more.
+        #[error("app {0} holds {PER_APP} documents, as many as an app makes itself")]
+        AppFull(String),
+        /// The document is granted to [`GRANTS`] apps, and another was asked.
+        #[error("document {0} is granted to {GRANTS} apps, as many as one document is")]
+        Crowded(String),
+        /// The kernel gave no random number for a new document's id.
+        #[error("the kernel gave no random number for a document's id")]
+        Random(#[source] Errno),
+    }
 }
 
 /// What became of a name a confined app gave in a directory, not there

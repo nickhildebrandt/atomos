@@ -573,10 +573,12 @@ impl RetainedHandler for Server {
     }
 }
 
-/// Why the tests' compositor refused a buffer: what the test said.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub(crate) struct Refused(&'static str);
+atomos_error::error! {
+    /// Why the tests' compositor refused a buffer: what the test said.
+    #[error("{0}")]
+    #[derive(Debug)]
+    pub(crate) struct Refused(&'static str);
+}
 
 impl DmabufHandler for Server {
     type Unimported = Refused;

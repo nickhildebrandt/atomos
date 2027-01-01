@@ -23,9 +23,9 @@ use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::Path;
 
-use anyhow::{Context as _, Error};
 use atomos_config::coverage::record::{self, Record};
 use atomos_config::coverage::{Coverage, Covered, covered};
+use atomos_error::{Context as _, Error};
 use atomos_output::{Output, Summary};
 
 use crate::command_line::arguments::{CoverageShowArguments, Coverages, Scope};

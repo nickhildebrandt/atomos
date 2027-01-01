@@ -22,22 +22,24 @@ pub struct Debt {
     pub granted: Option<String>,
 }
 
-/// What of a row's debt is missing or not of its form, each column's
-/// fault a variant, said with how to write it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unstated {
-    /// No last day.
-    #[error("has no last day: write `until: <YYYY-MM-DD>` before its why")]
-    NoLastDay,
-    /// A last day that is none of the calendar.
-    #[error("`until: {0}` is no day of the calendar: write `until: <YYYY-MM-DD>`")]
-    NoDay(String),
-    /// No roadmap row that ends it.
-    #[error("names no roadmap row that ends it: write `row: M<milestone>.<item>` before its why")]
-    NoRow,
-    /// A roadmap row not of its form.
-    #[error("`row: {0}` is no roadmap row: write `row: M<milestone>.<item>`")]
-    NotARow(String),
+atomos_error::error! {
+    /// What of a row's debt is missing or not of its form, each column's
+    /// fault a variant, said with how to write it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unstated {
+        /// No last day.
+        #[error("has no last day: write `until: <YYYY-MM-DD>` before its why")]
+        NoLastDay,
+        /// A last day that is none of the calendar.
+        #[error("`until: {0}` is no day of the calendar: write `until: <YYYY-MM-DD>`")]
+        NoDay(String),
+        /// No roadmap row that ends it.
+        #[error("names no roadmap row that ends it: write `row: M<milestone>.<item>` before its why")]
+        NoRow,
+        /// A roadmap row not of its form.
+        #[error("`row: {0}` is no roadmap row: write `row: M<milestone>.<item>`")]
+        NotARow(String),
+    }
 }
 
 impl Debt {

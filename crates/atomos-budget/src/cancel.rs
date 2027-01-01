@@ -81,12 +81,14 @@ impl Ticket {
     }
 }
 
-/// A request's work stopped because its generation is stale.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the request of generation {generation} is stale: the document is at {current}")]
-pub struct Cancelled {
-    /// The request's generation.
-    pub generation: u64,
-    /// The document's generation when the request was checked.
-    pub current: u64,
+atomos_error::error! {
+    /// A request's work stopped because its generation is stale.
+    #[error("the request of generation {generation} is stale: the document is at {current}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Cancelled {
+        /// The request's generation.
+        pub generation: u64,
+        /// The document's generation when the request was checked.
+        pub current: u64,
+    }
 }

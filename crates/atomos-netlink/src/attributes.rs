@@ -30,11 +30,13 @@ const TYPE: u16 = !(NESTED | NETWORK_ORDER);
 /// The size of an attribute's header: its length and its type.
 const HEADER: usize = 4;
 
-/// Bytes that are no attributes of the kind they were read as. The
-/// decoder's bytes are never quoted (CONTRIBUTING §6).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("netlink attributes that cannot be read as their family says them")]
-pub struct Malformed;
+atomos_error::error! {
+    /// Bytes that are no attributes of the kind they were read as. The
+    /// decoder's bytes are never quoted (CONTRIBUTING §6).
+    #[error("netlink attributes that cannot be read as their family says them")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Malformed;
+}
 
 /// One attribute, as read: its type without its flags, and its value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -186,11 +188,13 @@ pub fn string_of(value: &[u8]) -> Result<String, Malformed> {
     String::from_utf8(text.to_vec()).map_err(|_| Malformed)
 }
 
-/// A value longer than an attribute's length can say: 64 KiB less its
-/// header.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a netlink attribute longer than its length can say")]
-pub struct Overlong;
+atomos_error::error! {
+    /// A value longer than an attribute's length can say: 64 KiB less its
+    /// header.
+    #[error("a netlink attribute longer than its length can say")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Overlong;
+}
 
 /// Attributes written one after another, each padded to four bytes.
 ///

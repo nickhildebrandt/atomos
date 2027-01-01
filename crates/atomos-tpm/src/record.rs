@@ -62,80 +62,84 @@ impl<M> std::fmt::Debug for Esp<M> {
     }
 }
 
-/// Why a write wrote nothing, or moved no counter.
-#[derive(Debug, thiserror::Error)]
-pub enum Unwritten {
-    /// The record's counter could not be read.
-    #[error("the record's counter could not be read from the TPM")]
-    Tpm(#[from] Error),
-    /// What the protocol asked of the counter was not done, after the
-    /// copies were written.
-    #[error("the record's counter in the TPM was not moved after the copies were written")]
-    Unanchored(#[from] Unanchored),
-    /// The newest copy that counts is behind the counter, and the write
-    /// does not begin the record anew.
-    #[error("the machine record's newest copy that counts")]
-    Behind(#[from] Behind),
-    /// No copy counts, and the write does not begin the record anew: it
-    /// would begin it from nothing.
-    #[error(
-        "no copy of the machine record counts on any ESP, and only the installation begins it \
-         anew: nothing is written"
-    )]
-    NoneCounts,
-    /// The generations are at their last.
-    #[error("the machine record's generation is at its last: nothing is written")]
-    Last,
-    /// The change was refused.
-    #[error(transparent)]
-    Changed(#[from] Unput),
-    /// The record is longer than a copy's room.
-    #[error(transparent)]
-    Long(#[from] Long),
-    /// No tag could be made under the record's key.
-    #[error("the machine record's tag could not be made: {0}")]
-    Untagged(String),
-    /// No ESP took its copy: the counter is left where it was.
-    #[error(
-        "none of the {0} ESPs took its copy of the machine record: the record's counter is left \
-         as it was"
-    )]
-    Nowhere(usize),
+atomos_error::error! {
+    /// Why a write wrote nothing, or moved no counter.
+    #[derive(Debug)]
+    pub enum Unwritten {
+        /// The record's counter could not be read.
+        #[error("the record's counter could not be read from the TPM")]
+        Tpm(#[from] Error),
+        /// What the protocol asked of the counter was not done, after the
+        /// copies were written.
+        #[error("the record's counter in the TPM was not moved after the copies were written")]
+        Unanchored(#[from] Unanchored),
+        /// The newest copy that counts is behind the counter, and the write
+        /// does not begin the record anew.
+        #[error("the machine record's newest copy that counts")]
+        Behind(#[from] Behind),
+        /// No copy counts, and the write does not begin the record anew: it
+        /// would begin it from nothing.
+        #[error(
+            "no copy of the machine record counts on any ESP, and only the installation begins it \
+             anew: nothing is written"
+        )]
+        NoneCounts,
+        /// The generations are at their last.
+        #[error("the machine record's generation is at its last: nothing is written")]
+        Last,
+        /// The change was refused.
+        #[error(transparent)]
+        Changed(#[from] Unput),
+        /// The record is longer than a copy's room.
+        #[error(transparent)]
+        Long(#[from] Long),
+        /// No tag could be made under the record's key.
+        #[error("the machine record's tag could not be made: {0}")]
+        Untagged(String),
+        /// No ESP took its copy: the counter is left where it was.
+        #[error(
+            "none of the {0} ESPs took its copy of the machine record: the record's counter is left \
+             as it was"
+        )]
+        Nowhere(usize),
+    }
 }
 
-/// Why one ESP did not take its copy.
-#[derive(Debug, thiserror::Error)]
-pub enum Untaken {
-    /// Its partition is too short for the record's rooms.
-    #[error(transparent)]
-    Small(#[from] Small),
-    /// Its boot sector describes no FAT volume: nothing tells where its
-    /// file system lies, so no copy is written around it.
-    #[error("its boot sector describes no FAT volume: {0}")]
-    Unlaid(Unusable),
-    /// Its FAT volume, as its boot sector says, leaves not the record's
-    /// rooms: an ESP laid before them, whose file system a copy would
-    /// overwrite.
-    #[error(
-        "its FAT volume keeps {reserved} reserved bytes and ends {beyond} bytes before its \
-         partition's end, where the machine record's copies take {} and {}: it was laid \
-         before them, and no copy is written over its file system",
-        RESERVED,
-        TAIL
-    )]
-    Roomless {
-        /// The bytes its reserved sectors take.
-        reserved: u64,
-        /// The bytes of its partition past its volume's end, or nought
-        /// where its volume says it is larger than its partition.
-        beyond: u64,
-    },
-    /// It could not be written or read back: what the disk said.
-    #[error("it could not be written or read back")]
-    Disk(#[from] std::io::Error),
-    /// What was read back is not the copy written.
-    #[error("what it holds after the write is not the copy written")]
-    Changed,
+atomos_error::error! {
+    /// Why one ESP did not take its copy.
+    #[derive(Debug)]
+    pub enum Untaken {
+        /// Its partition is too short for the record's rooms.
+        #[error(transparent)]
+        Small(#[from] Small),
+        /// Its boot sector describes no FAT volume: nothing tells where its
+        /// file system lies, so no copy is written around it.
+        #[error("its boot sector describes no FAT volume: {0}")]
+        Unlaid(Unusable),
+        /// Its FAT volume, as its boot sector says, leaves not the record's
+        /// rooms: an ESP laid before them, whose file system a copy would
+        /// overwrite.
+        #[error(
+            "its FAT volume keeps {reserved} reserved bytes and ends {beyond} bytes before its \
+             partition's end, where the machine record's copies take {} and {}: it was laid \
+             before them, and no copy is written over its file system",
+            RESERVED,
+            TAIL
+        )]
+        Roomless {
+            /// The bytes its reserved sectors take.
+            reserved: u64,
+            /// The bytes of its partition past its volume's end, or nought
+            /// where its volume says it is larger than its partition.
+            beyond: u64,
+        },
+        /// It could not be written or read back: what the disk said.
+        #[error("it could not be written or read back")]
+        Disk(#[from] std::io::Error),
+        /// What was read back is not the copy written.
+        #[error("what it holds after the write is not the copy written")]
+        Changed,
+    }
 }
 
 /// What a write did.

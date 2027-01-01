@@ -19,15 +19,17 @@ const KERNEL_GROUP: u32 = 1;
 /// (`UEVENT_BUFFER_SIZE`, 2048) with room to spare.
 const ANNOUNCEMENT: usize = 8192;
 
-/// Why the announcements cannot be heard.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The kernel refused the socket.
-    #[error("the kernel's announcements of its devices cannot be listened to")]
-    Listen(#[source] Errno),
-    /// The socket failed while it was read.
-    #[error("the kernel's announcements of its devices could not be read")]
-    Read(#[source] Errno),
+atomos_error::error! {
+    /// Why the announcements cannot be heard.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The kernel refused the socket.
+        #[error("the kernel's announcements of its devices cannot be listened to")]
+        Listen(#[source] Errno),
+        /// The socket failed while it was read.
+        #[error("the kernel's announcements of its devices could not be read")]
+        Read(#[source] Errno),
+    }
 }
 
 /// The socket the kernel announces its devices on.

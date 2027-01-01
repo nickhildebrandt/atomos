@@ -24,13 +24,15 @@
 //! Moved here from the vault and the engine (decision 0074), byte for byte:
 //! a key derives what it derived.
 
-/// The derivation refused: OpenSSL's HKDF refuses no output of the lengths
-/// atomos asks for, and says why where it does.
-#[derive(Debug, thiserror::Error)]
-#[error("HKDF refused: {why}")]
-pub struct Underived {
-    /// What OpenSSL said.
-    pub why: crate::Refused,
+atomos_error::error! {
+    /// The derivation refused: OpenSSL's HKDF refuses no output of the lengths
+    /// atomos asks for, and says why where it does.
+    #[error("HKDF refused: {why}")]
+    #[derive(Debug)]
+    pub struct Underived {
+        /// What OpenSSL said.
+        pub why: crate::Refused,
+    }
 }
 
 impl From<Underived> for crate::Refused {

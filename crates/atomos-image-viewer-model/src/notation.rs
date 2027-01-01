@@ -19,40 +19,42 @@ use crate::edit::{self, Adjustments, Curves, Scalar};
 /// The longest text read, in bytes.
 pub const LONGEST: usize = 64 * 1024;
 
-/// Why bytes are not a draft or a style.
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
-pub enum Error {
-    /// Longer than [`LONGEST`].
-    #[error("a text of {0} bytes is longer than {LONGEST}")]
-    Length(usize),
-    /// Not UTF-8.
-    #[error("the text is not UTF-8")]
-    Encoding,
-    /// The first line is not the header.
-    #[error("the text does not begin with its header")]
-    Header,
-    /// A line that is not a known word with a value of its form.
-    #[error("line {0} is not a parameter")]
-    Line(usize),
-    /// A word written twice.
-    #[error("line {0} repeats a parameter")]
-    Repeated(usize),
-    /// A curve's points are no curve.
-    #[error("line {line} is no curve")]
-    Curve {
-        /// The line.
-        line: usize,
-        /// Why.
-        #[source]
-        source: curve::Error,
-    },
-    /// A style's name that is missing, or a built-in's word that is none,
-    /// at a line.
-    #[error("line {0} names no style")]
-    Name(usize),
-    /// The edit is out of its bounds.
-    #[error("the edit is out of its bounds")]
-    Edit(#[from] edit::Error),
+atomos_error::error! {
+    /// Why bytes are not a draft or a style.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum Error {
+        /// Longer than [`LONGEST`].
+        #[error("a text of {0} bytes is longer than {LONGEST}")]
+        Length(usize),
+        /// Not UTF-8.
+        #[error("the text is not UTF-8")]
+        Encoding,
+        /// The first line is not the header.
+        #[error("the text does not begin with its header")]
+        Header,
+        /// A line that is not a known word with a value of its form.
+        #[error("line {0} is not a parameter")]
+        Line(usize),
+        /// A word written twice.
+        #[error("line {0} repeats a parameter")]
+        Repeated(usize),
+        /// A curve's points are no curve.
+        #[error("line {line} is no curve")]
+        Curve {
+            /// The line.
+            line: usize,
+            /// Why.
+            #[source]
+            source: curve::Error,
+        },
+        /// A style's name that is missing, or a built-in's word that is none,
+        /// at a line.
+        #[error("line {0} names no style")]
+        Name(usize),
+        /// The edit is out of its bounds.
+        #[error("the edit is out of its bounds")]
+        Edit(#[from] edit::Error),
+    }
 }
 
 /// The lines of `input` after its first, which is `header`, each as its

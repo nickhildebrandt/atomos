@@ -15,11 +15,11 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The one calendar (decision 0107): whether a moment's date is a day of the
 # Gregorian calendar, and how many days it is after 1970, is jiff's civil
 # calendar's to say, not a month table or a count of this crate's.
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

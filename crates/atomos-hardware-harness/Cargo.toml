@@ -177,7 +177,6 @@ atomos-version = { workspace = true }
 memchr = { workspace = true }
 # A record, one JSON object a line (decision 0263).
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A capture's archive read back as GNU tar would read it: atomos's own

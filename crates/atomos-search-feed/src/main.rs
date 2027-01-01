@@ -65,15 +65,17 @@ fn main() -> ExitCode {
     })
 }
 
-/// Why the connection was not served.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    /// Standard input, the connection, could not be taken.
-    #[error("standard input, the connection, could not be taken")]
-    Connection(#[source] std::io::Error),
-    /// The connection was not served.
-    #[error(transparent)]
-    Served(#[from] atomos_search_feed::Error),
+atomos_error::error! {
+    /// Why the connection was not served.
+    #[derive(Debug)]
+    enum Error {
+        /// Standard input, the connection, could not be taken.
+        #[error("standard input, the connection, could not be taken")]
+        Connection(#[source] std::io::Error),
+        /// The connection was not served.
+        #[error(transparent)]
+        Served(#[from] atomos_search_feed::Error),
+    }
 }
 
 impl atomos_error::Sided for Error {

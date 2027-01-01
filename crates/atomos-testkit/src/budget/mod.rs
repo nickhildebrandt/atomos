@@ -183,58 +183,60 @@ pub struct Absolute {
     pub count: Count,
 }
 
-/// Why an absolute budget fails.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Broken {
-    /// The statistic of enough runs alone is over the limit.
-    #[error(
-        "{what} took {value} ns of processor time at {statistic} of {alone} runs alone on their \
-         core, over the budget of {limit} ns, {how}; the runs: {runs}",
-        how = how(*.decided)
-    )]
-    Over {
-        /// What was measured.
-        what: &'static str,
-        /// The statistic.
-        value: u64,
-        /// Which statistic.
-        statistic: Statistic,
-        /// The runs alone.
-        alone: usize,
-        /// The limit, in nanoseconds.
-        limit: u64,
-        /// Whether the statistic's confidence sequence decided it
-        /// ([`Statistic::decides`]).
-        decided: bool,
-        /// The runs, said one by one.
-        runs: String,
-    },
-    /// Too few runs alone on a machine reserved for the budgets.
-    #[error(
-        "absolute budget not judged on a machine reserved for it: {alone} of {of} runs had their \
-         core to themselves, fewer than {fewest}; the runs: {runs}"
-    )]
-    TooFew {
-        /// The runs alone.
-        alone: usize,
-        /// The runs.
-        of: usize,
-        /// The runs alone the budget is judged on.
-        fewest: usize,
-        /// The runs, said one by one.
-        runs: String,
-    },
-    /// The statistic is none of the runs: there are none, or it is a
-    /// percentile outside 1 to 99.
-    #[error("{what}: {statistic} is no statistic of {of} runs")]
-    NoStatistic {
-        /// What was measured.
-        what: &'static str,
-        /// Which statistic.
-        statistic: Statistic,
-        /// The runs it was asked of.
-        of: usize,
-    },
+atomos_error::error! {
+    /// Why an absolute budget fails.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Broken {
+        /// The statistic of enough runs alone is over the limit.
+        #[error(
+            "{what} took {value} ns of processor time at {statistic} of {alone} runs alone on their \
+             core, over the budget of {limit} ns, {how}; the runs: {runs}",
+            how = how(*decided)
+        )]
+        Over {
+            /// What was measured.
+            what: &'static str,
+            /// The statistic.
+            value: u64,
+            /// Which statistic.
+            statistic: Statistic,
+            /// The runs alone.
+            alone: usize,
+            /// The limit, in nanoseconds.
+            limit: u64,
+            /// Whether the statistic's confidence sequence decided it
+            /// ([`Statistic::decides`]).
+            decided: bool,
+            /// The runs, said one by one.
+            runs: String,
+        },
+        /// Too few runs alone on a machine reserved for the budgets.
+        #[error(
+            "absolute budget not judged on a machine reserved for it: {alone} of {of} runs had their \
+             core to themselves, fewer than {fewest}; the runs: {runs}"
+        )]
+        TooFew {
+            /// The runs alone.
+            alone: usize,
+            /// The runs.
+            of: usize,
+            /// The runs alone the budget is judged on.
+            fewest: usize,
+            /// The runs, said one by one.
+            runs: String,
+        },
+        /// The statistic is none of the runs: there are none, or it is a
+        /// percentile outside 1 to 99.
+        #[error("{what}: {statistic} is no statistic of {of} runs")]
+        NoStatistic {
+            /// What was measured.
+            what: &'static str,
+            /// Which statistic.
+            statistic: Statistic,
+            /// The runs it was asked of.
+            of: usize,
+        },
+    }
 }
 
 /// How an absolute budget was judged.

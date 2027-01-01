@@ -68,18 +68,20 @@ pub struct Request {
     pub flow_control: bool,
 }
 
-/// Why options are no request.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Invalid {
-    /// The options are no `a{sv}`.
-    #[error("the options are no dictionary of variants")]
-    NoOptions,
-    /// An option the interface does not have.
-    #[error("there is no option {0:?}")]
-    Unknown(String),
-    /// An option of the wrong type, or of a value it cannot have.
-    #[error("the option {0:?} is of the wrong type or value")]
-    Value(&'static str),
+atomos_error::error! {
+    /// Why options are no request.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Invalid {
+        /// The options are no `a{sv}`.
+        #[error("the options are no dictionary of variants")]
+        NoOptions,
+        /// An option the interface does not have.
+        #[error("there is no option {0:?}")]
+        Unknown(String),
+        /// An option of the wrong type, or of a value it cannot have.
+        #[error("the option {0:?} is of the wrong type or value")]
+        Value(&'static str),
+    }
 }
 
 impl Request {

@@ -49,13 +49,15 @@ impl std::fmt::Debug for Wrapped {
     }
 }
 
-/// Bytes that are no wrap: not [`WRAPPED`] of them, or an encapsulated key
-/// whose point is none of P-384's.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "a wrapped key is {WRAPPED} bytes with an encapsulated key of the suite's, and these are not"
-)]
-pub struct Unreadable;
+atomos_error::error! {
+    /// Bytes that are no wrap: not [`WRAPPED`] of them, or an encapsulated key
+    /// whose point is none of P-384's.
+    #[error(
+        "a wrapped key is {WRAPPED} bytes with an encapsulated key of the suite's, and these are not"
+    )]
+    #[derive(Debug, PartialEq, Eq)]
+    pub struct Unreadable;
+}
 
 impl Wrapped {
     /// The wrap `bytes` write.

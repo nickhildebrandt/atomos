@@ -188,30 +188,32 @@ pub fn findings(linking: &[Linking], installed: &[String], tools: &[Tool]) -> Ve
     found
 }
 
-/// Why what the build program links could not be judged.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Cargo could not be asked for the graph.
-    #[error("cargo tree could not be asked for the build program's graph")]
-    Asked(#[from] crate::process::Error),
-    /// Cargo was asked, and did not say the graph.
-    #[error("cargo tree did not say the build program's graph: {why}")]
-    Refused {
-        /// What Cargo said.
-        why: String,
-    },
-    /// A file the judgement reads could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// The file or the directory.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The list of the host's tools is out of its form.
-    #[error(transparent)]
-    Tools(#[from] crate::tools::Malformed),
+atomos_error::error! {
+    /// Why what the build program links could not be judged.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Cargo could not be asked for the graph.
+        #[error("cargo tree could not be asked for the build program's graph")]
+        Asked(#[from] crate::process::Error),
+        /// Cargo was asked, and did not say the graph.
+        #[error("cargo tree did not say the build program's graph: {why}")]
+        Refused {
+            /// What Cargo said.
+            why: String,
+        },
+        /// A file the judgement reads could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// The file or the directory.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The list of the host's tools is out of its form.
+        #[error(transparent)]
+        Tools(#[from] crate::tools::Malformed),
+    }
 }
 
 /// What a judgement reads beside the build program's graph: the

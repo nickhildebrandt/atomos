@@ -15,6 +15,7 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # A page's media type, read by the one reader of a media type (RFC 9110
 # section 8.3.1; D-20261226-2153).
 atomos-http = { workspace = true }
@@ -30,14 +31,11 @@ atomos-uri = { workspace = true }
 # A scanner's documents, read by atomos's one XML reader: namespaces
 # resolved by their URI, no DTD, no entity of its own.
 atomos-xml = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # What a test's client judges revocation by: nothing, its scanner's
 # certificate is the test's own (decision 0415).
 atomos-cryptography = { workspace = true }
-# An error said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The eSCL scanner a test stands up, over HTTP and over TLS.
 atomos-escl-simulator = { workspace = true }
 # The one HTTPS client: a test's client over the network.

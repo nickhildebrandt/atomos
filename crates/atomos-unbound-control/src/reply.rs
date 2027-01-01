@@ -38,26 +38,28 @@ pub enum Reply {
     Refused(String),
 }
 
-/// Why an answer does not read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Nothing: Unbound closed the connection without an answer, as it does
-    /// with a request it does not read at all.
-    #[error("Unbound closed the connection without an answer")]
-    Empty,
-    /// More than [`MOST`] bytes.
-    #[error("the answer is longer than the {MOST} bytes read of one")]
-    TooLong,
-    /// A byte that is no printable character, a tab or a line's end.
-    #[error("the byte at {at} of the answer is no text Unbound writes")]
-    NotText {
-        /// Where, from the answer's first byte.
-        at: usize,
-    },
-    /// The answer stops within a line: the connection closed before
-    /// Unbound ended it.
-    #[error("the answer ends within its last line")]
-    CutShort,
+atomos_error::error! {
+    /// Why an answer does not read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Nothing: Unbound closed the connection without an answer, as it does
+        /// with a request it does not read at all.
+        #[error("Unbound closed the connection without an answer")]
+        Empty,
+        /// More than [`MOST`] bytes.
+        #[error("the answer is longer than the {MOST} bytes read of one")]
+        TooLong,
+        /// A byte that is no printable character, a tab or a line's end.
+        #[error("the byte at {at} of the answer is no text Unbound writes")]
+        NotText {
+            /// Where, from the answer's first byte.
+            at: usize,
+        },
+        /// The answer stops within a line: the connection closed before
+        /// Unbound ended it.
+        #[error("the answer ends within its last line")]
+        CutShort,
+    }
 }
 
 /// `answer`, all Unbound wrote before it closed the connection, read.
@@ -120,15 +122,17 @@ pub enum ZoneState {
     Expired,
 }
 
-/// Why an answer is no list of authority zones: its first line that is no
-/// zone's, by its number from 1.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line} of Unbound's list of its authority zones is none it writes: {text:?}")]
-pub struct NotAZoneList {
-    /// The line's number, from 1.
-    pub line: usize,
-    /// The line.
-    pub text: String,
+atomos_error::error! {
+    /// Why an answer is no list of authority zones: its first line that is no
+    /// zone's, by its number from 1.
+    #[error("line {line} of Unbound's list of its authority zones is none it writes: {text:?}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NotAZoneList {
+        /// The line's number, from 1.
+        pub line: usize,
+        /// The line.
+        pub text: String,
+    }
 }
 
 /// `said`, Unbound's answer to `list_auth_zones` (a [`Reply::Said`]'s

@@ -112,21 +112,23 @@ impl Tag {
     }
 }
 
-/// A frame that cannot be read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Shorter than the header.
-    #[error("an Ethernet frame of {length} bytes is shorter than its header of 14")]
-    Short {
-        /// How long it was.
-        length: usize,
-    },
-    /// A tagged frame shorter than its tag.
-    #[error("a tagged Ethernet frame's payload of {length} bytes is shorter than its tag of 4")]
-    ShortTag {
-        /// How long the payload after the addresses and the tag's type was.
-        length: usize,
-    },
+atomos_error::error! {
+    /// A frame that cannot be read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// Shorter than the header.
+        #[error("an Ethernet frame of {length} bytes is shorter than its header of 14")]
+        Short {
+            /// How long it was.
+            length: usize,
+        },
+        /// A tagged frame shorter than its tag.
+        #[error("a tagged Ethernet frame's payload of {length} bytes is shorter than its tag of 4")]
+        ShortTag {
+            /// How long the payload after the addresses and the tag's type was.
+            length: usize,
+        },
+    }
 }
 
 /// The frame `frame` is, its type as the wire has it.

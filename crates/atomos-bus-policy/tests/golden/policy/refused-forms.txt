@@ -92,19 +92,19 @@
   /f.conf, line 1, column 38: the attribute frobnicate is not one of <allow>'s
 
 <busconfig><policy context="default"><allow own_prefix="a"/></policy></busconfig>
-  /f.conf, line 1, column 38: the own_prefix "a" is no name a message can carry: "a" is no bus name: it has fewer than two elements
+  /f.conf, line 1, column 38: the own_prefix is no name a message can carry: it is no bus name: it has fewer than two elements
 
 <busconfig><policy context="default"><allow send_interface="not an interface"/></policy></busconfig>
-  /f.conf, line 1, column 38: the send_interface "not an interface" is no name a message can carry: "not an interface" is no interface name: it holds a character no name may
+  /f.conf, line 1, column 38: the send_interface is no name a message can carry: it is no interface name: it holds a character no name may
 
 <busconfig><policy context="default"><allow own=":1.5"/></policy></busconfig>
-  /f.conf, line 1, column 38: the own ":1.5" is a connection's unique name, which no file can know
+  /f.conf, line 1, column 38: the own is a connection's unique name, which no file can know
 
 <busconfig><policy context="default"><allow send_type="call"/></policy></busconfig>
-  /f.conf, line 1, column 38: the send_type "call" is no kind of message: method_call, method_return, signal, error or *
+  /f.conf, line 1, column 38: the send_type is no kind of message: method_call, method_return, signal, error or *
 
 <busconfig><include ignore_missing="maybe">x</include></busconfig>
-  /f.conf, line 1, column 12: the ignore_missing "maybe" is neither "yes" nor "no"
+  /f.conf, line 1, column 12: the ignore_missing is neither "yes" nor "no"
 
 <busconfig><includedir/></busconfig>
   /f.conf, line 1, column 12: the element <includedir> names nothing

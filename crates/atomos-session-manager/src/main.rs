@@ -18,15 +18,17 @@ use atomos_journal::notify::{Supervisor as _, Systemd, last_words};
 use atomos_session_manager::command_line::COMMAND_LINE;
 use atomos_session_manager::program::{Error, Places, Service};
 
-/// Why the service ended: it ends no other way.
-#[derive(Debug, thiserror::Error)]
-enum Ended {
-    /// It could not start.
-    #[error("the service could not start")]
-    Start(#[source] Error),
-    /// It served until this failed.
-    #[error("the service ends")]
-    Serving(#[source] Error),
+atomos_error::error! {
+    /// Why the service ended: it ends no other way.
+    #[derive(Debug)]
+    enum Ended {
+        /// It could not start.
+        #[error("the service could not start")]
+        Start(#[source] Error),
+        /// It served until this failed.
+        #[error("the service ends")]
+        Serving(#[source] Error),
+    }
 }
 
 fn main() -> std::process::ExitCode {

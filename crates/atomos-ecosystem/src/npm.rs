@@ -58,33 +58,35 @@ const PRIORITY: [&str; 7] = [
     "sha512",
 ];
 
-/// Why a lock could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Larger than [`LARGEST`].
-    #[error("package-lock.json is {length} bytes, more than the {LARGEST} atomos reads")]
-    TooLarge {
-        /// Its length, in bytes.
-        length: usize,
-    },
-    /// Not JSON, or not shaped as npm writes its lock.
-    #[error("package-lock.json is not npm's lock as npm 7 and later write it")]
-    Unreadable(#[source] atomos_json::Error),
-    /// A version of the format atomos does not read.
-    #[error(
-        "package-lock.json is of lockfileVersion {0}, and atomos reads versions 2 and 3, whose \
-         `packages` name every package: `npm install --package-lock-only` writes it anew"
-    )]
-    Version(u64),
-    /// A lock of version 2 or 3 without its `packages`.
-    #[error("package-lock.json names no `packages`, which its lockfileVersion {0} always has")]
-    Unpackaged(u64),
-    /// More entries than [`MOST`].
-    #[error("package-lock.json holds {count} packages, more than the {MOST} atomos reads")]
-    TooMany {
-        /// How many it holds.
-        count: usize,
-    },
+atomos_error::error! {
+    /// Why a lock could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Larger than [`LARGEST`].
+        #[error("package-lock.json is {length} bytes, more than the {LARGEST} atomos reads")]
+        TooLarge {
+            /// Its length, in bytes.
+            length: usize,
+        },
+        /// Not JSON, or not shaped as npm writes its lock.
+        #[error("package-lock.json is not npm's lock as npm 7 and later write it")]
+        Unreadable(#[source] atomos_json::Error),
+        /// A version of the format atomos does not read.
+        #[error(
+            "package-lock.json is of lockfileVersion {0}, and atomos reads versions 2 and 3, whose \
+             `packages` name every package: `npm install --package-lock-only` writes it anew"
+        )]
+        Version(u64),
+        /// A lock of version 2 or 3 without its `packages`.
+        #[error("package-lock.json names no `packages`, which its lockfileVersion {0} always has")]
+        Unpackaged(u64),
+        /// More entries than [`MOST`].
+        #[error("package-lock.json holds {count} packages, more than the {MOST} atomos reads")]
+        TooMany {
+            /// How many it holds.
+            count: usize,
+        },
+    }
 }
 
 /// A lock, read.

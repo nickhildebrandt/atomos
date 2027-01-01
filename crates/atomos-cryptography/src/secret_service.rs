@@ -47,25 +47,27 @@ pub const GROUP: usize = 128;
 /// How long an IV is, in bytes: AES's block.
 pub const IV: usize = 16;
 
-/// Why no key was agreed, or no secret encrypted.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The peer's public value is no element of the group's large
-    /// subgroup: longer than the prime, or outside `2..=p-2`.
-    #[error("the peer's public value is no key of the group: {length} bytes, outside 2 to p-2")]
-    Public {
-        /// Its length, in bytes.
-        length: usize,
-    },
-    /// No IV could be made.
-    #[error(transparent)]
-    Unrandom(#[from] random::Unavailable),
-    /// OpenSSL refused.
-    #[error("OpenSSL refused the transfer: {why}")]
-    Library {
-        /// What OpenSSL said.
-        why: crate::Refused,
-    },
+atomos_error::error! {
+    /// Why no key was agreed, or no secret encrypted.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The peer's public value is no element of the group's large
+        /// subgroup: longer than the prime, or outside `2..=p-2`.
+        #[error("the peer's public value is no key of the group: {length} bytes, outside 2 to p-2")]
+        Public {
+            /// Its length, in bytes.
+            length: usize,
+        },
+        /// No IV could be made.
+        #[error(transparent)]
+        Unrandom(#[from] random::Unavailable),
+        /// OpenSSL refused.
+        #[error("OpenSSL refused the transfer: {why}")]
+        Library {
+            /// What OpenSSL said.
+            why: crate::Refused,
+        },
+    }
 }
 
 impl From<atomos_openssl::error::ErrorStack> for Error {
@@ -80,11 +82,13 @@ impl From<derive::Underived> for Error {
     }
 }
 
-/// Why a secret did not decrypt: deliberately nothing more -- a padding
-/// oracle is told nothing but that it failed.
-#[derive(Debug, thiserror::Error)]
-#[error("the secret did not decrypt")]
-pub struct Undecrypted;
+atomos_error::error! {
+    /// Why a secret did not decrypt: deliberately nothing more -- a padding
+    /// oracle is told nothing but that it failed.
+    #[error("the secret did not decrypt")]
+    #[derive(Debug)]
+    pub struct Undecrypted;
+}
 
 /// One side's key pair of one exchange: made for one session and dropped
 /// with it.

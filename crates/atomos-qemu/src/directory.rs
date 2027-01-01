@@ -39,37 +39,39 @@ use std::path::{Component, Path, PathBuf};
 /// that ends it.
 pub const ADDRESS_LENGTH: usize = 107;
 
-/// Why a socket cannot be reached in a directory.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unaddressed {
-    /// It is not below the directory.
-    #[error(
-        "the socket {} is not in {}, the directory it is named in: a socket is reached by its \
-         name in its directory, which is below it and goes through no `..`",
-        socket.display(),
-        directory.display()
-    )]
-    Outside {
-        /// The socket.
-        socket: PathBuf,
-        /// The directory.
-        directory: PathBuf,
-    },
-    /// Its address is longer than a socket's holds.
-    #[error(
-        "the socket {} is reached as {}, {length} bytes, and a socket's address holds \
-         {ADDRESS_LENGTH}",
-        socket.display(),
-        address.display()
-    )]
-    Long {
-        /// The socket.
-        socket: PathBuf,
-        /// Its address.
-        address: PathBuf,
-        /// How long its address is.
-        length: usize,
-    },
+atomos_error::error! {
+    /// Why a socket cannot be reached in a directory.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unaddressed {
+        /// It is not below the directory.
+        #[error(
+            "the socket {} is not in {}, the directory it is named in: a socket is reached by its \
+             name in its directory, which is below it and goes through no `..`",
+            socket.display(),
+            directory.display()
+        )]
+        Outside {
+            /// The socket.
+            socket: PathBuf,
+            /// The directory.
+            directory: PathBuf,
+        },
+        /// Its address is longer than a socket's holds.
+        #[error(
+            "the socket {} is reached as {}, {length} bytes, and a socket's address holds \
+             {ADDRESS_LENGTH}",
+            socket.display(),
+            address.display()
+        )]
+        Long {
+            /// The socket.
+            socket: PathBuf,
+            /// Its address.
+            address: PathBuf,
+            /// How long its address is.
+            length: usize,
+        },
+    }
 }
 
 impl From<Unaddressed> for std::io::Error {

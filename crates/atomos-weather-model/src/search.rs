@@ -68,10 +68,12 @@ pub enum Found {
     Place(String),
 }
 
-/// A result's name that is no result's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0:?} names no result of the Weather's")]
-pub struct Unnamed(pub String);
+atomos_error::error! {
+    /// A result's name that is no result's.
+    #[error("{0:?} names no result of the Weather's")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unnamed(pub String);
+}
 
 /// A place the search may answer, with its result.
 #[derive(Debug, Clone, Copy)]

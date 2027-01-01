@@ -60,10 +60,12 @@ pub(crate) enum Judged {
     Unjudged(atomos_uri::Error),
 }
 
-/// A format no CycloneDX schema names.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{0} is not a format this checker holds")]
-pub(crate) struct Unknown(pub(crate) String);
+atomos_error::error! {
+    /// A format no CycloneDX schema names.
+    #[error("{0} is not a format this checker holds")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(crate) struct Unknown(pub(crate) String);
+}
 
 impl FromStr for Format {
     type Err = Unknown;

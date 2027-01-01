@@ -42,7 +42,6 @@ atomos-version = { workspace = true }
 # The client side of ext-data-control-v1 and of atomos_clipboard_history_v1,
 # generated from their XML and checked in (roadmap M22.74).
 atomos-wayland-protocols = { features = ["client"], workspace = true }
-thiserror = { workspace = true }
 # A Wayland client on the pure-Rust backend (decision 0112).
 wayland-client = { workspace = true }
 

@@ -19,6 +19,7 @@ fuzzing-only = ["harness"]
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # A connection as a source of the one event loop, asked before each of the
 # loop's waits whether it holds a message read already
 # (`waiting::Source`): linked only by the programs that run the loop
@@ -42,11 +43,8 @@ atomos-syscall-process = { workspace = true }
 atomos-uri = { workspace = true }
 # A message's flags, as atomos-syscall's calls take theirs.
 bitflags = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The timeouts a test waits by (§5d rule 35).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }

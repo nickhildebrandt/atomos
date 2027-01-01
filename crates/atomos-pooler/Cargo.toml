@@ -22,8 +22,6 @@ atomos-pgwire = { workspace = true }
 # A session's cancel key, a credential, held wiped when it goes and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }
-# A refused startup option's error (§5d rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The oracles' environment, and the bounds a test waits by (§5d rules 33

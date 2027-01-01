@@ -53,24 +53,26 @@ impl Row {
     }
 }
 
-/// Why a reason as written is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unreasoned {
-    /// No decision's identifier.
-    #[error(
-        "{0:?} is no decision: a record's four digits (0301), a register entry \
-         (D-20261223-0640, D-20261223-0556-2) or a settled question (Q-647)"
-    )]
-    Decision(String),
-    /// No roadmap row's identifier.
-    #[error("{0:?} is no roadmap row: M, the milestone's number, a dot and the row's (M24.18)")]
-    Row(String),
-    /// None, or more than one, of the reason's kinds.
-    #[error(
-        "a reason is one of decision, row, measurement, upstream or open (a departure from a \
-         decision, not yet ruled) -- exactly one: a switch says why it is set"
-    )]
-    NotOneKind,
+atomos_error::error! {
+    /// Why a reason as written is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unreasoned {
+        /// No decision's identifier.
+        #[error(
+            "{0:?} is no decision: a record's four digits (0301), a register entry \
+             (D-20261223-0640, D-20261223-0556-2) or a settled question (Q-647)"
+        )]
+        Decision(String),
+        /// No roadmap row's identifier.
+        #[error("{0:?} is no roadmap row: M, the milestone's number, a dot and the row's (M24.18)")]
+        Row(String),
+        /// None, or more than one, of the reason's kinds.
+        #[error(
+            "a reason is one of decision, row, measurement, upstream or open (a departure from a \
+             decision, not yet ruled) -- exactly one: a switch says why it is set"
+        )]
+        NotOneKind,
+    }
 }
 
 /// Whether `text` is one or more ASCII digits, and exactly `count` of them

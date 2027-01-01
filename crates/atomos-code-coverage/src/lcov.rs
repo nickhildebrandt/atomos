@@ -44,82 +44,88 @@ use std::fmt::Write as _;
 
 use crate::{Branch, Condition, Coverage, File, Function, Line};
 
-/// Why a tracefile could not be read: the line, counted from 1 -- 0 for an
-/// input with no line at all -- and what is wrong with it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line} of the tracefile: {refusal}")]
-pub struct Error {
-    /// The line it is on, counted from 1.
-    pub line: usize,
-    /// What is wrong.
-    pub refusal: Refusal,
+atomos_error::error! {
+    /// Why a tracefile could not be read: the line, counted from 1 -- 0 for an
+    /// input with no line at all -- and what is wrong with it.
+    #[error("line {line} of the tracefile: {refusal}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The line it is on, counted from 1.
+        pub line: usize,
+        /// What is wrong.
+        pub refusal: Refusal,
+    }
 }
 
-/// What is wrong with a line of a tracefile.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A line that is no record of the format.
-    #[error("{0:?} is no record of geninfo(1)'s tracefile format")]
-    Unknown(String),
-    /// A record of a section where no section is open.
-    #[error(
-        "{0:?} stands outside a source file's section: before its SF: or after its end_of_record"
-    )]
-    Outside(String),
-    /// `SF:` naming no file.
-    #[error("SF: names no source file")]
-    Unnamed,
-    /// `SF:` while the section before is still open.
-    #[error("SF:{0} opens a section while the one of {1:?} is not ended by end_of_record")]
-    Unended(String, String),
-    /// A record whose fields are not what the format writes.
-    #[error("{0:?} is no {1} record: geninfo(1) writes it as {2}")]
-    Malformed(String, &'static str, &'static str),
-    /// A line numbered 0.
-    #[error("{0:?} names line 0, where lines are counted from 1")]
-    LineZero(String),
-    /// `FNL:` giving an index another gave already.
-    #[error("FNL: gives the function index {0} a second time")]
-    IndexTwice(u32),
-    /// `FNA:` or `FNDA:` naming a function no record before it gives.
-    #[error("{0:?} counts a function no FNL: or FN: of its section gives")]
-    UnknownFunction(String),
-    /// A carriage return within a line, which no record holds: a line ends
-    /// at a line feed, a carriage return before it taken off.
-    #[error("{0:?} holds a carriage return within it, which no record of the format holds")]
-    CarriageReturn(String),
-    /// No section at all: lcov's "no valid records found".
-    #[error("it holds no source file's section, so no coverage at all")]
-    Empty,
-    /// One function said to start on two lines.
-    #[error("the function {0:?} starts on line {1} and again on line {2}")]
-    FunctionStartsTwice(String, u32, u32),
-    /// Functions starting on one line said to end on different lines.
-    #[error("the functions that start on line {0} end on different lines")]
-    EndsDisagree(u32),
-    /// One condition of a group given two expressions.
-    #[error("condition {1} of the decision on line {0} is given two expressions")]
-    ExpressionsDisagree(u32, u32),
-    /// A group of conditions with an index missing.
-    #[error("the decision on line {0} has {1} conditions, and not every one of them is given")]
-    ConditionsMissing(u32, u32),
-    /// The input ends inside a section.
-    #[error("the tracefile ends inside the section of {0:?}, which no end_of_record ends")]
-    Unterminated(String),
+atomos_error::error! {
+    /// What is wrong with a line of a tracefile.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A line that is no record of the format.
+        #[error("{0:?} is no record of geninfo(1)'s tracefile format")]
+        Unknown(String),
+        /// A record of a section where no section is open.
+        #[error(
+            "{0:?} stands outside a source file's section: before its SF: or after its end_of_record"
+        )]
+        Outside(String),
+        /// `SF:` naming no file.
+        #[error("SF: names no source file")]
+        Unnamed,
+        /// `SF:` while the section before is still open.
+        #[error("SF:{0} opens a section while the one of {1:?} is not ended by end_of_record")]
+        Unended(String, String),
+        /// A record whose fields are not what the format writes.
+        #[error("{0:?} is no {1} record: geninfo(1) writes it as {2}")]
+        Malformed(String, &'static str, &'static str),
+        /// A line numbered 0.
+        #[error("{0:?} names line 0, where lines are counted from 1")]
+        LineZero(String),
+        /// `FNL:` giving an index another gave already.
+        #[error("FNL: gives the function index {0} a second time")]
+        IndexTwice(u32),
+        /// `FNA:` or `FNDA:` naming a function no record before it gives.
+        #[error("{0:?} counts a function no FNL: or FN: of its section gives")]
+        UnknownFunction(String),
+        /// A carriage return within a line, which no record holds: a line ends
+        /// at a line feed, a carriage return before it taken off.
+        #[error("{0:?} holds a carriage return within it, which no record of the format holds")]
+        CarriageReturn(String),
+        /// No section at all: lcov's "no valid records found".
+        #[error("it holds no source file's section, so no coverage at all")]
+        Empty,
+        /// One function said to start on two lines.
+        #[error("the function {0:?} starts on line {1} and again on line {2}")]
+        FunctionStartsTwice(String, u32, u32),
+        /// Functions starting on one line said to end on different lines.
+        #[error("the functions that start on line {0} end on different lines")]
+        EndsDisagree(u32),
+        /// One condition of a group given two expressions.
+        #[error("condition {1} of the decision on line {0} is given two expressions")]
+        ExpressionsDisagree(u32, u32),
+        /// A group of conditions with an index missing.
+        #[error("the decision on line {0} has {1} conditions, and not every one of them is given")]
+        ConditionsMissing(u32, u32),
+        /// The input ends inside a section.
+        #[error("the tracefile ends inside the section of {0:?}, which no end_of_record ends")]
+        Unterminated(String),
+    }
 }
 
-/// Why a coverage cannot be written as a tracefile: a text a line of the
-/// format cannot hold.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{what} {text:?} cannot be written in a tracefile: {why}")]
-pub struct Unwritable {
-    /// What the text names: a source file, a function, a branch or a
-    /// condition.
-    pub what: &'static str,
-    /// The text.
-    pub text: String,
-    /// Why not.
-    pub why: &'static str,
+atomos_error::error! {
+    /// Why a coverage cannot be written as a tracefile: a text a line of the
+    /// format cannot hold.
+    #[error("{what} {text:?} cannot be written in a tracefile: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unwritable {
+        /// What the text names: a source file, a function, a branch or a
+        /// condition.
+        pub what: &'static str,
+        /// The text.
+        pub text: String,
+        /// Why not.
+        pub why: &'static str,
+    }
 }
 
 /// The section being read: its file, and the function leaders of LCOV

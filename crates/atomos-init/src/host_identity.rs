@@ -79,30 +79,32 @@ pub struct Record {
     pub storage_key: Option<Vec<u8>>,
 }
 
-/// Why a record does not read: each a way it is not as the sealing writes
-/// it.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// It could not be read.
-    #[error("it could not be read ({why})")]
-    Unread {
-        /// What the kernel said.
-        why: String,
-    },
-    /// It is larger than any record is.
-    #[error("it is larger than {LARGEST} bytes, which no record is")]
-    Large,
-    /// A line is not the one the form has there.
-    #[error("its line {line} is not {expected}")]
-    Line {
-        /// Which, counted from one.
-        line: usize,
-        /// What the form has there.
-        expected: &'static str,
-    },
-    /// The public half is not an SSH public key in base64.
-    #[error("its public key is not an SSH key's type and base64")]
-    Key,
+atomos_error::error! {
+    /// Why a record does not read: each a way it is not as the sealing writes
+    /// it.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// It could not be read.
+        #[error("it could not be read ({why})")]
+        Unread {
+            /// What the kernel said.
+            why: String,
+        },
+        /// It is larger than any record is.
+        #[error("it is larger than {LARGEST} bytes, which no record is")]
+        Large,
+        /// A line is not the one the form has there.
+        #[error("its line {line} is not {expected}")]
+        Line {
+            /// Which, counted from one.
+            line: usize,
+            /// What the form has there.
+            expected: &'static str,
+        },
+        /// The public half is not an SSH public key in base64.
+        #[error("its public key is not an SSH key's type and base64")]
+        Key,
+    }
 }
 
 impl Record {
@@ -260,20 +262,22 @@ pub fn kept(esp: &Path) -> Result<Option<Record>, Malformed> {
     Record::at(&esp.join(RECORD))
 }
 
-/// Why what was read of the record could not be left for the program that
-/// says why a key did not open.
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "what the record beside the sealed SSH host key says could not be left at {}, so where it \
-     does not open its public half is not said",
-    path.display()
-)]
-pub struct Unwritten {
-    /// Where.
-    pub path: PathBuf,
-    /// What the kernel said.
-    #[source]
-    pub why: std::io::Error,
+atomos_error::error! {
+    /// Why what was read of the record could not be left for the program that
+    /// says why a key did not open.
+    #[error(
+        "what the record beside the sealed SSH host key says could not be left at {}, so where it \
+         does not open its public half is not said",
+        path.display()
+    )]
+    #[derive(Debug)]
+    pub struct Unwritten {
+        /// Where.
+        pub path: PathBuf,
+        /// What the kernel said.
+        #[source]
+        pub why: std::io::Error,
+    }
 }
 
 /// `record` left at [`RECORDED`] under `root`, readable by all -- it is no

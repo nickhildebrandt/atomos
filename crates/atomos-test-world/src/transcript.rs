@@ -142,71 +142,73 @@ impl Transcript {
     }
 }
 
-/// How a transcript is torn: why what a judge reads of it is not what the
-/// daemon said.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Torn {
-    /// Bytes where a record's head is to begin that are none: no number, a
-    /// space and a length, each in decimal digits without a leading zero.
-    #[error(
-        "the transcript holds no record at byte {at}: a record begins with its number, a space, \
-         its length and a space"
-    )]
-    Unframed {
-        /// Where, in bytes.
-        at: usize,
-    },
-    /// A record whose line is not followed by a line feed where its length
-    /// says: cut short, and the next bytes another's.
-    #[error(
-        "the transcript's record {number} at byte {at} says its line is {length} bytes, and no \
-         line feed follows them: the record is cut"
-    )]
-    Overrun {
-        /// Its number.
-        number: u64,
-        /// Where it begins, in bytes.
-        at: usize,
-        /// The length its head says.
-        length: usize,
-    },
-    /// A record that is not the one after the last, nor the first of a new
-    /// start of the daemon: those between were lost.
-    #[error(
-        "the transcript's record {number} at byte {at} follows record {after}: the records \
-         between them are lost"
-    )]
-    Lost {
-        /// The number of the record before it, 0 where it is the first.
-        after: u64,
-        /// Its own number.
-        number: u64,
-        /// Where it begins, in bytes.
-        at: usize,
-    },
-    /// A record whose line is not text, UTF-8, or holds a line feed its
-    /// length counted in: no line the daemon says. A carriage return is a
-    /// character of a line like any other (docs/boot/testd.md, "Its
-    /// transcript").
-    #[error("the transcript's record {number} at byte {at} holds no line of text")]
-    Untext {
-        /// Its number.
-        number: u64,
-        /// Where it begins, in bytes.
-        at: usize,
-    },
-    /// A record begun that the transcript of a machine that ended does
-    /// not hold whole: the machine or QEMU ended in the middle of it.
-    #[error(
-        "the transcript ends inside the record that begins at byte {at}, {there} bytes of it \
-         there: the record is cut"
-    )]
-    Cut {
-        /// Where it begins, in bytes.
-        at: usize,
-        /// How many of its bytes are there.
-        there: usize,
-    },
+atomos_error::error! {
+    /// How a transcript is torn: why what a judge reads of it is not what the
+    /// daemon said.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Torn {
+        /// Bytes where a record's head is to begin that are none: no number, a
+        /// space and a length, each in decimal digits without a leading zero.
+        #[error(
+            "the transcript holds no record at byte {at}: a record begins with its number, a space, \
+             its length and a space"
+        )]
+        Unframed {
+            /// Where, in bytes.
+            at: usize,
+        },
+        /// A record whose line is not followed by a line feed where its length
+        /// says: cut short, and the next bytes another's.
+        #[error(
+            "the transcript's record {number} at byte {at} says its line is {length} bytes, and no \
+             line feed follows them: the record is cut"
+        )]
+        Overrun {
+            /// Its number.
+            number: u64,
+            /// Where it begins, in bytes.
+            at: usize,
+            /// The length its head says.
+            length: usize,
+        },
+        /// A record that is not the one after the last, nor the first of a new
+        /// start of the daemon: those between were lost.
+        #[error(
+            "the transcript's record {number} at byte {at} follows record {after}: the records \
+             between them are lost"
+        )]
+        Lost {
+            /// The number of the record before it, 0 where it is the first.
+            after: u64,
+            /// Its own number.
+            number: u64,
+            /// Where it begins, in bytes.
+            at: usize,
+        },
+        /// A record whose line is not text, UTF-8, or holds a line feed its
+        /// length counted in: no line the daemon says. A carriage return is a
+        /// character of a line like any other (docs/boot/testd.md, "Its
+        /// transcript").
+        #[error("the transcript's record {number} at byte {at} holds no line of text")]
+        Untext {
+            /// Its number.
+            number: u64,
+            /// Where it begins, in bytes.
+            at: usize,
+        },
+        /// A record begun that the transcript of a machine that ended does
+        /// not hold whole: the machine or QEMU ended in the middle of it.
+        #[error(
+            "the transcript ends inside the record that begins at byte {at}, {there} bytes of it \
+             there: the record is cut"
+        )]
+        Cut {
+            /// Where it begins, in bytes.
+            at: usize,
+            /// How many of its bytes are there.
+            there: usize,
+        },
+    }
 }
 
 /// The transcript `bytes`, as QEMU wrote it, read record by record: its

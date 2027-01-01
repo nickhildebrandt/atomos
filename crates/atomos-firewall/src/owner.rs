@@ -143,55 +143,56 @@ pub fn said(drift: &[Drift]) -> String {
         .join("; ")
 }
 
-/// Why the owner could not do what it was asked.
-#[derive(Debug, thiserror::Error)]
-pub enum Failed {
-    /// The socket could not be made, bound or used.
-    #[error("the owner's socket failed")]
-    Socket(#[source] Errno),
-    /// The socket's buffers could not be made to hold a transaction and
-    /// its answers: beyond the system's ceilings, without `CAP_NET_ADMIN`
-    /// of the machine.
-    #[error("the owner's socket cannot hold the transaction")]
-    Room(#[source] Errno),
-    /// A change could not be written: a name `nf_tables` does not hold, a
-    /// value too long.
-    #[error("a change could not be written")]
-    Unwritable(#[from] Unwritable),
-    /// The kernel refused the transaction.
-    #[error(transparent)]
-    Refused(#[from] Refused),
-    /// The table is owned by another socket, which adopted it while it
-    /// was orphaned.
-    #[error("the table is owned by the socket of port {port}")]
-    Adopted {
-        /// The owning socket's netlink port.
-        port: u32,
-    },
-    /// The kernel's answer to a dump could not be read, or ended in a
-    /// refusal.
-    #[error("the kernel's dump could not be read")]
-    Dump(#[source] atomos_netlink::Error),
-    /// The kernel changed what it dumped during every dump asked.
-    #[error(transparent)]
-    Interrupted(#[from] Interrupted),
-    /// An answer had not come when it was read.
-    #[error("the kernel's answer had not come when it was read")]
-    Unanswered,
-    /// An admitted change of a set the owner's declaration does not hold
-    /// as it was admitted: no such set, no writers, or elements not of its
-    /// key.
-    #[error(
-        "set {} is not declared as the change was admitted",
-        Foreign::new(.0.as_bytes()).quoted()
-    )]
-    Undeclared(String),
-    /// What the kernel holds after the take is not the declaration.
-    #[error("the kernel's table is not the declaration: {}", said(.0))]
-    NotHeld(Vec<Drift>),
-    /// What the set holds after a change is not what it was to hold.
-    #[error("set {} does not hold what was committed", Foreign::new(.0.as_bytes()).quoted())]
-    NotApplied(String),
+atomos_error::error! {
+    /// Why the owner could not do what it was asked.
+    #[derive(Debug)]
+    pub enum Failed {
+        /// The socket could not be made, bound or used.
+        #[error("the owner's socket failed")]
+        Socket(#[source] Errno),
+        /// The socket's buffers could not be made to hold a transaction and
+        /// its answers: beyond the system's ceilings, without `CAP_NET_ADMIN`
+        /// of the machine.
+        #[error("the owner's socket cannot hold the transaction")]
+        Room(#[source] Errno),
+        /// A change could not be written: a name `nf_tables` does not hold, a
+        /// value too long.
+        #[error("a change could not be written")]
+        Unwritable(#[from] Unwritable),
+        /// The kernel refused the transaction.
+        #[error(transparent)]
+        Refused(#[from] Refused),
+        /// The table is owned by another socket, which adopted it while it
+        /// was orphaned.
+        #[error("the table is owned by the socket of port {port}")]
+        Adopted {
+            /// The owning socket's netlink port.
+            port: u32,
+        },
+        /// The kernel's answer to a dump could not be read, or ended in a
+        /// refusal.
+        #[error("the kernel's dump could not be read")]
+        Dump(#[source] atomos_netlink::Error),
+        /// The kernel changed what it dumped during every dump asked.
+        #[error(transparent)]
+        Interrupted(#[from] Interrupted),
+        /// An answer had not come when it was read.
+        #[error("the kernel's answer had not come when it was read")]
+        Unanswered,
+        /// An admitted change of a set the owner's declaration does not hold
+        /// as it was admitted: no such set, no writers, or elements not of its
+        /// key.
+        #[error(
+            "set {} is not declared as the change was admitted", Foreign::new(.0.as_bytes()).quoted()
+        )]
+        Undeclared(String),
+        /// What the kernel holds after the take is not the declaration.
+        #[error("the kernel's table is not the declaration: {}", said(.0))]
+        NotHeld(Vec<Drift>),
+        /// What the set holds after a change is not what it was to hold.
+        #[error("set {} does not hold what was committed", Foreign::new(.0.as_bytes()).quoted())]
+        NotApplied(String),
+    }
 }
 
 /// The owner: its socket, its requests' numbers and the declaration.

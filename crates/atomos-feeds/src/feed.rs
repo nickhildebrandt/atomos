@@ -487,14 +487,16 @@ impl fmt::Display for Feed {
     }
 }
 
-/// A word that names no feed of the catalogue.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{word:?} is no feed atomos fetches: feodo, urlhaus, threatfox, drop, countries or collection"
-)]
-pub struct Unknown {
-    /// The word.
-    pub word: String,
+atomos_error::error! {
+    /// A word that names no feed of the catalogue.
+    #[error(
+        "{word:?} is no feed atomos fetches: feodo, urlhaus, threatfox, drop, countries or collection"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unknown {
+        /// The word.
+        pub word: String,
+    }
 }
 
 impl FromStr for Feed {
@@ -528,11 +530,13 @@ pub fn month_of(now: u64) -> (u64, u64) {
 /// The longest key taken: abuse.ch's are 48 digits.
 const LONGEST_KEY: usize = 128;
 
-/// Why a text is no key abuse.ch issues. It never holds the text, which is
-/// a secret.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("abuse.ch's key is hexadecimal digits alone, 16 to 128 of them, and the one given is not")]
-pub struct NoKey;
+atomos_error::error! {
+    /// Why a text is no key abuse.ch issues. It never holds the text, which is
+    /// a secret.
+    #[error("abuse.ch's key is hexadecimal digits alone, 16 to 128 of them, and the one given is not")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct NoKey;
+}
 
 /// `text` as abuse.ch's key, the white space around it taken away, and
 /// checked: hexadecimal digits alone, as abuse.ch issues them, so that

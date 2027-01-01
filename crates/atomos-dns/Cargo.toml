@@ -15,10 +15,10 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # Bytes written as hexadecimal in a record's presentation line, by the one
 # codec of hexadecimal (decision 0053, amended 2026-12-27): a leaf.
 atomos-hexadecimal = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # Whether the run compares with its golden files or blesses them: the one

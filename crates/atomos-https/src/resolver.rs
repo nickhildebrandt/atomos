@@ -58,14 +58,16 @@ pub fn socket_addresses(
     machine().socket_addresses(host, port, within)
 }
 
-/// A lookup whose deadline passed before the machine's resolver answered it
-/// ([`socket_addresses`]): given up on there, its call left to end on its
-/// own thread.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("the machine's resolver gave no answer within {within:?}")]
-pub struct Overdue {
-    /// The bound the lookup was given.
-    pub within: Duration,
+atomos_error::error! {
+    /// A lookup whose deadline passed before the machine's resolver answered it
+    /// ([`socket_addresses`]): given up on there, its call left to end on its
+    /// own thread.
+    #[error("the machine's resolver gave no answer within {within:?}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Overdue {
+        /// The bound the lookup was given.
+        pub within: Duration,
+    }
 }
 
 /// The machine's resolver, asked as [`socket_addresses`] asks it, each host

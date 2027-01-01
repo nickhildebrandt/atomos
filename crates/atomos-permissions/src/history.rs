@@ -80,45 +80,47 @@ pub struct Record {
     access: Access,
 }
 
-/// A history that does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Not UTF-8.
-    #[error("the history is not UTF-8")]
-    Encoding,
-    /// The last line without its line feed.
-    #[error("the last line ends without a line feed")]
-    Unterminated,
-    /// A key beyond its [`PER_KEY`] records, or beyond [`KEYS`] keys.
-    #[error(
-        "line {line}: beyond the {PER_KEY} records a key keeps, or the {KEYS} keys a history \
-         keeps"
-    )]
-    Bounds {
-        /// The line, from 1.
-        line: usize,
-    },
-    /// A record that does not read.
-    #[error(
-        "line {line}: no record: a minute's second, a count, a subject, a resource, what was \
-         given and, for a resource per object, the object"
-    )]
-    Record {
-        /// The line, from 1.
-        line: usize,
-    },
-    /// A record older than the one before it.
-    #[error("line {line}: older than the record before it")]
-    Order {
-        /// The line, from 1.
-        line: usize,
-    },
-    /// A key given as much twice in one minute, which is one record.
-    #[error("line {line}: the same minute, key and access as a record before it")]
-    Twice {
-        /// The line, from 1.
-        line: usize,
-    },
+atomos_error::error! {
+    /// A history that does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Not UTF-8.
+        #[error("the history is not UTF-8")]
+        Encoding,
+        /// The last line without its line feed.
+        #[error("the last line ends without a line feed")]
+        Unterminated,
+        /// A key beyond its [`PER_KEY`] records, or beyond [`KEYS`] keys.
+        #[error(
+            "line {line}: beyond the {PER_KEY} records a key keeps, or the {KEYS} keys a history \
+             keeps"
+        )]
+        Bounds {
+            /// The line, from 1.
+            line: usize,
+        },
+        /// A record that does not read.
+        #[error(
+            "line {line}: no record: a minute's second, a count, a subject, a resource, what was \
+             given and, for a resource per object, the object"
+        )]
+        Record {
+            /// The line, from 1.
+            line: usize,
+        },
+        /// A record older than the one before it.
+        #[error("line {line}: older than the record before it")]
+        Order {
+            /// The line, from 1.
+            line: usize,
+        },
+        /// A key given as much twice in one minute, which is one record.
+        #[error("line {line}: the same minute, key and access as a record before it")]
+        Twice {
+            /// The line, from 1.
+            line: usize,
+        },
+    }
 }
 
 /// The uses of the last seven days, oldest first.

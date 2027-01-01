@@ -115,23 +115,25 @@ pub struct Forecast {
     pub steps: Vec<Step>,
 }
 
-/// Why a forecast, or MET's answer, could not be read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// It is longer than [`LARGEST`].
-    #[error("it is longer than the {LARGEST} bytes read")]
-    TooLarge,
-    /// It is no JSON.
-    #[error("it is no JSON")]
-    Json(#[source] atomos_json::Error),
-    /// A value is not as it must be.
-    #[error("{at} {why}")]
-    Invalid {
-        /// Where it is, as a path of fields and indices: `steps[3].time`.
-        at: String,
-        /// What is wrong with it.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// Why a forecast, or MET's answer, could not be read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// It is longer than [`LARGEST`].
+        #[error("it is longer than the {LARGEST} bytes read")]
+        TooLarge,
+        /// It is no JSON.
+        #[error("it is no JSON")]
+        Json(#[source] atomos_json::Error),
+        /// A value is not as it must be.
+        #[error("{at} {why}")]
+        Invalid {
+            /// Where it is, as a path of fields and indices: `steps[3].time`.
+            at: String,
+            /// What is wrong with it.
+            why: &'static str,
+        },
+    }
 }
 
 /// The error of the value at `at`.

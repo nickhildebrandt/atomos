@@ -23,16 +23,18 @@ pub trait Outputs {
     fn open(&mut self) -> Result<Box<dyn std::io::Write + Send>, std::io::Error>;
 }
 
-/// Why an output could not be written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// No file to write the UKI to.
-    #[error("opening the file for the unified kernel image")]
-    Open(#[source] std::io::Error),
+atomos_error::error! {
+    /// Why an output could not be written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// No file to write the UKI to.
+        #[error("opening the file for the unified kernel image")]
+        Open(#[source] std::io::Error),
 
-    /// The UKI could not be written.
-    #[error("writing the unified kernel image")]
-    Write(#[source] std::io::Error),
+        /// The UKI could not be written.
+        #[error("writing the unified kernel image")]
+        Write(#[source] std::io::Error),
+    }
 }
 
 /// Write the UKI `uki` into `outputs`, hashed as it is written: the one

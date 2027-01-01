@@ -48,16 +48,18 @@ pub struct Accounts {
     made: BTreeMap<Interface, (&'static str, BTreeSet<PackageName>)>,
 }
 
-/// Why decision 0026's tables cannot be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {line} of {table} cannot be read: {why}")]
-pub struct NoAccounts {
-    /// The table.
-    pub table: &'static str,
-    /// The line, from 1.
-    pub line: usize,
-    /// What is wrong with it.
-    pub why: &'static str,
+atomos_error::error! {
+    /// Why decision 0026's tables cannot be read.
+    #[error("line {line} of {table} cannot be read: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct NoAccounts {
+        /// The table.
+        pub table: &'static str,
+        /// The line, from 1.
+        pub line: usize,
+        /// What is wrong with it.
+        pub why: &'static str,
+    }
 }
 
 impl Accounts {

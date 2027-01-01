@@ -361,23 +361,25 @@ impl Bound {
     }
 }
 
-/// Why two lines are no requirements.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line that is not the one expected there.
-    #[error("line {line} of the requirements is not {expected}")]
-    Line {
-        /// Its number among the two, from one.
-        line: usize,
-        /// What was expected there.
-        expected: String,
-    },
-    /// More than the two lines, or a line past its end.
-    #[error("the requirements are two lines, and these go on past them")]
-    Longer,
-    /// The recommended below the minimum somewhere.
-    #[error("the recommended requirements ask less than the minimum somewhere")]
-    BelowMinimum,
+atomos_error::error! {
+    /// Why two lines are no requirements.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line that is not the one expected there.
+        #[error("line {line} of the requirements is not {expected}")]
+        Line {
+            /// Its number among the two, from one.
+            line: usize,
+            /// What was expected there.
+            expected: String,
+        },
+        /// More than the two lines, or a line past its end.
+        #[error("the requirements are two lines, and these go on past them")]
+        Longer,
+        /// The recommended below the minimum somewhere.
+        #[error("the recommended requirements ask less than the minimum somewhere")]
+        BelowMinimum,
+    }
 }
 
 /// The requirements `text` holds: its two lines and nothing else.

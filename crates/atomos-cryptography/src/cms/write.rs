@@ -11,44 +11,46 @@ use crate::der::{self, explicit, implicit, integer, octets, oid, sequence, set_o
 use crate::key::{Kind, PrivateKey};
 use crate::policy::{CMS, CmsProfile, CmsSignature, Digest};
 
-/// Why a `SignedData` was not written.
-#[derive(Debug, thiserror::Error)]
-pub enum Unwritten {
-    /// No signer was given.
-    #[error("a SignedData is signed by one signer at the least, and none was given")]
-    Signerless,
-    /// A signer's signature is one the policy does not write.
-    #[error("the policy's CMS writes no {word} signature")]
-    Algorithm {
-        /// The signature, as the policy names it.
-        word: &'static str,
-    },
-    /// Authenticode's content without signed attributes.
-    #[error(
-        "Authenticode's SignedData signs its attributes, which name its content and its \
-         digest; it is never signed without them"
-    )]
-    Attributeless,
-    /// Not one signature or key for each signer.
-    #[error("{signers} signers, and {given} signatures or keys for them")]
-    Count {
-        /// How many signers the draft has.
-        signers: usize,
-        /// How many signatures or keys were given.
-        given: usize,
-    },
-    /// A key that does not sign in its signer's algorithm.
-    #[error("a key does not sign in the algorithm its signer names, {word}")]
-    Mismatched {
-        /// The signer's algorithm, as the policy names it.
-        word: &'static str,
-    },
-    /// OpenSSL refused to sign.
-    #[error("the signature could not be made: {why}")]
-    Refused {
-        /// What OpenSSL said.
-        why: crate::Refused,
-    },
+atomos_error::error! {
+    /// Why a `SignedData` was not written.
+    #[derive(Debug)]
+    pub enum Unwritten {
+        /// No signer was given.
+        #[error("a SignedData is signed by one signer at the least, and none was given")]
+        Signerless,
+        /// A signer's signature is one the policy does not write.
+        #[error("the policy's CMS writes no {word} signature")]
+        Algorithm {
+            /// The signature, as the policy names it.
+            word: &'static str,
+        },
+        /// Authenticode's content without signed attributes.
+        #[error(
+            "Authenticode's SignedData signs its attributes, which name its content and its \
+             digest; it is never signed without them"
+        )]
+        Attributeless,
+        /// Not one signature or key for each signer.
+        #[error("{signers} signers, and {given} signatures or keys for them")]
+        Count {
+            /// How many signers the draft has.
+            signers: usize,
+            /// How many signatures or keys were given.
+            given: usize,
+        },
+        /// A key that does not sign in its signer's algorithm.
+        #[error("a key does not sign in the algorithm its signer names, {word}")]
+        Mismatched {
+            /// The signer's algorithm, as the policy names it.
+            word: &'static str,
+        },
+        /// OpenSSL refused to sign.
+        #[error("the signature could not be made: {why}")]
+        Refused {
+            /// What OpenSSL said.
+            why: crate::Refused,
+        },
+    }
 }
 
 impl From<crate::Refused> for Unwritten {

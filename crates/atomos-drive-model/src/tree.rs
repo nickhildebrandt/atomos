@@ -158,191 +158,193 @@ impl Identity for NoneDeleted {
     }
 }
 
-/// Why an entry does not hold at its position.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// The entry is another space's.
-    #[error("the entry is of another space")]
-    Space,
-    /// The space awaits the further parts of a rotation, and takes nothing
-    /// else first but a rotation that supersedes it.
-    #[error("the space awaits {parts} further parts of its rotation first")]
-    Redigesting {
-        /// How many.
-        parts: u64,
-    },
-    /// A rotation's further part where no rotation awaits one.
-    #[error("no rotation of the space awaits a further part")]
-    Unrotated,
-    /// A rotation's further part that gives no node its digest.
-    #[error("the rotation's further part gives no node its digest")]
-    Empty,
-    /// Its author has not the role its kind asks at its position: not
-    /// counted.
-    #[error("account {account} has not the role at this position that the entry's kind asks")]
-    Unauthorised {
-        /// The author.
-        account: Account,
-    },
-    /// Its author, or the person it gives a role, is one an earlier
-    /// rotation excluded as deleted from Identity, or one the rotation she
-    /// authors excludes so.
-    #[error("account {account} is deleted from Identity, by the log")]
-    Gone {
-        /// The person.
-        account: Account,
-    },
-    /// A member who writes but does not manage the space deleted or
-    /// restored its root: for her that is leaving the space, which her
-    /// device does (40-drivemodel2), never deleting it for the others.
-    #[error("account {account} does not manage the space, whose root only a manager deletes")]
-    Unmanaged {
-        /// The author.
-        account: Account,
-    },
-    /// A member's entry in a personal space, which has one member.
-    #[error("a personal space has one member, its person")]
-    Personal,
-    /// Sealed under another generation than the one the space is at, or
-    /// for a rotation the next.
-    #[error("the entry is sealed under generation {named}, where the space takes {wanted}")]
-    Generation {
-        /// The one it names.
-        named: Generation,
-        /// The one the space takes.
-        wanted: Generation,
-    },
-    /// It names a checkpoint beyond the log: one its author cannot have
-    /// seen.
-    #[error("the entry names a checkpoint of {after} entries, beyond the log's {size}")]
-    Unseen {
-        /// The checkpoint's size.
-        after: u64,
-        /// The log's size at its position.
-        size: u64,
-    },
-    /// A node it names is not in the space.
-    #[error("node {node} is not in the space")]
-    Missing {
-        /// The node.
-        node: Node,
-    },
-    /// A node it names at a base above the node's version, or beyond the
-    /// checkpoint its author saw: no conflict, an entry that cannot be.
-    #[error(
-        "the base {base} of node {node} lies above its version or beyond what the entry's author saw"
-    )]
-    Ahead {
-        /// The node.
-        node: Node,
-        /// The base the entry names.
-        base: Version,
-    },
-    /// A node it names moved on beyond the base its author saw.
-    #[error("node {node} is at version {current}, beyond the base the entry names")]
-    Stale {
-        /// The node.
-        node: Node,
-        /// Its version now.
-        current: Version,
-    },
-    /// The node it makes is there already.
-    #[error("node {node} is in the space already")]
-    Exists {
-        /// The node.
-        node: Node,
-    },
-    /// It moves or renames the root, which has no folder and no name.
-    #[error("the root has no folder and no name")]
-    Root,
-    /// It acts on a node in the trash otherwise than to restore it, or
-    /// makes or moves something into one.
-    #[error("node {node} is in the trash")]
-    Deleted {
-        /// The node.
-        node: Node,
-    },
-    /// It restores a node that is not in the trash.
-    #[error("node {node} is not in the trash")]
-    Live {
-        /// The node.
-        node: Node,
-    },
-    /// It names as a folder a node that is none.
-    #[error("node {node} is no folder")]
-    Folder {
-        /// The node.
-        node: Node,
-    },
-    /// It changes the content of a node that is no file.
-    #[error("node {node} is no file")]
-    File {
-        /// The node.
-        node: Node,
-    },
-    /// It renames a node in another folder than its own.
-    #[error("node {node} lies in another folder than the one the entry names")]
-    Elsewhere {
-        /// The node.
-        node: Node,
-    },
-    /// The move would make a cycle: the folder lies below the node.
-    #[error("moving node {node} into a folder below it would make a cycle")]
-    Cycle {
-        /// The node moved.
-        node: Node,
-    },
-    /// Another node has the name in the folder.
-    #[error("node {holder} has the name in folder {parent} already")]
-    Taken {
-        /// The folder.
-        parent: Node,
-        /// The node that has it.
-        holder: Node,
-    },
-    /// A rotation names, for a person it excludes, a statement Identity
-    /// does not vouch for as her deletion.
-    #[error("no statement of Identity's that the rotation names deletes account {account}")]
-    Unattested {
-        /// The person.
-        account: Account,
-    },
-    /// A member's entry or a rotation that leaves the space without a
-    /// manager among its members, or without a member, where it is no
-    /// exclusion of persons Identity deleted.
-    #[error("the entry leaves the space without a manager")]
-    Headless,
-    /// A rotation's part that gives a node a digest an earlier part gave.
-    #[error("node {node} has its digest under the new generation already")]
-    Twice {
-        /// The node.
-        node: Node,
-    },
-    /// A rotation's part that leaves fewer nodes to give a digest than
-    /// parts to come, each of which gives one at least.
-    #[error("the rotation names {parts} further parts, where {left} nodes are left to digest")]
-    Parts {
-        /// The parts to come.
-        parts: u64,
-        /// The nodes left.
-        left: u64,
-    },
-    /// A rotation that gives a node of the space no digest under the new
-    /// generation by its last part.
-    #[error("the rotation gives node {node} no digest under the new generation")]
-    Undigested {
-        /// The node.
-        node: Node,
-    },
-    /// A person excluded who is no member.
-    #[error("account {account} is no member of the space")]
-    Outsider {
-        /// The person.
-        account: Account,
-    },
-    /// A mount outside a personal space, or of the space itself.
-    #[error("a space is mounted only in a personal space, and never in itself")]
-    Mount,
+atomos_error::error! {
+    /// Why an entry does not hold at its position.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// The entry is another space's.
+        #[error("the entry is of another space")]
+        Space,
+        /// The space awaits the further parts of a rotation, and takes nothing
+        /// else first but a rotation that supersedes it.
+        #[error("the space awaits {parts} further parts of its rotation first")]
+        Redigesting {
+            /// How many.
+            parts: u64,
+        },
+        /// A rotation's further part where no rotation awaits one.
+        #[error("no rotation of the space awaits a further part")]
+        Unrotated,
+        /// A rotation's further part that gives no node its digest.
+        #[error("the rotation's further part gives no node its digest")]
+        Empty,
+        /// Its author has not the role its kind asks at its position: not
+        /// counted.
+        #[error("account {account} has not the role at this position that the entry's kind asks")]
+        Unauthorised {
+            /// The author.
+            account: Account,
+        },
+        /// Its author, or the person it gives a role, is one an earlier
+        /// rotation excluded as deleted from Identity, or one the rotation she
+        /// authors excludes so.
+        #[error("account {account} is deleted from Identity, by the log")]
+        Gone {
+            /// The person.
+            account: Account,
+        },
+        /// A member who writes but does not manage the space deleted or
+        /// restored its root: for her that is leaving the space, which her
+        /// device does (40-drivemodel2), never deleting it for the others.
+        #[error("account {account} does not manage the space, whose root only a manager deletes")]
+        Unmanaged {
+            /// The author.
+            account: Account,
+        },
+        /// A member's entry in a personal space, which has one member.
+        #[error("a personal space has one member, its person")]
+        Personal,
+        /// Sealed under another generation than the one the space is at, or
+        /// for a rotation the next.
+        #[error("the entry is sealed under generation {named}, where the space takes {wanted}")]
+        Generation {
+            /// The one it names.
+            named: Generation,
+            /// The one the space takes.
+            wanted: Generation,
+        },
+        /// It names a checkpoint beyond the log: one its author cannot have
+        /// seen.
+        #[error("the entry names a checkpoint of {after} entries, beyond the log's {size}")]
+        Unseen {
+            /// The checkpoint's size.
+            after: u64,
+            /// The log's size at its position.
+            size: u64,
+        },
+        /// A node it names is not in the space.
+        #[error("node {node} is not in the space")]
+        Missing {
+            /// The node.
+            node: Node,
+        },
+        /// A node it names at a base above the node's version, or beyond the
+        /// checkpoint its author saw: no conflict, an entry that cannot be.
+        #[error(
+            "the base {base} of node {node} lies above its version or beyond what the entry's author saw"
+        )]
+        Ahead {
+            /// The node.
+            node: Node,
+            /// The base the entry names.
+            base: Version,
+        },
+        /// A node it names moved on beyond the base its author saw.
+        #[error("node {node} is at version {current}, beyond the base the entry names")]
+        Stale {
+            /// The node.
+            node: Node,
+            /// Its version now.
+            current: Version,
+        },
+        /// The node it makes is there already.
+        #[error("node {node} is in the space already")]
+        Exists {
+            /// The node.
+            node: Node,
+        },
+        /// It moves or renames the root, which has no folder and no name.
+        #[error("the root has no folder and no name")]
+        Root,
+        /// It acts on a node in the trash otherwise than to restore it, or
+        /// makes or moves something into one.
+        #[error("node {node} is in the trash")]
+        Deleted {
+            /// The node.
+            node: Node,
+        },
+        /// It restores a node that is not in the trash.
+        #[error("node {node} is not in the trash")]
+        Live {
+            /// The node.
+            node: Node,
+        },
+        /// It names as a folder a node that is none.
+        #[error("node {node} is no folder")]
+        Folder {
+            /// The node.
+            node: Node,
+        },
+        /// It changes the content of a node that is no file.
+        #[error("node {node} is no file")]
+        File {
+            /// The node.
+            node: Node,
+        },
+        /// It renames a node in another folder than its own.
+        #[error("node {node} lies in another folder than the one the entry names")]
+        Elsewhere {
+            /// The node.
+            node: Node,
+        },
+        /// The move would make a cycle: the folder lies below the node.
+        #[error("moving node {node} into a folder below it would make a cycle")]
+        Cycle {
+            /// The node moved.
+            node: Node,
+        },
+        /// Another node has the name in the folder.
+        #[error("node {holder} has the name in folder {parent} already")]
+        Taken {
+            /// The folder.
+            parent: Node,
+            /// The node that has it.
+            holder: Node,
+        },
+        /// A rotation names, for a person it excludes, a statement Identity
+        /// does not vouch for as her deletion.
+        #[error("no statement of Identity's that the rotation names deletes account {account}")]
+        Unattested {
+            /// The person.
+            account: Account,
+        },
+        /// A member's entry or a rotation that leaves the space without a
+        /// manager among its members, or without a member, where it is no
+        /// exclusion of persons Identity deleted.
+        #[error("the entry leaves the space without a manager")]
+        Headless,
+        /// A rotation's part that gives a node a digest an earlier part gave.
+        #[error("node {node} has its digest under the new generation already")]
+        Twice {
+            /// The node.
+            node: Node,
+        },
+        /// A rotation's part that leaves fewer nodes to give a digest than
+        /// parts to come, each of which gives one at least.
+        #[error("the rotation names {parts} further parts, where {left} nodes are left to digest")]
+        Parts {
+            /// The parts to come.
+            parts: u64,
+            /// The nodes left.
+            left: u64,
+        },
+        /// A rotation that gives a node of the space no digest under the new
+        /// generation by its last part.
+        #[error("the rotation gives node {node} no digest under the new generation")]
+        Undigested {
+            /// The node.
+            node: Node,
+        },
+        /// A person excluded who is no member.
+        #[error("account {account} is no member of the space")]
+        Outsider {
+            /// The person.
+            account: Account,
+        },
+        /// A mount outside a personal space, or of the space itself.
+        #[error("a space is mounted only in a personal space, and never in itself")]
+        Mount,
+    }
 }
 
 /// The server's tree of one space.

@@ -83,81 +83,85 @@ pub const NAME: &str = "the decode helper";
 /// The name a frame's memory file is given, which `/proc` shows.
 const MEMORY_NAME: &str = "atomos-picture-frame";
 
-/// A frame that could not be had.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The picture's file could not be opened, is no regular file, or is
-    /// longer than the helper reads.
-    #[error("the picture could not be handed to the decode helper")]
-    File(#[source] launch::Input),
-    /// The picture's bytes could not be copied into a sealed memory file.
-    #[error("the picture could not be copied for the decode helper")]
-    Copy(#[source] Unsealed),
-    /// The picture could not be read again from its start for a helper
-    /// started anew on it.
-    #[error("the picture could not be handed again to another decode helper")]
-    Again(#[source] io::Error),
-    /// The helper failed: it could not be started, its channel failed, it
-    /// had not answered by the deadline, it ended, or its answer broke the
-    /// channel or the protocol. It was ended.
-    #[error(transparent)]
-    Helper(#[from] parent::Failure<Breach>),
-    /// The frame's memory could not be made or its length read.
-    #[error("the frame's memory could not be made or checked")]
-    Memory(#[source] io::Error),
-    /// The helper made no frame.
-    #[error("the decode helper made no frame: {refusal}")]
-    Refused {
-        /// Why.
-        refusal: Refusal,
-    },
+atomos_error::error! {
+    /// A frame that could not be had.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The picture's file could not be opened, is no regular file, or is
+        /// longer than the helper reads.
+        #[error("the picture could not be handed to the decode helper")]
+        File(#[source] launch::Input),
+        /// The picture's bytes could not be copied into a sealed memory file.
+        #[error("the picture could not be copied for the decode helper")]
+        Copy(#[source] Unsealed),
+        /// The picture could not be read again from its start for a helper
+        /// started anew on it.
+        #[error("the picture could not be handed again to another decode helper")]
+        Again(#[source] io::Error),
+        /// The helper failed: it could not be started, its channel failed, it
+        /// had not answered by the deadline, it ended, or its answer broke the
+        /// channel or the protocol. It was ended.
+        #[error(transparent)]
+        Helper(#[from] parent::Failure<Breach>),
+        /// The frame's memory could not be made or its length read.
+        #[error("the frame's memory could not be made or checked")]
+        Memory(#[source] io::Error),
+        /// The helper made no frame.
+        #[error("the decode helper made no frame: {refusal}")]
+        Refused {
+            /// Why.
+            refusal: Refusal,
+        },
+    }
 }
 
-/// How an answer breaks the protocol or the request.
-#[derive(Debug, thiserror::Error)]
-pub enum Breach {
-    /// A message does not read.
-    #[error("its message does not read")]
-    Message(#[from] protocol::Malformed),
-    /// The metadata names no orientation (`protocol::orientation`).
-    #[error("its metadata names no orientation")]
-    Metadata,
-    /// A frame came without the metadata before it.
-    #[error("it brought a frame before its metadata")]
-    Unannounced,
-    /// Metadata came twice.
-    #[error("it brought its metadata twice")]
-    Repeated,
-    /// A frame of another size than asked for.
-    #[error(
-        "it brought a frame of {width} by {height} pixels, not the {expected_width} by \
-         {expected_height} asked for"
-    )]
-    Size {
-        /// Its width.
-        width: u32,
-        /// Its height.
-        height: u32,
-        /// The width asked for.
-        expected_width: u32,
-        /// The height asked for.
-        expected_height: u32,
-    },
-    /// A frame in another space than asked for.
-    #[error("it brought a frame in another space than asked for")]
-    Space,
-    /// A frame's memory the kernel would not seal: the helper left a
-    /// mapping that could write it, or sealed it against further seals.
-    #[error("it left the frame's memory where it cannot be sealed")]
-    Unsealable,
-    /// A frame's memory of another length than its header says.
-    #[error("it brought a frame of {length} bytes, whose header says {expected}")]
-    Length {
-        /// Its length.
-        length: u64,
-        /// The header's.
-        expected: u64,
-    },
+atomos_error::error! {
+    /// How an answer breaks the protocol or the request.
+    #[derive(Debug)]
+    pub enum Breach {
+        /// A message does not read.
+        #[error("its message does not read")]
+        Message(#[from] protocol::Malformed),
+        /// The metadata names no orientation (`protocol::orientation`).
+        #[error("its metadata names no orientation")]
+        Metadata,
+        /// A frame came without the metadata before it.
+        #[error("it brought a frame before its metadata")]
+        Unannounced,
+        /// Metadata came twice.
+        #[error("it brought its metadata twice")]
+        Repeated,
+        /// A frame of another size than asked for.
+        #[error(
+            "it brought a frame of {width} by {height} pixels, not the {expected_width} by \
+             {expected_height} asked for"
+        )]
+        Size {
+            /// Its width.
+            width: u32,
+            /// Its height.
+            height: u32,
+            /// The width asked for.
+            expected_width: u32,
+            /// The height asked for.
+            expected_height: u32,
+        },
+        /// A frame in another space than asked for.
+        #[error("it brought a frame in another space than asked for")]
+        Space,
+        /// A frame's memory the kernel would not seal: the helper left a
+        /// mapping that could write it, or sealed it against further seals.
+        #[error("it left the frame's memory where it cannot be sealed")]
+        Unsealable,
+        /// A frame's memory of another length than its header says.
+        #[error("it brought a frame of {length} bytes, whose header says {expected}")]
+        Length {
+            /// Its length.
+            length: u64,
+            /// The header's.
+            expected: u64,
+        },
+    }
 }
 
 /// A frame of a picture, checked: its header, the orientation it is shown
