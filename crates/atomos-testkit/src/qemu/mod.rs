@@ -1751,7 +1751,7 @@ pub fn workspace() -> Workspace {
                       lies under /var/tmp, and where there is none under the system's \
                       temporary directory, never in Cargo's target directory (§10)"
         )]
-        workspace_in(&std::env::temp_dir())
+        workspace_in(&atomos_syscall_process::temporary::TemporaryDirectory::system_place())
     };
     // Recorded from now on, its record kept whether it passes or fails
     // ([`crate::evidence`]); a test that cannot keep one fails here, before
