@@ -60,6 +60,20 @@ pub(crate) const DIGEST: FieldName = FieldName::new("ATOMOS_DIGEST");
 /// Whether the store kept a file: `true` or `false`.
 const FILE_KEPT: FieldName = FieldName::new("ATOMOS_FILE_KEPT");
 
+/// The debug line of a compressed block another test of the run holds
+/// while it compresses it, waited for (D-20261230-1927-17): the block's
+/// name ([`BLOCK_NAME`]). A debug line, as a file read from the store is:
+/// a pack may wait for thousands of blocks.
+pub const BLOCK_AWAITED: &str = "a compressed block another test of the run compresses, waited for";
+
+/// The debug line of a compressed block that could not be held in the
+/// run's share, so that another test of the run may compress it too: the
+/// block's name ([`BLOCK_NAME`]) and why ([`WHY`](crate::recorded::WHY)).
+pub const BLOCK_NOT_HELD: &str = "a compressed block not held in the run's share";
+
+/// A compressed block's name in the store.
+pub const BLOCK_NAME: FieldName = FieldName::new("ATOMOS_BLOCK_NAME");
+
 /// Where a build looks first and leaves its results.
 ///
 /// Two stores, in two directories, because they hold two kinds of thing and
@@ -88,8 +102,9 @@ pub struct Cache {
     recipes_served_only: bool,
     /// The place of the run of tests this build is one of, where its
     /// cache's directory names one ([`STEPS_SHARED`], [`STEPS_COMPARED`]):
-    /// the steps' results alone, never an answer, a mirror, a token source,
-    /// an index's table or a compressed block, which stay in `steps`.
+    /// the steps' results and the two records kept by their content, an
+    /// index's table and a compressed block (D-20261230-1927-17); never an
+    /// answer, a mirror or a token source, which stay in `steps`.
     run: Option<RunSteps>,
     /// The pinned sources of recipes, by their SHA-256: kept for good.
     sources: Option<Store>,
@@ -193,11 +208,12 @@ pub enum Error {
     /// another state.
     #[error("it depends on the state of the archive, which this build could not learn (Q-079)")]
     Unstated,
-    /// A note of the run's steps that could not be written
-    /// (D-20261229-1656): the step's result is the build's all the same.
+    /// A note of the run's steps, tables or blocks that could not be
+    /// written (D-20261229-1656, D-20261230-1927-17): what it notes is the
+    /// build's all the same.
     #[error(
-        "the run's note of it in {path} could not be written, so the run counts one step short \
-         (D-20261229-1656): {}",
+        "the run's note of it in {path} could not be written, so the run counts one short \
+         (D-20261229-1656, D-20261230-1927-17): {}",
         atomos_error::said(why)
     )]
     Unnoted {
@@ -214,6 +230,20 @@ pub enum Error {
     BlocksUnkept {
         /// How many.
         count: usize,
+    },
+    /// Notes of the run's comparison of compressed blocks that could not
+    /// be written (D-20261230-1927-17): the image is the build's all the
+    /// same.
+    #[error(
+        "{count} note(s) of the run's comparison of compressed blocks could not be written, so \
+         the run counts them short (D-20261230-1927-17); the first: {}",
+        atomos_error::said(first)
+    )]
+    BlocksUnnoted {
+        /// How many.
+        count: usize,
+        /// What the first that could not be written said.
+        first: Box<Error>,
     },
     /// An index of an answer to remember that is no row of the remembered
     /// answer's table of indexes.
@@ -717,9 +747,16 @@ impl Cache {
         self.run.as_ref().filter(|run| run.way == Way::Shared)
     }
 
-    /// Where a step's result is kept: in the run's share, where the cache
-    /// names one -- the one copy every test of the run is served -- and in
-    /// the cache's own step store otherwise.
+    /// The run's comparison this cache names, where it names one rather
+    /// than a share ([`STEPS_COMPARED`]).
+    fn compared(&self) -> Option<&RunSteps> {
+        self.run.as_ref().filter(|run| run.way == Way::Compared)
+    }
+
+    /// Where a step's result, an index's table and a compressed block are
+    /// kept: in the run's share, where the cache names one -- the one copy
+    /// every test of the run is served -- and in the cache's own step store
+    /// otherwise.
     fn results(&self) -> Option<&Store> {
         self.shared().map(|run| &run.steps).or(self.steps.as_ref())
     }
@@ -796,25 +833,25 @@ impl Cache {
     #[must_use]
     pub fn step_making(&self, key: &Key) -> Option<atomos_cache::arriving::Lock> {
         let run = self.shared().filter(|_| self.serves)?;
-        let waiting = || {
-            atomos_journal::event!(
-                Info,
-                &atomos_journal::message::build::STEP_AWAITED,
-                "the step {key}: another test of the run holds it; waiting for it"
-            );
-        };
-        match run.steps.making(&Self::address(key), waiting) {
-            Ok(held) => Some(held),
-            Err(error) => {
+        held_in_the_run(
+            &run.steps,
+            &Self::address(key),
+            || {
+                atomos_journal::event!(
+                    Info,
+                    &atomos_journal::message::build::STEP_AWAITED,
+                    "the step {key}: another test of the run holds it; waiting for it"
+                );
+            },
+            |error| {
                 atomos_journal::event!(
                     Info,
                     &atomos_journal::message::build::STEP_NOT_HELD,
                     "the step {key}: not held, so another test of the run may run it too: {}",
-                    atomos_error::said(&error)
+                    atomos_error::said(error)
                 );
-                None
-            }
-        }
+            },
+        )
     }
 
     /// A scope noting what is used from now until it ends: what a step
@@ -844,29 +881,89 @@ impl Cache {
     }
 
     /// What was read of a package index before, by the index's SHA-256, if
-    /// it is still here and still what was kept (Q-084).
+    /// it is still here and still what was kept (Q-084): in the cache's own
+    /// step store, or else in the run's share where the cache names one --
+    /// what another test of the run derived (D-20261230-1927-17).
     #[must_use]
     pub fn index_table(&self, sha256: &str) -> Option<Vec<u8>> {
         if !self.serves {
             return None;
         }
         let under = index_key(sha256);
-        let bytes = self.steps.as_ref()?.get(&under).ok()??;
-        opened(&under, &bytes).map(<[u8]>::to_vec)
+        [self.steps.as_ref(), self.shared().map(|run| &run.steps)]
+            .into_iter()
+            .flatten()
+            .find_map(|store| opened_from(store, &under))
+    }
+
+    /// The table of the package index whose SHA-256 is `sha256` held in the
+    /// run's share for this build while it derives and keeps it
+    /// ([`atomos_cache::Store::making`], as a step's key is held,
+    /// D-20261230-1927-17): a test that needs a table another test of the
+    /// run derives waits, and is served what it keeps -- so that every
+    /// distinct table is derived once a run. Looked for again once held
+    /// ([`Cache::index_table`]). None for a cache that names no share, a
+    /// build that serves nothing, or where the key cannot be held, which is
+    /// said and only costs the table a second derivation.
+    #[must_use]
+    pub fn index_table_making(&self, sha256: &str) -> Option<atomos_cache::arriving::Lock> {
+        let run = self.shared().filter(|_| self.serves)?;
+        held_in_the_run(
+            &run.steps,
+            &index_key(sha256),
+            || {
+                atomos_journal::event!(
+                    Info,
+                    &atomos_journal::message::build::RECORD_AWAITED,
+                    "the table of the package index {sha256}: another test of the run derives \
+                     it; waiting for it"
+                );
+            },
+            |error| {
+                atomos_journal::event!(
+                    Info,
+                    &atomos_journal::message::build::RECORD_NOT_HELD,
+                    "the table of the package index {sha256}: not held, so another test of the \
+                     run may derive it too: {}",
+                    atomos_error::said(error)
+                );
+            },
+        )
     }
 
     /// Keep what was read of a package index, so that the next build need not
-    /// fetch and unpack it again.
+    /// fetch and unpack it again: in the run's share where the cache names
+    /// one, and in its own step store otherwise. Where the cache names a
+    /// run that compares (D-20261230-1927-17), the table is held, byte for
+    /// byte, to the first the run kept under the index's SHA-256 -- one
+    /// that differs written down in the run's [`DIFFERENCES`] -- and the
+    /// run's tally of it noted in [`RECORDS_COMPARED`].
     ///
     /// # Errors
     ///
-    /// The message the cache gave. Never fatal, like every other write to it.
+    /// The message the cache gave, and what the run's store said where it
+    /// could not take a note or the table. Never fatal, like every other
+    /// write to it.
     pub fn keep_index_table(&self, sha256: &str, table: &[u8]) -> Result<(), Error> {
-        let Some(store) = &self.steps else {
+        let Some(store) = self.results() else {
             return Ok(());
         };
         let under = index_key(sha256);
-        kept_in(store, &under, &sealed(&under, table))
+        let entry = sealed(&under, table);
+        let kept = kept_in(store, &under, &entry);
+        let Some(run) = self.compared() else {
+            return kept;
+        };
+        // Both whatever the other's fate, as a step's result and its note.
+        let naming = format!("table of the package index whose SHA-256 is {sha256}");
+        let (tally, compared) =
+            run.content_compared(Content::Table, (&under, &naming), &entry, || true);
+        let tallied = if tally == Tally::default() {
+            Ok(())
+        } else {
+            run.tallied(Content::Table, &under, tally)
+        };
+        kept.and(compared).and(tallied)
     }
 
     /// The container images' layout kept under `key`
@@ -1309,15 +1406,35 @@ fn tree_archive_key(content: &[u8; 32]) -> String {
 /// description — the library's version and the level — so a block another
 /// libzstd made is never mixed into an image this one would have written
 /// differently: a warm image is byte for byte the cold one.
+///
+/// A build whose cache names a run's share (D-20261230-1927-17) is served a
+/// block another test of the run compressed, and keeps what it compresses
+/// there; it holds a block's key there while it compresses it, so that the
+/// run's packs, which overlap, compress each distinct block once. One
+/// whose cache names a run that compares keeps its own and holds each
+/// block it made to the first the run kept under its name.
 pub struct Remembering<'c> {
     inner: &'c dyn Compressor,
     described: String,
-    store: Option<&'c Store>,
+    /// The cache's own step store: none for a build that keeps no cache.
+    own: Option<&'c Store>,
+    /// The run of tests the cache names, shared or compared.
+    run: Option<&'c RunSteps>,
     serves: bool,
+    /// Its number among the process's packs, which names its tally.
+    pack: u64,
     /// Blocks that could not be kept. Counted rather than reported one by one:
     /// a cache that cannot keep a block costs the next build time, not this one
     /// anything.
     unkept: std::sync::atomic::AtomicUsize,
+    /// What the run's comparison found of the blocks this build made.
+    tallying: Tallying,
+    /// How many texts of a block that differs this build wrote down: the
+    /// first [`WRITTEN_DIFFERENCES`]; the others are counted.
+    written: std::sync::atomic::AtomicUsize,
+    /// Notes of the run's comparison that could not be written: how many,
+    /// and what the first said.
+    unnoted: std::sync::Mutex<(usize, Option<Error>)>,
 }
 
 impl std::fmt::Debug for Remembering<'_> {
@@ -1325,8 +1442,9 @@ impl std::fmt::Debug for Remembering<'_> {
         formatter
             .debug_struct("Remembering")
             .field("described", &self.described)
-            .field("keeps", &self.store.is_some())
+            .field("keeps", &self.own.is_some())
             .field("serves", &self.serves)
+            .field("run", &self.run.map(|run| run.way))
             .finish_non_exhaustive()
     }
 }
@@ -1337,7 +1455,7 @@ impl Compressor for Remembering<'_> {
         // the pack stage: what each waited for a processor is the build's
         // still once it ended (crate::spent).
         atomos_syscall_process::accounting::Scheduled::kept_past_its_end();
-        let Some(store) = self.store else {
+        let Some(own) = self.own else {
             return self.inner.compress(data);
         };
         let name = named(
@@ -1348,20 +1466,68 @@ impl Compressor for Remembering<'_> {
                 &atomos_cryptography::digest::content(data),
             ],
         );
+        let shared = self.run.filter(|run| run.way == Way::Shared);
         if self.serves
-            && let Ok(Some(bytes)) = store.get(&name)
-            && let Some(block) = opened(&name, &bytes)
+            && let Some(block) = [Some(own), shared.map(|run| &run.steps)]
+                .into_iter()
+                .flatten()
+                .find_map(|store| opened_from(store, &name))
         {
-            return Ok(block.to_vec());
+            return Ok(block);
+        }
+        // Held in the run's share while it is compressed and kept, and
+        // looked for there again once held: a test of the run that held it
+        // first has kept it by then. Said at Debug, as a file read from the
+        // store is: a pack may wait for thousands of blocks, and one not
+        // held costs only its compression twice -- a share that takes no
+        // block at all says so among the build's warnings, its blocks
+        // unkept.
+        let held = shared.filter(|_| self.serves).and_then(|run| {
+            held_in_the_run(
+                &run.steps,
+                &name,
+                || {
+                    atomos_journal::event!(
+                        Debug,
+                        fields = &[(BLOCK_NAME, name.as_str())],
+                        BLOCK_AWAITED
+                    );
+                },
+                |error| {
+                    atomos_journal::event!(
+                        Debug,
+                        fields = &[
+                            (BLOCK_NAME, name.as_str()),
+                            (crate::recorded::WHY, atomos_error::said(error).as_str()),
+                        ],
+                        BLOCK_NOT_HELD
+                    );
+                },
+            )
+            .map(|held| (held, run))
+        });
+        if let Some((_, run)) = &held
+            && let Some(block) = opened_from(&run.steps, &name)
+        {
+            return Ok(block);
         }
         let compressed = self.inner.compress(data)?;
+        let entry = sealed(&name, &compressed);
         // Not synced: every block is checked against its hash when it is read.
-        if store.put(&name, &sealed(&name, &compressed)).is_err() {
+        if shared
+            .map_or(own, |run| &run.steps)
+            .put(&name, &entry)
+            .is_err()
+        {
             // Ordering: Relaxed -- a count whose own value is all that is read, by `finish`,
             // which owns it; no other data is published through it.
             self.unkept
                 .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         }
+        if let Some(run) = self.run.filter(|run| run.way == Way::Compared) {
+            self.compared(run, &name, &entry, data.len());
+        }
+        drop(held);
         Ok(compressed)
     }
 
@@ -1371,39 +1537,110 @@ impl Compressor for Remembering<'_> {
 }
 
 impl Remembering<'_> {
-    /// Say what could not be kept, now that every block has been offered.
-    ///
-    /// # Errors
-    ///
-    /// How many blocks could not be kept, for the build report. Never fatal:
-    /// the image was written either way.
-    pub fn finish(self) -> Result<(), Error> {
-        match self.unkept.into_inner() {
-            0 => Ok(()),
-            count => Err(Error::BlocksUnkept { count }),
+    /// The block `entry`, kept under `name` and made of `length` bytes,
+    /// held to the first the run `run` kept under its name; what that
+    /// found tallied, and a note that could not be written counted.
+    fn compared(&self, run: &RunSteps, name: &str, entry: &[u8], length: usize) {
+        let naming = format!("compressed block of {length} bytes by {}", self.described);
+        let (tally, compared) =
+            run.content_compared(Content::Block, (name, &naming), entry, || {
+                // Ordering: Relaxed -- a count whose own value is all that is read; no other
+                // data is published through it.
+                self.written
+                    .fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+                    < WRITTEN_DIFFERENCES
+            });
+        self.tallying.add(tally);
+        if let Err(error) = compared {
+            self.unnoted(error);
         }
+    }
+
+    /// A note of the run's comparison that could not be written, counted.
+    fn unnoted(&self, error: Error) {
+        let mut unnoted = self
+            .unnoted
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        unnoted.0 += 1;
+        unnoted.1.get_or_insert(error);
+    }
+
+    /// Say what could not be kept, now that every block has been offered;
+    /// and, for a run that compares, note its tally of the blocks this
+    /// build made in [`RECORDS_COMPARED`].
+    ///
+    /// How many blocks could not be kept, and how many notes of the run's
+    /// comparison could not be written, for the build report: none where
+    /// all was. Never fatal: the image was written either way.
+    #[must_use]
+    pub fn finish(self) -> Vec<Error> {
+        let tally = self.tallying.into_inner();
+        let (mut count, mut first) = self
+            .unnoted
+            .into_inner()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        // The pack's tally in place of the note that it began, whatever it
+        // compared.
+        if let Some(run) = self.run.filter(|run| run.way == Way::Compared)
+            && let Err(error) = run.tallied(Content::Block, &self.pack.to_string(), tally)
+        {
+            count += 1;
+            first.get_or_insert(error);
+        }
+        let unkept = self.unkept.into_inner();
+        [
+            (unkept > 0).then_some(Error::BlocksUnkept { count: unkept }),
+            first.map(|first| Error::BlocksUnnoted {
+                count,
+                first: Box::new(first),
+            }),
+        ]
+        .into_iter()
+        .flatten()
+        .collect()
     }
 }
 
 impl Cache {
     /// A compressor that finds what it compressed before in this cache, and
-    /// keeps what it compresses now (Q-028). With no cache, or for a build
-    /// told to be fresh, it finds nothing — and a fresh build still keeps.
+    /// keeps what it compresses now (Q-028) -- in the run's share where the
+    /// cache names one ([`Remembering`]). With no cache, or for a build told
+    /// to be fresh, it finds nothing — and a fresh build still keeps.
     #[must_use]
     pub fn remembering<'c>(
         &'c self,
         inner: &'c dyn Compressor,
         described: String,
     ) -> Remembering<'c> {
+        static PACKS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        // Ordering: Relaxed -- a number apart from every other pack's of the process is all
+        // it gives; no other data is published through it.
+        let pack = PACKS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        // A run that compares is told the pack began, in the note its tally
+        // takes the place of as it ends: a pack that never tallied is no
+        // pack that compared nothing.
+        let begun = self
+            .compared()
+            .map_or(Ok(()), |run| run.begun(Content::Block, &pack.to_string()));
         Remembering {
             inner,
             described,
-            store: self.steps.as_ref(),
+            own: self.steps.as_ref(),
+            run: self.run.as_ref(),
             serves: self.serves,
+            pack,
             unkept: std::sync::atomic::AtomicUsize::new(0),
+            tallying: Tallying::default(),
+            written: std::sync::atomic::AtomicUsize::new(0),
+            unnoted: std::sync::Mutex::new(begun.err().map_or((0, None), |error| (1, Some(error)))),
         }
     }
 }
+
+/// How many texts of a block that differs one build writes down in a run's
+/// [`DIFFERENCES`]: the first forty; every other is counted in its tally.
+const WRITTEN_DIFFERENCES: usize = 40;
 
 /// How long the hash noted in front of every kept entry is.
 const NOTED: usize = 32;
@@ -1522,17 +1759,22 @@ pub const RECIPES_SERVED_ONLY: &str = "recipes-served-only";
 /// is served from there where the cache's own store does not hold it, and
 /// kept there rather than in the cache, under the step's key alone -- so
 /// that every distinct step of the run runs once, held while it runs
-/// ([`Cache::step_making`]). The step store's other records -- the
-/// remembered answers about the archive, the mirror chosen, a registry's
-/// token source, an index's table, a compressed block -- stay the cache's
-/// own: none is kept under a step's key.
+/// ([`Cache::step_making`]). The two records of the step store kept by
+/// their content, an index's table and a compressed block, are shared
+/// there in the same way, each under the name it has in the cache's own
+/// store and held while it is made (D-20261230-1927-17). The step store's
+/// other records -- the remembered answers about the archive, the mirror
+/// chosen, a registry's token source -- stay the cache's own: none is kept
+/// under a key of what it holds.
 pub const STEPS_SHARED: &str = "steps-shared";
 
 /// The link, in a cache's directory, to the directory of a run of tests
 /// that shares nothing and compares (D-20261229-1656): every step's result
 /// is kept and served as the cache's own, and held as well to the first
 /// result any test of the run kept under the same key -- a step whose
-/// result is not repeatable is found ([`Cache::keep`]).
+/// result is not repeatable is found ([`Cache::keep`]); and so is every
+/// index's table and compressed block a test made (D-20261230-1927-17,
+/// [`Cache::keep_index_table`], [`Remembering`]).
 pub const STEPS_COMPARED: &str = "steps-compared";
 
 /// The file, in a cache's directory, holding what the run names the
@@ -1550,13 +1792,14 @@ pub const RAN: &str = "ran";
 pub const SERVED: &str = "served";
 
 /// The folder of a run's directory where a comparison notes which build
-/// kept a step's result first: a file named by the step's address, holding
-/// the build's name.
+/// kept a step's result, an index's table or a compressed block first: a
+/// file named by its address, holding the build's name.
 pub const FIRSTS: &str = "firsts";
 
 /// The folder of a run's directory where a comparison writes down every
 /// result that differs from the first kept under its key: a text a file,
-/// named as [`RAN`] names a note.
+/// named as [`RAN`] names a note -- an index's table's and a compressed
+/// block's after [`TABLE`] or [`BLOCK`] and a dot.
 pub const DIFFERENCES: &str = "differences";
 
 /// The folder of a run's directory where a comparison notes every result
@@ -1565,6 +1808,36 @@ pub const DIFFERENCES: &str = "differences";
 /// comparison that could not be written down is told from one that found
 /// nothing.
 pub const ALIKE: &str = "alike";
+
+/// The folder of a run's directory where a comparison notes its tally of
+/// the records kept by their content a build made (D-20261230-1927-17): a
+/// file a table it did not keep first, named by [`TABLE`], the table's
+/// address and the build, and a file a pack of compressed blocks, named by
+/// [`BLOCK`], the pack's number in its process and the build; each holding
+/// a row of [`TALLY`] -- a pack's [`BEGUN`] until it ends.
+pub const RECORDS_COMPARED: &str = "records-compared";
+
+/// What a note of [`RECORDS_COMPARED`] holds while the pack it names is
+/// made: no row of [`TALLY`], so that a pack that began and never tallied
+/// is told from none.
+pub const BEGUN: &str = "begun\n";
+
+/// What the names of a run's notes of an index's table begin with, a dot
+/// after it ([`RECORDS_COMPARED`], [`DIFFERENCES`]).
+pub const TABLE: &str = "table";
+
+/// What the names of a run's notes of a compressed block begin with, a dot
+/// after it ([`RECORDS_COMPARED`], [`DIFFERENCES`]).
+pub const BLOCK: &str = "block";
+
+/// The row a note of [`RECORDS_COMPARED`] holds: how many records the
+/// build made were held to a first the run kept under the same name, how
+/// many of them were alike to it, how many differed -- each of those
+/// written down in [`DIFFERENCES`], a pack's first forty -- and how many
+/// could not be held to the run's first at all. A pack's note says, until
+/// its tally takes its place, that it began ([`BEGUN`]).
+pub const TALLY: atomos_tsv::Form<4> =
+    atomos_tsv::Form::new(["compared", "alike", "differing", "uncompared"]);
 
 /// How many differing paths a written difference names: the first in path
 /// order, and how many more.
@@ -1665,24 +1938,285 @@ impl RunSteps {
     /// kept under it, or kept as that first; a difference written down in
     /// [`DIFFERENCES`], naming the step `(summary, module)`.
     fn compared(&self, address: &str, kept: &[u8], step: (&str, &str)) -> Result<(), Error> {
+        match self.held_to_first(address, kept)? {
+            Standing::First { noted } => noted,
+            Standing::Alike => self.noted(ALIKE, address),
+            Standing::Differs { by_first, first } => {
+                let (summary, module) = step;
+                let heading = format!(
+                    "the step {summary:?} of the module {module}, its result kept under \
+                     {address}, differs between two builds of the run:"
+                );
+                let differing = match (opened(address, &first), opened(address, kept)) {
+                    (Some(one), Some(other)) => layer::differences(one, other),
+                    _ => vec![UNSEALED.to_owned()],
+                };
+                let text = difference(&heading, (&by_first, &first), (&self.by, kept), &differing);
+                self.written_difference(&self.note_name(address), &text)
+            }
+        }
+    }
+
+    /// The entry `kept` under `address`, kept in the run's store as the
+    /// first under it and its build noted in [`FIRSTS`] -- or, where a
+    /// build of the run kept one first, held to that first by the hash
+    /// noted for each.
+    ///
+    /// # Errors
+    ///
+    /// What the run's store said where it could not take the entry. A first
+    /// whose note could not be written is kept all the same, and says so in
+    /// [`Standing::First`].
+    fn held_to_first(&self, address: &str, kept: &[u8]) -> Result<Standing, Error> {
         let firsts = self.directory.join(FIRSTS);
         let first = match self.steps.put_once(address, kept) {
-            Ok(None) => return written(&firsts, address, &self.by),
+            Ok(None) => {
+                return Ok(Standing::First {
+                    noted: written(&firsts, address, &self.by),
+                });
+            }
             Ok(Some(first)) => first,
             Err(why) => return Err(Error::Unkept { why }),
         };
         if first.get(..NOTED) == kept.get(..NOTED) {
-            return self.noted(ALIKE, address);
+            return Ok(Standing::Alike);
         }
         let by_first = std::fs::read_to_string(firsts.join(address))
             .unwrap_or_else(|_| "a build of the run that has not said its name yet".to_owned());
-        let text = difference(address, step, (&by_first, &first), (&self.by, kept));
+        Ok(Standing::Differs { by_first, first })
+    }
+
+    /// The record of the kind `kind`, `kept` under `address` and named
+    /// `naming`, held to the first the run kept under it
+    /// ([`RunSteps::held_to_first`]); one that differs written down in
+    /// [`DIFFERENCES`] where `writes` says so: what it adds to its build's
+    /// tally, and whether every note could be written.
+    fn content_compared(
+        &self,
+        kind: Content,
+        (address, naming): (&str, &str),
+        kept: &[u8],
+        writes: impl FnOnce() -> bool,
+    ) -> (Tally, Result<(), Error>) {
+        let (first, by_first) = match self.held_to_first(address, kept) {
+            // Kept as the first, whether or not its build's name could be
+            // noted: nothing to compare, so nothing to tally.
+            Ok(Standing::First { noted }) => return (Tally::default(), noted),
+            Err(error) => return (Tally::UNCOMPARED, Err(error)),
+            Ok(Standing::Alike) => return (Tally::ALIKE, Ok(())),
+            Ok(Standing::Differs { by_first, first }) => (first, by_first),
+        };
+        if !writes() {
+            return (Tally::DIFFERING, Ok(()));
+        }
+        let heading =
+            format!("the {naming}, kept under {address}, differs between two builds of the run:");
+        let differing = match (opened(address, &first), opened(address, kept)) {
+            (Some(one), Some(other)) => {
+                let at = one
+                    .iter()
+                    .zip(other)
+                    .position(|(one, other)| one != other)
+                    .unwrap_or_else(|| one.len().min(other.len()));
+                format!(
+                    "its bytes, from byte {at} on: {} and {} bytes long",
+                    one.len(),
+                    other.len()
+                )
+            }
+            _ => UNSEALED.to_owned(),
+        };
+        let text = difference(
+            &heading,
+            (&by_first, &first),
+            (&self.by, kept),
+            &[differing],
+        );
+        let name = format!("{}.{}", kind.word(), self.note_name(address));
+        (Tally::DIFFERING, self.written_difference(&name, &text))
+    }
+
+    /// The tally `tally` of the records of the kind `kind` this build made,
+    /// noted in [`RECORDS_COMPARED`] under the name `part` tells from its
+    /// build's others -- a table's address, a pack's number.
+    fn tallied(&self, kind: Content, part: &str, tally: Tally) -> Result<(), Error> {
+        let numbers = [
+            tally.compared,
+            tally.alike,
+            tally.differing,
+            tally.uncompared,
+        ]
+        .map(|count| count.to_string());
+        // Numbers, none empty, none holding a tab: nothing in them can fail
+        // to be written as a row.
+        let row = TALLY
+            .write(numbers.each_ref().map(String::as_str))
+            .unwrap_or_default();
         written(
-            &self.directory.join(DIFFERENCES),
-            &self.note_name(address),
-            &text,
+            &self.directory.join(RECORDS_COMPARED),
+            &format!("{}.{part}.{}", kind.word(), self.noted_as),
+            &(row + "\n"),
         )
     }
+
+    /// Note in [`RECORDS_COMPARED`] that the records of the kind `kind` that
+    /// `part` names began to be made: [`BEGUN`], under the name their tally
+    /// takes ([`RunSteps::tallied`]).
+    fn begun(&self, kind: Content, part: &str) -> Result<(), Error> {
+        written(
+            &self.directory.join(RECORDS_COMPARED),
+            &format!("{}.{part}.{}", kind.word(), self.noted_as),
+            BEGUN,
+        )
+    }
+
+    /// The text `text` written down in the run's [`DIFFERENCES`] as `name`.
+    fn written_difference(&self, name: &str, text: &str) -> Result<(), Error> {
+        written(&self.directory.join(DIFFERENCES), name, text)
+    }
+}
+
+/// How an entry a comparison kept stands to the first the run kept under
+/// its name ([`RunSteps::held_to_first`]).
+enum Standing {
+    /// It is the first, kept in the run's store; `noted`, whether its
+    /// build's name could be noted in [`FIRSTS`].
+    First {
+        /// The note of its build's name, written or why not.
+        noted: Result<(), Error>,
+    },
+    /// The first's hash is its own.
+    Alike,
+    /// It differs from the first, `first`, which the build `by_first` kept.
+    Differs {
+        /// The first's build, by its name.
+        by_first: String,
+        /// The first, as the run keeps it.
+        first: Vec<u8>,
+    },
+}
+
+/// The two records the run shares or compares besides the steps' results,
+/// kept by what they hold (D-20261230-1927-17).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Content {
+    /// A package index's table, by the index's SHA-256.
+    Table,
+    /// A compressed block, by the hash of what it holds.
+    Block,
+}
+
+impl Content {
+    /// What its notes' names begin with.
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Table => TABLE,
+            Self::Block => BLOCK,
+        }
+    }
+}
+
+/// What a run's comparison found of the records of one kind a build made
+/// ([`TALLY`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+struct Tally {
+    /// How many were held to a first the run kept under the same name.
+    compared: usize,
+    /// How many of those were alike to it.
+    alike: usize,
+    /// How many of those differed.
+    differing: usize,
+    /// How many could not be held to the run's first at all.
+    uncompared: usize,
+}
+
+impl Tally {
+    /// One record, alike to the first.
+    const ALIKE: Self = Self {
+        compared: 1,
+        alike: 1,
+        differing: 0,
+        uncompared: 0,
+    };
+
+    /// One record that differs from the first.
+    const DIFFERING: Self = Self {
+        compared: 1,
+        alike: 0,
+        differing: 1,
+        uncompared: 0,
+    };
+
+    /// One record that could not be held to the run's first.
+    const UNCOMPARED: Self = Self {
+        compared: 0,
+        alike: 0,
+        differing: 0,
+        uncompared: 1,
+    };
+}
+
+/// A [`Tally`] that the threads of one pack add to.
+#[derive(Debug, Default)]
+struct Tallying {
+    /// [`Tally::compared`], so far.
+    compared: std::sync::atomic::AtomicUsize,
+    /// [`Tally::alike`], so far.
+    alike: std::sync::atomic::AtomicUsize,
+    /// [`Tally::differing`], so far.
+    differing: std::sync::atomic::AtomicUsize,
+    /// [`Tally::uncompared`], so far.
+    uncompared: std::sync::atomic::AtomicUsize,
+}
+
+impl Tallying {
+    /// `tally` added.
+    fn add(&self, tally: Tally) {
+        for (count, by) in [
+            (&self.compared, tally.compared),
+            (&self.alike, tally.alike),
+            (&self.differing, tally.differing),
+            (&self.uncompared, tally.uncompared),
+        ] {
+            // Ordering: Relaxed -- counts whose own values are all that is read, by
+            // `into_inner` once the pack's threads are joined; no other data is published
+            // through them.
+            count.fetch_add(by, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    /// What was added.
+    fn into_inner(self) -> Tally {
+        Tally {
+            compared: self.compared.into_inner(),
+            alike: self.alike.into_inner(),
+            differing: self.differing.into_inner(),
+            uncompared: self.uncompared.into_inner(),
+        }
+    }
+}
+
+/// What a comparison says differs where an entry does not match the hash
+/// noted for it.
+const UNSEALED: &str = "an entry that does not match the hash noted for it";
+
+/// The key `address` held in the run's store `store` for this build
+/// ([`atomos_cache::Store::making`]): `awaiting` told where another test of
+/// the run holds it, before the wait; `unheld` told why where it cannot be
+/// held, which costs what it names a second making.
+fn held_in_the_run(
+    store: &Store,
+    address: &str,
+    awaiting: impl FnOnce(),
+    unheld: impl FnOnce(&atomos_cache::Error),
+) -> Option<atomos_cache::arriving::Lock> {
+    store.making(address, awaiting).inspect_err(unheld).ok()
+}
+
+/// What `store` keeps under `name`, where it is still what was kept.
+fn opened_from(store: &Store, name: &str) -> Option<Vec<u8>> {
+    let bytes = store.get(name).ok()??;
+    opened(name, &bytes).map(<[u8]>::to_vec)
 }
 
 /// `text` written to the file `name` in the run's folder `place`, the
@@ -1696,26 +2230,20 @@ fn written(place: &std::path::Path, name: &str, text: &str) -> Result<(), Error>
         })
 }
 
-/// What a comparison writes down of two results of one step that differ:
-/// the step `(summary, module)` and its address, each build `(name,
-/// kept entry)` with its digest, and what the two layers say differently.
+/// What a comparison writes down of two results that differ: `heading`,
+/// each build `(name, kept entry)` with its digest, and `differing`, what
+/// they say differently -- its first [`NAMED_DIFFERENCES`] and how many
+/// more.
 fn difference(
-    address: &str,
-    (summary, module): (&str, &str),
+    heading: &str,
     first: (&str, &[u8]),
     second: (&str, &[u8]),
+    differing: &[String],
 ) -> String {
     let digest = |entry: &[u8]| atomos_hexadecimal::encode(entry.get(..NOTED).unwrap_or(entry));
-    let differing = match (opened(address, first.1), opened(address, second.1)) {
-        (Some(one), Some(other)) => layer::differences(one, other),
-        _ => vec!["an entry that does not match the hash noted for it".to_owned()],
-    };
     let more = differing.len().saturating_sub(NAMED_DIFFERENCES);
     let lines: Vec<String> = [
-        format!(
-            "the step {summary:?} of the module {module}, its result kept under {address}, \
-             differs between two builds of the run:"
-        ),
+        heading.to_owned(),
         format!("  {}: {}", first.0, digest(first.1)),
         format!("  {}: {}", second.0, digest(second.1)),
         "what differs:".to_owned(),

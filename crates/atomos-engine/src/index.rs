@@ -843,14 +843,27 @@ pub fn read(
 /// What is kept of one index: from the store, or fetched, read and kept --
 /// and, where the store could not keep it, why, for the build to say.
 fn table(index: &Index, cache: &Cache, fetch: Fetch<'_>) -> Result<Table, Error> {
-    if let Some(table) = cache.index_table(&index.sha256) {
+    let served = || {
+        let table = cache.index_table(&index.sha256)?;
         // The index it was read from is what the build is made of too,
         // and stays while the build's record does: a fresh build reads it
         // again from there rather than from the archive (Q-307).
         if let Ok(digest) = xz_digest(index) {
             cache.marks_used(&digest);
         }
-        return Ok((table, Vec::new()));
+        Some((table, Vec::new()))
+    };
+    if let Some(table) = served() {
+        return Ok(table);
+    }
+    // Held in the run's share while it is derived and kept, where the cache
+    // names one, and looked for there again once held: a test of the run
+    // that held it first has kept it by then (D-20261230-1927-17).
+    let held = cache.index_table_making(&index.sha256);
+    if held.is_some()
+        && let Some(table) = served()
+    {
+        return Ok(table);
     }
     let (unpacked, mut unkept) = unpacked(index, cache, fetch)?;
     let table = derived(&unpacked).map_err(|why| Error::NotAnIndex {
@@ -869,6 +882,9 @@ fn table(index: &Index, cache: &Cache, fetch: Fetch<'_>) -> Result<Table, Error>
                 why: error.to_string(),
             }),
     );
+    // Let go of once it is kept: a test of the run waiting for it is
+    // served it now.
+    drop(held);
     Ok((table, unkept))
 }
 

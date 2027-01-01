@@ -30,6 +30,8 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`step-ran`](#step-ran) | `atomos` | A step was run |
 | [`step-awaited`](#step-awaited) | `atomos` | A step another test of the run holds is waited for |
 | [`step-not-held`](#step-not-held) | `atomos` | A step could not be held in the run's share |
+| [`record-awaited`](#record-awaited) | `atomos` | A table another test of the run derives is waited for |
+| [`record-not-held`](#record-not-held) | `atomos` | A table could not be held in the run's share |
 | [`file-attribute-left-out`](#file-attribute-left-out) | `atomos` | Something of a file was left out of the tree |
 | [`sssd-asked`](#sssd-asked) | `atomos` | SSSD was asked for the subordinate ids of the account that builds |
 | [`variable-resolved`](#variable-resolved) | `atomos` | A variable was resolved |
@@ -1425,6 +1427,30 @@ A build of a run of tests that share their steps holds each step's key in the ru
 ### What to do
 
 Nothing for the result, which is the same either way; the step only costs a second run.
+
+## record-awaited
+
+**A table another test of the run derives is waited for.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=53dff405429144c1a9e46202722ab8ae`
+
+### What it says
+
+The build is one of a run of tests that share, besides their steps, the tables read of package indexes, each kept by its index's SHA-256. Another test of the run holds this one's name while it derives it: this build waits for what it keeps rather than deriving it twice. The line names the table's index.
+
+### What to do
+
+Nothing.
+
+## record-not-held
+
+**A table could not be held in the run's share.** · Said by `atomos` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d777cbc922584fc09cde07a393a96d02`
+
+### What it says
+
+A build of a run of tests that share their tables holds each one's name in the run's share while it derives it, so that another test of the run waits for what it keeps. It could not hold this one -- the line says why --, so another test of the run may derive it too.
+
+### What to do
+
+Nothing for the image, which is the same either way; the table only costs a second derivation.
 
 ## file-attribute-left-out
 

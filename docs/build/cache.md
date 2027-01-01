@@ -276,29 +276,58 @@ from the share (`served/`), and the driver says the counts as the stage
 ends; a note that cannot be written is among the build's warnings, as a
 result that cannot be kept is, and never fails it.
 
-Once a night the run shares nothing and compares
-(`cargo xtask schedule run steps-compared`): the directory named in
-`ATOMOS_TEST_STEPS_COMPARED`, linked as `steps-compared`, serves nothing; a
-test keeps each step's result as its own, and holds it, byte for byte, to
-the first result the run kept under the same key. A layer holds no time of
-a file's, only what the image holds -- each path's content, mode, owner and
+The two records of the step store kept by what they hold are shared in the
+same place and the same way (D-20261230-1927-17, after runsharecount
+counted that a run of `clocked::` derived 96.7 % of its tables and
+compressed 81.3 % of its blocks again under a name another build of the run
+had made): a package index's table, under its index's SHA-256, and a
+compressed block, under the hash of what it holds and the compressor's
+description -- each under the name it has in a test's own store. A build
+whose cache links a share is served one from there where its own store does
+not hold it, and keeps what it makes there; where neither holds it, it
+holds its name -- `.making-<name>.lock` -- looks for it once more, and
+makes and keeps it, so that a test that needs it meanwhile waits and is
+served it: the run's packs overlap, and up to a seventh of the blocks a
+pack made again had a first not yet kept when it began. A table's rows
+carry the SHA-256 every package is held to, so a served table is a link of
+the packages' verification: it is sealed by its SHA-256 as every entry is,
+and held to its seal when it is served. The double builds and the examples'
+first builds make their own, as they run their own steps.
+
+Once a night the run shares nothing and compares (`cargo xtask schedule run
+steps-compared`): the directory named in `ATOMOS_TEST_STEPS_COMPARED`,
+linked as `steps-compared`, serves nothing; a test keeps each step's
+result, table and block as its own, and holds it, byte for byte, to the
+first the run kept under the same key. A layer holds no time of a file's,
+only what the image holds -- each path's content, mode, owner and
 attributes, and who wrote it -- so the comparison is of the raw layers'
-digests: the guard's whole run compared 5,225 later runs of steps, and
-the final tree's six unshared part runs 14,661 more, every one keeping
-the result its first kept ([measurement
+digests: the guard's whole run compared 5,225 later runs of steps, and the
+final tree's six unshared part runs 14,661 more, every one keeping the
+result its first kept ([measurement
 0541](../measurements/0541-the-acceptance-tests-image-steps-shared-within-a-run.md),
-which counts what sharing saves too). One that differs is written down in `differences/`, naming the
-step's summary and module, both tests, both digests and the paths whose
-entries differ, and fails the guard; one alike is noted in `alike/`, so
-that a later run of a step that is in neither -- a note that could not be
-written -- fails it too, as a run in which no step ran twice does. What a shared run no longer sees is a
-second run of an identical step: a result that is not repeatable, which
-the guard finds, and a step that fails only by chance on a later try,
+which counts what sharing saves too). One that differs is written down in
+`differences/`, naming the step's summary and module, both tests, both
+digests and the paths whose entries differ, and fails the guard; one alike
+is noted in `alike/`, so that a later run of a step that is in neither -- a
+note that could not be written -- fails it too, as a run in which no step
+ran twice does. A table or block that differs is written down in
+`differences/` too, its name beginning with `table.` or `block.` -- naming
+the index or the block, both tests, both digests and the first byte that
+differs, a pack's first forty --, and each build notes its tally in
+`records-compared/`, a row of how many it held to a first, how many were
+alike, how many differed and how many it could not hold to one -- a pack's
+note says it began until its tally takes its place: a table or block that
+differs or could not be compared, a tally that does not read, a pack that
+began and never tallied, a note of no kind, and a run in which no table or
+no block was made twice each fail the guard. What a shared run no longer
+sees is a second run of an identical step and a second making of a table or
+block: a result that is not repeatable, or made otherwise for one test,
+which the guard finds, and a step that fails only by chance on a later try,
 which is the flakes stage's. So the guard keeps each of its runs in the
 machine's history (`steps-compared.tsv`), and `cargo xtask validate schedule
 steps-compared` is red where its last run ended more than 48 hours ago,
-did not find every repeated step alike, or is not there: a share that went
-unguarded is never silent.
+did not find every repeated step, table and block alike, or is not there: a
+share that went unguarded is never silent.
 
 ## And the image it was packed into
 
@@ -387,16 +416,19 @@ kept under an outside's name rather than its content: the last checked
 answer about the archive (Q-277, Q-328), the mirror a race chose, a
 registry's token source, a package index's table, and the compressed
 blocks. A run of tests that shares its steps (D-20261229-1656) shares the
-steps' results alone, from a place of its own
-([below](#the-acceptance-tests-steps)): a test's answers stay its own,
-since a step's key does not name them. `blobs/` holds what was downloaded --
-what the registry served, a package index, a pinned file -- under the digest
-that names it, and every file of an artefact the base's store keeps, which a
-digest names in the same way ([the base's one store](#the-bases-one-store)).
-They are separate directories because a step's key and a blob's digest are
-both sixty-four hexadecimal characters and mean entirely different things;
-one answering for the other would put a compressed tar where an image's
-changes should be.
+steps' results, and with them the package indexes' tables and the
+compressed blocks (D-20261230-1927-17), from a place of its own
+([below](#the-acceptance-tests-steps)): each is kept under a key of what it
+holds -- a step's key, an index's SHA-256, a block's content -- which names
+the same thing for every test of the run; a test's answers stay its own,
+since no such key names them. `blobs/` holds what was downloaded -- what
+the registry served, a package index, a pinned file -- under the digest
+that names it, and every file of an artefact the base's store keeps, which
+a digest names in the same way ([the base's one
+store](#the-bases-one-store)). They are separate directories because a
+step's key and a blob's digest are both sixty-four hexadecimal characters
+and mean entirely different things; one answering for the other would put a
+compressed tar where an image's changes should be.
 
 A blob cannot go stale — it is addressed by the digest of its contents — so a
 build asks the cache before the registry. What it does **not** cache is the

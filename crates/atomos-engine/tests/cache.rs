@@ -710,7 +710,7 @@ fn a_block_compressed_once_is_found_the_next_time_as_the_same_bytes() {
 
     let first = cache.remembering(&counting, "test 1".to_owned());
     let made = first.compress(b"a block of a file").expect("compressed");
-    first.finish().expect("kept");
+    assert!(first.finish().is_empty(), "kept");
     assert_eq!(asked(&counting), 1);
 
     let second = cache.remembering(&counting, "test 1".to_owned());
@@ -737,7 +737,7 @@ fn a_fresh_build_keeps_blocks_and_finds_none_and_no_cache_keeps_nothing() {
     first.compress(b"a block").expect("compressed");
     first.compress(b"a block").expect("compressed again");
     assert_eq!(asked(&counting), 2, "a fresh build trusts nothing it finds");
-    first.finish().expect("kept");
+    assert!(first.finish().is_empty(), "kept");
 
     let warm = Cache::at(workspace.path()).expect("the same cache");
     warm.remembering(&counting, "test".to_owned())
@@ -753,7 +753,7 @@ fn a_fresh_build_keeps_blocks_and_finds_none_and_no_cache_keeps_nothing() {
     let passing = none.remembering(&counting, "test".to_owned());
     passing.compress(b"a block").expect("compressed");
     assert_eq!(asked(&counting), 3);
-    passing.finish().expect("nothing to keep");
+    assert!(passing.finish().is_empty(), "nothing to keep");
 }
 
 #[test]
@@ -764,7 +764,7 @@ fn a_damaged_block_is_compressed_again_rather_than_served() {
     let counting = Counting::default();
     let first = cache.remembering(&counting, "test".to_owned());
     let made = first.compress(b"a block").expect("compressed");
-    first.finish().expect("kept");
+    assert!(first.finish().is_empty(), "kept");
 
     let entry = only_entry(&workspace);
     let mut bytes = fs::read(&entry).expect("readable");
@@ -797,9 +797,16 @@ fn blocks_that_cannot_be_kept_are_counted_and_the_image_is_made_anyway() {
     remembering
         .compress(b"a block")
         .expect("compressed all the same");
-    let said = remembering.finish().expect_err("said").to_string();
+    let said: Vec<String> = remembering
+        .finish()
+        .iter()
+        .map(ToString::to_string)
+        .collect();
     drop(read_only);
-    assert!(said.contains("1 compressed block"), "{said}");
+    assert!(
+        matches!(&said[..], [one] if one.contains("1 compressed block")),
+        "{said:?}"
+    );
 }
 
 // --- a result that cannot go back, in a build ---------------------------

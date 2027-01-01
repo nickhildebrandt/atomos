@@ -1819,8 +1819,10 @@ fn the_guard_of_repeatable_steps_runs_the_effect_stage_here_and_judges_nothing_i
     );
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(
-        said.all
-            .contains("did not find every repeated step alike in its last run"),
+        said.all.contains(
+            "did not find every repeated step, index table and compressed block alike in its \
+                 last run"
+        ),
         "{}",
         said.all
     );
