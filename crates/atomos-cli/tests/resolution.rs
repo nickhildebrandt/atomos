@@ -108,11 +108,13 @@ fn validate_runs_each_variable_s_command_once_however_many_machines_it_reads() {
         assert!(ok, "{said}");
         each_ran_once(&at, machines, "validate");
         for name in ["stamp", "own"] {
+            // A row of the table by its first column, never a line another
+            // row's text wraps onto, which may begin with the same word.
             let rows: Vec<&str> = said
                 .lines()
                 .filter(|line| {
-                    line.trim_start_matches(['\u{2502}', ' '])
-                        .starts_with(&format!("{name} "))
+                    line.strip_prefix("\u{2502} ")
+                        .is_some_and(|row| row.starts_with(&format!("{name} ")))
                 })
                 .collect();
             assert_eq!(rows.len(), machines.len(), "{name}: {said}");

@@ -18,6 +18,8 @@ use atomos_config::project::plane::{Management, Unmanaged};
 use atomos_config::schema::Config;
 use atomos_config::schema::update::RECEIVE_PORT;
 
+use crate::common::wireguard::VPN;
+
 /// An office, its administrator added by [`office_project`]: its router
 /// provides the staff's network, its machines at addresses of their own,
 /// and the guests', whose pool hands an address to any device, and goes
@@ -91,18 +93,27 @@ fn office_project() -> String {
     crate::common::administrators::admitted(OFFICE)
 }
 
-/// The office's machines, as each file is written: the entry, its path and
-/// the file read.
-fn office_files<'a>(
+/// The machines of `project`, each read from its text in `files` in the
+/// project's order: the entry, its path and the file read.
+fn files_of<'a>(
     project: &'a project::Project,
-    desk: &str,
+    files: [&str; 3],
 ) -> Result<Vec<(&'a project::Entry, String, project::ImageFile)>, Error> {
     project
         .machines
         .iter()
-        .zip([GW, desk, LAPTOP])
+        .zip(files)
         .map(|(entry, text)| Ok((entry, entry.file(), project::image(&entry.file(), text)?)))
         .collect()
+}
+
+/// The office's machines, as each file is written, the desk's as `desk`
+/// writes it: as [`files_of`] reads them.
+fn office_files<'a>(
+    project: &'a project::Project,
+    desk: &str,
+) -> Result<Vec<(&'a project::Entry, String, project::ImageFile)>, Error> {
+    files_of(project, [GW, desk, LAPTOP])
 }
 
 /// What `atomos validate` recommends each of the office's machines'
@@ -110,9 +121,18 @@ fn office_files<'a>(
 /// line to copy, and the value recommended, where one is -- the desk's
 /// file as `desk` writes it.
 fn recommended(desk: &str) -> Vec<(String, String, Option<String>)> {
-    let source = office_project();
-    let project = project::read(project::FILE, &source).expect("the project");
-    let files = office_files(&project, desk).expect("the files");
+    reachable_from_asked(&office_project(), [GW, desk, LAPTOP])
+        .into_iter()
+        .map(|missing| (missing.path, missing.text, missing.recommended))
+        .collect()
+}
+
+/// What `atomos validate` asks of each machine of the project `source` for
+/// its `updates.reachable_from`, in the project's order, its machines'
+/// files `files`: the whole proposal, its reason among it.
+fn reachable_from_asked(source: &str, files: [&str; 3]) -> Vec<atomos_config::choices::Missing> {
+    let project = project::read(project::FILE, source).expect("the project");
+    let files = files_of(&project, files).expect("the files");
     let Err(Error::Unwritten(unwritten)) =
         atomos_config::choices::settle(&project, project::FILE, &files)
     else {
@@ -122,7 +142,6 @@ fn recommended(desk: &str) -> Vec<(String, String, Option<String>)> {
         .missing
         .into_iter()
         .filter(|missing| missing.field == "updates.reachable_from")
-        .map(|missing| (missing.path, missing.text, missing.recommended))
         .collect()
 }
 
@@ -214,6 +233,205 @@ fn recommended_the_networks_the_project_runs_but_the_guests_and_the_uplink() {
             ),
         ]
     );
+}
+
+/// The office with [`VPN`], which its router ends -- written after its
+/// other networks -- and the router's file, each as written.
+fn tunnelled_office() -> (String, String) {
+    let source = office_project().replacen("machines:\n", &format!("{VPN}machines:\n"), 1);
+    let gw = GW.replacen(
+        "  - network: guests\n    role: provider\n",
+        "  - network: guests\n    role: provider\n  - network: vpn\n    role: provider\n",
+        1,
+    );
+    assert!(source.contains(VPN) && gw != GW);
+    (source, gw)
+}
+
+/// The reason a machine that ends `vpn` alone of its networks is told, after
+/// decision 0098's: the access first, and why.
+const THROUGH_VPN_FIRST: &str = "; vpn first, the WireGuard access it ends, through which its \
+                                 administrators reach it from anywhere, the receiver opened on \
+                                 no network the internet reaches into (D-20261231-0202)";
+
+/// Verifies: REQ-UPDATE-140. Technique: partition. Oracle: specification.
+#[test]
+fn the_wireguard_access_a_machine_ends_is_recommended_first() {
+    // D-20261231-0202, under decision 0100's rule of a recommended value:
+    // the router that ends `vpn`, written after its staff's network, is
+    // recommended it first -- its administrators reach the receiver through
+    // it from anywhere, the receiver opened on no network the internet
+    // reaches into --, and the reason says so; the desk, which ends none, is
+    // recommended what it was, and told nothing of an access.
+    let (source, gw) = tunnelled_office();
+    let asked = reachable_from_asked(&source, [&gw, DESK, LAPTOP]);
+    assert_eq!(
+        asked
+            .iter()
+            .map(|missing| (missing.path.as_str(), missing.recommended.as_deref()))
+            .collect::<Vec<_>>(),
+        [
+            ("gw.atomos.yaml", Some("[vpn, lan]")),
+            ("desk.atomos.yaml", Some("[lan]")),
+            ("laptop.atomos.yaml", None),
+        ]
+    );
+    assert_eq!(
+        asked[0].text,
+        "updates: { reachable_from: [vpn, lan] }  # the networks a pushed version may arrive on; \
+         [] for versions by stick alone"
+    );
+    assert!(
+        asked[0].why.ends_with(THROUGH_VPN_FIRST),
+        "{}",
+        asked[0].why
+    );
+    assert!(
+        asked[1].why.ends_with("(decision 0098, Q-492)"),
+        "{}",
+        asked[1].why
+    );
+    // Oracle: the value recommended, written, holds -- the receiver is
+    // opened on the tunnel and the staff's network, and the project asks no
+    // plane for the access.
+    let file = format!("{gw}updates:\n  reachable_from: [vpn, lan]\n");
+    let machines = atomos_config::recommended::assembled(
+        project::FILE,
+        &source,
+        &[
+            ("gw", "gw.atomos.yaml", &file),
+            ("desk", "desk.atomos.yaml", DESK),
+            ("laptop", "laptop.atomos.yaml", LAPTOP),
+        ],
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut receiving = opened(&machines[0]);
+    receiving.sort();
+    assert_eq!(receiving, ["lan", "vpn"]);
+    assert!(machines.iter().all(|config| matches!(
+        config.management,
+        atomos_config::project::plane::Management::Image(_)
+    )));
+}
+
+/// Verifies: REQ-UPDATE-140. Technique: partition. Oracle: specification.
+#[test]
+fn an_access_alone_is_recommended_alone_and_several_are_named_together() {
+    // The reason's partition by what the router ends and what else is
+    // recommended: the access alone -- its staff's network a pool of its
+    // own -- is recommended alone and named so, "first" saying nothing
+    // where nothing follows; two accesses are named together, before the
+    // rest, in their file's order.
+    let (source, gw) = tunnelled_office();
+    let pooled = source.replacen(
+        "    vlan: 10\n",
+        "    vlan: 10\n    dhcp: 192.168.10.100-192.168.10.200\n",
+        1,
+    );
+    assert_ne!(pooled, source);
+    let alone = reachable_from_asked(&pooled, [&gw, DESK, LAPTOP]);
+    assert_eq!(alone[0].recommended.as_deref(), Some("[vpn]"));
+    assert!(
+        alone[0].why.ends_with(
+            "; vpn, the WireGuard access it ends, through which its administrators reach it \
+             from anywhere, the receiver opened on no network the internet reaches into \
+             (D-20261231-0202)"
+        ),
+        "{}",
+        alone[0].why
+    );
+    let second = VPN.replace("vpn", "far").replace("10.99.0.", "10.98.0.");
+    let two = source.replacen("machines:\n", &format!("{second}machines:\n"), 1);
+    let both = gw.replacen(
+        "networks:\n",
+        "networks:\n  - network: far\n    role: provider\n",
+        1,
+    );
+    let ending = reachable_from_asked(&two, [&both, DESK, LAPTOP]);
+    assert_eq!(ending[0].recommended.as_deref(), Some("[far, vpn, lan]"));
+    assert!(
+        ending[0].why.ends_with(
+            "; far, vpn first, the WireGuard accesses it ends, through which its administrators \
+             reach it from anywhere, the receiver opened on no network the internet reaches into \
+             (D-20261231-0202)"
+        ),
+        "{}",
+        ending[0].why
+    );
+}
+
+/// Verifies: REQ-UPDATE-140. Technique: boundary. Oracle: specification.
+#[test]
+fn an_access_on_a_network_whose_pool_serves_any_device_is_left_out_as_a_guests_network_is() {
+    // The boundary the guests' rule draws (decision 0098, the coordinator's
+    // decision of 2026-12-22): an access whose peers join a network with a
+    // wire and a DHCP pool of its own is that network, whose pool hands an
+    // address to any device: the receiver opened there would be opened to
+    // its guests, so it is left out as any such network is, and the reason
+    // names no access. The same network without its pool is recommended
+    // first.
+    let source = office_project().replacen(
+        "  - name: guests\n    range: 192.168.20.0/24\n    vlan: 20\n    dhcp: \
+         192.168.20.100-192.168.20.200\n",
+        "  - name: guests\n    range: 192.168.20.0/24\n    vlan: 20\n    dhcp: \
+         192.168.20.100-192.168.20.200\n    wireguard:\n      peers:\n        - name: phone\n          \
+         address: 192.168.20.2\n          key: generate\n",
+        1,
+    );
+    assert_ne!(source, office_project());
+    let left_out = reachable_from_asked(&source, [GW, DESK, LAPTOP]);
+    assert_eq!(left_out[0].recommended.as_deref(), Some("[lan]"));
+    assert!(
+        left_out[0].why.ends_with("(decision 0098, Q-492)"),
+        "{}",
+        left_out[0].why
+    );
+    let unpooled = source.replacen("    dhcp: 192.168.20.100-192.168.20.200\n", "", 1);
+    let first = reachable_from_asked(&unpooled, [GW, DESK, LAPTOP]);
+    assert_eq!(first[0].recommended.as_deref(), Some("[guests, lan]"));
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-UPDATE-140. Technique: property. Oracle: specification.
+    #[test]
+    fn the_accesses_a_machine_ends_lead_its_recommendation_and_the_rest_keep_their_order(
+        order in proptest::strategy::Strategy::prop_shuffle(
+            proptest::strategy::Just(vec![0_usize, 1, 2, 3, 4]),
+        ),
+    ) {
+        // Property over every order the router's file writes its networks
+        // in -- the uplink, its staff's network, the guests', the shop
+        // floor's, which it provides here, and the access: the access leads
+        // the recommendation wherever it is written, and the networks after
+        // it keep the file's order.
+        let (source, _) = tunnelled_office();
+        let lines = [
+            "  - network: uplink\n",
+            "  - network: lan\n    role: provider\n",
+            "  - network: guests\n    role: provider\n",
+            "  - network: shopfloor\n    role: provider\n",
+            "  - network: vpn\n    role: provider\n",
+        ];
+        let written: String = order.iter().map(|at| lines[*at]).collect();
+        let gw = GW.replacen(
+            "  - network: uplink\n  - network: lan\n    role: provider\n  - network: guests\n    \
+             role: provider\n",
+            &written,
+            1,
+        );
+        proptest::prop_assert_ne!(gw.as_str(), GW);
+        let inside: Vec<&str> = order
+            .iter()
+            .filter_map(|at| [None, Some("lan"), None, Some("shopfloor"), None][*at])
+            .collect();
+        let said = reachable_from_asked(&source, [&gw, DESK, LAPTOP]);
+        proptest::prop_assert_eq!(
+            said[0].recommended.clone(),
+            Some(format!("[vpn, {}]", inside.join(", ")))
+        );
+        proptest::prop_assert!(said[0].why.ends_with(THROUGH_VPN_FIRST), "{}", said[0].why);
+    }
 }
 
 #[test]

@@ -4,22 +4,28 @@
 //! Q-621, Q-622; roadmap M9.56).
 //!
 //! **The kind is derived, never written.** A project is *managed* as soon
-//! as its files say one of these: a machine of it serves a VPN access,
-//! offers a service of its own, ends a site link or holds its site's
-//! backups; it is an *image project* otherwise, with no plane (Q-511,
-//! Q-621). A network served is none of them (D-20261229-2348-3, on the
-//! owner's words of D-20261229-2152-12): the machine that serves it routes,
-//! filters, hands out its addresses and answers its names from its own
-//! image, and asks no plane for any of it, so a project of such a machine
-//! alone, or with the machines it serves, has none until something else
-//! asks it. Every reason is a fact of the files ([`Trigger`]), none
-//! a kind of machine (Q-344, Q-623, D-20261223-0828). A cluster, the
-//! boundary's last reason (Q-621), is not one of them yet, though a site's
-//! `cluster` writes one: the gap roadmap M9.56 names. How many
-//! administrators the project has is none: who is one follows its groups,
-//! from Identity where the plane runs it and from the project's file
-//! without it, several either way (D-20261227-1526-31), so a team of
-//! administrators needs no plane for being one.
+//! as its files say one of these: a machine of it offers a service of its
+//! own, ends a site link or holds its site's backups, or a site of it runs
+//! a cluster -- "a cluster always has a plane" (Q-621); it is an *image
+//! project* otherwise, with no plane (Q-511, Q-621). A network served is
+//! none of them (D-20261229-2348-3, on the owner's words of
+//! D-20261229-2152-12): the machine that serves it routes, filters, hands
+//! out its addresses and answers its names from its own image, and asks no
+//! plane for any of it, so a project of such a machine alone, or with the
+//! machines it serves, has none until something else asks it. Nor is a
+//! `WireGuard` access whose peers are all written in the project, devices
+//! and sites, as every peer the language writes is (D-20261231-0202, on the
+//! owner's Q-360: static `WireGuard` connections are infrastructure,
+//! runtime profiles the way in from outside): its machine admits the peers
+//! from its own image, and the access that admits persons' runtime
+//! profiles, Q-511's reason, is read from the form that writes one once
+//! the language has it (roadmap M12.5's `wireguard.profile`). Every reason
+//! is a fact of the files ([`Trigger`]), none a kind of machine (Q-344,
+//! Q-623, D-20261223-0828). How many administrators the project has is
+//! none: who is one follows its groups, from Identity where the plane runs
+//! it and from the project's file without it, several either way
+//! (D-20261227-1526-31), so a team of administrators needs no plane for
+//! being one.
 //!
 //! **A managed project has exactly one plane, written** (Q-511: "chosen
 //! explicitly in the YAML"; Q-394: never placed by atomos): the project's
@@ -78,17 +84,6 @@ use crate::schema::at;
 /// Why a project is managed: one fact of its files (Q-511, Q-621).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Trigger {
-    /// A machine serves a VPN access: `role: provider` on a network the
-    /// project gives a `wireguard` block, which devices reach through
-    /// `WireGuard` and whose tunnel its provider ends
-    /// (`network_plan::tunnels_ended` refuses one nobody ends). A network
-    /// served without one is no reason (D-20261229-2348-3).
-    Access {
-        /// The machine.
-        machine: String,
-        /// The network it serves.
-        network: String,
-    },
     /// A machine offers a service of its own.
     Service {
         /// The machine.
@@ -106,21 +101,26 @@ pub enum Trigger {
         /// The machine.
         machine: String,
     },
+    /// A site runs a Kubernetes cluster of its machines, its `cluster`
+    /// written (decision 0148): "a cluster always has a plane" (Q-621).
+    Cluster {
+        /// The site, by its name.
+        site: String,
+    },
 }
 
 /// As the refusal of a managed project without a plane names it.
 impl fmt::Display for Trigger {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Access { machine, network } => write!(
-                formatter,
-                "{machine} serves {network}, a VPN access through WireGuard"
-            ),
             Self::Service { machine, service } => {
                 write!(formatter, "{machine} offers the service {service}")
             }
             Self::Link { link } => write!(formatter, "the site link {link} joins two machines"),
             Self::Backups { machine } => write!(formatter, "{machine} holds its site's backups"),
+            Self::Cluster { site } => {
+                write!(formatter, "the site {site} runs a Kubernetes cluster")
+            }
         }
     }
 }
@@ -139,11 +139,13 @@ pub enum Kind {
 /// Every reason of `project` and of the machines of it `files` are -- each
 /// its entry, its file's path and the file read -- to be managed, in the
 /// project's order: what each machine provides, then what the project's
-/// file says. A pure function of the files. A network a machine serves
-/// adds none unless it is a VPN access: what serving it derives -- its
-/// addresses, its names, its filter, its clock -- is the machine's own
-/// image's, never a `services` entry, the one list a service of its own
-/// is read from.
+/// file says, each site's cluster in the order of `sites` and each site
+/// link after them. A pure function of the files. A network a machine
+/// serves adds none, a `WireGuard` access among them, whose peers the
+/// project writes: what serving it derives -- its addresses, its names,
+/// its filter, its clock, its tunnel -- is the machine's own image's,
+/// never a `services` entry, the one list a service of its own is read
+/// from.
 #[must_use]
 pub fn triggers(project: &Project, files: &[(&Entry, &str, &ImageFile)]) -> Vec<Trigger> {
     let mut found: Vec<Trigger> = Vec::new();
@@ -156,22 +158,6 @@ pub fn triggers(project: &Project, files: &[(&Entry, &str, &ImageFile)]) -> Vec<
     };
     for (entry, _, file) in files {
         let machine = || entry.known_as();
-        for network in file
-            .networks
-            .iter()
-            .filter(|attachment| attachment.provides())
-            .map(|attachment| &attachment.network.value)
-            .filter(|network| {
-                project
-                    .network(network)
-                    .is_some_and(|declared| declared.wireguard.is_some())
-            })
-        {
-            add(Trigger::Access {
-                machine: machine(),
-                network: network.clone(),
-            });
-        }
         for service in &file.services {
             add(Trigger::Service {
                 machine: machine(),
@@ -185,6 +171,11 @@ pub fn triggers(project: &Project, files: &[(&Entry, &str, &ImageFile)]) -> Vec<
         {
             add(Trigger::Backups { machine: machine() });
         }
+    }
+    for site in project.sites.iter().filter(|site| site.cluster.is_some()) {
+        add(Trigger::Cluster {
+            site: site.name.value.clone(),
+        });
     }
     for link in &project.links {
         add(Trigger::Link {
