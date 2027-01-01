@@ -10674,20 +10674,49 @@ grammar
 
 ## §7 Tests
 
-**No module without tests. No merge without a green pipeline.** Until 1.0 a
-red may stand on develop only where it has a dated row with an owner in the
-list of open reds, the list the project's coordination keeps of every red that
-stands and who mends it by which day (D-20261229-0221), and where it is not
-the change's own or the coordinator has ruled on it with its row, as for a
-SECURITY red below; a release never stands on one. Never on develop, with a
-row or without: a change that does not
-build or start; one that loses or damages a person's data; one that weakens a
-security property or brings a security red develop does not already carry
+**No module without tests. `main` and a release move only on a green
+pipeline, without exception**; the checks stage 3's `outstanding` names are
+skips the owner granted, not reds (§10, Q-322).
+
+**Until 1.0 a landing on `develop` may carry a red** (the owner's
+D-20261229-0221 of 2026-12-29, [decision
+0438](docs/decisions/0438-landing-until-1-0.md); as the coordinator amended
+it on 2026-12-30, D-20261230-1920-6 and D-20261230-2313, beside the owner's
+own D-20261230-1900 of that day, and on 2027-01-01, point 5,
+D-20270101-1519). Before a landing the exact tree proves what is quick or
+cannot be repaired afterwards -- for a wave of landings its last tree, each
+block its own crates; coverage, replay, the flakes' rounds, the rest of the
+QEMU stage, stage 3 and the tests of the changed crates and their dependents
+over the joined tree run on `develop` right after it, and so do the count
+and the perturbation stage ([decision
+0427](docs/decisions/0427-quality-assurance-and-integration-as-one-whole.md)
+point 12). A quick red is repeated five times alone and mended before the
+landing; a long one lands with an owner's lane at once. A red stands on
+develop only with its record, made in the act that lands or finds it -- a
+dated row with an owner in the list of open reds, the list the project's
+coordination keeps of every red that stands and who mends it by which day --
+and only where it is not the change's own or the coordinator has ruled on it
+with its row, as for a SECURITY red below. A landed row of
+`ci/quarantine.tsv` (decision 0438 point 5, as amended 2027-01-01,
+D-20270101-1519; §10) is entered where the coordinator rules, with the red's
+own row, that a check of the repository itself must know it -- what such a
+row does is hold the commit that makes 1.0 (C-QUARANTINE-1) and, where it is
+of security, the images (`release request`), read as the base's
+(C-QUARANTINE-2). It cites the open row and is never a second record of it;
+no run honours one. Today that list holds none. A release -- a published
+one; an image for the test laptop is none -- never stands on a red: it is
+held while a row of the coordination's list stands, by the release's own
+act, and by machine while a landed row of security does, from 1.0 while any
+row of either kind does (roadmap M0.598's 01-redcourse reads the two lists
+as one). Never on develop, with a row or without: a change that does not
+build or start; one that loses or damages a person's data; one that weakens
+a security property or brings a security red develop does not already carry
 with its row -- but for a red whose row is marked SECURITY and whose ruling
 shows that no property is weakened and names its condition, that condition
 met, its row open until the mend stands on develop; a red that would make
 other changes' runs red; a secret, since develop is public; a check weakened
-to pass; a grant only the owner gives that they have not given.
+to pass; a grant only the owner gives that they have not given. The release
+of 1.0 is refused while a row of either kind (flaky or landed) stands.
 
 ### The level hierarchy
 
@@ -12478,7 +12507,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     | `compatibility` | compatibility: co-existence, interoperability | the peer, protocol or hardware it works with | `differential` against reference peers (§7's table), `combinatorial` over the hardware a configuration may name | `reference` | the oracles; stage 3; the test laptop | §7's oracles |
     | `interaction` | interaction capability: appropriateness recognisability, learnability, operability, user error protection, user engagement, user assistance, self-descriptiveness | the desktop rulebook's rules; a main task of the users and contexts of use the desktop rulebook's §1 states, and the steps it may take; for a window, everything reachable and operable by keyboard, in an order that follows the window, and every control named, its role and state said, as tests find it by them | `scenario`: a cognitive walkthrough of each main task, recorded with the manual's screenshots of its steps; a heuristic evaluation against Nielsen's ten by three evaluators or more, each alone, reviewer agents as [the porting playbook](docs/desktop/porting.md) says in its step 8.3; for a window, the keyboard path walked and the tree of names and roles | `observation`; the evaluation's record with its severities; for a window, `invariant` (every actionable element reached once, in reading order; nothing unnamed) and the `approved` tree | window tests; review | the desktop rulebook R11 and R15; rule 16 |
     | `reliability` | reliability: faultlessness, availability, fault tolerance, recoverability | `If <fault>, then ... shall ...`: what holds and how it recovers | `fault-injection` -- no space, an I/O error, no memory, an interrupted call, a short read or write, a peer that dies, a disk that slows -- a crash at every flush of a durable write, partitions | `invariant` (old state or new, never neither), `observation` | L2--L4; a build VM | M0.136, M0.138, M0.139 |
-    | `security` | security: confidentiality, integrity, non-repudiation, accountability, authenticity, resistance | from the threat model: `If <threat>, then ... shall refuse ...` | negative claims and breakers (§7), fuzzing, `syntax`, `differential` against reference verifiers (`sqv`, `gpgv`, OpenSSL), `decision-table` for every verdict, `atomos test`'s penetration tests | `reference`, `invariant`, `observation` | every stage; the router's VM | the trace and the critical depth; `deps` for advisories, licences and the bill of materials |
+    | `security` | security: confidentiality, integrity, non-repudiation, accountability, authenticity, resistance | from the threat model: `If <threat>, then ... shall refuse ...` | negative claims and breakers (§7), fuzzing, `syntax`, `differential` against reference verifiers (`sqv`, `gpgv`, OpenSSL), `decision-table` for every verdict; `atomos test`'s penetration tests once built (roadmap M4.81 designs them, M4.7 builds them; none exists yet) | `reference`, `invariant`, `observation` | every stage; the router's VM | the trace and the critical depth; `deps` for advisories, licences and the bill of materials |
     | `maintainability` | maintainability: modularity, reusability, analysability, modifiability, testability | CONTRIBUTING's rules | static analysis | the rule | stages 1 and 2 | `lint`, `contract`, clippy, the rule registry (M0.2) |
     | `flexibility` | flexibility: adaptability, scalability, installability, replaceability | installation, update, rollback; one language from a kiosk to a cluster | `scenario` and `state-transition` over the update's path -- a version after the one before, one older refused, a rollback after a failed boot, an update cut at each step -- and the example library | `observation` | the `effect` stage; stage 3 | `outstanding` (M9); no data compatibility before 1.0 |
     | `safety` | safety: operational constraint, risk identification, fail safe, hazard warning, safe integration | the state a machine falls back to rather than run unverified, and what it says | `fault-injection`, `state-transition` into the safe state | `observation` | the `effect` stage | the claims |
@@ -13582,18 +13611,19 @@ as authors, a checkable format is the only way to keep the history legible.
   the product -- only the CI's own driver, which the commit-msg hook builds
   from the tree it commits and which builds while a product crate does not
   (decisions 0059 and 0200) -- so a commit on a feature branch may hold
-  unfinished code; what may not be
-  red is its form -- message, format, rules, dependencies, secrets, the
-  documentation's structure. Stage 2 is what §7 means by no merge without a
-  green pipeline: `develop` receives only what passed it. A cause is found
-  by bisecting a red stage-3 run, to the block and then to the commit, as
-  far as that commit builds ([decision
+  unfinished code; what may not be red is its form -- message, format,
+  rules, dependencies, secrets, the documentation's structure. Stage 2 is
+  what a block passes before it lands; until 1.0 `develop` takes a landing
+  as §7's landing rule says, and `main` and a release move only on a green
+  pipeline (§7). A cause is found by bisecting a red stage-3 run, to the
+  block and then to the commit, as far as that commit builds ([decision
   0059](docs/decisions/0059-the-test-strategy.md)).
 - **Three kinds of branch, one line of history** (the owner's decisions of
   2026-12-05 and 2026-12-08, F11). `main` is what is released: it only ever
   moves forward, to a commit of `develop` whose stage 3 passed.
   `develop` is where finished work meets: it moves forward to a finished
-  feature once stage 2 passed on it. Stage 3 names, as
+  feature once stage 2 passed on it (until 1.0, as §7's landing rule
+  says). Stage 3 names, as
   skips, what it asks for and is not built yet (§10); `main` moves on such a
   run, which ends with exit 4 (a skip's own code since 2026-12-28,
   [decision 0424](docs/decisions/0424-how-a-change-lands.md); exit 2
@@ -13662,9 +13692,12 @@ as authors, a checkable format is the only way to keep the history legible.
   shared crate; a real machine takes a `develop` only once its effect
   stage ran whole with no red of installing, a disk, starting, updating,
   falling back, data or security. A red that repeats alone within
-  15 minutes is run five times alone and mended if real; a long one lands,
-  with its landed row in `ci/quarantine.tsv` (§10) in the same act and a
-  worker within the hour. Never goes in: what does not build or start, a
+  15 minutes is run five times alone and mended if real; a long one lands
+  with its dated row in the list of open reds the coordination keeps, in
+  the same act, and a worker within the hour -- a landed row of
+  `ci/quarantine.tsv` only where the coordinator rules that a check of the
+  repository must know it, citing that row (§7, §10). Never goes in: what
+  does not build or start, a
   loss of a person's data, a security property weakened or a security
   module red, a secret, a check weakened to pass, a grant only the owner
   gives that they have not given. This stands in place
@@ -13672,8 +13705,9 @@ as authors, a checkable format is the only way to keep the history legible.
   for a release, and **ends at 1.0, by machine**: from a workspace version
   of 1.0 no landed row stands (C-QUARANTINE-1), so no red lands with a
   row, and every release is held while a row of either kind does
-  (`release request`); from then on every change is gated in full again,
-  as this section says of the time after 1.0: from 1.0 on every landing
+  (`release request`) and while a row of the coordination's list does, by
+  the release's own act (§7); from then on every change is gated in full
+  again, as this section says of the time after 1.0: from 1.0 on every landing
   runs every stage, held by machine -- the start-set job refusing to serve
   a landing on a tree of 1.0 or later (roadmap M0.616, due before the
   release candidate; M0.599; the release's checklist in
@@ -13926,7 +13960,7 @@ them side by side as the machine has room, and says one outcome:
 | `cargo xtask validate fold --base BASE PIN` | every translation `<base>` holds kept at `<pin>`, where the pin's template holds its message: a fold's last step before a train's generated files are made anew (§9, roadmap M3.342) |
 | `cargo xtask validate` | stage 1, the commit tier; compiles nothing of the product, only the CI's own driver |
 | `cargo xtask test` | stage 2, a finished block: stage 1 over it, then the build, the tests of what it changed and of what depends on that, coverage |
-| `cargo xtask publish` | stage 3: everything over the whole code, the images booted on the build VM, the Debian package, and the release built on the release VM (`atomos-build4`) and signed on the test laptop |
+| `cargo xtask publish` | stage 3: everything over the whole code, the images booted on the build VM, the Debian package, and the release built on the release VM (`atomos-build4`), signed by the owner himself with the release key (D-20261229-1147-8) |
 | `cargo xtask validate --strict` | as above, but a skipped stage is a failure |
 | `cargo xtask test lint docs` | those stages alone |
 | `cargo xtask stage list` | the stages, in execution order, and the tiers that run each |
@@ -14804,7 +14838,7 @@ stage repeats the one below it over its own scope.
 | --- | --- | --- |
 | **1, commit** | every commit, on the development machine; its jobs spend at most the bound of `ci/budgets.tsv`'s row `stage-one` of the processor together, a bound that fails it and steps down to 60 s, the clock's time said beside it (below) -- the processor's time and not the clock's, so that a machine's load is no fault of the commit, which F11's "said and kept, not failed" kept apart before the owner's grant of 2026-12-23; compiles nothing of the product, only the CI's own driver, so a commit may hold unfinished code | `commit`, `format`, `lint` -- the repository's rules among it, the records' (§8): every number unique, every reference resolving, the decisions level with their index; and every budget held to the change's base's (C-BUDGETS-2), stage 1's bound among them --, `unsafe`, `deps`, a secrets scan, and `docs` for the documentation's structure: every link and heading jump, every module's page, every warning's page |
 | **2, feature end** | a finished block, before `develop` moves to it (§9); on the development machine, which boots no virtual machine | stage 1 over the block; the build without a warning, `clippy`, `contract`; the tests of every crate the block changed and of every crate built from one; coverage of the lines the block adds or alters to 100 %, but for the owner's exceptions and a named list of lines only a virtual machine reaches -- the whole tree's coverage judged after it lands (decision 0358); every new module feature's checks for `atomos test`; `docs` built -- rustdoc, every crate's doc tests, the YAML examples, the shown command outputs; every fuzz target built and run over every committed input of its corpus, every input that ever crashed one among them, as a regression test (`replay`); every mutant of the core's lines the block changed, each given its crate's tests (`mutation`). No virtual machine, no fuzzing, and no mutation beyond those lines |
-| **3, release** | continuously against the newest `develop`; every virtual machine on the build VM, the release and the nightly builds on the release VM (`atomos-build4`), signed on the test laptop; one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s full arsenal against every image of it, penetration tests and the migration from the last release included; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility, as `package`'s second package of the same commit on the same machine (on two machines until 2026-12-24, struck by the owner's word D-20261224-0010; [0115](docs/decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md) point 6); `flakes`, the tests of what changed since the last release run 42 rounds under varied conditions; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); `readme`, the README's build, package and install followed as written on a new Debian 13 (§8); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach, of the whole tree, held to the coverage's lists; `measurements`, what asks services outside the host -- the real Quad9 over TLS (measurement 0176) -- run and recorded and never gating; `models`, the formal models of the protocols atomos composes proven with their breakers (§7); and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
+| **3, release** | continuously against the newest `develop`; every virtual machine on the build VM, the release and the nightly builds on the release VM (`atomos-build4`), the release signed by the owner himself with the release key (D-20261229-1147-8); one to two days a run; every green run a release candidate, and only a green run published | stages 1 and 2 over the whole code; the acceptance tests in QEMU; a library of example projects, each built and started; `atomos test`'s checks against every image of it; the update from the last release with its fallback, which `outstanding` names until M9 builds it; `atomos test`'s penetration tests, which are not built and which no stage runs today -- roadmap M4.81 designs them and M4.7 builds them --, nor does `outstanding` name them; the command line end to end; the performance of atomos and of its images, the release before and the candidate measured in turn; reproducibility, as `package`'s second package of the same commit on the same machine (on two machines until 2026-12-24, struck by the owner's word D-20261224-0010; [0115](docs/decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md) point 6); `flakes`, the tests of what changed since the last release run 42 rounds under varied conditions; `package`, the release's Debian package made of the tested programs, compared with a second compiled anew from another checkout, installed on a new Debian 13 and held to lintian (decision 0069); `readme`, the README's build, package and install followed as written on a new Debian 13 (§8); signed release artefacts with their bill of materials and provenance; the coverage the QEMU runs reach, of the whole tree, held to the coverage's lists; `measurements`, what asks services outside the host -- the real Quad9 over TLS (measurement 0176) -- run and recorded and never gating; `models`, the formal models of the protocols atomos composes proven with their breakers (§7); and `outstanding`, which names as a skip each check the stage asks for and is not built yet |
 
 *(Decided 2026-12-20, lands with CI-5: Q-625, question 1.)* The owner
 decided on 2026-12-20, between about 21:40 and 22:19, that the about 45
@@ -14825,15 +14859,27 @@ Q-516 and decision 0059's split. Until then they run where the table says.
 - **The release VM**, `atomos-build4` -- a build VM of its own, reserved
   for the release lane and addressed by its name alone -- makes the releases
   and the nightly builds, where time does not matter.
-- **The test laptop** signs: the release key (today Ed25519 with ML-DSA-87,
-  made again as Q-410's composite in M2.12) stays sealed in its TPM and never goes to a rented machine, and the laptop
-  signs the release's checksums after checking them against the provenance.
-  Beside that it is the machine of the hardware tests -- suspend, battery,
-  power, the GPU's reset, a dock, the display's fluidity -- asked by
-  `cargo xtask machine` from the development machine, which copies the
+- **The owner** signs each version himself with the release key, a backup
+  key at most (D-20261229-1147-8, decided; the block ownersigns builds his
+  one command, roadmap M2.14). The key (today Ed25519 with ML-DSA-87, made
+  again as Q-410's composite in M2.12) is a file the owner keeps, no
+  hardware token and no security module (D-20261223-0652-2), and never
+  goes to a rented machine. Until M2.14 lands, systemd opens its two
+  private halves as encrypted credentials for one unit alone
+  (`ci/jobs/atomos-release-sign.service`), which checks the release's
+  checksums against the provenance and signs only them; no release is
+  signed before the block releasesigner lands
+  ([decision
+  0115](docs/decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md),
+  amended 2026-12-27). The key sealed in the test laptop's TPM is a test
+  key: it signs this laptop's images and never a release, until the Secure
+  Boot day or 2027-01-02 at the latest (decision 0115, amended 2026-12-23;
+  D-20261229-0241).
+- **The test laptop** is the machine of the hardware tests -- suspend,
+  battery, power, the GPU's reset, a dock, the display's fluidity -- asked
+  by `cargo xtask machine` from the development machine, which copies the
   harness's program, built on a build VM, into the laptop's `/run` for
-  each run and keeps the
-  records in the laptop's trend file ([decision
+  each run and keeps the records in the laptop's trend file ([decision
   0263](docs/decisions/0263-the-hardware-test-harness.md)).
   *(Amended 2026-12-20, reconciliation R-41, Q-586: the owner moved the
   releases off the laptop on 2026-12-18 ~19:10 -- for the releases simply a
@@ -15175,8 +15221,10 @@ develop on 0 or 2 alone.
   *(Amended 2026-12-28: D-20261226-1633 and [decision
   0424](docs/decisions/0424-how-a-change-lands.md) point 4 -- what
   follows defines a slowness, which stops no landing by itself; a red by
-  time alone lands with a row of `ci/quarantine.tsv` -- until 1.0 a
-  landed row, decision 0438 -- only where
+  time alone lands with a row -- until 1.0 its row in the list of open
+  reds (§7), a landed row of `ci/quarantine.tsv` only where the
+  coordinator rules so, decision 0438 point 5 as amended 2027-01-01 --
+  only where
   develop's own record shows the test slow too, and a slowdown the change
   alone brings is a red by function, 01-redcourse; until it lands, a
   stage slow again still fails its run, and the landing's verdict with
@@ -15208,8 +15256,11 @@ develop on 0 or 2 alone.
   decision 0438 point 5). A
   test of a security property is never on it, refused by its registry
   class. No other list of known reds is honoured by a gate. Until 1.0 a
-  long red lands too, known, as a landed row of the same list (§9,
-  decision 0438): no gate honours it.
+  long red lands too, known by its dated row in the list of open reds the
+  coordination keeps (§7, §9); a landed row of this list is entered only
+  where the coordinator rules, with that row, that a check of the
+  repository must know the red, cites it, and is never a second record of
+  it (decision 0438 point 5, as amended 2027-01-01): no gate honours it.
 
 ### A test that passes now and then is found before it costs a gate
 
@@ -15863,8 +15914,12 @@ name it, never guessed from the program's file, whose name a crate's
 library and its main binary share. Its bound is seven days, the list's
 own: its last day is the seventh after it entered (decision 0358). It is
 the one list of chance reds: a red a gate is to pass over is on it or is
-red. A landed row (§9; decision 0438) is a red landed until 1.0 with the
-change that brought it: its test and signature, `captured:` the commit it
+red. A landed row (§9; decision 0438 point 5, as amended 2027-01-01,
+D-20270101-1519) is a red landed until 1.0 with the change that brought it,
+entered only where the coordinator rules, with the red's dated row in the
+coordination's list of open reds (§7), that a check of the repository must
+know it -- citing that row, never a second record of it: its test and
+signature, `captured:` the commit it
 was first seen on and the run it failed in there, its owner, entry and
 debt as a flaky row's -- never a flaky row's `failed:`, `runs:` or
 `condition:` -- and its sorter's `class:`, `security` or `other`, with
