@@ -844,7 +844,8 @@ fn ended(
         // they skipped; cargo knows no skip.
         let skips =
             (work.is_own() || matches!(work, Work::Legacy { .. })).then_some(slot.skips.as_path());
-        let outcome = reasoned(outcome_of(exit, skips, asked), work, &slot.log);
+        let outcome =
+            crate::replay::reasoned(outcome_of(exit, skips, asked), exit, work, &slot.log);
         let judging = slot.judging.take().filter(|_| {
             !ending
                 && matches!(
@@ -984,23 +985,6 @@ fn outcome_of(exit: Exit, skips: Option<&Path>, asked: bool) -> Outcome {
         (Exit::Signal(signal), _) => Outcome::Failed(format!(
             "it was ended by signal {signal}, which the driver did not send"
         )),
-    }
-}
-
-/// `outcome`, and where a job of the driver's own failed, what it said
-/// last of why ([`crate::replay::job_s_last_words`]) -- that the summary
-/// names what failed, as the job said it (decision 0154).
-fn reasoned(outcome: Outcome, work: &Work, log: &Path) -> Outcome {
-    match outcome {
-        Outcome::Failed(how) if work.is_own() => {
-            let said = std::fs::read_to_string(log).unwrap_or_default();
-            let words = crate::replay::job_s_last_words(&said);
-            match words.strip_prefix("error: ").unwrap_or(&words) {
-                "" => Outcome::Failed(how),
-                why => Outcome::Failed(format!("{how}: {why}")),
-            }
-        }
-        other => other,
     }
 }
 
@@ -1783,47 +1767,6 @@ mod tests {
             std::fs::write(&file, said).expect("written");
             assert_eq!(super::worked(&file), read, "{said:?}");
         }
-    }
-
-    // Requirement: a failed job of the driver's own is named in the summary
-    // by what it said of why, as a thread of the driver's was (decision
-    // 0154; review finding 8 of 2026-12-23). Technique: partitions by the
-    // job's work (the driver's own, the shell script's), by its outcome,
-    // and by its log (a reason last, nothing). Oracle: the log's last line.
-    #[test]
-    fn a_failed_job_of_the_driver_s_own_is_said_with_its_own_reason() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let log = directory.path().join("lint-rules.log");
-        std::fs::write(
-            &log,
-            "  FAIL  a finding\nerror: 1 finding(s) of the repository's rules\n",
-        )
-        .expect("written");
-        let failed = || Outcome::Failed("it ended with status 1".to_owned());
-        let reasoned = Outcome::Failed(
-            "it ended with status 1: 1 finding(s) of the repository's rules".to_owned(),
-        );
-        assert_eq!(
-            super::reasoned(failed(), &Work::Rules(Set::Lint), &log),
-            reasoned
-        );
-        assert_eq!(super::reasoned(failed(), &Work::Replay, &log), reasoned);
-        // The shell script's stage says its own in its log, above.
-        let legacy = Work::Legacy {
-            arguments: Vec::new(),
-        };
-        assert_eq!(super::reasoned(failed(), &legacy, &log), failed());
-        // A log that says nothing, and an outcome that is no failure.
-        let silent = directory.path().join("silent.log");
-        std::fs::write(&silent, "").expect("written");
-        assert_eq!(
-            super::reasoned(failed(), &Work::Rules(Set::Lint), &silent),
-            failed()
-        );
-        assert_eq!(
-            super::reasoned(Outcome::Passed, &Work::Rules(Set::Lint), &log),
-            Outcome::Passed
-        );
     }
 
     // Requirement: each job's processor time is kept beside its wall time

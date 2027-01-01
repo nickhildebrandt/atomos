@@ -49,6 +49,7 @@ use std::time::{Duration, Instant};
 
 use atomos_conformance::Tree;
 
+use crate::plan::Work;
 use crate::process::{self, Exit, Program, Said, Waited};
 use crate::run::Outcome;
 
@@ -196,19 +197,32 @@ pub fn last_words(said: &str) -> String {
     words.chars().take(200).collect()
 }
 
-/// What a job of the driver's own said last of why it failed: its log's
-/// last line after its `error:` label, which such a job writes last, else
-/// its last words ([`last_words`]) -- not a panic a test program it ran
-/// said above it on purpose; at most 200 characters.
+/// The verdict a job of the CI driver's own wrote last in its log `said`,
+/// as `atomos_output::Output::error` writes it before the job exits 1: a
+/// line labelled `error:` and its later lines, each a hanging step in,
+/// joined by a space -- `None` where the log does not end with one, or it
+/// says nothing: a line labelled so above another that is not its hanging
+/// step is a program's the job ran (cargo's `error: test failed, ...`).
+/// Where a job wrote none, [`last_words`] says why it failed.
 #[must_use]
-pub fn job_s_last_words(said: &str) -> String {
-    said.lines()
-        .rev()
-        .find_map(|line| line.strip_prefix("error: "))
-        .map_or_else(
-            || last_words(said),
-            |why| why.trim().chars().take(200).collect(),
-        )
+pub fn job_verdict(said: &str) -> Option<String> {
+    let lines: Vec<&str> = said
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .collect();
+    let at = lines.iter().rposition(|line| line.starts_with("error: "))?;
+    let hanging = &lines[at + 1..];
+    hanging
+        .iter()
+        .all(|line| line.starts_with(' '))
+        .then(|| {
+            std::iter::once(&lines[at]["error: ".len()..])
+                .chain(hanging.iter().copied())
+                .map(str::trim)
+                .collect::<Vec<_>>()
+                .join(" ")
+        })
+        .filter(|words| !words.is_empty())
 }
 
 /// A target, as the index holds it: its name, and its corpus's inputs.
@@ -259,24 +273,23 @@ pub enum Finding {
     },
 }
 
-impl fmt::Display for Finding {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+impl Finding {
+    /// The finding as the job's verdict names it (REQ-CI-6235): as its line
+    /// in the log says it, without what to do of it -- the seeds to commit,
+    /// the command that reproduces it.
+    #[must_use]
+    pub fn in_short(&self) -> String {
         match self {
-            Self::NoCorpus { target } => write!(
-                formatter,
-                "fuzz target \"{target}\" has no committed corpus (§7): commit its seeds under \
-                 {CORPUS}{target}/"
-            ),
-            Self::NoTarget { corpus } => write!(
-                formatter,
+            Self::NoCorpus { target } => {
+                format!("fuzz target \"{target}\" has no committed corpus (§7)")
+            }
+            Self::NoTarget { corpus } => format!(
                 "{corpus} is the corpus of no target: there is no {TARGETS}{}.rs",
                 corpus.trim_start_matches(CORPUS).trim_end_matches('/')
             ),
-            Self::Crashed { target, input, how } => write!(
-                formatter,
-                "fuzz target \"{target}\" on {input} crashes: it {how}{}",
-                reproduce(target, input)
-            ),
+            Self::Crashed { target, input, how } => {
+                format!("fuzz target \"{target}\" on {input} crashes: it {how}")
+            }
             Self::TimedOut {
                 target,
                 input,
@@ -294,13 +307,22 @@ impl fmt::Display for Finding {
                     0 => String::new(),
                     count => format!(", and its {count} later input(s) were not run"),
                 };
-                write!(
-                    formatter,
-                    "fuzz target \"{target}\" on {input} times out: it {past}{unreplayed}{}",
-                    reproduce(target, input)
-                )
+                format!("fuzz target \"{target}\" on {input} times out: it {past}{unreplayed}")
             }
         }
+    }
+}
+
+impl fmt::Display for Finding {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let what = match self {
+            Self::NoCorpus { target } => format!(": commit its seeds under {CORPUS}{target}/"),
+            Self::NoTarget { .. } => String::new(),
+            Self::Crashed { target, input, .. } | Self::TimedOut { target, input, .. } => {
+                reproduce(target, input)
+            }
+        };
+        write!(formatter, "{}{what}", self.in_short())
     }
 }
 
@@ -483,10 +505,64 @@ pub fn run(setting: &Setting, mut log: File, bounds: Bounds) -> Outcome {
         Outcome::Passed
     } else {
         Outcome::Failed(format!(
-            "{} finding(s) of the fuzz targets and their corpora",
-            findings.len()
+            "{} finding(s) of the fuzz targets and their corpora: {}",
+            findings.len(),
+            named(&findings).join("; ")
         ))
     }
+}
+
+/// The findings as the job's verdict names them (REQ-CI-6235): each in
+/// short ([`Finding::in_short`]), but a target's crashes of one cause
+/// ([`cause`]) -- one panic at its entry fails every input of its corpus,
+/// its message naming each input's own offset or length -- once, with how
+/// many inputs they are and the first of them and its whole end, so that
+/// the verdict grows with the defects, not with the corpus. The log's
+/// `FAIL` lines still name every input.
+fn named(findings: &[Finding]) -> Vec<String> {
+    // Each entry's first finding and how many inputs it stands for.
+    let mut entries: Vec<(&Finding, usize)> = Vec::new();
+    for finding in findings {
+        let alike = entries
+            .iter()
+            .position(|(first, _)| match (first, finding) {
+                (
+                    Finding::Crashed { target, how, .. },
+                    Finding::Crashed {
+                        target: crashed,
+                        how: ended,
+                        ..
+                    },
+                ) => target == crashed && cause(how) == cause(ended),
+                _ => false,
+            });
+        match alike.and_then(|at| entries.get_mut(at)) {
+            Some((_, count)) => *count += 1,
+            None => entries.push((finding, 1)),
+        }
+    }
+    entries
+        .into_iter()
+        .map(|entry| match entry {
+            (Finding::Crashed { target, input, how }, count) if count > 1 => format!(
+                "fuzz target \"{target}\" crashes on {count} input(s), first {input}: it {how}"
+            ),
+            (first, _) => first.in_short(),
+        })
+        .collect()
+}
+
+/// What a crash's `how` ([`last_words`] after the exit) says of its
+/// cause: what it says before a panic and the panic's place
+/// (`panicked at <file:line:col>`), its message left out, which may name
+/// a value of each input; where no program panicked, the whole of it (a
+/// signal, an exit and its last line).
+fn cause(how: &str) -> (&str, Option<&str>) {
+    how.split_once("panicked at ")
+        .map_or((how, None), |(before, after)| {
+            let place = after.split_once(": ").map_or(after, |(place, _)| place);
+            (before, Some(place))
+        })
 }
 
 /// `program` started by util-linux's `prlimit(1)` within `processor`
@@ -556,12 +632,54 @@ fn failed(log: &mut File, why: String) -> Outcome {
     Outcome::Failed(why)
 }
 
+/// `outcome`, and where a job of the driver's own failed, what it said of
+/// why -- that the summary names what failed, as the job said it
+/// (decision 0154; REQ-CI-6235): where it `exit`ed 1, as such a job fails
+/// by its own word, the verdict it wrote last
+/// ([`job_verdict`]); otherwise
+/// -- it panicked, was ended, or wrote no verdict -- its log's last words
+/// ([`last_words`]). A program the job ran says its own
+/// panics in the same log -- a test's that panics on purpose among them --
+/// and is no word of the job's on itself.
+pub(crate) fn reasoned(
+    outcome: Outcome,
+    exit: Exit,
+    work: &Work,
+    log: &std::path::Path,
+) -> Outcome {
+    match outcome {
+        Outcome::Failed(how) if work.is_own() => {
+            let said = std::fs::read_to_string(log).unwrap_or_default();
+            let verdict = if exit == Exit::Code(1) {
+                job_verdict(&said)
+            } else {
+                None
+            };
+            let words = verdict.unwrap_or_else(|| {
+                let words = last_words(&said);
+                words.strip_prefix("error: ").unwrap_or(&words).to_owned()
+            });
+            if words.is_empty() {
+                Outcome::Failed(how)
+            } else {
+                Outcome::Failed(format!("{how}: {words}"))
+            }
+        }
+        other => other,
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use atomos_conformance::Tree;
+    use atomos_conformance::{Set, Tree};
 
-    use super::{BOUNDS, Bound, CLOCK, Failure, Finding, last_words, targets, verdict};
+    use super::{
+        BOUNDS, Bound, CLOCK, Failure, Finding, cause, job_verdict, last_words, named, targets,
+        verdict,
+    };
+    use crate::plan::Work;
     use crate::process::{self, Exit, Said};
+    use crate::run::Outcome;
 
     /// What a target said and how it ended, as `Program::output` answers.
     fn said(exit: Exit, errors: &str) -> Said {
@@ -639,6 +757,143 @@ mod tests {
         assert_eq!(last_words(&"x".repeat(300)).len(), 200);
     }
 
+    /// Verifies: REQ-CI-6235. Technique: equivalence partitioning of a
+    /// run's findings -- two inputs of one target that crash alike, one of
+    /// it that crashes otherwise, another target's, a timeout -- with the
+    /// breaker each input named apart. Oracle: the verdict grows with the
+    /// defects, not the corpus (assurance-r4's interdiff review: one panic
+    /// at a parser's entry fails each of its 44 inputs on average).
+    #[test]
+    fn a_target_s_crashes_that_end_alike_are_named_once_with_their_count() {
+        let crashed = |target: &str, input: &str, how: &str| Finding::Crashed {
+            target: target.to_owned(),
+            input: format!("fuzz/corpus/{target}/{input}"),
+            how: how.to_owned(),
+        };
+        let panic = "exited 101: panicked at targets/read_tar.rs:12:5: boom";
+        let findings = [
+            crashed("read_tar", "a", panic),
+            crashed("read_tar", "b", panic),
+            crashed("read_tar", "c", "was ended by signal 11"),
+            crashed("read_zip", "a", panic),
+            Finding::NoCorpus {
+                target: "read_gz".to_owned(),
+            },
+        ];
+        assert_eq!(
+            named(&findings),
+            [
+                format!(
+                    "fuzz target \"read_tar\" crashes on 2 input(s), first \
+                     fuzz/corpus/read_tar/a: it {panic}"
+                ),
+                "fuzz target \"read_tar\" on fuzz/corpus/read_tar/c crashes: it was ended by \
+                 signal 11"
+                    .to_owned(),
+                format!("fuzz target \"read_zip\" on fuzz/corpus/read_zip/a crashes: it {panic}"),
+                "fuzz target \"read_gz\" has no committed corpus (§7)".to_owned(),
+            ]
+        );
+        // The breaker: each input named apart is one entry an input.
+        let apart: Vec<String> = findings.iter().map(Finding::in_short).collect();
+        assert_eq!(apart.len(), named(&findings).len() + 1);
+    }
+
+    /// Verifies: REQ-CI-6235. Technique: equivalence partitioning of a
+    /// crash's end -- panics at one place whose messages name each input's
+    /// own value, a panic at another place, a panic with no message, two
+    /// alike signals, an exit with no panic -- with the breaker a key on the
+    /// whole end. Oracle: one panic at a parser's entry is one defect
+    /// however its message reads per input (assurance-r4's second interdiff
+    /// review: `Truncated { at: 517 }`, the index past a length).
+    #[test]
+    fn a_target_s_crashes_at_one_panic_s_place_are_one_entry_whatever_their_messages() {
+        let crashed = |input: &str, how: &str| Finding::Crashed {
+            target: "read_tar".to_owned(),
+            input: format!("fuzz/corpus/read_tar/{input}"),
+            how: how.to_owned(),
+        };
+        let at = "exited 101: panicked at targets/read_tar.rs:40:9";
+        let findings = [
+            crashed("a", &format!("{at}: Truncated {{ at: 517 }}")),
+            crashed("b", &format!("{at}: Truncated {{ at: 12 }}")),
+            crashed(
+                "c",
+                "exited 101: panicked at targets/read_tar.rs:41:9: Truncated { at: 517 }",
+            ),
+            crashed("d", at),
+            crashed("e", "was ended by signal 11"),
+            crashed("f", "was ended by signal 11"),
+            crashed("g", "exited 1: error: no tar"),
+        ];
+        assert_eq!(
+            named(&findings),
+            [
+                format!(
+                    "fuzz target \"read_tar\" crashes on 3 input(s), first \
+                     fuzz/corpus/read_tar/a: it {at}: Truncated {{ at: 517 }}"
+                ),
+                "fuzz target \"read_tar\" on fuzz/corpus/read_tar/c crashes: it exited 101: \
+                 panicked at targets/read_tar.rs:41:9: Truncated { at: 517 }"
+                    .to_owned(),
+                "fuzz target \"read_tar\" crashes on 2 input(s), first \
+                 fuzz/corpus/read_tar/e: it was ended by signal 11"
+                    .to_owned(),
+                "fuzz target \"read_tar\" on fuzz/corpus/read_tar/g crashes: it exited 1: error: \
+                 no tar"
+                    .to_owned(),
+            ]
+        );
+        assert_eq!(
+            cause("exited 101: panicked at targets/read_tar.rs:40:9: Truncated { at: 517 }"),
+            ("exited 101: ", Some("targets/read_tar.rs:40:9"))
+        );
+        assert_eq!(
+            cause(at),
+            ("exited 101: ", Some("targets/read_tar.rs:40:9"))
+        );
+        assert_eq!(
+            cause("exited 1: error: no tar"),
+            ("exited 1: error: no tar", None)
+        );
+    }
+
+    /// Verifies: REQ-CI-6235. Technique: equivalence partitioning of a
+    /// job's log's end -- its verdict alone, wrapped to hanging lines, below
+    /// a program's panic; a program's `error:` line and lines not its own
+    /// after it; cargo's `error:` line and its indented lines; a label that
+    /// says nothing; none. Oracle: `atomos_output::Output::error`'s form,
+    /// the label and its hanging step, which a job writes last. Escape:
+    /// ESC-61.
+    #[test]
+    fn a_job_s_verdict_is_its_last_labelled_line_and_its_hanging_step() {
+        assert_eq!(
+            job_verdict("  FAIL  a finding\nerror: 1 finding(s)\n").as_deref(),
+            Some("1 finding(s)")
+        );
+        assert_eq!(
+            job_verdict(
+                "thread 'x' (1) panicked at a.rs:1:1:\non purpose\nerror: 2 find(s): a.rs:1 \
+                 in\n       atomos-x, b.rs:2 in fuzz/y\n\n"
+            )
+            .as_deref(),
+            Some("2 find(s): a.rs:1 in atomos-x, b.rs:2 in fuzz/y")
+        );
+        // A program's label, the job's panic after it: no verdict.
+        assert_eq!(
+            job_verdict("error: test failed\nthread 'main' (1) panicked at a.rs:1:1:\n"),
+            None
+        );
+        // Cargo's label and its indented lines read alike: why the driver
+        // asks for the verdict only of a job that exited 1.
+        assert_eq!(
+            job_verdict("error: 2 targets failed:\n    `-p atomos-zfs --lib`\n").as_deref(),
+            Some("2 targets failed: `-p atomos-zfs --lib`")
+        );
+        assert_eq!(job_verdict("on purpose\nerror: \n"), None);
+        assert_eq!(job_verdict("no label\n"), None);
+    }
+
     /// A tree of the files `paths`, each holding its own path.
     fn tree(paths: &[&str]) -> Tree {
         let mut tree = Tree::new();
@@ -709,11 +964,12 @@ mod tests {
         assert_eq!(targets(&Tree::new()), (Vec::new(), Vec::new()));
     }
 
-    /// Verifies: REQ-CI-9, REQ-CI-10, REQ-CI-11. Technique: one case of each
-    /// finding and bound, and the boundary of none left unrun. Oracle: the
-    /// stage's sentences -- a finding says what failed, how, and how to run it
-    /// again (§10), and a timeout how many later inputs of its target were not
-    /// run.
+    /// Verifies: REQ-CI-9, REQ-CI-10, REQ-CI-11, REQ-CI-6235. Technique: one
+    /// case of each finding and bound, and the boundary of none left unrun.
+    /// Oracle: the stage's sentences -- a finding says what failed, how, and
+    /// how to run it again (§10), a timeout how many later inputs of its
+    /// target were not run, and the job's verdict each finding without what
+    /// to do of it.
     #[test]
     fn a_finding_says_what_failed_and_how_to_run_it_again() {
         let timed_out = |bound, unreplayed| Finding::TimedOut {
@@ -762,6 +1018,33 @@ mod tests {
             .to_string(),
             "fuzz/corpus/read_gone/ is the corpus of no target: there is no fuzz/targets/read_gone.rs"
         );
+        // In the job's verdict, each is said without what to do of it.
+        let crashed = Finding::Crashed {
+            target: "read_tar".to_owned(),
+            input: "fuzz/corpus/read_tar/empty".to_owned(),
+            how: "exited 101: panicked at targets/read_tar.rs:12:5: boom".to_owned(),
+        };
+        assert_eq!(
+            crashed.in_short(),
+            "fuzz target \"read_tar\" on fuzz/corpus/read_tar/empty crashes: it exited 101: \
+             panicked at targets/read_tar.rs:12:5: boom"
+        );
+        assert_eq!(
+            crashed.to_string(),
+            format!("{}{reproduce}", crashed.in_short())
+        );
+        assert_eq!(
+            timed_out(Bound::Clock, 3).in_short(),
+            "fuzz target \"read_tar\" on fuzz/corpus/read_tar/empty times out: it waited past 120 \
+             s of the clock, and its 3 later input(s) were not run"
+        );
+        assert_eq!(
+            Finding::NoCorpus {
+                target: "read_zip".to_owned()
+            }
+            .in_short(),
+            "fuzz target \"read_zip\" has no committed corpus (§7)"
+        );
     }
 
     /// Verifies: REQ-CI-10, REQ-CI-436. Technique: equivalence
@@ -785,17 +1068,125 @@ mod tests {
     // said of why, not by a panic a test program it ran said above it on
     // purpose (decision 0154). Technique: error guessing -- a panic above
     // the job's own `error:` line, a log with no such line. Oracle: the
-    // job's own line, else its last words.
+    // job's own verdict, else none and its last words.
     #[test]
     fn a_job_s_last_error_line_is_its_reason_above_any_panic() {
         let tests = "thread 'a' panicked at src/a.rs:1:1:\non purpose\n\
                      error: test failed: b of atomos-b ended with status 101\n\
                      thread 'c' panicked at src/c.rs:2:2:\non purpose\n\
                      error: L1-L2 tests failed\n";
-        assert_eq!(super::job_s_last_words(tests), "L1-L2 tests failed");
         assert_eq!(
-            super::job_s_last_words("thread 'main' panicked at src/lib.rs:1:1:\nboom\n"),
+            super::job_verdict(tests).as_deref(),
+            Some("L1-L2 tests failed")
+        );
+        let panicked = "thread 'main' panicked at src/lib.rs:1:1:\nboom\n";
+        assert_eq!(super::job_verdict(panicked), None);
+        assert_eq!(
+            super::last_words(panicked),
             "panicked at src/lib.rs:1:1: boom"
         );
+    }
+
+    // Requirement: a failed job of the driver's own is named in the summary
+    // by what it said of why, as a thread of the driver's was (decision
+    // 0154; review finding 8 of 2026-12-23). Technique: partitions by the
+    // job's work (the driver's own, the shell script's), by its outcome,
+    // and by its log (a reason last, nothing). Oracle: the log's last line.
+    #[test]
+    fn a_failed_job_of_the_driver_s_own_is_said_with_its_own_reason() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let log = directory.path().join("lint-rules.log");
+        std::fs::write(
+            &log,
+            "  FAIL  a finding\nerror: 1 finding(s) of the repository's rules\n",
+        )
+        .expect("written");
+        let failed = || Outcome::Failed("it ended with status 1".to_owned());
+        let reasoned = Outcome::Failed(
+            "it ended with status 1: 1 finding(s) of the repository's rules".to_owned(),
+        );
+        assert_eq!(
+            super::reasoned(failed(), Exit::Code(1), &Work::Rules(Set::Lint), &log),
+            reasoned
+        );
+        assert_eq!(
+            super::reasoned(failed(), Exit::Code(1), &Work::Replay, &log),
+            reasoned
+        );
+        // The shell script's stage says its own in its log, above.
+        let legacy = Work::Legacy {
+            arguments: Vec::new(),
+        };
+        assert_eq!(
+            super::reasoned(failed(), Exit::Code(1), &legacy, &log),
+            failed()
+        );
+        // A log that says nothing, and an outcome that is no failure.
+        let silent = directory.path().join("silent.log");
+        std::fs::write(&silent, "").expect("written");
+        assert_eq!(
+            super::reasoned(failed(), Exit::Code(1), &Work::Rules(Set::Lint), &silent),
+            failed()
+        );
+        assert_eq!(
+            super::reasoned(
+                Outcome::Passed,
+                Exit::Code(0),
+                &Work::Rules(Set::Lint),
+                &log
+            ),
+            Outcome::Passed
+        );
+    }
+
+    /// Verifies: REQ-CI-6235. Technique: partitions of how the job ended
+    /// (exit 1, its own failure; 101, its panic; a signal) over the logs of
+    /// the sanitizers' job and of the replay, as each writes them, with a
+    /// breaker each: what the other rule says of the same log. Oracle:
+    /// `atomos_output::Output::error`'s form, which a job that fails by its
+    /// own word writes last before it exits 1 (assurance-r4-2: the
+    /// sanitizers' job, red by four finds, was said by a test's `on
+    /// purpose`; the replay's verdict keeps its target's panic). Escape:
+    /// ESC-61.
+    #[test]
+    fn a_failed_job_of_the_driver_s_own_is_said_by_its_verdict_over_a_program_s_panic() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let log = directory.path().join("job.log");
+        let said = |exit: Exit, work: &Work, text: &str| {
+            std::fs::write(&log, text).expect("written");
+            let how = Outcome::Failed("it ended with status 1".to_owned());
+            // No failure is said as nothing, which no partition expects.
+            super::reasoned(how, exit, work, &log)
+                .failure()
+                .unwrap_or_default()
+                .replacen("it ended with status 1: ", "", 1)
+        };
+        let sanitizer = Work::Sanitizer(crate::sanitizers::selection::Sanitizer::Address);
+        let panic = "thread 'session::tests::a_job' (7) panicked at \
+                     crates/atomos-archive-manager/src/session/mod.rs:587:74:\non purpose\n";
+        let on_purpose = "panicked at crates/atomos-archive-manager/src/session/mod.rs:587:74: \
+                          on purpose";
+        let verdict = "1 report(s) of the sanitizer, 1 find(s): stack-overflow at \
+                       crates/atomos-jinja/src/compiler/codegen.rs:448 in fuzz/render_template";
+        let sanitizers = format!("{panic}test session::tests::a_job ... ok\nerror: {verdict}\n");
+        assert_eq!(said(Exit::Code(1), &sanitizer, &sanitizers), verdict);
+        // The breaker: the job ended otherwise, its last words name the
+        // test's panic.
+        assert_eq!(said(Exit::Signal(9), &sanitizer, &sanitizers), on_purpose);
+        // The replay's own form: its verdict names its target's panic.
+        let crash = "fuzz target \"read_tar\" on fuzz/corpus/read_tar/x crashes: it exited 101: \
+                     panicked at targets/read_tar.rs:12:5: boom";
+        let replay = format!(
+            "  FAIL  {crash}; reproduce it: cargo run --manifest-path fuzz/Cargo.toml --bin \
+             read_tar < fuzz/corpus/read_tar/x\nerror: 1 finding(s) of the fuzz targets and their \
+             corpora: {crash}\n"
+        );
+        assert_eq!(
+            said(Exit::Code(1), &Work::Replay, &replay),
+            format!("1 finding(s) of the fuzz targets and their corpora: {crash}")
+        );
+        // The job's own panic below cargo's `error:` line: the panic.
+        let cargo = format!("error: test failed, to rerun pass `-p atomos-x --lib`\n{panic}");
+        assert_eq!(said(Exit::Code(101), &sanitizer, &cargo), on_purpose);
     }
 }
