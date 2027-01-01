@@ -2304,6 +2304,10 @@ fn a_project_s_tunnel_takes_its_server_key_from_the_project_s_vault() {
 /// The passphrase [`under_a_passphrase`] seals its vault under.
 const BEFORE_0057: &str = "the passphrase of a vault sealed before decision 0057";
 
+/// Bert's key, given with `--key` where a list is changed behind the vault's back.
+const BERT: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk";
+
 /// A vault sealed under [`BEFORE_0057`], as a project's vault was before
 /// decision 0057, at the floor's cost: its entries `pppoe-isp` and
 /// `wlan_office`.
@@ -2671,8 +2675,6 @@ fn a_key_swapped_into_a_pending_entry_is_refused_and_the_one_vouched_for_admitte
 }
 
 fn a_list_changed_behind_the_vault_s_back_is_refused_naming_the_difference() {
-    const BERT: &str =
-        "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk";
     let at = filled("swapped-list");
     let anna = at.join("anna/id_atomos");
     common::asks(&at, &anna, "anna", PHRASE);
