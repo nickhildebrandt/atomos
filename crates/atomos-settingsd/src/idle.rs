@@ -464,6 +464,45 @@ mod tests {
         assert_eq!(Timings::GNOME.lock_delay, LockDelay::DEFAULT);
     }
 
+    /// Verifies: REQ-PREFERENCES-3. Technique: boundary. Oracle: specification (decision 0340 point 6: one to fifteen minutes, five before the person chooses, nought read as fifteen).
+    ///
+    /// Every delay the desktop's declaration of the screen lock's delay
+    /// takes -- its bounds, nought and a second short of a minute among
+    /// them -- reads as a delay of one to fifteen minutes, nought as
+    /// fifteen, and its initial value as the delay before a person
+    /// chooses; the declaration's largest is the longest delay.
+    #[test]
+    fn every_delay_the_desktop_declares_reads_within_the_bound() {
+        use atomos_preferences_model::{Constant, DecidedBy, Kind};
+        use atomos_programs::settings::desktop::SCREEN_LOCK_DELAY;
+
+        let declared = SCREEN_LOCK_DELAY.definition();
+        let Kind::Unsigned { minimum, maximum } = declared.kind else {
+            panic!("the screen lock's delay is a number of seconds");
+        };
+        assert_eq!(Duration::from_secs(maximum), LockDelay::LONGEST.duration());
+        let read = |seconds: u64| LockDelay::nearest(Duration::from_secs(seconds)).duration();
+        assert_eq!(
+            read(0),
+            LockDelay::LONGEST.duration(),
+            "nought, GNOME's never"
+        );
+        for seconds in [minimum, 1, 59, 60, 61, 899, maximum] {
+            let delay = read(seconds);
+            assert!(
+                (LockDelay::SHORTEST.duration()..=LockDelay::LONGEST.duration()).contains(&delay),
+                "{seconds}: {delay:?}"
+            );
+        }
+        let DecidedBy::Person(person) = declared.decided_by else {
+            panic!("the screen lock's delay is the person's");
+        };
+        let Constant::Unsigned(initial) = person.initial else {
+            panic!("its initial value is a number of seconds");
+        };
+        assert_eq!(read(initial), LockDelay::DEFAULT.duration());
+    }
+
     /// Verifies: decision 0340 (the shortest delay still dims). Technique:
     /// boundary. Oracle: GNOME's dim at half the delay.
     #[test]

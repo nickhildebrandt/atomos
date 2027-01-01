@@ -43,6 +43,11 @@ atomos-picture = { workspace = true }
 # walked to its pixels for GNOME's mark of the initials, nothing decoded
 # (decision 0241, amended 2026-12-24).
 atomos-png = { workspace = true }
+# The desktop's settings, declared once beside the desktop shell's entry
+# (decision 0410): the Appearance page's settings are references to them,
+# their kinds the model's.
+atomos-preferences-model = { workspace = true }
+atomos-programs = { workspace = true }
 # The `PulseAudio` native protocol (decision 0241): the devices and the
 # defaults the Sound page shows, and the requests it makes of them.
 atomos-pulseaudio = { workspace = true }

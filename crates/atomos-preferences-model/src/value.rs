@@ -73,7 +73,8 @@
 //! ```
 //! use atomos_gettext::Message;
 //! use atomos_preferences_model::{
-//!     Applies, Constant, DecidedBy, Definition, Evidence, Kind, Person, Preference, Travels,
+//!     Admission, Applies, Constant, DecidedBy, Definition, Evidence, Kind, Person, Preference,
+//!     Serves, Travels, Way,
 //! };
 //!
 //! const DARK: Definition = Definition {
@@ -84,6 +85,8 @@
 //!         initial: Constant::Boolean(false),
 //!         source: Evidence::gnome("50"),
 //!         travels: Travels::Yes,
+//!         serves: Serves::Way(Way::Work),
+//!         admitted_by: Admission::Record("0410"),
 //!         private: false,
 //!         executes: false,
 //!         command_only: None,

@@ -3,19 +3,19 @@
 # against. Written by atomos -- a build adds what it installs, `atomos lock
 # update` raises it to the archive as it is now -- and kept in the project's
 # repository. Not edited by hand.
-archive 144792592f1cdddb3a9f7eb467fe6b4e777cf50949cb74aec1617745aac00ff3
+archive 5bc4deb75c636e0fec23e282c9b369df6c85ab11fd01847ad96fe661fa2b067e
 release debian/dists/trixie/InRelease 1795252544
 index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de496f80458c7e72a24ac 56634892
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
 index non-free/binary-amd64/Packages c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402 618338
 index non-free-firmware/binary-amd64/Packages 58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27 30773
-release debian/dists/trixie-updates/InRelease 1798683054
+release debian/dists/trixie-updates/InRelease 1798812580
 index main/binary-amd64/Packages 7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041 2351
 index contrib/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
-release debian-security/dists/trixie-security/InRelease 1798684823
-index main/binary-amd64/Packages 2d6c28d5266589a8945446811c8cd00df6f305cfa66e85510694337e37938d82 2339005
+release debian-security/dists/trixie-security/InRelease 1798781343
+index main/binary-amd64/Packages 52a5007359b4057929970de9e9cb3f531ed5d4e4251a113ef7be687ce1781bb0 2354406
 index contrib/binary-amd64/Packages 7fd8b35aa5c8c61e6918820be8410cccb855f11afd24842c6e07b6dd0219c4b0 12938
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages 365a16864bdd378f61fed57e03b2e5bca7384f28f20889e19d81ea2d27cacc86 693
@@ -82,19 +82,14 @@ package dconf-service 0.40.0-5 amd64 4a1feeda4605be8561ec32fb4d0655fbe2313e62e45
 package debconf 1.5.91 all 1ddc7e6c5925f748eefb7ca811d98e049f18c158bb21fbc7e122262ce6011e49 121088 debian/pool/main/d/debconf/debconf_1.5.91_all.deb oracles
 package debian-archive-keyring 2025.1 all 9ea7778e443144ca490668737a8ab22dd3e748bb99e805e22ec055abeb3c7fac 179244 debian/pool/main/d/debian-archive-keyring/debian-archive-keyring_2025.1_all.deb oracles
 package debianutils 5.23.2 amd64 720e43fda316676076498b4224ad3318049deafe60cc7c601011048de03ee97d 92360 debian/pool/main/d/debianutils/debianutils_5.23.2_amd64.deb oracles
-package dictionaries-common 1.30.10 all 8640d705119a9458dc7fdcaef77b5ec7e72b0378caa6fb238383f3f6103c8692 174176 debian/pool/main/d/dictionaries-common/dictionaries-common_1.30.10_all.deb oracles
 package diffutils 1:3.10-4 amd64 d3412669f7ae53ba895c3a509620ea7494ec1a36faa204c5215442ced381a479 386504 debian/pool/main/d/diffutils/diffutils_3.10-4_amd64.deb oracles
 package dirmngr 2.4.7-21+deb13u1+b5 amd64 385b4689f43678dbd097ada002ec19733179777ac2a6c0229ae292cae17f0833 383892 debian/pool/main/g/gnupg2/dirmngr_2.4.7-21+deb13u1+b5_amd64.deb oracles
 package dmsetup 2:1.02.205-2 amd64 4771f7ab0a907a8e5d02a6358ff016ae7cb49124906bada02fa882e141b615a0 82344 debian/pool/main/l/lvm2/dmsetup_1.02.205-2_amd64.deb oracles
 package dns-root-data 2025080400~deb13u1 all 9169fb129cce749d8bce007019c3a7cb66a81455060690aff3ae31238b793bde 5948 debian/pool/main/d/dns-root-data/dns-root-data_2025080400~deb13u1_all.deb oracles
 package dosfstools 4.2-1.2 amd64 628551496a02e80eee83054b9c696b06ba8177159bf0afe9a5b4ab2fb94b1b41 133092 debian/pool/main/d/dosfstools/dosfstools_4.2-1.2_amd64.deb oracles
 package dpkg 1.22.22 amd64 3e800c6d75e8e709007ed1c356e5fa8509a75c1694fb0a1183709abc9cfdc1f3 1537216 debian/pool/main/d/dpkg/dpkg_1.22.22_amd64.deb oracles
-package emacsen-common 3.0.8 all 8b164951c11937eae26b0528f65d75d5dda64985ec8ccf0cb48605842b4d5495 13636 debian/pool/main/e/emacsen-common/emacsen-common_3.0.8_all.deb oracles
 package eslint 6.4.0~dfsg+~6.1.9-12 all 1e02789fcf75daf94b2f800804c419bf970f6611aa1a995d209a90049de497ef 606112 debian/pool/main/e/eslint/eslint_6.4.0~dfsg+~6.1.9-12_all.deb oracles
 package faad 2.11.2-1 amd64 3c4b1188c853d48e768632d5dd60da8018922417cc9eeb85e4176b72763f5785 27304 debian/pool/main/f/faad2/faad_2.11.2-1_amd64.deb oracles
-package fcitx5 5.1.12-2 amd64 b6e24c79626a82570d5f98c8dab076e7a220cb71e9733eacea16eeef5e2ac7c2 198752 debian/pool/main/f/fcitx5/fcitx5_5.1.12-2_amd64.deb oracles
-package fcitx5-data 5.1.12-2 all 8d53bd6dd9ea1820ff3671fcf8f932d88d4b079288a57ddbf1f5729cafe6db66 6902824 debian/pool/main/f/fcitx5/fcitx5-data_5.1.12-2_all.deb oracles
-package fcitx5-modules 5.1.12-2 amd64 49c9503e2caa335872bd13f194461e88ef0f4087eae799e680a71f6aa13c8bf2 940828 debian/pool/main/f/fcitx5/fcitx5-modules_5.1.12-2_amd64.deb oracles
 package fdisk 2.41.5-0+deb13u1 amd64 7f37094ca3f63c3a07b4431532b0bcc4aa64291e75c48cabebf41bf42ad706b1 158640 debian/pool/main/u/util-linux/fdisk_2.41.5-0+deb13u1_amd64.deb oracles
 package findutils 4.10.0-3 amd64 3edf02b016456b6a98cefdbab99c5ce6f829b786f63affe970badea221aecfc7 700008 debian/pool/main/f/findutils/findutils_4.10.0-3_amd64.deb oracles
 package fish 4.0.2-1 amd64 56136a4d9bee8e8cc4fc7ae43d54c82b7eb49e4f24bb1853aad92659490b3a20 1882948 debian/pool/main/f/fish/fish_4.0.2-1_amd64.deb oracles
@@ -106,6 +101,7 @@ package fonts-cantarell 0.303.1-4 all 21f8160696cd2b51ac104e735fd63d0e2245cd84cf
 package fonts-dejavu-core 2.37-8 all 86635b3d25b3655fc11cb3ecc3af59f0bf19643b02b94f2de48bd10253cdba12 840460 debian/pool/main/f/fonts-dejavu/fonts-dejavu-core_2.37-8_all.deb oracles
 package fonts-dejavu-mono 2.37-8 all 3003e98a5debfdeadc7040a7f715fe9fe6fb67f68deacf6049b54e30f07fc014 488808 debian/pool/main/f/fonts-dejavu/fonts-dejavu-mono_2.37-8_all.deb oracles
 package gcc-14-base 14.2.0-19 amd64 5b6825de4263824b78c4c51f6476414f3b4e89c2ab63e81dc8b9b5501e867cf6 49432 debian/pool/main/g/gcc-14/gcc-14-base_14.2.0-19_amd64.deb oracles
+package gnome-settings-daemon-common 48.1-1 all 7c6fa9f6f1bd3fa9d12c516255812645e17339604ae87efdd3fdbd4130ea4391 639464 debian/pool/main/g/gnome-settings-daemon/gnome-settings-daemon-common_48.1-1_all.deb oracles
 package gnupg 2.4.7-21+deb13u1 all e68f0fd24a7a62f1112ae3e442564e134f21040492f11d1aefa7b18de93ebf6e 417112 debian/pool/main/g/gnupg2/gnupg_2.4.7-21+deb13u1_all.deb oracles
 package gnupg-l10n 2.4.7-21+deb13u1 all 65c0b5b06123f81f08cfa9b0be313cbc9cf6255c550d70eabd8b175ce8928a35 748620 debian/pool/main/g/gnupg2/gnupg-l10n_2.4.7-21+deb13u1_all.deb oracles
 package golang-1.24-go 1.24.4-1 amd64 93c6c109bbc0f1d55523282a16739d10634499c04f6d066a6aa58b67b687a44f 28672232 debian/pool/main/g/golang-1.24/golang-1.24-go_1.24.4-1_amd64.deb oracles
@@ -127,7 +123,6 @@ package gzip 1.13-1+deb13u1 amd64 74cf12212beee4ab8d473bdc0107abf9e8cef737492198
 package handlebars 3:4.7.7+~4.1.0-1 all 9fbb7a9e6b72371914caef099ac8574b066c4ba0e28a854ff2965b860aad93f0 198656 debian/pool/main/n/node-handlebars/handlebars_4.7.7+~4.1.0-1_all.deb oracles
 package hicolor-icon-theme 0.18-2 all d91fef83a186d3fc9fff293bfd7da4f684f736d15459d258a5a0d251168c1a35 11832 debian/pool/main/h/hicolor-icon-theme/hicolor-icon-theme_0.18-2_all.deb oracles
 package hostname 3.25 amd64 9c2a27e5d4d87137211fe46631b05b2ee8892ec76aae926304e4485ba02e1015 11024 debian/pool/main/h/hostname/hostname_3.25_amd64.deb oracles
-package hunspell-en-us 1:2020.12.07-4 all 962d774fd74f94ea8e781291319706fc5172d7d02c806e4c3a0c6af3ec9ccdc7 557976 debian/pool/main/s/scowl/hunspell-en-us_2020.12.07-4_all.deb oracles
 package init-system-helpers 1.69~deb13u1 all addf78073e1cbc5a5508937e11d2571055e29835e00ee8fab52a66775649378f 39360 debian/pool/main/i/init-system-helpers/init-system-helpers_1.69~deb13u1_all.deb oracles
 package iproute2 6.15.0-1 amd64 7b2dcade4a83ded723fcab21c5a53c47f29352c9c5e1661a089a1e481b3fb48a 1089184 debian/pool/main/i/iproute2/iproute2_6.15.0-1_amd64.deb oracles
 package iptables 1.8.11-2 amd64 95ba166bb68a76ca1513196dd59d91e3c33b2096884c6de80406f302b18a030e 360924 debian/pool/main/i/iptables/iptables_1.8.11-2_amd64.deb oracles
@@ -151,7 +146,6 @@ package libarchive-tools 3.7.4-4+deb13u1 amd64 2b5a2e176e77aa2939d9144d3422f5e29
 package libarchive13t64 3.7.4-4+deb13u1 amd64 12e06195a899e8db371803ed70111fc7302573d3ed84e967d3d48ef2d543ace8 350192 debian/pool/main/liba/libarchive/libarchive13t64_3.7.4-4+deb13u1_amd64.deb oracles
 package libasound2-data 1.2.14-1+deb13u1 all 04688afdff3769c0f685541daed7b2f6f0cb946799ddf1d5847ddf11fe245559 21188 debian/pool/main/a/alsa-lib/libasound2-data_1.2.14-1+deb13u1_all.deb oracles
 package libasound2t64 1.2.14-1+deb13u1 amd64 5495496142d57e5ad6d581ac5456ec3c87f872c109a2bfb815d154b673eebc67 380896 debian/pool/main/a/alsa-lib/libasound2t64_1.2.14-1+deb13u1_amd64.deb oracles
-package libaspell15 0.60.8.1-4 amd64 8be22785198a4e5de1e2c3a157e8cd99ec7d5843c8ac96a174ec701ba4ac28e2 337684 debian/pool/main/a/aspell/libaspell15_0.60.8.1-4_amd64.deb oracles
 package libassuan9 3.0.2-2 amd64 9d78ef8f016e7f24b5e20d1ce91939fe0f1f897e5f9059793201e930ded7eb8e 61520 debian/pool/main/liba/libassuan/libassuan9_3.0.2-2_amd64.deb oracles
 package libasyncns0 0.8-6+b5 amd64 e7958777b0e3586349c57ac759a95b68f80d28e5bd1c4225705198b39b436115 12028 debian/pool/main/liba/libasyncns/libasyncns0_0.8-6+b5_amd64.deb oracles
 package libatk-bridge2.0-0t64 2.56.2-1+deb13u2 amd64 c0fe87ea1bdca2f938eaa8286af5ad38ecd15cf18c6cfb5961d7d46ac3192325 68516 debian/pool/main/a/at-spi2-core/libatk-bridge2.0-0t64_2.56.2-1+deb13u2_amd64.deb oracles
@@ -215,16 +209,12 @@ package libedit2 3.1-20250104-1 amd64 b002ea172b9c1e34a67bc497c523c67bb74c3f0a4e
 package libegl-mesa0 25.0.7-2+deb13u1 amd64 0ddebd7e91b048aac812611d6bd008343386cb140b51e5e66df74c6b6263be65 128456 debian/pool/main/m/mesa/libegl-mesa0_25.0.7-2+deb13u1_amd64.deb oracles
 package libegl1 1.7.0-1+b2 amd64 62e7bc8ccd47a60e55aad17f83d8d474310d782eb8589bbce2ab714c31712406 34588 debian/pool/main/libg/libglvnd/libegl1_1.7.0-1+b2_amd64.deb oracles
 package libelf1t64 0.192-4 amd64 94497b7e17b6f574a0605b380d454e20d3f01a9c63b70c2a2263f679d30053e1 189408 debian/pool/main/e/elfutils/libelf1t64_0.192-4_amd64.deb oracles
-package libenchant-2-2 2.8.2+dfsg1-3 amd64 83f208d89db1c48e6ede8a23e8ffa2bcddd4f99427bfd1279201247bbf27ca58 56756 debian/pool/main/e/enchant-2/libenchant-2-2_2.8.2+dfsg1-3_amd64.deb oracles
 package libepoxy0 1.5.10-2 amd64 4c4c8024f2175086de65bca9fdc3fbb967f2863ebf249d489c66d0c8103dd3a3 192728 debian/pool/main/libe/libepoxy/libepoxy0_1.5.10-2_amd64.deb oracles
 package libevdev2 1.13.4+dfsg-1 amd64 02e85fb9461b85b23f775d5fcf5a31c55d37bec40b63fd98ca5d3a2763714ae7 32372 debian/pool/main/libe/libevdev/libevdev2_1.13.4+dfsg-1_amd64.deb oracles
 package libevent-2.1-7t64 2.1.13-stable-1~deb13u1 amd64 9a2a9a6c4ceaafe280f8f39ffa217bb50719c5e79feb75f412755c4036a76ca0 182984 debian/pool/main/libe/libevent/libevent-2.1-7t64_2.1.13-stable-1~deb13u1_amd64.deb oracles
 package libexpat1 2.9.0-1~deb13u1 amd64 feff874772cae904ae4d24e917b35664952bec4b4ae9100a4edda5a7fa746832 125744 debian/pool/main/e/expat/libexpat1_2.9.0-1~deb13u1_amd64.deb oracles
 package libext2fs2t64 1.47.2-3+b12 amd64 9f5783fa48239e42260d41846fbc6c8b19c233251063524456096195660eaa09 212664 debian/pool/main/e/e2fsprogs/libext2fs2t64_1.47.2-3+b12_amd64.deb oracles
 package libfaad2 2.11.2-1 amd64 704c52b3f5c44e40a92eddad6c017ce892909702d0c3ee2c9b2eb2423ec38d3c 168224 debian/pool/main/f/faad2/libfaad2_2.11.2-1_amd64.deb oracles
-package libfcitx5config6 5.1.12-2 amd64 e40ac6e60e2679a43c04954b0cfb1faeae1478036a2e33b89e9c61621581fa1c 58540 debian/pool/main/f/fcitx5/libfcitx5config6_5.1.12-2_amd64.deb oracles
-package libfcitx5core7 5.1.12-2 amd64 304ef55001c6f6e6f61eb55f332c621ed523eec30fcec9a6c60469729a3a3313 340108 debian/pool/main/f/fcitx5/libfcitx5core7_5.1.12-2_amd64.deb oracles
-package libfcitx5utils2 5.1.12-2 amd64 e350d7245d82456ab5ee09766f7a8b8db9eb1236de34897fd5690f87c14d709f 234544 debian/pool/main/f/fcitx5/libfcitx5utils2_5.1.12-2_amd64.deb oracles
 package libfdisk1 2.41.5-0+deb13u1 amd64 7f96d173cc01787201691f80ca9b335b8c7d6cdcc6fb81011302d4a005ff5089 214600 debian/pool/main/u/util-linux/libfdisk1_2.41.5-0+deb13u1_amd64.deb oracles
 package libffi8 3.4.8-2 amd64 0ebdc340de33333639c3c63874cd4b15ac2e83dfa1ef3053b7eefaf4919f4f68 24144 debian/pool/main/libf/libffi/libffi8_3.4.8-2_amd64.deb oracles
 package libfido2-1 1.15.0-1+b1 amd64 094fc0fe20c652be848ab2a8b3793eb03bc4327140ebd232145356352004e6c0 78728 debian/pool/main/libf/libfido2/libfido2-1_1.15.0-1+b1_amd64.deb oracles
@@ -270,7 +260,6 @@ package libharfbuzz-subset0 10.2.0-1+deb13u1 amd64 2d0de8588408af221927b372c3c8d
 package libharfbuzz0b 10.2.0-1+deb13u1 amd64 932165b933e5eb633293afe984a983ebe89cb27c923ce7208626f1da6c0c7941 478952 debian/pool/main/h/harfbuzz/libharfbuzz0b_10.2.0-1+deb13u1_amd64.deb oracles
 package libhiredis1.1.0 1.2.0-6+b3 amd64 dae3af5380cb0c12e170271f19d318529331cfa17b5fa47971837b3e2a49bb83 50828 debian/pool/main/h/hiredis/libhiredis1.1.0_1.2.0-6+b3_amd64.deb oracles
 package libhogweed6t64 3.10.1-1 amd64 b059ed155115ac09da295322de48ee1ed58ef5fa45edcc9e12ff0e94636ef25f 335240 debian/pool/main/n/nettle/libhogweed6t64_3.10.1-1_amd64.deb oracles
-package libhunspell-1.7-0 1.7.2+really1.7.2-10+b4 amd64 a9427e5220e71f8c04c6c0f87826c6fef98e2bab6994a87d6d82e8a120790ecf 236980 debian/pool/main/h/hunspell/libhunspell-1.7-0_1.7.2+really1.7.2-10+b4_amd64.deb oracles
 package libice6 2:1.1.1-1 amd64 38185997162793b5dfb768644badc57852879784a2f9d83c6c4e47efa5e36698 65376 debian/pool/main/libi/libice/libice6_1.1.1-1_amd64.deb oracles
 package libicu76 76.1-4 amd64 c1bf762996de9ecba9b9d871e4928a8090f023a3e9e7fa3240b3d90f892a01dc 9722072 debian/pool/main/i/icu/libicu76_76.1-4_amd64.deb oracles
 package libidn2-0 2.3.8-2 amd64 90b039bcdc4578f8e1c4935adf8dbb525e36a164deefdbbb8c45bac347d48278 109096 debian/pool/main/libi/libidn2/libidn2-0_2.3.8-2_amd64.deb oracles
@@ -427,7 +416,6 @@ package libsystemd0 257.13-1~deb13u1 amd64 ab0d4127b5e46e6f8c015a1db15a62ba9ae27
 package libtasn1-6 4.20.0-2+deb13u1 amd64 23fec6e06583ce2bad9b2c04c9b485e90440e259b1abf8677cd80d3ce60831ad 50112 debian/pool/main/libt/libtasn1-6/libtasn1-6_4.20.0-2+deb13u1_amd64.deb oracles
 package libteamdctl0 1.31-1+b2 amd64 05deaf3ed534c32213071e7e2d1b804117bd767e8fb52c5560d9cb8d4253008d 11756 debian/pool/main/libt/libteam/libteamdctl0_1.31-1+b2_amd64.deb oracles
 package libtext-charwidth-perl 0.04-11+b4 amd64 3a1d44df306e0252e8a16df07eba457bc9f2ef736ee890a1c35ffdfd548eafa0 9476 debian/pool/main/libt/libtext-charwidth-perl/libtext-charwidth-perl_0.04-11+b4_amd64.deb oracles
-package libtext-iconv-perl 1.7-8+b4 amd64 542c8500e1742a120d7586eee3157b7240d47f2670ae73fc987ea404df53e875 14448 debian/pool/main/libt/libtext-iconv-perl/libtext-iconv-perl_1.7-8+b4_amd64.deb oracles
 package libtext-wrapi18n-perl 0.06-10 all 17f98c7c09af8ac3bdbfd5a5dad32f3f51c71b02cdfc411366f49092a395de85 8808 debian/pool/main/libt/libtext-wrapi18n-perl/libtext-wrapi18n-perl_0.06-10_all.deb oracles
 package libthai-data 0.1.29-2 all fd38d40602834d510a29140bd27fd48485105e834f03dccab1c02e2edaa794dd 167504 debian/pool/main/libt/libthai/libthai-data_0.1.29-2_all.deb oracles
 package libthai0 0.1.29-2+b1 amd64 e6364c07aeeffe9a95f267061d9df168e48e9dc9126c3b40e19dc829f67702a7 49420 debian/pool/main/libt/libthai/libthai0_0.1.29-2+b1_amd64.deb oracles
@@ -483,11 +471,9 @@ package libx11-xcb1 2:1.8.12-1 amd64 e05f94d21a932fba5b09b9b13d99df776b155d3bc79
 package libxau6 1:1.0.11-1 amd64 689a9f0e0ba3e2c65431f864871e303ee904de69dd28abfc462663fae030227f 20392 debian/pool/main/libx/libxau/libxau6_1.0.11-1_amd64.deb oracles
 package libxaw7 2:1.0.16-1 amd64 e79f3ab51ecbbfd3414a0568a8947ac59a29c30d631e6c7b6e07ea46e688c047 211848 debian/pool/main/libx/libxaw/libxaw7_1.0.16-1_amd64.deb oracles
 package libxcb-dri3-0 1.17.0-2+b1 amd64 f446d42fb5fcebbb3e347368ba83616769fdb271d85b2f49048e337f3163d267 106892 debian/pool/main/libx/libxcb/libxcb-dri3-0_1.17.0-2+b1_amd64.deb oracles
-package libxcb-ewmh2 0.4.2-1 amd64 9dda3db4efb484c7047f0629c14aba9ab0dbe8bde7461e1ed6c90525cfbbc0d4 32764 debian/pool/main/x/xcb-util-wm/libxcb-ewmh2_0.4.2-1_amd64.deb oracles
 package libxcb-glx0 1.17.0-2+b1 amd64 cc59a3fa1c4ce376c3a32798179950810bd7b9be9a35bc76de1f5b5e7cc3925e 122380 debian/pool/main/libx/libxcb/libxcb-glx0_1.17.0-2+b1_amd64.deb oracles
 package libxcb-icccm4 0.4.2-1 amd64 28f04c7fa76939bbc03fbaa1191dc58200c0c894d48ac6105a7039ba4d223b4a 27460 debian/pool/main/x/xcb-util-wm/libxcb-icccm4_0.4.2-1_amd64.deb oracles
 package libxcb-image0 0.4.0-2+b2 amd64 81e2654e1b1da5cff9ea2bf46970a46eb5c81f1e35b1356691705e8cd6ab3ed6 22172 debian/pool/main/x/xcb-util-image/libxcb-image0_0.4.0-2+b2_amd64.deb oracles
-package libxcb-imdkit1 1.0.9-1+b1 amd64 e094dda6fc40480f43b388965ffc044e154360835e559edde465e7b89a5299a5 280072 debian/pool/main/x/xcb-imdkit/libxcb-imdkit1_1.0.9-1+b1_amd64.deb oracles
 package libxcb-keysyms1 0.4.1-1 amd64 6989138382e5b9966aa731db68f851858c1d40cf8c98d7e5d7952c9e5a09d710 16700 debian/pool/main/x/xcb-util-keysyms/libxcb-keysyms1_0.4.1-1_amd64.deb oracles
 package libxcb-present0 1.17.0-2+b1 amd64 db95ea4630c55bd7f3281cb60ccf75b1627ef2f4399e1939f8f6161e584a92fb 105612 debian/pool/main/libx/libxcb/libxcb-present0_1.17.0-2+b1_amd64.deb oracles
 package libxcb-randr0 1.17.0-2+b1 amd64 f5d9fe5fdf797918f81f0abf6cfd4270bd54659540cddb4da709ab7154523214 116736 debian/pool/main/libx/libxcb/libxcb-randr0_1.17.0-2+b1_amd64.deb oracles
