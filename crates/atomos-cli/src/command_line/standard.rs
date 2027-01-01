@@ -379,6 +379,7 @@ pub const WORDS: &[&str] = &[
     "verbose",
     "verify",
     "version",
+    "warn",
     "why",
     "wipe",
     "write",

@@ -767,7 +767,7 @@ fn sealed_to_its_tpm() -> [Expectation; 4] {
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
             check: Check::CommandRefused {
-                argv: kept_as_asked(&[]),
+                argv: kept_as_asked(SSH_HOST_KEY_SEALING_PROVEN_UNIT, &[]),
                 needle: format!("the sealing left no credential at {SSH_HOST_KEY_SEALED_NOW}"),
             },
         },
@@ -782,9 +782,12 @@ fn sealed_to_its_tpm() -> [Expectation; 4] {
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
             check: Check::CommandRefused {
-                argv: kept_as_asked(&[&format!(
-                    "--property=BindReadOnlyPaths=/dev/null:{SSH_HOST_KEY_HANDED}"
-                )]),
+                argv: kept_as_asked(
+                    SSH_HOST_KEY_HANDED_KEPT_UNIT,
+                    &[&format!(
+                        "--property=BindReadOnlyPaths=/dev/null:{SSH_HOST_KEY_HANDED}"
+                    )],
+                ),
                 needle: format!(
                     "PID 1 handed the sealed key on at this start ({SSH_HOST_KEY_HANDED})"
                 ),
@@ -794,6 +797,14 @@ fn sealed_to_its_tpm() -> [Expectation; 4] {
     ]
 }
 
+/// The transient unit the claim `ssh:host_key_sealing_proven` asks
+/// `atomos-init` in, by `systemd-run --unit=`.
+const SSH_HOST_KEY_SEALING_PROVEN_UNIT: &str = "atomos-ssh-host-key-sealing-proven.service";
+
+/// The transient unit the claim `ssh:host_key_handed_kept` asks
+/// `atomos-init` in, by `systemd-run --unit=`.
+const SSH_HOST_KEY_HANDED_KEPT_UNIT: &str = "atomos-ssh-host-key-handed-kept.service";
+
 /// What puts the host key a start sealed on the ESP asked as a start
 /// leaves it where the result it needs did not come (systemd 257 may count
 /// a command of a unit with `PrivatePIDs=yes` done while it still runs,
@@ -802,20 +813,23 @@ fn sealed_to_its_tpm() -> [Expectation; 4] {
 /// no sealed key PID 1 handed on, no host key in its place -- but for what
 /// `more` lays there, and to which the ESP is read-only, so that the claim
 /// changes nothing even where the program would act. Asked without a shell:
-/// `systemd-run` passes on what the program says.
-fn kept_as_asked(more: &[&str]) -> Vec<String> {
-    let mut argv: Vec<String> = [
-        "systemd-run",
-        "--quiet",
-        "--wait",
-        "--pipe",
-        "--collect",
-        "--property=TemporaryFileSystem=/run",
-        "--property=ReadOnlyPaths=-/efi",
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .collect();
+/// `systemd-run` passes on what the program says. The unit is `unit`, the
+/// claim's own name: its refusal fails it, and systemd says so at
+/// `warning` under that name, which a start's list names alone (roadmap
+/// M22.420) -- never under a name systemd makes up for any transient unit.
+fn kept_as_asked(unit: &str, more: &[&str]) -> Vec<String> {
+    let mut argv: Vec<String> = ["systemd-run", "--quiet", "--wait", "--pipe", "--collect"]
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    argv.push(format!("--unit={unit}"));
+    argv.extend(
+        [
+            "--property=TemporaryFileSystem=/run",
+            "--property=ReadOnlyPaths=-/efi",
+        ]
+        .map(str::to_owned),
+    );
     argv.extend(more.iter().map(|property| (*property).to_owned()));
     argv.extend([
         atomos_programs::INIT.path.to_owned(),

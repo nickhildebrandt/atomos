@@ -74,10 +74,10 @@ use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
     CHECK_EVERY_FRAME, COUNT_KEYS, DesktopMachine, a_desktop_built, a_desktop_built_choosing,
     a_desktop_built_in, a_desktop_machine, a_desktop_machine_asking, a_desktop_machine_attacked,
-    a_desktop_machine_on, a_desktop_machine_raised, a_desktop_machine_raised_asking,
-    a_desktop_machine_showing, a_desktop_started, a_stopped_session_leaves_its_handover_frame,
-    as_ada, every_app_draws, from_power_on, handed_over_from_the_firmware,
-    her_settings_for_the_pictures, its_hardware, spread, the_compositor_s_cost, until_logged_in,
+    a_desktop_machine_on, a_desktop_machine_raised, a_desktop_machine_showing, a_desktop_started,
+    a_stopped_session_leaves_its_handover_frame, as_ada, every_app_draws, from_power_on,
+    handed_over_from_the_firmware, her_settings_for_the_pictures, its_hardware, spread,
+    the_compositor_s_cost, until_logged_in,
 };
 use crate::acceptance::desktop_apps::{an_alarm_opens_the_clocks, an_ended_app_leaves_no_picture};
 use crate::acceptance::desktop_hostile::{
@@ -97,6 +97,7 @@ use crate::acceptance::graphics_device::{
 use crate::acceptance::help::the_manual_and_its_browser_answered;
 use crate::acceptance::portal::only_the_portal_takes_a_picture;
 use crate::acceptance::settings::the_settings_show_the_sound_card;
+use crate::acceptance::start_said::StartOf;
 use crate::acceptance::transfer::text_passes_between_two_apps;
 use crate::acceptance::vm::broken_again;
 
@@ -1308,8 +1309,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // answers helper, the Clocks a place, the Settings a page.
     // A change of the machine's zone followed by the Clocks and their alarm
     // service (decision 0331).
-    // Its boot's journal holds nothing at `err` or worse, and its running
-    // sound stack said nothing at `warning` or worse (M22.420).
+    // Its start, its person's session's among it, says at `warning` or
+    // worse exactly the lines its list names, each with its carrier, its
+    // fact or the virtual machine, and its running sound stack nothing
+    // (M22.420).
     // And through all of it no process killed for its memory, the memory's
     // pressure read out (Q-229, measurement 0193). Before the hostile
     // clients, ada opens every app and logs out with them open, and is
@@ -1328,7 +1331,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // environment, so that a run that blesses its pictures draws what one
     // that does not draws (CONTRIBUTING.md §5d rule 32).
     let at = workspace();
-    let powered_on = a_desktop_machine_raised_asking(&at, &[COUNT_KEYS]);
+    // Its test daemon handed the breaker of the start's list (M22.420),
+    // whose one line the claim below names.
+    let powered_on =
+        acceptance::desktop::a_desktop_machine_raised_asking_broken(&at, &[COUNT_KEYS]);
     its_start_said(&powered_on, &at);
     // Nothing of the session is acted on before the machine's claims are
     // told: one of them stops the session and starts it anew.
@@ -1355,10 +1361,10 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // -- and the shell's parts.
     acceptance::desktop_apps::the_session_s_own_units_run(port, &key);
     its_first_boot_holds_what_it_claims(&told.said().plain(), &machine, port, &root);
-    acceptance::journal::the_boot_said_no_error_and_its_sound_stack_no_warning(
-        port,
-        &at.join("keys/ssh-root"),
-    );
+    acceptance::start_said::said_its_list_and_its_breaker(StartOf::Desktop, &machine.journal());
+    acceptance::journal::the_sound_stack_said_no_warning(&|script| {
+        acceptance::pooled::as_root(port, &root, script)
+    });
     acceptance::desktop::the_compositor_is_told_its_session_by_systemd(port, &root, &[COUNT_KEYS]);
     let shell = the_shell_of_her_first_session(&machine, port, (&key, &root));
     // A logout (M0.200): ada opens every app and logs out with them open,

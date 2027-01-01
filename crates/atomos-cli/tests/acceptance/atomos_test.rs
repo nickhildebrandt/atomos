@@ -496,8 +496,21 @@ pub(crate) fn atomos_test_narrowed(
     (arguments, elsewhere): (&[&str], &[&str]),
     typed: &[&str],
 ) -> (String, bool) {
+    atomos_test_narrowed_keeping(image, at, ((arguments, elsewhere), typed), None)
+}
+
+/// The same, the run's machines' consoles -- each serial log, test daemon's
+/// transcript and journal as the machine wrote it -- kept in the directory
+/// `consoles` where it names one (`ATOMOS_TEST_CONSOLES`, the manual's "The
+/// machines' consoles"), whether the run passed or failed.
+pub(crate) fn atomos_test_narrowed_keeping(
+    image: &Path,
+    at: &Path,
+    ((arguments, elsewhere), typed): ((&[&str], &[&str]), &[&str]),
+    consoles: Option<&Path>,
+) -> (String, bool) {
     let told = in_the_tier((arguments, elsewhere), release_tier());
-    atomos_test_run(image, at, (&told, typed), "real")
+    atomos_test_run(image, at, (&told, typed), ("real", consoles))
 }
 
 /// What [`atomos_test_narrowed`] hands `atomos test` in the tier `release`
@@ -607,14 +620,15 @@ pub(crate) fn atomos_test_command(
 /// `atomos test` of `image`, its machine keeping the clock `clock` names
 /// (`ATOMOS_TEST_CLOCK`), with `arguments` said as they are -- what the long
 /// tier leaves out of others is the test's to leave out here -- and `typed`
-/// on its standard input: what it said, and whether it passed.
+/// on its standard input, its machines' consoles kept in `consoles` where
+/// it names a directory: what it said, and whether it passed.
 pub(crate) fn atomos_test_run(
     image: &Path,
     at: &Path,
     (arguments, typed): (&[&str], &[&str]),
-    clock: &str,
+    (clock, consoles): (&str, Option<&Path>),
 ) -> (String, bool) {
-    atomos_test_ran(image, at, (arguments, typed), (clock, None))
+    atomos_test_ran(image, at, (arguments, typed), (clock, None, consoles))
 }
 
 /// The most hours [`atomos_test_lived`] lets a long run live: what
@@ -642,16 +656,17 @@ pub(crate) fn atomos_test_lived(
         "a long run of {hours} hours does not fit its timeout, Timeout::LongRun: it takes 1 to \
          {LIVED_AT_MOST}"
     );
-    atomos_test_ran(image, at, (arguments, typed), ("real", Some(hours)))
+    atomos_test_ran(image, at, (arguments, typed), ("real", Some(hours), None))
 }
 
-/// [`atomos_test_run`], on the clock `clock`, and the long run of the hours
-/// `long_run` where one is said.
+/// [`atomos_test_run`], on the clock `clock`, the long run of the hours
+/// `long_run` where one is said, and its machines' consoles kept in
+/// `consoles` where it names a directory.
 fn atomos_test_ran(
     image: &Path,
     at: &Path,
     (arguments, typed): (&[&str], &[&str]),
-    (clock, long_run): (&str, Option<u32>),
+    (clock, long_run, consoles): (&str, Option<u32>, Option<&Path>),
 ) -> (String, bool) {
     shared_with_every_test(&at.join("cache"));
     steps_of_the_run(&at.join("cache"));
@@ -661,6 +676,9 @@ fn atomos_test_ran(
         .env("ATOMOS_TEST_CLOCK", clock);
     if let Some(hours) = long_run {
         command = command.env("ATOMOS_TEST_LONG_RUN", hours.to_string());
+    }
+    if let Some(kept) = consoles {
+        command = command.env("ATOMOS_TEST_CONSOLES", kept);
     }
     // A command that needed nothing has stopped listening, which is no
     // failure of its: a run takes no unread input for one.

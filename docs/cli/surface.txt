@@ -325,6 +325,7 @@ atomos test
     --settings <FILE>...
     --network-manager-preview
     --peer <NETWORK/NAME=FILE>...
+    --warn <LINE>
 
 atomos validate
     [CONFIG]

@@ -197,6 +197,9 @@ pub(crate) struct Asked<'a> {
     /// The claims answered and not broken in the breaking run (measurement
     /// 0073): none, unless told.
     pub(crate) unbroken: &'a [Unbroken],
+    /// The line the image's test daemon says at `warning` as it begins,
+    /// handed it as `atomos.warned` (`--warn`): none, unless told.
+    pub(crate) warn: Option<&'a str>,
     /// The devices' own files the prober stands on their networks as
     /// (Q-251).
     pub(crate) borrowed: &'a [Borrowed],
@@ -1460,6 +1463,23 @@ fn testable<'a>(path: &'a Path, missing: &[String]) -> Result<&'a Path, Warning>
     }
 }
 
+/// The system credential `atomos.<name>` holding `value`, a file of its own
+/// in `at`, `<name>.credential`, as systemd takes one handed through the
+/// firmware: `io.systemd.credential:<name>=<value>` (smbios-type-11(7)).
+///
+/// # Errors
+///
+/// Where the file cannot be written.
+fn credential(at: &Path, name: &str, value: &str) -> Result<PathBuf, Error> {
+    let file = at.join(format!("{name}.credential"));
+    std::fs::write(
+        &file,
+        format!("io.systemd.credential:atomos.{name}={value}"),
+    )
+    .with_context(|| format!("writing {}", file.display()))
+    .map(|()| file)
+}
+
 /// What the prober is handed beside what the image carries: from the keys
 /// directory, the instance's root, which it asks a site of the internal CA's
 /// by (Q-198), the files of the devices it joins as, and the keys the build
@@ -1478,6 +1498,9 @@ struct Beside<'a> {
     /// The claims the run leaves out, an id a line -- handed to both
     /// machines.
     left_out: Option<&'a str>,
+    /// The line the image's test daemon says at `warning` as it begins
+    /// (`--warn`): handed to the image alone.
+    warn: Option<&'a str>,
     /// The networks the image joins that another machine of the project
     /// runs, each with the image's name: handed to the prober.
     provided: Option<&'a str>,
