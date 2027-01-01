@@ -95,7 +95,7 @@ stage names, the tiers and the exit codes stay; what runs them changes.
 | `atomos-journal-export` | systemd's Journal Export Format, read once in both its forms, by which the hardware record names what drew a machine's frames from the session's entries journalctl exports (amendment of 2026-12-30, roadmap M7.114) | `thiserror` |
 | `atomos-json` | atomos's one JSON, read and written (roadmap M3.104): the records, the verdicts and the history the driver keeps, and what Cargo and the bench say | `atomos-error`, `atomos-secret`, `atomos-text-location`; `itoa`, `memchr`, `serde`, `thiserror`, `zmij` |
 | `atomos-output` | the one way every tool of ours speaks to a terminal (§6b): the route, its steps, the log and the summary; its I/O is its purpose | `atomos-arguments`, `atomos-catalogue`, `atomos-error`, `atomos-json`, `atomos-quantity-notation`, `atomos-syscall-process`, `atomos-terminal-text`; `serde`, `thiserror` |
-| `atomos-programs` | atomos's own programs, each declared once with its crate, and the sets the release and the bench derive from that one table; the words of the one build of every program, declared once and read by the one reader of command lines (amendment of 2026-12-29, the command spelled by the standard); each program's settings declared beside it (amendment of 2026-12-30); the owner's closed list of the acts a program does by itself, which C-STATE-1 holds the grants of every change of persistent state to | `atomos-arguments`, `atomos-namespace`, `atomos-preferences-model`; `thiserror` |
+| `atomos-programs` | atomos's own programs, each declared once with its crate, and the sets the release and the bench derive from that one table; the words of the one build of every program, declared once and read by the one reader of command lines (amendment of 2026-12-29, the command spelled by the standard); each program's settings declared beside it (amendment of 2026-12-30), the desktop's among them (amendment of 2027-01-01); the owner's closed list of the acts a program does by itself, which C-STATE-1 holds the grants of every change of persistent state to | `atomos-arguments`, `atomos-gettext`, `atomos-namespace`, `atomos-preferences-model`; `thiserror` |
 | `atomos-preferences-model` | every setting of an atomos program declared once with its deciding level, a person's values, both settings files' forms and the one resolution of a value and its source, with no input or output (amendment of 2026-12-30; roadmap M22.617) | `atomos-cbor`, `atomos-gettext`, `atomos-hexadecimal`; `thiserror` |
 | `atomos-cbor` | CBOR read and written once ([decision 0322](0322-cbor-read-and-written-once.md)), which both settings files are written in (amendment of 2026-12-30) | `thiserror` |
 | `atomos-secret-patterns` | the secrets scan of one file and the one redaction of evidence (decision 0059), which the secrets stage and the admission run, by its feature `scan`; whether a text holds a private key, the one judgement of it (roadmap M0.604); and the words that name a secret in a field's name, by which `atomos-conformance`'s C-SECRET-1 reads a field (amendment of 2026-12-28; roadmap M22.701) | `memchr`, `regex` |
@@ -1689,3 +1689,12 @@ reach a terminal or a journal through them. The reader links that form's
 crate, `atomos-terminal-text`, which the driver linked already through
 `atomos-output`: a leaf of no dependency, so that nothing more is built or
 linked than before.
+
+## Amendment of 2027-01-01: the desktop's settings' summaries in `atomos-programs` (M22.617, block desktopsettings)
+
+The desktop's settings are declared beside the desktop shell's entry in
+`atomos-programs` (decision 0410 point 1), each with its one-line summary,
+an atomos-gettext `Message` the Settings translate. `atomos-gettext`, a
+test's dependency of the crate until now, becomes one of its own; it is in
+the driver's closure already, through `atomos-preferences-model`, so
+nothing the driver links is new.

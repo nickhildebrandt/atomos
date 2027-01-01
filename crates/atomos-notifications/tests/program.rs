@@ -6,7 +6,9 @@
 //! directory of the test's own: it serves, keeps what it holds across a
 //! restart, writes a burst within a second and twice at the most, writes
 //! what waits before `SIGTERM` ends it, answers and signals the owner of
-//! the shell's name alone and follows that name's owner, ends with its bus
+//! the shell's name alone and follows that name's owner, follows Do Not
+//! Disturb as the person's setting the shell and the Settings share, ends
+//! with its bus
 //! and when a name of its own is another's, says why it cannot start, says
 //! its version, and links Debian's C library alone.
 //!
@@ -35,14 +37,19 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::Priority;
+use atomos_journal::Recording;
 use atomos_journal::message::notifications::{
     NOTIFICATIONS_NOT_SERVED, NOTIFICATIONS_RECORD_NOT_READ, NOTIFICATIONS_RECORD_NOT_WRITTEN,
     NOTIFICATIONS_RECORD_WRITTEN_AGAIN, NOTIFICATIONS_SERVING, NOTIFICATIONS_STOPPING,
 };
 use atomos_namespace::ReverseDomainName;
+use atomos_notifications::desktop::IDENTIFIER;
 use atomos_notifications::pacing::TURN;
 use atomos_notifications::service::{FREEDESKTOP, FREEDESKTOP_PATH, INTERFACE, PATH, SHELL};
 use atomos_notifications::store::PER_APP;
+use atomos_preferences::{Change, Places, Preferences};
+use atomos_programs::settings::desktop::{DO_NOT_DISTURB, SETTINGS};
+use atomos_syscall_process::locked::Locked;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::Bus;
 use atomos_testkit::namespaces::Test;
@@ -74,6 +81,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "the_shell_s_name_owner_alone_is_answered_and_signalled",
         body: the_shell_s_name_owner_alone_is_answered_and_signalled,
+    },
+    Test {
+        name: "do_not_disturb_is_one_setting_the_shell_and_the_settings_share",
+        body: do_not_disturb_is_one_setting_the_shell_and_the_settings_share,
     },
     Test {
         name: "a_stranger_s_word_that_it_owns_the_shell_s_name_makes_it_no_shell",
@@ -192,9 +203,13 @@ impl Daemon {
         if let Some(home) = home {
             command.env("HOME", home);
         }
+        // The desktop's preferences beside the state, never in the home
+        // of whoever runs the test: a relative state leaves them to the
+        // home the test gives, as it leaves the state.
         let mut child = command
             .env(atomos_testkit::bus::SESSION_BUS, bus.address())
             .env("XDG_STATE_HOME", state)
+            .env("XDG_CONFIG_HOME", state.join("config"))
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::piped())
@@ -528,6 +543,128 @@ fn the_shell_s_name_owner_alone_is_answered_and_signalled() {
     );
     assert_eq!(shell_signals(&mut bystander), Vec::<String>::new());
     bus_gone(&daemon.end(bus));
+}
+
+/// Whether a `StateChanged` of the shell's interface comes to `shell`
+/// within [`PATIENCE`]: every other message before it set aside.
+fn state_changed(shell: &mut Connection) -> bool {
+    let deadline = Instant::now() + PATIENCE;
+    loop {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            return false;
+        }
+        let Some(message) = shell.receive(left).expect("received") else {
+            continue;
+        };
+        if message.kind() == Kind::Signal
+            && message
+                .interface()
+                .is_some_and(|interface| *interface == INTERFACE)
+            && message
+                .member()
+                .is_some_and(|member| member.as_ref() == "StateChanged")
+        {
+            return true;
+        }
+    }
+}
+
+/// Do Not Disturb as the daemon answers the shell.
+fn do_not_disturb(shell: &mut Connection) -> bool {
+    call(shell, PATH, INTERFACE, "State", Vec::new())[0]
+        .boolean()
+        .expect("Do Not Disturb")
+}
+
+/// Verifies: REQ-PREFERENCES-21. Technique: scenario. Oracle: observation (the person's file as the library reads it, and the shell's signals).
+///
+/// Do Not Disturb is one value, the person's setting of the desktop's: the
+/// shell's toggle is written to the person's file; the Settings' write is
+/// heard by the daemon's watch and told to the shell; a toggle while the
+/// Settings hold the file's lock is in force at once and written when the
+/// lock is let go; and the preferences' directory removed is made and
+/// watched again, the file read as it is then and the next write heard.
+fn do_not_disturb_is_one_setting_the_shell_and_the_settings_share() {
+    let state = tempfile::tempdir().expect("a state directory");
+    let bus = Bus::start("notifications");
+    let mut shell = the_shell(&bus);
+    let (daemon, _) = Daemon::start(&bus, state.path());
+    let places = Places::at(state.path().join("config"), state.path().join("image"));
+    let directory = state.path().join("config").join(IDENTIFIER);
+    // The Settings: another writer of the same preferences.
+    let settings = || {
+        Preferences::open(
+            IDENTIFIER,
+            &SETTINGS,
+            &places,
+            Box::new(Recording::default()),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .preferences
+    };
+    let kept = || {
+        settings()
+            .get(DO_NOT_DISTURB.setting())
+            .map(|(on, _)| on)
+            .ok()
+    };
+    assert!(!do_not_disturb(&mut shell), "GNOME's initial value");
+    // The shell's toggle, written before it is answered.
+    let _ = call(
+        &mut shell,
+        PATH,
+        INTERFACE,
+        "SetDoNotDisturb",
+        vec![true.into()],
+    );
+    assert_eq!(kept(), Some(true));
+    let _ = shell_signals(&mut shell);
+    // The Settings' write, heard and told.
+    assert_eq!(
+        settings().set(DO_NOT_DISTURB, false).ok(),
+        Some(Change::Written)
+    );
+    assert!(state_changed(&mut shell), "the Settings' write told");
+    assert!(!do_not_disturb(&mut shell));
+    // The Settings hold the lock: the toggle is in force at once, and
+    // written once the lock is let go.
+    let held = std::fs::File::open(&directory)
+        .and_then(Locked::exclusive)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let _ = call(
+        &mut shell,
+        PATH,
+        INTERFACE,
+        "SetDoNotDisturb",
+        vec![true.into()],
+    );
+    assert!(do_not_disturb(&mut shell));
+    assert_eq!(kept(), Some(false), "not written while the lock is held");
+    drop(held);
+    assert!(
+        atomos_testkit::watched::until(&directory, PATIENCE, || kept() == Some(true)),
+        "the toggle written once the lock was let go"
+    );
+    let _ = shell_signals(&mut shell);
+    // The directory removed: made and watched again, the file read as it
+    // is then -- none, so the initial value -- and the next write heard.
+    std::fs::remove_dir_all(&directory)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(state_changed(&mut shell), "the file gone told");
+    assert!(!do_not_disturb(&mut shell));
+    assert!(
+        atomos_testkit::watched::made(&directory, PATIENCE),
+        "the directory made again"
+    );
+    assert_eq!(
+        settings().set(DO_NOT_DISTURB, true).ok(),
+        Some(Change::Written)
+    );
+    assert!(state_changed(&mut shell), "the write after heard");
+    assert!(do_not_disturb(&mut shell));
+    let (stopped, _) = daemon.stop();
+    assert!(stopped);
 }
 
 /// Verifies: REQ-BUS-1, REQ-BUS-2. Technique: scenario. Oracle: specification.

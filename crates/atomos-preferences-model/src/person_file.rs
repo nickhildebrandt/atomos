@@ -13,8 +13,8 @@
 //! ```
 //! use atomos_gettext::Message;
 //! use atomos_preferences_model::{
-//!     Applies, Constant, DecidedBy, Definition, Evidence, Kind, Person, Travels, Value,
-//!     Values, person_file,
+//!     Admission, Applies, Constant, DecidedBy, Definition, Evidence, Kind, Person, Serves,
+//!     Travels, Value, Values, Way, person_file,
 //! };
 //!
 //! static DEFINITIONS: [Definition; 1] = [Definition {
@@ -25,6 +25,8 @@
 //!         initial: Constant::Boolean(false),
 //!         source: Evidence::gnome("50"),
 //!         travels: Travels::Yes,
+//!         serves: Serves::Way(Way::Work),
+//!         admitted_by: Admission::Record("0410"),
 //!         private: false,
 //!         executes: false,
 //!         command_only: None,

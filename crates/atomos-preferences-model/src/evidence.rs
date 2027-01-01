@@ -4,10 +4,13 @@
 //! evidence, in configinterface §5's order -- a norm with its clause and
 //! version, an RFC with its section, the cryptography standard, the
 //! upstream's own secure recommendation at its version, the newest GNOME's
-//! value at its version, a measurement by its number. Each is made by its
-//! constructor alone, which refuses one without the part that makes it
-//! evidence: in a `const` declaration, that refusal is the compiler's
-//! error.
+//! value at its version, a measurement by its number -- and, past that
+//! order, a decision of atomos's by its number, for a value no norm,
+//! upstream or measurement gives: the desktop's backgrounds start with no
+//! picture, as the images carry none (decision 0340, its amendment of
+//! 2026-12-26). Each is made by its constructor alone, which refuses one
+//! without the part that makes it evidence: in a `const` declaration, that
+//! refusal is the compiler's error.
 //!
 //! ```compile_fail,E0080
 //! use atomos_preferences_model::Evidence;
@@ -69,6 +72,11 @@ enum Kind {
     },
     /// A measurement of atomos's, by its number in `docs/measurements`.
     Measurement {
+        /// The number.
+        number: u16,
+    },
+    /// A decision of atomos's, by its number in `docs/decisions`.
+    Decision {
         /// The number.
         number: u16,
     },
@@ -166,6 +174,29 @@ impl Evidence {
             _ => None,
         }
     }
+
+    /// A decision of atomos's, by its number: for a value that no norm,
+    /// upstream or measurement gives, but a decision of the product. That
+    /// the number is one of `docs/decisions` is the table test's, which
+    /// reads the directory ([`Evidence::decided`]).
+    ///
+    /// # Panics
+    ///
+    /// Where the number is 0: in a constant, the compiler's error.
+    #[must_use]
+    pub const fn decision(number: u16) -> Self {
+        assert!(number > 0, "a decision has a number");
+        Self(Kind::Decision { number })
+    }
+
+    /// The decision's number, where the evidence is one.
+    #[must_use]
+    pub const fn decided(self) -> Option<u16> {
+        match self.0 {
+            Kind::Decision { number } => Some(number),
+            _ => None,
+        }
+    }
 }
 
 impl fmt::Display for Evidence {
@@ -188,6 +219,7 @@ impl fmt::Display for Evidence {
             }
             Kind::Gnome { version } => write!(formatter, "GNOME {version}'s value"),
             Kind::Measurement { number } => write!(formatter, "measurement {number:04}"),
+            Kind::Decision { number } => write!(formatter, "decision {number:04}"),
         }
     }
 }
@@ -218,6 +250,18 @@ mod tests {
         assert_eq!(Evidence::measurement(35).to_string(), "measurement 0035");
         assert_eq!(Evidence::measurement(35).measured(), Some(35));
         assert_eq!(Evidence::gnome("50").measured(), None);
+        assert_eq!(Evidence::decision(340).to_string(), "decision 0340");
+        assert_eq!(Evidence::decision(340).decided(), Some(340));
+        assert_eq!(Evidence::measurement(35).decided(), None);
+    }
+
+    /// Verifies: REQ-PREFERENCES-1. Technique: boundary. Oracle: specification.
+    ///
+    /// A decision without its number is refused.
+    #[test]
+    #[should_panic(expected = "a decision has a number")]
+    fn a_decision_without_a_number_is_refused() {
+        let _refused = Evidence::decision(0);
     }
 
     /// An upstream recommendation without its version is refused.
@@ -229,9 +273,9 @@ mod tests {
         let _refused = Evidence::upstream("OpenSSH", "");
     }
 
-    /// A measurement without its number is refused.
-    ///
     /// Verifies: REQ-PREFERENCES-1. Technique: boundary. Oracle: specification.
+    ///
+    /// A measurement without its number is refused.
     #[test]
     #[should_panic(expected = "a measurement has a number")]
     fn a_measurement_without_a_number_is_refused() {

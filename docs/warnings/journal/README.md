@@ -652,6 +652,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`notifications-record-not-read`](#notifications-record-not-read) | `atomos-notifications` | The notification daemon could not read its record |
 | [`notifications-record-not-written`](#notifications-record-not-written) | `atomos-notifications` | The notification daemon could not write its record |
 | [`notifications-record-written-again`](#notifications-record-written-again) | `atomos-notifications` | The notification daemon writes its record again |
+| [`notifications-preferences-fault`](#notifications-preferences-fault) | `atomos-notifications` | The notification daemon could not read or write Do Not Disturb |
 | [`notification-refused`](#notification-refused) | `atomos-notifications` | A notification was refused for its caller |
 | [`operations-ended`](#operations-ended) | `atomos-operations` | The person's operations service could not serve |
 | [`operations-stopping`](#operations-stopping) | `atomos-operations` | The operations service stops, as it was asked |
@@ -8885,7 +8886,7 @@ Nothing.
 
 ### What it says
 
-The notification daemon could not start serving, or stopped, for the reason the entry says: no session bus is named (DBUS_SESSION_BUS_ADDRESS), there is no place to keep its record (neither XDG_STATE_HOME nor HOME is set), another program owns one of its names, the bus failed or went away, or its loop could not be made. What waited to be written was written first. No notification is shown, and Do Not Disturb is not known, until it is started again.
+The notification daemon could not start serving, or stopped, for the reason the entry says: no session bus is named (DBUS_SESSION_BUS_ADDRESS), there is no place to keep its record (neither XDG_STATE_HOME nor HOME is set) or the person's settings (neither XDG_CONFIG_HOME nor HOME is set), another program owns one of its names, the bus failed or went away, or its loop could not be made. What waited to be written was written first. No notification is shown, and Do Not Disturb is not known, until it is started again.
 
 ### What to do
 
@@ -8926,6 +8927,18 @@ A write of the notification daemon's record had failed, as an entry of notificat
 ### What to do
 
 Nothing.
+
+## notifications-preferences-fault
+
+**The notification daemon could not read or write Do Not Disturb.** · Said by `atomos-notifications` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=09b1e376197f4fe88ccbf42fc7742232`
+
+### What it says
+
+Do Not Disturb is the person's setting of the desktop's, kept in the desktop's preferences. The notification daemon could not open them -- the image's settings file, the project's presets, refused or unreadable, or the person's file unreadable --, read them again after another writer changed them, watch their directory, write the person's choice from the shell, or wait for the file's lock to write it; the entry says which and why. The daemon serves on: Do Not Disturb stays as it is in force -- off, its initial value, where the preferences were never opened, or as the shell chose since --, and is read or written again with the next change. A fault of the opening is said once, and again only where another follows it.
+
+### What to do
+
+Where the image's settings file is refused, report it to whoever built the image: its presets are not in force. Otherwise see whether the disk holding ~/.config has room and the directory de.ts13.atomos.DesktopShell in it can be read and written by the person.
 
 ## notification-refused
 
