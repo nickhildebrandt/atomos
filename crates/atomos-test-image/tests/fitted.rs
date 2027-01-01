@@ -817,7 +817,7 @@ fn the_fitting_every_test_image_has_lays_the_files_its_decisions_name() {
         ("atomos/test/usr/lib/atomos/breakers", b"the breakers\n"),
         (
             "atomos/test/etc/systemd/system/multi-user.target.wants/atomos-testd.service",
-            unit.as_bytes(),
+            b"../atomos-testd.service",
         ),
         ("atomos/cmdline", line),
     ] {
@@ -1456,7 +1456,7 @@ fn aired_layer(aired: &'static [Aired<'static>]) -> Vec<u8> {
 
 /// What the test daemon's unit, `said`, a test image lays, starts it as:
 /// `verify` on its claims, its words held for the daemon's tree; and a
-/// oneshot whose ordered stop is no failure.
+/// service that serves, whose ordered stop is no failure.
 fn the_daemon_s_unit_starts_it_on_its_claims(said: &str) {
     let started = daemon_started(said);
     assert_eq!(
@@ -1465,16 +1465,19 @@ fn the_daemon_s_unit_starts_it_on_its_claims(said: &str) {
         "the daemon's unit starts it on its claims"
     );
     held_by_testd("verify", &started);
-    // A oneshot counts its end by SIGTERM a failure unless told
-    // (systemd.service(5), SuccessExitStatus=): an ordered stop of the
-    // daemon -- a reboot a test asks for -- is told as no failure, and so
-    // never taken for the daemon's death; and its unit ends with it, so
-    // that systemd says its end on the console whatever ended it.
+    // The daemon serves: its start ends once its program runs, so that no
+    // start job of the machine's stays under way for its life, keeping
+    // systemd's timer of the jobs in progress waking PID 1 (roadmap
+    // M0.466). An ordered stop -- a reboot a test asks for -- ends it by
+    // SIGTERM, which systemd counts as a clean end of every type but a
+    // oneshot (systemd.service(5), SuccessExitStatus=), so it is never
+    // taken for the daemon's death; and its unit ends with it, so that
+    // systemd says its end on the console whatever ended it.
     assert!(
-        said.contains("\nType=oneshot\n")
-            && said.contains("\nSuccessExitStatus=SIGTERM\n")
+        said.contains("\nType=exec\n")
+            && !said.contains("SuccessExitStatus=")
             && !said.contains("RemainAfterExit="),
-        "an ordered stop of the daemon is no failure: {said}"
+        "the daemon's unit serves, and an ordered stop of it is no failure: {said}"
     );
 }
 
@@ -2028,7 +2031,7 @@ fn a_test_stands_in_for_setup_wherever_the_vault_opens_at_boot_and_nowhere_else(
             Unlock::Tpm,
             SEALED,
             format!(
-                "tpm ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} {carried_vault} {recovery} \
+                "tpm %d/{SETUP_CREDENTIAL} {carried_vault} {recovery} \
                  /run/systemd/tpm2-pcr-public-key.pem {SEALED}"
             ),
         ),
@@ -2036,7 +2039,7 @@ fn a_test_stands_in_for_setup_wherever_the_vault_opens_at_boot_and_nowhere_else(
             Unlock::Passphrase,
             WRAPPED,
             format!(
-                "passphrase ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} {carried_vault} \
+                "passphrase %d/{SETUP_CREDENTIAL} {carried_vault} \
                  {recovery} {SEALED}"
             ),
         ),
@@ -2044,7 +2047,7 @@ fn a_test_stands_in_for_setup_wherever_the_vault_opens_at_boot_and_nowhere_else(
             Unlock::Hypervisor,
             WRAPPED,
             format!(
-                "passphrase ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} {carried_vault} \
+                "passphrase %d/{SETUP_CREDENTIAL} {carried_vault} \
                  {recovery} {SEALED}"
             ),
         ),
@@ -2108,7 +2111,7 @@ fn a_test_stands_in_for_setup_wherever_the_vault_opens_at_boot_and_nowhere_else(
             standing.contains(&(
                 laid("/etc/systemd/system/sysinit.target.wants/atomos-test-setup.service"),
                 0o120_777,
-                b"/etc/systemd/system/atomos-test-setup.service".to_vec()
+                b"../atomos-test-setup.service".to_vec()
             )),
             "linked where sysinit.target wants it"
         );
@@ -2175,7 +2178,7 @@ fn a_test_stands_in_for_setup_s_nv_indices_where_the_machine_takes_updates() {
         provisioned.contains(&(
             laid("/etc/systemd/system/sysinit.target.wants/atomos-test-setup-nv.service"),
             0o120_777,
-            b"/etc/systemd/system/atomos-test-setup-nv.service".to_vec()
+            b"../atomos-test-setup-nv.service".to_vec()
         )),
         "linked where sysinit.target wants it"
     );
@@ -2295,10 +2298,15 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
     assert!(after.contains("the breakers\n"));
     // And the drop-in the daemon holds a stopped unit with.
     assert!(after.contains("atomos/test/usr/lib/atomos/held-stopped.conf"));
-    assert!(after.contains(atomos_test_image::layer::HELD_STOPPED_DROP_IN));
+    assert!(
+        after
+            .contains(&atomos_test_image::layer::held_stopped_drop_in().expect("the held drop-in"))
+    );
     // And the one it ends a service's runs with.
     assert!(after.contains("atomos/test/usr/lib/atomos/ended-after.conf"));
-    assert!(after.contains(atomos_test_image::layer::ENDED_AFTER_DROP_IN));
+    assert!(after.contains(
+        &atomos_test_image::layer::ended_after_drop_in().expect("the ended-after drop-in")
+    ));
     // Without it asked for: no breaking.
     let asking = atomos_test_image::tested(&shipped, &TestFitting::alone(b"a daemon"))
         .expect("a test image");

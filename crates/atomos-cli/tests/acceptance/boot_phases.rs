@@ -17,12 +17,12 @@
 //! kernel says itself ([`before_the_kernel`]).
 //!
 //! The chain and the times are worked out here from each unit's own
-//! stamps: `systemd-analyze critical-chain` and `blame` answer only once
-//! systemd has finished the boot, which a test image's never does --
-//! `atomos-testd.service`'s start job runs for the machine's whole life
-//! (`atomos-testd`'s `read_cost` says so too). The times are blame's own
-//! rule; the chain departs from `critical-chain`'s where an unfinished boot
-//! makes it: see [`chain_from`].
+//! stamps: the times are blame's own rule; the chain departs from
+//! `critical-chain`'s where a unit that became active late was no part of a
+//! start's wait: see [`chain_from`]. Until roadmap M0.466 a test image's
+//! boot never finished -- the test daemon's start job ran for the machine's
+//! whole life -- and `systemd-analyze` answered nothing; the daemon's unit
+//! serves now (`Type=exec`), and the boot ends.
 
 #![expect(
     clippy::print_stdout,
@@ -282,9 +282,8 @@ pub(crate) fn blocks<S: AsRef<str>>(lines: &[S]) -> String {
 ///
 /// `systemd-analyze critical-chain` bounds the units it steps to by the
 /// boot's end instead, and draws every unit as late as the latest as a
-/// branch: a test image's boot has no end ([`self`]), and a unit that
-/// became active after the one it is ordered before began to start was no
-/// part of that start's wait.
+/// branch: a unit that became active after the one it is ordered before
+/// began to start was no part of that start's wait.
 pub(crate) fn chain_from(units: &BTreeMap<String, Unit>, head: &str) -> Vec<Link> {
     let mut chain = Vec::new();
     let mut seen = BTreeSet::new();

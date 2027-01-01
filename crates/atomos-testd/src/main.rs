@@ -12,10 +12,11 @@
 //! only**: a shipped image contains neither this binary nor anything that
 //! talks to it ([§5](../../../CONTRIBUTING.md)).
 //!
-//! That is also why it runs without the hardening baseline every other unit
-//! gets. A checker confined to what the hardening allows it to see would be
-//! answering a different question from the one it was asked — and it is in no
-//! image an operator ever boots.
+//! That is also why its unit lifts the walls of the hardening baseline that
+//! would hide the machine from it, each with its reason
+//! (`atomos_modules::systemd::tested`, roadmap M3.259). A checker confined to
+//! what the hardening allows it to see would be answering a different question
+//! from the one it was asked — and it is in no image an operator ever boots.
 //!
 //! Handed another machine's claims through QEMU's firmware configuration
 //! device, it is also the prober on the other end of that machine's wires
