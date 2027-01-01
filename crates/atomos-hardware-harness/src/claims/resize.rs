@@ -2108,7 +2108,10 @@ pub(crate) mod tests {
             (false, false, Front::Behind),
         ] {
             let bus = Bus::start("resize");
-            let directory = tempfile::tempdir().expect("a directory");
+            // The kit's directory (§5d rule 31), whose path is short wherever
+            // it lies: logind's bus is reached by the link below it.
+            let directory = atomos_testkit::shallow::directory("harness-resize")
+                .expect("a directory of the test's own");
             let machine = Machine::under(directory.path());
             std::fs::create_dir_all(machine.path("/run/dbus")).expect("laid out");
             let socket = bus

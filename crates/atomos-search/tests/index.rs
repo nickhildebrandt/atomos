@@ -42,7 +42,9 @@ fn paths(names: &Names) -> Vec<String> {
     held(names).into_iter().map(|(path, _)| path).collect()
 }
 
-/// A home with each thing the index holds, leaves out or holds closed.
+/// A home with each thing the index holds, leaves out or holds closed: in
+/// the kit's directory (§5d rule 31), whose path is short wherever it lies,
+/// as a socket is bound in it.
 fn sample_home(home: &Path) {
     for directory in [
         "Documents/Projects",
@@ -88,7 +90,8 @@ fn sample_home(home: &Path) {
 /// decision's exclusions and the Cache Directory Tagging Specification.
 #[test]
 fn a_walk_holds_a_name_left_out_closed_and_closes_a_tagged_cache() {
-    let home = tempfile::tempdir().expect("a home");
+    let home =
+        atomos_testkit::shallow::directory("search-index").expect("a directory of the test's own");
     sample_home(home.path());
     let mut names = Names::new();
     let walked = walk(&Home::new(opened(home.path())), &mut names, ROOT, None, 4);
@@ -136,7 +139,8 @@ fn a_walk_holds_a_name_left_out_closed_and_closes_a_tagged_cache() {
 
 #[test]
 fn a_walk_makes_the_same_index_whatever_number_of_threads_lists_it() {
-    let home = tempfile::tempdir().expect("a home");
+    let home =
+        atomos_testkit::shallow::directory("search-index").expect("a directory of the test's own");
     sample_home(home.path());
     for number in 0..200 {
         let directory = home.path().join(format!("many/{}", number % 17));

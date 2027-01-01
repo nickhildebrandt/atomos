@@ -74,7 +74,7 @@ struct Found {
 /// client is served in the greeter's role from the socket in its runtime
 /// directory.
 struct Compositor {
-    runtime: tempfile::TempDir,
+    runtime: atomos_testkit::shallow::Directory,
     asking: Option<Sender<Asked>>,
     found: Arc<Mutex<Found>>,
     timeline: Arc<Mutex<Vec<String>>>,
@@ -87,7 +87,8 @@ const TIMELINE: usize = 40;
 impl Compositor {
     /// The session started, listening.
     fn start() -> Self {
-        // Shallow (§5d rule 31): GDK connects to the socket by its path.
+        // The kit's directory (§5d rule 31), whose path is short wherever it
+        // lies: GDK connects to the socket by its path.
         let runtime = atomos_testkit::shallow::directory("greeter")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let listener = UnixListener::bind(runtime.path().join("wayland-0"))

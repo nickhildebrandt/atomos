@@ -176,7 +176,7 @@ pub enum Error {
 pub struct Display {
     compositor: Running,
     bus: Bus,
-    runtime: TempDir,
+    runtime: atomos_testkit::shallow::Directory,
     profile: Profile,
     /// The home and the XDG base directories of a process that draws on
     /// the display: in the temporary directory, never in the shallow
@@ -225,10 +225,10 @@ impl Display {
     /// As [`start`](Self::start), and when a face of the session's profile
     /// is missing.
     pub fn start_as(profile: Profile) -> Result<Self, Error> {
-        // A shallow directory, not CARGO_TARGET_TMPDIR (§5d rule
-        // 31): Weston binds its socket by path, and a
-        // socket's path is cut at 108 bytes. Its owner's alone, as the XDG
-        // Base Directory Specification requires of a runtime directory,
+        // The kit's directory, not CARGO_TARGET_TMPDIR (§5d rule 31), whose
+        // path is short wherever it lies: Weston binds its socket by path,
+        // and a socket's path is cut at 108 bytes. Its owner's alone, as the
+        // XDG Base Directory Specification requires of a runtime directory,
         // which Weston warns of otherwise.
         let runtime = atomos_testkit::shallow::directory("display").map_err(Error::Directory)?;
         std::fs::create_dir(runtime.path().join("fontconfig")).map_err(Error::Directory)?;
@@ -305,7 +305,7 @@ impl Display {
         drop(compositor);
         drop(bus);
         let runtime = removed(runtime);
-        removed(files).and(runtime)
+        files_removed(files).and(runtime)
     }
 
     /// The system's data directory as a test's process sees it: every entry
@@ -314,15 +314,18 @@ impl Display {
     /// has installed.
     #[must_use]
     pub fn data(&self) -> PathBuf {
-        self.runtime.path().join("share")
+        self.runtime.place().join("share")
     }
 
     /// The environment of a process that draws on the display, whole: no
     /// variable of the machine's own session reaches it.
     #[must_use]
     pub fn environment(&self) -> Vec<(OsString, OsString)> {
+        // The runtime directory, where the sockets are, by the kit's short
+        // link; every other place below it by where it lies, as a program
+        // reads its path back.
         let runtime = self.runtime.path();
-        let under = |name: &str| runtime.join(name).into_os_string();
+        let under = |name: &str| self.runtime.place().join(name).into_os_string();
         let file = |name: &str| self.files.path().join(name).into_os_string();
         [
             ("XDG_RUNTIME_DIR", runtime.as_os_str().to_owned()),
@@ -443,10 +446,19 @@ fn started(program: &'static str, command: &mut Command, log: &Path) -> Result<R
         .map_err(|source| Error::Start { program, source })
 }
 
-/// `runtime` taken away whole, or the error that names what is left.
-fn removed(runtime: TempDir) -> Result<(), Error> {
-    let directory = runtime.path().to_owned();
+/// `runtime` taken away whole, or the error that names what is left:
+/// where it lies.
+fn removed(runtime: atomos_testkit::shallow::Directory) -> Result<(), Error> {
+    let directory = runtime.place().to_owned();
     runtime
+        .close()
+        .map_err(|source| Error::Removal { directory, source })
+}
+
+/// `files` taken away whole, or the error that names what is left.
+fn files_removed(files: TempDir) -> Result<(), Error> {
+    let directory = files.path().to_owned();
+    files
         .close()
         .map_err(|source| Error::Removal { directory, source })
 }
@@ -585,11 +597,10 @@ mod tests {
         removed, software_drawn, started, tail,
     };
 
-    /// A directory of the test's own (§5d rule 31).
-    fn directory() -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix("display-")
-            .tempdir()
+    /// A directory of the test's own, the kit's (§5d rule 31), whose path
+    /// is short wherever it lies: sockets are bound below it by path.
+    fn directory() -> atomos_testkit::shallow::Directory {
+        atomos_testkit::shallow::directory("display")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     }
 
@@ -712,8 +723,10 @@ mod tests {
 
     #[test]
     fn a_runtime_directory_is_removed_whole_or_its_removal_said() {
+        // Where it lies: its path is a link, which goes with it, and no
+        // directory to remove.
         let runtime = directory();
-        let path = runtime.path().to_owned();
+        let path = runtime.place().to_owned();
         std::fs::create_dir_all(path.join("doc/nested"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         std::fs::write(path.join("doc/nested/written"), "written")
@@ -723,7 +736,7 @@ mod tests {
         // A directory taken away from under the display is not one it
         // removed: said, with the path, never passed over.
         let runtime = directory();
-        let path = runtime.path().to_owned();
+        let path = runtime.place().to_owned();
         std::fs::remove_dir(&path).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let refused = removed(runtime).expect_err("nothing to remove");
         assert!(

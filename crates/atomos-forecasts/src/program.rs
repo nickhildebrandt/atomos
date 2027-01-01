@@ -686,7 +686,8 @@ mod tests {
     )]
     fn a_connection_whose_process_ended_is_admitted_as_its_user_s() {
         let directory = tempfile::tempdir().expect("a directory");
-        // Shallow (§5d rule 31): the run connects to the socket by its path.
+        // The kit's directory (§5d rule 31), whose path is short wherever it
+        // lies: the run connects to the socket by its path.
         let at = atomos_testkit::shallow::directory("forecasts").expect("a directory");
         let path = at.path().join("s");
         let listener = std::os::unix::net::UnixListener::bind(&path).expect("bound");

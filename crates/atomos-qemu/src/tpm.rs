@@ -634,7 +634,8 @@ mod tests {
     )]
     fn a_tpm_is_readied_listening_afresh_of_a_socket_left_and_removed_whole() {
         use std::os::unix::fs::PermissionsExt as _;
-        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let temporary =
+            atomos_testkit::shallow::directory("qemu-tpm").expect("a directory of the test's own");
         let tpm = Tpm::named(temporary.path(), "tpm").expect("a name");
         // Nothing there yet: removed is nothing to do.
         tpm.removed().expect("nothing to remove");

@@ -398,7 +398,11 @@ fn systemd_s_varlinkctl_speaks_with_the_answerer() {
     let directory = directory();
     let cache = Cache::new(directory.path().join("cache"));
     std::fs::create_dir(cache.directory()).expect("the cache's directory");
-    let socket = directory.path().join("socket");
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies.
+    let sockets =
+        atomos_testkit::shallow::directory("rates-varlink").expect("a directory of the test's own");
+    let socket = sockets.path().join("socket");
     let listener = std::os::unix::net::UnixListener::bind(&socket).expect("bound");
     let address = format!("unix:{}", socket.display());
     let questions = 4;

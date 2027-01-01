@@ -1507,16 +1507,18 @@ fn a_boot_reserves_the_memory_of_all_its_machines_in_one_request() {
         + super::super::PROBER_PROCESSORS.get();
     a_world_needs(&beside, processors);
     // Asked of the run's broker once, under its account, and held until
-    // the reservation is dropped.
+    // the reservation is dropped; the brokers' sockets in the kit's
+    // directory (§5d rule 31).
+    let brokers = atomos_testkit::shallow::directory("broker").expect("a directory");
     let environment = |broker: &'static str| {
-        let socket = run.join(broker);
+        let socket = brokers.path().join(broker);
         move |name: &str| match name {
             atomos_qemu::reservation::BROKER => Some(socket.clone().into_os_string()),
             atomos_qemu::reservation::ACCOUNT => Some(std::ffi::OsString::from("5")),
             _ => None,
         }
     };
-    let granting = a_broker(&run.join("granting"), b"granted\n");
+    let granting = a_broker(&brokers.path().join("granting"), b"granted\n");
     let reserved = beside.reserved(environment("granting")).expect("granted");
     assert!(reserved.held());
     drop(reserved);
@@ -1526,7 +1528,8 @@ fn a_boot_reserves_the_memory_of_all_its_machines_in_one_request() {
     );
     // A refusal ends the boot before any machine starts, naming each
     // machine and saying why.
-    let refusing = a_broker(&run.join("refusing"), b"refused nothing will free\n");
+    let refusing = brokers.path().join("refusing");
+    let refusing = a_broker(&refusing, b"refused nothing will free\n");
     let refused = beside
         .reserved(environment("refusing"))
         .expect_err("refused");

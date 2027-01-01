@@ -107,7 +107,7 @@ impl std::io::Write for Journal {
 struct Served {
     socket: PathBuf,
     journal: Arc<Mutex<Vec<u8>>>,
-    _directory: tempfile::TempDir,
+    _directory: atomos_testkit::shallow::Directory,
     _keys: tempfile::TempDir,
 }
 
@@ -124,7 +124,7 @@ impl Served {
 }
 
 /// A directory for a socket the client connects to by its path.
-fn socket_directory() -> tempfile::TempDir {
+fn socket_directory() -> atomos_testkit::shallow::Directory {
     // The client is handed the socket's path, as the app is handed
     // /run/atomos-scand's, and connects to it by that path: the directory
     // is a shallow one, whose path leaves room for the socket's name in an
@@ -558,7 +558,7 @@ fn a_scanner_s_state_or_a_setting_it_lacks_is_said_as_what_to_do() {
 /// connection as the test says.
 struct Fake {
     socket: PathBuf,
-    _directory: tempfile::TempDir,
+    _directory: atomos_testkit::shallow::Directory,
 }
 
 /// The connection the fake service answers.

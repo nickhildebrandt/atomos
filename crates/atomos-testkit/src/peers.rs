@@ -563,12 +563,12 @@ mod tests {
     fn a_connection_a_run_made_is_handed_over_and_the_run_has_ended() {
         use std::io::{Read as _, Write as _};
         use std::os::linux::net::SocketAddrExt as _;
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::shallow::directory("peers").expect("a directory of the test's own");
         let socket = directory.path().join("socket");
         let listener = UnixListener::bind(&socket).expect("listening");
         let named = format!("atomos-testkit-handed-{}", std::process::id());
         for name in [Some(named.as_str()), None] {
-            let at = tempfile::tempdir().expect("a directory");
+            let at = crate::shallow::directory("peers-at").expect("a directory of the test's own");
             let (mut connection, run) = handed_over(
                 (
                     "peers::tests::a_child_hands_a_connection_over_where_its_variable_says",
@@ -615,7 +615,7 @@ mod tests {
         reason = "a test's own server accepts its own client (decision 0381)"
     )]
     fn a_run_that_connected_has_ended_and_its_connection_waits() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = crate::shallow::directory("peers").expect("a directory of the test's own");
         let socket = directory.path().join("socket");
         let listener = UnixListener::bind(&socket).expect("listening");
         assert!(connected_and_ended(

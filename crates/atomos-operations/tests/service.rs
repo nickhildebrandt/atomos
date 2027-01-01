@@ -2060,7 +2060,7 @@ const KEPT: usize = 2 + PROOFS;
 /// A service manager's socket in a shallow folder -- a path beneath the
 /// coverage build's target is longer than an address holds (§5d rule
 /// 31) --: the folder, the socket's path and the socket.
-fn manager_socket() -> (TempDir, PathBuf, UnixDatagram) {
+fn manager_socket() -> (atomos_testkit::shallow::Directory, PathBuf, UnixDatagram) {
     let shallow = atomos_testkit::shallow::directory("notify").expect("a shallow directory");
     let path = shallow.path().join("notify");
     let manager = UnixDatagram::bind(&path).expect("bound");
