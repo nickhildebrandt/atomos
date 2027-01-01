@@ -56,6 +56,8 @@ use crate::acceptance::building::{
 use crate::acceptance::pooled::{ORDINARY, as_root, started_on_its_pool};
 use crate::acceptance::projects::INSTALLED;
 use crate::acceptance::vaulted::atomos_installed;
+use crate::common::administrator::{Acknowledged, acknowledging};
+use crate::common::fixtures::SESSION_OPENS_UNASKED;
 use crate::common::value_of;
 
 /// The serial the installed fixture's settings put its pool on.
@@ -86,22 +88,31 @@ fn medium(at: &Path) -> (PathBuf, PathBuf, String) {
 }
 
 /// [`medium`], where `more` gives the words its machine's configuration and
-/// its project's say after their own: a desktop's ([`DESKTOP`]), the
-/// operator's tests of its home ([`HOME_TESTS`]). The atomos Manual and the
-/// atomos Desktop are read beside the programs a release lays them with
-/// (`--programs`, `released::programs`).
-fn medium_with(at: &Path, more: Option<(&str, &str)>) -> (PathBuf, PathBuf, String) {
+/// its project's say after their own, and the findings those words raise,
+/// acknowledged in the machine's file as their tests build it: a
+/// desktop's ([`DESKTOP`]), the operator's tests of its home
+/// ([`HOME_TESTS`]). The atomos Manual and the atomos Desktop are read
+/// beside the programs a release lays them with (`--programs`,
+/// `released::programs`).
+fn medium_with(
+    at: &Path,
+    more: Option<(&str, &str, &[Acknowledged])>,
+) -> (PathBuf, PathBuf, String) {
     let project = at.join("box");
     std::fs::create_dir_all(&project).expect("a directory for the project");
     for file in ["atomos.project.yaml", "box.atomos.yaml", "settings.yaml"] {
         std::fs::copy(Path::new(INSTALLED).join(file), project.join(file)).expect("the fixture");
     }
-    let more = more.unwrap_or_default();
-    for (file, more) in [("box.atomos.yaml", more.0), ("atomos.project.yaml", more.1)] {
+    let (machine_s, project_s, raised) = more.unwrap_or_default();
+    for (file, more) in [
+        ("box.atomos.yaml", machine_s),
+        ("atomos.project.yaml", project_s),
+    ] {
         let configuration = project.join(file);
         let own = std::fs::read_to_string(&configuration).expect("the fixture's file");
         std::fs::write(&configuration, format!("{own}{more}")).expect("written");
     }
+    acknowledging(&project, "box.atomos.yaml", raised);
     every_machine_keyed(&project);
     shared_with_every_test(&at.join("cache"));
     let (machine, settings, cache, built) = (
@@ -1031,11 +1042,12 @@ fn atomos_setup_erases_the_chosen_machine_s_own_disk_once_its_name_is_typed_out(
 /// carries, after its configuration's own words: a file written into its
 /// home dataset, its pool's, and the file read back -- each asked once, by
 /// its id, of the machine started from its disk.
-const HOME_TESTS: (&str, &str) = (
+const HOME_TESTS: (&str, &str, &[Acknowledged]) = (
     "\ntests:\n  - name: home-written\n    command: [/usr/bin/cp, /etc/machine-id, \
      /srv/home/kept]\n    timeout: 30s\n  - name: home-kept\n    command: [/usr/bin/cat, \
      /srv/home/kept]\n    timeout: 30s\n",
     "",
+    &[],
 );
 
 /// The machine Setup installed onto `disk` in `run`, started from that
@@ -1278,10 +1290,12 @@ fn the_keep_scenario_s_oracles_turn_red_once_the_name_is_typed() {
 /// consoles off the screen (`fbcon=map:9`, decision 0269) -- and the choice
 /// a project with a desktop writes, whom it asks where it is: beaconDB, the
 /// recommended one, as this test is not about where it is (decision 0201;
-/// no project chooses nobody, D-20261222-2231).
-const DESKTOP: (&str, &str) = (
+/// no project chooses nobody, D-20261222-2231); and the session, which
+/// opens at boot unasked, acknowledged.
+const DESKTOP: (&str, &str, &[Acknowledged]) = (
     "\nusers:\n  - name: ada\n    shell: /bin/bash\n    service: false\n\ndesktop:\n  users: [ada]\n",
     "\nlocation:\n  lookup: beacondb\n",
+    SESSION_OPENS_UNASKED,
 );
 
 #[test]

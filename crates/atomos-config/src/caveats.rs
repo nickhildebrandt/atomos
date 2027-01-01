@@ -240,6 +240,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(updates_by_stick_alone(config));
     out.extend(brake_evidence_without_end(config));
     out.extend(location_on_google_maps_only(config));
+    out.extend(session_opens_unasked(config));
     out.extend(reached_from_the_internet(config));
     out.extend(unproved(config));
     out.extend(external_administrators(config));
@@ -909,6 +910,34 @@ fn location_on_google_maps_only(config: &Config) -> Option<Warning> {
         )
         .at("location.lookup", crate::schema::at(lookup))
     })
+}
+
+/// The desktop session that opens at boot with nothing asked
+/// ([`crate::schema::desktop::Desktop::opened_at_boot`]): whoever holds the
+/// machine is its person, and that person's data -- files, browser
+/// sessions, saved passwords -- is open to anyone who starts it. Weaker
+/// than the standard, which asks who sits at the machine before it opens
+/// anyone's session, and so held on every machine where one opens so,
+/// whatever else its configuration says (Q-338 as confirmed by Q-479): no
+/// other field decides it. Raised at the line that names the
+/// person, its facts naming them, so that an acknowledgement given for one
+/// person's session answers no other's.
+fn session_opens_unasked(config: &Config) -> Option<Warning> {
+    let person = config.desktop.as_ref()?.value.opened_at_boot()?;
+    let name = &person.value;
+    Some(
+        Warning::held(
+            &warnings::SESSION_OPENS_UNASKED,
+            format!("desktop.users: {name}; opened at boot unasked"),
+            format!(
+                "the desktop session of {name:?} opens at boot with nothing asked (desktop.users, \
+                 line {}): whoever holds the machine is its person, and {name}'s data -- files, \
+                 browser sessions, saved passwords -- is open to anyone who starts it",
+                person.defined.line()
+            ),
+        )
+        .at("desktop.users", crate::schema::at(person)),
+    )
 }
 
 /// Root logging in over SSH (Q-178): allowed, by key alone, and said, as
@@ -2128,6 +2157,110 @@ mod tests {
         )
         .expect("parses");
         assert_eq!(super::derive(&account), Vec::new());
+    }
+
+    /// A machine of its own whose file declares `person` and a desktop
+    /// session for them, its `desktop.users` on line 6.
+    fn a_desktop_for(person: &str) -> crate::schema::Config {
+        crate::recommended::alone(
+            "gw.atomos.yaml",
+            "gw",
+            &format!(
+                "users:\n  - name: {person}\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+                 users: [{person}]\n"
+            ),
+        )
+        .expect("a desktop's configuration")
+    }
+
+    /// The findings `session-opens-unasked` of `config`.
+    fn unasked(config: &crate::schema::Config) -> Vec<super::Warning> {
+        super::derive(config)
+            .into_iter()
+            .filter(|warning| warning.id() == "session-opens-unasked")
+            .collect()
+    }
+
+    /// Verifies: REQ-LOGIN-187. Technique: equivalence partitioning, a
+    /// machine whose desktop opens its person's session at boot. Oracle:
+    /// specification (Q-338 as confirmed by Q-479; the catalogue's entry):
+    /// one held finding for the machine, of no subject, at the line that
+    /// names the person, its facts naming them.
+    ///
+    /// Breaker: `derive` without `session_opens_unasked`, or the finding
+    /// raised at another line or with facts that leave the person out.
+    #[test]
+    fn a_session_that_opens_at_boot_unasked_is_held_at_the_line_that_names_its_person() {
+        let [raised] =
+            <[super::Warning; 1]>::try_from(unasked(&a_desktop_for("ada"))).expect("one finding");
+        assert_eq!(raised.entry.kind, atomos_catalogue::Kind::Held);
+        assert!(raised.holds(), "{raised:?}");
+        assert_eq!(raised.subject, None);
+        assert_eq!(
+            raised
+                .at
+                .as_ref()
+                .map(|(field, location)| (field.as_str(), location.line)),
+            Some(("desktop.users", 6))
+        );
+        // Another person's session is other facts: an acknowledgement
+        // given for ada's answers no other's.
+        let [other] =
+            <[super::Warning; 1]>::try_from(unasked(&a_desktop_for("ben"))).expect("one finding");
+        assert_ne!(raised.digest(), other.digest());
+        assert!(raised.digest().is_some());
+    }
+
+    /// Verifies: REQ-LOGIN-187. Technique: equivalence partitioning, a
+    /// desktop's session and none: a machine without a desktop, and a
+    /// kiosk, whose screen is an account's and no person's. Oracle:
+    /// specification (the finding is of a person's desktop session).
+    ///
+    /// Breaker: `session_opens_unasked` raising on every machine, or on a
+    /// kiosk's session.
+    #[test]
+    fn a_machine_whose_screen_opens_no_person_s_session_raises_nothing_of_it() {
+        let bare = crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        assert_eq!(unasked(&bare), Vec::new());
+        let kiosk = crate::recommended::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  command: \
+             [/usr/bin/app]\n  display: graphical\n",
+        )
+        .expect("parses");
+        assert_eq!(unasked(&kiosk), Vec::new());
+    }
+
+    /// Verifies: REQ-LOGIN-187. Technique: equivalence partitioning, two
+    /// persons. Oracle: specification (the coordinator's D-20261230-0028-4:
+    /// the finding names the session that opens unasked and says why --
+    /// whoever holds the machine is its person, whose data is open to
+    /// anyone who starts it -- and names no part not built yet,
+    /// D-20261229-1348-3).
+    ///
+    /// Breaker: the finding's text without the person's name, without its
+    /// reason, or naming the login screen that is not built.
+    #[test]
+    fn the_finding_says_whose_session_opens_unasked_and_why_it_matters() {
+        for person in ["ada", "ben"] {
+            let [raised] = <[super::Warning; 1]>::try_from(unasked(&a_desktop_for(person)))
+                .expect("one finding");
+            assert_eq!(
+                raised.text,
+                format!(
+                    "the desktop session of {person:?} opens at boot with nothing asked \
+                     (desktop.users, line 6): whoever holds the machine is its person, and \
+                     {person}'s data -- files, browser sessions, saved passwords -- is open to \
+                     anyone who starts it"
+                )
+            );
+            assert!(
+                !raised.text.contains("login screen") && !raised.text.contains("M22"),
+                "{}",
+                raised.text
+            );
+        }
     }
 
     #[test]

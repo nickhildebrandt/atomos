@@ -105,14 +105,16 @@ use atomos_journal::Priority;
 use atomos_journal::message::settingsd::{
     SETTINGSD_BACKLIGHT_PASSED_OVER, SETTINGSD_CALL_REFUSED, SETTINGSD_DELAYS_CHANGED,
     SETTINGSD_DOCKED_UNKNOWN, SETTINGSD_IDLE_PHASE_REACHED, SETTINGSD_INHIBITORS_CHANGED,
-    SETTINGSD_INHIBITORS_UNKNOWN, SETTINGSD_LID_MOVED, SETTINGSD_LOGIND_MOVED,
-    SETTINGSD_LOGIND_READ_AGAIN, SETTINGSD_LOGIND_UNREAD, SETTINGSD_MACHINE_SUSPENDING,
-    SETTINGSD_MACHINE_WOKE, SETTINGSD_NO_PANEL_BACKLIGHT, SETTINGSD_PANEL_BACKLIGHT_CHOSEN,
-    SETTINGSD_PANEL_LEVEL_NOT_SET, SETTINGSD_POWER_SERVICE_ABSENT, SETTINGSD_POWER_SERVICE_LOST,
+    SETTINGSD_INHIBITORS_UNKNOWN, SETTINGSD_LID_MOVED, SETTINGSD_LOCK_HEARD,
+    SETTINGSD_LOCK_UNKNOWN, SETTINGSD_LOGIND_MOVED, SETTINGSD_LOGIND_READ_AGAIN,
+    SETTINGSD_LOGIND_UNREAD, SETTINGSD_MACHINE_SUSPENDING, SETTINGSD_MACHINE_WOKE,
+    SETTINGSD_NO_PANEL_BACKLIGHT, SETTINGSD_PANEL_BACKLIGHT_CHOSEN, SETTINGSD_PANEL_LEVEL_NOT_SET,
+    SETTINGSD_POWER_SERVICE_ABSENT, SETTINGSD_POWER_SERVICE_LOST,
     SETTINGSD_POWER_STATE_PASSED_OVER, SETTINGSD_SERVING, SETTINGSD_SESSION_LOCKING,
     SETTINGSD_VIRTUALISATION_UNKNOWN,
 };
 use atomos_journal::notify::Supervisor;
+use atomos_peer::Roots;
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::{Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec};
 use atomos_systemd_client::manager::{self, Instance};
@@ -125,6 +127,7 @@ use crate::idle::{Conditions, SHOWN_ON_MAINS, Timings};
 use crate::idling::{self, Heard, Idling};
 use crate::interface::{self, Handled, Published};
 use crate::journal::{idleness_unwatched, power_subscribed_again};
+use crate::lock::{self, Lock};
 use crate::logind::{self, Told};
 use crate::notices;
 use crate::power::{self, Power};
@@ -195,6 +198,9 @@ pub struct Places {
     /// logind's records of the people, `/run/systemd/users`: where the
     /// person's graphical session is named.
     pub users: PathBuf,
+    /// The control groups and logind's records of the sessions, where the
+    /// compositor that speaks for the lock is judged ([`lock`]).
+    pub peers: Roots,
 }
 
 impl Places {
@@ -244,6 +250,7 @@ impl Places {
             sound,
             uid,
             users: PathBuf::from("/run/systemd/users"),
+            peers: Roots::machine(),
         })
     }
 }
@@ -337,6 +344,11 @@ pub struct Daemon {
     sound: Option<Sound>,
     /// What the sound's object publishes.
     sound_published: sound::Published,
+    /// Whether the session is locked, as the compositor says ([`lock`]).
+    lock: Lock,
+    /// Whether the compositor said it: Bluetooth is held as locked while
+    /// it did not.
+    lock_known: bool,
 }
 
 /// Which bus a call goes over.
@@ -361,13 +373,15 @@ impl Daemon {
         journal: &mut dyn atomos_journal::Journal,
     ) -> Result<Self, Error> {
         let mut system = Connection::open(&places.system_bus, ANSWER).map_err(system_bus)?;
-        let session_path = session_of(&places.users, places.uid)?;
+        let session_id =
+            atomos_peer::logind::display_of(&places.users, places.uid).ok_or(Error::NoSession)?;
+        let session_path = logind::session_path(&session_id);
         for rule in logind::rules(&session_path)? {
             system.add_match(&rule, ANSWER).map_err(system_bus)?;
         }
         let logind = Followed::follow(&mut system, logind::LOGIND, ANSWER).map_err(system_bus)?;
         system.keep_only_from(logind.heeded());
-        let conditions = conditions(&mut system, &session_path, places.uid, journal)?;
+        let mut conditions = conditions(&mut system, &session_path, places.uid, journal)?;
         let mut session = Connection::open(&places.session_bus, ANSWER).map_err(session_bus)?;
         // DBUS_NAME_FLAG_DO_NOT_QUEUE: one daemon a session, never a second
         // waiting behind it.
@@ -380,6 +394,18 @@ impl Daemon {
                 name: interface::NAME.word(),
             });
         }
+        let (lock, known) = Lock::follow(
+            &mut session,
+            lock::Place {
+                roots: places.peers,
+                uid: atomos_syscall::process::geteuid().as_raw(),
+                session: session_id,
+            },
+            ANSWER,
+        )
+        .map_err(session_bus)?;
+        let lock_known = known.is_ok();
+        conditions.locked = lock_said(&lock, known, journal);
         let panel = panel(&places.backlights, journal);
         let state = State::new(Timings::GNOME, conditions, panel);
         let idling = idling(places.compositor, journal)?;
@@ -424,6 +450,8 @@ impl Daemon {
             bluetooth,
             sound,
             sound_published: sound::Published::default(),
+            lock,
+            lock_known,
         };
         if let Some(idling) = &mut daemon.idling {
             idling.ask(daemon.state.delays())?;
@@ -534,11 +562,12 @@ impl Daemon {
         Ok(())
     }
 
-    /// Bluetooth held as locked while the session is locked or not the
-    /// active one of its seat: nothing pairs while nobody may (Q-594).
+    /// Bluetooth held as locked while the session is locked, or not the
+    /// active one of its seat, or the compositor did not say whether it is
+    /// locked: nothing pairs while nobody may (Q-594).
     fn bluetooth_held(&mut self, journal: &mut dyn atomos_journal::Journal) {
         let conditions = self.state.conditions();
-        let locked = conditions.locked || !conditions.active;
+        let locked = !self.lock_known || conditions.locked || !conditions.active;
         if let Some(bluetooth) = &mut self.bluetooth {
             bluetooth.lock(locked, journal);
         }
@@ -593,7 +622,9 @@ impl Daemon {
             .and_then(|read| Ok((read, self.lid(journal)?)));
         let effects = match read {
             Ok((read, (closed, docked))) => {
+                // The lock is the compositor's to say, not logind's.
                 let mut effects = self.state.conditions_changed(Conditions {
+                    locked: now.locked,
                     on_battery: now.on_battery,
                     power_saver: now.power_saver,
                     ..read
@@ -761,10 +792,6 @@ impl Daemon {
                         active,
                         ..conditions
                     }),
-                    Told::Locked(locked) => self.state.conditions_changed(Conditions {
-                        locked,
-                        ..conditions
-                    }),
                     Told::Lid(closed) => {
                         journal.say(
                             Priority::Info,
@@ -793,6 +820,19 @@ impl Daemon {
     /// What came on the session bus: calls of the object.
     fn session_messages(&mut self, journal: &mut dyn atomos_journal::Journal) -> Result<(), Error> {
         while let Some(call) = self.session.receive(Duration::ZERO).map_err(session_bus)? {
+            // The compositor's word of the lock, or its name's change:
+            // every message is the follower's to hear, in order.
+            if let Some(known) = self.lock.heard(&mut self.session, &call, ANSWER) {
+                self.lock_known = known.is_ok();
+                let locked = lock_said(&self.lock, known, journal);
+                let conditions = *self.state.conditions();
+                let effects = self.state.conditions_changed(Conditions {
+                    locked,
+                    ..conditions
+                });
+                self.apply(effects, journal)?;
+                continue;
+            }
             if object::of_object(&call) {
                 let answer = self.sound_call(&call, journal)?;
                 self.session.send(&answer, ANSWER).map_err(session_bus)?;
@@ -1178,9 +1218,45 @@ const fn session_bus(source: atomos_dbus::connection::Error) -> Error {
     }
 }
 
+/// Whether the session is taken as locked, as the compositor's word
+/// `known` says, said where it is not known: not known is no lock -- the
+/// idle and the lid lock still run -- and Bluetooth is held as locked
+/// meanwhile ([`Daemon::bluetooth_held`]).
+fn lock_said(
+    lock: &Lock,
+    known: Result<bool, lock::Unknown>,
+    journal: &mut dyn atomos_journal::Journal,
+) -> bool {
+    match known {
+        Ok(locked) => {
+            journal.say(
+                Priority::Info,
+                &SETTINGSD_LOCK_HEARD,
+                format_args!(
+                    "the session is {} as the compositor {} says",
+                    if locked { "locked" } else { "unlocked" },
+                    lock.holder().map_or_default(ToString::to_string)
+                ),
+            );
+            locked
+        }
+        Err(why) => {
+            journal.say(
+                Priority::Warning,
+                &SETTINGSD_LOCK_UNKNOWN,
+                format_args!(
+                    "whether the session is locked is not known, so nothing pairs and the idle lock runs: {}",
+                    said(&why)
+                ),
+            );
+            false
+        }
+    }
+}
+
 /// The conditions logind and systemd report at the start: the person's
-/// session's, its inhibitors, and whether the machine is virtual -- taken
-/// as not where systemd does not say, which is said.
+/// session's but its lock, its inhibitors, and whether the machine is
+/// virtual -- taken as not where systemd does not say, which is said.
 fn conditions(
     system: &mut Connection,
     session_path: &str,
@@ -1194,7 +1270,6 @@ fn conditions(
             .map(|value| value.boolean().unwrap_or_default())
     };
     let active = session_property(system, "Active").map_err(system_bus)?;
-    let locked = session_property(system, "LockedHint").map_err(system_bus)?;
     let virtual_machine = manager::virtualisation(Instance::System)
         .and_then(|call| call.on(system, ANSWER))
         .map_or_else(
@@ -1211,9 +1286,10 @@ fn conditions(
             },
             |virtualisation| logind::virtual_machine(&virtualisation),
         );
+    // Whether the session is locked is the compositor's to say ([`lock`]),
+    // never logind's hint, which the session's owner sets.
     Ok(Conditions {
         active,
-        locked,
         idle_inhibited,
         sleep_inhibited,
         virtual_machine,
@@ -1388,15 +1464,6 @@ fn idling(
         }
         Err(error) => Err(error.into()),
     }
-}
-
-/// The object of person `uid`'s graphical session: their display session,
-/// as logind's record of them under `users` names it (`atomos-peer`'s one
-/// reader of logind's state), at the path logind serves it.
-fn session_of(users: &Path, uid: u32) -> Result<String, Error> {
-    atomos_peer::logind::display_of(users, uid)
-        .map(|id| logind::session_path(&id))
-        .ok_or(Error::NoSession)
 }
 
 /// The panel's level now, as its file says it; `None` where it cannot be
