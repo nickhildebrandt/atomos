@@ -99,7 +99,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::field::{Field, Technical};
+use atomos_journal::field::{Field, Personal, Technical};
 use atomos_journal::message::network_manager::{
     NETWORK_MANAGER_ABSENT, NETWORK_MANAGER_BARRIER_UNACKNOWLEDGED, NETWORK_MANAGER_CARD_CAME,
     NETWORK_MANAGER_CARD_EVENT_UNREAD, NETWORK_MANAGER_CARD_MISSING,
@@ -345,6 +345,14 @@ pub const ENGINE: FieldName = FieldName::new("ATOMOS_ENGINE");
 /// 4.12, amended 2026-12-30).
 pub const FIELDS: [FieldName; 7] = [NETWORK, LINK, GENERATION, PHASE, CAUSE, UID, ENGINE];
 
+/// The fields of [`FIELDS`] that say a person's datum, written
+/// [`Personal`] (decision 0352; the coordinator's ruling of 2026-12-31
+/// 18:08): a network's name, as the node and intrusion detection write
+/// it; a link, which the plan may name by its network's name; an engine,
+/// named by the link it serves; and the uid of the caller, an account's.
+/// The others are a number or a word of a closed set.
+const PERSONAL: [FieldName; 4] = [NETWORK, LINK, ENGINE, UID];
+
 /// How many writes the journal's record of what was written holds at most
 /// before it begins again: a write it no longer holds is said as a first.
 const WRITES_KEPT: usize = 4096;
@@ -364,11 +372,15 @@ pub fn say(
     fields: &[(FieldName, String)],
 ) {
     let text = text.to_string();
-    // Each a name of the plan, a number or a word of a closed set: nothing
-    // of a person's (decision 0352).
     let fields: Vec<Field> = fields
         .iter()
-        .map(|(name, value)| Field::new(name.clone(), &Technical(value)))
+        .map(|(name, value)| {
+            if PERSONAL.contains(name) {
+                Field::new(name.clone(), &Personal(value.as_str()))
+            } else {
+                Field::new(name.clone(), &Technical(value))
+            }
+        })
         .collect();
     // A journal that cannot be written to has nobody to tell.
     journal.record(&Entry::new(priority, message, &text).with(&fields));
