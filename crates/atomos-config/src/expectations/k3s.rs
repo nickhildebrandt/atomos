@@ -1104,6 +1104,7 @@ fn pods_tasks(name: &str, origin: Origin) -> Expectation {
                  systemctl restart {K3S_UNIT}"
             ),
             mends: format!("rm -f {UNBOUNDED_PODS} && systemctl restart {K3S_UNIT}"),
+            outcome: Outcome::Otherwise,
         }),
         id: "k3s:pods_tasks".to_owned(),
         level: Level::Three,
@@ -2853,7 +2854,11 @@ mod tests {
         );
         assert!(matches!(
             &one_member().iter().find(|claim| claim.id == "k3s:pods_tasks").map(|claim| &claim.breaker),
-            Some(Breaker::TakesAVoter(super::Guarded::Commands { breaks, mends }))
+            Some(Breaker::TakesAVoter(super::Guarded::Commands {
+                breaks,
+                mends,
+                outcome: super::Outcome::Otherwise,
+            }))
                 if breaks == "printf 'kubelet-arg+:\\n  - pod-max-pids=-1\\n' > \
                               /run/atomos-k3s/config.yaml.d/90-claim-pods-unbounded.yaml && \
                               systemctl restart k3s.service"
