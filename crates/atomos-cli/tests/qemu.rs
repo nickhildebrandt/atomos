@@ -506,7 +506,7 @@ use atomos_testkit::timeout::Timeout;
 
 use acceptance::atomos_test::{
     FIREWALL_ANSWERS, THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, a_boot_of_atomos_test,
-    atomos_test_narrowed, atomos_test_run, atomos_test_told,
+    atomos_test_lived, atomos_test_narrowed, atomos_test_run, atomos_test_told,
     both_tests_of_a_router_and_its_neighbour, broken_and_mended, every_claim_of_the_member_held,
     flipped_as_updated, held_when_first_told, image_at_most, left_unbroken, member_at_most,
     not_asked, only_the_flagship_s_attacks_not_asked, plane_at_most, prober, release_tier,
@@ -2283,19 +2283,24 @@ fn a_desk_trusts_the_instance_s_root_until_its_member_and_link_are_set_aside() {
 }
 
 #[test]
-fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() {
+fn a_router_lives_eight_hours_beside_its_desk_on_the_real_clock_and_every_claim_holds() {
     // The long run (Q-266, docs/planning/the-long-run.md), a test of ageing
-    // in the release tier alone (P3, Q-326): the router of the behind fixture,
-    // which issues its clock's NTS certificate from the instance's CA, on the
-    // virtual clock with its periods short -- its intermediate an hour long
-    // -- left to itself for three quarters of an hour of the host's, some
-    // eight hours of its own (measurement 0108), and asked every claim
-    // again: each intermediate renewed and handed to `atomos-time serve`,
-    // which serves it, and nothing else moved.
+    // in the release tier alone (P3, Q-326), as the coordinator ruled it on
+    // 2026-12-31 (the eight-hour router, open-reds dc3e7067f8): the router
+    // of the behind fixture, which issues its clock's NTS certificate from
+    // the instance's CA, its certificate periods short -- its intermediate
+    // two hours long, renewed several times -- left to live eight hours of
+    // the real clock beside its desk, which shares that clock, a short set
+    // of its claims asked after each hour, and every claim asked again at
+    // the end: each intermediate renewed and handed to `atomos-time serve`,
+    // which serves it, and nothing else moved. On the virtual clock its
+    // desk raced to 39.6 hours of its own while it lived 1.4, and found its
+    // certificate expired (eight-r1, 2026-12-31): machines that talk to
+    // each other share one time.
     if !release_tier() {
         println!(
-            "\nskipped: the long run is the release tier's: over an hour, the machine's \
-             processor emulated"
+            "\nskipped: the long run is the release tier's: eight hours of the real clock, \
+             nine at the most"
         );
         return;
     }
@@ -2341,16 +2346,16 @@ fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() 
     ] {
         arguments.extend(["--leave-out", left]);
     }
-    let (said, passed) = atomos_test_run(
+    let (said, passed) = atomos_test_lived(
         &project.join("router.atomos.yaml"),
         &at,
         (&arguments, &[PASSPHRASE]),
-        "virtual",
+        8,
     );
     assert!(passed, "the claims did not all hold:\n{said}");
     assert!(said.contains("Disturbing passed"), "{said}");
     assert!(
-        said.contains("some eight hours of its own passed"),
+        said.contains("the long run's hours lived, a short set asked each hour"),
         "{said}"
     );
     let claim = format!("tests:{KEEPS_SHORT_PERIODS}");
