@@ -124,7 +124,9 @@ const IMAGE: Pinned = Pinned {
 /// image does not carry, and the library they need: `resolute-updates`'s,
 /// as its `Packages` gives them, from two mirrors of Ubuntu's archive. A
 /// mirror lets a version go once a newer one is in `resolute-updates`; when
-/// both have, the test says so and the pin is made anew.
+/// both have, the test says so and the pin is made anew. Each mirror, and
+/// Canonical's archive beside them, is asked afresh at every run
+/// ([`the_ubuntu_packages_come_from_mirrors_that_agree_the_tls_policy_and_canonical_s_archive_does_not`]).
 const UIDMAP: [Pinned; 2] = [
     Pinned {
         sources: &[
@@ -154,6 +156,64 @@ const UIDMAP: [Pinned; 2] = [
 
 /// What it means that neither mirror has a pinned package any more.
 const SUPERSEDED: &str = "superseded in resolute-updates: pin anew";
+
+/// Canonical's own archive, by the host its packages are published at: where
+/// [`UIDMAP`]'s files lie, before the mirrors that copy it.
+const CANONICAL_S: &str = "archive.ubuntu.com";
+
+/// Verifies: REQ-CRYPTO-175. Technique: scenario, with a breaker. Oracle:
+/// the TLS policy's refusal, in its words (D-20261227-2253-12).
+///
+/// Why the pinned packages come from mirrors: every mirror [`UIDMAP`] names
+/// agrees, asked afresh for each of its files, the policy every machine
+/// keeps -- TLS 1.3, a hybrid key exchange, a 256-bit suite -- with no
+/// exception declared, giving the file at its size and SHA-256 or saying it
+/// has not got it, an answer over a handshake completed ([`lacked`]); the
+/// mirrors together still give it, asked then and there, or the test says
+/// the pin is to be made anew ([`among_the_mirrors`]); and the same file
+/// asked of Canonical's own archive is refused, the refusal naming the host,
+/// what it lacked and the line of the machine's declared exceptions that
+/// would let it in. The test declares that line nowhere: it fetches as the
+/// machine it runs on, as a person's build does. Once Canonical's archive
+/// agrees a hybrid exchange, this test fails, and the mirrors can go.
+#[test]
+fn the_ubuntu_packages_come_from_mirrors_that_agree_the_tls_policy_and_canonical_s_archive_does_not()
+ {
+    let at = workspace();
+    for file in &UIDMAP {
+        let answers: Vec<_> = file
+            .sources
+            .iter()
+            .enumerate()
+            .map(|(place, source)| {
+                let answer = fetched_from(file, &[*source], &at.join(format!("mirror-{place}")));
+                (*source, answer)
+            })
+            .collect();
+        among_the_mirrors(file, &answers).unwrap_or_else(|why| panic!("{why}"));
+        let name = file.sources[0].rsplit('/').next().expect("a file's name");
+        let canonical_s = format!("https://{CANONICAL_S}/ubuntu/pool/main/s/shadow/{name}");
+        let refusal = match atomos_oci::fetch::Fetcher::alone(judged_by_the_machine())
+            .bytes(&canonical_s, file.size)
+        {
+            Ok(bytes) => panic!(
+                "{canonical_s}: had, {} bytes: Canonical's archive agrees a hybrid key exchange \
+                 now -- the mirrors can go, and the tests fetch from it",
+                bytes.len()
+            ),
+            Err(error) => atomos_error::said(&error),
+        };
+        for said in [
+            format!(
+                "TLS with {CANONICAL_S}: it agreed none of the key exchanges asked of it -- \
+                 SecP384r1MLKEM1024 or X25519MLKEM768 under a 256-bit suite."
+            ),
+            format!("the line `server {CANONICAL_S} classical_key_agreement` in its"),
+        ] {
+            assert!(refusal.contains(&said), "{canonical_s}: {refusal}");
+        }
+    }
+}
 
 /// Microsoft's UEFI CAs, of 2011 and of 2023, which sign the shims
 /// distributions start from: in db, as a PC sold has them.
@@ -785,39 +845,94 @@ fn judged_by_the_machine() -> Checked {
 }
 
 /// `file`, from the downloads the acceptance tests share, fetched there
-/// where it is not -- by the engine's own scheduler, held to its size and
-/// its SHA-256 on the way.
+/// from its places where it is not ([`fetched_from`]); where every place
+/// says it has not got it ([`lacked`]), said with what that means.
 pub(crate) fn downloaded(file: &Pinned) -> PathBuf {
-    let into = Path::new(env!("CARGO_TARGET_TMPDIR"))
-        .join("acceptance-downloads/pinned")
-        .join(file.sha256);
-    std::fs::create_dir_all(into.parent().expect("a directory")).expect("the downloads");
+    fetched_from(
+        file,
+        file.sources,
+        &Path::new(env!("CARGO_TARGET_TMPDIR")).join("acceptance-downloads/pinned"),
+    )
+    .unwrap_or_else(|error| {
+        let why = atomos_error::said(&error);
+        let said = if lacked(&error) {
+            format!("{} ({why})", file.gone)
+        } else {
+            why
+        };
+        panic!("{}: {said}", file.name)
+    })
+}
+
+/// `file`, from `sources`, kept in the directory `downloads` under its
+/// SHA-256, fetched there where it is not -- by the engine's own scheduler,
+/// as every machine fetches, held to its size and its SHA-256 on the way.
+fn fetched_from(
+    file: &Pinned,
+    sources: &[&str],
+    downloads: &Path,
+) -> Result<PathBuf, atomos_oci::fetch::Error> {
+    let into = downloads.join(file.sha256);
+    std::fs::create_dir_all(downloads).expect("the downloads");
     atomos_oci::fetch::Fetcher::alone(judged_by_the_machine())
         .have(&atomos_oci::fetch::Wanted {
-            sources: file
-                .sources
-                .iter()
-                .map(|&source| source.to_owned())
-                .collect(),
+            sources: sources.iter().map(|&source| source.to_owned()).collect(),
             sha256: file.sha256.to_owned(),
             size: file.size,
             into: into.clone(),
             need: 0,
         })
-        .unwrap_or_else(|error| {
-            if let atomos_oci::fetch::Error::Nowhere { tried } = &error
-                && tried.iter().all(atomos_oci::fetch::Error::absent)
-            {
-                panic!(
-                    "{}: {} ({})",
-                    file.name,
-                    file.gone,
-                    atomos_error::said(&error)
-                );
-            }
-            panic!("{}: {}", file.name, atomos_error::said(&error))
-        });
-    into
+        .map(|_held| into)
+}
+
+/// What the mirrors' answers for `file` -- each fetched afresh, into a
+/// place of its own -- come to: a mirror that answered anything but the
+/// file or that it has not got it ([`lacked`]) did not agree the policy,
+/// said by its address; where every mirror has not got it, the pin is to be
+/// made anew (`file.gone`); where no mirror was asked, nothing is known; else
+/// the file is there to be had.
+fn among_the_mirrors(
+    file: &Pinned,
+    answers: &[(&str, Result<PathBuf, atomos_oci::fetch::Error>)],
+) -> Result<(), String> {
+    if answers.is_empty() {
+        return Err(format!("{}: no mirror was asked for it", file.name));
+    }
+    for (source, answer) in answers {
+        if let Err(error) = answer
+            && !lacked(error)
+        {
+            return Err(format!("{source}: {}", atomos_error::said(error)));
+        }
+    }
+    if answers.iter().any(|(_, answer)| answer.is_ok()) {
+        return Ok(());
+    }
+    let each: Vec<String> = answers
+        .iter()
+        .filter_map(|(_, answer)| answer.as_ref().err())
+        .map(|error| atomos_error::said(error))
+        .collect();
+    Err(format!(
+        "{}: {} ({})",
+        file.name,
+        file.gone,
+        each.join("; ")
+    ))
+}
+
+/// Whether what a fetch came to says no more than that the file is not
+/// there: every place it asked answered it has not got it (`404`, `410`),
+/// an answer over a handshake completed -- the policy agreed, the file
+/// gone. A refused handshake, other bytes, or no place asked at all is
+/// more.
+fn lacked(error: &atomos_oci::fetch::Error) -> bool {
+    match error {
+        atomos_oci::fetch::Error::Nowhere { tried } => {
+            !tried.is_empty() && tried.iter().all(lacked)
+        }
+        other => other.absent(),
+    }
 }
 
 /// The person's library and tracer, and the hands that type `atomos
@@ -1118,4 +1233,126 @@ fn setup() -> String {
 pub(crate) fn credential(at: &Path, name: &str, value: &str) -> Credential {
     Credential::kept(&at.join(format!("{name}.credential")), name, value)
         .unwrap_or_else(|why| panic!("{name}: {why}"))
+}
+
+#[cfg(test)]
+mod tests {
+    //! What a mirror's answer says of it, judged without a machine.
+
+    use std::path::PathBuf;
+
+    use atomos_oci::fetch::Error;
+
+    use super::{SUPERSEDED, UIDMAP, among_the_mirrors, lacked};
+
+    /// A place's answer that it has not got the file, `status`.
+    fn answered(status: u16) -> Error {
+        Error::Refused {
+            url: "https://mirror.example/pool/uidmap.deb".to_owned(),
+            status,
+        }
+    }
+
+    /// A handshake the policy refused.
+    fn refused() -> Error {
+        Error::Unfetched {
+            url: "https://archive.example/pool/uidmap.deb".to_owned(),
+            why: "TLS with archive.example: it agreed none of the key exchanges asked of it"
+                .to_owned(),
+        }
+    }
+
+    /// Verifies: REQ-CRYPTO-175, M15.117 (the review of tracereds, finding
+    /// 2). Technique: decision table over what each place asked came to.
+    /// Oracle: specification.
+    ///
+    /// A mirror that says it has not got a pinned file agreed the policy --
+    /// its answer came over a handshake completed -- and the pin is made
+    /// anew only when every mirror says so; a refused handshake, other bytes,
+    /// or an answer that is neither is no mere absence, alone or beside one.
+    #[test]
+    fn a_mirror_without_the_file_agreed_the_policy_and_a_refused_one_did_not() {
+        for (came_to, gone) in [
+            (answered(404), true),
+            (answered(410), true),
+            (
+                Error::Nowhere {
+                    tried: vec![answered(404)],
+                },
+                true,
+            ),
+            (
+                Error::Nowhere {
+                    tried: vec![answered(404), answered(410)],
+                },
+                true,
+            ),
+            (answered(403), false),
+            (refused(), false),
+            (
+                Error::Nowhere {
+                    tried: vec![refused()],
+                },
+                false,
+            ),
+            (
+                Error::Nowhere {
+                    tried: vec![answered(404), refused()],
+                },
+                false,
+            ),
+            (
+                Error::NotNamed {
+                    url: "https://mirror.example/pool/uidmap.deb".to_owned(),
+                    why: "other bytes".to_owned(),
+                },
+                false,
+            ),
+            (Error::Nowhere { tried: Vec::new() }, false),
+        ] {
+            assert_eq!(lacked(&came_to), gone, "{}", atomos_error::said(&came_to));
+        }
+    }
+
+    /// Verifies: REQ-CRYPTO-175, M15.117 (the review of tracereds,
+    /// interdiff 1, finding 1). Technique: decision table over the mirrors'
+    /// answers, each fetched afresh. Oracle: specification.
+    ///
+    /// The pin is to be made anew when every mirror answered it has not got
+    /// the file, whatever a cache of earlier runs holds; the file is there
+    /// to be had when one mirror gave it, the other lacking it or not; and a
+    /// mirror that answered anything else is named, beside a mirror that
+    /// gave it or lacked it alike. No mirror asked is no pin to make anew.
+    #[test]
+    fn the_pin_is_made_anew_when_every_mirror_asked_afresh_lacks_the_file() {
+        let file = &UIDMAP[1];
+        let [first, second] = [file.sources[0], file.sources[1]];
+        let had = || Ok(PathBuf::from("uidmap.deb"));
+        let gone = |status| Err(answered(status));
+        assert_eq!(
+            among_the_mirrors(file, &[(first, had()), (second, had())]),
+            Ok(())
+        );
+        assert_eq!(
+            among_the_mirrors(file, &[(first, gone(404)), (second, had())]),
+            Ok(())
+        );
+        let why = among_the_mirrors(file, &[(first, gone(404)), (second, gone(410))])
+            .expect_err("every mirror lacks it");
+        assert!(
+            why.starts_with(&format!("uidmap.deb: {SUPERSEDED} (")),
+            "{why}"
+        );
+        for answers in [
+            [(first, had()), (second, Err(refused()))],
+            [(first, gone(404)), (second, Err(refused()))],
+        ] {
+            let why = among_the_mirrors(file, &answers).expect_err("a mirror refused");
+            assert!(why.starts_with(&format!("{second}: ")), "{why}");
+        }
+        assert_eq!(
+            among_the_mirrors(file, &[]),
+            Err("uidmap.deb: no mirror was asked for it".to_owned())
+        );
+    }
 }
