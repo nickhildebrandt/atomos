@@ -1,7 +1,7 @@
 ---
 type: reference
 area: desktop
-offscreen: [From a terminal, What Files does not do yet]
+offscreen: [Who may read your files, From a terminal, What Files does not do yet]
 awaiting:
   Earlier versions: M22.412
 ---
@@ -631,6 +631,21 @@ window open. Ctrl+Q quits, and cancels all the work still running.
 
 Files has no Preferences yet: it remembers the choices of its views by
 itself.
+
+## Who may read your files
+
+What you save is yours alone: every app, the Console and a login over SSH
+make a file that only you may read and write, `0600`, and a folder that
+only you may open, `0700`. Nobody else with an account on the computer
+reads it, by its mode as by your home folder, which is yours alone too. A
+file keeps the mode it has: atomos never changes one by itself, so a file
+copied in with its permissions keeps what it had.
+
+In the Console, `ls -l` shows a file's mode, and `chmod` changes it:
+`chmod go-rwx report.odt` takes every permission of the group and of
+others away, and `chmod -R go-rwx Documents` does so for a folder and
+everything in it. A file you give others a permission of on purpose keeps
+it; giving one never opens your home folder to them.
 
 ## From a terminal
 

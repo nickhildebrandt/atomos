@@ -158,7 +158,12 @@ would have directories of its own -- which the claims
 `memory:logins/tmp`, `…/var_tmp` and `…/dev_shm` showed on the desktop
 machine. Writing Debian's
 `/etc/pam.d/common-session` itself would be a second writer of a file
-`pam-auth-update` owns.
+`pam-auth-update` owns. The same step lays, just before, the
+[users](users.md) module's profile of a person's mask,
+`/usr/share/pam-configs/atomos-persons-mask` (REQ-PERM-295): the users
+module holds its text, and a step that only writes files runs after every
+step that runs a program (Q-106), after which a profile would be in no
+session.
 
 **Root's login into an account is every login's.** No image carries `su`
 ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)),

@@ -7,12 +7,31 @@
 //! compositor, how Mesa draws in it ([`MESA_ENVIRONMENT`]); and the
 //! person's bus a program of the person's session is shown ([`PersonBus`]),
 //! a session's or not, and what else of the person's own it sees
-//! ([`PersonsOwn`]).
+//! ([`PersonsOwn`]); and the mask every program of a person's starts
+//! with ([`PERSON_UMASK`]).
 
 use atomos_programs::HomePlace;
 use atomos_unit_file::written::Line;
 
 use crate::Variable;
+
+/// The file mode creation mask every program of a person's starts with,
+/// wherever it starts (attack-r60-2; the coordinator's decision of
+/// 2027-01-01, requirement REQ-PERM-295): every permission bit of the group
+/// and of others taken away, so that what a person saves is theirs alone by
+/// its mode -- a file `0600`, a directory `0700` -- and the home's `0700`
+/// is not the one wall between two persons. Sharing is done on purpose, by
+/// a mode given by hand or a place made to be shared, never by the default.
+///
+/// Written as systemd's `UMask=` and `pam_umask(8)`'s `umask=` read it, and
+/// said by this one constant wherever a person's program starts: the unit
+/// of every program of a person's session or of the person's own
+/// ([`crate::Walls::decided`]), the units of the person's own service
+/// manager that set a mask of their own, and the PAM sessions that start
+/// one -- an SSH login, the person's own service manager, root's `runuser
+/// -l` -- after Debian's own `pam_umask`, which gives a person with a group
+/// of their own the owner's bits for the group (`USERGROUPS_ENAB`).
+pub const PERSON_UMASK: &str = "0077";
 
 /// A login session on one of the machine's consoles, which is what a program
 /// that draws on the screen runs in (Q-109).

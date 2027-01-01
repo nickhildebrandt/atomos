@@ -128,9 +128,52 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         });
 
         out.extend(as_a_process(user, &origin));
+        if !user.is_a_service() {
+            out.push(masked(name, origin));
+        }
     }
 
     out
+}
+
+/// Where Debian's sessions are written, which atomos's part of them is in:
+/// the interactive logins' and the others', the person's own service
+/// manager's among those.
+const SESSIONS: [&str; 2] = [
+    "/etc/pam.d/common-session",
+    "/etc/pam.d/common-session-noninteractive",
+];
+
+/// That a login of the person `name` starts with the person's mask
+/// (REQ-PERM-295): asked of a shell in a login `runuser -l` opens, through
+/// Debian's sessions, as an SSH login and the person's own service manager
+/// open theirs -- the kernel's answer, level three. Broken by the mask
+/// atomos's part of those sessions sets made systemd's default, `0022`, on
+/// the running machine, which the next login takes, and mended by the
+/// person's set back.
+fn masked(name: &str, origin: Origin) -> Expectation {
+    let set = crate::accounts::persons_mask();
+    let broken = set.replacen(atomos_program_manifest::PERSON_UMASK, "0022", 1);
+    let edited = |from: &str, to: &str| format!("sed -i 's|{from}|{to}|' {}", SESSIONS.join(" "));
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: edited(&set, &broken),
+            mends: edited(&broken, &set),
+            outcome: Outcome::Otherwise,
+        },
+        id: format!("users:mask/{name}"),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: super::memory::in_a_login(
+                name,
+                format!(
+                    "[ \"$(umask)\" = {} ]",
+                    atomos_program_manifest::PERSON_UMASK
+                ),
+            ),
+        },
+    }
 }
 
 /// What a process running as the account is: the kernel's answer (level

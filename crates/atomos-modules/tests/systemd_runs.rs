@@ -980,6 +980,45 @@ fn a_state_directory_of_its_own_alone_is_its_own_and_no_group_s() {
     }
 }
 
+/// Verifies: REQ-PERM-295. Technique: equivalence partitioning over the
+/// three group accesses of a program that sees a person's own. Oracle:
+/// the coordinator's decision of 2027-01-01 (attack-r60-2) -- what a
+/// program of a person's makes has no bit for the group -- and
+/// systemd.exec(5)'s `UMask=`.
+#[test]
+fn a_program_of_a_session_whose_group_reads_what_it_writes_is_refused() {
+    let of_the_person = |group_access: GroupAccess| {
+        Service::declared(ProgramManifest {
+            user: User::Fixed("ada".to_owned()),
+            persons_own: Some(atomos_program_manifest::PersonsOwn {
+                uid: 1000,
+                home: "/home/ada".to_owned(),
+                places: &[],
+                runtime: true,
+            }),
+            directories: Directories {
+                runtime: vec!["ada-thing".to_owned()],
+                group_access,
+                ..Directories::default()
+            },
+            ..plain()
+        })
+    };
+    for group_access in [GroupAccess::None, GroupAccess::RuntimeRequests] {
+        let unit = unit_of(&of_the_person(group_access));
+        assert_eq!(
+            values_of(&unit, "UMask"),
+            [atomos_program_manifest::PERSON_UMASK],
+            "{unit}"
+        );
+    }
+    let said = refused(&of_the_person(GroupAccess::Read));
+    assert!(
+        said.contains("a program of a login session") && said.contains("REQ-PERM-295"),
+        "{said}"
+    );
+}
+
 /// Requirement: section 12 -- a credential is imported by its name, and
 /// the boot's identifier handed in by the variable a program reads.
 /// Technique: equivalence partitioning of a credential's name, each way a

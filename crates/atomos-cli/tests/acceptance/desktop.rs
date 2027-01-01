@@ -305,7 +305,14 @@ pub(crate) fn a_desktop_built(at: &Path) -> PathBuf {
 /// applications beside its person: `"  applications: [calculator]\n"`, or
 /// nothing for every application.
 pub(crate) fn a_desktop_built_choosing(at: &Path, choice: &str) -> PathBuf {
-    a_desktop_built_of(at, (choice, ""), &["socat"], BOUNDED_LOCALE, (&[], false))
+    a_desktop_built_of(
+        at,
+        (choice, ""),
+        &["socat"],
+        BOUNDED_LOCALE,
+        (&[], false),
+        None,
+    )
 }
 
 /// [`a_desktop_built_choosing`], its machine's file given the blocks
@@ -317,13 +324,28 @@ pub(crate) fn a_desktop_built_laying(
     (choice, beside): (&str, &str),
     laid: (&[Laid], bool),
 ) -> PathBuf {
-    a_desktop_built_of(at, (choice, beside), &["socat"], BOUNDED_LOCALE, laid)
+    a_desktop_built_of(at, (choice, beside), &["socat"], BOUNDED_LOCALE, laid, None)
 }
 
 /// [`a_desktop_built`], with `packages` installed: the configuration's
 /// own list, `socat` among them for the tests' hostile clients.
 pub(crate) fn a_desktop_built_with(at: &Path, packages: &[&str]) -> PathBuf {
-    a_desktop_built_of(at, ("", ""), packages, BOUNDED_LOCALE, (&[], false))
+    a_desktop_built_of(at, ("", ""), packages, BOUNDED_LOCALE, (&[], false), None)
+}
+
+/// [`a_desktop_built`], with a second person, `second`, who logs in by
+/// SSH alone, by a key the test makes for them at `key-<second>` in `at`:
+/// answers the key `ada` is logged in with and theirs.
+pub(crate) fn a_desktop_built_beside(at: &Path, second: &str) -> (PathBuf, PathBuf) {
+    let key = a_desktop_built_of(
+        at,
+        ("", ""),
+        &["socat"],
+        BOUNDED_LOCALE,
+        (&[], false),
+        Some(second),
+    );
+    (key, at.join(format!("key-{second}")))
 }
 
 /// The locale the bounded fixture writes.
@@ -332,31 +354,38 @@ const BOUNDED_LOCALE: &str = "C.UTF-8";
 /// [`a_desktop_built`], its locale `locale` in place of the bounded
 /// fixture's: the language its person's session speaks.
 pub(crate) fn a_desktop_built_in(at: &Path, locale: &str) -> PathBuf {
-    a_desktop_built_of(at, ("", ""), &["socat"], locale, (&[], false))
+    a_desktop_built_of(at, ("", ""), &["socat"], locale, (&[], false), None)
 }
 
 /// [`a_desktop_built`], its desktop block saying `choice` of its
 /// applications, its machine's file given the blocks `beside`, with
 /// `packages` installed, its locale `locale`, and its test image laying
 /// `laid` over its root at boot where there is anything to lay
-/// ([`laying`]), and where `road` declaring its daemon the
-/// session's test agent ([`on_the_road`]).
+/// ([`laying`]), and where `road` declaring its daemon the session's test
+/// agent ([`on_the_road`]); and `second`, where it names one, a second
+/// person who logs in by SSH alone, by a key made at `key-<second>`
+/// ([`a_desktop_built_beside`]).
 fn a_desktop_built_of(
     at: &Path,
     (choice, beside): (&str, &str),
     packages: &[&str],
     locale: &str,
     (laid, road): (&[Laid], bool),
+    second: Option<&str>,
 ) -> PathBuf {
     let key = at.join("key");
-    let made = atomos_testkit::run::command("ssh-keygen")
-        .args(["-q", "-t", "ed25519", "-N", "", "-C", "desktop@test", "-f"])
-        .arg(&key)
-        .status()
-        .expect("ssh-keygen runs; the effect stage checks that it is installed");
-    assert!(made.success(), "no key was made");
-    let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
-    let configuration = a_desktop_project_with(at, &public, (choice, beside), packages, locale);
+    let public = a_key_made(&key);
+    let second = second.map(|name| (name, a_key_made(&at.join(format!("key-{name}")))));
+    let configuration = a_desktop_project_with(
+        at,
+        &public,
+        (choice, beside),
+        packages,
+        locale,
+        second
+            .as_ref()
+            .map(|(name, public)| (*name, public.as_str())),
+    );
     signing_keys(&at.join("keys"));
     build_from(at, &configuration.display().to_string());
     its_raw_disk(at);
@@ -387,18 +416,36 @@ pub(crate) fn a_desktop_machine_on_the_road(at: &Path) -> PoweredOn<DesktopMachi
 /// by the key `public`, its desktop block saying `choice` of its
 /// applications, looked up by nobody: the machine's file to build.
 pub(crate) fn a_desktop_project(at: &Path, public: &str, choice: &str) -> PathBuf {
-    a_desktop_project_with(at, public, (choice, ""), &["socat"], BOUNDED_LOCALE)
+    a_desktop_project_with(at, public, (choice, ""), &["socat"], BOUNDED_LOCALE, None)
+}
+
+/// A key made at `key` for a login of the test's, with no passphrase:
+/// answers its public half.
+fn a_key_made(key: &Path) -> String {
+    let made = atomos_testkit::run::command("ssh-keygen")
+        .args(["-q", "-t", "ed25519", "-N", "", "-C", "desktop@test", "-f"])
+        .arg(key)
+        .status()
+        .expect("ssh-keygen runs; the effect stage checks that it is installed");
+    assert!(made.success(), "no key was made");
+    let mut public = key.as_os_str().to_owned();
+    public.push(".pub");
+    std::fs::read_to_string(&public).expect("its public half")
 }
 
 /// [`a_desktop_project`], the blocks `beside` after the rest, with
 /// `packages` installed and its locale `locale` in place of the bounded
-/// fixture's.
+/// fixture's; and with `second`, where it names one, a second person --
+/// their name and public key -- who logs in by SSH alone. Such a machine
+/// writes no `sleep` line: SSH that lets another person in keeps it awake,
+/// and the check step refuses the choice there.
 fn a_desktop_project_with(
     at: &Path,
     public: &str,
     (choice, beside): (&str, &str),
     packages: &[&str],
     locale: &str,
+    second: Option<(&str, &str)>,
 ) -> PathBuf {
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
         let written = format!("locale: {BOUNDED_LOCALE}");
@@ -409,14 +456,42 @@ fn a_desktop_project_with(
         // The locale is replaced before the key goes in, so the search
         // reads the fixture's own text alone.
         let localised = fixture.replace(&written, &format!("locale: {locale}"));
+        let keyed = edited(&localised, EXAMPLE_KEY, public.trim());
+        let (persons, sleeps) = match second {
+            None => (keyed, SLEEPS),
+            Some((name, key)) => (beside_ada(&keyed, name, key.trim()), ""),
+        };
         format!(
-            "{}\ndesktop:\n  users: [ada]\n{choice}packages: [{}]\n{SLEEPS}{beside}",
-            edited(&localised, EXAMPLE_KEY, public.trim()),
+            "{persons}\ndesktop:\n  users: [ada]\n{choice}packages: [{}]\n{sleeps}{beside}",
             packages.join(", ")
         )
     });
     looked_up_as_recommended(at);
     configuration
+}
+
+/// The bounded fixture's `configuration` with a second person, `name`,
+/// beside `ada`, who logs in by SSH with `key` alone.
+fn beside_ada(configuration: &str, name: &str, key: &str) -> String {
+    let (ada, root) = ("    service: false\n", "    - user: root\n");
+    for written in [ada, root] {
+        assert_eq!(
+            configuration.matches(written).count(),
+            1,
+            "the bounded fixture writes {written:?} once"
+        );
+    }
+    configuration
+        .replacen(
+            ada,
+            &format!("{ada}  - name: {name}\n    shell: /bin/bash\n{ada}"),
+            1,
+        )
+        .replacen(
+            root,
+            &format!("    - user: {name}\n      keys:\n        - {key}\n{root}"),
+            1,
+        )
 }
 
 /// The machine built in `at` ([`a_desktop_built`]) started from the disk in

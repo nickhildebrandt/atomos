@@ -766,8 +766,8 @@ fn private(
             "this {what} is private on disk; declare the mode you mean. A mode not written \
              is Git's, {git}, and the copy would open to everybody in the image what its \
              owner keeps from somebody here. A checkout under umask 002 or 022 never meets \
-             this; one under 027 does, and is checked out again under 022 or declares its \
-             modes"
+             this; one under 027, or under 077 -- a person's own on an atomos machine -- \
+             does, and is checked out again under 022 or declares its modes"
         ),
     }
     .at()

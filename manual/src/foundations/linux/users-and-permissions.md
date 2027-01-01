@@ -170,6 +170,11 @@ direction: start with nothing, and grant each thing by name.
   one: `/home` is mounted `nosuid`, a mount of its own. The root itself is
   not, by a ruling that keeps room for an SELinux policy; the kernel atomos
   ships today has no SELinux, and nothing on the image is setuid.
+- Every program of a person's starts with a umask of `0077` too, wherever
+  it starts: the desktop session and its apps, a login over SSH, and the
+  person's own services. What a person saves has no permission for the
+  group or for others; a file keeps the mode it has until its owner
+  changes it with `chmod`.
 - A kiosk never runs as root, and a service a project declares never does.
 - Every account an image names is checked at build time against the
   accounts Debian and its packages create.

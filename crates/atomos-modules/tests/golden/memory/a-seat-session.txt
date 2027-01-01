@@ -96,3 +96,11 @@ Priority: 0
 Session-Type: Additional
 Session:
 	required	pam_namespace.so
+== /usr/share/pam-configs/atomos-persons-mask  file, 0644, 0:0
+Name: A person's files their own alone, whatever starts their program (atomos)
+Default: yes
+Priority: 0
+Session-Type: Additional
+Session:
+	[success=ignore default=1]	pam_succeed_if.so quiet uid >= 1000 uid <= 59999
+	required	pam_umask.so umask=0077 nousergroups

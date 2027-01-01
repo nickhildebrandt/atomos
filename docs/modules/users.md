@@ -85,6 +85,21 @@ All of it is decided in [account](account.md), and none of it is a parameter:
   a key in a home is one the person, a program of theirs or a filesystem
   mounted over the home -- a home that outlives a start -- could add. No
   caller gets to choose either.
+- **What a person's programs make is theirs alone by its mode**, beside
+  the home's: every program of a person's starts with the mask `0077`
+  (REQ-PERM-295), so a file it saves is `0600` and a folder `0700`, and a
+  way past the home's mode -- a bind, a handed descriptor, a restore
+  elsewhere -- still meets a file no other account may read. Sharing is
+  done on purpose, never by the default; a file keeps the mode it has, and
+  atomos changes none by itself. This module's part of Debian's login
+  sessions, `/usr/share/pam-configs/atomos-persons-mask`, gives every login
+  through them `pam_umask umask=0077 nousergroups` after Debian's own, for
+  an id in the persons' range alone -- an SSH login, the person's own
+  service manager and every unit it starts, root's `runuser -l` into the
+  account. It is on every image, laid by the step whose package's script
+  puts the parts into Debian's sessions, the memory module's, just before
+  that script runs: a step that only writes files comes after every
+  program's (Q-106).
 - **No `/etc/skel`.** A home directory full of files nobody wrote down is the
   opposite of a declared root filesystem.
 - **A name the image already has is refused, not merged.** Two accounts of one
@@ -111,6 +126,7 @@ step refuses every field that would contradict one of them.
 | `users:runs_as/<name>` | L3 | `runuser -u <name> -- id -un` prints the name | A process can run as the account, and is it |
 | `users:group/<name>/<group>` | L3 | A process running as the account (`runuser … id -nG`) has the group, as a whole word | The membership is in effect, not only written. One per group. Broken by taking the account out of the group's members in `/etc/group`, written there, as `gpasswd` is on no image |
 | `users:disks_refused/<name>` | L3 | A process running as the account with its ids and the groups the account database gives it (`setpriv --init-groups`) opens each block device of the machine its driver says is not removable -- the disks and what is laid over them, device-mapper's, RAID's, loop and zram devices -- and the device that holds `/` with the disks beneath it whether removable or not (a machine started from a USB or SD medium), and each of their partitions, for reading and for reading and writing: the kernel refuses every open with "Permission denied", read in the C locale whatever language the machine speaks, and at least one block device is found. Another removable device is a person's own medium, which the seat may be given, and is not opened (REQ-PERM-282) | The machine's own disks are held by its rights, never by leaving a program out ([decision 0300](../decisions/0300-the-exit-from-debian.md), point 4 as amended 2026-12-28): their nodes are root's and the `disk` group's, and nothing an account runs raises a privilege ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)), so util-linux's fdisk, sfdisk and wipefs reach them as root alone, by `run0`, which is an administrator's. Not made for an account the entry gives `disk`. Broken by adding the account to `disk` in `/etc/group` |
+| `users:mask/<name>` | L3 | A shell in a login of the person's that `runuser -l` opens through Debian's sessions, as an SSH login and the person's own service manager open theirs, has the mask `0077` (`umask`) | What a person's programs make is theirs alone by its mode (REQ-PERM-295). Persons only. Broken by the mask atomos's part of Debian's sessions sets made `0022` in `/etc/pam.d/common-session` and `common-session-noninteractive`, which the next login takes |
 
 One more is made about every image, with or without this block:
 `system:root/no_password`, L2 — `root` is locked too.

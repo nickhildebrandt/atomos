@@ -638,6 +638,70 @@ fn a_disk_refusal_s_breaker_adds_the_account_to_disk_and_its_mend_takes_it_back(
     }
 }
 
+/// Verifies: REQ-PERM-295. Technique: scenario -- Debian's sessions as
+/// `pam-auth-update(8)` writes them with atomos's part, broken and mended.
+/// Oracle: `pam_umask(8)`'s `umask=`: the broken sessions give a person's
+/// login systemd's default, the mended ones the person's mask, and nothing
+/// else of them changes.
+#[test]
+fn a_person_s_mask_breaker_sets_another_mask_and_its_mend_puts_the_person_s_back() {
+    let config =
+        common::projects::alone("users:\n  - name: ada\n    service: false\n").expect("accepted");
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-mask-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let at = temporary.path();
+    let run = |command: &str| {
+        let command = command.replace("/etc/", &format!("{}/etc/", at.display()));
+        let status = atomos_testkit::run::command("sh")
+            .args(["-c", &command])
+            .status()
+            .expect("sh runs");
+        assert!(status.success(), "{command}");
+    };
+    let claim = derive(&config)
+        .into_iter()
+        .find(|claim| claim.id == "users:mask/ada")
+        .expect("ada's mask is claimed");
+    let Breaker::Commands {
+        breaks,
+        mends,
+        outcome,
+    } = &claim.breaker
+    else {
+        panic!("{}: a breaker of commands", claim.id);
+    };
+    // The shell runs, and says another mask.
+    assert_eq!(*outcome, Outcome::Otherwise, "{}", claim.id);
+    let mut sessions = "session\trequired\tpam_permit.so\n".to_owned();
+    for line in atomos_config::accounts::persons_mask_in_a_session().lines() {
+        sessions.push_str("session");
+        sessions.push_str(line);
+        sessions.push('\n');
+    }
+    std::fs::create_dir_all(at.join("etc/pam.d")).expect("made");
+    for name in ["common-session", "common-session-noninteractive"] {
+        std::fs::write(at.join("etc/pam.d").join(name), &sessions).expect("written");
+    }
+    run(breaks);
+    for name in ["common-session", "common-session-noninteractive"] {
+        assert_eq!(
+            std::fs::read_to_string(at.join("etc/pam.d").join(name)).expect("readable"),
+            sessions.replace("umask=0077 ", "umask=0022 "),
+            "{name} broken"
+        );
+    }
+    run(mends);
+    for name in ["common-session", "common-session-noninteractive"] {
+        assert_eq!(
+            std::fs::read_to_string(at.join("etc/pam.d").join(name)).expect("readable"),
+            sessions,
+            "{name} mended"
+        );
+    }
+}
+
 /// A project's network a session is dialled on, the internet reaching in.
 const DIALLED: &str = "networks:\n  - name: external\n    internet: exposed\n";
 

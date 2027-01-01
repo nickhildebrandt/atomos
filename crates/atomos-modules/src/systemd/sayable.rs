@@ -570,6 +570,17 @@ fn unsayable_run(service: &Service) -> Option<String> {
     {
         return Some("what it keeps is its own alone, and its group's to reach as well".to_owned());
     }
+    if (service.program.session.is_some() || service.program.persons_own.is_some())
+        && service.program.directories.group_access == super::GroupAccess::Read
+    {
+        // Its unit starts it with the person's mask, whatever its group
+        // reads (`atomos_program_manifest::PERSON_UMASK`).
+        return Some(
+            "it is a program of a login session, which makes what it writes its own alone \
+             (REQ-PERM-295), and its group's to read as well"
+                .to_owned(),
+        );
+    }
     if let Some(name) =
         service.program.imported_credentials.iter().find(|name| {
             name.is_empty() || !name.bytes().all(|b| b.is_ascii_graphic() && b != b'/')

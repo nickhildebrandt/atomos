@@ -2436,3 +2436,157 @@ fn the_alarm_service_s_step_needs_its_libraries_and_its_bell_s_elements() {
             .collect()
     );
 }
+
+/// Each start of a program of `person`'s an image lays, by the text of
+/// what it is laid by (`laid`, a path and its text each), that does not
+/// give it the person's mask: named, as the start it is.
+///
+/// - the logins through Debian's sessions -- an SSH login, the person's own
+///   service manager through `common-session-noninteractive`, and so every
+///   unit it starts -- by atomos's part of those sessions, which sets the
+///   mask for a person's login, as an Additional part after Debian's own
+///   `pam_umask`, in interactive and other sessions alike;
+/// - root's `runuser -l` into the account, by its stack's Debian's
+///   sessions;
+/// - every unit of the system's manager that runs as the person -- the
+///   session's, its compositor's, the shell's parts, the sound server's --
+///   by its own `UMask=`;
+/// - every unit of the person's own service manager, by the manager's mask
+///   it inherits, or its own `UMask=` where it sets one.
+fn starts_unmasked(
+    laid: &std::collections::BTreeMap<String, String>,
+    person: &str,
+) -> (usize, Vec<String>) {
+    use atomos_program_manifest::PERSON_UMASK;
+
+    let mask = format!("UMask={PERSON_UMASK}");
+    let said = |path: &str| laid.get(path).map_or("", String::as_str);
+    let mut starts = 0;
+    let mut missing = Vec::new();
+    let profile = said(atomos_modules::users::MASK_PROFILE);
+    starts += 1;
+    if !profile.contains(&atomos_config::accounts::persons_mask_in_a_session())
+        || !profile
+            .lines()
+            .any(|line| line == "Session-Type: Additional")
+        || profile
+            .lines()
+            .any(|line| line.starts_with("Session-Interactive-Only:"))
+    {
+        missing.push("the logins through Debian's sessions".to_owned());
+    }
+    starts += 1;
+    if !said("/etc/pam.d/runuser-l")
+        .lines()
+        .any(|line| line == "@include common-session")
+    {
+        missing.push("root's runuser -l".to_owned());
+    }
+    for (path, text) in laid {
+        let lines: Vec<&str> = text.lines().collect();
+        let system = path.starts_with("/etc/systemd/system/")
+            || path.starts_with("/usr/lib/systemd/system/");
+        if system && lines.contains(&format!("User={person}").as_str()) {
+            starts += 1;
+            if !lines.contains(&mask.as_str()) {
+                missing.push(path.clone());
+            }
+        }
+        if path.starts_with(atomos_modules::systemd::person::DIRECTORY)
+            && path.ends_with(".service")
+        {
+            starts += 1;
+            if lines
+                .iter()
+                .any(|line| line.starts_with("UMask=") && *line != mask)
+            {
+                missing.push(path.clone());
+            }
+        }
+    }
+    (starts, missing)
+}
+
+/// Verifies: REQ-PERM-295. Technique: decision table of every start of a
+/// program of the person's a desktop image lays -- the logins through
+/// Debian's sessions, root's `runuser -l`, each unit of the system's
+/// manager run as the person, each unit of the person's own manager --
+/// with one breaker per kind of start. Oracle: the coordinator's decision
+/// of 2027-01-01 (attack-r60-2), systemd.exec(5)'s `UMask=` and its
+/// inheritance by a user manager's units, `pam_umask(8)`'s `umask=` and
+/// `nousergroups`, and pam-auth-update(8)'s `Session-Interactive-Only`.
+#[test]
+fn every_start_of_a_person_s_program_the_image_lays_gives_it_the_person_s_mask() {
+    let image = build(&desktop(""), &Recording::default());
+    let laid: std::collections::BTreeMap<String, String> = image
+        .entries()
+        .keys()
+        .filter(|key| {
+            key.contains("/systemd/") || key.contains("pam-configs/") || key.contains("pam.d/")
+        })
+        .filter_map(|key| {
+            let path = format!("/{key}");
+            image
+                .read(&path)
+                .map(|bytes| (path, String::from_utf8_lossy(bytes).into_owned()))
+        })
+        .collect();
+    let (starts, missing) = starts_unmasked(&laid, "ada");
+    assert_eq!(missing, Vec::<String>::new());
+    // The session's own unit and the Console's host service among them.
+    for path in [
+        "/etc/systemd/system/atomos-desktop.service",
+        "/usr/lib/systemd/user/atomos-console-host.service",
+    ] {
+        assert!(laid.contains_key(path), "{path}");
+    }
+    assert!(starts > 4, "{starts}");
+    // The breakers, one of each kind of start: each laid without the mask
+    // is named, and no other.
+    let without = |path: &str, line: &str| {
+        let mut broken = laid.clone();
+        let text = broken.get_mut(path).expect(path);
+        *text = text.replace(line, "");
+        starts_unmasked(&broken, "ada").1
+    };
+    let mask = format!("UMask={}\n", atomos_program_manifest::PERSON_UMASK);
+    assert_eq!(
+        without("/etc/systemd/system/atomos-desktop.service", &mask),
+        ["/etc/systemd/system/atomos-desktop.service"]
+    );
+    assert_eq!(
+        without(
+            atomos_modules::users::MASK_PROFILE,
+            "\trequired\tpam_umask.so"
+        ),
+        ["the logins through Debian's sessions"]
+    );
+    assert_eq!(
+        without("/etc/pam.d/runuser-l", "@include common-session"),
+        ["root's runuser -l"]
+    );
+    let mut wider = laid.clone();
+    let host = "/usr/lib/systemd/user/atomos-console-host.service";
+    let text = wider.get_mut(host).expect(host);
+    *text = text.replace(&mask, "UMask=0022\n");
+    assert_eq!(starts_unmasked(&wider, "ada").1, [host]);
+    // A Primary part runs before Debian's own `pam_umask`, which would give
+    // the group the owner's bits again.
+    assert_eq!(
+        without(
+            atomos_modules::users::MASK_PROFILE,
+            "Session-Type: Additional"
+        ),
+        ["the logins through Debian's sessions"]
+    );
+    let mut interactive = laid.clone();
+    let profile = atomos_modules::users::MASK_PROFILE;
+    interactive
+        .get_mut(profile)
+        .expect(profile)
+        .push_str("Session-Interactive-Only: yes\n");
+    assert_eq!(
+        starts_unmasked(&interactive, "ada").1,
+        ["the logins through Debian's sessions"]
+    );
+}

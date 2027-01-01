@@ -37,6 +37,43 @@ fn an_account_is_claimed_to_have_no_usable_password() {
     assert_eq!(runs.level, Level::Three);
 }
 
+/// Verifies: REQ-PERM-295. Technique: equivalence partitioning -- a
+/// person and a service account. Oracle: the coordinator's decision of
+/// 2027-01-01 (attack-r60-2): a person's login starts with `0077`; a
+/// service account's mask is not a person's to be given. Escape: ESC-88.
+#[test]
+fn a_person_s_login_is_claimed_to_start_with_the_person_s_mask() {
+    let source = "users:\n  - name: nick\n    service: false\n  - name: keeper\n    service: \
+                  true\n";
+    let expectations = claims(source);
+    let claim = expectations
+        .iter()
+        .find(|expectation| expectation.id == "users:mask/nick")
+        .expect("the person's mask is claimed");
+    assert_eq!(claim.level, Level::Three);
+    assert_eq!(
+        claim.check,
+        Check::CommandSucceeds {
+            argv: [
+                "runuser",
+                "-l",
+                "-s",
+                "/bin/sh",
+                "-c",
+                "[ \"$(umask)\" = 0077 ]",
+                "nick"
+            ]
+            .map(str::to_owned)
+            .to_vec()
+        }
+    );
+    assert!(
+        expectations
+            .iter()
+            .all(|expectation| expectation.id != "users:mask/keeper")
+    );
+}
+
 #[test]
 fn a_declared_key_is_claimed_present_by_its_body_not_its_comment() {
     let expectations = claims_on(HOME, COHERENT);

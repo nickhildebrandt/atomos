@@ -107,6 +107,10 @@ mod desktop_places;
 // point 2): its environment told whole, a crash of it leaving no core.
 #[path = "qemu/desktop_trusted.rs"]
 mod desktop_trusted;
+// What a person's programs make, theirs alone by its mode, with two
+// persons on a desktop machine (REQ-PERM-295).
+#[path = "qemu/persons_modes.rs"]
+mod persons_modes;
 // A run of the hardware harness's app-starts killed mid-measurement: its
 // tracing taken away and the next claims measuring (decision 0263).
 #[path = "qemu/app_starts_killed.rs"]

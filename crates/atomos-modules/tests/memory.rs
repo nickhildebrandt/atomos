@@ -27,10 +27,11 @@ use common::files::text;
 const PROFILE: &str = "/usr/share/pam-configs/atomos-logins";
 
 /// A sandbox that says, of every run that installs logind's PAM module,
-/// whether the profile was already in the image.
+/// whether the profile was already in the image, and the person's mask's
+/// ([`atomos_modules::users::MASK_PROFILE`]).
 #[derive(Default)]
 struct Watching {
-    profile_there: Mutex<Vec<bool>>,
+    profile_there: Mutex<Vec<(bool, bool)>>,
 }
 
 impl Sandbox for Watching {
@@ -55,7 +56,10 @@ impl Sandbox for Watching {
             self.profile_there
                 .lock()
                 .expect("nothing else holds it")
-                .push(image.exists(PROFILE));
+                .push((
+                    image.exists(PROFILE),
+                    image.exists(atomos_modules::users::MASK_PROFILE),
+                ));
         }
         Ok(())
     }
@@ -95,7 +99,13 @@ fn every_login_s_profile_is_there_before_the_package_whose_script_reads_it() {
     let sandbox = Watching::default();
     let (image, _) = build_in_order("", &sandbox);
     assert_eq!(
-        *sandbox.profile_there.lock().expect("ours"),
+        sandbox
+            .profile_there
+            .lock()
+            .expect("ours")
+            .iter()
+            .map(|(profile, _)| *profile)
+            .collect::<Vec<_>>(),
         [true],
         "installed once, with the profile there"
     );
@@ -106,6 +116,40 @@ fn every_login_s_profile_is_there_before_the_package_whose_script_reads_it() {
         profile.ends_with("Session:\n\trequired\tpam_namespace.so\n"),
         "{profile}"
     );
+}
+
+/// Verifies: REQ-PERM-295. Technique: scenario of the build's order, with
+/// the profile's place and text. Oracle: pam-auth-update(8) -- the script of
+/// a package that brings a profile puts the profiles there are into Debian's
+/// sessions, so one laid after the last such script is in none -- and
+/// `pam_umask(8)`.
+#[test]
+fn a_person_s_mask_is_there_before_the_package_whose_script_reads_it() {
+    let sandbox = Watching::default();
+    let (image, _) = build_in_order("", &sandbox);
+    assert_eq!(
+        sandbox
+            .profile_there
+            .lock()
+            .expect("ours")
+            .iter()
+            .map(|(_, mask)| *mask)
+            .collect::<Vec<_>>(),
+        [true],
+        "installed once, with the person's mask there"
+    );
+    // A profile of its own, the users module's, after Debian's own
+    // `pam_umask`; and the memory module's without it.
+    let mask = text(&image, atomos_modules::users::MASK_PROFILE);
+    assert!(mask.starts_with("Name: "), "{mask}");
+    assert!(
+        mask.ends_with(&format!(
+            "Session-Type: Additional\nSession:\n{}",
+            atomos_config::accounts::persons_mask_in_a_session()
+        )),
+        "{mask}"
+    );
+    assert!(!text(&image, PROFILE).contains("pam_umask"));
 }
 
 #[test]
@@ -480,7 +524,7 @@ fn the_kiosk_whose_session_needs_the_same_package_comes_after() {
     assert!(at("memory") < at("kiosk"), "{order:?}");
     assert_eq!(
         *sandbox.profile_there.lock().expect("ours"),
-        [true],
+        [(true, true)],
         "{order:?}"
     );
 }

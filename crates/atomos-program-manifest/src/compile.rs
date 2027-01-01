@@ -8,8 +8,8 @@ use atomos_unit_file::written::Line;
 
 use crate::{
     AddressFamily, BASELINE, BluetoothAccess, Capability, ClockAccess, Device, Exception,
-    GroupAccess, Helpers, Kind, Mounting, Network, OPENS_BENEATH, Pids, ProgramManifest,
-    REALTIME_LIMITED_BECAUSE, Realtime, Root, SystemCalls, User,
+    GroupAccess, Helpers, Kind, Mounting, Network, OPENS_BENEATH, PERSON_UMASK, Pids,
+    ProgramManifest, REALTIME_LIMITED_BECAUSE, Realtime, Root, SystemCalls, User,
 };
 
 /// The loopback's network, as `IPAddressAllow=` reads it: every address the
@@ -263,7 +263,8 @@ impl Walls<'_> {
     /// after the filter -- and, as a comment, each directive its grants
     /// leave out and why; for a program whose realtime is granted from
     /// outside alone, its realtime limit at 0 in `RestrictRealtime=`'s
-    /// place, said why ([`Realtime::Limited`]).
+    /// place, said why ([`Realtime::Limited`]); and for a program of a login
+    /// session, the person's mask ([`PERSON_UMASK`]).
     #[must_use]
     pub fn decided(self) -> Vec<String> {
         texts(&self.baseline())
@@ -337,13 +338,16 @@ impl Walls<'_> {
                 .exception
                 .and_then(|exception| exception.narrows(directive))
                 .unwrap_or(value);
-            // What its group reads of it, said in its directories.
-            let value = if *directive == "UMask"
-                && self.program.directories.group_access == GroupAccess::Read
-            {
-                "0027"
-            } else {
-                value
+            // A program of a session: the person's mask, whatever else it
+            // says -- the unit writer refuses one whose group reads what it
+            // writes; any other: what its group reads of it, said in its
+            // directories.
+            let value = match (*directive, self.runs_in_a_session()) {
+                ("UMask", true) => PERSON_UMASK,
+                ("UMask", false) if self.program.directories.group_access == GroupAccess::Read => {
+                    "0027"
+                }
+                _ => value,
             };
             lines.push(Line::directive(*directive, value));
             if *directive == "SystemCallFilter" {
@@ -397,6 +401,15 @@ impl Walls<'_> {
                 .map(|group| Line::directive("SystemCallFilter", format!("~{}", group.group()))),
         );
         lines
+    }
+
+    /// Whether it runs in a login session: a program on a console's
+    /// session ([`ProgramManifest::session`]) -- a person's, the login
+    /// screen's or the kiosk's -- or one that sees what is the person's own
+    /// ([`ProgramManifest::persons_own`]), the sound server's daemons among
+    /// them. Its unit starts it with the person's mask ([`PERSON_UMASK`]).
+    fn runs_in_a_session(self) -> bool {
+        self.program.session.is_some() || self.program.persons_own.is_some()
     }
 
     /// Why a program that opens files beneath a directory cannot have

@@ -74,7 +74,9 @@ const CONFIGURATION: &str = "/etc/systemd/zram-generator.conf";
 
 /// What makes each login a session logind knows: a cgroup of its own under
 /// `user.slice`, which is what the kernel counts what it holds in. Its
-/// package's script is what puts [`PROFILE`] into every login's session.
+/// package's script is what puts [`PROFILE`] into every login's session,
+/// and every other profile atomos lays: a person's mask, the users
+/// module's ([`crate::users::MASK_PROFILE`]).
 const SESSIONS: &str = "libpam-systemd";
 
 /// Where `pam-auth-update` reads the session's parts from; every package that
@@ -179,6 +181,10 @@ fn compressed(build: &mut Build<'_>, shares: Shares, subsystem: Subsystem) -> Re
             },
         )?;
     }
+    // The users module's profile, which [`SESSIONS`]'s script puts into
+    // Debian's sessions as it puts this one: laid here, as no step that only
+    // writes files comes before a program's (Q-106).
+    crate::users::lay_mask(build.image)?;
     bound(build, shares, subsystem)?;
     apt::install(build, &Request::of([PACKAGE, SESSIONS])?)
 }

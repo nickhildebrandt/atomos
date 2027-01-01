@@ -48,6 +48,40 @@ pub const PEOPLE: Range<u32> = person::Rule::Debian.first()..person::Rule::Debia
 /// Ids for accounts that run something rather than log in.
 pub const SERVICES: Range<u32> = 100..1000;
 
+/// What gives a person's mask ([`atomos_program_manifest::PERSON_UMASK`],
+/// REQ-PERM-295) to every login through Debian's sessions that is a
+/// person's -- an SSH login, the person's own service manager and every
+/// unit it starts, root's `runuser -l` into the account: `pam_umask`'s
+/// word, the mask set whole and without Debian's rule that gives an account
+/// with a group of its own the owner's bits for the group (`nousergroups`,
+/// over `USERGROUPS_ENAB`). The users module's part of those sessions, a
+/// profile of its own, holds it ([`persons_mask_in_a_session`]); the claim
+/// of each person's mask breaks it by the mask it sets.
+#[must_use]
+pub fn persons_mask() -> String {
+    format!(
+        "pam_umask.so umask={} nousergroups",
+        atomos_program_manifest::PERSON_UMASK
+    )
+}
+
+/// [`persons_mask`] as the lines of a part of Debian's sessions
+/// (`pam-auth-update(8)`'s `Session:`), each led by a tab: for an account
+/// of a person's alone, by its id in [`PEOPLE`] -- root's login, a service
+/// account's and `nobody`'s skip it (`pam_succeed_if(8)`), so that what
+/// they make keeps the mask they had -- and required, so that a person's
+/// session whose mask could not be set is not opened.
+#[must_use]
+pub fn persons_mask_in_a_session() -> String {
+    format!(
+        "\t[success=ignore default=1]\tpam_succeed_if.so quiet uid >= {} uid <= {}\n\
+         \trequired\t{}\n",
+        PEOPLE.start,
+        PEOPLE.end - 1,
+        persons_mask()
+    )
+}
+
 /// The ids systemd hands its users of the moment (`DynamicUser=yes`), each
 /// to the next service that starts once the last one to hold it stopped:
 /// what it left behind is that one's (systemd's own range, `UIDS-GIDS.md`).

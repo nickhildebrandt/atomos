@@ -719,6 +719,15 @@ fn a_file_private_on_disk_needs_a_declared_mode() {
             "{}",
             invalid.remedy
         );
+        // A person's own checkout on an atomos machine, under 077
+        // (REQ-PERM-295), meets it too, and is told so.
+        assert!(
+            invalid
+                .remedy
+                .contains("under 077 -- a person's own on an atomos machine -- does"),
+            "{}",
+            invalid.remedy
+        );
 
         ws.passes("files:\n  - from: ./token\n    to: /etc/token\n    mode: \"0600\"\n");
     }

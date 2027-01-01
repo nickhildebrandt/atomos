@@ -62,7 +62,7 @@ use atomos_arguments::APP_SERVICE_NAME;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::Error;
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_program_manifest::{OPENS_BENEATH, SessionEnvironment};
+use atomos_program_manifest::{OPENS_BENEATH, PERSON_UMASK, SessionEnvironment};
 use atomos_programs::Program;
 use atomos_unit_file::written;
 
@@ -222,13 +222,13 @@ fn baseline_of(service: &mut written::Part, program: &Program) {
 
 /// What a host-spawn service lays on itself beyond the baseline every unit
 /// of a person's service manager has: what confines such a unit without a
-/// namespace of its own -- seccomp's allow list of the
-/// calls a system service makes and `memfd_secret(2)`, which systemd puts
-/// in no set and every secret is kept in (the baseline's, decision 0156's
-/// amendment of 2026-12-27), without the privileged ones and those
-/// that raise a resource's limits, refused as `EPERM`, and the switches
-/// made of it -- the local sockets alone, no memory both written and run,
-/// no new namespace, files the person's alone (`UMask=0077`), and a kernel
+/// namespace of its own -- seccomp's allow list of the calls a system
+/// service makes and `memfd_secret(2)`, which systemd puts in no set and
+/// every secret is kept in (the baseline's, decision 0156's amendment of
+/// 2026-12-27), without the privileged ones and those that raise a
+/// resource's limits, refused as `EPERM`, and the switches made of it --
+/// the local sockets alone, no memory both written and run, no new
+/// namespace, files the person's alone ([`PERSON_UMASK`]), and a kernel
 /// keyring of its own, where a person's unit shares the manager's. No
 /// namespace option: in a person's manager each puts the unit in a user
 /// namespace of its own, where a process of root's reads as the overflow
@@ -243,7 +243,7 @@ pub const HOST_SPAWN_CONFINEMENT: &[(&str, &str)] = &[
     ("SystemCallFilter", "~@privileged @resources"),
     ("SystemCallErrorNumber", "EPERM"),
     ("RestrictNamespaces", "yes"),
-    ("UMask", "0077"),
+    ("UMask", PERSON_UMASK),
     ("KeyringMode", "private"),
 ];
 

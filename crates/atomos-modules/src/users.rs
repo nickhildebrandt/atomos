@@ -47,6 +47,7 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::account::{self, Account};
+use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("users");
@@ -56,6 +57,56 @@ pub const ID: ModuleId = ModuleId::new("users");
 /// A group name cannot contain a comma — the group file is comma-separated
 /// and would not survive one — so this cannot collide with a name.
 const GROUP_SEPARATOR: char = ',';
+
+/// A person's part of Debian's login sessions, a profile of its own that
+/// `pam-auth-update` puts into them: the person's mask
+/// ([`atomos_config::accounts::persons_mask_in_a_session`], REQ-PERM-295).
+pub const MASK_PROFILE: &str = "/usr/share/pam-configs/atomos-persons-mask";
+
+/// [`MASK_PROFILE`]'s text. An Additional part, because Debian's template
+/// runs its own `pam_umask` after the Primary parts and before every
+/// Additional one, and gives an account with a group of its own the owner's
+/// bits for the group (`USERGROUPS_ENAB` of `/etc/login.defs`: 0002 from
+/// systemd's 0022): after it, the person's mask is the last word. In
+/// interactive sessions and the others alike, as the person's own service
+/// manager's are the others -- an SSH login, root's `runuser -l` into the
+/// account, the person's own service manager and every unit it starts. No
+/// comments: `pam-auth-update` reads a line that is no field as more of the
+/// one before, and of no field at all under Perl's warnings.
+fn mask_profile() -> String {
+    format!(
+        "Name: A person's files their own alone, whatever starts their program (atomos)\n\
+         Default: yes\n\
+         Priority: 0\n\
+         Session-Type: Additional\n\
+         Session:\n\
+         {}",
+        atomos_config::accounts::persons_mask_in_a_session()
+    )
+}
+
+/// Lay [`MASK_PROFILE`] into `rootfs`: every image's, as a login through
+/// Debian's sessions may be a person's wherever one is declared, and the
+/// guard of its lines leaves every other account's mask as it was.
+///
+/// Laid by the step whose package's script puts the profiles into Debian's
+/// sessions, before that script runs (`crate::memory`): a step that only
+/// writes files comes after every step that runs a program (Q-106), and
+/// after the last `pam-auth-update` a profile is in no session.
+///
+/// # Errors
+///
+/// As [`systemfile::install_value`].
+pub(crate) fn lay_mask(rootfs: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Error> {
+    systemfile::install_value(
+        rootfs,
+        &SystemFile {
+            path: MASK_PROFILE.to_owned(),
+            contents: mask_profile(),
+            because: "what a person's login makes is theirs alone (REQ-PERM-295)".to_owned(),
+        },
+    )
+}
 
 /// The module.
 #[derive(Debug)]

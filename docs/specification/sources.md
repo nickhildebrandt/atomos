@@ -1727,6 +1727,7 @@ entered by the block that adds it.
 | M6.29 | amended 2026-12-23 | in force | REQ-LOGIN-22, REQ-LOGIN-23, REQ-LOGIN-24, REQ-LOGIN-29, REQ-LOGIN-31, REQ-LOGIN-34, REQ-LOGIN-137 |
 | M6.30 | amended 2026-12-23 | in force | REQ-CI-607, REQ-CRYPTO-199, REQ-LOGIN-28 |
 | M6.39 | - | in force | REQ-CONFIG-721, REQ-PERM-183, REQ-PERM-276 |
+| M6.45 | - | in force | REQ-PERM-295 |
 | M7.1 | amended 2026-12-20 | in force in part; superseded in part by Q-366 | REQ-OBSERVE-19, REQ-OBSERVE-154, REQ-OBSERVE-156 |
 | M7.2 | - | in force | REQ-OBSERVE-292, REQ-OBSERVE-381, REQ-OBSERVE-382, REQ-OBSERVE-383 |
 | M7.3 | amended 2026-12-22 | in force | REQ-OBSERVE-139, REQ-OBSERVE-140, REQ-OBSERVE-141, REQ-OBSERVE-149, REQ-OBSERVE-150 |

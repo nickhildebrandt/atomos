@@ -1299,6 +1299,73 @@ fn a_wake_alarm_keeps_its_capability_and_its_group_reads_what_it_writes() {
     );
 }
 
+/// Verifies: REQ-PERM-295. Technique: decision table over whether the
+/// program runs in a session (a console's, or among the person's own) and
+/// whether its group reads what it writes. Oracle: systemd.exec(5)'s
+/// `UMask=`, and the coordinator's decision of 2027-01-01 (attack-r60-2):
+/// whatever a program of a person's makes has no bit for the group or for
+/// others.
+#[test]
+fn a_program_of_a_session_starts_with_the_person_s_mask_whatever_its_group_reads() {
+    let reading = atomos_program_manifest::Directories {
+        group_access: GroupAccess::Read,
+        ..atomos_program_manifest::Directories::default()
+    };
+    let own = PersonsOwn {
+        uid: 1000,
+        home: "/home/ada".to_owned(),
+        places: &[],
+        runtime: true,
+    };
+    for (program, mask) in [
+        (
+            ProgramManifest {
+                session: Some(session(Screen::NodesFromLogind)),
+                ..plain()
+            },
+            atomos_program_manifest::PERSON_UMASK,
+        ),
+        (
+            ProgramManifest {
+                session: Some(session(Screen::Text)),
+                directories: reading.clone(),
+                ..plain()
+            },
+            atomos_program_manifest::PERSON_UMASK,
+        ),
+        (
+            ProgramManifest {
+                user: User::Fixed("ada".to_owned()),
+                persons_own: Some(own),
+                directories: reading.clone(),
+                ..plain()
+            },
+            atomos_program_manifest::PERSON_UMASK,
+        ),
+        // The controls: a service of the machine's keeps the baseline's
+        // mask, or its group's where its group reads what it writes.
+        (plain(), "0077"),
+        (
+            ProgramManifest {
+                directories: reading,
+                ..plain()
+            },
+            "0027",
+        ),
+    ] {
+        assert_eq!(
+            values(&program.walls().decided(), "UMask"),
+            [mask],
+            "{program:?}"
+        );
+    }
+    // The person's mask takes every bit of the group's and of others'.
+    assert_eq!(
+        u32::from_str_radix(atomos_program_manifest::PERSON_UMASK, 8),
+        Ok(0o077)
+    );
+}
+
 #[test]
 fn the_clock_is_closed_but_to_a_program_granted_it_and_each_says_why() {
     // Setting it (CAP_SYS_TIME), waking by it (CAP_WAKE_ALARM) or reading
