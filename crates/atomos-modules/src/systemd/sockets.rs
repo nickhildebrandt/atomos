@@ -102,7 +102,12 @@ impl Service {
 /// enter, the socket handed whole to the one process it starts. A service
 /// started early ([`super::Ordering::listens_early`]) has its socket listening
 /// before `sysinit.target`, without systemd's default dependencies, which
-/// would order it after.
+/// would order it after. A service whose profile is enforced has its socket
+/// want the one loader of the enforced profiles as well: its profile is in
+/// the kernel's policy from the start, as its claim asks
+/// (`hardening:apparmor/enforced/<profile>`), though nothing starts the
+/// service before its first connection -- and the service itself wants the
+/// loader and is ordered after it, so that it never runs unconfined.
 fn socket_unit(service: &Service, listening: &Listening) -> Unit {
     let mut what = Part::new("Unit");
     what.directive(
@@ -112,6 +117,15 @@ fn socket_unit(service: &Service, listening: &Listening) -> Unit {
     if service.ordering.listens_early() {
         what.directive("DefaultDependencies", "no")
             .directive("Before", "sysinit.target sockets.target");
+    }
+    if service.program.enforced() {
+        what.directive(
+            "Wants",
+            format!(
+                "{}.service",
+                atomos_program_manifest::facts::PROFILES_LOADER
+            ),
+        );
     }
     let mut socket = Part::new("Socket");
     socket

@@ -301,6 +301,7 @@ X-AtomosStartedBecause=what the machine is judged by is judged whether anyone as
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=The socket of: Judge the machine's status and answer de.ts13.atomos.Status
+Wants=atomos-apparmor-profiles.service
 
 [Socket]
 ListenStream=/run/atomos-node/de.ts13.atomos.Status

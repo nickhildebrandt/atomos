@@ -636,6 +636,8 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
         "walled",
         "walled_counted",
         "reserved",
+        "printing",
+        "printing_declared",
         "pods",
         "carried",
         "carried_sent",

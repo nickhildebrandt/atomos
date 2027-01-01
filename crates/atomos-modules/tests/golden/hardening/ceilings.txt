@@ -418,6 +418,8 @@ atomos-power.service 0.8
     UserOrDynamicUser
     RestrictAddressFamilies_AF_UNIX
     RestrictAddressFamilies_AF_NETLINK
+atomos-printd.service 0.6
+    RestrictAddressFamilies_AF_UNIX
 atomos-realtime.service 1.2
     CapabilityBoundingSet_CAP_SYS_NICE_RESOURCE
     ProtectProc

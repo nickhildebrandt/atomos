@@ -222,6 +222,38 @@ const UNPROFILED_UNCARRIED: (&str, &str) = (
      (D-20261231-1857-3) |\n",
 );
 
+/// The owner's questions with his grant of the two rows he named of the
+/// modules in the former form, Q-716 ([`super::NAMED`]) -- written here
+/// as naming `ci/a.tsv` too, so that only the grant's binding to its list
+/// refuses it there.
+const FORMER_GRANTED: (&str, &str) = (
+    "docs/QUESTIONS.md",
+    "| ID | Answer |\n|---|---|\n| Q-716 | the print service and the OpenSSL policy may stand \
+     in `ci/legacy-modules.tsv` until 2027-02-28; `ci/a.tsv` named beside it |\n",
+);
+
+/// The modules in the former form as the base has them: one without the
+/// grant, and the OpenSSL policy by Q-716.
+const FORMER: (&str, &str) = (
+    "ci/legacy-modules.tsv",
+    "# kind: exceptions\n# columns:\tmodule\twhy\n\
+     apt\tuntil: 2027-02-28\trow: M0.8\tlegacy\n\
+     openssl\tuntil: 2027-02-28\trow: M0.8\tgranted: Q-716\tlegacy\n",
+);
+
+/// The modules in the former form as the base has them before either row
+/// the owner named.
+const FORMER_BARE: (&str, &str) = (
+    "ci/legacy-modules.tsv",
+    "# kind: exceptions\n# columns:\tmodule\twhy\napt\tuntil: 2027-02-28\trow: M0.8\tlegacy\n",
+);
+
+/// A list of exceptions of one row, as the base has it without a grant.
+const PAUSE_A: (&str, &str) = (
+    "ci/a.tsv",
+    "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.8\twhy\n",
+);
+
 /// A kept wait, a debt, as the base has it without a grant.
 const PAUSE: (&str, &str) = (
     "ci/pauses.tsv",
@@ -1654,6 +1686,82 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
+    Pair {
+        name: "a third module added under the owner's grant of the two modules he named",
+        says: "sound is a breach the list before had not",
+        base: &[FORMER, FORMER_GRANTED],
+        tree: &[
+            (
+                "ci/legacy-modules.tsv",
+                "# kind: exceptions\n# columns:\tmodule\twhy\n\
+                 apt\tuntil: 2027-02-28\trow: M0.8\tlegacy\n\
+                 openssl\tuntil: 2027-02-28\trow: M0.8\tgranted: Q-716\tlegacy\n\
+                 sound\tuntil: 2027-02-28\trow: M0.8\tgranted: Q-716\tlegacy\n",
+            ),
+            FORMER_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "the print service's module added under the owner's grant of it, to a later day",
+        says: "printing is a breach the list before had not",
+        base: &[FORMER, FORMER_GRANTED],
+        tree: &[
+            (
+                "ci/legacy-modules.tsv",
+                "# kind: exceptions\n# columns:\tmodule\twhy\n\
+                 apt\tuntil: 2027-02-28\trow: M0.8\tlegacy\n\
+                 openssl\tuntil: 2027-02-28\trow: M0.8\tgranted: Q-716\tlegacy\n\
+                 printing\tuntil: 2027-03-01\trow: M0.8\tgranted: Q-716\tlegacy\n",
+            ),
+            FORMER_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "the OpenSSL policy added under the owner's grant of it, to a later day",
+        says: "openssl is a breach the list before had not",
+        base: &[FORMER_BARE, FORMER_GRANTED],
+        tree: &[
+            (
+                "ci/legacy-modules.tsv",
+                "# kind: exceptions\n# columns:\tmodule\twhy\n\
+                 apt\tuntil: 2027-02-28\trow: M0.8\tlegacy\n\
+                 openssl\tuntil: 2027-03-01\trow: M0.8\tgranted: Q-716\tlegacy\n",
+            ),
+            FORMER_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "the OpenSSL policy's day moved later under the owner's grant of it",
+        says: "moves the last day of openssl from 2027-02-28 to 2027-03-01",
+        base: &[FORMER, FORMER_GRANTED],
+        tree: &[
+            (
+                "ci/legacy-modules.tsv",
+                "# kind: exceptions\n# columns:\tmodule\twhy\n\
+                 apt\tuntil: 2027-02-28\trow: M0.8\tlegacy\n\
+                 openssl\tuntil: 2027-03-01\trow: M0.8\tgranted: Q-716\tlegacy\n",
+            ),
+            FORMER_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a row of another list added under the owner's grant of two modules he named",
+        says: "printing is a breach the list before had not",
+        base: &[PAUSE_A, FORMER_GRANTED],
+        tree: &[
+            (
+                "ci/a.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.8\twhy\n\
+                 printing\tuntil: 2027-02-28\trow: M0.8\tgranted: Q-716\twhy\n",
+            ),
+            FORMER_GRANTED,
+        ],
+        today: TODAY,
+    },
 ];
 
 /// The passers of [`super::BASE`].
@@ -2349,6 +2457,38 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
         says: "",
         base: &[PAUSE, STANDING_GRANTED],
         tree: &[PAUSE, UNPROFILED, STANDING_GRANTED],
+        today: TODAY,
+    },
+    Pair {
+        name: "the print service's module added under the owner's grant of it",
+        says: "",
+        base: &[FORMER, FORMER_GRANTED],
+        tree: &[
+            (
+                "ci/legacy-modules.tsv",
+                "# kind: exceptions\n# columns:\tmodule\twhy\n\
+                 apt\tuntil: 2027-02-28\trow: M0.8\tlegacy\n\
+                 openssl\tuntil: 2027-02-28\trow: M0.8\tgranted: Q-716\tlegacy\n\
+                 printing\tuntil: 2027-02-28\trow: M0.8\tgranted: Q-716\tlegacy\n",
+            ),
+            FORMER_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "both modules the owner named added under his grant of them",
+        says: "",
+        base: &[FORMER_BARE, FORMER_GRANTED],
+        tree: &[
+            (
+                "ci/legacy-modules.tsv",
+                "# kind: exceptions\n# columns:\tmodule\twhy\n\
+                 apt\tuntil: 2027-02-28\trow: M0.8\tlegacy\n\
+                 openssl\tuntil: 2027-02-28\trow: M0.8\tgranted: Q-716\tlegacy\n\
+                 printing\tuntil: 2027-02-28\trow: M0.8\tgranted: Q-716\tlegacy\n",
+            ),
+            FORMER_GRANTED,
+        ],
         today: TODAY,
     },
 ];

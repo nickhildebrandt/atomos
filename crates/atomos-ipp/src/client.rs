@@ -6,13 +6,15 @@
 //! document sent after, Create-Job and Send-Document -- followed, listed
 //! and cancelled.
 //!
-//! **IPPS alone** (roadmap M12.2): a printer is named by an `ipps` URI,
-//! which RFC 7472 maps to `https` at port 631 where it names none; an
-//! `ipp` URI is refused before anything is sent, and so is any other. The
-//! client decides whom TLS takes the printer for -- the key a person
-//! confirmed (`atomos_https::Client::for_device`), or the project's
-//! authority for the print service -- and this module never reaches a
-//! printer past it.
+//! **IPPS alone** (roadmap M12.2): a printer is named by an `ipps` URI
+//! ([`Uri`]), which RFC 7472 maps to `https` at port 631 where it names
+//! none; an `ipp` URI is refused before anything is sent, and so is any
+//! other. It is asked at the URI's host, or at one address of it its
+//! caller chose ([`Printer::at`]) -- the print service, which judges where
+//! a name leads before a byte goes there. The client decides whom TLS
+//! takes the printer for -- the key a person confirmed
+//! (`atomos_https::Client::for_device`), or the project's authority for
+//! the print service -- and this module never reaches a printer past it.
 //!
 //! Each request is an HTTP POST of `application/ipp`, the message's
 //! attributes and then, for Print-Job and Send-Document, the document copied from the
@@ -38,6 +40,7 @@
 
 use std::cell::RefCell;
 use std::io::Read;
+use std::net::IpAddr;
 use std::rc::Rc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
@@ -186,21 +189,40 @@ impl Which {
 }
 
 impl Printer {
-    /// The printer at `uri`, an `ipps` URI, asked through `client`.
+    /// The printer at `uri`, an `ipps` URI, asked through `client`, at the
+    /// URI's host.
     ///
     /// # Errors
     ///
     /// [`Error::Unencrypted`] for an `ipp` URI, [`Error::Address`] for any
     /// other that is no `ipps` URI with a host.
     pub fn new(client: atomos_https::Client, uri: &str) -> Result<Self, Error> {
-        Ok(Self {
+        let read = Uri::read(uri)?;
+        let address = read.https();
+        Ok(Self::asked_at(client, read, address))
+    }
+
+    /// The printer at `uri`, asked through `client` at `address`, one its
+    /// host is at, which the caller chose: the requests name `uri` as their
+    /// printer, and go to `address` at the URI's port and path. The client
+    /// takes the printer by its key, so that the address it is reached at
+    /// names it to nobody.
+    #[must_use]
+    pub fn at(client: atomos_https::Client, uri: &Uri, address: IpAddr) -> Self {
+        let posted = uri.https_at(address);
+        Self::asked_at(client, uri.clone(), posted)
+    }
+
+    /// The printer at `uri`, its requests posted to `address`.
+    fn asked_at(client: atomos_https::Client, uri: Uri, address: String) -> Self {
+        Self {
             client,
-            uri: uri.to_owned(),
-            address: address(uri)?,
+            uri: uri.text,
+            address,
             request: AtomicU32::new(0),
             answer: ANSWER,
             document: DOCUMENT,
-        })
+        }
     }
 
     /// The printer, its connections, requests and answers bounded by
@@ -534,55 +556,153 @@ fn numbered(count: u32) -> u32 {
     count % 0x7FFF_FFFF + 1
 }
 
-/// The `https` address of the printer at `uri` (RFC 7472 section 4), read
-/// by atomos-uri's one reader of URI references: its host -- a name, an
-/// IPv4 address or an IPv6 address in brackets -- its port, 631 where it
-/// names none (an empty one among them, RFC 3986 section 3.2.3), and its
-/// path, `/` where it names none. A query or a fragment, which no
-/// printer's address carries, user information and a zero port are
-/// refused, so that the address posted to is the one the URI names.
-fn address(uri: &str) -> Result<String, Error> {
-    let refused = |why| Error::Address {
-        uri: uri.to_owned(),
-        why,
-    };
-    let reference = Reference::read(uri).map_err(|why| refused(Some(why)))?;
-    match reference.scheme() {
-        Some("ipps") => {}
-        Some("ipp") => {
-            return Err(Error::Unencrypted {
-                uri: uri.to_owned(),
-            });
+/// A printer's host, as its URI names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Host {
+    /// A name, which a resolver turns into addresses.
+    Name(String),
+    /// An address: IPv4 as written, IPv6 written in brackets.
+    Address(IpAddr),
+}
+
+/// A printer's `ipps` URI (RFC 7472 section 4), read by atomos-uri's one
+/// reader of URI references: its host -- a name, an IPv4 address or an
+/// IPv6 address in brackets -- its port, 631 where it names none (an empty
+/// one among them, RFC 3986 section 3.2.3), and its path, `/` where it
+/// names none. A query or a fragment, which no printer's address carries,
+/// user information and a zero port are refused, so that the address
+/// posted to is the one the URI names; and so is an `ipp` URI
+/// ([`Error::Unencrypted`]): printing is over IPPS alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Uri {
+    text: String,
+    host: Host,
+    port: u16,
+    path: String,
+}
+
+impl Uri {
+    /// The URI `uri` says.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unencrypted`] for an `ipp` URI, [`Error::Address`] for any
+    /// other that is no `ipps` URI with a host.
+    pub fn read(uri: &str) -> Result<Self, Error> {
+        let refused = |why| Error::Address {
+            uri: uri.to_owned(),
+            why,
+        };
+        let reference = Reference::read(uri).map_err(|why| refused(Some(why)))?;
+        match reference.scheme() {
+            Some("ipps") => {}
+            Some("ipp") => {
+                return Err(Error::Unencrypted {
+                    uri: uri.to_owned(),
+                });
+            }
+            _ => return Err(refused(None)),
         }
-        _ => return Err(refused(None)),
+        let authority = reference.authority().ok_or_else(|| refused(None))?;
+        let (None, Some(host), None, None) = (
+            authority.userinfo(),
+            authority.host(),
+            reference.query(),
+            reference.fragment(),
+        ) else {
+            return Err(refused(None));
+        };
+        let port = match authority.port() {
+            None => PORT,
+            Some(0) => return Err(refused(None)),
+            Some(port) => port,
+        };
+        let host = match host {
+            atomos_uri::Host::Name(name) => Host::Name(name.as_str().to_owned()),
+            atomos_uri::Host::V4(address) => Host::Address(IpAddr::V4(*address)),
+            atomos_uri::Host::V6(address) => Host::Address(IpAddr::V6(*address)),
+        };
+        Ok(Self {
+            text: uri.to_owned(),
+            host,
+            port,
+            path: reference.origin_form(),
+        })
     }
-    let authority = reference.authority().ok_or_else(|| refused(None))?;
-    let (None, Some(host), None, None) = (
-        authority.userinfo(),
-        authority.host(),
-        reference.query(),
-        reference.fragment(),
-    ) else {
-        return Err(refused(None));
-    };
-    let port = match authority.port() {
-        None => PORT,
-        Some(0) => return Err(refused(None)),
-        Some(port) => port,
-    };
-    Ok(format!("https://{host}:{port}{}", reference.origin_form()))
+
+    /// Its host.
+    #[must_use]
+    pub fn host(&self) -> &Host {
+        &self.host
+    }
+
+    /// Its port: the one it names, 631 where it names none.
+    #[must_use]
+    pub fn port(&self) -> u16 {
+        self.port
+    }
+
+    /// Its path: the one it names, `/` where it names none.
+    #[must_use]
+    pub fn path(&self) -> &str {
+        &self.path
+    }
+
+    /// The URI as it was written, as a request names its printer.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.text
+    }
+
+    /// The `https` address it is posted to at its host.
+    #[must_use]
+    pub fn https(&self) -> String {
+        match &self.host {
+            Host::Name(name) => format!("https://{name}:{}{}", self.port, self.path),
+            Host::Address(address) => self.https_at(*address),
+        }
+    }
+
+    /// The `https` address it is posted to at `address`.
+    #[must_use]
+    pub fn https_at(&self, address: IpAddr) -> String {
+        match address {
+            IpAddr::V4(address) => format!("https://{address}:{}{}", self.port, self.path),
+            IpAddr::V6(address) => format!("https://[{address}]:{}{}", self.port, self.path),
+        }
+    }
+}
+
+impl std::fmt::Display for Uri {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(&self.text)
+    }
+}
+
+impl std::str::FromStr for Uri {
+    type Err = Error;
+
+    fn from_str(uri: &str) -> Result<Self, Error> {
+        Self::read(uri)
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
     use std::time::Duration;
 
     use atomos_http_agent::{Came, Failure, Given, Late, Step, Unread};
 
-    use super::{Error, Which, address, numbered};
+    use super::{Error, Host, Uri, Which, numbered};
     use crate::Unusable;
     use crate::message::Malformed;
     use crate::status::Status;
+
+    /// The `https` address `uri` is posted to at its host, where it reads.
+    fn address(uri: &str) -> Result<String, Error> {
+        Uri::read(uri).map(|read| read.https())
+    }
 
     #[test]
     fn an_ipps_address_is_posted_to_over_https_at_port_631_where_it_names_none() {
@@ -615,6 +735,34 @@ mod tests {
             atomos_error::said(&refused),
             "\"ipps://printer:x/\" is no ipps address of a printer: the port \"x\" is no number \
              from 0 to 65535, at byte 15"
+        );
+    }
+
+    /// Verifies: RFC 7472 section 4 and decision 0249 (a printer named by
+    /// an `ipps` URI, its host a name or an address, asked at an address
+    /// its caller chose under the URI it names). Technique: equivalence
+    /// partitioning -- a name, IPv4, IPv6. Oracle: RFC 3986's forms.
+    #[test]
+    fn a_uri_s_host_is_a_name_or_an_address_and_it_is_posted_to_where_it_is_told() {
+        let named = Uri::read("ipps://printer.lan/ipp/print").expect("a URI");
+        assert_eq!(named.host(), &Host::Name("printer.lan".to_owned()));
+        assert_eq!((named.port(), named.path()), (631, "/ipp/print"));
+        assert_eq!(named.as_str(), "ipps://printer.lan/ipp/print");
+        assert_eq!(named.to_string(), named.as_str());
+        let at = named.https_at(IpAddr::V4(Ipv4Addr::new(10, 231, 0, 20)));
+        assert_eq!(at, "https://10.231.0.20:631/ipp/print");
+        let v6 = named.https_at(IpAddr::V6(Ipv6Addr::new(0xfd00, 0, 0, 0, 0, 0, 0, 0x20)));
+        assert_eq!(v6, "https://[fd00::20]:631/ipp/print");
+        let four: Uri = "ipps://10.231.0.20:8631".parse().expect("a URI");
+        assert_eq!(
+            four.host(),
+            &Host::Address(IpAddr::V4(Ipv4Addr::new(10, 231, 0, 20)))
+        );
+        assert_eq!((four.port(), four.path()), (8631, "/"));
+        let six = Uri::read("ipps://[fd00::20]/ipp").expect("a URI");
+        assert_eq!(
+            six.host(),
+            &Host::Address(IpAddr::V6(Ipv6Addr::new(0xfd00, 0, 0, 0, 0, 0, 0, 0x20)))
         );
     }
 

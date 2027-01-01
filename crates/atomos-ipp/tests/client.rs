@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The client against the IPP Everywhere simulator
-//! (`atomos_testkit::ipp`) over TLS, through the one HTTPS client for a
+//! (`atomos_ipp_simulator`) over TLS, through the one HTTPS client for a
 //! device: a printer described, a job validated, printed with its
 //! document streamed, followed and cancelled; a printer whose key nobody
 //! confirmed, an impostor and a printer without TLS never sent a job; a
@@ -12,18 +12,20 @@
 mod common;
 
 use std::io::Read;
+use std::net::{IpAddr, Ipv4Addr};
 use std::time::Duration;
 
 use atomos_cryptography::tls::{self, Fingerprint};
 use atomos_http_agent::{Failure, Unread};
 use atomos_ipp::Unusable;
-use atomos_ipp::client::{Error, LONGEST_ANSWER, Printer, Which};
+use atomos_ipp::client::{Error, LONGEST_ANSWER, Printer, Uri, Which};
 use atomos_ipp::job::State as JobState;
+use atomos_ipp::message::Resolution;
 use atomos_ipp::operation::Operation;
-use atomos_ipp::printer::State;
+use atomos_ipp::printer::{PwgRaster, State};
 use atomos_ipp::status::Status;
 use atomos_ipp::ticket::{Ticket, Unsupported};
-use atomos_testkit::ipp::{self as simulator, Device, Faults, Interruption, Point};
+use atomos_ipp_simulator::{self as simulator, Device, Faults, Interruption, Point};
 
 use common::ticket;
 
@@ -35,7 +37,7 @@ const PAGE: &[u8] = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n\
 
 /// The simulated `device` over TLS, with `faults`.
 fn simulated(device: Device, faults: Faults) -> simulator::Printer {
-    simulator::Printer::start_tls(device, faults, "localhost")
+    simulator::Printer::start_tls(device, faults, "localhost").expect("a printer")
 }
 
 /// A client of `simulated`, taking it by `confirmed`.
@@ -163,6 +165,46 @@ fn a_page_is_printed_over_ipps_to_a_printer_whose_key_a_person_confirmed() {
     );
 }
 
+/// Verifies: the review of printdevices of 2026-12-31 (finding 4): the
+/// raster a printer states is read as it states it -- PWG Raster's types,
+/// resolutions and back side (PWG 5100.14 section 5.6.2), Apple Raster's
+/// keywords -- and nothing where it states none, from the simulator that
+/// states it as an IPP Everywhere printer does. Technique: equivalence
+/// partitioning of the formats a printer takes. Oracle: PWG 5102.4's
+/// types and `AirPrint`'s keywords, as the simulator states them.
+#[test]
+fn the_raster_a_printer_states_is_read_as_it_states_it() {
+    let described = |device: Device| {
+        let simulated = simulated(device, Faults::default());
+        confirmed(&simulated).describe("person").expect("described")
+    };
+    let office = described(Device::office());
+    assert_eq!(office.pwg_raster.types, ["black_1", "sgray_8", "srgb_8"]);
+    assert_eq!(
+        office.pwg_raster.resolutions,
+        [Resolution {
+            across: 300,
+            along: 300,
+            unit: 3
+        }]
+    );
+    assert_eq!(office.pwg_raster.sheet_back.as_deref(), Some("normal"));
+    assert_eq!(office.urf, [] as [String; 0]);
+    let apple =
+        described(Device::office().with_formats(&["application/pdf", simulator::APPLE_RASTER]));
+    assert_eq!(apple.pwg_raster, PwgRaster::default());
+    assert_eq!(apple.urf, ["CP1", "RS300", "SRGB24", "W8"]);
+    let adobe = described(
+        Device::office()
+            .with_formats(&[simulator::PWG_RASTER])
+            .with_pwg_types(&["adobe-rgb_8"]),
+    );
+    assert_eq!(adobe.pwg_raster.types, ["adobe-rgb_8"]);
+    let pdf = described(Device::office().with_formats(&["application/pdf"]));
+    assert_eq!(pdf.pwg_raster, PwgRaster::default());
+    assert_eq!(pdf.urf, [] as [String; 0]);
+}
+
 #[test]
 fn a_job_not_over_is_cancelled_and_one_the_printer_does_not_know_is_said_so() {
     let simulated = simulated(Device::office().chunked(), Faults::default());
@@ -176,7 +218,7 @@ fn a_job_not_over_is_cancelled_and_one_the_printer_does_not_know_is_said_so() {
         refused(printer.job(9, "person").expect_err("no such job")),
         Status(0x0406)
     );
-    assert!(simulated.wait_jobs(1, atomos_testkit::timeout::Timeout::Answer));
+    assert!(simulated.wait_jobs(1, atomos_testkit::timeout::Timeout::Answer.duration()));
 }
 
 #[test]
@@ -205,7 +247,7 @@ fn an_impostor_at_the_printer_s_address_is_refused_before_a_byte_is_sent() {
         .expect("the printer itself");
     // Another device at its address: a connection made from now on meets
     // it.
-    simulated.presenting_another();
+    simulated.presenting_another().expect("another key");
     let error = client(&simulated, key)
         .print(&ticket(), &mut &PAGE[..])
         .expect_err("an impostor");
@@ -223,7 +265,7 @@ fn an_impostor_at_the_printer_s_address_is_refused_before_a_byte_is_sent() {
 #[test]
 fn a_printer_reached_without_tls_or_at_no_ipps_address_is_not_asked() {
     let client = || atomos_https::Client::for_device(atomos_http_agent::policy::PRINTER, None);
-    let plain = simulator::Printer::start(Device::office(), Faults::default());
+    let plain = simulator::Printer::start(Device::office(), Faults::default()).expect("a printer");
     assert!(plain.uri().starts_with("ipp://"));
     assert_eq!(plain.certificate(), "");
     assert_eq!(plain.fingerprint(), None);
@@ -588,4 +630,34 @@ fn a_request_whose_answer_was_lost_may_have_been_taken_and_one_never_sent_took_n
         "{}",
         atomos_error::said(&error)
     );
+}
+
+/// Verifies: decision 0249 (a printer named by its `ipps` URI is asked at
+/// the address its caller chose -- the print service, which judged where
+/// the URI's name leads -- each request naming the URI, and taken by its
+/// key alone, whatever name its certificate holds). Technique: use case.
+/// Oracle: the simulator's description, and the URI the client says it
+/// names.
+#[test]
+fn a_printer_is_asked_at_the_address_its_caller_chose_under_its_uri() {
+    let simulated = simulated(Device::office(), Faults::default());
+    let port = simulated.address().expect("an address").port();
+    let uri: Uri = format!("ipps://printer.invalid:{port}/ipp/print")
+        .parse()
+        .expect("a URI");
+    let client = atomos_https::Client::for_device(
+        atomos_http_agent::policy::PRINTER,
+        simulated.fingerprint(),
+    );
+    let printer = Printer::at(client, &uri, IpAddr::V4(Ipv4Addr::LOCALHOST));
+    assert_eq!(printer.uri(), uri.as_str());
+    assert_eq!(
+        printer.address(),
+        format!("https://127.0.0.1:{port}/ipp/print")
+    );
+    assert_eq!(
+        printer.describe("person").expect("described").name,
+        "Office"
+    );
+    assert_eq!(simulated.requests(), ["POST /ipp/print"]);
 }

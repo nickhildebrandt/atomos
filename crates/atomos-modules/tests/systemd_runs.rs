@@ -213,7 +213,7 @@ fn each_case_of_root_s_says_why_and_whose_processes_it_runs_among() {
             kind,
             restart: Restart::Never,
             netlink: case == Root::Power,
-            ..plain().reaching(network)
+            ..plain().reaching(network.clone())
         });
         let unit = unit_of(&service);
         let because = unit
@@ -248,7 +248,7 @@ fn each_case_of_root_s_says_why_and_whose_processes_it_runs_among() {
         }
         assert_eq!(
             values_of(&unit, "RestrictAddressFamilies"),
-            [match (case, network) {
+            [match (case, &network) {
                 // It hears the kernel's announcements of a power supply.
                 (Root::Power, _) => "AF_UNIX AF_NETLINK",
                 (_, Network::Unix) => "AF_UNIX",
@@ -1161,7 +1161,7 @@ fn a_secret_s_memory_leaves_it_nowhere_and_a_unit_without_ip_reaches_no_address(
         // Every address but those it is allowed, which the next test holds.
         (LOCAL, true),
     ] {
-        let unit = unit_of(&Service::declared(plain().reaching(network)));
+        let unit = unit_of(&Service::declared(plain().reaching(network.clone())));
         let expected: &[&str] = if denied { &["any"] } else { &[] };
         assert_eq!(
             values_of(&unit, "IPAddressDeny"),

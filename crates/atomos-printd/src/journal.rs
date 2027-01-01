@@ -8,7 +8,8 @@
 use std::fmt::Display;
 
 use atomos_journal::message::printd::{
-    PRINT_DOCUMENT_NOT_REMOVED, PRINT_REQUEST_FAILED, PRINT_SERVICE_NOT_STARTED, PRINT_SOCKET_LOST,
+    PRINT_DOCUMENT_NOT_REMOVED, PRINT_JOB_WAITING, PRINT_REQUEST_FAILED, PRINT_SERVICE_NOT_STARTED,
+    PRINT_SOCKET_LOST,
 };
 use atomos_journal::{Journal, Priority};
 
@@ -37,4 +38,12 @@ pub fn request_failed(journal: &mut dyn Journal, text: impl Display) {
 #[track_caller]
 pub fn document_not_removed(journal: &mut dyn Journal, text: impl Display) {
     journal.say(Priority::Warning, &PRINT_DOCUMENT_NOT_REMOVED, text);
+}
+
+/// Says that a job waits for its printer, at `priority` -- information
+/// where the printer asked it to, a warning where the service could start
+/// nothing to send it -- `text` which and why.
+#[track_caller]
+pub fn job_waiting(journal: &mut dyn Journal, priority: Priority, text: impl Display) {
+    journal.say(priority, &PRINT_JOB_WAITING, text);
 }

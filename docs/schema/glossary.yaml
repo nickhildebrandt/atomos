@@ -53,7 +53,7 @@ keys:
     not: [exceptions, waivers, suppress, ignore]
 
   - word: address
-    sense: An IPv4 address a machine, a client, a peer or a service has on a network, `192.168.10.5` or with its prefix length `192.168.10.1/24`, or in a test an address a name is to resolve to; a machine's address on a network may be `dhcp`, a word no address spells.
+    sense: An IPv4 address a machine, a client, a peer, a service or a print service's device has on a network, `192.168.10.5` or with its prefix length `192.168.10.1/24`, or in a test an address a name is to resolve to; a machine's address on a network may be `dhcp`, a word no address spells.
     form: singular
     shape: value
     source: standard
@@ -698,7 +698,7 @@ keys:
     not: [copies, assets]
 
   - word: fingerprint
-    sense: The fingerprint of the key of the administrator a use of the recovery key admitted, `SHA256:...` as OpenSSH prints it.
+    sense: The fingerprint of a key, `SHA256:` and the digest of its public half in unpadded base64 as OpenSSH prints it -- of the administrator a use of the recovery key admitted, or of a print service's device, as a person compared it with its panel.
     form: singular
     shape: value
     source: tool
@@ -759,6 +759,13 @@ keys:
     reference: POSIX.1-2024
     not: [gids, memberships, roles, teams]
 
+  - word: hardcopy_devices
+    sense: The printers, scanners and multifunction devices the print service a machine provides its site serves, each its name, where it is and the fingerprint of its key, in the order a person chooses among them.
+    form: plural
+    shape: entries
+    source: english
+    not: [printers, devices, print_devices, hardcopy]
+
   - word: hardware
     sense: The coarse categories of hardware the machine has to work with, which bring their drivers and firmware, `amd_graphics`, `intel_graphics`, `audio` or `wifi`.
     form: mass
@@ -782,7 +789,7 @@ keys:
     not: [known_hosts, fingerprints]
 
   - word: hostname
-    sense: What the machine is called, in its settings file where the file names it, left out for a class's device.
+    sense: What a host is called -- the machine, in its settings file where the file names it, left out for a class's device; a print service's device, its name in its network's zone.
     form: singular
     shape: value
     source: standard
@@ -1131,7 +1138,7 @@ keys:
     not: [fstab, filesystems, volume_mounts]
 
   - word: name
-    sense: What a thing is called where an entry declares it (the project, a site, a room, a network, a machine, a WireGuard peer, a link, a test, an administrator, an account, a bond, a service, a pool, a dataset, a workload, a database cluster, a database, a key-value store, a bucket, a volume) by the grammar of names, and in a DNS allowance the domain name let through.
+    sense: What a thing is called where an entry declares it (the project, a site, a room, a network, a machine, a WireGuard peer, a link, a test, an administrator, an account, a bond, a service, a pool, a dataset, a workload, a database cluster, a database, a key-value store, a bucket, a volume, a print service's device) by the grammar of names, and in a DNS allowance the domain name let through.
     form: singular
     shape: value
     source: english

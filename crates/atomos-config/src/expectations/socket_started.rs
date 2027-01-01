@@ -3,9 +3,11 @@
 //! The units held under a ceiling that a socket starts, claimed by their
 //! sockets: such a unit runs only while it is asked, so a running machine
 //! is asked whether its socket is active and listens where it is to, not
-//! whether the unit runs (decision 0224). The scan service is the one.
+//! whether the unit runs (decision 0224). The scan service and the print
+//! service are those.
 
-use super::{Check, Expectation, Level, Origin, Outcome, Section, dropped_in};
+use super::{BROKEN_DROP_IN, Breaker, Check, DropIn, Expectation, Level, Origin, Outcome, Section};
+use crate::printing::{PRINTD_SOCKET, PRINTD_UNIT};
 use crate::schema::desktop::{SCAND_SOCKET, SCAND_UNIT};
 
 /// A socket that starts a unit held under a ceiling, at its first
@@ -29,12 +31,20 @@ impl Starting {
 }
 
 /// Every unit held under a ceiling that its socket starts: the scan
-/// service, whose socket is a stream (decision 0224).
-const STARTED_BY_A_SOCKET: [Starting; 1] = [Starting {
-    unit: SCAND_UNIT,
-    path: SCAND_SOCKET,
-    kind: "Stream",
-}];
+/// service (decision 0224) and the print service (decision 0249), each
+/// whose socket is a stream.
+const STARTED_BY_A_SOCKET: [Starting; 2] = [
+    Starting {
+        unit: SCAND_UNIT,
+        path: SCAND_SOCKET,
+        kind: "Stream",
+    },
+    Starting {
+        unit: PRINTD_UNIT,
+        path: PRINTD_SOCKET,
+        kind: "Stream",
+    },
+];
 
 /// The socket that starts `unit`, where a socket does.
 pub(super) fn started_by(unit: &str) -> Option<Starting> {
@@ -70,12 +80,14 @@ pub(super) fn listening(starting: &Starting) -> [Expectation; 2] {
         },
         Expectation {
             // Its listening said elsewhere: what systemd shows of the
-            // socket after a reload is the unit as it now reads.
-            breaker: dropped_in(
-                &socket,
-                Section::Socket,
-                &format!("ListenStream=\nListenStream={}.elsewhere\n", starting.path),
-            ),
+            // socket after a reload is the unit as it now reads. Mended,
+            // the socket is started again: a reload leaves a socket whose
+            // listening changed under it with no descriptor, which starts
+            // its unit no more until it is (systemd 257: "not functional
+            // until restarted"); and its unit, which holds the socket it
+            // was handed, is stopped first, for a socket is not started
+            // again beside the unit it started.
+            breaker: elsewhere(starting),
             id: format!("hardening:listening_at/{socket}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
@@ -87,4 +99,24 @@ pub(super) fn listening(starting: &Starting) -> [Expectation; 2] {
             },
         },
     ]
+}
+
+/// `starting`'s socket told by a drop-in to listen elsewhere, mended with
+/// the drop-in taken away and the socket started again, its unit stopped
+/// first: what [`listening`]'s second claim is broken and mended by.
+fn elsewhere(starting: &Starting) -> Breaker {
+    let socket = starting.socket();
+    let drop_in = DropIn::new(&socket, BROKEN_DROP_IN);
+    Breaker::Commands {
+        breaks: drop_in.laid(&[(
+            Section::Socket,
+            &format!("ListenStream=\nListenStream={}.elsewhere\n", starting.path),
+        )]),
+        mends: format!(
+            "{} && systemctl stop {} && systemctl restart {socket}",
+            drop_in.taken(),
+            starting.unit
+        ),
+        outcome: Outcome::Otherwise,
+    }
 }

@@ -10,12 +10,12 @@
 
 mod common;
 
+use atomos_ipp_simulator::{self as simulator, Device, Faults};
 use atomos_journal::Priority;
 use atomos_journal::message::printd::PRINT_REQUEST_FAILED;
 use atomos_syscall::signal::{Masking, SignalSet};
 use atomos_syscall_process::limit::{Resource, Rlimit};
 use atomos_syscall_process::process::Signal;
-use atomos_testkit::ipp::{self as simulator, Device, Faults};
 
 use common::{PAGE, QUICK, Served, alice, print_job, status_message};
 
@@ -34,7 +34,8 @@ fn a_document_the_spool_cannot_take_is_refused_and_said() {
         SignalSet::empty().with(Signal::XFSZ).expect("a set"),
     )
     .expect("blocked");
-    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
+    let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost")
+        .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     let inherited = atomos_syscall_process::limit::getrlimit(Resource::FileSize).expect("ours");
     // PDF's header fits; the rest of the page does not.

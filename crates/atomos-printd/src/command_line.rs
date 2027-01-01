@@ -5,8 +5,8 @@
 //! (the owner, 2026-12-23, D-20261223-0659-4), so that `--help` and
 //! `--version` are answered as every program of atomos answers them and
 //! any other word is refused in GNU's words with the usage status. systemd
-//! starts it for its socket as its unit says
-//! ([`crate::serving::SERVICE_UNIT`]), with no word.
+//! starts it for its socket as the unit atomos-modules writes says
+//! (`atomos_modules::printing`), with no word.
 
 use atomos_arguments::{Command, Exit, FAILURE, Program, SUCCESS, USAGE};
 
@@ -25,8 +25,8 @@ static EXITS: [&Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
 /// The program.
 static ROOT: Command = Command {
     description: "Serves IPP to the machine's programs on the socket systemd hands it as its \
-                  standard input, and prints each job over IPPS on a printer of the device \
-                  directory, keeping the job's document in the state directory systemd names \
+                  standard input, and prints each job over IPPS on a device the configuration \
+                  names, keeping the job's document in the state directory systemd names \
                   until the job is over. It ends once nobody asked for a minute and no job is \
                   left. systemd starts it for its socket; what it says goes to the journal.",
     exits: &EXITS,
@@ -36,10 +36,9 @@ static ROOT: Command = Command {
 #[cfg(test)]
 mod tests {
     use atomos_arguments::faults;
-    use atomos_testkit::command_line::{started, unit_started};
+    use atomos_testkit::command_line::started;
 
     use super::COMMAND_LINE;
-    use crate::serving::SERVICE_UNIT;
 
     /// Verifies: REQ-ARG-8. Technique: partition (the tree as declared).
     /// Oracle: specification (`faults` names no fault).
@@ -74,16 +73,17 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-ARG-17. Technique: partition (every start line of its
-    /// unit). Oracle: specification (systemd.service(5)'s command line, read
-    /// by the tree as a command to run).
+    /// Verifies: REQ-ARG-17. Technique: partition (every start line the
+    /// modules write of it, read in their golden copies, and the files
+    /// that hold them). Oracle: specification (the tree, by which the
+    /// program reads its words).
     #[test]
-    fn every_start_line_of_its_unit_is_read_by_its_tree() {
-        // One line, which its socket starts with no word of its own: the
-        // socket is its standard input.
-        let invocations = unit_started(SERVICE_UNIT, "ExecStart", &COMMAND_LINE)
-            .unwrap_or_else(|why| panic!("{why}"));
-        assert_eq!(invocations.len(), 1, "{SERVICE_UNIT}");
-        assert!(invocations[0].operands.is_empty(), "{SERVICE_UNIT}");
+    fn every_start_line_the_modules_write_is_read_by_the_tree() {
+        let read = atomos_testkit::command_line::unread_shipped(
+            &COMMAND_LINE,
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")),
+        );
+        assert_eq!(read.unread, Vec::<String>::new());
+        assert_eq!(read.places, ["/etc/systemd/system/atomos-printd.service"]);
     }
 }

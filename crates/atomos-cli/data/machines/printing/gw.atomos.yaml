@@ -1,0 +1,24 @@
+# The router of the printers' network, which provides it, so that the
+# network has a zone of its own a device is named in. Never built or booted:
+# a test of the pooled machine tells its resolver the one name of the zone
+# its print service asks, as this router's would answer it.
+
+target: vm
+
+networks:
+  - network: lan
+    socket: pci-0000:00:10.0
+    tagged: false
+  - network: printers
+    role: provider
+    socket: pci-0000:00:10.0
+    tagged: true
+
+vault:
+  unlock: hypervisor
+
+updates:
+  reachable_from: [lan]
+
+keyboard: us  # the console's layout, for a passphrase typed at boot
+locale: C.UTF-8  # messages and formats; a person's language where people use it

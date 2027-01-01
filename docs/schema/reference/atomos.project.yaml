@@ -267,6 +267,12 @@ networks:
       # New ones a second, 1/s to 65535/s, four seconds' worth at once.
       # Default: 256/s.
       new: 64/s
+  # The site's printers, on a network of their own: reached by the print
+  # service of records.atomos.yaml, which is not on it, through the gateway.
+  - name: printers
+    range: 192.168.40.0/24
+    vlan: 40
+    subdomain: printers
   - name: fibre
     # `none`, `outbound` (the internet behind it, not reaching in) or
     # `exposed` (the internet reaching in). Required on a network no machine

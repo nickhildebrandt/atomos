@@ -1241,6 +1241,17 @@ fn media_writes_its_goldens() {
 }
 
 #[test]
+fn printing_writes_its_goldens() {
+    // Decision 0249: the print service's unit and its socket, laid for a
+    // person's desktop session.
+    built(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+         users: [ada]\n",
+    )
+    .golden("printing", "printing/a-person");
+}
+
+#[test]
 fn drivers_writes_its_goldens() {
     built_on(
         "sites:\n  - name: berlin\n    timezone: Europe/Berlin\n    country: DE\n",
@@ -1308,10 +1319,8 @@ const WRITE_NOTHING: &[(&str, &str)] = &[
 fn what_writes_nothing_of_its_own_writes_nothing() {
     // In every case here: a module on the list that started writing would
     // need golden cases of its own.
-    for built in [
-        built_example("office/gw01.atomos.yaml"),
-        built_example("lobby/kiosk01.atomos.yaml"),
-    ] {
+    for example in ["office/gw01.atomos.yaml", "lobby/kiosk01.atomos.yaml"] {
+        let built = built_example(example);
         for (module, why) in WRITE_NOTHING {
             assert_eq!(built.written_by(module), "", "{module}: {why}");
         }

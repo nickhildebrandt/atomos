@@ -35,7 +35,7 @@ use atomos_testd::values::{Method, Parameters};
 use atomos_varlink::client::{Answer, Client};
 use atomos_varlink::message::Call;
 
-use super::{monotonic, stamped};
+use crate::behind::{monotonic, stamped};
 
 /// The scan service's interface.
 const INTERFACE: &str = atomos_namespace::reverse_domain!("Scanner");

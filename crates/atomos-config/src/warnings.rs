@@ -727,6 +727,17 @@ entries! {
     /// and saves no time.
     DATASET_UNCOMPRESSED = "dataset-uncompressed", Sense, Held(Low), Configuration, Some("dataset, as ZFS names it -- `data/odd`"),
         "A dataset is written uncompressed";
+    /// A desktop session whose programs print to no printer yet: its print
+    /// service names none, and is bound to its site's print service by
+    /// nothing until roadmap M12.72 (the coordinator's ruling of
+    /// 2026-12-31 on printdevices, decision 2).
+    DESKTOP_PRINTS_NOWHERE = "desktop-prints-nowhere", Sense, Operational, Configuration, None,
+        "A desktop's programs print to no printer yet";
+    /// A print service's devices, which it reaches through the router, and
+    /// which the router lets nothing through to yet (roadmap M12.103; the
+    /// coordinator's note of 2026-12-31 on printdevices).
+    PRINTERS_NOT_ROUTED = "printers-not-routed", Sense, Operational, Configuration, None,
+        "The router lets nothing through to the print service's devices yet";
     /// A network without `socket:`, whose socket only the installer knows:
     /// about the build run, which was given no machine's settings to bind
     /// it -- the installer's settings, or `--settings`, end it -- never

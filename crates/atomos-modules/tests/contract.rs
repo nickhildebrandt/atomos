@@ -531,6 +531,25 @@ const ROWS: &[Row] = &[
         faults: Tests(&["a_virtual_machine_boots_from_the_disk_the_installer_wrote"]),
     },
     Row {
+        id: "printing",
+        claims: Claimed::Ids(&["printing:"]),
+        // systemd's own reading and measure of the unit and its socket.
+        oracle: Tests(&[
+            "systemd_verifies_the_print_service_s_unit_and_its_socket",
+            "systemd_analyze_scores_the_print_service_under_its_ceiling",
+        ]),
+        // The providing machine built from its YAML, and a real job through
+        // its service to the test printer under its enforced profile.
+        scenario: Tests(&[
+            "the_machine_that_provides_the_print_service_holds_its_devices_as_its_yaml_names_them",
+            "a_print_job_reaches_the_test_printer_under_the_service_s_enforced_profile",
+        ]),
+        // The breaking run: each of its claims broken and mended.
+        faults: Tests(&[
+            "the_machine_that_provides_the_print_service_holds_its_devices_as_its_yaml_names_them",
+        ]),
+    },
+    Row {
         id: "desktop",
         claims: Claimed::Ids(&["desktop:"]),
         oracle: Not(

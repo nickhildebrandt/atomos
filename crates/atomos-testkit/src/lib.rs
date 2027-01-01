@@ -29,13 +29,13 @@
 //! verdict's [`decision_table`] judged whole against its specification.
 //! And `systemd-analyze verify` asked of atomos's own units, looked up where
 //! an image has them, never in the machine's own configuration:
-//! [`systemd`]. And an IPP Everywhere printer a test stands up, scripted
-//! to fail as real printers fail, over HTTP and over TLS: [`ipp`], with its
-//! one reader of the printers' raster formats, [`printer_raster`] -- served
-//! by the one server of a simulated device, `atomos-device-simulator`,
-//! which the eSCL scanner (`atomos-escl-simulator`) is served by too; and
-//! the dyndns2 provider a program that keeps a domain asks: [`dyndns2`],
-//! served by the same server.
+//! [`systemd`]. The simulated devices of the local network a test stands
+//! up are crates of their own, which the test daemon serves too: the eSCL
+//! scanner (`atomos-escl-simulator`) and the IPP Everywhere printer
+//! (`atomos-ipp-simulator`), on one server (`atomos-device-simulator`);
+//! and the one reader of the printers' raster formats is here,
+//! [`printer_raster`]. And the dyndns2 provider a program that keeps a
+//! domain asks, served by that same server: [`dyndns2`].
 //! And a D-Bus [`bus`] of a test's own -- atomos's own broker, listening
 //! once it is started -- and both of the machine's buses closed to every
 //! program the testkit starts; and Debian's [`dbus_daemon`], the reader a
@@ -113,8 +113,9 @@
 //! kept beside the test that finds them again: [`properties`].
 //! And the one HTTP/1.1 server on the loopback of which every server here
 //! that speaks HTTP is a configuration: [`http`] -- but for the IPP
-//! printer's ([`ipp`]), which reads a request's body in chunks, as no
-//! reader of [`http`]'s may until atomos-http reads chunks (decision 0336).
+//! printer's (`atomos-ipp-simulator`), which reads a request's body in
+//! chunks, as no reader of [`http`]'s may until atomos-http reads chunks
+//! (decision 0336).
 //! And the [`workspace`]'s crates as a test of the repository itself finds
 //! them in its checkout, wherever they lie, and the sources among them
 //! that compile a file of the tree in.
@@ -212,7 +213,6 @@ pub mod heard;
 pub mod held_journald;
 pub mod hosted;
 pub mod http;
-pub mod ipp;
 pub mod journal_files;
 pub mod kernel_module;
 pub mod kernel_user;

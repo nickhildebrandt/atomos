@@ -143,6 +143,10 @@ networks:
     role: provider
     socket: trunk
     tagged: true
+  - network: printers
+    role: provider
+    socket: trunk
+    tagged: true
   - network: vpn
     role: provider
   - network: fibre

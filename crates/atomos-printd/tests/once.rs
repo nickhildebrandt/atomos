@@ -17,12 +17,12 @@
 mod common;
 
 use atomos_ipp::message::{Attribute, OutOfBand, Tag, Value};
+use atomos_ipp_simulator::{self as simulator, Device, Faults, Interruption, Point};
 use atomos_journal::Priority;
 use atomos_journal::message::printd::{
     PRINT_JOB_HELD, PRINT_JOB_OVER, PRINT_JOB_SENT_AGAIN, PRINT_JOB_UNANSWERED,
 };
 use atomos_printd::jobs::{PATIENCE, Patience, State};
-use atomos_testkit::ipp::{self as simulator, Device, Faults, Interruption, Point};
 use atomos_testkit::timeout::Timeout;
 
 use common::{PAGE, QUICK, Served, alice, caller, job_id, print_job, request};
@@ -99,7 +99,8 @@ fn sent(device: Device, operation: u16, at: Point) -> (Came, Served, simulator::
             ..Faults::default()
         },
         "localhost",
-    );
+    )
+    .expect("a printer");
     let served = Served::office(&simulated, HELD);
     // A request lost as its body comes carries a document long enough
     // that the service is still writing it as the printer closes.
@@ -364,7 +365,8 @@ fn a_job_whose_printer_cannot_be_asked_is_held_and_the_next_waits_behind_it() {
             ..Faults::default()
         },
         "localhost",
-    );
+    )
+    .expect("a printer");
     let patience = Patience {
         busy: QUICK.stopped,
         ..HELD
@@ -420,7 +422,8 @@ fn losing(
             ..Faults::default()
         },
         "localhost",
-    );
+    )
+    .expect("a printer");
     let patience = Patience { following, ..QUICK };
     let served = Served::office(&simulated, patience);
     (simulated, served)
@@ -642,7 +645,8 @@ fn held_back() -> (simulator::Printer, Served) {
             ..Faults::default()
         },
         "localhost",
-    );
+    )
+    .expect("a printer");
     let served = Served::office(&simulated, QUICK);
     (simulated, served)
 }

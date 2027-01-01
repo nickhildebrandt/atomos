@@ -1,0 +1,264 @@
+== /etc/apparmor.d/atomos-printd  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-printd service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-printd service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-printd" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-printd mr,
+  # StateDirectory=atomos-printd
+  /var/lib/atomos-printd/ rwkl,
+  /var/lib/atomos-printd/** rwkl,
+  # ConfigurationDirectory=atomos-printd
+  /etc/atomos-printd/ r,
+  /etc/atomos-printd/** r,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwkl,
+  /var/tmp/ r,
+  owner /var/tmp/** rwkl,
+  /dev/shm/ r,
+  owner /dev/shm/** rwkl,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-printd",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/host.conf r,
+  /etc/hosts r,
+  /etc/nsswitch.conf r,
+  /etc/passwd r,
+  /etc/resolv.conf r,
+  /etc/ssl/openssl.cnf r,
+}
+== /etc/group  file, 0644, 0:0
+root:x:0:
+adm:x:4:
+sudo:x:27:
+audio:x:29:
+shadow:x:42:
+video:x:44:
+kvm:x:993:
+nogroup:x:65534:
+atomos-time:x:823:
+atomos-time-steer:x:469:
+atomos-printd:x:220:
+atomos-realtime:x:513:
+atomos-drawing:x:702:
+atomos-greeter:x:566:
+atomos-search-feed:x:146:
+ada:x:36398:
+== /etc/gshadow  file, 0640, 0:42
+root:*::
+adm:*::
+sudo:*::
+audio:*::
+shadow:*::
+video:*::
+kvm:*::
+nogroup:*::
+atomos-time:!::
+atomos-time-steer:!::
+atomos-printd:!::
+atomos-realtime:!::
+atomos-drawing:!::
+atomos-greeter:!::
+atomos-search-feed:!::
+ada:!::
+== /etc/passwd  file, 0644, 0:0
+root:x:0:0:root:/root:/bin/bash
+daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
+_apt:x:42:65534::/nonexistent:/usr/sbin/nologin
+nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
+atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
+atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin
+atomos-printd:x:220:220:atomos-printd:/nonexistent:/usr/sbin/nologin
+atomos-realtime:x:513:513:atomos-realtime:/nonexistent:/usr/sbin/nologin
+atomos-drawing:x:702:702:atomos-drawing:/nonexistent:/usr/sbin/nologin
+atomos-greeter:x:566:566:atomos-greeter:/nonexistent:/usr/sbin/nologin
+atomos-search-feed:x:146:146:atomos-search-feed:/nonexistent:/usr/sbin/nologin
+ada:x:36398:36398:ada:/home/ada:/bin/bash
+== /etc/shadow  file, 0640, 0:42
+root:*:20714:0:99999:7:::
+daemon:*:20714:0:99999:7:::
+_apt:*:20714:0:99999:7:::
+nobody:*:20714:0:99999:7:::
+atomos-time:!:::::::
+atomos-time-steer:!:::::::
+atomos-printd:!:::::::
+atomos-realtime:!:::::::
+atomos-drawing:!:::::::
+atomos-greeter:!:::::::
+atomos-search-feed:!:::::::
+ada:!:::::::
+== /etc/systemd/system/atomos-printd.service  file, 0644, 0:0
+# Written by atomos: the atomos-printd service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=Print to the devices the configuration names
+Requires=atomos-printd.socket
+After=atomos-printd.socket
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
+
+[Service]
+Type=notify
+Slice=workload.slice
+OOMScoreAdjust=500
+StandardInput=socket
+StandardOutput=journal
+StandardError=journal
+ExecStart=/usr/lib/atomos/atomos-printd
+Restart=on-failure
+User=atomos-printd
+Group=atomos-printd
+StateDirectory=atomos-printd
+ConfigurationDirectory=atomos-printd
+StateDirectoryMode=0700
+TasksMax=17
+
+# Decided by atomos, not by the service (§12).
+PrivateNetwork=yes
+IPAddressDeny=any
+RestrictAddressFamilies=AF_UNIX
+CapabilityBoundingSet=
+PrivateDevices=yes
+AppArmorProfile=atomos-printd
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=disconnected
+TemporaryFileSystem=/dev/shm:mode=1777
+ProtectProc=invisible
+ProcSubset=pid
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RemoveIPC=yes
+RestrictRealtime=yes
+RestrictNamespaces=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service memfd_secret
+SystemCallErrorNumber=EPERM
+MemoryDenyWriteExecute=yes
+UMask=0077
+DevicePolicy=closed
+X-AtomosExposure=0.6
+== /etc/systemd/system/atomos-printd.socket  file, 0644, 0:0
+# Written by atomos: the socket of the atomos-printd service.
+# Changes here are replaced on the next build; change the configuration instead.
+[Unit]
+Description=The socket of: Print to the devices the configuration names
+Wants=atomos-apparmor-profiles.service
+
+[Socket]
+ListenStream=/run/atomos-printd/ipp
+SocketMode=0666
+DirectoryMode=0755
+Accept=no
+
+[Install]
+WantedBy=sockets.target
+== /etc/systemd/system/sockets.target.wants/atomos-printd.socket  link to ../atomos-printd.socket, 0777, 0:0
+== /usr/lib/systemd/system-preset/00-atomos.preset  file, 0644, 0:0
+# Written by atomos: the units this image starts, each under the module that runs it, and no other (Q-398).
+# Changes here are replaced on the next build; change the configuration instead.
+# A plain package brings programs, and a service runs only through a module.
+# This file sorts before every other preset, so the last line decides every
+# unit no line above names: `systemctl preset` changes nothing a package
+# ships.
+
+# The units the apt module runs:
+# fstrim.timer starts because the blocks freed on the data partition are told to its disk once a week
+enable fstrim.timer
+
+# The units the desktop module runs:
+enable atomos-desktop.service
+enable atomos-search-feed.socket
+enable atomos-session-manager.service
+enable atomos-wake.socket
+
+# The units the firewall module runs:
+# nftables.service starts because the ruleset stands in front of every network, loaded before the first comes up
+enable nftables.service
+
+# The units the health module runs:
+enable atomos-node-health.service
+# smartmontools.service starts because every disk's health is watched from the start, and a disk about to fail is said
+enable smartmontools.service
+
+# The units the journal module runs:
+enable atomos-time-retain-journal.timer
+
+# The units the keyboard module runs:
+# console-setup.service starts because every console shows the machine's font and takes its keyboard's layout once the system is up
+enable console-setup.service
+# keyboard-setup.service starts because a password asked on the console early in the start is typed in the layout of the machine's keyboard
+enable keyboard-setup.service
+
+# The units the media module runs:
+enable pipewire-pulse@.service 36398
+enable pipewire@.service 36398
+enable wireplumber@.service 36398
+
+# The units the printing module runs:
+enable atomos-printd.socket
+
+# The units the setup module runs:
+enable atomos-setup-installed.path
+enable atomos-setup-restart.service
+enable atomos-setup.service
+
+# The units the sleep module runs:
+enable atomos-power.service
+enable atomos-power.socket
+enable atomos-resident.service
+
+# The units the storage module runs:
+enable atomos-session-places-ada.service
+
+# The units the systemd-unit module runs:
+# remote-fs.target starts because what waits for the network's file systems waits for it, at every start
+enable remote-fs.target
+# systemd-pstore.service starts because what a crash left in the firmware's store is kept, and the store emptied for the next
+enable systemd-pstore.service
+
+# The units the telemetry module runs:
+enable atomos-node-status.service
+enable atomos-node-status.socket
+
+# The units the time module runs:
+enable atomos-time-steer.socket
+enable atomos-time-synchronised.path
+enable atomos-time.service
+
+# The units the updates module runs:
+# systemd-boot-check-no-failures.service starts because a version on trial is marked good only after a start in which no unit failed (decision 0067)
+enable systemd-boot-check-no-failures.service
+
+disable *

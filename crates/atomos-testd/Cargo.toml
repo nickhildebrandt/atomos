@@ -133,6 +133,14 @@ atomos-ingress-definition = { workspace = true }
 # one vocabulary of an address's prefix and scope the machine's firewall is
 # written by (decision 0364).
 atomos-ip-address = { workspace = true }
+# IPP's one encoding, by which `print` and `job` ask the machine's print
+# service as an app asks it (roadmap M12.103).
+atomos-ipp = { workspace = true }
+# The printers of a site's network a test stands behind the machine
+# (`serve-printers`): the IPP Everywhere printer the print service's own
+# tests are held to, at an address of its own -- test code, never shipped,
+# as this program is.
+atomos-ipp-simulator = { workspace = true }
 # A failure to accept a connection, waited out and said as every program of
 # atomos's that serves a socket waits it out and says it: the listeners and
 # the provider's zone server the prober runs. And a journal line's severity,

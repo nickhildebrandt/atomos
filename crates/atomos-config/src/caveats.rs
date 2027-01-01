@@ -243,6 +243,7 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(reached_from_the_internet(config));
     out.extend(unproved(config));
     out.extend(external_administrators(config));
+    out.extend(crate::printing::unreached(config));
     out.extend(
         config
             .brake

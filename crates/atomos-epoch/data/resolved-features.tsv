@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	129d836a9acac206
+inputs	3e064dd4b0971be8
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -173,6 +173,7 @@ workspace	atomos-intrusion-protocols 0.1.0	-
 workspace	atomos-intrusion-rules 0.1.0	-
 workspace	atomos-ip-address 0.1.0	-
 workspace	atomos-ipp 0.1.0	-
+workspace	atomos-ipp-simulator 0.1.0	-
 workspace	atomos-jbig2 0.1.0	-
 workspace	atomos-jinja 0.1.0	-
 workspace	atomos-journal 0.1.0	-
@@ -893,6 +894,7 @@ workspace-tests	atomos-intrusion-protocols 0.1.0	-
 workspace-tests	atomos-intrusion-rules 0.1.0	-
 workspace-tests	atomos-ip-address 0.1.0	-
 workspace-tests	atomos-ipp 0.1.0	-
+workspace-tests	atomos-ipp-simulator 0.1.0	-
 workspace-tests	atomos-jbig2 0.1.0	-
 workspace-tests	atomos-jinja 0.1.0	-
 workspace-tests	atomos-journal 0.1.0	-
@@ -1574,6 +1576,8 @@ release	atomos-init-interface 0.1.0	-
 release	atomos-installer 0.1.0	-
 release	atomos-intake 0.1.0	-
 release	atomos-ip-address 0.1.0	-
+release	atomos-ipp 0.1.0	-
+release	atomos-ipp-simulator 0.1.0	-
 release	atomos-jinja 0.1.0	-
 release	atomos-journal 0.1.0	-
 release	atomos-journal-export 0.1.0	-
@@ -1644,6 +1648,8 @@ release	atomos-pools-model 0.1.0	-
 release	atomos-power 0.1.0	-
 release	atomos-pppoe 0.1.0	-
 release	atomos-preferences-model 0.1.0	-
+release	atomos-printd 0.1.0	-
+release	atomos-printer-raster 0.1.0	-
 release	atomos-program-manifest 0.1.0	-
 release	atomos-programs 0.1.0	-
 release	atomos-project-ledger 0.1.0	-

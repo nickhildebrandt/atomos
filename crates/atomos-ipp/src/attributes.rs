@@ -116,6 +116,25 @@ pub(crate) fn boolean(group: &Group, name: &'static str) -> Result<Option<bool>,
     }
 }
 
+/// The values of `name` in `group` as resolutions; none where it is not
+/// there, or says it has no value.
+pub(crate) fn resolutions(
+    group: &Group,
+    name: &'static str,
+) -> Result<Vec<crate::message::Resolution>, Unusable> {
+    let Some(attribute) = present(group, name) else {
+        return Ok(Vec::new());
+    };
+    attribute
+        .values
+        .iter()
+        .map(|value| match value {
+            Value::Resolution(resolution) => Ok(*resolution),
+            _ => Err(Unusable::Invalid { attribute: name }),
+        })
+        .collect()
+}
+
 /// The one value of `name` in `group` as a range, where it has one.
 pub(crate) fn range(group: &Group, name: &'static str) -> Result<Option<(i32, i32)>, Unusable> {
     let Some(attribute) = present(group, name) else {

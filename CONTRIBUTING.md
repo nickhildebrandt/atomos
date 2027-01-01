@@ -2261,7 +2261,7 @@ and, amended on 2026-12-23, the eSCL simulator a crate of its own: test
 code the scan's tests and the test daemon in a QEMU machine both serve
 scanners with, which neither could hold for the other -- served by the one
 server of a simulated device, `atomos-device-simulator`, which the
-testkit's IPP printer answers through too;
+IPP printer simulator, `atomos-ipp-simulator`, answers through too;
 and [decision 0156](docs/decisions/0156-simplification-audit-first-measured-cuts.md),
 which removed `atomos-installer`, a program that said it was not built yet
 and was never placed: the installer is atomos Setup (roadmap M8.24), and
@@ -2907,13 +2907,14 @@ can test.
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers, of the Network Manager's engines and of the build's program actions: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list, a call on it restricted by its arguments where the program says so -- and the trace its allow-list is made from; a program action's limits, Landlock domain over the tree and seccomp deny filter; the channel of records a program and its helper speak over, with the sealed memory files that carry what a record cannot; and the one start of a desktop program's helper above the launcher (decision 0350): the parent's side -- one map of descriptors, one wait, one failure, the helper ended as its value is dropped, kept per origin and ended on idle -- and the helper's side |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind; and what multicast DNS sent on a link is held to (RFC 6762), which the traffic classification and the reflector ask alike |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
-| `atomos-ipp` | IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, the printer asked over IPPS alone through the one HTTPS client, and the printers a DNS-SD browse found |
-| `atomos-printd` | The atomos print service (decision 0249): an IPP printer on one local socket, its caller named by the kernel and held to its print right, each job queued, retried and sent onward over IPPS alone to a printer of the device directory by the key confirmed for it, its outcome said on the journal |
+| `atomos-ipp` | IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, and the printer named by its ipps URI asked over IPPS alone through the one HTTPS client |
+| `atomos-printd` | The atomos print service (decision 0249): an IPP printer on one local socket, its caller named by the kernel and held to its print right, each job queued, retried and sent onward over IPPS alone to the device the configuration names for its printer, on the local networks, by the key confirmed for it, its outcome said on the journal |
 | `atomos-printer-raster` | The printers' raster formats: PWG Raster and Apple Raster, written page by page from 8-bit bands |
 | `atomos-identity` | atomos Identity's engine, with no input or output (decision 0388): the directory's persons, groups, devices and assignments of roles, the role catalogue and the system accounts' names the published configuration gives it, and every act on them a decision that keeps the references whole or a refusal that names its rule |
 | `atomos-port-access` | Port-based network access control as a router's port authenticates (decision 0433): EAPOL's PDUs (IEEE 802.1X) and EAP's packets as an authenticator in pass-through reads them (RFC 3748), read and written once, and the authenticator of a port -- its port access control and RFC 4137's pass-through backend for each station -- as a state machine that decides and does nothing |
 | `atomos-device-simulator` | A device of the local network simulated, as its one HTTP/1.1 server -- over TCP at an address it is given and may move from, its port kept refusing once it is gone, plainly or over TLS, or over IPP over USB's in-memory interfaces -- which the eSCL scanner and the IPP printer simulators answer through (decision 0224) -- test code, never shipped |
 | `atomos-escl-simulator` | An eSCL scanner simulated, as real devices answer and fail, on the one simulated device's server: the scan's tests' and the test daemon's scanners (decision 0224) -- test code, never shipped |
+| `atomos-ipp-simulator` | An IPP Everywhere printer simulated, as real printers answer and fail, on the one simulated device's server: the print's tests' and the test daemon's printers (decision 0249) -- test code, never shipped |
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
@@ -5572,8 +5573,11 @@ inherited from the workspace, each by the crate it is:
   whose pipe and error numbers its interfaces of IPP over USB are and
   answer with as usbfs does, and on `thiserror` for why a device could not
   be stood up. `atomos-escl-simulator` depends on it and on
-  `atomos-cryptography`, for the fingerprint of a scanner's key, alone; the
-  testkit's IPP printer (`atomos_testkit::ipp`) is served by it too. Both
+  `atomos-cryptography`, for the fingerprint of a scanner's key, alone;
+  `atomos-ipp-simulator`, the IPP Everywhere printer, depends on it, on
+  `atomos-cryptography` for the fingerprint of a printer's key and on
+  `atomos-uri`, by whose one reader the `printer-uri` a request names is
+  read (decision 0249). All three
   are the world a device is, simulated (§7): test code, never shipped, and
   no crate of the product depends on them -- the scan's and the print's
   tests as a development dependency, and `atomos-testd`, in test images
@@ -7370,7 +7374,7 @@ it.
     and `steering` beside its engine at the root and its private rest,
     http's `client`, `server` and `forwarding` machines and its `multipart` reader beside its messages
     at the root, http-agent's `policy` beside its driver at the root, matching's `usage` beside its matching at the root, patterns' `pcre` beside its matchers at the root, xml's `document` and `canonical` beside its reader at the root, ecosystem's `cargo`, `go` and `npm` beside its pins at the root, directories' `user` beside the
-    base directories at the root, quantity-notation's `paper`, the catalogue of paper sizes, and `size`, the one reader of a written size, beside its kinds at the root -- and escl-simulator, font, lease-names-definition, revision, tui and version are one file each.
+    base directories at the root, quantity-notation's `paper`, the catalogue of paper sizes, and `size`, the one reader of a written size, beside its kinds at the root -- and escl-simulator, font, ipp-simulator, lease-names-definition, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (C-RUSTDOC-2) (`pub`, `pub(crate)`,
@@ -15923,20 +15927,25 @@ or the roadmap row that ends it named anew, none past 2027-03-26
 (D-20261226-2249), and in `ci/technology-dependents.tsv` for the five
 cells of `glib-unix` alone, which the rule names -- the greeter's, the
 login client's, the polkit agent's, the shell's and the system clock's --
-each its day moved on its own roadmap row, to that last day at the
-latest -- once, as they stand on it now -- and none added, not even put
-back once paid: the coordinator read the grant onto them
-(D-20261231-2301), so its question need not name the list; the stopgaps,
-Q-712, in `ci/temporary-code.tsv`; the kept waits, Q-713, in
-`ci/pauses.tsv` and `ci/polls.tsv`; and the lines only a running machine
-reaches, Q-708, in `ci/coverage-machines.tsv`, each for a row added -- a
-debt, its day and its row written, but Q-708's, whose row adds its whole
-figure. A day moved keeps the row a debt: no standing grant drops a debt
-or makes it data, which only its paying ends, and none raises the figure
-of a row before. A grant of one row -- an exception of `unsafe`, of
-coverage or of an external command -- is never one of them, and a list's
-kind or declaration changes only by a grant the base's list cites on no
-row that is none of them. A list the tree before has not is new as a
+each its day moved on its own roadmap row, to that last day at the latest
+-- once, as they stand on it now -- and none added, not even put back once
+paid: the coordinator read the grant onto them (D-20261231-2301), so its
+question need not name the list; the stopgaps, Q-712, in
+`ci/temporary-code.tsv`; the kept waits, Q-713, in `ci/pauses.tsv` and
+`ci/polls.tsv`; and the lines only a running machine reaches, Q-708, in
+`ci/coverage-machines.tsv`, each for a row added -- a debt, its day and
+its row written, but Q-708's, whose row adds its whole figure. A day moved
+keeps the row a debt: no standing grant drops a debt or makes it data,
+which only its paying ends, and none raises the figure of a row before.
+The owner's grant of rows he named is the other exception, given for those
+rows alone (the coordinator's ruling of 2026-12-31): Q-716, in
+`ci/legacy-modules.tsv`, for the rows `openssl` and `printing` -- the
+machine's OpenSSL policy and the print service's module -- each a debt to
+no later than 2027-02-28 (D-20261227-1555-2), never for another row, a
+later day or another list. A grant of one row -- an exception of `unsafe`,
+of coverage or of an external command -- is never one of them, and a
+list's kind or declaration changes only by a grant the base's list cites
+on no row that is none of them. A list the tree before has not is new as a
 whole -- a new check lists its breaches as debts (decision 0279 §6) -- and
 only its grants are asked for. A debt whose columns go is paid, no breach
 made data, only where its list's own rule proves from the step's tree that

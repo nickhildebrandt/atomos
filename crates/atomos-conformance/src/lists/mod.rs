@@ -40,11 +40,12 @@
 //!   or for the rows of a list a ruling named, many changes long: the
 //!   quarantine's, and the owner's grants of what stood when a rule came,
 //!   which the coordinator ruled citable while they are settled
-//!   (2026-12-27). A list's kind or declaration changes only by a grant its
-//!   base's list cites on no row. And a row of
-//!   `ci/mutation-module-scores.tsv` of a module the table of levels
-//!   levels major neither falls nor goes (`majors_held`): its ratchet is
-//!   the import's, never a hand's.
+//!   (2026-12-27); and the owner's grants of rows he named (`NAMED`), each
+//!   given for the rows of one list he named, to his day, and for no other.
+//!   A list's kind or declaration changes only by a grant its base's list
+//!   cites on no row. And a row of `ci/mutation-module-scores.tsv` of a
+//!   module the table of levels levels major neither falls nor goes
+//!   (`majors_held`): its ratchet is the import's, never a hand's.
 //! - Of the surviving mutants (`carried`), C-LISTS-1 holds every crate
 //!   and level carried by an open roadmap row, and C-LISTS-2 a crate's rows
 //!   the tree before held to leaving only.
@@ -411,6 +412,38 @@ const STANDING: &[Standing] = &[
         rows: Some(GLIB_UNIX_DEPENDENTS),
     },
 ];
+
+/// One of the owner's grants of rows he named: a settled question that
+/// gives the rows of one list whose first column is one of the names he
+/// gave, each a debt ending no later than the day he gave -- citable by
+/// those rows alone, never by another row of the list, never in another
+/// list, and never for a later day.
+#[derive(Debug, Clone, Copy)]
+struct Named {
+    /// The list.
+    list: &'static str,
+    /// The question.
+    grant: &'static str,
+    /// The first columns of the rows it grants.
+    names: &'static [&'static str],
+    /// The last day a row it grants may end on (`YYYY-MM-DD`).
+    last: &'static str,
+}
+
+/// The owner's grant of the two modules that may stand in the former
+/// module form, the print service's and the machine's OpenSSL policy, until
+/// 2027-02-28 (D-20261227-1555-2).
+const FORMER_FORM: &str = "Q-716";
+
+/// The owner's grants of rows he named, each bound to its list, its names
+/// and its day (the coordinator's ruling of 2026-12-31 on printdevices'
+/// third round: no general standing grant).
+const NAMED: &[Named] = &[Named {
+    list: "ci/legacy-modules.tsv",
+    grant: FORMER_FORM,
+    names: &["openssl", "printing"],
+    last: "2027-02-28",
+}];
 
 /// What `row` of the list at `path` is matched by against the list before
 /// ([`BY_FIRST`]).
@@ -1269,12 +1302,36 @@ impl<'a> Grants<'a> {
         })
     }
 
-    /// Whether `row` cites a grant the base's list cites on no row and no
-    /// standing grant: the grant a list's kind or declaration changes by,
-    /// a row's figure rises by, and a row is widened by.
+    /// Whether `row` cites a grant the base's list cites on no row, no
+    /// standing grant and no grant of named rows ([`NAMED`]) of any list:
+    /// the grant a list's kind or declaration changes by, a row's figure
+    /// rises by, and a row is widened by.
     fn fresh(&self, row: &Row) -> bool {
         row.granted.as_deref().is_some_and(|grant| {
-            !self.cited.contains(grant) && self.standing(grant).is_none() && self.settled(grant)
+            !self.cited.contains(grant)
+                && self.standing(grant).is_none()
+                && !NAMED.iter().any(|named| named.grant == grant)
+                && self.settled(grant)
+        })
+    }
+
+    /// Whether `row` cites the owner's grant of rows he named of the list
+    /// ([`NAMED`]), settled on the base, is one of the rows he named, and is
+    /// a debt ending no later than the day he gave.
+    fn named(&self, row: &Row) -> bool {
+        row.granted.as_deref().is_some_and(|grant| {
+            NAMED.iter().any(|named| {
+                named.list == self.name
+                    && named.grant == grant
+                    && named.names.contains(&row.first.as_str())
+                    && row.ended_by.is_some()
+                    && row
+                        .until
+                        .as_deref()
+                        .and_then(Day::written)
+                        .zip(Day::written(named.last))
+                        .is_some_and(|(until, last)| until <= last)
+            }) && self.settled(grant)
         })
     }
 
@@ -1324,9 +1381,10 @@ impl<'a> Grants<'a> {
     /// (decision 0438) -- are held by C-QUARANTINE-1 over the same rows in
     /// the same run: each row's proof, owner, debt of at most seven days,
     /// its kind's grant alone, and its entry in the ledger, never a second
-    /// for the same cause.
+    /// for the same cause. A grant of rows the owner named ([`NAMED`]) is
+    /// given for those rows alone.
     fn given(&self, row: &Row) -> bool {
-        self.fresh(row) || self.stands(row, false)
+        self.fresh(row) || self.stands(row, false) || self.named(row)
     }
 
     /// Whether `row` cites a grant given for widening `was`, its row in

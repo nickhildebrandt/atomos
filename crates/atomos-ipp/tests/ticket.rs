@@ -42,6 +42,8 @@ fn printer() -> Description {
             .map(str::to_owned)
             .to_vec(),
         features: Vec::new(),
+        pwg_raster: atomos_ipp::printer::PwgRaster::default(),
+        urf: Vec::new(),
     }
 }
 

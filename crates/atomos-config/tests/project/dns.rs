@@ -2,6 +2,8 @@
 
 //! The name a machine asks of the network another machine runs.
 
+use atomos_config::error::Error;
+
 use super::{BOUND_DESK, DESK, KIOSK, ROUTER, SERVER, office, office_of, routed};
 
 #[test]
@@ -752,4 +754,42 @@ fn a_machine_on_two_networks_one_router_runs_asks_that_router_alone() {
         desk.resolution()
     );
     assert_eq!(desk.project_resolvers().len(), 1);
+}
+
+/// Verifies: REQ-CONFIG-336 (a resolver no way out reaches is refused).
+/// Technique: equivalence partitioning of a way out -- one the project
+/// derives as it is assembled, through a router that routes the machine's
+/// network out, against a router that routes nothing out. Oracle: the
+/// resolvers the desk keeps, and the refusal at the first one nothing
+/// reaches. The desk writes no way out of its own; checked before the
+/// project's providers were introduced, its public resolvers were refused
+/// as reached by nothing even behind the router that routes it out.
+#[test]
+fn a_machine_behind_its_site_s_router_forwards_to_the_resolvers_beyond_it() {
+    let asking = "networks:\n  - network: lan\n    role: consumer\n    address: dhcp\n\
+                  dns:\n  upstream: [9.9.9.9, 149.112.112.112]\n";
+    let machines = routed(asking)
+        .unwrap_or_else(|error| panic!("the office assembles: {}", atomos_error::said(&error)));
+    let upstream: Vec<&str> = machines[1]
+        .dns
+        .iter()
+        .flat_map(|dns| dns.value.upstream.iter())
+        .map(|resolver| resolver.value.as_str())
+        .collect();
+    assert_eq!(upstream, ["9.9.9.9", "149.112.112.112"]);
+    // Breaker: a router that routes `lan` nowhere -- no way out to derive.
+    let Err(Error::Contradiction(refused)) = office(&[
+        ("gw", ROUTER),
+        ("files", asking),
+        ("desk", BOUND_DESK),
+        ("kiosk", KIOSK),
+    ]) else {
+        panic!("a resolver nothing reaches is refused");
+    };
+    assert_eq!(refused.primary.field, "dns.upstream");
+    assert!(
+        refused.problem.contains("\"9.9.9.9\""),
+        "{}",
+        refused.problem
+    );
 }

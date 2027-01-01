@@ -1165,7 +1165,7 @@ pub const PRINTD: Program = Program {
     command: None,
     packages: &[],
     opens: &[],
-    reach: Reach::BuiltOnly,
+    reach: Reach::Carried,
     preview: None,
     plane: false,
     profile: "release",

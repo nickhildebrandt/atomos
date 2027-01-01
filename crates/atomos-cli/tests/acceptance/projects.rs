@@ -104,6 +104,11 @@ pub(crate) const INSTALLED: &str = "data/machines/installed";
 /// docs/planning/the-project-test-world.md).
 pub(crate) const SAMPLED: &str = "data/machines/sampled";
 
+/// A machine that provides its site's print service, its devices named in
+/// its file (roadmap M12.103, decision 0249): tested alone, its devices'
+/// file, keys, reach and wall asked of the running machine.
+pub(crate) const PRINTED: &str = "data/machines/printed";
+
 /// The project `fixture`, its `files` copied into `at`, with its vault made
 /// -- under [`PASSPHRASE`] -- and nothing in it: a project one of whose
 /// machines serves a network, whose clock is served over NTS with a

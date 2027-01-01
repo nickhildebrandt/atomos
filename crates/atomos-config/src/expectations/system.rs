@@ -28,6 +28,19 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     out
 }
 
+/// That the machine runs with the ID `atomos-init` kept on the ESP it booted
+/// from (Q-149).
+pub(super) fn machine_id(config: &Config) -> Expectation {
+    Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "boot:machine_id_kept".to_owned(),
+        // What the machine's own init did, read back from the running machine.
+        level: Level::Three,
+        origin: Origin::placed("target", &config.target),
+        check: Check::MachineIdKept,
+    }
+}
+
 /// Every unit of systemd's that runs only where `/etc` or `/var` needs an
 /// update (`ConditionNeedsUpdate=`), and why its work is in the image once
 /// the build has laid the stamps that say neither does (roadmap M15.102,

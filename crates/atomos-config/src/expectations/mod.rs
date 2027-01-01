@@ -31,6 +31,7 @@ mod exhaustion;
 mod files;
 mod firewall;
 pub mod fresh_run;
+mod hardcopy;
 mod hardening;
 mod hardware;
 mod health;
@@ -91,6 +92,7 @@ pub use dns::{Lookup, Resolver};
 pub use engines::{ENGINE_UNIT, engines};
 pub use exhaustion::GRANT_ANSWERS_WITHIN_MS;
 pub use firewall::BACKEND_AFTER_RULESET;
+pub use hardcopy::print_service_claims;
 pub use hardening::{
     AS_SHIPPED, AbsentImporter, CEILING, CLIPBOARD_HISTORY_UNIT, CONSOLE_HOLDER_RUNS,
     CONSOLE_SESSIONS, CONSOLES, CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS,
@@ -2717,8 +2719,9 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(storage::derive(config));
     out.extend(state::derive(config));
     out.extend(backup::derive(config));
-    out.push(machine_id(config));
+    out.push(system::machine_id(config));
     out.extend(sockets::derive(config));
+    out.extend(hardcopy::print_service_claims(config));
     out.extend(storage::mounts::derive(config));
     out.extend(journal::derive(config));
     out.extend(diagnostics::derive(config));
@@ -2761,19 +2764,6 @@ fn system_or_site<T>(
         Origin::in_the_project(site, Some(crate::schema::at(value)))
     } else {
         Origin::placed(own, value)
-    }
-}
-
-/// That the machine runs with the ID `atomos-init` kept on the ESP it booted
-/// from (Q-149).
-fn machine_id(config: &Config) -> Expectation {
-    Expectation {
-        breaker: Breaker::OfItsKind,
-        id: "boot:machine_id_kept".to_owned(),
-        // What the machine's own init did, read back from the running machine.
-        level: Level::Three,
-        origin: Origin::placed("target", &config.target),
-        check: Check::MachineIdKept,
     }
 }
 
