@@ -47,7 +47,7 @@ use std::time::{Duration, Instant};
 use atomos_calculator_answers::{LIMITS, system_calls};
 use atomos_calculator_model::answers;
 use atomos_calculator_model::answers::answer::Answer;
-use atomos_calculator_model::answers::answerer::{Answerer, Bounds, Failure};
+use atomos_calculator_model::answers::answerer::{Answerer, Bounds, Failure, IDLE};
 use atomos_calculator_model::answers::question::{self, Question};
 use atomos_confinement::channel::{Breach, Channel, FRAMED, Handed};
 use atomos_confinement::helper::{Ended, Given};
@@ -208,6 +208,10 @@ fn answerer_trials() -> Vec<Trial> {
         Trial::test(
             "a_question_whose_time_ran_out_is_not_asked",
             a_question_whose_time_ran_out_is_not_asked,
+        ),
+        Trial::test(
+            "a_helper_asked_within_its_idle_time_is_kept_by_a_rest",
+            a_helper_asked_within_its_idle_time_is_kept_by_a_rest,
         ),
         Trial::test(
             "a_question_that_came_while_the_helper_started_is_asked_once_it_is_ready",
@@ -1222,6 +1226,24 @@ fn a_helper_that_ends_at_its_start_is_said_and_not_kept() -> Result<(), Failed> 
     ) || answerer.is_running()
     {
         return Err(format!("a helper ended at its start: {asked:?}").into());
+    }
+    Ok(())
+}
+
+/// Verifies: the answers helper kept between questions (the answerer's
+/// `IDLE`): its idle end is `IDLE` after its last answer, and the Calculator's
+/// rest -- asked when a wait for the next question passes -- keeps a helper
+/// asked within it. Technique: state transition (a helper just asked;
+/// rested). Oracle: specification (`Answerer::idle_until`, `Answerer::rest`).
+fn a_helper_asked_within_its_idle_time_is_kept_by_a_rest() -> Result<(), Failed> {
+    let mut answerer = Answerer::new(linked_helper());
+    let asked = Instant::now();
+    let four = answerer.ask(&question("2+2"), &now());
+    let idle = answerer.idle_until();
+    answerer.rest();
+    let kept = answerer.is_running();
+    if four.is_err() || !kept || idle.is_none_or(|until| until < asked + IDLE) {
+        return Err(format!("{four:?}, idle until {idle:?}, kept {kept}").into());
     }
     Ok(())
 }

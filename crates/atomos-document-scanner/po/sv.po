@@ -297,6 +297,11 @@ msgid "The page is too large to keep. Scan it again at a lower resolution, chose
 msgstr "Sidan är för stor för att behållas. Skanna den igen med en lägre upplösning, som väljs i Inställningar."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %i is a resolution in dots per inch at which the page is taken, such as 600.
+msgid "The page is too large to keep. Scan it again at %i dpi or lower, chosen in Preferences."
+msgstr "Sidan är för stor för att behållas. Skanna den igen med en upplösning på %i dpi eller lägre, som väljs i Inställningar."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
 msgstr "Filen kunde inte skrivas. Välj en annan mapp eller frigör lite utrymme, och spara igen."
 
@@ -307,6 +312,22 @@ msgstr "Sidan kunde inte kodas i det valda formatet. Välj ett annat format, til
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
 msgstr "Skanna en sida innan du sparar dokumentet."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages not shown yet"
+msgstr "Tidigare sidor visas inte än"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time could not be shown yet. They stay kept, and are shown once they can be read; until then, save the document to keep the pages scanned now."
+msgstr "Sidorna som skannades förra gången kunde inte visas än. De behålls och visas så snart de kan läsas; spara dokumentet till dess för att behålla sidorna som skannas nu."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages could not be read"
+msgstr "Tidigare sidor kunde inte läsas"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time are no longer kept. The pages scanned since are kept in their place."
+msgstr "Sidorna som skannades förra gången behålls inte längre. I stället behålls sidorna som skannats sedan dess."
 
 # Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"

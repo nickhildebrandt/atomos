@@ -297,6 +297,11 @@ msgid "The page is too large to keep. Scan it again at a lower resolution, chose
 msgstr "Az oldal túl nagy a megtartáshoz. Szkennelje újra kisebb felbontással, amelyet a Beállításokban választhat ki."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %i is a resolution in dots per inch at which the page is taken, such as 600.
+msgid "The page is too large to keep. Scan it again at %i dpi or lower, chosen in Preferences."
+msgstr "Az oldal túl nagy a megtartáshoz. Szkennelje újra legfeljebb %i dpi felbontással, amelyet a Beállításokban választhat ki."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
 msgstr "A fájlt nem sikerült kiírni. Válasszon másik mappát, vagy szabadítson fel helyet, és mentsen újra."
 
@@ -307,6 +312,22 @@ msgstr "Az oldalt nem sikerült a választott formátumba kódolni. Válasszon m
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
 msgstr "Szkenneljen be egy oldalt a dokumentum mentése előtt."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages not shown yet"
+msgstr "A korábbi oldalak még nem láthatók"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time could not be shown yet. They stay kept, and are shown once they can be read; until then, save the document to keep the pages scanned now."
+msgstr "A korábbi alkalommal szkennelt oldalakat még nem sikerült megjeleníteni. Megmaradnak, és megjelennek, amint betölthetők; addig mentse a dokumentumot, hogy a most szkennelt oldalak megmaradjanak."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages could not be read"
+msgstr "A korábbi oldalakat nem sikerült betölteni"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time are no longer kept. The pages scanned since are kept in their place."
+msgstr "A korábbi alkalommal szkennelt oldalak már nem maradnak meg. Helyettük az azóta szkennelt oldalak maradnak meg."
 
 # Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"

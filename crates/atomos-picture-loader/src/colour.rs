@@ -48,23 +48,63 @@ pub fn managed(
     colour: Colour,
 ) -> Result<(Raster, Space), Refusal> {
     let source = profile(description, raster.memory);
-    let space = match (colour, &source) {
-        (Colour::Into(space), _) => space,
-        (Colour::Native, None) => Space::Srgb,
-        (Colour::Native, Some(source)) => [Space::Srgb, Space::DisplayP3]
-            .into_iter()
-            .find(|&space| same(source, raster.memory, space))
-            .unwrap_or(Space::Rec2020),
-    };
-    let unchanged = match &source {
-        None => space == Space::Srgb,
-        Some(source) => same(source, raster.memory, space),
-    };
+    let (space, unchanged) = planned(source.as_ref(), raster.memory, colour);
     if unchanged {
         return Ok((raster, space));
     }
     let source = source.unwrap_or_else(|| assumed(raster.memory));
     converted(&raster, &source, space).map(|raster| (raster, space))
+}
+
+/// The memory format the pixels of `memory` that `description` describes
+/// are converted into for `colour` ([`managed`]): none where they are in
+/// the space asked for already, so that a decode's bound counts the
+/// conversion beside the pixels before either is allocated.
+#[must_use]
+pub fn conversion(
+    description: &Description,
+    memory: MemoryFormat,
+    colour: Colour,
+) -> Option<MemoryFormat> {
+    let source = profile(description, memory);
+    let (space, unchanged) = planned(source.as_ref(), memory, colour);
+    if unchanged {
+        None
+    } else {
+        converted_memory(memory, space)
+    }
+}
+
+/// The memory format the widest conversion of pixels of `memory` gives --
+/// into [`Space::Rec2020`], sixteen bits a sample --: what a decode's bound
+/// counts for a picture whose embedded profile it has not read, so that the
+/// count judges before the profile is parsed (attack-r74-1).
+#[must_use]
+pub fn widest(memory: MemoryFormat) -> Option<MemoryFormat> {
+    converted_memory(memory, Space::Rec2020)
+}
+
+/// The space `colour` asks pixels of `memory` that `source` profiles --
+/// sRGB where none does -- to be in, and whether they are in it already.
+fn planned(source: Option<&Profile>, memory: MemoryFormat, colour: Colour) -> (Space, bool) {
+    let space = match (colour, source) {
+        (Colour::Into(space), _) => space,
+        (Colour::Native, None) => Space::Srgb,
+        (Colour::Native, Some(source)) => [Space::Srgb, Space::DisplayP3]
+            .into_iter()
+            .find(|&space| same(source, memory, space))
+            .unwrap_or(Space::Rec2020),
+    };
+    let unchanged = source.map_or(space == Space::Srgb, |source| same(source, memory, space));
+    (space, unchanged)
+}
+
+/// The memory format pixels of `memory` are converted into in `space`:
+/// RGB, with their alpha where they have one, sixteen bits a sample where
+/// they had sixteen or the space is [`Space::Rec2020`], eight otherwise.
+fn converted_memory(memory: MemoryFormat, space: Space) -> Option<MemoryFormat> {
+    let sixteen = memory.sixteen_bits() || space == Space::Rec2020;
+    MemoryFormat::of(if memory.has_alpha() { 4 } else { 3 }, sixteen)
 }
 
 /// Whether the pixels of `memory` that `description` describes carry
@@ -201,9 +241,7 @@ const STRIPE: usize = 256;
 /// where it has one, sixteen bits a sample where it had sixteen or the
 /// space is [`Space::Rec2020`], eight otherwise.
 fn converted(raster: &Raster, source: &Profile, space: Space) -> Result<Raster, Refusal> {
-    let alpha = raster.memory.has_alpha();
-    let sixteen = raster.memory.sixteen_bits() || space == Space::Rec2020;
-    let memory = MemoryFormat::of(if alpha { 4 } else { 3 }, sixteen).ok_or(Refusal::Colour)?;
+    let memory = converted_memory(raster.memory, space).ok_or(Refusal::Colour)?;
     // The engine refuses a transform it cannot make and rows that do not
     // fill whole pixels -- one question, its answer the colours' refusal.
     let pixels =

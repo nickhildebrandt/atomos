@@ -12,10 +12,11 @@
 
 use atomos_gettext::Message;
 use atomos_pdf_write::image::Unwritten;
+use atomos_picture::protocol;
 
 use crate::export;
 use crate::options::Unoffered;
-use crate::pixels::Undecodable;
+use crate::pixels::{self, Undecodable};
 use crate::scanner::{Condition, Input, Refusal};
 use crate::text::Text;
 
@@ -160,9 +161,14 @@ pub const PAGE_FORMAT: Message = Message::new(
 pub const PAGE_CORRUPT: Message = Message::new(
     "The scanner sent a damaged page. Scan it again; if it is damaged again, switch the scanner off and on.",
 );
-/// A page with more pixels than the app takes.
+/// A page with more pixels than the app takes, its size unknown.
 pub const PAGE_TOO_LARGE: Message = Message::new(
     "The page is too large to keep. Scan it again at a lower resolution, chosen in Preferences.",
+);
+/// A page with more pixels than the app takes, `%i` a resolution in dots
+/// per inch at which it is taken ([`pixels::fitting`]).
+pub const PAGE_TOO_LARGE_AT: Message = Message::new(
+    "The page is too large to keep. Scan it again at %i dpi or lower, chosen in Preferences.",
 );
 /// The file could not be written.
 pub const WRITE_FAILED: Message = Message::new(
@@ -174,6 +180,22 @@ pub const ENCODE_FAILED: Message = Message::new(
 );
 /// A document of no pages.
 pub const NOTHING_TO_SAVE: Message = Message::new("Scan a page before saving the document.");
+/// The draft of an earlier start is held: its pages could not be decoded
+/// yet, the decode helper failing rather than judging them.
+pub const DRAFT_HELD: Message = Message::new("Earlier pages not shown yet");
+/// What the person does while the draft of an earlier start is held: the
+/// pages scanned now are kept in no draft until it is read back.
+pub const DRAFT_HELD_KEPT: Message = Message::new(
+    "The pages scanned last time could not be shown yet. They stay kept, and are shown once they can be read; until then, save the document to keep the pages scanned now.",
+);
+/// The draft of an earlier start, held, was read at last and refused: its
+/// pages are lost, the person having been told they are kept.
+pub const DRAFT_UNREAD: Message = Message::new("Earlier pages could not be read");
+/// What became of the pages while the draft of an earlier start is lost:
+/// the pages scanned since are kept in its place.
+pub const DRAFT_UNREAD_KEPT: Message = Message::new(
+    "The pages scanned last time are no longer kept. The pages scanned since are kept in their place.",
+);
 
 /// Every message of advice.
 #[must_use]
@@ -214,9 +236,14 @@ pub fn messages() -> Vec<Message> {
         PAGE_FORMAT,
         PAGE_CORRUPT,
         PAGE_TOO_LARGE,
+        PAGE_TOO_LARGE_AT,
         WRITE_FAILED,
         ENCODE_FAILED,
         NOTHING_TO_SAVE,
+        DRAFT_HELD,
+        DRAFT_HELD_KEPT,
+        DRAFT_UNREAD,
+        DRAFT_UNREAD_KEPT,
     ]
 }
 
@@ -228,6 +255,9 @@ pub fn note(message: Message) -> Option<&'static str> {
         PAGE_FORMAT => {
             Some("Translators: %s is a media type the scanner names, such as image/tiff.")
         }
+        PAGE_TOO_LARGE_AT => Some(
+            "Translators: %i is a resolution in dots per inch at which the page is taken, such as 600.",
+        ),
         _ => None,
     }
 }
@@ -291,16 +321,48 @@ pub fn of_unoffered(unoffered: Unoffered) -> Advice {
     }
 }
 
-/// What to do with a page the app could not take.
+/// What to do with a page the app could not take, scanned at `resolution`
+/// dots per inch: a page past one of the decode helper's bounds -- a side
+/// too long, too many pixels, a file longer than the helper reads -- is
+/// scanned again at a lower resolution, named where the refusal names the
+/// page's sides: one at which the page is taken, whatever its colour depth
+/// ([`pixels::fitting`]); every other page the helper refused, a page not
+/// the format its media type names, and a page on which the helper failed
+/// -- a decoder a page took over ends its own process -- is scanned again
+/// as damaged.
 #[must_use]
-pub fn of_page(undecodable: &Undecodable) -> Advice {
+pub fn of_page(undecodable: &Undecodable, resolution: u32) -> Advice {
     match undecodable {
         Undecodable::Format { media } => Advice {
             heading: Text::of(FAILED_TO_SCAN),
             advice: Text::with(PAGE_FORMAT, &[media]),
         },
-        Undecodable::TooLarge { .. } => Advice::of(FAILED_TO_SCAN, PAGE_TOO_LARGE),
-        Undecodable::Corrupt(_) => Advice::of(FAILED_TO_SCAN, PAGE_CORRUPT),
+        Undecodable::Refused {
+            refusal:
+                protocol::Refusal::SideTooLong(sides) | protocol::Refusal::TooManyPixels(Some(sides)),
+            ..
+        } => Advice {
+            heading: Text::of(FAILED_TO_SCAN),
+            advice: Text::with(
+                PAGE_TOO_LARGE_AT,
+                &[&pixels::fitting(*sides, resolution).to_string()],
+            ),
+        },
+        Undecodable::Refused {
+            refusal: protocol::Refusal::TooManyPixels(None) | protocol::Refusal::TooLarge,
+            ..
+        } => Advice::of(FAILED_TO_SCAN, PAGE_TOO_LARGE),
+        Undecodable::Refused {
+            refusal:
+                protocol::Refusal::Unreadable
+                | protocol::Refusal::Unsupported
+                | protocol::Refusal::Corrupt
+                | protocol::Refusal::Colour
+                | protocol::Refusal::Memory,
+            ..
+        }
+        | Undecodable::Mislabelled { .. }
+        | Undecodable::Helper { .. } => Advice::of(FAILED_TO_SCAN, PAGE_CORRUPT),
     }
 }
 
@@ -308,7 +370,9 @@ pub fn of_page(undecodable: &Undecodable) -> Advice {
 #[must_use]
 pub fn of_saving(error: &export::Error) -> Advice {
     match error {
-        export::Error::Page { source, .. } => of_page(source),
+        export::Error::Page {
+            source, resolution, ..
+        } => of_page(source, *resolution),
         // A page too small or too large for a PDF/A page is one the
         // format cannot encode: PNG holds it.
         export::Error::Encoding { page, .. } | export::Error::Pdf(Unwritten::Size { page }) => {

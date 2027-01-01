@@ -3,7 +3,10 @@
 //! The window's way to the scan service and to its pages' pixels: the
 //! model's calls, each made on a worker thread, so that a browse of a
 //! second and a half, a scanner's slow answer or a page's decoding never
-//! holds a frame up (the rulebook, R12.1).
+//! holds a frame up (the rulebook, R12.1). A page is decoded by the decode
+//! helper, confined in a process of its own (decisions 0246 and 0247),
+//! once as it is taken in: its size, and its picture for the screen, come
+//! of that one decode.
 //!
 //! A scan moves to a worker for each page and back with what it brought:
 //! the window holds its [`Stopper`] meanwhile, which ends it from the main
@@ -19,10 +22,12 @@ use std::fs;
 use std::io::{self, BufWriter, Write as _};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
-use atomos_document_scanner_model::export::{self, Kind, Saving};
-use atomos_document_scanner_model::page::Page;
-use atomos_document_scanner_model::pixels::{Colour, Pixels, Undecodable};
+use atomos_desktop_kit::texture::{Layout, memory_format};
+use atomos_document_scanner_model::export::{self, Codecs, Kind, Saving};
+use atomos_document_scanner_model::page::{self, Page};
+use atomos_document_scanner_model::pixels::{Colour, Helper, Pixels, Undecodable};
 use atomos_document_scanner_model::scanner::{Capabilities, Request, Scanner};
 use atomos_journal::Priority;
 use atomos_journal::message::document_scanner::DOCUMENT_SCANNER_WORKER_ENDED;
@@ -39,12 +44,18 @@ pub type Begun = Result<(Scan, Stopper), service::Error>;
 /// A scan's next step: the scan again, and the page it brought.
 pub type Stepped = (Scan, Result<Option<Scanned>, service::Error>);
 
-/// The scan service, asked on worker threads, and the draft the document
-/// is kept in, where it is kept.
+/// A page taken in: the page, and its picture for the screen -- decoded,
+/// upright as scanned, reduced to [`PREVIEW_PIXELS`].
+pub type Taken = (Page, Pixels);
+
+/// The scan service, asked on worker threads, the decode helper a page is
+/// decoded by, and the draft the document is kept in, where it is kept.
 #[derive(Debug, Clone)]
 pub struct Scanning {
     /// The service.
     service: Service,
+    /// The decode helper.
+    helper: Helper,
     /// The draft, where the document is kept in one.
     drafts: Option<Drafts>,
     /// The call whose worker is made to panic, where a test injects the
@@ -65,6 +76,8 @@ pub enum Call {
     Begin,
     /// [`Scanning::next_page`].
     NextPage,
+    /// [`Scanning::taken`].
+    Take,
     /// [`Scanning::preview`].
     Preview,
     /// [`Scanning::save`].
@@ -76,22 +89,30 @@ pub const INJECTED: &str = "a panic injected into the worker";
 
 impl Default for Scanning {
     /// The scan service at its socket
-    /// ([`atomos_scanner_interface::service::SOCKET`]), the document
-    /// kept in no draft.
+    /// ([`atomos_scanner_interface::service::SOCKET`]), the decode helper
+    /// an image installs, the document kept in no draft.
     fn default() -> Self {
         Self::at(Path::new(service::SOCKET))
     }
 }
 
 impl Scanning {
-    /// The service at `socket`, the document kept in no draft.
+    /// The service at `socket`, the decode helper an image installs
+    /// ([`Helper::installed`]), the document kept in no draft.
     #[must_use]
     pub fn at(socket: &Path) -> Self {
         Self {
             service: Service::at(socket),
+            helper: Helper::installed(),
             drafts: None,
             panicking: None,
         }
+    }
+
+    /// The same, its pages decoded by `helper`.
+    #[must_use]
+    pub fn decoding_by(self, helper: Helper) -> Self {
+        Self { helper, ..self }
     }
 
     /// The same, the worker of every `call` made to panic, saying
@@ -141,8 +162,11 @@ impl Scanning {
     }
 
     /// The draft's pages read back; none where there is no draft.
-    pub async fn restored(&self) -> Option<Result<Vec<Page>, drafting::Error>> {
-        self.drafts.as_ref()?.restored().await
+    pub async fn restored(&self) -> Option<Result<Vec<Taken>, drafting::Error>> {
+        self.drafts
+            .as_ref()?
+            .restored(Arc::new(self.helper.clone()))
+            .await
     }
 
     /// Waits until the draft is kept as last asked.
@@ -226,25 +250,49 @@ impl Scanning {
         .await
     }
 
-    /// `page`'s picture for the screen: decoded, upright as scanned,
-    /// reduced to [`PREVIEW_PIXELS`].
+    /// The page of `bytes` in the media type `media`, scanned at
+    /// `resolution`, taken in: decoded once by the decode helper on a
+    /// worker, its picture for the screen of that decode.
     ///
     /// # Errors
     ///
-    /// [`Panicked`] where the decoder panicked; within, the
-    /// [`Undecodable`] it refused the page with.
+    /// [`Panicked`] where the worker panicked; within, the
+    /// [`Undecodable`] the page was refused with.
+    pub async fn taken(
+        &self,
+        media: String,
+        bytes: Vec<u8>,
+        resolution: u32,
+    ) -> Result<Result<Taken, Undecodable>, Panicked> {
+        let helper = self.helper.clone();
+        self.worked(Call::Take, move || {
+            page::Scan::taken(&helper, &media, bytes, resolution)
+                .map(|(scan, pixels)| (Page::new(scan), pixels.reduced(PREVIEW_PIXELS)))
+        })
+        .await
+    }
+
+    /// `page`'s picture for the screen, decoded again: upright as scanned,
+    /// reduced to [`PREVIEW_PIXELS`] -- for a page whose item was made
+    /// anew.
+    ///
+    /// # Errors
+    ///
+    /// [`Panicked`] where the worker panicked; within, the
+    /// [`Undecodable`] the decode helper refused the page with.
     pub async fn preview(&self, page: Page) -> Result<Result<Pixels, Undecodable>, Panicked> {
+        let helper = self.helper.clone();
         self.worked(Call::Preview, move || {
             page.scan()
-                .decoded()
+                .decoded(&helper)
                 .map(|pixels| pixels.reduced(PREVIEW_PIXELS))
         })
         .await
     }
 
     /// `pages` saved as `kind` at `path` -- one PDF, or a file a page
-    /// named by [`export::indexed`] -- on a worker thread: the files
-    /// saved, or what failed.
+    /// named by [`export::indexed`] -- on a worker thread, decoded by the
+    /// decode helper: the files saved, or what failed.
     ///
     /// # Errors
     ///
@@ -257,8 +305,15 @@ impl Scanning {
         path: PathBuf,
         saving: Saving,
     ) -> Result<Result<Vec<PathBuf>, export::Error>, Panicked> {
-        self.worked(Call::Save, move || saved(&pages, kind, &path, &saving))
-            .await
+        let helper = self.helper.clone();
+        self.worked(Call::Save, move || {
+            let codecs = Codecs {
+                decoder: &helper,
+                encoder: &Pixbuf,
+            };
+            saved(&pages, kind, &path, &saving, codecs)
+        })
+        .await
     }
 }
 
@@ -300,10 +355,11 @@ pub fn joined<T>(worked: Result<T, Box<dyn Any + Send + 'static>>) -> Result<T, 
 /// `pixels` as a texture.
 #[must_use]
 pub fn texture(pixels: &Pixels) -> gtk::gdk::Texture {
-    let format = match pixels.colour {
-        Colour::Grey => gtk::gdk::MemoryFormat::G8,
-        Colour::Rgb => gtk::gdk::MemoryFormat::R8g8b8,
-    };
+    let format = memory_format(Layout {
+        grey: pixels.colour == Colour::Grey,
+        alpha: false,
+        sixteen: false,
+    });
     let stride = usize::try_from(pixels.width).unwrap_or(usize::MAX) * pixels.colour.samples();
     gtk::gdk::MemoryTexture::new(
         i32::try_from(pixels.width).unwrap_or(i32::MAX),
@@ -315,15 +371,16 @@ pub fn texture(pixels: &Pixels) -> gtk::gdk::Texture {
     .into()
 }
 
-/// `pages` saved as `kind` at `path`.
+/// `pages` saved as `kind` at `path` by `codecs`.
 fn saved(
     pages: &[Page],
     kind: Kind,
     path: &Path,
     saving: &Saving,
+    codecs: Codecs<'_>,
 ) -> Result<Vec<PathBuf>, export::Error> {
     let Some(format) = kind.image() else {
-        replaced(path, |out| export::pdf(pages, saving, &Pixbuf, out))?;
+        replaced(path, |out| export::pdf(pages, saving, codecs, out))?;
         return Ok(vec![path.to_owned()]);
     };
     if pages.is_empty() {
@@ -335,7 +392,7 @@ fn saved(
         .map(|(index, page)| {
             let named = export::indexed(path, index, pages.len());
             replaced(&named, |out| {
-                export::image(page, index + 1, format, saving, &Pixbuf, out)
+                export::image(page, index + 1, format, saving, codecs, out)
             })?;
             Ok(named)
         })

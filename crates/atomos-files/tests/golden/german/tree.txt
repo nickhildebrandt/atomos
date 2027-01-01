@@ -77,7 +77,7 @@ Window AtomosFilesWindow [named]
                                                 Generic GtkBox
                                                   Label GtkLabel "diagonal.png" [named]
                                             GridCell GtkColumnViewCellWidget
-                                              Label GtkLabel "386\u{a0}B" [named]
+                                              Label GtkLabel "24.7\u{a0}kB" [named]
                                             GridCell GtkColumnViewCellWidget
                                               Label GtkLabel "1 Mar 2024" [named]
                                           Row GtkColumnViewRowWidget

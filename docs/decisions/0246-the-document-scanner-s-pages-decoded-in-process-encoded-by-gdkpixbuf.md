@@ -131,3 +131,120 @@ Flate-compressed and its JPEG pixels, cropped first. What changes:
   on the disk. The image documents' writer is held by the writer's own
   tests; the fuzz target `apply_pdf_overlay` exercises the incremental
   writer beneath it, not this path, which reads nothing from outside.
+
+### 2026-12-30 (picturehelper2): a page decoded by the decode helper
+
+Row M22.140, in block 24-picturehelper2. Point 1 is replaced: **a page is
+decoded by the decode helper** of [decision 0247](0247-the-decode-helper.md),
+through `atomos-picture`'s client, in the confinement the helper lays on
+itself -- never in the app's process. The model (`pixels::Helper`) starts
+one helper a page, as [decision
+0350](0350-where-a-function-several-programs-need-lives.md) has a picture
+of its own origin, hands it a sealed copy of the page's bytes, asks the
+page whole in its own colours, and gives each frame thirty seconds, the
+processor time the helper allows itself (decision 0247, section 9); the helper is
+ended with its answer.
+
+- **Bounds.** The page is held to the protocol's bounds, in the helper,
+  before anything is allocated for its pixels: a side of at most
+  `LONGEST_SIDE` (65,535) and at most `MOST_PIXELS` (2^28) in all, the
+  file at most `MAXIMUM_IMAGE_BYTES`. A refusal names which
+  (`Refusal::SideTooLong`, `TooManyPixels`, `TooLarge`) and is said as
+  "the page is too large to keep"; a page cut short or breaking its
+  standard as a damaged page. Either is taken out of the document, as
+  before. A page whose media type names another
+  format than the helper found is refused too, so that no PNG is passed
+  through a PDF as a JPEG.
+  *Amended 2026-12-31 (picturehelper2, attack-r30-1):* each of the app's
+  requests also bounds what its decode holds, at most 768 MiB
+  (`pixels::MOST_MEBIBYTES`, `pixels::request`), counted from the page's
+  header before anything is allocated -- the decoded pixels, and their
+  colours converted beside them --; that bound, not `MOST_PIXELS`, now
+  governs a page.
+  Each request is counted by itself: the decoded pixels' bytes, and
+  beside them the bytes of their colours converted, where it asks them
+  converted. The
+  first, in the page's own colours, holds a page naming no profile, or
+  sRGB's or Display P3's, as it is, and converts any other into BT.2020 at
+  sixteen bits (six bytes a pixel); the second, for a page not in sRGB,
+  converts it into sRGB (three bytes a pixel from eight bits, six from
+  sixteen). Of the pages a scanner sends, these are refused that the app
+  took when it decoded them itself: RGB at sixteen bits naming no profile
+  or sRGB's, past 2^27 pixels (six bytes; A4 at 1200 dpi in 48-bit RGB,
+  9,921 by 14,031, holds 835,209,306 bytes, and `tests/scanned.rs` refuses
+  it by its count); RGB at eight bits in Display P3 or another profile,
+  on the sRGB request, past 2^27 (three and three; A4 at 1200 dpi in
+  24-bit Display P3 among them); grey at eight bits of a profile not
+  sRGB's, past 115,043,766 (one and six); grey at sixteen bits of such a
+  profile, past 100,663,296 (two and six); RGB at eight bits of a profile
+  neither sRGB's nor Display P3's, past 89,478,485 (three and six); and RGB
+  at sixteen bits in Display P3 or another profile, past 2^26, 67,108,864
+  (six and six; A4 at 900 dpi in 48-bit Adobe RGB among them). Grey at
+  either depth and RGB at eight bits, naming no profile or sRGB's, are
+  never refused by it before `MOST_PIXELS`. Each is said as "the page is
+  too large to keep", with a resolution at which it is taken whatever its
+  colour depth and profile (`pixels::fitting`, sixteen bytes a pixel) where
+  the refusal names its sides.
+  The app lets the page's own frame go before it asks it converted
+  into sRGB. Each frame's time is the helper's own processor limit as the
+  protocol names it, `protocol::PROCESSOR_SECONDS`. See [decision
+  0247](0247-the-decode-helper.md), its amendment of 2026-12-31, "a
+  request no person made bounds its decode".
+- **Colours.** A page whose colours the helper names sRGB's -- its
+  profile sRGB by the helper's probe, or none named -- keeps its colours
+  as stored. A page of another profile -- a grey unlike sRGB's, Display
+  P3, any other -- is asked again of the same helper, converted into
+  sRGB, and is colour-managed: it is shown in its right colours, from
+  the converted pixels. Saved, a scanner's JPEG is not encoded again
+  where the format carries its profile (the coordinator's ruling of
+  2026-12-30): an untouched JPEG page saved as a JPEG file is the
+  scanner's own file, its profile in it, whatever its colours. Into a PDF
+  the scanner's JPEG is passed through for a page whose colours are as
+  stored; a page of another profile is written from the converted
+  pixels, in the colour space they are in, until row M22.772 passes it
+  through with its profile as an `ICCBased` colour space (ISO 32000-2,
+  8.6.5.5) -- the app reads no profile out of a page, which the decode
+  helper is to hand over (decision 0350 §2). A format that carries no
+  profile -- a page turned or cropped, encoded anew, or a PNG -- is
+  written from the converted pixels.
+- **Pixels.** The app keeps eight bits a sample, grey or RGB, as it did:
+  an alpha dropped, a sixteen-bit sample's most significant byte kept. A
+  page whose colours are as stored, and its preview, are the same, sample
+  for sample, as the app's own decoding made them on the commit before
+  (895eae55328): JPEG in colour and grey, PNG of every colour type and of
+  one, eight and sixteen bits, held by the CRC-32s in
+  `atomos-picture-loader`'s `tests/scanned.rs`. A page of another profile
+  is colour-managed into sRGB, where the app's own decoding passed over
+  its profile.
+- **A failed helper.** A helper that could not start, ran past its time
+  or ended judged nothing of the page. At intake the page is said as a
+  damaged page, to scan again; a page in the document whose picture is
+  decoded again stays in the document, shown as paper; and a draft whose
+  reading back met such a helper stays on disk as it is for a later
+  start, this run's endings leaving it there.
+  *Amended 2027-01-01 (picturehelper2; review 3's decision 1, as
+  recommended (a), and interdiff 5's decision 1, as recommended (a); the
+  coordinator's ruling 2 of 2027-01-01):* before each keep, such a held
+  draft is read back again.
+  Once the helper answers, its pages go before the document's own, and
+  the draft holds them and the pages scanned since. If the helper fails
+  again, the draft stays as it is, the new pages are kept in no draft,
+  and the window says once, in its alert, that the earlier pages are
+  kept for later and that saving keeps the new ones. If the helper
+  refuses a page instead, or the draft cannot be read, the draft is no
+  document's, and the pages kept replace it, as a draft refused at the
+  start is replaced; where the window had said the earlier pages are
+  kept, it says once, in its alert, that they are no longer kept.
+- **One decode at intake.** A page's header and its picture for the list
+  come from one decode, on a worker; the PDF's colour space of a JPEG the
+  app encoded is the encoder's word, not a second parse of its bytes.
+- **Gone.** The model's `png` and `zune-jpeg` decoding and its fuzz target
+  `decode_scanned_page`: the app parses no page, and the helper's readers
+  are fuzzed with the helper (`decode_picture_png`,
+  `decode_picture_jpeg`). The model keeps `png` for the PNG it saves.
+
+Consequence: the first consequence's "the decoder runs beside the app's
+memory, not in a confined helper ... Row M22.140 moves it into one with
+glycin" is done, by atomos's own helper, not glycin. Point 2 stands as
+amended on 2026-12-27: its move onto the one picture writer is
+08-picturewriteusers'.

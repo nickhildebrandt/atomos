@@ -75,7 +75,7 @@ pub struct Slot {
     #[property(get, set, construct_only)]
     pub(super) browser: OnceCell<Browser>,
     /// The thumbnails asked for: the window's, which bounds how many
-    /// thumbnailers its tabs start at once.
+    /// decode helpers its tabs start at once.
     pub(super) thumbnails: RefCell<Queue>,
     /// The views' selection.
     pub(super) selection: Rows,

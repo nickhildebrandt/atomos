@@ -80,11 +80,9 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-doc-model | yes | yes | yes | yes |
 | atomos-document-scanner | yes | yes | no -- what the scan service and a draft hand it is the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-document-scanner-model |
 | atomos-document-scanner-model | yes | yes | yes | yes |
-| atomos-files | yes | yes | no -- what a person types and what a folder holds are the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-files-model, atomos-files-thumbnailer and atomos-files-thumbnailer-interface |
+| atomos-files | yes | yes | no -- what a person types and what a folder holds are the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-files-model, and the pictures it shows are fuzzed with the decode helper, atomos-picture-loader |
 | atomos-files-model | yes | yes | yes | yes |
 | atomos-trash | yes | yes | yes | yes |
-| atomos-files-thumbnailer | yes | yes | no -- the protocol it speaks is atomos-files-thumbnailer-interface's, held by that crate's property tests and the read_thumbnail fuzz target | yes |
-| atomos-files-thumbnailer-interface | no -- a request and an answer held through its public interface, by the tests of `tests/`, as Files's model and the thumbnailer use them | yes | yes | yes |
 | atomos-conformance | yes | yes | yes | yes |
 | atomos-secret-patterns | yes | no -- each function reads a string or a file's bytes handed to it, held by its unit tests; its readers hold it in theirs: the secrets stage, the test kit's records, the image's audit, the test daemon's `no-private-keys`, the configuration's check of an SSH key and a variable's value | yes | yes |
 | atomos-patterns | yes | yes | yes | yes |

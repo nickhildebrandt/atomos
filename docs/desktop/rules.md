@@ -376,11 +376,12 @@ Debian 13 is what every image is made of, and its versions are the ceiling:
   An app that reads what it must not trust -- an archive, an image, a
   document -- reads it in a **helper**, a third crate (decision 0139;
   decision 0114 as amended 2026-12-20): `atomos-<app>-<what it does>`,
-  Files' `atomos-files-thumbnailer`, the Archive Manager's
-  `atomos-archive-reader`. The helper is a program of the image's own,
+  the Archive Manager's `atomos-archive-reader`, or one helper several
+  apps ask through its client, the decode helper `atomos-picture-loader`
+  that makes Files' thumbnails and decodes the Document Scanner's pages
+  (decision 0247). The helper is a program of the image's own,
   under `/usr/libexec/atomos`: a program another program starts, never a
-  person or a unit, has that one place -- Files' thumbnailer
-  (`/usr/libexec/atomos/atomos-files-thumbnailer`), the picture loader
+  person or a unit, has that one place -- the picture loader
   (`/usr/libexec/atomos/atomos-picture-loader`, decision 0247) and the
   archive reader (`/usr/libexec/atomos/atomos-archive-reader`) -- as the
   Filesystem Hierarchy Standard has `/usr/libexec`'s, while a program a

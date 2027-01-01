@@ -5,18 +5,68 @@
 //! written once and gone once no page is it, the record and the pages one
 //! version, a broken draft refused whole, and a draft ended. The worker is
 //! driven as the window drives it, its answers awaited on a main context
-//! of the test's.
+//! of the test's. A page is decoded by a stand-in of the decode helper
+//! ([`Grey`]): the helper's own decoding of a scanner's pages is held by
+//! its tests (`atomos-picture-loader`'s `tests/scanned.rs`).
 
 use std::fs;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
 use std::path::Path;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU8, Ordering};
 
-use atomos_document_scanner::drafting::{self, DOCUMENT, Drafted, Drafts, Error};
+use atomos_document_scanner::drafting::{self, DOCUMENT, Drafted, Drafts, Error, Kept};
 use atomos_document_scanner_model::draft;
 use atomos_document_scanner_model::page::{CropChoice, Page, Scan};
-use atomos_document_scanner_model::pixels::Rotation;
+use atomos_document_scanner_model::pixels::{
+    Colour, Decoded, Decoder, Format, Helper, Pixels, Rotation, Undecodable,
+};
 use atomos_drafts::{Confirmation, Content, Ending, INDEX, Newer, Store, Version};
 use atomos_quantity_notation::paper::Paper;
+
+/// The samples of a test's page of `width` by `height`, one grey sample a
+/// pixel.
+fn samples(width: u32, height: u32) -> Vec<u8> {
+    (0..width * height)
+        .map(|sample| u8::try_from(sample % 251).unwrap_or(0))
+        .collect()
+}
+
+/// The stand-in of the decode helper: a PNG is the test's page of the size
+/// its header says ([`samples`]), anything else none.
+struct Grey;
+
+impl Decoder for Grey {
+    fn decoded(&self, _media: &str, bytes: &[u8]) -> Result<Decoded, Undecodable> {
+        let word = |at: usize| {
+            bytes
+                .get(at..at + 4)
+                .and_then(|four| four.try_into().ok())
+                .map(u32::from_be_bytes)
+        };
+        match (bytes.starts_with(b"\x89PNG"), word(16), word(20)) {
+            (true, Some(width), Some(height)) => Ok(Decoded::stored(Pixels {
+                width,
+                height,
+                colour: Colour::Grey,
+                samples: samples(width, height),
+            })),
+            _ => Err(Undecodable::Mislabelled {
+                format: Format::Png,
+            }),
+        }
+    }
+}
+
+/// The draft in `store` read back, its pages decoded by [`Grey`].
+fn restored(store: &Store) -> Result<Vec<(Drafted, Pixels)>, Error> {
+    drafting::restored(store, &Grey)
+}
+
+/// The pages of `read`, each with its part, without their pictures.
+fn without_pictures(read: Vec<(Drafted, Pixels)>) -> Vec<Drafted> {
+    read.into_iter().map(|(drafted, _)| drafted).collect()
+}
 
 /// A PNG page of `width` by `height` grey pixels, scanned at `resolution`.
 fn page(width: u32, height: u32, resolution: u32) -> Page {
@@ -27,16 +77,13 @@ fn page(width: u32, height: u32, resolution: u32) -> Page {
     let mut writer = encoder
         .write_header()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let samples: Vec<u8> = (0..width * height)
-        .map(|sample| u8::try_from(sample % 251).unwrap_or(0))
-        .collect();
     writer
-        .write_image_data(&samples)
+        .write_image_data(&samples(width, height))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     writer
         .finish()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let scan = Scan::new("image/png", bytes, resolution)
+    let (scan, _) = Scan::taken(&Grey, "image/png", bytes, resolution)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     Page::new(scan)
 }
@@ -91,7 +138,9 @@ fn pages_drafted(drafted: Vec<Drafted>) -> Vec<Page> {
 
 /// Verifies: R22.13. Technique: state transition -- kept, read back.
 /// Oracle: invariant -- the pages read back are the pages kept, turned
-/// and cropped as they were, in one record and a part each.
+/// and cropped as they were, in one record and a part each, each with its
+/// picture for the screen from its one decode: the samples the stand-in
+/// decoder makes of the page's size.
 #[test]
 fn a_document_kept_is_read_back_the_same() {
     let (_directory, store) = directory();
@@ -99,7 +148,16 @@ fn a_document_kept_is_read_back_the_same() {
     let mut written = Vec::new();
     kept(drafting::keep(&store, &pages, &mut written));
     assert_eq!(pages_drafted(written.clone()), pages);
-    let restored = kept(drafting::restored(&store));
+    let read = kept(restored(&store));
+    for ((page, _), preview) in &read {
+        let header = page.scan().header();
+        assert_eq!(
+            (preview.width, preview.height),
+            (header.width, header.height)
+        );
+        assert_eq!(preview.samples, samples(header.width, header.height));
+    }
+    let restored = without_pictures(read);
     assert_eq!(restored, written);
     assert_eq!(
         restored.get(1).map(|(page, _)| page.rotation()),
@@ -157,7 +215,10 @@ fn a_page_written_before_is_never_written_again() {
     kept(drafting::keep(&store, &pages, &mut written));
     assert_eq!(names(&document(&store)), ["3", "5", "6", INDEX]);
     assert_eq!(inode("3"), second_page);
-    assert_eq!(pages_drafted(kept(drafting::restored(&store))), pages);
+    assert_eq!(
+        pages_drafted(without_pictures(kept(restored(&store)))),
+        pages
+    );
 }
 
 /// Verifies: R22.13. Technique: partition -- no store, no draft. Oracle:
@@ -165,9 +226,9 @@ fn a_page_written_before_is_never_written_again() {
 #[test]
 fn no_draft_reads_back_as_no_pages() {
     let (_directory, store) = directory();
-    assert_eq!(kept(drafting::restored(&store)).len(), 0);
+    assert_eq!(kept(restored(&store)).len(), 0);
     kept(drafting::keep(&store, &[], &mut Vec::new()));
-    assert_eq!(kept(drafting::restored(&store)).len(), 0);
+    assert_eq!(kept(restored(&store)).len(), 0);
 }
 
 /// Verifies: R22.13. Technique: equivalence partitioning -- a record that
@@ -193,14 +254,14 @@ fn a_broken_draft_is_refused_whole() {
     };
     write(&Version::new().with(label(draft::RECORD), Content::New(b"not a draft\n")));
     assert!(matches!(
-        drafting::restored(&store),
+        restored(&store),
         Err(Error::Record(draft::Error::Header))
     ));
     write(&Version::new().with(label(draft::PAGE), Content::New(picture.scan().bytes())));
-    assert!(matches!(drafting::restored(&store), Err(Error::NoRecord)));
+    assert!(matches!(restored(&store), Err(Error::NoRecord)));
     write(&Version::new().with(label(draft::RECORD), Content::New(one_page.as_bytes())));
     assert!(matches!(
-        drafting::restored(&store),
+        restored(&store),
         Err(Error::Pages {
             record: 1,
             pages: 0
@@ -211,11 +272,11 @@ fn a_broken_draft_is_refused_whole() {
             .with(label(draft::RECORD), Content::New(one_page.as_bytes()))
             .with(label(draft::PAGE), Content::New(b"no picture")),
     );
-    let refused = drafting::restored(&store);
+    let refused = restored(&store);
     assert!(matches!(&refused, Err(Error::Page { .. })), "{refused:?}");
     fs::write(document(&store).join(INDEX), b"no index")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(matches!(drafting::restored(&store), Err(Error::Store(_))));
+    assert!(matches!(restored(&store), Err(Error::Store(_))));
 }
 
 /// Verifies: R22.13. Technique: partition -- a store that cannot be
@@ -270,7 +331,20 @@ fn a_draft_ended_is_gone() {
         &store,
         Ending::Confirmed(Confirmation::given()),
     ));
-    assert_eq!(kept(drafting::restored(&store)).len(), 0);
+    assert_eq!(kept(restored(&store)).len(), 0);
+}
+
+/// What `drafts` answers to keeping `pages`, awaited on `context`, as the
+/// window awaits it.
+fn kept_as(context: &glib::MainContext, drafts: &Drafts, pages: Vec<Page>) -> Kept {
+    context
+        .block_on(drafts.kept(pages))
+        .unwrap_or_else(|| panic!("the worker answers"))
+}
+
+/// Whether `kept` is the answer of a keep done as asked.
+fn as_asked(kept: &Kept) -> bool {
+    matches!(kept, Kept::Asked)
 }
 
 /// Verifies: R22.13. Technique: scenario -- the worker asked as the window
@@ -286,22 +360,25 @@ fn the_worker_does_what_is_asked_in_order() {
     let context = glib::MainContext::new();
     let restore = || {
         context
-            .block_on(drafts.restored())
+            .block_on(drafts.restored(Arc::new(Grey)))
             .unwrap_or_else(|| panic!("the worker answers"))
     };
+    let pages = |read: Vec<(Page, Pixels)>| -> Vec<Page> {
+        read.into_iter().map(|(page, _)| page).collect()
+    };
     assert_eq!(kept(restore()).len(), 0);
-    drafts.keep(a_turned_pair());
-    let restored = kept(restore());
+    assert!(as_asked(&kept_as(&context, &drafts, a_turned_pair())));
+    let restored = pages(kept(restore()));
     assert_eq!(restored, a_turned_pair());
     // Kept again as read back: no page written again.
-    drafts.keep(restored);
+    assert!(as_asked(&kept_as(&context, &drafts, restored)));
     drafts.end(Ending::Superseded(Newer::Emptied));
     assert_eq!(kept(restore()).len(), 0);
-    drafts.keep(a_turned_pair());
+    assert!(as_asked(&kept_as(&context, &drafts, a_turned_pair())));
     drafts.finish();
     assert_eq!(names(&document(&store)), ["1", "2", "3", INDEX]);
     // A worker finished answers nothing more, and finishes again at once.
-    assert!(context.block_on(drafts.restored()).is_none());
+    assert!(context.block_on(drafts.restored(Arc::new(Grey))).is_none());
     drafts.finish();
 }
 
@@ -314,13 +391,180 @@ fn a_worker_that_cannot_keep_the_draft_says_so_and_goes_on() {
     fs::write(&blocked, b"a file where the directory would be")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let drafts = Drafts::in_store(Store::in_directory(blocked.join("drafts")));
-    drafts.keep(a_turned_pair());
-    drafts.end(Ending::Superseded(Newer::Emptied));
     let context = glib::MainContext::new();
+    // The store's refusal is the journal's to say: the keep was asked.
+    assert!(as_asked(&kept_as(&context, &drafts, a_turned_pair())));
+    drafts.end(Ending::Superseded(Newer::Emptied));
     // The worker went on: it answers the next thing asked.
     let read = context
-        .block_on(drafts.restored())
+        .block_on(drafts.restored(Arc::new(Grey)))
         .unwrap_or_else(|| panic!("the worker answers"));
     assert!(matches!(read, Err(Error::Store(_))), "{read:?}");
     drafts.finish();
+}
+
+/// A decode helper that fails as a helper under load or missing fails:
+/// at a path that holds no program, so that it cannot start.
+fn failing_helper() -> Helper {
+    Helper::new(
+        Path::new("/nonexistent/atomos-picture-loader"),
+        Helper::ANSWER,
+    )
+}
+
+/// The files of the draft in `directory`, each with its bytes, sorted.
+fn files(directory: &Path) -> Vec<(String, Vec<u8>)> {
+    names(directory)
+        .into_iter()
+        .map(|name| {
+            let bytes = fs::read(directory.join(&name))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            (name, bytes)
+        })
+        .collect()
+}
+
+/// Verifies: R22.13, decision 0246 as amended 2026-12-30. Technique:
+/// error guessing -- a helper at a path that holds no program, then a
+/// document kept and the draft ended. Oracle: specification -- a draft
+/// whose reading back met a failed decode helper is held for a later
+/// start: the reading back says the helper failed, the worker leaves
+/// every file of the draft as it was through the keep and the ending
+/// asked after it, and a later reading back by a working decoder takes
+/// the draft whole.
+#[test]
+fn a_draft_whose_helper_failed_is_kept_as_it_is_for_a_later_start() {
+    let (_directory, store) = directory();
+    kept(drafting::keep(&store, &a_turned_pair(), &mut Vec::new()));
+    let before = files(&document(&store));
+    let failed = drafting::restored(&store, &failing_helper());
+    assert!(
+        failed.as_ref().is_err_and(Error::helper_failed),
+        "{failed:?}"
+    );
+    let drafts = Drafts::in_store(store.clone());
+    let context = glib::MainContext::new();
+    let read = context
+        .block_on(drafts.restored(Arc::new(failing_helper())))
+        .unwrap_or_else(|| panic!("the worker answers"));
+    assert!(read.as_ref().is_err_and(Error::helper_failed), "{read:?}");
+    let answered = kept_as(&context, &drafts, vec![page(8, 8, 300)]);
+    assert!(matches!(answered, Kept::Held), "{answered:?}");
+    drafts.end(Ending::Superseded(Newer::Emptied));
+    drafts.finish();
+    assert_eq!(files(&document(&store)), before);
+    assert_eq!(kept(restored(&store)).len(), 2);
+}
+
+/// A decode helper that fails, then answers: as [`failing_helper`] while
+/// its state is [`Switched::FAILING`], as [`Grey`] at
+/// [`Switched::ANSWERING`], and refusing every page as mislabelled at
+/// [`Switched::REFUSING`].
+struct Switched(AtomicU8);
+
+impl Switched {
+    const FAILING: u8 = 0;
+    const ANSWERING: u8 = 1;
+    const REFUSING: u8 = 2;
+
+    /// One failing, as it begins.
+    fn failing() -> Arc<Self> {
+        Arc::new(Self(AtomicU8::new(Self::FAILING)))
+    }
+
+    /// Set to `state`.
+    fn set(&self, state: u8) {
+        self.0.store(state, Ordering::SeqCst);
+    }
+}
+
+impl Decoder for Switched {
+    fn decoded(&self, media: &str, bytes: &[u8]) -> Result<Decoded, Undecodable> {
+        match self.0.load(Ordering::SeqCst) {
+            Self::FAILING => failing_helper().decoded(media, bytes),
+            Self::ANSWERING => Grey.decoded(media, bytes),
+            _ => Err(Undecodable::Mislabelled {
+                format: Format::Png,
+            }),
+        }
+    }
+}
+
+/// The pages of what a keep answered, where it joined the draft held.
+fn joined(kept: Option<Kept>) -> Vec<Page> {
+    match kept {
+        Some(Kept::Joined(earlier)) => earlier.into_iter().map(|(page, _)| page).collect(),
+        other => panic!("not joined: {other:?}"),
+    }
+}
+
+/// Verifies: R22.13, decision 0246 as amended 2027-01-01 (review 3's
+/// decision 1, as recommended (a); the coordinator's ruling 2 of 2027-01-01).
+/// Technique: state transition
+/// -- a draft held by a failed decode helper, a keep while the helper
+/// still fails, then a keep once it answers. Oracle: specification -- the
+/// keep while it fails answers held and leaves every file of the draft
+/// as it was; the keep once it answers reads the held draft back first,
+/// answers its pages, which go before the document's own, and writes the
+/// draft as those pages and the pages asked.
+#[test]
+fn a_keep_after_a_held_restore_is_written_once_the_helper_answers() {
+    let (_directory, store) = directory();
+    kept(drafting::keep(&store, &a_turned_pair(), &mut Vec::new()));
+    let before = files(&document(&store));
+    let helper = Switched::failing();
+    let drafts = Drafts::in_store(store.clone());
+    let context = glib::MainContext::new();
+    let read = context
+        .block_on(drafts.restored(helper.clone()))
+        .unwrap_or_else(|| panic!("the worker answers"));
+    assert!(read.as_ref().is_err_and(Error::helper_failed), "{read:?}");
+    let still = context.block_on(drafts.kept(vec![page(8, 8, 300)]));
+    assert!(matches!(still, Some(Kept::Held)), "{still:?}");
+    assert_eq!(files(&document(&store)), before);
+    helper.set(Switched::ANSWERING);
+    let new = page(8, 8, 300);
+    let earlier = joined(context.block_on(drafts.kept(vec![new.clone()])));
+    assert_eq!(earlier, a_turned_pair());
+    // The window keeps the pages joined before its own, as it then holds
+    // them.
+    let document = [earlier, vec![new]].concat();
+    let again = kept_as(&context, &drafts, document.clone());
+    assert!(as_asked(&again), "{again:?}");
+    drafts.finish();
+    assert_eq!(
+        pages_drafted(without_pictures(kept(restored(&store)))),
+        document
+    );
+}
+
+/// Verifies: R22.13, decision 0246 as amended 2027-01-01 (interdiff 5's
+/// decision 1, as recommended (a); the coordinator's ruling 2 of 2027-01-01).
+/// Technique: state transition -- a draft held by a failed decode helper,
+/// read back again on a keep by a helper that now refuses its pages, then
+/// one keep more. Oracle: specification -- a draft refused is no
+/// document's: the keep answers that it replaced it, so that a window
+/// that said the draft's pages are kept can say they are not; the draft
+/// is the pages asked alone, as a draft refused at the start is replaced
+/// by the next change; and the draft is held no more, the next keep done
+/// as asked.
+#[test]
+fn a_held_draft_refused_when_read_again_is_replaced_by_the_pages_kept() {
+    let (_directory, store) = directory();
+    kept(drafting::keep(&store, &a_turned_pair(), &mut Vec::new()));
+    let helper = Switched::failing();
+    let drafts = Drafts::in_store(store.clone());
+    let context = glib::MainContext::new();
+    let read = context
+        .block_on(drafts.restored(helper.clone()))
+        .unwrap_or_else(|| panic!("the worker answers"));
+    assert!(read.as_ref().is_err_and(Error::helper_failed), "{read:?}");
+    helper.set(Switched::REFUSING);
+    let new = vec![page(8, 8, 300)];
+    let answered = kept_as(&context, &drafts, new.clone());
+    assert!(matches!(answered, Kept::Replaced), "{answered:?}");
+    let next = kept_as(&context, &drafts, new.clone());
+    assert!(as_asked(&next), "{next:?}");
+    drafts.finish();
+    assert_eq!(pages_drafted(without_pictures(kept(restored(&store)))), new);
 }

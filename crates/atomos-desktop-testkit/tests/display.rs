@@ -16,17 +16,20 @@ use adw::prelude::*;
 use atomos_desktop_kit::label::{self, Label};
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::chooser::Chooser;
+use atomos_desktop_testkit::decode_helper::{Carried, Layout};
 use atomos_desktop_testkit::harness::{self, Harness, Test};
 use atomos_desktop_testkit::journal::{self, Sought};
 use atomos_desktop_testkit::session::{Answer, Inhibition, Request, Services};
 use atomos_desktop_testkit::{
-    accessibility, colour, display, emitted, picture, translations, wait, warnings,
+    accessibility, colour, decode_helper, display, emitted, picture, translations, wait, warnings,
 };
 use atomos_journal::Priority;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
 use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
 use atomos_palette::Accent;
+use atomos_picture::client::{self, Loader};
+use atomos_picture::protocol::{self, Colour, MemoryFormat, Refusal, Sides, Space};
 use atomos_portal_interface::{Direction, controls};
 use atomos_testkit::timeout::Timeout;
 use gtk::{gio, glib};
@@ -81,7 +84,12 @@ fn spoken(directory: &Path) {
 }
 
 fn main() -> ExitCode {
-    let harness = Harness::new(tests())
+    // Started under the decode helper's name, this program is the helper's
+    // stand-in, which its tests ask.
+    decode_helper::served();
+    let mut tests = tests();
+    tests.extend(stand_in_tests());
+    let harness = Harness::new(tests)
         .environment("XDG_CACHE_HOME", CACHE)
         .system_bus(atomos_testkit::bus::Configuration::system().owning(SYSTEM_SERVICE));
     if std::env::var_os(FAILED).is_some_and(|mode| mode == BARE) {
@@ -255,6 +263,24 @@ fn emission_tests() -> Vec<Test> {
         Test::new(
             "an_emitted_object_of_another_type_is_refused",
             emitted_other_type,
+        ),
+    ]
+}
+
+/// The tests of the decode helper's stand-in, after the others.
+fn stand_in_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "the_decode_helper_s_stand_in_answers_frames_laid_as_the_helper_lays_them",
+            stand_in_frames,
+        ),
+        Test::new(
+            "the_decode_helper_s_stand_in_refuses_as_the_helper_refuses",
+            stand_in_refusals,
+        ),
+        Test::new(
+            "the_decode_helper_s_stand_in_ends_unanswered_on_a_picture_that_takes_it_over",
+            stand_in_ending,
         ),
     ]
 }
@@ -2429,4 +2455,229 @@ fn chooser_begun_in_recent() {
     chooser.selected(&path);
     chooser.answered(gtk::ResponseType::Accept);
     assert_eq!(chosen(&answer), Some(path));
+}
+
+/// This program linked under the decode helper's name into `directory`:
+/// the helper's stand-in.
+fn stand_in(directory: &tempfile::TempDir) -> PathBuf {
+    decode_helper::linked(directory.path())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// A frame as a test of the stand-in reads it: its memory format, its
+/// sides, its space and its pixels.
+type Answered = (MemoryFormat, (u32, u32), Space, Vec<u8>);
+
+/// The frame `request` asks of `picture`, from the stand-in at `program`,
+/// which is ended after: its memory format, its sides and its pixels; or
+/// the client's error.
+fn asked(
+    program: &Path,
+    picture: &[u8],
+    request: protocol::Request,
+) -> Result<Answered, client::Error> {
+    let mut loader = Loader::start_copied(program, picture)?;
+    let frame = loader.frame(request, Timeout::Answer.duration());
+    loader.end()?;
+    let frame = frame?;
+    let header = *frame.header();
+    let pixels = frame.pixels().map_err(client::Error::Memory)?;
+    Ok((
+        header.memory,
+        (header.width, header.height),
+        header.space,
+        pixels,
+    ))
+}
+
+/// `frame` as a PNG that carries it, built by the stand-in's own builder.
+fn carried_png(frame: &Carried<'_>) -> Vec<u8> {
+    decode_helper::png(frame).unwrap_or_else(|| panic!("a frame of its sides"))
+}
+
+/// `picture` carrying `frame`, as the stand-in's builder writes it.
+fn carried_in(picture: &[u8], frame: &Carried<'_>) -> Vec<u8> {
+    decode_helper::carrying(picture, frame).unwrap_or_else(|| panic!("a picture to carry it"))
+}
+
+/// A frame of one row of grey `samples`, `width` long.
+fn grey_row(width: u32, samples: &[u8]) -> Carried<'_> {
+    Carried {
+        width,
+        height: 1,
+        layout: Layout::Grey,
+        samples,
+    }
+}
+
+/// The least a JPEG is to the stand-in: its start, and its end.
+const BARE_JPEG: [u8; 4] = [0xff, 0xd8, 0xff, 0xd9];
+
+/// Verifies: the decode helper's stand-in decodes nothing and answers
+/// through the helper's protocol the frame a test's picture carries, as the
+/// helper lays a frame: red, green, blue and alpha carried by another
+/// writer's PNG, red, green and blue, grey, and grey and alpha carried by
+/// its own builder's PNGs, and red, green and blue by a JPEG, whole, or
+/// fitted into the box asked for, each pixel the carried one it falls on,
+/// in sRGB's space; and its builder carries no frame whose samples are not
+/// as many as its sides say, nor one in bytes that are no picture.
+/// Technique: equivalence classes, one frame of each layout and format
+/// asked whole, and one fitted into a box half its size. Oracle: the
+/// frames' headers as the client checked them, and the carried samples --
+/// the fitted one's the first and third of its first row.
+fn stand_in_frames() {
+    let directory = directory();
+    let program = stand_in(&directory);
+    let whole = protocol::Request::whole(Colour::Native);
+    let rgba: Vec<u8> = (0..4 * 2)
+        .flat_map(|index| [index * 30, 255 - index * 30, 90, 255 - index * 16])
+        .collect();
+    let colour = Carried {
+        width: 4,
+        height: 2,
+        layout: Layout::Rgba,
+        samples: &rgba,
+    };
+    let written = atomos_png::picture::encoded(&atomos_png::picture::Pixels {
+        width: 4,
+        height: 2,
+        rgba: rgba.clone(),
+    })
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(
+        asked(&program, &carried_in(&written, &colour), whole).ok(),
+        Some((MemoryFormat::R8g8b8a8, (4, 2), Space::Srgb, rgba.clone()))
+    );
+    let fitted = protocol::Request::fitted(2, 2, Colour::Into(Space::Srgb))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let picked = [&rgba[0..4], &rgba[8..12]].concat();
+    assert_eq!(
+        asked(&program, &carried_png(&colour), fitted).ok(),
+        Some((MemoryFormat::R8g8b8a8, (2, 1), Space::Srgb, picked))
+    );
+    let rgb = [200, 10, 20, 30, 220, 40];
+    let grey = [0, 60, 120, 180, 240, 30];
+    let with_alpha = [10, 255, 200, 128];
+    for (layout, sides, samples, memory) in [
+        (Layout::Rgb, (2, 1), rgb.as_slice(), MemoryFormat::R8g8b8),
+        (Layout::Grey, (3, 2), grey.as_slice(), MemoryFormat::G8),
+        (
+            Layout::GreyAlpha,
+            (2, 1),
+            with_alpha.as_slice(),
+            MemoryFormat::G8a8,
+        ),
+    ] {
+        let frame = Carried {
+            width: sides.0,
+            height: sides.1,
+            layout,
+            samples,
+        };
+        assert_eq!(
+            asked(&program, &carried_png(&frame), whole).ok(),
+            Some((memory, sides, Space::Srgb, samples.to_vec())),
+            "{layout:?}"
+        );
+    }
+    let photo = Carried {
+        width: 2,
+        height: 1,
+        layout: Layout::Rgb,
+        samples: &rgb,
+    };
+    assert_eq!(
+        asked(&program, &carried_in(&BARE_JPEG, &photo), whole).ok(),
+        Some((MemoryFormat::R8g8b8, (2, 1), Space::Srgb, rgb.to_vec()))
+    );
+    let short = Carried {
+        samples: &rgb[1..],
+        ..photo
+    };
+    assert_eq!(decode_helper::png(&short), None);
+    assert_eq!(decode_helper::carrying(b"no picture", &photo), None);
+}
+
+/// Verifies: the decode helper's stand-in refuses as the helper does, with
+/// the refusal's kind: a file of no picture's signature, a PNG whose
+/// framing breaks, a side longer than the helper decodes with its sides,
+/// read from the PNG's header, a frame asked in a space but sRGB's -- and,
+/// as it decodes nothing, a PNG or a JPEG that carries no frame, or a PNG
+/// that carries one of other sides than its header states, as corrupt.
+/// Technique: error guessing, one file of each kind, and boundary values,
+/// a side of 65,536 pixels. Oracle: the client's refusal and its kind.
+fn stand_in_refusals() {
+    let directory = directory();
+    let program = stand_in(&directory);
+    let whole = protocol::Request::whole(Colour::Native);
+    let broken = [atomos_png::SIGNATURE.as_slice(), b"no picture"].concat();
+    let samples = vec![128; 65_536];
+    let long = carried_png(&grey_row(65_536, &samples));
+    let picture = carried_png(&grey_row(1, &[0]));
+    let uncarried = atomos_png::picture::encoded(&atomos_png::picture::Pixels {
+        width: 1,
+        height: 1,
+        rgba: vec![0; 4],
+    })
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let other_sides = carried_in(&uncarried, &grey_row(2, &[0, 0]));
+    let into_p3 = protocol::Request::whole(Colour::Into(Space::DisplayP3));
+    for (name, bytes, request, expected) in [
+        (
+            "text",
+            b"no picture".as_slice(),
+            whole,
+            Refusal::Unsupported,
+        ),
+        ("broken", broken.as_slice(), whole, Refusal::Corrupt),
+        (
+            "long",
+            long.as_slice(),
+            whole,
+            Refusal::SideTooLong(Sides {
+                width: 65_536,
+                height: 1,
+            }),
+        ),
+        ("uncarried", uncarried.as_slice(), whole, Refusal::Corrupt),
+        (
+            "other sides",
+            other_sides.as_slice(),
+            whole,
+            Refusal::Corrupt,
+        ),
+        ("bare JPEG", BARE_JPEG.as_slice(), whole, Refusal::Corrupt),
+        ("display p3", picture.as_slice(), into_p3, Refusal::Colour),
+    ] {
+        let answered = asked(&program, bytes, request);
+        assert!(
+            matches!(answered, Err(client::Error::Refused { refusal }) if refusal == expected),
+            "{name}: {answered:?}"
+        );
+    }
+}
+
+/// Verifies: the decode helper's stand-in ends without an answer on a PNG
+/// that takes the decoder over -- one with a chunk of `ENDING`'s type --,
+/// as the helper's confinement ends the helper, so that its client sees a
+/// helper that failed rather than a refusal; the same picture without the
+/// chunk is answered. Technique: error guessing, one picture with and
+/// without the chunk. Oracle: the client's answer and its error's kind.
+fn stand_in_ending() {
+    let directory = directory();
+    let program = stand_in(&directory);
+    let whole = protocol::Request::whole(Colour::Native);
+    let picture = carried_png(&grey_row(1, &[7]));
+    let ending = decode_helper::ending(&picture).unwrap_or_else(|| panic!("a PNG's framing"));
+    assert!(asked(&program, &picture, whole).is_ok_and(|(.., pixels)| pixels == [7]));
+    let mut loader = Loader::start_copied(&program, &ending)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let frame = loader.frame(whole, Timeout::Answer.duration());
+    let _ = loader.end();
+    match frame {
+        Err(client::Error::Helper(_)) => {}
+        Err(error) => panic!("refused, not ended: {}", atomos_error::said(&error)),
+        Ok(_) => panic!("answered, not ended"),
+    }
+    assert_eq!(decode_helper::ending(b"no picture"), None);
 }

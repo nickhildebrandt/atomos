@@ -93,8 +93,9 @@ origin.
   - `data/org.gnome.nautilus.gschema.xml` -> `settings`.
 
   What needs no widget went to the sibling crate `atomos-files-model`,
-  and the decoding of thumbnails to `atomos-files-thumbnailer`; each
-  carries its own `ATTRIBUTION.md`.
+  which carries its own `ATTRIBUTION.md`; thumbnails are decoded by the
+  decode helper every program that shows a picture asks
+  (`atomos-picture-loader`, decision 0247).
 - **Interface definitions**: `src/resources/ui/nautilus-window.blp`,
   `nautilus-toolbar.blp`, `nautilus-view-controls.blp`,
   `nautilus-files-view.blp`, `nautilus-grid-cell.blp`,

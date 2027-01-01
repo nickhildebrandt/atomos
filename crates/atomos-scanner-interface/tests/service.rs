@@ -4,7 +4,7 @@
 //! itself speaks it: the real service (`atomos_scand`) answering on a
 //! socket of the test's, scanning from the eSCL scanners of
 //! `atomos_escl_simulator` -- the scanners listed, a key confirmed, a page
-//! from the platen and every page of the feeder read and decoded, a scan
+//! from the platen and every page of the feeder read whole, a scan
 //! stopped from another thread, and what a scanner's state stops said as
 //! what to do. And a service of the test's own that answers as no service
 //! should -- out of order, a page longer or shorter than it says, a page
@@ -21,8 +21,6 @@ use std::sync::{Arc, Mutex};
 use atomos_dns::name::Name;
 use atomos_document_scanner_model::advice::{self, Advice};
 use atomos_document_scanner_model::options::{self, Choices, DocumentType, PageSide, ScanType};
-use atomos_document_scanner_model::page;
-use atomos_document_scanner_model::pixels::Colour;
 use atomos_document_scanner_model::scanner::{self, Condition, Input, Mode, Refusal, Request};
 use atomos_escl_simulator::{Device, Faults, Scanner};
 use atomos_json::{Value, json};
@@ -350,8 +348,14 @@ fn a_key_nobody_confirmed_is_refused_until_the_person_confirms_the_one_shown() {
     assert!(listed[0].key_confirmed);
 }
 
+/// Verifies: a page scanned from the platen reaches the client whole, the
+/// scanner's own bytes in the media type it sent, in colour at the
+/// person's 300 dpi, and the scan ends after it (decision 0224).
+/// Technique: a scenario against the real scan service and a simulated
+/// eSCL scanner. Oracle: the fixture's bytes and the settings posted to
+/// the scanner.
 #[test]
-fn a_page_scanned_from_the_platen_is_read_whole_and_decoded() {
+fn a_page_scanned_from_the_platen_is_read_whole() {
     let tls = tls_scanner(
         Device::lide_400().with_pages(1, RGB_JPEG, "image/jpeg"),
         Faults::default(),
@@ -371,16 +375,6 @@ fn a_page_scanned_from_the_platen_is_read_whole_and_decoded() {
             bytes: RGB_JPEG.to_vec(),
         }
     );
-    let decoded = page::Scan::new(&page.format, page.bytes, 200)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(
-        (
-            decoded.header().width,
-            decoded.header().height,
-            decoded.header().colour
-        ),
-        (16, 8, Colour::Rgb)
-    );
     assert_eq!(scan.next_page().ok(), Some(None), "{}", served.said());
     assert_eq!(scan.next_page().ok(), Some(None), "finished, it stays so");
     // In colour, at the person's 300 dpi, which the scanner offers.
@@ -392,11 +386,13 @@ fn a_page_scanned_from_the_platen_is_read_whole_and_decoded() {
     assert_eq!(tls.deleted(), 0);
 }
 
+/// Verifies: every page of a duplex feeder scan reaches the client in
+/// order, each the scanner's own bytes whole (decision 0224). Technique:
+/// a scenario against the real scan service and a simulated eSCL scanner
+/// of three pages. Oracle: the fixture's bytes, the page numbers and the
+/// settings posted to the scanner.
 #[test]
-fn every_page_of_a_feeder_scan_comes_in_order_both_sides_and_decodes() {
-    let pixels = page::Scan::new("image/jpeg", RGB_JPEG.to_vec(), 300)
-        .and_then(|scan| scan.decoded())
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+fn every_page_of_a_feeder_scan_comes_in_order_both_sides_and_whole() {
     let tls = tls_scanner(
         Device::lide_400()
             .with_capabilities(&feeder(true))
@@ -413,10 +409,7 @@ fn every_page_of_a_feeder_scan_comes_in_order_both_sides_and_decodes() {
         .unwrap_or_else(|error| panic!("{}: {}", atomos_error::said(&error), served.said()))
     {
         assert_eq!(page.format, "image/jpeg");
-        let decoded = page::Scan::new(&page.format, page.bytes, 300)
-            .and_then(|scan| scan.decoded())
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(decoded, pixels);
+        assert_eq!(page.bytes, RGB_JPEG, "the scanner's own JPEG, whole");
         numbers.push(page.page);
     }
     assert_eq!(numbers, [1, 2, 3]);

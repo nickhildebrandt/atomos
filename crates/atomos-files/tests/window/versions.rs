@@ -220,7 +220,7 @@ impl Dataset {
     /// A window of Files over `folder` of the dataset, reading its table.
     fn window(&self, folder: &str) -> Window {
         let machine = Machine {
-            thumbnailer: super::thumbnailer_path(),
+            decode_helper: super::decode_helper_path(),
             mount_table: self.table(),
             installed: super::fixture("file-actions"),
             backup: self.backup(),

@@ -894,3 +894,16 @@ links nothing of the model. The model keeps Files's side: which files get
 a thumbnail and at what size, and the helper started, asked, waited for
 with a deadline and ended. The helper's descriptors, layers, limits and
 list are unchanged.
+
+
+## Amended 2027-01-01: the thumbnailer retired with its crate
+
+Decision 0247 as amended 2026-12-30 (roadmap M22.140, picturehelper2):
+Files asks its thumbnails of the decode helper, `atomos-picture-loader`,
+through `atomos-picture`'s client, and `atomos-files-thumbnailer` is gone
+with the protocol crate the amendment of 2026-12-31 gave it,
+`atomos-files-thumbnailer-interface`. What that amendment held stays held
+by the helper Files now asks: it links nothing of Files's model, whose
+side keeps which files get a thumbnail and at what size, and the helper
+is started, waited for and ended through `atomos-confinement`'s one
+start (decision 0350).

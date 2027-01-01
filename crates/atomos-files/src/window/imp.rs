@@ -103,7 +103,7 @@ pub struct Window {
     /// the window goes.
     pub(super) connected: RefCell<Vec<(glib::Object, glib::SignalHandlerId)>>,
     /// The files of the machine Files reads beyond a person's: the
-    /// thumbnailer, the mount table and where the apps are installed.
+    /// decode helper, the mount table and where the apps are installed.
     pub(super) machine: OnceCell<Machine>,
     /// The sidebar's section of drives, and how many places come before
     /// them.

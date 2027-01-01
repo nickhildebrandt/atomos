@@ -16,6 +16,7 @@ carried = false
 data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/document-scanner"
 identifier = "de.ts13.atomos.DocumentScanner"
+needs = ["atomos-picture-loader"]
 role = "app"
 set = "utilities"
 

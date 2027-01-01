@@ -20,6 +20,11 @@
 //! ([`crate::drafting`]) half a second after each change, read back
 //! without a question when the window opens again (the rulebook, R22.13),
 //! and ended once it is saved, or discarded after the person was asked.
+//! A draft the decode helper failed on at the start is held and read back
+//! again as the next change is kept: its pages then go before the
+//! document's own, or, the helper failing again, the person is told once
+//! that they are kept for later -- and, the draft then refused, that they
+//! are lost.
 
 mod imp;
 
@@ -33,19 +38,19 @@ use atomos_document_scanner_model::advice::{self, Advice};
 use atomos_document_scanner_model::book::Every;
 use atomos_document_scanner_model::export::{self, Kind, Saving};
 use atomos_document_scanner_model::options::{self, Choices, DocumentType, PageSide, ScanType};
-use atomos_document_scanner_model::page::{self, CropChoice, Page};
-use atomos_document_scanner_model::pixels::Rectangle;
+use atomos_document_scanner_model::page::{CropChoice, Page};
+use atomos_document_scanner_model::pixels::{Pixels, Rectangle};
 use atomos_document_scanner_model::scanner::{Key, Refusal, Request, Scanner};
 use atomos_drafts::{Confirmation, Ending, Newer};
 use atomos_journal::Priority;
 use atomos_journal::message::document_scanner::{
-    DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED, DOCUMENT_SCANNER_DRAFT_NOT_RESTORED,
+    DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED, DOCUMENT_SCANNER_PAGE_NOT_SHOWN,
     DOCUMENT_SCANNER_SCAN_REFUSED,
 };
 use atomos_quantity_notation::paper;
-use atomos_scanner_interface::service::{self, Scan};
+use atomos_scanner_interface::service::{self, Scan, Scanned};
 
-use crate::drafting::Drafts;
+use crate::drafting::{self, Drafts, Kept};
 use crate::messages;
 use crate::page_item::PageItem;
 use crate::page_view::PageView;
@@ -83,6 +88,14 @@ impl Window {
         window.restore_draft();
         window.browse();
         window
+    }
+
+    /// Whether a keep of the draft is asked and not yet answered, and
+    /// whether a change made since waits for that answer: for the tests.
+    #[must_use]
+    pub fn draft_keeping(&self) -> (bool, bool) {
+        let imp = self.imp();
+        (imp.draft_keeping.get(), imp.draft_again.get())
     }
 
     /// Whether the window waits for the scan service or a page's picture:
@@ -634,18 +647,11 @@ impl Window {
     /// Takes in the pages of `scan`, which `request` asked, one after the
     /// other until it ends; `brought` whether it brought one yet.
     fn pages_of(&self, scan: Scan, request: Request, kind: ScanType, brought: bool) {
-        let resolution = request.resolution.unwrap_or(300);
         let service = self.service();
         self.after(
             async move { service.next_page(scan).await },
             move |window, next| match next {
-                Ok((scan, Ok(Some(scanned)))) => {
-                    match page::Scan::new(&scanned.format, scanned.bytes, resolution) {
-                        Ok(taken) => window.take(Page::new(taken)),
-                        Err(undecodable) => window.alert(&advice::of_page(&undecodable)),
-                    }
-                    window.pages_of(scan, request, kind, true);
-                }
+                Ok((scan, Ok(Some(scanned)))) => window.take_in(scan, scanned, request, kind),
                 Ok((_, Ok(None))) => window.scan_ended(request, kind, brought),
                 Ok((_, Err(error))) => {
                     window.imp().stopper.replace(None);
@@ -656,6 +662,33 @@ impl Window {
                 // The worker panicked while the scan ran: the scan was the
                 // worker's, and went with it.
                 Err(Panicked { .. }) => window.scan_panicked(),
+            },
+        );
+    }
+
+    /// Takes in `scanned`, the page `scan` brought, decoded once by the
+    /// decode helper on a worker -- a page it refuses said, and not kept --
+    /// and then the rest of `scan`'s pages.
+    fn take_in(&self, scan: Scan, scanned: Scanned, request: Request, kind: ScanType) {
+        let resolution = request.resolution.unwrap_or(300);
+        let service = self.service();
+        self.after(
+            async move {
+                service
+                    .taken(scanned.format, scanned.bytes, resolution)
+                    .await
+            },
+            move |window, taken| {
+                match taken {
+                    Ok(Ok((page, preview))) => window.take(page, preview),
+                    Ok(Err(undecodable)) => {
+                        window.alert(&advice::of_page(&undecodable, resolution));
+                    }
+                    // The worker panicked as it decoded the page: the page
+                    // went with it, the scan goes on.
+                    Err(Panicked { .. }) => window.alert(&panicked(Work::Show)),
+                }
+                window.pages_of(scan, request, kind, true);
             },
         );
     }
@@ -709,19 +742,24 @@ impl Window {
         }
     }
 
-    /// Takes `page` into the document and selects it.
-    fn take(&self, page: Page) {
+    /// Takes `page` into the document, its picture for the screen
+    /// `preview`, and selects it.
+    fn take(&self, page: Page, preview: Pixels) {
         let imp = self.imp();
-        imp.book.borrow_mut().append(page);
-        self.reshown();
+        imp.book.borrow_mut().append(page.clone());
+        self.reshown_with(Some((page, preview)));
         imp.pages
             .set_selected(self.store().n_items().saturating_sub(1));
     }
 
-    /// An item of `page`, its picture decoded on a worker and shown once
-    /// it is.
-    fn item_of(&self, page: Page) -> PageItem {
+    /// An item of `page`: its picture `preview` where the page was just
+    /// decoded, else decoded again on a worker and shown once it is.
+    fn item_of(&self, page: Page, preview: Option<Pixels>) -> PageItem {
         let item = PageItem::new(page.clone());
+        if let Some(preview) = preview {
+            item.set_texture(Some(scanning::texture(&preview)));
+            return item;
+        }
         let page_of_item = page.clone();
         let shown = item.clone();
         let service = self.service();
@@ -733,11 +771,29 @@ impl Window {
                     window.drop_page(&page_of_item);
                     window.alert(&panicked(Work::Show));
                 }
+                // A helper that failed -- past its time under load, or
+                // unable to start -- judged nothing of the page, which was
+                // decoded whole as it was taken in: it stays in the
+                // document, shown as paper until it is decoded again, and
+                // is saved as it was sent.
+                Ok(Err(undecodable)) if undecodable.helper_failed() => {
+                    atomos_journal::say(
+                        Priority::Warning,
+                        &DOCUMENT_SCANNER_PAGE_NOT_SHOWN,
+                        format_args!(
+                            "a page's picture could not be made: {}",
+                            atomos_desktop_kit::journal::said(&undecodable)
+                        ),
+                    );
+                }
                 Ok(Err(undecodable)) => {
-                    // A page that cannot be shown is no page of the document:
-                    // not kept, not saved.
+                    // A page the helper refuses is no page of the document:
+                    // taken out, and said.
                     window.drop_page(&page_of_item);
-                    window.alert(&advice::of_page(&undecodable));
+                    window.alert(&advice::of_page(
+                        &undecodable,
+                        page_of_item.scan().resolution(),
+                    ));
                 }
             },
         );
@@ -819,6 +875,13 @@ impl Window {
     /// The list is replaced only where its items changed or moved, and the
     /// page selected stays selected where it still is one.
     fn reshown(&self) {
+        self.reshown_with(None);
+    }
+
+    /// The same, the page of `fresh` -- one just decoded -- shown by its
+    /// picture for the screen, which is decoded again for no other page.
+    fn reshown_with(&self, fresh: Option<(Page, Pixels)>) {
+        let mut fresh = fresh;
         let imp = self.imp();
         let store = self.store();
         let shown = self.items();
@@ -832,9 +895,12 @@ impl Window {
                         .and_then(PageItem::page)
                         .is_some_and(|shown| std::ptr::eq(shown.scan(), page.scan()))
                 });
-                let item = found
-                    .and_then(Option::take)
-                    .unwrap_or_else(|| self.item_of(page.clone()));
+                let item = found.and_then(Option::take).unwrap_or_else(|| {
+                    let preview = fresh
+                        .take_if(|(taken, _)| std::ptr::eq(taken.scan(), page.scan()))
+                        .map(|(_, preview)| preview);
+                    self.item_of(page.clone(), preview)
+                });
                 item.show(page);
                 item
             })
@@ -1302,21 +1368,12 @@ impl Window {
                 window.imp().restoring.set(false);
                 match restored {
                     Some(Ok(pages)) => {
-                        for page in pages {
-                            window.take(page);
+                        for (page, preview) in pages {
+                            window.take(page, preview);
                         }
                         window.update_actions();
                     }
-                    Some(Err(error)) => {
-                        atomos_journal::say(
-                            Priority::Warning,
-                            &DOCUMENT_SCANNER_DRAFT_NOT_RESTORED,
-                            format_args!(
-                                "the draft could not be read back: {}",
-                                atomos_desktop_kit::journal::said(&error)
-                            ),
-                        );
-                    }
+                    Some(Err(error)) => drafting::not_restored(&error),
                     None => {}
                 }
                 // Pages scanned while the draft was read are kept now.
@@ -1375,10 +1432,61 @@ impl Window {
                 move || {
                     if let Some(window) = window.upgrade() {
                         window.imp().draft_timer.replace(None);
-                        drafts.keep(window.pages());
+                        window.keep_draft(drafts);
                     }
                 },
             )));
+    }
+
+    /// The document kept in `drafts` now, one keep asked at a time, so that
+    /// what a keep answers is taken in before the next is asked: the pages
+    /// of a draft held for a later start, read back at last, put before
+    /// the document's own; that draft met by a failed decode helper again,
+    /// said once; and, where that was said, the draft refused when read
+    /// again, said too. A change made while a keep is asked is kept once
+    /// it is answered.
+    fn keep_draft(&self, drafts: Drafts) {
+        let imp = self.imp();
+        if imp.draft_keeping.replace(true) {
+            imp.draft_again.set(true);
+            return;
+        }
+        let pages = self.pages();
+        self.after(async move { drafts.kept(pages).await }, |window, kept| {
+            let imp = window.imp();
+            imp.draft_keeping.set(false);
+            match kept {
+                Some(Kept::Joined(earlier)) => window.joined(earlier),
+                Some(Kept::Held) if !imp.draft_held_said.replace(true) => {
+                    window.alert(&Advice::of(advice::DRAFT_HELD, advice::DRAFT_HELD_KEPT));
+                }
+                // The person was told the draft's pages are kept: that they
+                // are not is said too. A draft replaced before that was
+                // said is replaced as one refused at the start is.
+                Some(Kept::Replaced) if imp.draft_held_said.get() => {
+                    window.alert(&Advice::of(advice::DRAFT_UNREAD, advice::DRAFT_UNREAD_KEPT));
+                }
+                Some(Kept::Asked | Kept::Held | Kept::Replaced) | None => {}
+            }
+            if imp.draft_again.take() && window.changed() {
+                window.draft_kept();
+            }
+        });
+    }
+
+    /// The pages of the draft held for a later start, read back at last,
+    /// each with its picture: put before the document's own, in their
+    /// order.
+    fn joined(&self, earlier: Vec<(Page, Pixels)>) {
+        for (index, (page, preview)) in earlier.into_iter().enumerate() {
+            {
+                let mut book = self.imp().book.borrow_mut();
+                book.append(page.clone());
+                let last = book.len().saturating_sub(1);
+                book.move_page(last, index);
+            }
+            self.reshown_with(Some((page, preview)));
+        }
     }
 
     /// The draft, where the document is kept in one and may be asked now,
