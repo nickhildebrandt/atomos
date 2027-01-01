@@ -1146,6 +1146,7 @@ pub(crate) mod tests {
         session: None,
         acts: &[],
         changes: &[],
+        holds_secrets: false,
     };
 
     #[test]

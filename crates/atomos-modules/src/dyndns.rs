@@ -50,6 +50,14 @@ use crate::systemfile::{self, SystemFile};
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("dyndns");
 
+/// The most atomos-dyndns held in the acceptance runs, in bytes
+/// (measurement 0570): what its unit is throttled above, with a quarter to
+/// spare (decision 0411 item 8).
+const HELD: u64 = 4_771_840;
+
+/// Its tasks: its loop and its resolver's threads, and room.
+const TASKS: u32 = 8;
+
 /// Debian's certificate store, which every server the program asks over TLS
 /// is checked against.
 const CERTIFICATES: &str = "ca-certificates";
@@ -276,6 +284,9 @@ fn manifest(netlink: bool) -> ProgramManifest {
         network: Network::Internet,
         netlink,
         credentials: vec![(CREDENTIAL.to_owned(), GIVE.to_owned())],
+        // The most it held in the acceptance runs (measurement 0570), with
+        // a quarter to spare; its threads, its resolver's among them.
+        limits: atomos_program_manifest::Limits::throttled(HELD, TASKS),
         ..ProgramManifest::new(
             UNIT.trim_end_matches(".service"),
             "Keep the instance's domain pointing at this machine's public address",

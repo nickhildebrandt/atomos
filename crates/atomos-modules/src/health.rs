@@ -87,6 +87,40 @@ use crate::systemfile::{self, SystemFile};
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("health");
 
+/// The most the hardware's watcher held in the acceptance runs, in bytes
+/// (measurement 0570): what its unit is throttled above, with a quarter to
+/// spare (decision 0411 item 8).
+const HELD: u64 = 2_785_280;
+
+/// Its tasks: one thread, and room.
+const TASKS: u32 = 4;
+
+/// The most tasks `smartd`'s unit holds (decision 0411 item 8): `smartd`
+/// itself, one thread that starts nothing -- [`WATCHED`] has no `-m`, so
+/// it runs no script on a warning --, the `kill` Debian's unit runs beside
+/// it for a reload, and room.
+const SMARTD_TASKS: u32 = 4;
+
+/// What `smartd`'s memory is throttled above (decision 0411 item 8): its
+/// program and libraries, and the last answers of each disk it watches, a
+/// few kilobytes a disk -- a few mebibytes together. From what it does:
+/// measurement 0079 left its memory unread, and no virtual machine starts
+/// it (`ConditionVirtualization=no`, Debian's unit), so the claim
+/// `memory:within-bounds` reads its peak on real hardware alone.
+const SMARTD_THROTTLE: u64 = 16 << 20;
+
+/// `smartd`'s unit's bounds, [`SMARTD_TASKS`] and [`SMARTD_THROTTLE`], and
+/// why, in the drop-in beside them.
+const SMARTD_BOUNDS: systemd::Bounds<'static> = systemd::Bounds {
+    tasks: SMARTD_TASKS,
+    throttle: SMARTD_THROTTLE,
+    because: &[
+        "Its tasks: itself, one thread that starts nothing -- no -m, so no script on a",
+        "warning --, the kill its package's unit runs beside it for a reload, and room.",
+        "Its memory: its program, and each disk's last answers, a few kilobytes each.",
+    ],
+};
+
 /// What watches the disks.
 const PACKAGE: &str = "smartmontools";
 
@@ -255,7 +289,7 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
         &Daemon {
             unit: UNIT,
             layer: Layer::Agent,
-            tasks: None,
+            bounds: Some(SMARTD_BOUNDS),
             because: &[
                 "smartd asks every disk for its health and its self-tests' results.",
                 "It keeps CAP_SYS_RAWIO, which an ATA or SCSI command passed through takes, and",
@@ -265,6 +299,7 @@ fn watched(build: &mut Build<'_>) -> Result<(), Error> {
             ],
             families: &[AddressFamily::Unix],
             capabilities: &[Capability::ReachHardware, Capability::Administer],
+            given: &[],
             user: DaemonUser::Root(Root::DiskHealth),
             writes: &[],
             runtime: None,
@@ -349,6 +384,9 @@ fn hardware_watched(build: &mut Build<'_>) -> Result<(), Error> {
         kind: Kind::Notify,
         watchdog: Some(WATCH_ALIVE.to_owned()),
         netlink: true,
+        // The most it held in the acceptance runs (measurement 0570), with
+        // a quarter to spare; one thread, and room.
+        limits: atomos_program_manifest::Limits::throttled(HELD, TASKS),
         directories: Directories {
             runtime: vec![program.name.to_owned()],
             runtime_preserved: Preserved::Restart,

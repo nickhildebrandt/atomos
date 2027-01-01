@@ -251,7 +251,17 @@ What it holds to:
   sockets for the bus and its control sockets, and `/dev/rfkill`. That
   scores 2.5 as measured; the running machine is held at the ceiling its drop-in says (`X-AtomosExposure=`, [derived](systemd-unit.md#the-exposure-each-unit-says)) and asked
   (`hardening:confined/wpa_supplicant.service`,
-  [measurement 0064](../measurements/0064-a-radio-of-its-own.md)).
+  [measurement 0064](../measurements/0064-a-radio-of-its-own.md)). The same
+  drop-in bounds it ([decision
+  0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)
+  item 8), each bound with why: `TasksMax=4` -- itself, one thread that
+  starts nothing, the `kill` Debian's unit runs beside it for a reload, and
+  room -- and `MemoryHigh=16M`, a throttle and never an end: its program,
+  and the networks in range it keeps, 200 at most (`bss_max_count`), a few
+  kilobytes each. Sized from what it does; no record has read its memory.
+  And it keeps its memory where the key of the network it joins, which
+  NetworkManager hands it over the bus, would outlive it: `MemorySwapMax=0`,
+  `MemoryZSwapMax=0` and `LimitCORE=0`, said why (`systemd::Given::Handed`).
 - **And as a user of its own**, `atomos-wpa-supplicant` ([decision
   0243](../decisions/0243-wi-fi-personal-over-wpa-supplicant.md), point 9):
   an account with no home, no shell and no password; the hardening drop-in,
@@ -298,7 +308,19 @@ What it holds to:
   (`hardening:confined/bluetooth.service`) -- measured but not asked
   running, since it starts only with a controller; the acceptance test gives
   it two virtual ones and asks it there
-  ([measurement 0161](../measurements/0161-bluetoothd-confined.md)).
+  ([measurement 0161](../measurements/0161-bluetoothd-confined.md)). The
+  same drop-in bounds it ([decision
+  0411](../decisions/0411-rights-and-separation-of-every-program-as-one.md)
+  item 8), each bound with why: `TasksMax=2` -- its one task, as Debian's
+  `LimitNPROC=1` holds it, and the helper systemd's executor forks for its
+  state directory as it starts -- and `MemoryHigh=16M`, a throttle and
+  never an end: its program, and the controllers, the devices in range and
+  the paired devices' services it keeps, a few kilobytes each. Sized from
+  what it does; no record has read its memory. And it keeps its memory
+  where the link keys of every device paired with it, which it loads from
+  `/var/lib/bluetooth` and holds while it runs, would outlive it:
+  `MemorySwapMax=0`, `MemoryZSwapMax=0` and `LimitCORE=0`, said why
+  (`systemd::Given::Handed`).
 - **And as a user of its own**, `atomos-bluetoothd` (roadmap M22.104), as
   ChromeOS runs BlueZ: an account with no home, no shell and no password,
   owner of BlueZ's bonds (`/var/lib/bluetooth`, [decision

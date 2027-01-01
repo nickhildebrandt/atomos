@@ -272,7 +272,9 @@ fn an_engine_s_units_hold_it_to_what_it_does() {
         "{engine}"
     );
     assert_eq!(values_of(&engine, "PrivateDevices"), ["yes"], "{engine}");
-    // Its bounds, its own limits'.
+    // Its bounds: throttled above its need and a quarter, below the end at
+    // its own limits'.
+    assert_eq!(values_of(&engine, "MemoryHigh"), ["10M"], "{engine}");
     assert_eq!(
         values_of(&engine, "MemoryMax"),
         [format!("{}M", LIMITS.address_space >> 20)],

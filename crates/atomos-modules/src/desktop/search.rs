@@ -8,7 +8,7 @@
 use atomos_modulekit::build::Build;
 use atomos_modulekit::module::Error;
 use atomos_program_manifest::{
-    Capability, Exception, Limits, Network, ProgramManifest, Restart, User,
+    Capability, Exception, Limits, Memory, Network, ProgramManifest, Restart, User,
 };
 
 use super::{
@@ -38,7 +38,7 @@ pub fn search_feed() -> Service {
     let program = ProgramManifest {
         capabilities: vec![Capability::Administer],
         limits: Limits {
-            memory: Some(FEED_MEMORY.to_owned()),
+            memory: Some(Memory::Throttled(FEED_MEMORY)),
             tasks: Some(1),
             ..Limits::default()
         },
@@ -88,7 +88,6 @@ pub fn search_unit() -> Unit {
         program: &atomos_programs::SEARCH,
         arguments: vec!["serve".to_owned()],
         local_sockets_only: true,
-        unswapped: false,
         because: vec![
             "The session's infrastructure: the person's index of names, and the".to_owned(),
             "desktop shell's provider of file names (decision 0205, roadmap M22.48).".to_owned(),

@@ -28,8 +28,8 @@
 //!   made in, so a handed packet socket hears its card from there --
 //!   measured by `atomos-network-manager`'s `tests/engine.rs`, whose
 //!   engines run so.
-//! - **Its bounds.** Its memory under the address space its own limits
-//!   allow it, its descriptors at the count they allow, one task -- the
+//! - **Its bounds.** Its memory throttled above its need, and ended at the
+//!   address space its own limits allow it, its descriptors at the count they allow, one task -- the
 //!   one thread its confinement asks for.
 //! - **Its calls.** The baseline's `@system-service` -- whose `@default`
 //!   holds `@sandbox`, the Landlock and seccomp calls the engine confines
@@ -66,6 +66,14 @@ pub const SOCKET: &str = "/run/atomos-network-manager-engine/de.ts13.atomos.Netw
 /// them by `tests/network_engines.rs`.
 pub const MEMORY: u64 = 64;
 
+/// What an engine needs at most, in bytes: one thread that parses one
+/// message of its link's protocols at a time, and its program's pages, what
+/// its unit is throttled above with a quarter to spare (decision 0411 item
+/// 8), below the end of [`MEMORY`] that bounds what a hostile device of its
+/// link can make it hold. From what it does; the claim
+/// `memory:within-bounds` reads its peak against it on every run.
+const HELD: u64 = 8 << 20;
+
 /// The most descriptors an engine may hold open: the count its own limits
 /// allow it, held to them likewise.
 pub const DESCRIPTORS: u32 = 32;
@@ -85,10 +93,13 @@ pub fn unit(account: &str, links: usize) -> Service {
         private_devices: true,
         refused_calls: vec![SystemCalls::Privileged, SystemCalls::Resources],
         limits: Limits {
-            memory: Some(format!("{MEMORY}M")),
-            tasks: Some(1),
             files: Some(DESCRIPTORS),
-            ..Limits::default()
+            ..Limits::ended(
+                HELD,
+                MEMORY << 20,
+                "the protocols' messages any device of its link sends",
+                1,
+            )
         },
         ..ProgramManifest::new(
             UNIT,

@@ -62,7 +62,9 @@ fn systemd_verifies_a_unit_atomos_writes_and_says_its_every_flaw() {
         &mut rootfs,
         atomos_modules::systemd::ID,
         &Service::declared(
-            ProgramManifest::new("thing", "Do the thing").running(&["/usr/bin/true"]),
+            ProgramManifest::new("thing", "Do the thing")
+                .running(&["/usr/bin/true"])
+                .bounded(atomos_program_manifest::Limits::throttled(1 << 20, 4)),
         ),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

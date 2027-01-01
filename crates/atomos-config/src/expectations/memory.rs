@@ -55,6 +55,36 @@ pub const HUGE_PAGES_SETTING: &str = "/sys/kernel/mm/transparent_hugepage/enable
 /// [`HUGE_PAGES_ASKED`] is in force.
 pub const HUGE_PAGES_IN_FORCE: &str = "[madvise]";
 
+/// That every service bounded by a group of its own took no more than its
+/// bounds let it, once the machine's own claims have been asked (decision
+/// 0411 item 8): every image's, asked of the whole machine. Broken by
+/// units of the claim's own pushed past each kind of bound
+/// ([`super::exhaustion::units_past_their_bounds`]).
+///
+/// What it holds of each unit: what its control group holds that the
+/// kernel cannot take back -- its `memory.current` less the file pages and
+/// reclaimable slab its `memory.stat` counts -- no more than its throttle,
+/// `memory.high` (a peak past it, of pages the kernel takes back at the
+/// throttle, is said and never failed); none of its processes ended for its
+/// memory where an end, `memory.max`, is its bound; and no task refused it
+/// at its `pids.max`. Each unit said with what it holds, its peak and its
+/// bounds, so that the margin each bound holds over what the example
+/// images' claims make it take is read from every run.
+///
+/// Derived after every claim that asks the machine's own services
+/// something, and before the attacks that push the machine's layers to
+/// their bounds: what those claims made each service take, held to its
+/// bounds.
+pub(super) fn within_their_bounds() -> Expectation {
+    Expectation {
+        breaker: super::exhaustion::units_past_their_bounds(),
+        id: "memory:within-bounds".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("memory"),
+        check: Check::WithinTheirBounds,
+    }
+}
+
 /// What every image claims about its memory, `config`'s logins held to the
 /// shares it leads to.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {

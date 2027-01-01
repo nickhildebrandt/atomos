@@ -197,7 +197,13 @@ RuntimeDirectoryPreserve=yes
 RuntimeDirectoryMode=0700
 ReadWritePaths=/sys/firmware/efi/efivars
 ReadOnlyPaths=/efi /usr/lib/atomos/installation /usr/lib/atomos/secure-boot-db.pem
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=320M
+TasksMax=64
 RuntimeMaxSec=151min
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 IPAddressDeny=any

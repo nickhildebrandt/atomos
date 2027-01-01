@@ -62,7 +62,7 @@ fn read(path: &Path) -> Manifest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[expect(
     clippy::struct_excessive_bools,
-    reason = "a program's declared facts, each said in its manifest or not: the desktop's, the Management Plane's, undumpable, opening beneath its root"
+    reason = "a program's declared facts, each said in its manifest or not: the desktop's, the Management Plane's, undumpable, opening beneath its root, holding secrets"
 )]
 struct Declared {
     name: String,
@@ -87,6 +87,7 @@ struct Declared {
     undumpable: bool,
     opens_beneath: bool,
     session: Option<Session>,
+    holds_secrets: bool,
     /// What it is, as its desktop entry says, where a project names it
     /// ([`nameable`]); none for every other program.
     help: Option<String>,
@@ -141,7 +142,7 @@ const RELEASE: &str = "release";
 /// that it does without, each with the roadmap row that lays it -- are the
 /// rule of §5's "Shipping"'s (`atomos-conformance`'s provision), which
 /// reads them with the code; the table carries neither.
-const FACTS: [&str; 26] = [
+const FACTS: [&str; 27] = [
     "role",
     "host",
     "identifier",
@@ -168,6 +169,7 @@ const FACTS: [&str; 26] = [
     "area",
     "summary",
     "names",
+    "holds_secrets",
 ];
 
 /// Whether `package`'s identifier `identifier` is a name within atomos's
@@ -286,6 +288,7 @@ fn declared(
         undumpable: truth("undumpable", false)?,
         opens_beneath: truth("opens_beneath", false)?,
         session,
+        holds_secrets: truth("holds_secrets", false)?,
         help: None,
         acts,
         changes,
@@ -983,6 +986,7 @@ fn written(derived: &Derived) -> String {
     session: {session},
     acts: &[{acts}],
     changes: &[{changes}],
+    holds_secrets: {holds_secrets},
 }};
 ",
             name = declared.name,
@@ -1021,6 +1025,7 @@ fn written(derived: &Derived) -> String {
             ),
             acts = listed(&declared.acts, "Act::"),
             changes = listed(&declared.changes, "Change::"),
+            holds_secrets = declared.holds_secrets,
         );
     }
     text.push_str(
@@ -1290,6 +1295,7 @@ fn every_program_of_the_table_is_one_a_manifest_declares_as_it_declares_it() {
         assert_eq!(program.session, declared.session);
         assert_eq!(program.acts, declared.acts.as_slice());
         assert_eq!(program.changes, declared.changes.as_slice());
+        assert_eq!(program.holds_secrets, declared.holds_secrets);
         assert_eq!(
             program
                 .needs
@@ -1462,7 +1468,7 @@ fn a_program_declared_the_plane_s_is_written_so_and_none_else_is() {
 /// One breaker per refusal of a crate's declaration: what its
 /// `[package.metadata.atomos]` holds, whether it builds a binary, and a
 /// part of what the refusal says.
-const REFUSALS: [(&str, bool, &str); 44] = [
+const REFUSALS: [(&str, bool, &str); 45] = [
     ("", true, "declares neither `role` nor `host`"),
     (
         "role = \"daemon\"\n",
@@ -1543,6 +1549,11 @@ const REFUSALS: [(&str, bool, &str); 44] = [
         "role = \"app\"\nopens_beneath = \"yes\"\n",
         true,
         "`opens_beneath`, which is true or false",
+    ),
+    (
+        "role = \"service\"\nholds_secrets = \"yes\"\n",
+        true,
+        "`holds_secrets`, which is true or false",
     ),
     (
         "role = \"app\"\nset = \"utilities\"\ntested_on_machines = true\n",

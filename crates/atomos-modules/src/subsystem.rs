@@ -144,6 +144,19 @@ const KEPT: NonZeroU8 = match NonZeroU8::new(2) {
     None => panic!("the model is kept in two"),
 };
 
+/// What the atomos Network Manager needs at most, in bytes, throttled
+/// above with a quarter to spare (decision 0411 item 8): its model of the
+/// links, addresses and routes, twice while it is kept in its two memfds by
+/// turns, a netlink dump of the kernel's links and routes, and its plan.
+/// From what it does; the claim `memory:within-bounds` reads its peak on
+/// every run.
+const NETWORK_MANAGER_HELD: u64 = 32 << 20;
+
+/// The tasks the atomos Network Manager may have: its loop, the threads
+/// of what it links -- OpenSSL's among them -- and room. Never a process:
+/// each link's engine is a unit of its own (`network_engines`).
+const NETWORK_MANAGER_TASKS: u32 = 16;
+
 /// The atomos Network Manager as a check of the boot's assessment (Q-383),
 /// as NetworkManager is on a machine that has it: the daemon running, never
 /// a network reached. Its unit orders it on all it needs.
@@ -213,6 +226,10 @@ pub fn unit() -> Service {
         // unconfined -- its trace taken over its workflows on the preview's
         // router (roadmap M4.9).
         apparmor: Enforcement::Enforced,
+        limits: atomos_program_manifest::Limits::throttled(
+            NETWORK_MANAGER_HELD,
+            NETWORK_MANAGER_TASKS,
+        ),
         ..ProgramManifest::new(
             NETWORK_MANAGER_UNIT.trim_end_matches(".service"),
             "Drive the machine's links, addresses and routes towards its network plan",

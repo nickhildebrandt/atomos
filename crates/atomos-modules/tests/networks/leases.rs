@@ -37,6 +37,9 @@ fn the_leases_are_named_by_a_service_of_their_own_and_kea_tells_nobody() {
         "\nPrivateNetwork=yes\n",
         "\nRestrictAddressFamilies=AF_UNIX\n",
         "\nRestart=on-failure\n",
+        // Throttled above its peak and a quarter (measurement 0570), and
+        // ended above it: the names it parses are any client's.
+        "\nMemoryHigh=9M\n",
         "\nMemoryMax=64M\n",
         "\nTasksMax=4\n",
         "\nWantedBy=unbound.service\n",

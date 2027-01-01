@@ -520,6 +520,21 @@ DeviceAllow=/dev/rfkill rw
 DeviceAllow=/dev/ppp rw
 RuntimeDirectory=NetworkManager
 RuntimeDirectoryPreserve=yes
+# Its tasks: its own threads -- its main loop, GLib's, GDBus's and GLib's pool for
+# blocking work -- and what it starts in its group: pppd for a PPPoE session,
+# nm-daemon-helper for a name it looks up, modprobe, and busctl for a reload, which
+# a restart leaves beside its successor (KillMode=process); a thread GLib cannot
+# start ends it, and the network with it. Its memory: 19,544 kB resident on a
+# machine of one network (measurement 0040), and more for each interface, address
+# and route of the kernel's it keeps -- a router's networks, k3s's for its pods.
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+TasksMax=64
+MemoryHigh=64M
+# It holds the secrets of its networks -- a wireless network's key, a PPPoE session's password -- which the keyring hands it over the bus as its secret agent (decision 0032).
+# Its memory holds a secret: none of it swapped, none of it dumped (decision 0411 item 8).
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 # Lifted from the baseline: UMask, because the resolver file it writes is one every program on the machine reads.
 X-AtomosExposure=3.3
 == /etc/systemd/system/atomos-ingress@private.service.wants/atomos-kea@private.service  link to ../atomos-kea@private.service, 0777, 0:0
@@ -550,6 +565,9 @@ RuntimeDirectory=kea/private
 StateDirectoryMode=0750
 RuntimeDirectoryMode=0750
 ReadOnlyPaths=/etc/kea/kea-dhcp4-private.conf
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=64M
+TasksMax=1024
 
 # Decided by atomos, not by the service (§12).
 RestrictAddressFamilies=AF_UNIX AF_INET AF_PACKET AF_NETLINK
@@ -606,6 +624,8 @@ RestartMaxDelaySec=1min
 DynamicUser=yes
 SupplementaryGroups=_kea unbound
 StateDirectory=atomos-lease-names
+# Its memory throttled above its need, and ended above its bound, a security property: it parses the names the clients of its networks give themselves in DHCP (decision 0411 item 8).
+MemoryHigh=9M
 MemoryMax=64M
 TasksMax=4
 
@@ -671,6 +691,13 @@ Environment=TZ=UTC0
 LoadCredential=dns.pem:/run/atomos-keyring/give
 LoadCredential=dns.key:/run/atomos-keyring/give
 ReadOnlyPaths=/etc/passwd -/etc/ssl/openssl.cnf
+# Its memory throttled above its need, and ended above its bound, a security property: it parses the queries and TLS handshakes of strangers on port 853 (decision 0411 item 8).
+MemoryHigh=90M
+MemoryMax=128M
+TasksMax=260
+MemorySwapMax=0
+MemoryZSwapMax=0
+LimitCORE=0
 
 # Decided by atomos, not by the service (§12).
 IPAddressDeny=any
@@ -759,6 +786,9 @@ User=unbound
 Group=unbound
 RuntimeDirectory=unbound
 RuntimeDirectoryMode=0750
+# Its memory throttled above its need, never ended for it (decision 0411 item 8).
+MemoryHigh=27M
+TasksMax=8
 
 # Decided by atomos, not by the service (§12).
 RestrictAddressFamilies=AF_UNIX AF_INET AF_NETLINK
