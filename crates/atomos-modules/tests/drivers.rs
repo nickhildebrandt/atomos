@@ -763,6 +763,42 @@ fn bluetooth_takes_bluez_and_no_firmware_package() {
     assert_eq!(taken, ["bluez"]);
 }
 
+/// Requirement: every enforcer's refusal fails a test, and none is
+/// excused (row 68876fc1be): bluetoothd asks for no family its unit is not
+/// given. Technique: partition -- a machine with Bluetooth, one without.
+/// Oracle: systemd.service(5), an empty `ExecStart=` clearing the
+/// package's before the one that replaces it; bluetoothd(8)'s
+/// `--noplugin`.
+#[test]
+fn bluetoothd_starts_without_the_plugin_that_asks_a_family_it_is_not_given() {
+    use atomos_modules::drivers::{BLUETOOTHD, BLUEZ_STARTED};
+
+    let started = format!("/etc/systemd/system/bluetooth.service.d/{BLUEZ_STARTED}.conf");
+    let (image, _) = build_asking("hardware: [bluetooth]\n");
+    let unit = text_of(&image, &started);
+    assert!(
+        unit.ends_with(&format!(
+            "[Service]\nExecStart=\nExecStart={BLUETOOTHD} --noplugin=sixaxis\n"
+        )),
+        "{unit}"
+    );
+    assert!(
+        unit.contains("# bluetoothd starts without its sixaxis plugin."),
+        "{unit}"
+    );
+    // Its families stay the three its work needs: no netlink for the plugin.
+    let hardening = text_of(
+        &image,
+        "/etc/systemd/system/bluetooth.service.d/90-atomos-hardening.conf",
+    );
+    assert!(
+        hardening.contains("\nRestrictAddressFamilies=AF_UNIX AF_BLUETOOTH AF_ALG\n"),
+        "{hardening}"
+    );
+    let (none, _) = build_asking("hardware: [audio]\n");
+    assert!(!none.exists(&started));
+}
+
 #[test]
 fn bluetooth_pairs_only_securely_and_is_visible_only_for_a_while() {
     // The policy (M22.20, peripheral-security P6), every line of it as
