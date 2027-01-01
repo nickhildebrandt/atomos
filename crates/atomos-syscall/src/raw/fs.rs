@@ -17,13 +17,6 @@ use atomos_syscall_process::Errno;
 
 use super::{checked, checked_long, counted, owned, returned, zeroed};
 
-/// `mknodat(2)`.
-pub(crate) fn mknodat(directory: RawFd, path: &CStr, mode: u32, device: u64) -> Result<(), Errno> {
-    // SAFETY: SC-1 for the path, SC-2 for the directory as the module says; the
-    // mode and the device are integers.
-    checked(unsafe { libc::mknodat(directory, path.as_ptr(), mode, device) }).map(drop)
-}
-
 /// `symlinkat(2)`.
 pub(crate) fn symlinkat(target: &CStr, directory: RawFd, path: &CStr) -> Result<(), Errno> {
     // SAFETY: SC-1 for both strings, SC-2 for the directory as the module says.

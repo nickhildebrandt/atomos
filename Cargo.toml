@@ -519,9 +519,6 @@ itoa = "1.0.18"
 # Dates, times and time zones over the system's tz database, for the
 # Clocks' engine (decision 0107).
 jiff = { version = "1.1.1", default-features = false, features = ["std", "tz-system", "tzdb-zoneinfo"] }
-# The GNU make jobserver the CI's driver owns, a token a core, which every
-# cargo it starts draws from (decision 0200).
-jobserver = "0.1.35"
 # The geometry of a glyph's outline in the PDF engine (decision 0254):
 # the version vello_cpu draws, so that an outline reaches the display
 # list as it is.

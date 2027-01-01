@@ -280,8 +280,8 @@ pub fn mknodat(
     device: u64,
 ) -> Result<(), Errno> {
     path.with_c_str(|path| {
-        raw::fs::mknodat(
-            directory.raw_directory(),
+        file::mknodat(
+            directory.at(),
             path,
             kind.as_raw_mode() | mode.bits(),
             device,

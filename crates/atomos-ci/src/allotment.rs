@@ -3,8 +3,9 @@
 //! The allotment of what the running jobs hold of the machine: its cores, as
 //! the tokens of one GNU make jobserver, and its memory (decision 0200).
 //!
-//! The driver owns the jobserver, a token for each core the run may use,
-//! and every cargo it starts inherits it: concurrent builds then share the
+//! The driver owns the jobserver, a token for each core the run may use, a
+//! named pipe every cargo it starts is told the name of
+//! ([`atomos_syscall_process::jobserver::Server`]): concurrent builds then share the
 //! cores instead of each taking `CARGO_BUILD_JOBS` of its own. A running
 //! job holds one token, the one a jobserver's client counts as its own
 //! (GNU make's rule for a recipe), and its cargo draws the rest from the
@@ -22,7 +23,7 @@
 //! cargo draws. One job always runs: a job larger than the machine runs
 //! alone, rather than never.
 
-use std::time::{Duration, Instant};
+use atomos_syscall_process::jobserver::{Server, Token};
 
 use crate::plan::{Need, RESERVE, Tests};
 
@@ -153,7 +154,7 @@ impl Allotment {
 /// The jobserver's tokens a job holds while it runs; given back to the
 /// jobserver when dropped.
 #[derive(Debug, Default)]
-pub struct Tokens(Vec<jobserver::Acquired>);
+pub struct Tokens(Vec<Token>);
 
 impl Tokens {
     /// How many it holds.
@@ -163,35 +164,48 @@ impl Tokens {
     }
 }
 
-/// The driver's side of the jobserver: tokens asked for on a thread of the
-/// jobserver's own, which waits for each as a cargo gives one back, and
-/// handed to a job once it has all it needs. A cargo the run started draws
-/// its tokens from the same pool, so a core the allotment counts free may be
-/// a compiler's for a moment more: the job waits for its token. (The
-/// jobserver crate answers a pipe's `try_acquire` with `Unsupported`; a
-/// thread that blocks is how a pipe is waited on.)
+/// The driver's side of the jobserver: tokens asked for on a thread of its
+/// own, which waits in a read of the named pipe for each as a cargo gives
+/// one back ([`atomos_syscall_process::jobserver::Waiter`]), and handed to
+/// a job once it has all it needs. A cargo the run started draws its tokens
+/// from the same pool, its own threads waiting in their reads, so a core
+/// the allotment counts free may be a compiler's for a moment more: the job
+/// waits for its token, the thread in turn among them, never only looking
+/// at the pipe at the run's tick, where the token would always be taken
+/// first.
 #[derive(Debug)]
 pub struct Bank {
-    helper: jobserver::HelperThread,
-    arriving: std::sync::mpsc::Receiver<std::io::Result<jobserver::Acquired>>,
-    held: Vec<jobserver::Acquired>,
+    asking: std::sync::mpsc::Sender<()>,
+    arriving: std::sync::mpsc::Receiver<Result<Token, std::io::Error>>,
+    held: Vec<Token>,
     asked: usize,
 }
 
 impl Bank {
-    /// The bank of `jobserver`'s tokens, none held.
+    /// The bank of `server`'s tokens, none held.
     ///
     /// # Errors
     ///
-    /// The jobserver's thread could not be started.
-    pub fn new(jobserver: &jobserver::Client) -> Result<Self, std::io::Error> {
-        let (sender, arriving) = std::sync::mpsc::channel();
-        let helper = jobserver.clone().into_helper_thread(move |token| {
-            // A bank dropped takes no more tokens; the token goes back.
-            let _ = sender.send(token);
-        })?;
+    /// The pipe could not be opened for the wait, or its thread not be
+    /// started.
+    pub fn new(server: &Server) -> Result<Self, std::io::Error> {
+        let waiter = server.waiter()?;
+        let (asking, asked) = std::sync::mpsc::channel::<()>();
+        let (arrived, arriving) = std::sync::mpsc::channel();
+        // Each ask answered by a token as one comes. A bank dropped asks
+        // nothing more: a token read for it meanwhile goes back as the
+        // send that fails drops it, and the thread ends.
+        std::thread::Builder::new()
+            .name("jobserver".to_owned())
+            .spawn(move || {
+                while asked.recv().is_ok() {
+                    if arrived.send(waiter.take()).is_err() {
+                        break;
+                    }
+                }
+            })?;
         Ok(Self {
-            helper,
+            asking,
             arriving,
             held: Vec::new(),
             asked: 0,
@@ -203,7 +217,7 @@ impl Bank {
     ///
     /// # Errors
     ///
-    /// What the jobserver answered a request with.
+    /// What the pipe answered a read with.
     pub fn take(&mut self, count: usize) -> Result<Option<Tokens>, std::io::Error> {
         while let Ok(token) = self.arriving.try_recv() {
             self.arrived(token)?;
@@ -212,43 +226,16 @@ impl Bank {
             return Ok(Some(Tokens(self.held.drain(..count).collect())));
         }
         while self.held.len() + self.asked < count {
-            self.helper.request_token();
+            // The thread asks for as long as the bank lives: it ends only
+            // once this sender is dropped.
+            let _ = self.asking.send(());
             self.asked += 1;
         }
         Ok(None)
     }
 
-    /// `count` tokens, taken as [`Bank::take`] takes them, each missing one
-    /// waited for as the jobserver's thread hands it over, `within` at most;
-    /// none where they have not all arrived by then.
-    ///
-    /// # Errors
-    ///
-    /// What the jobserver answered a request with.
-    pub fn waited(
-        &mut self,
-        count: usize,
-        within: Duration,
-    ) -> Result<Option<Tokens>, std::io::Error> {
-        let deadline = Instant::now() + within;
-        loop {
-            if let Some(tokens) = self.take(count)? {
-                return Ok(Some(tokens));
-            }
-            let left = deadline.saturating_duration_since(Instant::now());
-            match self.arriving.recv_timeout(left) {
-                Ok(token) => self.arrived(token)?,
-                Err(_) => return Ok(None),
-            }
-        }
-    }
-
-    /// A token the jobserver's thread handed over, held, and no longer
-    /// asked for.
-    fn arrived(
-        &mut self,
-        token: Result<jobserver::Acquired, std::io::Error>,
-    ) -> Result<(), std::io::Error> {
+    /// A token the thread handed over, held, and no longer asked for.
+    fn arrived(&mut self, token: Result<Token, std::io::Error>) -> Result<(), std::io::Error> {
         self.asked = self.asked.saturating_sub(1);
         self.held.push(token?);
         Ok(())
@@ -257,6 +244,9 @@ impl Bank {
 
 #[cfg(test)]
 mod tests {
+    use std::time::{Duration, Instant};
+
+    use atomos_syscall_process::jobserver::Server;
     use atomos_testkit::timeout::Timeout;
     use proptest::prelude::*;
 
@@ -424,42 +414,48 @@ mod tests {
         assert_eq!(Allotment::new(0, 0).cores(), 1);
     }
 
-    /// `count` tokens of `bank`, waited for a start's bound at most.
-    fn waited(bank: &mut Bank, count: usize) -> Option<super::Tokens> {
-        bank.waited(count, Timeout::Start.duration())
-            .expect("asked")
+    /// `count` tokens of `bank`, waited for `within` at most as the thread
+    /// hands them over.
+    fn waited(bank: &mut Bank, count: usize, within: Duration) -> Option<super::Tokens> {
+        let deadline = Instant::now() + within;
+        loop {
+            if let Some(tokens) = bank.take(count).expect("asked") {
+                return Some(tokens);
+            }
+            let left = deadline.saturating_duration_since(Instant::now());
+            let token = bank.arriving.recv_timeout(left).ok()?;
+            bank.arrived(token).expect("read");
+        }
     }
 
+    /// Verifies: REQ-CI-663, REQ-CI-664. Technique: state transition of
+    /// the bank -- tokens handed out whole once they arrived, none while
+    /// every token is held, one given back arriving for the ask that waits.
+    /// Oracle: GNU make's protocol -- the run's jobserver holds as many
+    /// tokens as it was made with, and a token dropped is in the pipe
+    /// again, for whoever waits for it.
     #[test]
     fn tokens_are_handed_out_whole_once_they_arrived() {
-        let jobserver = jobserver::Client::new(3).expect("a jobserver");
-        let mut bank = Bank::new(&jobserver).expect("a bank");
-        let two = waited(&mut bank, 2).expect("two arrive");
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let server = Server::new_in(scratch.path(), 3).expect("a jobserver");
+        let mut bank = Bank::new(&server).expect("a bank");
+        let start = Timeout::Start.duration();
+        let two = waited(&mut bank, 2, start).expect("two arrive");
         assert_eq!(two.held(), 2);
-        let one = waited(&mut bank, 1).expect("the last arrives");
-        assert!(bank.take(1).expect("asked").is_none(), "none is left");
-        drop(two);
-        let again = waited(&mut bank, 2).expect("given back on drop, and arrived again");
-        assert_eq!((again.held(), one.held()), (2, 1));
-    }
-
-    /// Boundary value of the wait: a token that does not arrive within the
-    /// bound is none, and the request made for it is answered once the
-    /// token is given back (oracle: the jobserver's count, one token in
-    /// all).
-    #[test]
-    fn tokens_that_do_not_arrive_within_the_bound_are_none() {
-        let jobserver = jobserver::Client::new(1).expect("a jobserver");
-        let mut bank = Bank::new(&jobserver).expect("a bank");
-        let one = waited(&mut bank, 1).expect("the one arrives");
+        let one = waited(&mut bank, 1, start).expect("the last arrives");
         assert!(
-            bank.waited(1, std::time::Duration::ZERO)
-                .expect("asked")
-                .is_none(),
+            waited(&mut bank, 1, Duration::ZERO).is_none(),
             "none is left"
         );
-        drop(one);
-        assert_eq!(waited(&mut bank, 1).map(|tokens| tokens.held()), Some(1));
+        drop(two);
+        let again = waited(&mut bank, 2, start).expect("given back on drop, and arrived again");
+        assert_eq!((again.held(), one.held()), (2, 1));
+        assert!(server.try_take().expect("read").is_none(), "all held");
+        drop((again, one));
+        drop(bank);
+        // Held until counted: a token dropped at once would be read again.
+        let returned: Vec<_> = std::iter::from_fn(|| server.try_take().expect("read")).collect();
+        assert_eq!(returned.len(), 3, "a bank dropped holds none");
     }
 
     proptest! {
