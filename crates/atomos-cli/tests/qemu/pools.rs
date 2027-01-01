@@ -16,21 +16,22 @@
 //! (Q-454). And a disk of a pool imported said in use by the refusal of a
 //! serial no disk has (M8.64). And block cloning off, blocks cloned before
 //! still read and freed (Q-510, as amended on 2026-12-24). And the server's
-//! attack round, on a start of its own (decision 0152). And its power cut
-//! at a write of its dataset said synced, which it keeps, and at a file of
-//! its ESP put back, which it keeps only synced under its name (Q-335).
-//! And, measured on demand, OpenZFS's open defects met by the loads that
-//! reproduce them (measurement 0250), what a copy costs with cloning off
-//! (0348), and how long an app's draft takes to be kept beside a large
-//! copy (0494). And a pool's root properties and headroom held, a person's
-//! own mount without set-user-ID programs or devices, a full pool given
-//! room by the command its warning names (roadmap M19.20); and, measured
-//! on demand, what each `failmode`, normalised names and `/dev/zfs` do
-//! (0529). And attack-r35's act on the kept machine: a grant to
-//! everybody planted on its datasets, refused at ZFS's device, which is
-//! root's alone (M19.76). And a cluster's founding made once: a member
-//! whose etcd's data, on its pool, are lost founds nothing on empty data
-//! (M19.73).
+//! attack round, on a start of its own (decision 0152), and its base kept
+//! serving beside a run its own condition skips as an attack begins
+//! (realuse-r11-9). And its power cut at a write of its dataset said
+//! synced, which it keeps, and at a file of its ESP put back, which it
+//! keeps only synced under its name (Q-335). And, measured on demand,
+//! OpenZFS's open defects met by the loads that reproduce them (measurement
+//! 0250), what a copy costs with cloning off (0348), and how long an app's
+//! draft takes to be kept beside a large copy (0494). And a pool's root
+//! properties and headroom held, a person's own mount without set-user-ID
+//! programs or devices, a full pool given room by the command its warning
+//! names (roadmap M19.20); and, measured on demand, what each `failmode`,
+//! normalised names and `/dev/zfs` do (0529). And attack-r35's act on the
+//! kept machine: a grant to everybody planted on its datasets, refused at
+//! ZFS's device, which is root's alone (M19.76). And a cluster's founding
+//! made once: a member whose etcd's data, on its pool, are lost founds
+//! nothing on empty data (M19.73).
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
@@ -69,7 +70,7 @@ use crate::acceptance::pooled::{
     keeps_its_journal_through_a_flood_on_a_full_pool, loads_the_openzfs_its_build_signed,
     openzfs_defects_measured, reads_and_frees_what_was_cloned_before_cloning_was_off,
     refuses_a_key_that_is_not_the_dataset_s, refuses_a_pool_another_host_left_imported,
-    withstands_the_attack_round,
+    skipped::keeps_serving_beside_a_run_its_condition_skips, withstands_the_attack_round,
 };
 use crate::acceptance::pooled_journal::{journal_at_its_largest_measured, journal_rooms_measured};
 use crate::acceptance::pooled_lost::holds_what_needs_a_dataset_its_pool_lost;
@@ -249,6 +250,17 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     // makes the machine's own passphrase, which the hypervisor is handed.
     let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     loads_the_openzfs_its_build_signed(&workspace());
+}
+
+#[test]
+fn a_machine_with_a_pool_keeps_its_base_serving_beside_a_run_its_condition_skips() {
+    // realuse-r11 and realuse-r20 (2026-12-30), the office's file server:
+    // exhaustion:log_flood and exhaustion:disk_fill failed naming the
+    // minimum's raise lost, its run skipped by its own condition as the
+    // attack ran (realuse-r11-9, realuse-r21-5). Each claim asked beside a
+    // oneshot of the base its condition skips as the attack begins, broken
+    // without the skip and whole.
+    keeps_serving_beside_a_run_its_condition_skips(&workspace());
 }
 
 #[test]

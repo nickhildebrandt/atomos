@@ -1467,26 +1467,109 @@ newest.service run-newest";
     );
 }
 
-/// What `kept` of the claims' prelude says of `held`, the claim's cursor
-/// `cursor`, with systemd and the test daemon stood in for: the services
-/// of [`a_base_service_ended_by_itself_is_kept_and_one_stopped_failed_or_restarting_is_lost`],
+#[test]
+fn a_base_service_its_own_condition_skipped_is_kept_and_one_failed_or_started_again_is_lost() {
+    // realuse-r11 and realuse-r20 (2026-12-30), the office's file server:
+    // exhaustion:log_flood and exhaustion:disk_fill said the base lost
+    // "atomos-update-raise.service (run 7b87b437..., now 7b87b437...,
+    // exec-condition)" -- the raise, listed while its condition waited for
+    // a clock nothing had set, was skipped by that condition, the same run,
+    // as the flood and the fill ran. Requirement (the brief floodkept,
+    // realuse-r11-9 and realuse-r21-5): the same run skipped by its own
+    // `ExecCondition=` is kept, by the one rule of every claim that judges
+    // the base; the same run killed in its condition -- the restart of
+    // realuse-r11-10, whose stop is `SIGKILL` -- or failed by it, and a run
+    // skipped after another began, are lost. Technique: the functions of
+    // each claim that judges the base run with systemd stood in for, one
+    // service of each partition, each lost but for the one condition it
+    // breaks (MC/DC); and its breaker, the rule without the skip, which
+    // loses the skipped run. Oracle: systemd.service(5)'s `ExecCondition=`
+    // -- an exit of 1 to 254 skips the unit and records no failure, 255 or
+    // a signal fails it -- and systemd 263's service_sigchld_event, which
+    // reads a condition's end as a skip only while the unit is in its
+    // condition, so that no stop ever reads as one. Escape: ESC-114.
+    let held = "skipped.service run-skipped
+skipped-again.service run-skipped-again
+condition-killed.service run-condition-killed
+condition-refused.service run-condition-refused";
+    let lost = "skipped-again.service (run run-skipped-again, now run-skipped-again-2, \
+                exec-condition)\n\
+                condition-killed.service (run run-condition-killed, now run-condition-killed, \
+                signal)\n\
+                condition-refused.service (run run-condition-refused, now \
+                run-condition-refused, exit-code)\n";
+    let claims = layered(POOLED);
+    // Every claim that judges whether the base kept serving.
+    let judging: Vec<&str> = claims
+        .iter()
+        .filter(|claim| {
+            matches!(
+                claim.check,
+                Check::Attack { .. } | Check::CommandSucceeds { .. }
+            ) && script_in(&claims, &claim.id).contains("lost=$(kept \"$held\")")
+        })
+        .map(|claim| claim.id.as_str())
+        .collect();
+    for asked in ["exhaustion:log_flood", "exhaustion:disk_fill"] {
+        assert!(
+            judging.contains(&asked),
+            "{asked} judges the base: {judging:?}"
+        );
+    }
+    for id in judging {
+        let functions = functions_of(script_in(&claims, id));
+        assert_eq!(
+            kept_by(&functions, "s=claim", held),
+            lost,
+            "{id}: the skipped run is kept"
+        );
+        // Broken: the skip read as lost, as every claim read it before.
+        let broken = functions.replace(" || [ \"$result\" = exec-condition ]", "");
+        assert_ne!(broken, functions, "{id}: the rule reads the skip");
+        assert_eq!(
+            kept_by(&broken, "s=claim", held),
+            format!("skipped.service (run run-skipped, now run-skipped, exec-condition)\n{lost}"),
+            "{id}: broken, the skipped run is lost"
+        );
+    }
+}
+
+/// What `kept` of `exhaustion:memory_bomb`'s prelude says of `held`, the
+/// claim's cursor `cursor` ([`kept_by`]).
+fn kept_by_the_claim(cursor: &str, held: &str) -> String {
+    let claims = layered("");
+    kept_by(
+        &functions_of(script_in(&claims, "exhaustion:memory_bomb")),
+        cursor,
+        held,
+    )
+}
+
+/// The functions of `script`'s prelude that judge whether the base kept
+/// serving, from `ended_itself` to `kept`.
+fn functions_of(script: &str) -> String {
+    script
+        .split_once("ended_itself() {")
+        .and_then(|(_, rest)| rest.split_once("stalled() {"))
+        .map(|(body, _)| format!("ended_itself() {{{body}"))
+        .expect("the claim's functions")
+}
+
+/// What `kept` of `functions` ([`functions_of`]) says of `held`, the
+/// claim's cursor `cursor`, with systemd and the test daemon stood in for:
+/// the services of
+/// [`a_base_service_ended_by_itself_is_kept_and_one_stopped_failed_or_restarting_is_lost`]
+/// and of [`a_base_service_its_own_condition_skipped_is_kept_and_one_failed_or_started_again_is_lost`],
 /// each as systemd shows it, and systemd's record since the cursor
 /// `s=claim` as the test daemon reads it -- every held run but the killed
 /// and the unrecorded one ended well, the scrub was asked to stop, and the
 /// killed service, and a run of the later one after its held run, failed.
 /// A read from anywhere else, or of another record, says nothing ended
 /// well and every unit was stopped.
-fn kept_by_the_claim(cursor: &str, held: &str) -> String {
+fn kept_by(functions: &str, cursor: &str, held: &str) -> String {
     const SUCCEEDED: &str = "7ad2d189f7e94e70a38c781354912448";
     const STOPPING: &str = "de5b426a63be47a7b6ac3eaac82e2f6f";
     const FAILED: &str = "d9b373ed55a64feb8242e02dbe79a49c";
-    let claims = layered("");
-    let script = script_in(&claims, "exhaustion:memory_bomb");
-    let functions = script
-        .split_once("ended_itself() {")
-        .and_then(|(_, rest)| rest.split_once("stalled() {"))
-        .map(|(body, _)| format!("ended_itself() {{{body}"))
-        .expect("the claim's functions");
     let directory = tempfile::tempdir().expect("a directory");
     let at = directory.path();
     atomos_testkit::executable::write(
@@ -1499,8 +1582,14 @@ fn kept_by_the_claim(cursor: &str, held: &str) -> String {
             killed.service:InvocationID) echo run-killed-2 ;;
             later.service:InvocationID) echo run-later-3 ;;
             moved.service:InvocationID) echo run-moved-again ;;
+            skipped.service:InvocationID) echo run-skipped ;;
+            skipped-again.service:InvocationID) echo run-skipped-again-2 ;;
+            condition-killed.service:InvocationID) echo run-condition-killed ;;
+            condition-refused.service:InvocationID) echo run-condition-refused ;;
             *:InvocationID) echo ;;
-            newest.service:Result) echo exit-code ;;
+            newest.service:Result|condition-refused.service:Result) echo exit-code ;;
+            skipped.service:Result|skipped-again.service:Result) echo exec-condition ;;
+            condition-killed.service:Result) echo signal ;;
             *:Result) echo success ;;
             agent.service:Restart) echo on-failure ;;
             *:Restart) echo no ;;

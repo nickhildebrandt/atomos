@@ -1012,6 +1012,18 @@ fn raise(settable: bool) -> Service {
         "boot-complete.target".to_owned(),
         "systemd-bless-boot.service".to_owned(),
     ];
+    // Its condition's wait for the clock ends by its own time or the clock
+    // set, never by the clock's keeper stopping: nothing binds the raise to
+    // the keeper, and the wait watches the keeper's directory anew where it
+    // is made again. A restart asked while the wait runs -- as
+    // `updates:clock_wait_unprivileged` asks one, the keeper stopped, to
+    // find the wait among its processes (realuse-r11-10) -- stops it by
+    // `SIGKILL`, the first process of a PID namespace of its own that
+    // answers no `SIGTERM` (`crate::systemd`'s `stopping`): that run fails
+    // with result `signal`, as systemd records a step its stop killed, and
+    // the run it starts waits its whole patience again. A pass its condition
+    // skips records no failure (`exec-condition`), and the layers' claims
+    // count it as the base kept serving.
     service.run_if = vec![
         Command::of(&[PROGRAM, "marked-good"]),
         clock_waited(settable, RAISE_CLOCK_PATIENCE),
@@ -1117,13 +1129,16 @@ fn clock_said(settable: bool) -> &'static str {
 }
 
 /// The wait for the clock to be set that the minimum's raise runs, inside
-/// its sandbox: `atomos-time wait` -- the kernel asked whether the
-/// clock is set, a second of error at most, which its keeper marks only
-/// from a source that proved who it is -- for `patience` seconds where
-/// something can set the clock (`settable`), once where nothing the machine
-/// reaches can: a wait would delay that verdict and never change it. It
-/// ends well once the clock is set, with status 3 once the time is up, and
-/// says which; no shell, and no capability.
+/// its sandbox: `atomos-time wait` -- the kernel asked whether the clock is
+/// set, a second of error at most, which its keeper marks only from a
+/// source that proved who it is -- for `patience` seconds where something
+/// can set the clock (`settable`), once where nothing the machine reaches
+/// can: a wait would delay that verdict and never change it. It ends well
+/// once the clock is set, with status 3 once the time is up -- the one skip
+/// it chooses -- and with 255 where it could not judge the clock, which
+/// systemd counts as a failed condition and never as a skip
+/// (`atomos_time::program::UNWAITED`), and says which; no shell, and no
+/// capability.
 fn clock_waited(settable: bool, patience: u32) -> Command {
     let seconds = if settable { patience } else { 0 }.to_string();
     Command::of(&[atomos_config::schema::time::PROGRAM, "wait", &seconds])

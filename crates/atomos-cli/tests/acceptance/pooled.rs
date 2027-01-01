@@ -46,6 +46,8 @@ pub(crate) mod asked_again;
 mod binding;
 #[path = "pooled_held.rs"]
 pub(crate) mod held;
+#[path = "pooled_skipped.rs"]
+pub(crate) mod skipped;
 
 /// A virtual machine with a pool, which gets OpenZFS, that root logs in to
 /// by the key its build made, and whose vault its hypervisor opens.

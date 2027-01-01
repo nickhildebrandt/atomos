@@ -565,6 +565,17 @@ pub fn trusted(
 /// of its own (`SuccessExitStatus=3`).
 pub const NOT_YET: u8 = 3;
 
+/// What `wait`'s exit status is where it could not judge the clock -- the
+/// kernel would not say, or the clock's changes could not be watched or
+/// waited for: 255, which systemd counts as a failed `ExecCondition=`, where
+/// it counts every status from 1 to 254 as the condition's skip
+/// (systemd.service(5)). So a unit that waits for the clock in its condition,
+/// as the minimum's raise does, fails where its wait failed, and is skipped
+/// only by the one answer a wait chooses, [`NOT_YET`]: a failure of its own
+/// -- its inotify or timer refused under exhaustion, say -- is never read as
+/// a pass skipped (the review of the brief floodkept, finding 1).
+pub const UNWAITED: u8 = 255;
+
 /// `atomos-time wait SECONDS`: the one wait for the clock
 /// ([`waiting::on_the_machine`], which the updater's check of the minimum
 /// version waits by too), `within` at most, woken by the time service's
@@ -579,7 +590,7 @@ pub fn wait_on_the_machine(within: Duration, journal: &mut dyn Journal) -> ExitC
 /// own rule gives it ([`Waited::warning`]), and its exit status: success
 /// where the kernel says the clock is synchronised, [`NOT_YET`] where the
 /// time ran out or nothing can set the clock -- never taken for
-/// synchronised -- and a failure, said as an error with its cause, where
+/// synchronised -- and [`UNWAITED`], said as an error with its cause, where
 /// the kernel would not say or the clock's changes could not be watched or
 /// waited for.
 pub fn said_waited(waited: Result<Waited, waiting::Error>, journal: &mut dyn Journal) -> ExitCode {
@@ -603,7 +614,7 @@ pub fn said_waited(waited: Result<Waited, waiting::Error>, journal: &mut dyn Jou
                     journal.say(Priority::Error, &CLOCK_CHANGES_UNWATCHED, said(&error));
                 }
             }
-            ExitCode::FAILURE
+            ExitCode::from(UNWAITED)
         }
     }
 }

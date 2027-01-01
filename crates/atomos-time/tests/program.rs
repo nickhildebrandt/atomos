@@ -403,11 +403,15 @@ fn the_end_of_a_wait_is_said_at_its_weight_and_given_as_the_exit_status() {
     // Requirement: decision 0207 -- `atomos-time wait` ends well only where
     // the kernel says the clock is synchronised; a wait whose time ran out,
     // or that nothing can end, ends with its own status, the unit's
-    // `SuccessExitStatus=`, and a failed one fails, each said in the
-    // journal at its weight. Technique: every end of the shared wait
+    // `SuccessExitStatus=`, and a failed one fails with 255, the one status
+    // a unit's `ExecCondition=` fails by rather than skip (REQ-TIME-200, as
+    // amended 2027-01-01 on the review of the brief floodkept), each said
+    // in the journal at its weight. Technique: every end of the shared wait
     // (`atomos_time_record::waiting`), and each failure with its cause.
     // Oracle: the status the time module's unit counts as no failure,
-    // `NOT_YET`, and the catalogue's message of each end at its priority.
+    // `NOT_YET`; systemd.service(5), which skips a unit whose condition
+    // exits 1 to 254 and fails it on 255; and the catalogue's message of
+    // each end at its priority.
     use atomos_syscall::malformed::Unreadable;
     use atomos_time_record::waiting::{Error, Waited};
     let ended = |waited| {
@@ -432,15 +436,17 @@ fn the_end_of_a_wait_is_said_at_its_weight_and_given_as_the_exit_status() {
         let entry = the_one(&said, "clock-not-synchronised", Priority::Warning);
         assert_eq!(entry.text, waited.to_string());
     }
+    // A failure of its own is a failed condition, never a skip.
+    assert_eq!(program::UNWAITED, 255);
     let (status, said) = ended(Err(Error::Unwatched(Errno::NOENT)));
-    assert_eq!(status, ExitCode::FAILURE);
+    assert_eq!(status, ExitCode::from(program::UNWAITED));
     let entry = the_one(&said, "clock-changes-unwatched", Priority::Error);
     assert_eq!(
         entry.text,
         "the clock's changes could not be watched: No such file or directory (os error 2)"
     );
     let (status, said) = ended(Err(Error::Unheard(Unreadable::Kernel(Errno::BADF))));
-    assert_eq!(status, ExitCode::FAILURE);
+    assert_eq!(status, ExitCode::from(program::UNWAITED));
     let entry = the_one(&said, "clock-changes-unwatched", Priority::Error);
     assert_eq!(
         entry.text,
@@ -448,7 +454,7 @@ fn the_end_of_a_wait_is_said_at_its_weight_and_given_as_the_exit_status() {
          descriptor (os error 9)"
     );
     let (status, said) = ended(Err(Error::Unread(Errno::NOENT)));
-    assert_eq!(status, ExitCode::FAILURE);
+    assert_eq!(status, ExitCode::from(program::UNWAITED));
     the_one(&said, "clock-state-unreadable", Priority::Error);
 }
 

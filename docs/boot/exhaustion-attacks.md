@@ -126,13 +126,19 @@ kill claim asks it (`layers:lower_layers_serve`):
   result (`SD_MESSAGE_UNIT_FAILURE_RESULT`), and whose run held before the
   attack ended well by systemd's own record of that run: PID 1's
   "Deactivated successfully" (`SD_MESSAGE_UNIT_SUCCESS`) with that run's
-  invocation. Whether the bus has started it again since does not count,
-  so long as its newest run has not failed (NetworkManager's dispatcher,
+  invocation. Whether the bus has started it again since does not count, so
+  long as its newest run has not failed (NetworkManager's dispatcher,
   started by the bus at each renewal of a lease, ended ten seconds later,
   and the next renewal could start it again within the attack: the router's
   and pairwise v1's QEMU runs of 2026-12-25, before the dispatcher left the
-  image). A run killed or failed records
-  no success, and is lost whether or not it was started again; one with a
+  image). A run its own `ExecCondition=` chose to skip
+  (`Result=exec-condition`, which systemd counts no failure and never gives
+  a run it was asked to stop) ended nothing badly -- a condition that could
+  not judge fails its unit instead, as `atomos-time wait` does with status
+  255. So is the minimum's raise, waiting in its condition for the clock,
+  skipped where the clock is not set within its time (realuse-r11's and
+  realuse-r20's file server, 2026-12-30). A run killed or failed records no
+  success, and is lost whether or not it was started again; one with a
   `Restart=` that is gone, or one stopped, by hand or by anyone, is lost
   whatever its result;
 - **it starts a process** within twenty seconds of the time its machine

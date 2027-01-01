@@ -36,7 +36,7 @@ use atomos_arguments::{
 
 use crate::program::{
     Directory, FORGET, HELD, JUMPED, Keeper, MACHINE_ID, NOT_YET, Namespace, Retained, STEERED,
-    UNSETTABLE, UNTRUSTED,
+    UNSETTABLE, UNTRUSTED, UNWAITED,
 };
 
 /// The time service's command line.
@@ -51,6 +51,14 @@ pub static COMMAND_LINE: Program = Program {
 static NOT_SYNCHRONISED: Exit = Exit {
     status: NOT_YET,
     meaning: "not yet: the seconds were up before the kernel said the clock is synchronised",
+};
+
+/// 255: `wait` could not judge the clock ([`UNWAITED`]): a failed
+/// condition, never its skip, where a unit waits in its `ExecCondition=`.
+static WAIT_FAILED: Exit = Exit {
+    status: UNWAITED,
+    meaning: "failed: the clock's state could not be read, or its changes watched; a unit's \
+              condition that waits fails, and is never skipped, by it",
 };
 
 /// 4: the retention held archived files its days would remove by their
@@ -76,7 +84,7 @@ static CLOCK_JUMPED: Exit = Exit {
 };
 
 /// Every status the program ends with.
-static EXITS: [&Exit; 7] = [
+static EXITS: [&Exit; 8] = [
     &SUCCESS,
     &FAILURE,
     &USAGE,
@@ -84,6 +92,7 @@ static EXITS: [&Exit; 7] = [
     &FILES_HELD,
     &NO_TIME_TRUSTED,
     &CLOCK_JUMPED,
+    &WAIT_FAILED,
 ];
 
 /// What a role ends with that neither waits nor holds files.
@@ -137,7 +146,7 @@ pub static WAIT: Command = Command {
         Arity::One,
         "how long to wait for the clock, in seconds",
     )],
-    exits: &[&SUCCESS, &FAILURE, &USAGE, &NOT_SYNCHRONISED],
+    exits: &[&SUCCESS, &WAIT_FAILED, &USAGE, &NOT_SYNCHRONISED],
     ..Command::named("wait", "Wait for the clock to be synchronised")
 };
 
