@@ -167,6 +167,9 @@ atomos-syscall = { workspace = true }
 # one seeded stream, which the restore claim draws its files from
 # (CONTRIBUTING.md §5d rule 28).
 atomos-syscall-process = { workspace = true }
+# The locale a session's messages are in, by the desktop's one resolver
+# (decision 0331).
+atomos-textdomain = { workspace = true }
 # The firmware's variables, read at their one place: what `capture
 # variables` keeps and the claims hold the machine's start to.
 atomos-uefi-variables = { workspace = true }

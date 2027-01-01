@@ -31,7 +31,8 @@
 //!
 //! and the **message catalogues of the libraries** with a domain of their
 //! own ([`atomos_programs::CATALOGUE_LIBRARIES`]: the desktop's one writer
-//! of quantities), each language its `po/LINGUAS` ships, as a program's.
+//! of quantities and its one writer of times), each language its
+//! `po/LINGUAS` ships, as a program's.
 //!
 //! An app's **AppStream metadata** (`data/<id>.metainfo.xml.in`) is not
 //! in it: it is what a software centre reads, an image has none, and no

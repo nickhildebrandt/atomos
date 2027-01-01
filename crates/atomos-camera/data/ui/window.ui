@@ -398,12 +398,12 @@
       </item>
       <item>
         <attribute name="action">win.countdown</attribute>
-        <attribute name="label" translatable="yes" comments="TRANSLATORS this is time for a countdown in seconds">3s</attribute>
+        <attribute name="label" translatable="yes" comments="TRANSLATORS this is time for a countdown in seconds">3&#160;s</attribute>
         <attribute name="target">three-seconds</attribute>
       </item>
       <item>
         <attribute name="action">win.countdown</attribute>
-        <attribute name="label" translatable="yes" comments="TRANSLATORS this is time for a countdown in seconds">10s</attribute>
+        <attribute name="label" translatable="yes" comments="TRANSLATORS this is time for a countdown in seconds">10&#160;s</attribute>
         <attribute name="target">ten-seconds</attribute>
       </item>
     </section>

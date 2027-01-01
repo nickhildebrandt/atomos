@@ -171,7 +171,7 @@ fn the_round_after_a_step_s_reboot_is_waited_for_as_the_first_round_of_a_boot() 
     // machine's first round of a boot.
     let collapsed = said.split_ascii_whitespace().collect::<Vec<_>>().join(" ");
     let first = "the settling after it began with the machines' first round of the boot, waited \
-                 for up to 15 min 00 s";
+                 for up to 15\u{a0}min";
     for step in [1, 2] {
         let note = format!("note: {test}/{step}: {first}");
         assert!(collapsed.contains(&note), "{note}:\n{said}");

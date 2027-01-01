@@ -2,8 +2,8 @@ exit: 1
 --- standard output
 --- standard error
 Validate ./gw.atomos.yaml · 6 steps
- ✓ [1/6] Read configuration and resolve variables [..] s
-   [2/6] Check schema and coherence                                               failed after [..] s
+ ✓ [1/6] Read configuration and resolve variables [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
 error[choice-not-written]: ./atomos.project.yaml: `plane` is not written
  --> ./atomos.project.yaml, after line 32
   |

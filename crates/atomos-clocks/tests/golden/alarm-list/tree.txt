@@ -22,7 +22,7 @@ Window AtomosClocksWindow [named]
                                       Generic GtkBox
                                         Generic GtkBox
                                           Label GtkLabel "Wake" [named]
-                                        Label GtkLabel "07\u{200e}\u{2236}30" [named]
+                                        Label GtkLabel "07\u{2236}30" [named]
                                         Label GtkLabel "Weekdays" [named]
                                       Switch GtkSwitch [named]
                                         None GtkImage
@@ -35,7 +35,7 @@ Window AtomosClocksWindow [named]
                                       Generic GtkBox
                                         Generic GtkBox
                                           Label GtkLabel "Alarm Call was missed" [named]
-                                        Label GtkLabel "09\u{200e}\u{2236}30" [named]
+                                        Label GtkLabel "09\u{2236}30" [named]
                                       Switch GtkSwitch [named]
                                         None GtkImage
                                         None GtkImage
@@ -47,7 +47,7 @@ Window AtomosClocksWindow [named]
                                       Generic GtkBox
                                         Generic GtkBox
                                           Label GtkLabel "Alarm" [named]
-                                        Label GtkLabel "12\u{200e}\u{2236}15" [named]
+                                        Label GtkLabel "12\u{2236}15" [named]
                                       Switch GtkSwitch [named]
                                         None GtkImage
                                         None GtkImage
@@ -59,7 +59,7 @@ Window AtomosClocksWindow [named]
                                       Generic GtkBox
                                         Generic GtkBox
                                           Label GtkLabel "Gym" [named]
-                                        Label GtkLabel "18\u{200e}\u{2236}00" [named]
+                                        Label GtkLabel "18\u{2236}00" [named]
                                       Switch GtkSwitch [named]
                                         None GtkImage
                                         None GtkImage
