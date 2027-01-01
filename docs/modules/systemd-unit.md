@@ -256,7 +256,10 @@ to it (`AmbientCapabilities=`) in the same drop-in, or root for one of the close
 cases of a package's daemon (`DaemonUser::Root`, below), said in the drop-in; `timer` by
 [storage](storage.md), for each pool's scrub and its error counters' check --
 a `.timer` beside a service of atomos's own, which it writes with it, on its
-calendar, spread at random by `RandomizedDelaySec=`, `Persistent=yes`, enabled
+calendar, spread at random by `RandomizedDelaySec=`, `Persistent=yes` where
+its moments are more than an hour apart -- one that fires every hour or more
+often comes back within the hour anyway, and would touch its stamp on the
+pool each time ([REQ-STORAGE-354](../specification/storage.md)) --, enabled
 for `timers.target` by a relative link, the service too where it starts as the
 timers do (`First::WithTheTimers`: the [threat feeds' fetcher](threats.md)),
 a part that is empty, more than one line or holds a `%` refused with nothing
