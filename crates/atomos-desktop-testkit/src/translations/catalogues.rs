@@ -439,12 +439,13 @@ impl Catalogues {
     }
 
     /// Each language `LINGUAS` names whose plural rule, where the template
-    /// has a plural message, is not one the C library reads as written
-    /// (else it takes the Germanic rule, two forms and `n != 1`), whose
-    /// plural translations do not each give as many forms as the rule
-    /// has, or that CLDR's integer samples for the language
-    /// (`data/cldr/plurals.xml`) contradict: a sample the rule gives
-    /// no form of the catalogue, a form no sample reaches, or -- where the
+    /// has a plural message, is not one the build takes
+    /// ([`atomos_gettext::plural::Rule::compiled`]: read as the C library
+    /// reads it, the one it reads in the whole header, every count up to a
+    /// million given a form the language has), whose plural translations
+    /// do not each give as many forms as the rule has, or that CLDR's
+    /// integer samples for the language (`data/cldr/plurals.xml`)
+    /// contradict: a form no sample reaches, or -- where the
     /// rule has a form for each of CLDR's categories -- a form that holds
     /// samples of two, a number said in another's words; where it has
     /// fewer, the team's choice, 1 in the form of a sample CLDR says as
@@ -476,7 +477,7 @@ impl Catalogues {
                 }
                 Some(Err(error)) => {
                     found.push(format!(
-                        "{name}: the Plural-Forms {:?} does not read ({}), and the C library takes the Germanic rule; write the language's rule",
+                        "{name}: the Plural-Forms {:?} is not taken ({}); write the language's rule",
                         language.catalogue.header("Plural-Forms").unwrap_or_default(),
                         atomos_error::said(&error)
                     ));
@@ -623,6 +624,8 @@ fn access_keys(label: &str) -> Vec<String> {
 /// ([`Catalogues::plural_rule_findings`]), each said.
 fn disagreements(name: &str, rule: &plural::Rule, samples: &[(String, u64)]) -> Vec<String> {
     let mut found = Vec::new();
+    // The build's check (`plural::Rule::compiled`) gave every count up to
+    // a million a form the language has; a sample past it is checked here.
     let mut reached = vec![false; rule.forms()];
     for (category, number) in samples {
         match rule.form(*number) {
@@ -957,7 +960,7 @@ mod tests {
     use atomos_gettext::{Catalogue, Entry, Message};
     use tempfile::TempDir;
 
-    use super::{Catalogues, Mode, golden};
+    use super::{Catalogues, Mode, disagreements, golden};
     use crate::translations::{Error, Template};
 
     const OPEN: Message = Message::new("Open");
@@ -1198,7 +1201,15 @@ mod tests {
                 &["%d Datei", "%d Dateien"]
             ),
             [
-                "de: the Plural-Forms \"nplurals=2; plural=n%10=1;\" does not read (the plural rule's expression does not read at byte 4), and the C library takes the Germanic rule; write the language's rule"
+                "de: the Plural-Forms \"nplurals=2; plural=n%10=1;\" is not taken (the plural rule's expression does not read at byte 4); write the language's rule"
+            ]
+        );
+        // A rule that reads, and gives a count a form the language lacks:
+        // the build checks every count up to a million.
+        assert_eq!(
+            found(Some("nplurals=2; plural=n;"), &["%d Datei", "%d Dateien"]),
+            [
+                "de: the Plural-Forms \"nplurals=2; plural=n;\" is not taken (the plural rule gives the count 2 the form 2, and the language has 2 forms); write the language's rule"
             ]
         );
         assert_eq!(
@@ -1222,13 +1233,16 @@ mod tests {
             ),
             ["de: \"%d file\" gives 2 forms, and the rule has 3"]
         );
-        // A sample the rule gives no form of the catalogue's.
+        // A rule that gives a count no form the catalogue has is not
+        // taken: the build checks every count up to a million.
         assert_eq!(
             found(
                 Some("nplurals=2; plural=n == 3 ? 2 : n != 1;"),
                 &["%d Datei", "%d Dateien"]
             ),
-            ["de: the rule gives 3 (CLDR's other) no form of its 2"]
+            [
+                "de: the Plural-Forms \"nplurals=2; plural=n == 3 ? 2 : n != 1;\" is not taken (the plural rule gives the count 3 the form 2, and the language has 2 forms); write the language's rule"
+            ]
         );
     }
 
@@ -2259,5 +2273,24 @@ mod tests {
             "a language that says no number of forms has two"
         );
         assert_eq!(portuguese.entries[2].translations, ["Salvar"]);
+    }
+
+    /// Verifies: R9.5. Technique: boundary -- a CLDR sample past the
+    /// million the build checks. Oracle: the rule's own evaluation, which
+    /// gives that count a form the language lacks.
+    #[test]
+    fn a_sample_past_the_build_s_check_is_held_to_the_rule_here() {
+        let rule =
+            atomos_gettext::plural::Rule::read("nplurals=2; plural=n > 1000000 ? 2 : n != 1;")
+                .expect("a rule");
+        let samples = [
+            ("one".to_owned(), 1),
+            ("other".to_owned(), 2),
+            ("other".to_owned(), 2_000_000),
+        ];
+        assert_eq!(
+            disagreements("de", &rule, &samples),
+            ["de: the rule gives 2000000 (CLDR's other) no form of its 2"]
+        );
     }
 }

@@ -35,8 +35,10 @@
 
 use std::collections::{HashMap, HashSet};
 
+use atomos_gettext::locale::Locale;
+
 use crate::exec::{self, Command};
-use crate::keyfile::{self, KeyFile, Locale, Malformed, Value};
+use crate::keyfile::{self, KeyFile, Malformed, Value};
 
 /// The group every desktop entry begins with.
 pub const GROUP: &str = "Desktop Entry";
@@ -333,7 +335,7 @@ fn shaped(file: &KeyFile) -> Result<Shape<'_>, Error> {
         let formed = key
             .chars()
             .all(|character| character.is_ascii_alphanumeric() || character == '-')
-            && locale.is_none_or(|locale| locale.parse::<Locale>().is_ok());
+            && locale.is_none_or(|locale| atomos_gettext::locale::read(locale).is_ok());
         if !formed {
             return Err(Error::KeyName {
                 group: group.to_owned(),

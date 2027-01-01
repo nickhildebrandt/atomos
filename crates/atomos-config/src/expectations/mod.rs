@@ -1561,7 +1561,7 @@ pub enum Check {
     },
     /// The messages of a catalogue are, for a locale, the translations
     /// its upstream release gives them, as the C library looks each up:
-    /// the directories [`atomos_gettext::lookup_order`] names for the
+    /// the directories [`atomos_gettext::locale::Locale::lookup_order`] names for the
     /// locale under `/usr/share/locale`, the first catalogue of the domain
     /// that holds the message answering it (roadmap M12.36).
     Translated {

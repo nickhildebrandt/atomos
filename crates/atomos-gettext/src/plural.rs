@@ -16,6 +16,26 @@
 //! catalogue that ships such a header is translated wrongly in every
 //! language whose rule is another, which is why it is refused here, not
 //! taken over.
+//!
+//! A rule read is a small program ([`Rule`]): the expression's operations
+//! laid out in the order they are evaluated, on a stack whose depth the
+//! reading measured, the conditional and C's `||` and `&&` as jumps over
+//! what they leave unevaluated -- so that evaluating it recurses nowhere and
+//! allocates its stack once. Two readings are the C library's and the
+//! build's:
+//!
+//! - [`Rule::of_header`], a catalogue's rule as the C library takes it at
+//!   run time (`extract_plural`): the first `plural=` and the first
+//!   `nplurals=` anywhere in the header, and the Germanic rule where either
+//!   does not read -- so that a lookup in Rust chooses the form the C
+//!   library chooses for every catalogue, a refused one included;
+//! - [`Rule::compiled`], the build's: the header's `Plural-Forms` field
+//!   alone, refused where another line of the header names `nplurals=` or
+//!   `plural=` before it -- where the C library would read that line
+//!   instead -- and refused where the expression gives any count from
+//!   nought to [`CHECKED`] no form the language has ([`Rule::checked`]).
+//!   Every catalogue that ships is held to it, so a rule whose index runs
+//!   past `nplurals` or divides by nought never reaches a person.
 
 /// Why a `Plural-Forms` field does not read as a rule.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -44,7 +64,53 @@ pub enum Error {
         /// Where the bound was passed.
         at: usize,
     },
+    /// The expression gives a count an index past the language's forms:
+    /// the C library would show the first form, the singular, for it.
+    #[error(
+        "the plural rule gives the count {count} the form {form}, and the language has {forms} forms"
+    )]
+    Beyond {
+        /// The first count, from nought, that is given it.
+        count: u64,
+        /// The index it is given, counted from nought.
+        form: u64,
+        /// How many forms the language has (`nplurals`).
+        forms: usize,
+    },
+    /// The expression divides by nought for a count, which raises `SIGFPE`
+    /// in the C library.
+    #[error("the plural rule divides by nought for the count {count}")]
+    Undefined {
+        /// The first count, from nought, that it does so for.
+        count: u64,
+    },
+    /// A line of the header before its `Plural-Forms` field, or a header
+    /// without that field, names `nplurals=` or `plural=`: the C library
+    /// reads the first of each anywhere in the header (`msgfmt -c` refuses
+    /// such a header too).
+    #[error("the header's line {line:?} names the plural rule before its Plural-Forms field")]
+    Elsewhere {
+        /// The line, as the header writes it.
+        line: String,
+    },
+    /// The header has no `Plural-Forms` field.
+    #[error("the header has no Plural-Forms field")]
+    Absent,
+    /// The C library reads the header's rule otherwise than its field
+    /// says: a character it ends the expression at, or reads as none -- a
+    /// carriage return after it, say -- where the field's line ends.
+    #[error("the C library reads the Plural-Forms field {field:?} otherwise than it is written")]
+    Misread {
+        /// The field's value.
+        field: String,
+    },
 }
+
+/// The counts, from nought, a rule is evaluated for before it is taken
+/// ([`Rule::checked`]): a million, past which no language's rule GNOME's
+/// teams write gives a count a form it gives none below it -- their rules
+/// look at the last two or three digits.
+pub const CHECKED: u64 = 1_000_000;
 
 /// How deep an expression may nest -- parentheses, `?:` and `!` -- before
 /// it is refused; Arabic's rule, the deepest GNOME's teams write, nests
@@ -60,7 +126,136 @@ pub const LONGEST: usize = 512;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Rule {
     forms: usize,
-    expression: Expression,
+    program: Program,
+}
+
+/// An expression laid out for evaluation: its instructions in order, and
+/// the deepest its stack of values grows.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Program {
+    instructions: Vec<Instruction>,
+    depth: usize,
+}
+
+/// One step of a [`Program`]; a jump names the instruction it goes on at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Instruction {
+    /// Pushes the count, `n`.
+    Number,
+    /// Pushes a constant.
+    Constant(u64),
+    /// Replaces the top value by its negation, `!`.
+    Not,
+    /// Replaces the two top values by the operator applied to them, the
+    /// lower its left operand.
+    Binary(Operator),
+    /// Where the top value's truth is `decides`, replaces it by that truth
+    /// and goes on at the instruction named, past the right side and its
+    /// operator: `||`'s left side true, or `&&`'s false, leaves the right
+    /// side unevaluated, as C does. Otherwise the value stays, the left
+    /// operand of the operator after the right side.
+    Decided {
+        /// The truth that decides.
+        decides: bool,
+        /// Where to go on.
+        to: usize,
+    },
+    /// Takes the top value and goes on at the instruction named where it is
+    /// nought: a conditional's way to its `otherwise`.
+    Unless(usize),
+    /// Goes on at the instruction named.
+    Jump(usize),
+}
+
+impl Program {
+    /// `expression`'s program.
+    fn of(expression: &Expression) -> Self {
+        let mut program = Self {
+            instructions: Vec::new(),
+            depth: 0,
+        };
+        program.lay(expression, 0);
+        program
+    }
+
+    /// Lays `expression` out after what is laid, with `stacked` values
+    /// below it, and notes how deep the stack grows.
+    fn lay(&mut self, expression: &Expression, stacked: usize) {
+        self.depth = self.depth.max(stacked + 1);
+        match expression {
+            Expression::Number => self.instructions.push(Instruction::Number),
+            Expression::Constant(value) => self.instructions.push(Instruction::Constant(*value)),
+            Expression::Not(operand) => {
+                self.lay(operand, stacked);
+                self.instructions.push(Instruction::Not);
+            }
+            Expression::Binary(operator, left, right) => {
+                self.lay(left, stacked);
+                let decided = self.instructions.len();
+                let shortened = matches!(operator, Operator::Or | Operator::And);
+                if shortened {
+                    self.instructions.push(Instruction::Jump(0));
+                }
+                self.lay(right, stacked + 1);
+                self.instructions.push(Instruction::Binary(*operator));
+                if shortened {
+                    self.instructions[decided] = Instruction::Decided {
+                        decides: *operator == Operator::Or,
+                        to: self.instructions.len(),
+                    };
+                }
+            }
+            Expression::Conditional(condition, then, otherwise) => {
+                self.lay(condition, stacked);
+                let unless = self.instructions.len();
+                self.instructions.push(Instruction::Jump(0));
+                self.lay(then, stacked);
+                let past = self.instructions.len();
+                self.instructions.push(Instruction::Jump(0));
+                self.instructions[unless] = Instruction::Unless(self.instructions.len());
+                self.lay(otherwise, stacked);
+                self.instructions[past] = Instruction::Jump(self.instructions.len());
+            }
+        }
+    }
+
+    /// The program's value for `n`, on `stack`, which it empties first;
+    /// `None` where it divides by nought. Every jump goes forward, so the
+    /// program ends after as many steps as it has instructions at most.
+    fn run(&self, n: u64, stack: &mut Vec<u64>) -> Option<u64> {
+        stack.clear();
+        let mut at = 0;
+        while let Some(instruction) = self.instructions.get(at) {
+            at += 1;
+            match *instruction {
+                Instruction::Number => stack.push(n),
+                Instruction::Constant(value) => stack.push(value),
+                Instruction::Not => {
+                    let operand = stack.pop()?;
+                    stack.push(u64::from(operand == 0));
+                }
+                Instruction::Binary(operator) => {
+                    let right = stack.pop()?;
+                    let left = stack.pop()?;
+                    stack.push(operator.applied(left, right)?);
+                }
+                Instruction::Decided { decides, to } => {
+                    let value = stack.last_mut()?;
+                    if (*value != 0) == decides {
+                        *value = u64::from(decides);
+                        at = to;
+                    }
+                }
+                Instruction::Unless(to) => {
+                    if stack.pop()? == 0 {
+                        at = to;
+                    }
+                }
+                Instruction::Jump(to) => at = to,
+            }
+        }
+        stack.pop()
+    }
 }
 
 /// The expression of a rule, as it was read.
@@ -148,19 +343,115 @@ impl Rule {
     pub fn read(field: &str) -> Result<Self, Error> {
         let forms = forms(field)?;
         let at = field.find("plural=").ok_or(Error::Missing)?;
-        let source = &field[at + "plural=".len()..];
-        let mut reader = Reader {
-            source,
-            at: 0,
-            depth: 0,
-            nodes: 0,
+        let program = expression(&field[at + "plural=".len()..])?;
+        Ok(Self { forms, program })
+    }
+
+    /// The rule the C library takes for a catalogue whose header -- the
+    /// translation of its empty message -- is `header` (`extract_plural` of
+    /// `plural-exp.c`): the decimal number after the first `nplurals=`
+    /// anywhere in it, blanks before it skipped, and the expression after
+    /// the first `plural=`, read up to a `;` or the line's end; and the
+    /// Germanic rule, two forms and `n != 1`, where the header names either
+    /// not, the number is no number or the expression does not read. A
+    /// number of nought is taken, as the C library takes it: every count is
+    /// then given the first form.
+    #[must_use]
+    pub fn of_header(header: &str) -> Self {
+        let taken = || {
+            let number = &header[header.find("nplurals=")? + "nplurals=".len()..];
+            let digits = number.trim_start_matches(c_space);
+            let length = digits.bytes().take_while(u8::is_ascii_digit).count();
+            if length == 0 {
+                return None;
+            }
+            // `strtoul` gives its largest value for a number past it.
+            let forms = digits[..length].parse::<usize>().unwrap_or(usize::MAX);
+            let source = &header[header.find("plural=")? + "plural=".len()..];
+            Some(Self {
+                forms,
+                program: expression(source).ok()?,
+            })
         };
-        let expression = reader.conditional()?;
-        reader.skip_space();
-        if !reader.rest().is_empty() && !reader.rest().starts_with(';') {
-            return Err(Error::Syntax { at: reader.at });
+        taken().unwrap_or_else(Self::germanic)
+    }
+
+    /// The Germanic rule, two forms and `n != 1`, which the C library takes
+    /// for a catalogue that says none, and English uses.
+    #[must_use]
+    pub fn germanic() -> Self {
+        Self {
+            forms: 2,
+            program: Program::of(&Expression::Binary(
+                Operator::Unequal,
+                Box::new(Expression::Number),
+                Box::new(Expression::Constant(1)),
+            )),
         }
-        Ok(Self { forms, expression })
+    }
+
+    /// The rule of a catalogue whose header is `header`, as the build takes
+    /// it: its `Plural-Forms` field, read ([`Rule::read`]) and checked
+    /// ([`Rule::checked`]), where no line before it names `nplurals=` or
+    /// `plural=` -- so that the rule the build checked is the one the C
+    /// library and [`Rule::of_header`] read.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Absent`] for a header without the field,
+    /// [`Error::Elsewhere`] naming the first line that names the rule
+    /// before it, the field's own error where it does not read or gives a
+    /// count no form, and [`Error::Misread`] where the C library would read
+    /// the header's rule otherwise all the same.
+    pub fn compiled(header: &str) -> Result<Self, Error> {
+        for line in header.lines() {
+            if let Some(field) = line
+                .split_once(':')
+                .filter(|(name, _)| name.trim() == "Plural-Forms")
+                .map(|(_, field)| field.trim())
+            {
+                let rule = Self::read(field)?;
+                rule.checked()?;
+                if Self::of_header(header) != rule {
+                    return Err(Error::Misread {
+                        field: field.to_owned(),
+                    });
+                }
+                return Ok(rule);
+            }
+            if line.contains("plural=") || line.contains("nplurals=") {
+                return Err(Error::Elsewhere {
+                    line: line.to_owned(),
+                });
+            }
+        }
+        Err(Error::Absent)
+    }
+
+    /// That the rule gives every count from nought to [`CHECKED`] a form
+    /// the language has.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Beyond`] for the first count given an index past the
+    /// language's forms, and [`Error::Undefined`] for the first it divides
+    /// by nought for.
+    pub fn checked(&self) -> Result<(), Error> {
+        let mut stack = Vec::with_capacity(self.program.depth);
+        for count in 0..=CHECKED {
+            match self.program.run(count, &mut stack) {
+                None => return Err(Error::Undefined { count }),
+                Some(form) if usize::try_from(form).is_ok_and(|form| form < self.forms) => {}
+                Some(form) => {
+                    return Err(Error::Beyond {
+                        count,
+                        form,
+                        forms: self.forms,
+                    });
+                }
+            }
+        }
+        Ok(())
     }
 
     /// How many forms the language has (`nplurals`).
@@ -174,8 +465,46 @@ impl Rule {
     /// library takes the first form for an index of `forms()` or more.
     #[must_use]
     pub fn form(&self, count: u64) -> Option<usize> {
-        usize::try_from(evaluated(&self.expression, count)?).ok()
+        let mut stack = Vec::with_capacity(self.program.depth);
+        usize::try_from(self.program.run(count, &mut stack)?).ok()
     }
+
+    /// The form of a translation the C library shows for `count`
+    /// (`plural_lookup` of `dcigettext.c`): the one the expression gives,
+    /// and the first where it gives one past the language's forms or
+    /// divides by nought -- where the C library raises `SIGFPE` instead,
+    /// which [`Rule::compiled`] keeps from every catalogue that ships.
+    #[must_use]
+    pub fn chosen(&self, count: u64) -> usize {
+        self.form(count)
+            .filter(|form| *form < self.forms)
+            .unwrap_or(0)
+    }
+}
+
+/// Whether `character` is a blank C's `isspace` takes in the C locale: a
+/// space, a tab, a line feed, a vertical tab, a form feed or a carriage
+/// return -- the vertical tab among them, which Rust's ASCII blanks leave
+/// out.
+const fn c_space(character: char) -> bool {
+    matches!(character, ' ' | '\t' | '\n' | '\x0b' | '\x0c' | '\r')
+}
+
+/// The program of the expression `source` begins with, which ends at its
+/// end, a `;` or a line's end, as the C library's lexer ends it.
+fn expression(source: &str) -> Result<Program, Error> {
+    let mut reader = Reader {
+        source,
+        at: 0,
+        depth: 0,
+        nodes: 0,
+    };
+    let expression = reader.conditional()?;
+    reader.skip_space();
+    if !reader.rest().is_empty() && !reader.rest().starts_with([';', '\n']) {
+        return Err(Error::Syntax { at: reader.at });
+    }
+    Ok(Program::of(&expression))
 }
 
 /// The number of forms a `Plural-Forms` field's value names
@@ -190,7 +519,7 @@ pub fn forms(field: &str) -> Result<usize, Error> {
         .find("nplurals=")
         .map(|at| &field[at + "nplurals=".len()..])
         .map(|rest| {
-            rest.trim_start_matches(|blank: char| blank.is_ascii_whitespace())
+            rest.trim_start_matches(c_space)
                 .chars()
                 .take_while(char::is_ascii_digit)
                 .collect::<String>()
@@ -198,33 +527,6 @@ pub fn forms(field: &str) -> Result<usize, Error> {
         .and_then(|digits| digits.parse::<usize>().ok())
         .filter(|forms| *forms > 0)
         .ok_or(Error::Forms)
-}
-
-/// `expression`'s value for `n`.
-fn evaluated(expression: &Expression, n: u64) -> Option<u64> {
-    match expression {
-        Expression::Number => Some(n),
-        Expression::Constant(value) => Some(*value),
-        Expression::Not(operand) => Some(u64::from(evaluated(operand, n)? == 0)),
-        Expression::Binary(operator, left, right) => {
-            let left = evaluated(left, n)?;
-            // C's `||` and `&&` evaluate their right side only where the left
-            // does not decide: a division by nought there is never reached.
-            match (operator, left != 0) {
-                (Operator::Or, true) => return Some(1),
-                (Operator::And, false) => return Some(0),
-                _ => {}
-            }
-            operator.applied(left, evaluated(right, n)?)
-        }
-        Expression::Conditional(condition, then, otherwise) => {
-            if evaluated(condition, n)? == 0 {
-                evaluated(otherwise, n)
-            } else {
-                evaluated(then, n)
-            }
-        }
-    }
 }
 
 /// A reader of an expression, by recursive descent over C's grammar,
@@ -380,7 +682,92 @@ impl Reader<'_> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Error, Rule};
+    use super::{CHECKED, Error, Expression, Reader, Rule};
+
+    /// The rules the catalogues of the tree write, each once as written
+    /// (`grep '^"Plural-Forms:' crates/*/po/*.po`, 2026-12-31): the
+    /// seventeen spellings of their languages' rules.
+    const TREE_S_RULES: [&str; 17] = [
+        "nplurals=2; plural=(n != 1);",
+        "nplurals=2; plural=(n > 1);",
+        "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);",
+        "nplurals=4; plural=(n%100==1 ? 1 : n%100==2 ? 2 : n%100==3 || n%100==4 ? 3 : 0);",
+        "nplurals=3; plural=(n==1) ? 1 : (n>=2 && n<=4) ? 2 : 0;",
+        "nplurals=3; plural=(n==1) ? 0 : (n>=2 && n<=4) ? 1 : 2;",
+        "nplurals=3; plural=(n==1 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2);",
+        "nplurals=3; plural=(n==1 ? 0 : (n==0 || (n%100 > 0 && n%100 < 20)) ? 1 : 2);",
+        "nplurals=3; plural=(n%10==1 && n%100!=11 ? 0 : n%10>=2 && (n%100<10 || n%100>=20) ? 1 : 2);",
+        "nplurals=3; plural=(n%10==0 || (n%100>=11 && n%100<=19) ? 2 : n%10==1 && n%100!=11 ? 0 : 1);",
+        "nplurals=2; plural=(n!=1);",
+        "nplurals=2; plural=(n != 1)",
+        "nplurals=4; plural=n==1 ? 3 : n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;",
+        "nplurals=3; plural=n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2;",
+        "nplurals=2; plural=(n > 1)",
+        "nplurals=4; plural=n==1 ? 3 : n%10==1 && n%100!=11 ? 0 : n%10>=2 && n%10<=4 && (n%100<10 || n%100>=20) ? 1 : 2",
+        "nplurals=2; plural=n != 1;",
+    ];
+
+    /// An expression of the plural grammar, written: `n` and numbers,
+    /// nested by every operator, `!` and the conditional.
+    fn written() -> impl Strategy<Value = String> {
+        let leaf = prop_oneof![
+            Just("n".to_owned()),
+            (0_u64..120).prop_map(|value| value.to_string())
+        ];
+        leaf.prop_recursive(4, 24, 3, |inner| {
+            prop_oneof![
+                inner.clone().prop_map(|operand| format!("!({operand})")),
+                (
+                    inner.clone(),
+                    proptest::sample::select(vec![
+                        "||", "&&", "==", "!=", "<", ">", "<=", ">=", "+", "-", "*", "/", "%",
+                    ]),
+                    inner.clone(),
+                )
+                    .prop_map(|(left, operator, right)| format!("({left} {operator} {right})")),
+                (inner.clone(), inner.clone(), inner).prop_map(|(condition, then, otherwise)| {
+                    format!("({condition} ? {then} : {otherwise})")
+                }),
+            ]
+        })
+    }
+
+    /// The expression `source` holds, read as a tree.
+    fn tree(source: &str) -> Option<Expression> {
+        let mut reader = Reader {
+            source,
+            at: 0,
+            depth: 0,
+            nodes: 0,
+        };
+        reader.conditional().ok()
+    }
+
+    /// `expression`'s value for `n`, evaluated by recursion over the tree,
+    /// as C's semantics say it: the oracle of the laid-out program.
+    fn evaluated(expression: &Expression, n: u64) -> Option<u64> {
+        match expression {
+            Expression::Number => Some(n),
+            Expression::Constant(value) => Some(*value),
+            Expression::Not(operand) => Some(u64::from(evaluated(operand, n)? == 0)),
+            Expression::Binary(super::Operator::Or, left, right) => Some(u64::from(
+                evaluated(left, n)? != 0 || evaluated(right, n)? != 0,
+            )),
+            Expression::Binary(super::Operator::And, left, right) => Some(u64::from(
+                evaluated(left, n)? != 0 && evaluated(right, n)? != 0,
+            )),
+            Expression::Binary(operator, left, right) => {
+                operator.applied(evaluated(left, n)?, evaluated(right, n)?)
+            }
+            Expression::Conditional(condition, then, otherwise) => {
+                if evaluated(condition, n)? == 0 {
+                    evaluated(otherwise, n)
+                } else {
+                    evaluated(then, n)
+                }
+            }
+        }
+    }
 
     fn rule(field: &str) -> Rule {
         Rule::read(field).unwrap_or_else(|error| panic!("{field}: {}", atomos_error::said(&error)))
@@ -485,8 +872,9 @@ mod tests {
         ];
         for (expression, n, value) in cases {
             let read = rule(&format!("nplurals=1; plural={expression};"));
+            let mut stack = Vec::new();
             assert_eq!(
-                super::evaluated(&read.expression, n),
+                read.program.run(n, &mut stack),
                 Some(value),
                 "{expression} for {n}"
             );
@@ -605,8 +993,185 @@ mod tests {
         assert_eq!(spaced.form(2), Some(1));
     }
 
+    /// Verifies: R9.5. Technique: boundary value analysis -- the first
+    /// count past the forms, the first divisor of nought, and the last count
+    /// checked. Oracle: the rules' arithmetic, by hand.
+    #[test]
+    fn a_rule_is_taken_only_where_every_count_checked_has_a_form() {
+        assert_eq!(rule("nplurals=2; plural=(n != 1);").checked(), Ok(()));
+        assert_eq!(
+            rule("nplurals=2; plural=n;").checked(),
+            Err(Error::Beyond {
+                count: 2,
+                form: 2,
+                forms: 2
+            })
+        );
+        assert_eq!(
+            rule("nplurals=2; plural=n % (n - 7) > 1;").checked(),
+            Err(Error::Undefined { count: 7 })
+        );
+        // The last count checked is the bound itself, and the one past it is
+        // not checked.
+        let at_bound = rule(&format!("nplurals=2; plural=n == {CHECKED} ? 2 : 0;"));
+        assert_eq!(
+            at_bound.checked(),
+            Err(Error::Beyond {
+                count: CHECKED,
+                form: 2,
+                forms: 2
+            })
+        );
+        let past = rule(&format!("nplurals=2; plural=n > {CHECKED} ? 2 : 0;"));
+        assert_eq!(past.checked(), Ok(()));
+        // Past the bound the C library shows the first form, as here.
+        assert_eq!(past.chosen(CHECKED + 1), 0);
+        assert_eq!(rule("nplurals=2; plural=1 / (n - 1);").chosen(1), 0);
+        assert_eq!(rule("nplurals=3; plural=n;").chosen(2), 2);
+    }
+
+    /// Verifies: R9.5. Technique: decision table -- the field alone, a line
+    /// before it naming each half of the rule, after it, and none. Oracle:
+    /// glibc's `extract_plural`, which reads the first of each anywhere in
+    /// the header (norms-r14, measured against glibc 2.41: run2 e1).
+    #[test]
+    fn the_build_takes_the_plural_forms_field_only_where_the_c_library_reads_it() {
+        let field = "Plural-Forms: nplurals=2; plural=(n != 1);";
+        let ok = format!("Language: de\n{field}\n");
+        assert_eq!(Rule::compiled(&ok).map(|rule| rule.forms()), Ok(2));
+        let noted = format!("X-Note: nplurals=1; plural=0;\n{field}\n");
+        assert_eq!(
+            Rule::compiled(&noted),
+            Err(Error::Elsewhere {
+                line: "X-Note: nplurals=1; plural=0;".to_owned()
+            })
+        );
+        // The C library reads the note's rule: one form.
+        assert_eq!(Rule::of_header(&noted).forms(), 1);
+        assert_eq!(
+            Rule::compiled(&format!("X-A: plural=n\n{field}\n")),
+            Err(Error::Elsewhere {
+                line: "X-A: plural=n".to_owned()
+            })
+        );
+        // A line after the field changes nothing either reads.
+        let after = format!("{field}\nX-Note: nplurals=1; plural=0;\n");
+        assert_eq!(Rule::compiled(&after).map(|rule| rule.forms()), Ok(2));
+        assert_eq!(Rule::of_header(&after).forms(), 2);
+        assert_eq!(Rule::compiled("Language: de\n"), Err(Error::Absent));
+        // A carriage return the C library's lexer reads as no token: it
+        // takes the Germanic rule, and the build refuses the field.
+        assert_eq!(
+            Rule::compiled("Plural-Forms: nplurals=2; plural=n > 1\r\n"),
+            Err(Error::Misread {
+                field: "nplurals=2; plural=n > 1".to_owned()
+            })
+        );
+        assert_eq!(
+            Rule::compiled("Plural-Forms: nplurals=2; plural=n;\n"),
+            Err(Error::Beyond {
+                count: 2,
+                form: 2,
+                forms: 2
+            })
+        );
+        assert_eq!(
+            Rule::compiled("Plural-Forms: nplurals=2;\n"),
+            Err(Error::Missing)
+        );
+    }
+
+    /// Verifies: R9.5. Technique: error guessing -- headers the C library
+    /// falls back on. Oracle: glibc's `extract_plural` and `plural.y`'s
+    /// lexer, read (glibc 2.41).
+    #[test]
+    fn the_run_time_reads_the_header_as_the_c_library_does() {
+        let germanic = Rule::germanic();
+        assert_eq!(germanic.forms(), 2);
+        assert_eq!(germanic.chosen(1), 0);
+        assert_eq!(germanic.chosen(0), 1);
+        for header in [
+            "",
+            "Language: de\n",
+            "Plural-Forms: plural=n;\n",
+            "Plural-Forms: nplurals=3;\n",
+            "Plural-Forms: nplurals=x; plural=n;\n",
+            "Plural-Forms: nplurals=3; plural=n +;\n",
+        ] {
+            assert_eq!(Rule::of_header(header), germanic, "{header:?}");
+        }
+        // The blanks `isspace` skips, a vertical tab among them; the line's
+        // end ends the expression as a semicolon does.
+        let spaced = Rule::of_header("Plural-Forms: nplurals=\u{b}\t3; plural=n%3\nX: 1\n");
+        assert_eq!((spaced.forms(), spaced.chosen(2)), (3, 2));
+        // A number of nought is taken: every count gets the first form.
+        let none = Rule::of_header("Plural-Forms: nplurals=0; plural=n;\n");
+        assert_eq!((none.forms(), none.chosen(5)), (0, 0));
+        let huge = Rule::of_header("Plural-Forms: nplurals=99999999999999999999999; plural=n;\n");
+        assert_eq!((huge.forms(), huge.chosen(7)), (usize::MAX, 7));
+    }
+
+    /// Verifies: R9.5. Technique: exhaustive over the tree's rules and the
+    /// counts checked. Oracle: the bound, `nplurals`.
+    #[test]
+    fn every_rule_the_tree_s_catalogues_write_is_checked_in_range() {
+        for field in TREE_S_RULES {
+            assert_eq!(rule(field).checked(), Ok(()), "{field}");
+        }
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: R9.5. Technique: property-based -- every rule the
+        /// tree's catalogues write and any count. Oracle: the bound,
+        /// `nplurals`: past the counts checked too, no rule a catalogue
+        /// ships gives a count a form its language lacks.
+        #[test]
+        fn the_tree_s_rules_give_any_count_a_form_their_language_has(
+            which in 0..TREE_S_RULES.len(),
+            count in any::<u64>()
+        ) {
+            let read = rule(TREE_S_RULES[which]);
+            let form = read.form(count);
+            prop_assert!(form.is_some_and(|form| form < read.forms()));
+        }
+
+        /// Verifies: R9.5. Technique: property-based -- any expression of
+        /// the grammar's characters and any count. Oracle: the tree read,
+        /// evaluated by recursion as C's semantics say it.
+        #[test]
+        fn the_laid_out_program_evaluates_as_the_expression_s_tree(
+            source in "[n0-9 ()!?:<>=&|%*/+-]{1,40}",
+            count in prop_oneof![0_u64..1000, any::<u64>()]
+        ) {
+            if let (Some(expression), Ok(read)) =
+                (tree(&source), Rule::read(&format!("nplurals=9; plural={source}")))
+            {
+                let mut stack = Vec::new();
+                prop_assert_eq!(read.program.run(count, &mut stack), evaluated(&expression, count));
+            }
+        }
+
+        /// Verifies: R9.5. Technique: property-based -- any expression the
+        /// grammar writes, of every operator nested four deep, and any
+        /// count. Oracle: the tree read, evaluated by recursion as C's
+        /// semantics say it.
+        #[test]
+        fn the_laid_out_program_evaluates_any_expression_of_the_grammar_as_its_tree(
+            source in written(),
+            count in prop_oneof![0_u64..1000, any::<u64>()]
+        ) {
+            prop_assume!(source.len() <= super::LONGEST);
+            let expression = tree(&source);
+            prop_assert!(expression.is_some(), "{}", source);
+            let read = Rule::read(&format!("nplurals=9; plural={source}"));
+            prop_assert!(read.is_ok(), "{}: {:?}", source, read);
+            if let (Some(expression), Ok(read)) = (expression, read) {
+                let mut stack = Vec::new();
+                prop_assert_eq!(read.program.run(count, &mut stack), evaluated(&expression, count));
+            }
+        }
+
         /// Verifies: R9.5. Technique: property-based -- any field text and
         /// count. Oracle: the parser's contract, a rule or an error, never a
         /// panic.
