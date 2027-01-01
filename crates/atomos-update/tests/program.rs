@@ -1454,3 +1454,165 @@ fn runs_as(machine: &Machine, version: &str) {
     );
     machine.entries_of(version, "");
 }
+
+/// A table of standing that locks the key `[byte; 32]` by its digest, of
+/// the moment `moment`.
+fn locking(byte: u8, moment: u64) -> atomos_revocation::standing::Table {
+    let locked = atomos_revocation::standing::Locked {
+        digest: [byte; 32],
+        act: [1; 32],
+    };
+    atomos_revocation::standing::Table::new(
+        atomos_cryptography::tls::revocation::Moment(moment),
+        &[],
+        &[locked],
+    )
+    .expect("a table")
+}
+
+/// Verifies: REQ-REVOCATION-35. Technique: fault-injection. Oracle:
+/// specification (0379 items 8, 9 and 15 and 0415 item 6, as amended on
+/// 2026-12-31: a project without a plane carries in its image the table
+/// its command line compiled, and every start installs it; a table not
+/// installed keeps the last good one, said, and fails nothing).
+///
+/// The start's unit installs the table the image carries; with none in the
+/// image it writes nothing; an image's table that does not read, or of an
+/// earlier moment -- an image fallen back to --, leaves the table installed
+/// as it was, or none where none was, whether a clock reads or not; and
+/// none of these fails the unit. A unit that took any
+/// table the image carries would lift the later table's lock.
+#[test]
+fn every_start_installs_the_table_of_standing_its_image_carries() {
+    use atomos_revocation::standing::{DIRECTORY, PATH as TABLE};
+    use atomos_update::standing::CARRIED;
+    let machine = Machine::new(None);
+    let context = context(&machine);
+    assert_eq!(ran(&context, &["standing"]), 0, "nothing carried");
+    assert!(!machine.path(TABLE).exists());
+    // A table that does not read, and none held to answer.
+    machine.write(CARRIED, b"atomos-revocation-project\n");
+    assert_eq!(ran(&context, &["standing"]), 0, "unread, none held");
+    assert!(!machine.path(TABLE).exists());
+    // The unit's state directory, which systemd makes before it starts.
+    std::fs::create_dir_all(machine.path(DIRECTORY)).expect("its state directory");
+    let later = locking(0x70, 1_798_206_842_001);
+    machine.write(CARRIED, later.write());
+    assert_eq!(ran(&context, &["standing"]), 0, "installed");
+    assert_eq!(
+        std::fs::read(machine.path(TABLE)).expect("installed"),
+        later.write()
+    );
+    machine.write(CARRIED, locking(0x71, 1_798_206_842_000).write());
+    assert_eq!(ran(&context, &["standing"]), 0, "earlier");
+    assert_eq!(
+        std::fs::read(machine.path(TABLE)).expect("kept"),
+        later.write()
+    );
+    machine.write(CARRIED, b"atomos-revocation-project\n");
+    assert_eq!(ran(&context, &["standing"]), 0, "unread");
+    assert_eq!(
+        std::fs::read(machine.path(TABLE)).expect("kept"),
+        later.write()
+    );
+    // The same where no clock reads: the last good table's age is not
+    // known, and it answers all the same.
+    let unclocked = Context {
+        clocks: || Err(atomos_syscall_process::Errno::INVAL),
+        ..context.clone()
+    };
+    assert_eq!(ran(&unclocked, &["standing"]), 0, "unread, no clock");
+    assert_eq!(
+        std::fs::read(machine.path(TABLE)).expect("kept"),
+        later.write()
+    );
+}
+
+/// Verifies: REQ-REVOCATION-35. Technique: fault-injection. Oracle:
+/// specification (the coordinator's ruling 1 (a) on the block's review,
+/// 2026-12-31: the table lies in a kept place, on the ESP where a machine
+/// has no pool, so that a fallback to an older version keeps the later
+/// table).
+///
+/// On a machine without a pool the table installed is kept on the ESP; a
+/// start that lost the machine's state holds the ESP's later table's locks
+/// over the image's, so an image fallen back to, carrying an earlier table,
+/// still locks what the later one locked; a table planted on the ESP, of a
+/// later moment and locking nothing, lifts nothing the image's table locks
+/// and adds no row; and an ESP that cannot keep it fails nothing and leaves
+/// the table installed. A unit that kept nothing across a start would
+/// answer with the earlier table after the fallback; one that laid the
+/// ESP's copy back as it is would take the planted table's word.
+#[test]
+fn a_machine_without_a_pool_keeps_its_table_of_standing_on_the_esp() {
+    use atomos_revocation::standing::{DIRECTORY, PATH as TABLE};
+    use atomos_update::esp::STANDING;
+    use atomos_update::standing::CARRIED;
+    let machine = Machine::new(None);
+    let context = context(&machine);
+    let esp = |file: &str| machine.path(atomos_update::machine::ESP).join(file);
+    std::fs::create_dir_all(machine.path(DIRECTORY)).expect("its directory");
+    let later = locking(0x70, 1_798_206_842_001);
+    machine.write(CARRIED, later.write());
+    assert_eq!(ran(&context, &["standing", "esp"]), 0, "installed");
+    assert_eq!(std::fs::read(esp(STANDING)).expect("kept"), later.write());
+    // A start after a fallback: the machine's state lost with the memory,
+    // the image an older version's, carrying an earlier table.
+    std::fs::remove_file(machine.path(TABLE)).expect("lost");
+    let earlier = locking(0x71, 1_798_206_842_000);
+    machine.write(CARRIED, earlier.write());
+    assert_eq!(ran(&context, &["standing", "esp"]), 0, "fallen back");
+    let answers = |machine: &Machine| {
+        atomos_revocation::standing::Table::read(
+            &std::fs::read(machine.path(TABLE)).expect("installed"),
+        )
+        .expect("a table")
+    };
+    let fallen_back = answers(&machine);
+    let locked: Vec<u8> = fallen_back
+        .locked()
+        .iter()
+        .map(|locked| locked.digest[0])
+        .collect();
+    assert_eq!(locked, [0x70, 0x71], "the later table's lock held");
+    assert_eq!(fallen_back.moment(), earlier.moment());
+    assert_eq!(std::fs::read(esp(STANDING)).expect("kept"), later.write());
+    // A table planted on the ESP: later than any, locking nothing, standing
+    // a key of its own.
+    let planted = atomos_revocation::standing::Table::new(
+        atomos_cryptography::tls::revocation::Moment(u64::MAX),
+        &[atomos_revocation::standing::Row {
+            subject: [0x72; 32],
+            kind: atomos_revocation::standing::Kind::Device,
+            role: atomos_revocation::standing::Role::Endpoint,
+            public: atomos_revocation::standing::Public::Unnamed,
+        }],
+        &[],
+    )
+    .expect("a table");
+    std::fs::write(esp(STANDING), planted.write()).expect("planted");
+    std::fs::remove_file(machine.path(TABLE)).expect("lost");
+    assert_eq!(ran(&context, &["standing", "esp"]), 0, "planted");
+    let planted_over = answers(&machine);
+    assert_eq!(planted_over.locked(), earlier.locked());
+    assert_eq!(planted_over.rows(), []);
+    std::fs::write(esp(STANDING), later.write()).expect("kept again");
+    // Without the ESP's copy, the earlier table would answer.
+    std::fs::remove_file(machine.path(TABLE)).expect("lost");
+    assert_eq!(ran(&context, &["standing"]), 0, "kept nowhere");
+    assert_ne!(
+        std::fs::read(machine.path(TABLE)).expect("installed"),
+        later.write()
+    );
+    // An ESP that cannot keep it: the table installed all the same.
+    std::fs::remove_file(machine.path(TABLE)).expect("lost");
+    let atomos = esp(STANDING);
+    let atomos = atomos.parent().expect("its directory");
+    std::fs::remove_dir_all(atomos).expect("taken away");
+    std::fs::write(atomos, b"no directory").expect("a file in its place");
+    assert_eq!(ran(&context, &["standing", "esp"]), 0, "unkept");
+    assert_eq!(
+        std::fs::read(machine.path(TABLE)).expect("installed"),
+        locking(0x71, 1_798_206_842_000).write()
+    );
+}

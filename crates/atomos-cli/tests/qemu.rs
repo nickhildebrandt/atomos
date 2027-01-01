@@ -38,6 +38,10 @@ mod pushed;
 // written until it is let go (M9.63).
 #[path = "qemu/restarted.rs"]
 mod restarted;
+// A version a suspended administrator signed, refused by the machine's
+// table of standing (decisions 0379 and 0415, amended 2026-12-31).
+#[path = "qemu/suspended.rs"]
+mod suspended;
 // The velocity brake on a machine pushed a burst (decision 0097).
 #[path = "qemu/braked.rs"]
 mod braked;

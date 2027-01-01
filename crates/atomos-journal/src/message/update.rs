@@ -1861,4 +1861,108 @@ messages! {
         remedy: "Nothing. To run the version sooner, start the machine again by hand.",
         finding: None,
     };
+
+    /// The machine's table of standing was installed from the table its
+    /// image carries.
+    STANDING_INSTALLED = {
+        id: "standing-installed",
+        message_id: 0x4f9d_3a11_abe3_400a_8424_ac01_02d8_b912,
+        kind: Information,
+        category: Build,
+        title: "The table of standing was installed",
+        explanation: "atomos-update installed the table of standing the image carries -- \
+                      compiled by the project's command line from the admission register's \
+                      logged entries as it built the image (decisions 0379 and 0415) -- as the \
+                      machine's: the keys it holds admitted and unlocked, and the keys it \
+                      holds locked. The entry says how many of each and the table's moment, \
+                      the time the register's last entry was logged.",
+        remedy: "Nothing: every reader of standing on the machine reads it.",
+        finding: None,
+    };
+
+    /// The table of standing the image carries was not installed: the last
+    /// good one answers.
+    STANDING_KEPT = {
+        id: "standing-kept",
+        message_id: 0x4e3f_29eb_b928_43d8_8723_176a_87aa_b6c5,
+        kind: Operational,
+        category: Security,
+        title: "The table of standing was not installed, and the last good one answers",
+        explanation: "atomos-update did not install the table of standing the image carries: \
+                      it does not read, it is of an earlier moment than the table installed \
+                      -- an image fallen back to, whose table would lift what the later one \
+                      withdrew --, or it could not be written. The table installed before \
+                      stays and answers every reader of standing, or none does where none was \
+                      (decision 0379 items 8 and 9: said, never enforced). The entry says why, \
+                      and how old the table that answers is -- or that its age is not known, \
+                      where no clock read.",
+        remedy: "Mend what the entry names: a table that does not read is the image's fault, \
+                 and is mended by building and pushing the version again; one that cannot be \
+                 written, by the room or the permissions of its directory; an earlier one, by \
+                 nothing -- the later table answers until a later version brings a later one.",
+        finding: None,
+    };
+
+    /// The image's table of standing was installed as the later table the
+    /// ESP keeps restricted it.
+    STANDING_RESTRICTED = {
+        id: "standing-restricted",
+        message_id: 0x364c_33d3_f303_457c_a9d3_730b_f724_22cc,
+        kind: Operational,
+        category: Security,
+        title: "The table of standing was installed as the ESP's later table restricted it",
+        explanation: "On a machine without a pool, the ESP keeps the table of standing a start \
+                      installed, so that an image fallen back to keeps what a later version \
+                      locked (decision 0415 item 6, amended 2026-12-31). This start found a \
+                      table there of a later moment than the image's, and installed the \
+                      image's as that table restricts it: the rows both hold, the keys either \
+                      locks -- the image's own first, where the two lock more keys than a \
+                      table holds --, at the image's moment. Nothing the image's table locks \
+                      is lifted, and no row is added. The entry says both moments, how many \
+                      of the image's rows were withheld, and how many of the ESP's locks were \
+                      left out, where any were.",
+        remedy: "After a fallback, nothing: the later table's restriction holds until a \
+                 version of its moment or later is installed again. A table on the ESP whose \
+                 moment no version of the project's reached was planted there: it withholds \
+                 the image's rows at every start until it is taken away by hand \
+                 (EFI/ATOMOS/standing on the ESP).",
+        finding: None,
+    };
+
+    /// The table of standing installed could not be kept on the ESP.
+    STANDING_UNKEPT = {
+        id: "standing-unkept",
+        message_id: 0x3bfb_d2cf_14ca_4834_95a2_ff1f_0eed_f1ad,
+        kind: Operational,
+        category: Reliability,
+        title: "The table of standing was installed, and could not be kept on the ESP",
+        explanation: "On a machine without a pool, atomos-update keeps the table of standing \
+                      it installed on the ESP, so that an image fallen back to keeps what a \
+                      later version locked (decision 0415 item 6, amended 2026-12-31). The \
+                      table was installed and answers every reader of standing, but could not \
+                      be written to the ESP: a later start holds the image's table to the one \
+                      the ESP still holds, or to none. The entry says why.",
+        remedy: "Mend what the entry names: the room or the permissions of the ESP, or the ESP \
+                 itself. The next start keeps the table there again.",
+        finding: None,
+    };
+
+    /// A publication was refused: its signer's key is locked, suspended or
+    /// removed in the register.
+    SIGNER_LOCKED = {
+        id: "update-signer-locked",
+        message_id: 0x6952_6edc_9ff0_4f57_9e78_b582_fcdd_3294,
+        kind: Operational,
+        category: Security,
+        title: "A version was refused: its signer's key is locked",
+        explanation: "A version was pushed whose manifest is signed by a key the machine's \
+                      table of standing holds locked -- an administrator's key the admission \
+                      register suspended or removed (decision 0379 item 9; a suspended key \
+                      signs nothing): the velocity brake refused it before judging it, and \
+                      nothing was written. The entry says the key's fingerprint and the act \
+                      that locked it.",
+        remedy: "Sign the version with a key that stands; where the key's suspension is to \
+                 end, its release is logged in the register first.",
+        finding: None,
+    };
 }

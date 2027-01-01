@@ -495,6 +495,7 @@ fn a_machine_is_built_with_the_programs_its_modules_run_and_no_other() {
         administrators: Vec::new(),
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
+        standing: None,
     });
     // And lays a version on trial's drop-ins by its generator.
     assert_eq!(

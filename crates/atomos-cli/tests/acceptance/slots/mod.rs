@@ -597,6 +597,13 @@ pub(crate) enum Update {
     /// the project's, so that `atomos publish` pushes it: what the machine
     /// admits not and never writes (roadmap M8.51).
     Foreign,
+    /// As it was built, the acceptance tests' administrator's key
+    /// suspended in the project's admission register before the version
+    /// installed is built ([`Braking::suspended`]): that version's image
+    /// carries the table of standing its build compiled, which locks the
+    /// key, and the machine's updater refuses the administrator's publication by it
+    /// (decisions 0379 and 0415, as amended 2026-12-31).
+    Suspended,
 }
 
 /// `slotted`'s own vault, of the project in `at`'s `first`, as its images
@@ -624,6 +631,13 @@ pub(crate) fn one_project(first: &Path, later: &Path) {
         &first.join("atomos.project.keys"),
         &later.join("atomos.project.keys"),
     );
+    // Its admission register, where it keeps one: a project whose vault
+    // holds the register's seed and has no register beside its file has
+    // lost it, and builds nothing (decision 0379 item 15).
+    let register = first.join(suspended::REGISTER);
+    if register.exists() {
+        copied(&register, &later.join(suspended::REGISTER));
+    }
 }
 
 /// The test image of [`FLIPPED`] with `added` after it, built into `at`
@@ -690,6 +704,9 @@ fn version_built_braked(
             .expect("the project, wired and braked");
             admitted(at.as_os_str());
             admitting(at, braking);
+            if braking.suspended {
+                suspended::in_its_register(at, slotted);
+            }
         }
     }
     if fitted.sealed {
@@ -885,7 +902,7 @@ fn updated_from(
     let (laid_before, laid_over) = match update {
         Update::LaidOver(files) => (none, files),
         Update::BeforeLaying(files) => (files, none),
-        Update::AsBuilt | Update::Spoiled | Update::Foreign => (none, none),
+        Update::AsBuilt | Update::Spoiled | Update::Foreign | Update::Suspended => (none, none),
     };
     let fitted_as = |breaking, laid_over| Fitted {
         pushed: true,
@@ -897,7 +914,10 @@ fn updated_from(
         (slotted, &first),
         "",
         (fitted_as(breaking[0], laid_before), earlier),
-        &Braking::default(),
+        &Braking {
+            suspended: matches!(update, Update::Suspended),
+            ..Braking::default()
+        },
     );
     one_project(&first, &second);
     let (tested, after) = version_built_braked(
@@ -914,7 +934,7 @@ fn updated_from(
     let disk = laid_by(laying, (at, (slotted, &first)), (&fitted, &before), sector);
     let image = publishable(&second, &tested, false);
     match update {
-        Update::AsBuilt | Update::LaidOver(_) | Update::BeforeLaying(_) => {}
+        Update::AsBuilt | Update::LaidOver(_) | Update::BeforeLaying(_) | Update::Suspended => {}
         Update::Spoiled => spoiled_past_its_parity(&image),
         Update::Foreign => unlike::published_foreign(&image, &tested, &second),
     }
@@ -2496,6 +2516,13 @@ pub(crate) struct Braking<'a> {
     /// every start ([`atomos_test_image::fitting::TestFitting::laid`]): a
     /// part of it the test spoils. Nothing of the version installed.
     pub(crate) laid: &'a [atomos_test_image::fitting::Laid],
+    /// Whether the acceptance tests' administrator's key is suspended in
+    /// the project's admission register before the version installed is
+    /// built ([`suspended::in_its_register`]): a project without a plane,
+    /// whose images carry the table of standing compiled from its register
+    /// (decision 0379 item 15, amended
+    /// 2026-12-31).
+    pub(crate) suspended: bool,
 }
 
 /// The administrators `braking` names admitted to the project in `at` by
@@ -2828,3 +2855,8 @@ mod by_hand;
 // disk of either sector size (split from this file, CONTRIBUTING.md §5d
 // rule 10).
 mod marked;
+
+// The acceptance tests' administrator's key suspended in the project's
+// admission register before its version installed is built (split from this
+// file, CONTRIBUTING.md §5d rule 10).
+mod suspended;

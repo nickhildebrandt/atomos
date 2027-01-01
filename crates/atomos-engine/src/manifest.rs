@@ -2137,6 +2137,7 @@ pub(crate) mod tests {
             administrators: Vec::new(),
             brake: atomos_brake::limits::Limits::default(),
             entries: atomos_brake::kept::Kept::default(),
+            standing: None,
         });
         let lines = config.declaration().expect("published").lines();
         assert!(lines.starts_with("brake "), "{lines}");

@@ -458,7 +458,10 @@ atomos-pool-members = { workspace = true }
 # features on beneath the command line's epoch.
 atomos-power = { workspace = true }
 # The machine's revocation source, made once in a test process, which the
-# tests that reach Debian's network judge its hosts by (decision 0415).
+# tests that reach Debian's network judge its hosts by (decision 0415); and
+# where every reader of standing reads the machine's table, which the
+# updates module's unit writes as the state model's place: the two held
+# together without the build linking the reader.
 atomos-revocation = { workspace = true }
 # Where the feed of a home's changes listens, which the desktop's units
 # name: written again in the module and held equal to the feed's interface
