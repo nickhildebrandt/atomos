@@ -1123,7 +1123,7 @@ fn every_unit_the_desktop_watches_is_named_with_its_time_and_counted() {
 /// modules write.
 #[test]
 fn the_consoles_the_kiosk_and_the_desktop_write_are_the_audit_s_declared_ones() {
-    for (case, built) in [
+    for (case, built) in vec![
         ("kiosk/example", built_example("lobby/kiosk01.atomos.yaml")),
         ("desktop/a-person", built(A_PERSON)),
     ] {
@@ -1214,7 +1214,7 @@ const WRITE_NOTHING: &[(&str, &str)] = &[
 fn what_writes_nothing_of_its_own_writes_nothing() {
     // In every case here: a module on the list that started writing would
     // need golden cases of its own.
-    for built in [
+    for built in vec![
         built_example("office/gw01.atomos.yaml"),
         built_example("lobby/kiosk01.atomos.yaml"),
     ] {
