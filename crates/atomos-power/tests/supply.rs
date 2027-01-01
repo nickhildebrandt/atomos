@@ -1,15 +1,23 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The machine's power supplies, read from sysfs and taken together: only
-//! the machine's own count, several batteries are summed by their energy,
-//! and the order a directory lists them in changes nothing (§5d rule 41).
+//! the machine's own count -- placed in the machine by its firmware first,
+//! and then not scoped to a device --, several batteries are summed by
+//! their energy, and the order a directory lists them in changes nothing
+//! (§5d rule 41).
 
 mod common;
 
+use std::ffi::OsStr;
+use std::path::{Path, PathBuf};
+
+use atomos_device_place::laying::{self, ACPI_BATTERY};
+use atomos_power::gauge::Reading;
 use atomos_power::supply::{
-    Amount, Battery, Behaviour, ChargeType, Control, Error, Kind, Scope, Source, Status, Supply,
-    Unread, behaviour, charge_type, listed, read, threshold,
+    Amount, Battery, Behaviour, ChargeType, Control, Error, Kind, Listed, Place, Scope, Source,
+    Status, Supply, Unread, behaviour, charge_type, listed, read, threshold,
 };
+use atomos_testkit::run::Run;
 use proptest::prelude::*;
 
 /// The owner's low battery, the oracle of `Supply::low` (Q-631, P-5): 20 %
@@ -20,8 +28,14 @@ const LOW: u8 = 20;
 fn a_laptop_on_its_adapter_is_on_mains_and_its_mouse_s_battery_does_not_count() {
     let root = common::directory();
     common::intel_laptop(root.path());
-    let (sources, unread) = listed(root.path());
+    let Listed {
+        sources,
+        excluded,
+        unread,
+    } = listed(root.path());
     assert!(unread.is_empty(), "{unread:?}");
+    // The mouse's battery is left out by its scope, as ever, and not said.
+    assert!(excluded.is_empty(), "{:?}", said_each(&excluded));
     assert_eq!(sources.len(), 3);
     let supply = Supply::of(&sources);
     assert_eq!(
@@ -43,7 +57,7 @@ fn a_laptop_on_its_adapter_is_on_mains_and_its_mouse_s_battery_does_not_count() 
 
     common::mains(root.path(), false);
     common::battery(root.path(), "BAT0", "Discharging", 10_000_000);
-    let supply = Supply::of(&listed(root.path()).0);
+    let supply = Supply::of(&listed(root.path()).sources);
     assert!(supply.on_battery() && supply.low());
     assert_eq!(supply.to_string(), "on battery, the battery at 20 %");
 
@@ -51,7 +65,7 @@ fn a_laptop_on_its_adapter_is_on_mains_and_its_mouse_s_battery_does_not_count() 
     // port it does not see -- while the battery charges: power comes from
     // outside (review of decision 0202; decision 0448, point 1).
     common::battery(root.path(), "BAT0", "Charging", 10_000_000);
-    let supply = Supply::of(&listed(root.path()).0);
+    let supply = Supply::of(&listed(root.path()).sources);
     assert!(supply.mains && !supply.on_battery() && !supply.low());
 }
 
@@ -65,7 +79,11 @@ fn what_cannot_be_read_is_passed_over_and_said() {
     );
     std::fs::create_dir_all(root.path().join("class/power_supply/hollow"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let (sources, mut unread) = listed(root.path());
+    let Listed {
+        sources,
+        mut unread,
+        ..
+    } = listed(root.path());
     assert_eq!(sources, []);
     unread.sort_by_key(ToString::to_string);
     let said: Vec<String> = unread
@@ -80,12 +98,63 @@ fn what_cannot_be_read_is_passed_over_and_said() {
         ]
     );
     assert!(matches!(unread[0], Unread::Malformed(..)));
-    assert_eq!(listed(&root.path().join("absent")).0, []);
+    assert_eq!(listed(&root.path().join("absent")).sources, []);
+
+    // A battery whose place does not read is read, said, and counts for
+    // nothing: its place is no proof that it is the machine's (REQ-POWER-8).
+    let root = common::directory();
+    common::write(
+        root.path(),
+        "class/power_supply/looped/uevent",
+        "POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_STATUS=Discharging\nPOWER_SUPPLY_CAPACITY=1\n",
+    );
+    std::fs::create_dir_all(root.path().join("devices"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let device = root.path().join("class/power_supply/looped/device");
+    std::os::unix::fs::symlink("device", &device)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let Listed {
+        sources,
+        excluded,
+        unread,
+    } = listed(root.path());
+    assert!(excluded.is_empty(), "{:?}", said_each(&excluded));
+    assert_eq!(
+        said_each(&unread),
+        [format!(
+            "the power supply looped is left out of the machine's: its place {} could not be \
+             read: Too many levels of symbolic links (os error 40)",
+            device.display()
+        )]
+    );
+    assert!(matches!(unread[0], Unread::Place(..)));
+    assert_eq!(sources.len(), 1);
+    assert_eq!(sources[0].place, Place::Apart);
+    let supply = Supply::of(&sources);
+    assert!(!supply.on_battery() && !supply.low(), "{supply:?}");
+}
+
+/// `source`, its device found placed in the machine, as [`listed`] finds a
+/// battery of the machine's own.
+fn own(source: Source) -> Source {
+    Source {
+        place: Place::Machine,
+        ..source
+    }
+}
+
+/// Each of `errors` said whole, with every cause under it.
+fn said_each<E: std::error::Error>(errors: &[E]) -> Vec<String> {
+    errors
+        .iter()
+        .map(|error| atomos_error::said(error))
+        .collect()
 }
 
 #[test]
 fn a_battery_that_says_no_amount_is_read_by_its_capacity_or_not_at_all() {
-    let unknown = read(b"POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_STATUS=Unknown\n").expect("read");
+    let unknown =
+        own(read(b"POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_STATUS=Unknown\n").expect("read"));
     let supply = Supply::of(&[unknown]);
     assert_eq!(
         supply.battery,
@@ -98,22 +167,23 @@ fn a_battery_that_says_no_amount_is_read_by_its_capacity_or_not_at_all() {
     // not discharge, whatever is listed beside it (decision 0448).
     assert!(supply.mains && !supply.outside);
     assert_eq!(supply.to_string(), "on mains, the battery's charge unknown");
-    let gone =
-        read(b"POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_PRESENT=0\nPOWER_SUPPLY_CAPACITY=3\n")
-            .expect("read");
+    let gone = own(read(
+        b"POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_PRESENT=0\nPOWER_SUPPLY_CAPACITY=3\n",
+    )
+    .expect("read"));
     assert_eq!(Supply::of(&[gone]), Supply::MAINS);
     assert_eq!(Supply::MAINS.to_string(), "on mains, without a battery");
 }
 
-/// A supply read from a `uevent` file of these `lines`, each said where
-/// it is some.
+/// A supply of the machine's ([`own`]) read from a `uevent` file of these
+/// `lines`, each said where it is some.
 fn uevent<const N: usize>(lines: [Option<String>; N]) -> Source {
     let file: String = lines
         .into_iter()
         .flatten()
         .map(|line| line + "\n")
         .collect();
-    read(file.as_bytes()).expect("read")
+    own(read(file.as_bytes()).expect("read"))
 }
 
 /// A supply from outside the machine as the kernel lists it: `kind`, the
@@ -298,11 +368,11 @@ fn a_firmware_s_discharge_down_to_its_limit_leaves_the_machine_on_mains() {
     // A battery that says its capacity alone is judged by it; one that
     // says no charge at all is never above its limit.
     let said = |lines: &str| {
-        let mut battery = read(
+        let mut battery = own(read(
             format!("POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_STATUS=Discharging\n{lines}")
                 .as_bytes(),
         )
-        .expect("read");
+        .expect("read"));
         battery.control.end = Some(80);
         Supply::of(&[battery, online]).mains
     };
@@ -334,11 +404,13 @@ fn of_two_batteries_one_that_drains_puts_the_machine_on_battery() {
     let custom = Some(ChargeType::Custom);
     let second =
         |status: &str, energy: u64, end: Option<u8>| battery_of(Some(status), energy, end, custom);
-    let mouse = read(
+    // A device's battery, placed in the machine by its firmware -- a
+    // built-in stylus's --: its scope alone leaves it out.
+    let mouse = own(read(
         b"POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_SCOPE=Device\n\
-          POWER_SUPPLY_STATUS=Discharging\nPOWER_SUPPLY_CAPACITY=5\n",
+              POWER_SUPPLY_STATUS=Discharging\nPOWER_SUPPLY_CAPACITY=5\n",
     )
-    .expect("read");
+    .expect("read"));
     let cases = [
         (
             "one drains, the other held",
@@ -400,6 +472,137 @@ fn of_two_batteries_one_that_drains_puts_the_machine_on_battery() {
     }
 }
 
+/// The script that makes a fixture of a machine's sysfs, beside the
+/// fixtures it made.
+fn fixture_script() -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/machines/make-fixtures.sh")
+}
+
+/// Every file below `root` whose path passes through a class's
+/// `power_supply`: a tree's supplies, by their places, sorted. Links are
+/// not followed.
+fn supply_files(root: &Path) -> Vec<PathBuf> {
+    fn walk(root: &Path, below: &Path, found: &mut Vec<PathBuf>) {
+        let entries = std::fs::read_dir(root.join(below))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        for entry in entries {
+            let entry = entry.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let kind = entry
+                .file_type()
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let path = below.join(entry.file_name());
+            if kind.is_dir() {
+                walk(root, &path, found);
+            } else if kind.is_file()
+                && path
+                    .components()
+                    .any(|part| part.as_os_str() == "power_supply")
+            {
+                found.push(path);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    walk(root, Path::new(""), &mut found);
+    found.sort();
+    found
+}
+
+/// QA's listing of the test laptop's class of supplies, as taken on
+/// 2026-12-30 at 06:43 (`20261230T0643-power_supply.txt`), each entry's
+/// line as it was and, of its files, the type alone.
+const LISTING: &str = "=== /sys/class/power_supply/AC -> /sys/devices/platform/ACPI0003:00/power_supply/AC\n\
+                       online=1 \ntype=Mains \n\
+                       === /sys/class/power_supply/BAT0 -> \
+                       /sys/devices/LNXSYSTM:00/LNXSYBUS:00/PNP0C0A:00/power_supply/BAT0\n\
+                       present=1 \ntype=Battery \n";
+
+/// Verifies: the fixture script makes the test laptop's supplies where the
+/// committed fixture holds them, from the capture's archive, which keeps
+/// no links, and from a tree whose class entries link to their devices
+/// (the independent review of block ownsupplies, finding 1). Technique:
+/// scenario -- the archive's class with QA's listing of it and without, and
+/// a tree laid as the kernel lays it. Oracle: the fixture's supply files,
+/// at the same places; an entry that is no link and that no listing names
+/// refused, said by its name.
+#[test]
+fn the_fixture_script_places_the_supplies_by_their_links_or_the_capture_s_listing() {
+    let root = common::directory();
+    let archive = root.path().join("archive");
+    common::write(
+        &archive,
+        "class/power_supply/AC/uevent",
+        "POWER_SUPPLY_TYPE=Mains\n",
+    );
+    common::write(
+        &archive,
+        "class/power_supply/BAT0/uevent",
+        "POWER_SUPPLY_TYPE=Battery\n",
+    );
+    let listing = root.path().join("power_supply.txt");
+    common::write(root.path(), "power_supply.txt", LISTING);
+    let linked = root.path().join("linked");
+    common::mains(&linked, true);
+    common::battery(&linked, "BAT0", "Charging", 40_000_000);
+    let made = |name: &str, sysfs: &Path, listing: &Path| {
+        Run::new("sh")
+            .args([
+                fixture_script().as_os_str(),
+                OsStr::new(name),
+                sysfs.as_os_str(),
+                listing.as_os_str(),
+                root.path().as_os_str(),
+            ])
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
+    let fixture = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/machines/hp-elitebook-650-g10");
+    let committed = supply_files(&fixture);
+    assert_eq!(committed.len(), 2, "{committed:?}");
+    for (name, sysfs, listing) in [
+        ("from-archive", &archive, listing.as_path()),
+        ("from-links", &linked, Path::new("")),
+    ] {
+        let out = made(name, sysfs, listing);
+        assert!(
+            out.status.success(),
+            "{name}: {}",
+            String::from_utf8_lossy(&out.stderr)
+        );
+        let tree = root.path().join(name);
+        assert_eq!(supply_files(&tree), committed, "{name}");
+        assert!(!tree.join("class").exists(), "{name}");
+    }
+    let out = made("refused", &archive, Path::new(""));
+    assert_eq!(out.status.code(), Some(1));
+    assert_eq!(
+        String::from_utf8_lossy(&out.stderr),
+        "make-fixtures.sh: class/power_supply/AC is no link to its device, and no listing \
+         names its place\n"
+    );
+}
+
+/// Verifies: a fixture's supply at a place the tests do not lay stops the
+/// test rather than being left out of it unseen (the independent review
+/// of block ownsupplies, finding 2). Technique: error guessing -- a UCSI
+/// supply below the platform bus, as a capture of a laptop with USB-C
+/// may hold. Oracle: the test stops, naming the supply and its place.
+#[test]
+#[should_panic(
+    expected = "the power supply ucsi-source-psy-USBC000:001 is below devices/platform/USBC000:00, \
+                a place the tests do not lay"
+)]
+fn a_fixture_s_supply_at_a_place_the_tests_do_not_lay_stops_the_test() {
+    let root = common::directory();
+    common::write(
+        root.path(),
+        "devices/platform/USBC000:00/power_supply/ucsi-source-psy-USBC000:001/uevent",
+        "POWER_SUPPLY_TYPE=USB\n",
+    );
+    common::linked(root.path());
+}
+
 /// Verifies: REQ-POWER-23 on the test laptop's own supplies, as its
 /// capture read them (the `hp-elitebook-650-g10` fixture on its adapter, its battery
 /// `Not charging` at 99 %), and on the same lines with the battery
@@ -411,8 +614,17 @@ fn the_test_laptop_on_its_adapter_is_on_mains_and_on_battery_where_it_drains() {
     let root = common::directory();
     common::copied("hp-elitebook-650-g10", root.path());
     let place = "class/power_supply/BAT0/uevent";
-    let (sources, unread) = listed(root.path());
-    assert!(unread.is_empty(), "{unread:?}");
+    let Listed {
+        sources,
+        excluded,
+        unread,
+    } = listed(root.path());
+    assert!(
+        unread.is_empty() && excluded.is_empty(),
+        "{unread:?} {:?}",
+        said_each(&excluded)
+    );
+    assert!(sources.iter().all(|source| source.place == Place::Machine));
     let supply = Supply::of(&sources);
     assert!(supply.mains && supply.outside, "{supply:?}");
     assert_eq!(supply.to_string(), "on mains, the battery at 99 %");
@@ -420,12 +632,96 @@ fn the_test_laptop_on_its_adapter_is_on_mains_and_on_battery_where_it_drains() {
     let draining = captured.replace("STATUS=Not charging", "STATUS=Discharging");
     assert_ne!(draining, captured);
     common::write(root.path(), place, &draining);
-    let supply = Supply::of(&listed(root.path()).0);
+    let supply = Supply::of(&listed(root.path()).sources);
     assert!(supply.on_battery() && supply.outside, "{supply:?}");
     assert_eq!(
         supply.to_string(),
         "on battery though a supply from outside is online, the battery at 99 %"
     );
+}
+
+/// Verifies: REQ-POWER-26 (only supplies the firmware places count; the
+/// finding attack-r70-1), with decision 0202's scope as the second reason.
+/// Technique: partition over the places a supply is listed at, read by
+/// `listed` from a sysfs tree laid as the kernel lays it -- the test
+/// laptop's own adapter and battery (its fixture), a 1-Wire gauge's
+/// battery, a charger on a USB port a person plugs into, a built-in
+/// stylus's battery scoped to it and a battery of no device. Oracle:
+/// decision 0202 as amended 2027-01-01: place first, scope second, and a
+/// supply left out by its place alone said with why.
+#[test]
+fn a_supply_counts_by_its_place_first_and_its_scope_second() {
+    let root = common::directory();
+    let sys = root.path();
+    common::copied("hp-elitebook-650-g10", sys);
+    common::one_wire_battery(sys);
+    laying::member(sys, "power_supply", "usb-charger", laying::PLUGGED_USB).expect("laid");
+    common::write(
+        sys,
+        "class/power_supply/usb-charger/uevent",
+        "POWER_SUPPLY_NAME=usb-charger\nPOWER_SUPPLY_TYPE=USB\nPOWER_SUPPLY_ONLINE=1\n",
+    );
+    laying::member(
+        sys,
+        "power_supply",
+        "wacom_battery_0",
+        laying::I2C_DIGITISER,
+    )
+    .expect("laid");
+    common::write(
+        sys,
+        "class/power_supply/wacom_battery_0/uevent",
+        "POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_SCOPE=Device\nPOWER_SUPPLY_STATUS=Discharging\n\
+         POWER_SUPPLY_CAPACITY=1\n",
+    );
+    laying::unparented(sys, "power_supply", "test_battery").expect("laid");
+    common::write(
+        sys,
+        "class/power_supply/test_battery/uevent",
+        "POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_STATUS=Discharging\nPOWER_SUPPLY_CAPACITY=1\n",
+    );
+    let Listed {
+        sources,
+        mut excluded,
+        unread,
+    } = listed(sys);
+    assert!(unread.is_empty(), "{unread:?}");
+    assert_eq!(sources.len(), 6);
+    excluded.sort_by(|left, right| left.name.cmp(&right.name));
+    let said: Vec<String> = excluded
+        .iter()
+        .map(|excluded| atomos_error::said(excluded))
+        .collect();
+    assert_eq!(
+        said,
+        [
+            "the power supply ds2760-battery.0 is not the machine's and does not count: it hangs \
+             from w1_bus_master1, which no firmware places in the machine",
+            "the power supply test_battery is not the machine's and does not count: it is linked \
+             to no device",
+            "the power supply usb-charger is not the machine's and does not count: it is below the \
+             USB device 1-2, which is not fixed in the machine",
+        ]
+    );
+    let supply = Supply::of(&sources);
+    assert!(supply.mains && supply.outside, "{supply:?}");
+    assert_eq!(supply.to_string(), "on mains, the battery at 99 %");
+
+    // Beside a battery of the machine's that drains, a charger plugged in
+    // is no supply from outside of the machine's.
+    let root = common::directory();
+    let sys = root.path();
+    laying::member(sys, "power_supply", "usb-charger", laying::PLUGGED_USB).expect("laid");
+    common::write(
+        sys,
+        "class/power_supply/usb-charger/uevent",
+        "POWER_SUPPLY_TYPE=USB\nPOWER_SUPPLY_ONLINE=1\n",
+    );
+    laying::member(sys, "power_supply", "BAT0", ACPI_BATTERY).expect("laid");
+    common::battery(sys, "BAT0", "Discharging", 20_000_000);
+    let supply = Supply::of(&listed(sys).sources);
+    assert!(supply.on_battery() && !supply.outside, "{supply:?}");
+    assert_eq!(supply.to_string(), "on battery, the battery at 40 %");
 }
 
 #[test]
@@ -458,11 +754,11 @@ fn every_kind_and_status_the_kernel_names_is_told_apart() {
         assert_eq!(source.status, Some(status), "{word}");
         assert_eq!(source.scope, Scope::System);
     }
-    let charge = read(
+    let charge = own(read(
         b"POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_CHARGE_NOW=1000\nPOWER_SUPPLY_CHARGE_FULL=4000\n\
-          POWER_SUPPLY_CAPACITY=250\n",
+              POWER_SUPPLY_CAPACITY=250\n",
     )
-    .expect("read");
+    .expect("read"));
     assert_eq!(
         charge.charge,
         Some(Amount {
@@ -485,13 +781,13 @@ fn every_kind_and_status_the_kernel_names_is_told_apart() {
 
 #[test]
 fn mixed_batteries_are_averaged_by_what_each_says() {
-    let with_energy = read(
+    let with_energy = own(read(
         b"POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_ENERGY_NOW=40\nPOWER_SUPPLY_ENERGY_FULL=100\n",
     )
-    .expect("read");
+    .expect("read"));
     let with_capacity =
-        read(b"POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_CAPACITY=80\n").expect("read");
-    let silent = read(b"POWER_SUPPLY_TYPE=Battery\n").expect("read");
+        own(read(b"POWER_SUPPLY_TYPE=Battery\nPOWER_SUPPLY_CAPACITY=80\n").expect("read"));
+    let silent = own(read(b"POWER_SUPPLY_TYPE=Battery\n").expect("read"));
     let supply = Supply::of(&[with_energy, with_capacity, silent]);
     assert_eq!(supply.battery.and_then(|battery| battery.percent), Some(60));
 }
@@ -622,13 +918,15 @@ fn listed_reads_a_battery_s_charge_control_beside_its_uevent() {
         "[auto] inhibit-charge\n",
     );
     // A supply from outside offers none, and none is looked for.
+    common::mains(root.path(), true);
     common::write(
         root.path(),
         "class/power_supply/AC/charge_behaviour",
         "[nothing]\n",
     );
-    common::mains(root.path(), true);
-    let (sources, unread) = listed(root.path());
+    let Listed {
+        sources, unread, ..
+    } = listed(root.path());
     assert!(unread.is_empty(), "{unread:?}");
     let battery = sources
         .iter()
@@ -663,7 +961,11 @@ fn a_charge_control_that_cannot_be_read_is_said_and_the_battery_still_read() {
         "class/power_supply/BAT0/charge_behaviour",
         "sometimes\n",
     );
-    let (sources, mut unread) = listed(root.path());
+    let Listed {
+        sources,
+        mut unread,
+        ..
+    } = listed(root.path());
     assert_eq!(sources.len(), 1);
     assert_eq!(sources[0].control, Control::NONE);
     assert_eq!(
@@ -690,14 +992,17 @@ fn a_charge_control_that_cannot_be_read_is_said_and_the_battery_still_read() {
     assert!(matches!(unread[1], Unread::ControlIo(..)));
 }
 
-/// A supply proptest makes: any kind, scope and state.
+/// A supply proptest makes: any kind, place, scope and state.
 fn source() -> impl Strategy<Value = Source> {
     let amount = proptest::option::of(
         (0_u64..200_000_000, 1_u64..200_000_000).prop_map(|(now, full)| Amount { now, full }),
     );
     (
         prop_oneof![Just(Kind::Mains), Just(Kind::Battery), Just(Kind::Other)],
-        prop_oneof![Just(Scope::System), Just(Scope::Device)],
+        (
+            prop_oneof![Just(Place::Machine), Just(Place::Apart)],
+            prop_oneof![Just(Scope::System), Just(Scope::Device)],
+        ),
         proptest::option::of(any::<bool>()),
         proptest::option::of(any::<bool>()),
         proptest::option::of(prop_oneof![
@@ -712,8 +1017,9 @@ fn source() -> impl Strategy<Value = Source> {
         amount,
     )
         .prop_map(
-            |(kind, scope, online, present, status, capacity, energy, charge)| Source {
+            |(kind, (place, scope), online, present, status, capacity, energy, charge)| Source {
                 kind,
+                place,
                 scope,
                 online,
                 present,
@@ -750,13 +1056,16 @@ proptest! {
             supply.low(),
             supply.on_battery() && percent.is_some_and(|percent| percent <= LOW)
         );
-        // A device's battery never makes the machine one with a battery.
+        // A battery the firmware does not place in the machine, or a
+        // device's, never makes the machine one with a battery, nor its
+        // gauge read another (REQ-POWER-26).
         let own: Vec<Source> = sources
             .iter()
-            .filter(|source| source.scope == Scope::System)
+            .filter(|source| source.place == Place::Machine && source.scope == Scope::System)
             .copied()
             .collect();
         prop_assert_eq!(Supply::of(&own), supply);
+        prop_assert_eq!(Reading::of(&own), Reading::of(&sources));
     }
 
     /// Verifies: REQ-POWER-23, REQ-POWER-24. Technique: property over every
@@ -773,7 +1082,10 @@ proptest! {
         let taken = Supply::of(&with);
         prop_assert!(taken.on_battery());
         let online = sources.iter().any(|source| {
-            source.kind == Kind::Mains && source.scope == Scope::System && source.online == Some(true)
+            source.kind == Kind::Mains
+                && source.place == Place::Machine
+                && source.scope == Scope::System
+                && source.online == Some(true)
         });
         prop_assert_eq!(taken.outside, online);
         prop_assert_eq!(Supply::of(&sources).outside, online);
