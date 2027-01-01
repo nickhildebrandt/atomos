@@ -14,7 +14,7 @@
 //!   before the command where it asks one;
 //! - `atomos-keyring [--keyboard=LAYOUT] early WAY [without-early-key]`:
 //!   the early unit (Q-399; roadmap M4.60), without the early key where
-//!   no dataset is its;
+//!   no dataset is its, the way named by its whole word alone ([`Way`]);
 //! - `atomos-keyring shut`: whether the vault's seal is shut, what the
 //!   claim `vault:seal_shut/tpm` runs once its moment is over (roadmap
 //!   M4.60);
@@ -30,8 +30,8 @@
 use std::path::PathBuf;
 
 use atomos_arguments::{
-    Argument, Arity, Choice, Command, Exit, FAILURE, Flag, Invocation, Kind, Operand, Program,
-    SUCCESS, USAGE,
+    Argument, Arity, Choice, Command, Exit, FAILURE, Flag, FromArgument, Invocation, Kind, Operand,
+    Program, SUCCESS, USAGE, Unreadable,
 };
 
 use crate::decided::{KEPT, REFUSED};
@@ -140,9 +140,9 @@ pub static EARLY: Command = Command {
                   measured state changed.",
     operands: &[
         Operand::new(
-            Argument::choice::<Way>("WAY"),
+            Argument::new("WAY", Kind::Text).read_as::<Way>(),
             Arity::One,
-            "how the vault is opened: tpm, passphrase or hypervisor",
+            "how the vault is opened, by its whole word: tpm, passphrase or hypervisor",
         ),
         Operand::new(
             Argument::choice::<Keyless>("EARLY-KEY"),
@@ -232,6 +232,9 @@ pub enum Way {
 }
 
 impl Way {
+    /// Every way, in the order the tree lists their commands.
+    pub const ALL: [Self; 3] = [Self::Tpm, Self::Passphrase, Self::Hypervisor];
+
     /// The way's word, its command's name.
     #[must_use]
     pub const fn word(self) -> &'static str {
@@ -243,10 +246,25 @@ impl Way {
     }
 }
 
-/// The ways by their words, each its command's name.
-impl Choice for Way {
-    const NAMES: &'static [&'static [&'static str]] = &[&["tpm"], &["passphrase"], &["hypervisor"]];
-    const VALUES: &'static [Self] = &[Self::Tpm, Self::Passphrase, Self::Hypervisor];
+/// A way read by its whole word alone, as the keyring's own reading: a
+/// word that opens the vault is never a choice the shared grammar makes
+/// whole from a prefix (`atomos_arguments::argmatch`, gnulib's, which every
+/// other choice of atomos's programs is read by), as GNU's `rm` takes
+/// `--no-preserve-root` by its whole name (`Abbreviation::Whole`) -- so
+/// `early t` is refused, never the TPM's way (the coordinator, 2027-01-01
+/// 13:55, on archreview-r185 R185-5 (b); REQ-VAULT-357).
+impl FromArgument for Way {
+    fn from_argument(word: &std::ffi::OsStr) -> Result<Self, Unreadable> {
+        Self::ALL
+            .into_iter()
+            .find(|way| way.word().as_bytes() == word.as_encoded_bytes())
+            .ok_or_else(|| {
+                let [first, second, third] = Self::ALL.map(Self::word);
+                Unreadable::because(format!(
+                    "a way is taken by its whole word alone: '{first}', '{second}' or '{third}'"
+                ))
+            })
+    }
 }
 
 /// What the program runs, as its command line says.
@@ -422,14 +440,30 @@ mod tests {
             .iter()
             .map(|command| command.name)
             .collect();
-        let words: Vec<&str> = <Way as atomos_arguments::Choice>::NAMES
-            .iter()
-            .flat_map(|words| words.iter().copied())
-            .collect();
+        let words: Vec<&str> = Way::ALL.into_iter().map(Way::word).collect();
         assert_eq!(commands, words);
-        for way in [Way::Tpm, Way::Passphrase, Way::Hypervisor] {
-            assert!(words.contains(&way.word()), "{way:?}");
+    }
+
+    /// Verifies: REQ-VAULT-357. Technique: partition (the early unit's
+    /// operands as declared). Oracle: the coordinator's ruling of
+    /// 2027-01-01 13:55 (a way is taken by its whole word alone): the
+    /// early unit's way is a word [`Way`]'s own reading checks, never a
+    /// choice the shared grammar makes whole from a prefix before any check
+    /// is asked. Escape: ESC-106.
+    #[test]
+    fn the_early_unit_s_way_is_read_by_the_keyring_s_own_reading() {
+        let Some(way) = super::EARLY
+            .operands
+            .first()
+            .map(|operand| &operand.argument)
+        else {
+            panic!("the early unit takes no operand");
+        };
+        assert_eq!((way.name, way.kind), ("WAY", atomos_arguments::Kind::Text));
+        for word in Way::ALL.map(Way::word) {
+            assert_eq!((way.check)(std::ffi::OsStr::new(word)).ok(), Some(()));
         }
+        assert!((way.check)(std::ffi::OsStr::new("t")).is_err());
     }
 
     /// Verifies: REQ-ARG-17. Technique: partition -- no command, a way of
@@ -452,8 +486,8 @@ mod tests {
             (&["early"], "missing way operand"),
             (
                 &["early", "pin"],
-                "invalid argument 'pin' for 'WAY'\nValid arguments are:\n  - 'tpm'\n  - \
-                 'passphrase'\n  - 'hypervisor'",
+                "invalid argument 'pin' for 'WAY': a way is taken by its whole word alone: \
+                 'tpm', 'passphrase' or 'hypervisor'",
             ),
             (
                 &["early", "tpm", "with-it"],
