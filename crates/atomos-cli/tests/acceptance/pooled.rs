@@ -1369,7 +1369,7 @@ pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
     holds_its_series_feature_set(port, &root);
     // What each part of it held at most, once every claim was answered,
     // within what the requirements count it by (measurement 0240).
-    let held = every_part_held_within_its_share(
+    let (held, _shares) = every_part_held_within_its_share(
         &mut machine,
         "pooled",
         &[THE_REST, NFTABLES, ZED, POOL, JOURNAL, KEYRING, UPDATER],

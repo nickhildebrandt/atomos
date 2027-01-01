@@ -237,7 +237,7 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_marked_good_fir
     // that waited for the last of them.
     let (judged, receivers) = each_instance_said_what_it_held(&machine);
     assert!(receivers >= 2, "{receivers} receivers for two pushes");
-    every_part_within_its_share(
+    let _shares = every_part_within_its_share(
         &held_as_its_units_stopped(&judged, "pushed"),
         "pushed",
         &[KEYRING, UPDATER, PUSHES, SLOT_WRITTEN],
@@ -310,7 +310,7 @@ fn two_publications_at_once_one_is_taken_and_the_other_refused_with_who_began_it
         receivers >= 3,
         "{receivers} receivers for a publication of two hops and one refused"
     );
-    every_part_within_its_share(
+    let _shares = every_part_within_its_share(
         &held_as_its_units_stopped(&judged, "pushed"),
         "pushed",
         &[KEYRING, UPDATER, PUSHES, SLOT_WRITTEN],
@@ -564,7 +564,7 @@ fn a_push_whose_line_is_cut_in_its_system_is_taken_up_and_the_rest_alone_carried
     // requirements count a slot written by beside its UKI, as every other
     // part of the updater held its own (measurement 0240).
     let (judged, _) = each_instance_said_what_it_held(&machine);
-    every_part_within_its_share(
+    let _shares = every_part_within_its_share(
         &held_as_its_units_stopped(&judged, "pushed"),
         "pushed",
         &[KEYRING, UPDATER, PUSHES, SLOT_WRITTEN],
@@ -657,7 +657,7 @@ fn a_rest_changed_under_the_same_name_is_refused_never_stitched_and_written_whol
     // writer wrote and read the slot past the page cache (measurement
     // 0371), the one whose rest was refused its beginning too.
     let (judged, _) = each_instance_said_what_it_held(&machine);
-    every_part_within_its_share(
+    let _shares = every_part_within_its_share(
         &held_as_its_units_stopped(&judged, "pushed"),
         "pushed",
         &[KEYRING, UPDATER, PUSHES, SLOT_WRITTEN],

@@ -1825,7 +1825,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
     // What each part of it held at most, its networks served to the prober
     // and every claim answered, within what the requirements count it by
     // (measurement 0240).
-    every_part_held_within_its_share(
+    let (_, _shares) = every_part_held_within_its_share(
         &mut gateway,
         "gateway",
         GATEWAY,

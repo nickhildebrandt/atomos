@@ -188,7 +188,7 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // What each part of it held at most, once every claim was answered,
     // within what the requirements count it by (measurement 0240).
     let uki = its_uki(&output(&at, "manifest.json"));
-    every_part_held_within_its_share(&mut machine, "vaulted", VAULTED, uki);
+    let (_, _shares) = every_part_held_within_its_share(&mut machine, "vaulted", VAULTED, uki);
     // REQ-LOGIN-169 where the serial line is the kernel's console, a
     // virtual machine's, on which a getty would answer were the generator's
     // mask lost. Root writes the window's mark over SSH, once it is let in.

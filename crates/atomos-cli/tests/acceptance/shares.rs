@@ -39,25 +39,72 @@ impl MemoryHeld {
     }
 }
 
+/// What the parts of a machine were judged to hold, kept to the test's end:
+/// dropped there, it turns a test red whose machine held more than its
+/// shares, or ran a part that showed no unit to judge. So every step after
+/// the reading is judged too: no share hides another step's red, and where
+/// such a step turned the test red, this one is said beside it.
+#[must_use = "the shares are judged at the test's end: bind it there"]
+pub(crate) struct JudgedShares {
+    found: Vec<String>,
+}
+
+impl Drop for JudgedShares {
+    fn drop(&mut self) {
+        match ending(&self.found, std::thread::panicking()) {
+            Ending::Held => {}
+            // A second panic while one unwinds would abort the run.
+            Ending::Said(found) => println!("{found}"),
+            Ending::Red(found) => panic!("{found}"),
+        }
+    }
+}
+
+/// How a test whose machine's shares were judged ends, as far as they go.
+#[derive(Debug, PartialEq, Eq)]
+enum Ending {
+    /// Every part held within its share.
+    Held,
+    /// Another step turned the test red: what was found is said beside it.
+    Said(String),
+    /// What was found turns the test red.
+    Red(String),
+}
+
+/// How a test ends whose judging found `found`, and which another step
+/// turned red already where `red`.
+fn ending(found: &[String], red: bool) -> Ending {
+    if found.is_empty() {
+        return Ending::Held;
+    }
+    let found = found.join("\n");
+    if red {
+        Ending::Said(format!("{READ}, red beside the step that failed: {found}"))
+    } else {
+        Ending::Red(found)
+    }
+}
+
 /// What `machine` -- called `name` in what is printed -- held at most,
 /// asked on its daemon's line ([`held_by_its_parts`]) on a start that asked
 /// no attack round ([`every_attack_left_to_its_round`]), each part of
 /// `carried` and every other it showed held to its share beside a UKI of
-/// `uki` bytes ([`every_part_within_its_share`]).
+/// `uki` bytes ([`every_part_within_its_share`]): what it held, and what was
+/// found, which the test keeps to its end ([`JudgedShares`]).
 ///
 /// # Panics
 ///
-/// As all three do.
+/// As the first two do.
 pub(crate) fn every_part_held_within_its_share(
     machine: &mut Machine,
     name: &str,
     carried: &[Measured],
     uki: u64,
-) -> MemoryHeld {
+) -> (MemoryHeld, JudgedShares) {
     every_attack_left_to_its_round(&machine.transcript());
     let held = held_by_its_parts(machine, name);
-    every_part_within_its_share(&held, name, carried, uki);
-    held
+    let judged = every_part_within_its_share(&held, name, carried, uki);
+    (held, judged)
 }
 
 /// What `machine` -- called `name` in what is printed -- held at most,
@@ -223,16 +270,15 @@ pub(crate) fn its_uki(record: &Path) -> u64 {
 /// it holds one. Each part judged is printed under [`READ`], with what it held
 /// and its share, and the UKI's bytes before them.
 ///
-/// # Panics
-///
-/// Where a part held more than its share, naming it and both numbers, or a
-/// part of `carried` -- what the machine runs -- showed no unit to judge.
+/// Found are each part that held more than its share, named with both
+/// numbers, and each part of `carried` -- what the machine runs -- that showed
+/// no unit to judge: the test is red for them at its end ([`JudgedShares`]).
 pub(crate) fn every_part_within_its_share(
     held: &MemoryHeld,
     name: &str,
     carried: &[Measured],
     uki: u64,
-) {
+) -> JudgedShares {
     println!("{READ} {name}: its UKI {uki}");
     let mut over = Vec::new();
     let mut judged = Vec::new();
@@ -284,11 +330,16 @@ pub(crate) fn every_part_within_its_share(
         .map(|part| part.name)
         .filter(|part| !judged.contains(part))
         .collect();
-    assert!(
-        unjudged.is_empty(),
-        "{name} runs parts no unit of which said a peak: {unjudged:?}"
-    );
-    assert!(over.is_empty(), "{name}: {over:#?}");
+    let mut found = Vec::new();
+    if !unjudged.is_empty() {
+        found.push(format!(
+            "{name} runs parts no unit of which said a peak: {unjudged:?}"
+        ));
+    }
+    if !over.is_empty() {
+        found.push(format!("{name}: {over:#?}"));
+    }
+    JudgedShares { found }
 }
 
 /// What a part counted once held, of the `peaks` of its units: the sum of
@@ -456,12 +507,12 @@ fn a_receiver_over_a_push_s_share_turns_the_run_red() {
     let judged = |bytes: u64| {
         let said = format!("[unit-memory-peak] {receiver} held at most {bytes} bytes\n");
         std::panic::catch_unwind(|| {
-            every_part_within_its_share(
+            drop(every_part_within_its_share(
                 &held_as_its_units_stopped(&said, "test"),
                 "test",
                 &[push],
                 0,
-            );
+            ));
         })
     };
     assert!(judged(share).is_ok());
@@ -474,4 +525,63 @@ fn a_receiver_over_a_push_s_share_turns_the_run_red() {
         )),
         "{said}"
     );
+}
+
+/// Verifies: REQ-UPDATE-228. Technique: state-transition. Oracle:
+/// specification.
+///
+/// A share exceeded is red at the test's end, after every step that
+/// follows the reading, and a part that showed no unit beside it; where
+/// such a step is red itself, its own words turn the test red and the
+/// share is said beside them.
+#[test]
+fn a_share_exceeded_is_red_at_the_test_s_end_and_hides_no_later_step() {
+    let push = atomos_config::requirements::PUSHES;
+    let over = push.share_with(1, 0) + 1;
+    let said = format!(
+        "[unit-memory-peak] atomos-update-receive@1-10.0.2.15:7443-10.0.2.2:43792.service held \
+         at most {over} bytes\n"
+    );
+    let judged = || {
+        every_part_within_its_share(
+            &held_as_its_units_stopped(&said, "test"),
+            "test",
+            &[push, atomos_config::requirements::KEYRING],
+            0,
+        )
+    };
+    let words = |red: Box<dyn std::any::Any + Send>| {
+        red.downcast_ref::<String>()
+            .cloned()
+            .or_else(|| red.downcast_ref::<&str>().map(|said| (*said).to_owned()))
+            .unwrap_or_default()
+    };
+    let exceeded = format!("a push held {over} bytes");
+
+    let reached = std::cell::Cell::new(false);
+    let red = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        let _shares = judged();
+        reached.set(true);
+    }))
+    .expect_err("red for the share");
+    assert!(reached.get(), "the step after the reading ran");
+    let red = words(red);
+    assert!(red.contains(&exceeded), "{red}");
+    assert!(red.contains("no unit of which said a peak"), "{red}");
+
+    let red = std::panic::catch_unwind(|| {
+        let _shares = judged();
+        panic!("the later step's own red");
+    })
+    .expect_err("red for the later step");
+    assert_eq!(words(red), "the later step's own red");
+
+    let found = [exceeded.clone()];
+    let Ending::Said(beside) = ending(&found, true) else {
+        panic!("what was found is not said beside another step's red");
+    };
+    assert!(beside.contains(&exceeded), "{beside}");
+    assert_eq!(ending(&found, false), Ending::Red(exceeded));
+    assert_eq!(ending(&[], true), Ending::Held);
+    assert_eq!(ending(&[], false), Ending::Held);
 }
