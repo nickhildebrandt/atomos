@@ -235,12 +235,13 @@ pub const ZFS: BindingCrate = BindingCrate {
     },
 };
 
-/// tpm2-tss's ESAPI, TCTI loader, marshalling and response codes, the
-/// TPM's one way in, under `atomos-cryptography`'s module `tpm` (decisions
-/// 0074 and 0422).
+/// tpm2-tss's ESAPI, marshalling and response codes, and the layout of a
+/// transmission interface, whose one the crate writes itself: the TPM's one
+/// way in, under `atomos-cryptography`'s module `tpm` (decisions 0074 and
+/// 0422).
 pub const TSS2: BindingCrate = BindingCrate {
     path: "crates/atomos-tss2",
-    library: "tpm2-tss: libtss2-esys, -mu, -rc, -tctildr",
+    library: "tpm2-tss: libtss2-esys, -mu, -rc; the layout of a TCTI",
     prefix: "TS",
     raw: Raw::Directory,
     declarations: Declarations::Generated,

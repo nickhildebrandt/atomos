@@ -30,8 +30,11 @@ fn list() -> RecipeList {
 /// Each library a program of atomos's needed in the release build of
 /// develop cd29e401d4 on 2026-12-27, with its Debian source as `dpkg -S`
 /// and dpkg-query found it on the build host (the basesdk report,
-/// "Evidence"): an oracle read off the machine, not off the list.
-const MEASURED: [(&str, &str); 38] = [
+/// "Evidence"): an oracle read off the machine, not off the list -- but
+/// `libtss2-tctildr.so.0` (tpm2-tss), which left every program when
+/// atomos-tss2 took its own way to the TPM (the brief tpmtransport,
+/// 2027-01-01).
+const MEASURED: [(&str, &str); 37] = [
     ("libEGL.so.1", "libglvnd"),
     ("libGLESv2.so.2", "libglvnd"),
     ("libadwaita-1.so.0", "libadwaita-1"),
@@ -64,7 +67,6 @@ const MEASURED: [(&str, &str); 38] = [
     ("libssl.so.3", "openssl"),
     ("libtss2-esys.so.0", "tpm2-tss"),
     ("libtss2-mu.so.0", "tpm2-tss"),
-    ("libtss2-tctildr.so.0", "tpm2-tss"),
     ("libudev.so.1", "systemd"),
     ("libvte-2.91-gtk4.so.0", "vte2.91"),
     ("libxkbcommon.so.0", "libxkbcommon"),

@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The TPM Software Stack's binding, tpm2-tss 4.1's ESAPI (`libtss2-esys`), its loader of transmission interfaces, its marshalling of TPM 2.0's structures and its words for a response code, generated from tpm2-tss's headers: a context on one TPM, each command atomos sends a method by its name in TPM 2.0 Part 3, every resource an owner that flushes or closes it, every output the ESAPI allocates freed once -- the one crate whose `unsafe` touches the TPM stack, which `atomos-cryptography` alone depends on (decisions 0074 and 0422)"
+description = "The TPM Software Stack's binding, tpm2-tss 4.1's ESAPI (`libtss2-esys`) over atomos's own transmission interface to the TPM -- a descriptor it opens itself, closed when the process executes a program --, tpm2-tss's marshalling of TPM 2.0's structures and its words for a response code, generated from tpm2-tss's headers: a context on one TPM, each command atomos sends a method by its name in TPM 2.0 Part 3, every resource an owner that flushes or closes it, every output the ESAPI allocates freed once -- the one crate whose `unsafe` touches the TPM stack, which `atomos-cryptography` alone depends on (decisions 0074 and 0422)"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -20,8 +20,8 @@ kind = "own"
 
 [dependencies]
 # What every binding shares (decision 0422 section 5): a foreign call's
-# failure named by its call, its code and the library's text, and a text
-# handed to C, refused where it holds a NUL.
+# failure named by its call, its code and the library's text, and a
+# callback's body contained, its panic resumed once the call returned.
 atomos-foreign = { workspace = true }
 # A secret the TPM answers -- an opened sealed object, a credential, its
 # random bytes -- held in the one secret type from the moment it leaves the
@@ -43,14 +43,21 @@ atomos-cryptography = { features = ["tpm", "tpm-emulator"], workspace = true }
 atomos-error = { workspace = true }
 # The known answers, written in hexadecimal (decision 0053).
 atomos-hexadecimal = { workspace = true }
+# A test's descriptors: their close-on-exec flag read and taken out (the
+# breaker), the FIFO a test's device stands in made, and poll(2)'s flag a
+# test holds the interface's poll handle to.
+atomos-syscall = { workspace = true }
 # The software TPM a test asks, and the stand-in on its channel that keeps
 # what crossed it (atomos_testkit::tpm).
 atomos-testkit = { workspace = true }
-# The directory a test's TPM keeps its state in.
+# Any split of a TPM's answer into reads, drawn (the transport's property).
+proptest = { workspace = true }
+# The directory a test's TPM keeps its state in, and the FIFO a test's
+# device stands in.
 tempfile = { workspace = true }
 
 [features]
-# The transmission interface of a test's own TPM, `swtpm` on the loopback
+# The way to a test's own TPM, `swtpm` on the loopback
 # (`Transmission::Swtpm`): turned on through atomos-cryptography's
 # `tpm-emulator` by the tests' dependencies alone, never by a program.
 tpm-emulator = []

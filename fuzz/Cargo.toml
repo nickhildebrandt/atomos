@@ -1104,6 +1104,12 @@ atomos-signer = { path = "../crates/atomos-signer" }
 # record and the machine's naming key as the login daemon keeps them
 # (`read_person_record`, decision 0316 point 4, D-20261230-0108-4).
 atomos-tpm = { path = "../crates/atomos-tpm" }
+# A TPM's answers as atomos's own transmission interface frames them off
+# the device, in reads of any length (`read_tpm_messages`; the fuzz
+# project, the binding's one dependent beside atomos-cryptography, by the
+# coordinator's word of 2027-01-01 on the brief tpmtransport, as a test's
+# under decision 0422 section 1.5: it links into no program).
+atomos-tss2 = { path = "../crates/atomos-tss2" }
 # A scanner's documents as the scan service reads them -- its capabilities,
 # its status and a job's place -- (`read_escl_capabilities`,
 # `read_escl_status`, `read_escl_location`, decision 0224).
@@ -2180,6 +2186,10 @@ path = "targets/read_signer_request.rs"
 [[bin]]
 name = "read_tpm_key"
 path = "targets/read_tpm_key.rs"
+
+[[bin]]
+name = "read_tpm_messages"
+path = "targets/read_tpm_messages.rs"
 
 [[bin]]
 name = "read_vault_seal"

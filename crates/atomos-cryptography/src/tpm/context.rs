@@ -30,7 +30,7 @@ impl Device {
     /// The path of the kernel's resource manager.
     pub const KERNEL: &'static str = "/dev/tpmrm0";
 
-    /// The transmission interface tpm2-tss's loader reaches it by.
+    /// Where the binding's transmission interface reaches it.
     fn transmission(self) -> Transmission {
         match self {
             Self::Kernel => Transmission::Device(Self::KERNEL.to_owned()),
