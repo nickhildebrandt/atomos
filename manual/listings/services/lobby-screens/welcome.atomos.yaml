@@ -1,0 +1,40 @@
+# welcome -- a screen that shows the hotel's welcome page, full screen.
+
+target: installation  # installed on the machine's own disks; vm for a virtual machine
+keyboard: de
+locale: de_DE.UTF-8
+sleep: never  # the screen is shown all day; blank_after darkens it
+
+# The network it is on, at the socket of its one network card: it keeps
+# nothing, so nothing installs it that could bind the network later.
+networks:
+  - network: lobby
+    socket: pci-0000:01:00.0
+    tagged: false
+
+# A version the hotel's administrator publishes arrives from `lobby`.
+updates: { reachable_from: [lobby] }
+
+# The account the kiosk runs as: a service's, with no password, shell or
+# home.
+users:
+  - name: kiosk
+    service: true
+
+kiosk:
+  user: kiosk
+  url: https://www.hotel.example.com/welcome
+  # The page loads its pictures from there; its booking pages it may not
+  # open.
+  allow: [https://media.hotel.example.com]
+  deny: [https://www.hotel.example.com/booking/]
+  # The chord an administrator leaves the kiosk by, and the screen dark
+  # after half an hour with nobody touching it.
+  administrator_key: Ctrl+Alt+Shift+F12
+  blank_after: 30min
+
+# What holds the build, with why it is right anyway.
+acknowledge:
+  - warning: unbuilt-receiver
+    digest: 0f889928ee61906d388d8e4dd7b074e5b256199a89329e9352409d8bba06c179
+    because: a new version reaches the machine by stick until its receiver is built
