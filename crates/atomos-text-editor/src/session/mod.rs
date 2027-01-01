@@ -1796,7 +1796,8 @@ mod tests {
     /// Writes `contents` to the file `name` of `directory`, which is made
     /// first.
     fn written(directory: &Path, name: &str, contents: &[u8]) {
-        std::fs::create_dir_all(directory)
+        std::os::unix::fs::DirBuilderExt::mode(std::fs::DirBuilder::new().recursive(true), 0o700)
+            .create(directory)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         std::fs::write(directory.join(name), contents)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
