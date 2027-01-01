@@ -70,7 +70,7 @@ pub struct Sample {
 /// The scale that makes the median absolute deviation of a normal
 /// distribution its standard deviation: `1 / Phi^-1(3/4)`, to the four
 /// places the CI's judge has always held it to.
-const NORMAL_CONSISTENCY: f64 = 1.4826;
+pub(crate) const NORMAL_CONSISTENCY: f64 = 1.4826;
 
 /// The double nearest `value`: the integer itself within 2^53 either way,
 /// beyond it the nearest double, a relative error below 2^-53.
