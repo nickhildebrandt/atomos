@@ -140,8 +140,8 @@ const SPECIFIED: &str = "| ID | Requirement | Source | Status | Quality | Level 
 
 /// The head of the quarantine's list.
 const QUARANTINE: &str = "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t\
-                          [verifies:]\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t\
-                          [entered:]\twhy\n";
+                          [verifies:]\t[measures:]\t[failed:]\t[runs:]\t[condition:]\t\
+                          [captured:]\t[owner:]\t[entered:]\twhy\n";
 
 /// A crate's manifest: its name and the crates it uses.
 fn crate_manifest(name: &str, uses: &[&str]) -> String {

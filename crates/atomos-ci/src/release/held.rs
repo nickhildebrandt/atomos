@@ -292,8 +292,8 @@ pub fn signable(root: &Path, commit: &str) -> Result<(), Held> {
 
 /// What of `commit`, of the repository at `root`, says its known reds:
 /// its list, its manifest, and where the list holds a landed row, the
-/// specification and the crates of the tests landed rows name, each where
-/// the commit lays it.
+/// specification and the crates landed rows name, a test's or a job's,
+/// each where the commit lays it.
 ///
 /// # Errors
 ///
@@ -309,7 +309,7 @@ fn known(root: &Path, commit: &str) -> Result<Tree, repository::Error> {
     }
     let named: BTreeSet<&str> = landed
         .iter()
-        .map(|row| row.test.crate_name.as_str())
+        .filter_map(|row| row.identity.crate_name())
         .collect();
     let crates = repository::crate_directories(root, commit, &named)?;
     let mut places = vec![
@@ -361,7 +361,12 @@ pub fn reds(commit: &str, tree: &Tree) -> Result<(), Held> {
             commit: commit.to_owned(),
             rows: rows
                 .iter()
-                .map(|(line, test, signature, _)| format!("line {line}, {test} ({signature})"))
+                .map(|listing| {
+                    format!(
+                        "line {}, {} ({})",
+                        listing.line, listing.identity, listing.signature
+                    )
+                })
                 .collect::<Vec<_>>()
                 .join("; "),
         });
@@ -627,7 +632,7 @@ pub(in crate::release) mod tests {
     }
 
     /// The list of known reds' header.
-    const LIST_HEADER: &str = "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[verifies:]\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
+    const LIST_HEADER: &str = "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[verifies:]\t[measures:]\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
 
     /// A row of the list of the kind `kind`, its proof `proof`, for the
     /// test `test`.

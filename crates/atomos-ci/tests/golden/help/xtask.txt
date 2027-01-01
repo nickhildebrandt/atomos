@@ -3805,6 +3805,32 @@ Exit status:
  1  if it failed, or what was asked does not hold
  3  if the command line is wrong; nothing was done
 
+==> cargo xtask __overdue <==
+Usage: cargo xtask __overdue [OPTION]... COMMIT
+Say whether a known red past its day holds a landing
+
+Says whether a row of ci/quarantine.tsv, of the commit --onto names, past its
+last day holds the landing of COMMIT onto that commit, judged on the day now: a
+row holds it where a commit of the landing that is no revert changes its test
+program's own crate, or for a job of the whole workspace the place its measures
+column names, and never the landing of the lane its owner column names. Asked
+in the repository whose history holds both commits.
+
+      --onto=COMMIT           the commit laid onto, as Git names it
+      --lane=NAME             the lane whose landing it is, as the known reds'
+                              owner column names it
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  COMMIT                      the landing's last commit, in full
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
 ==> cargo xtask __parts <==
 Usage: cargo xtask __parts [OPTION]... COMMAND [ARGUMENT]...
 Divide a target's tests into parts, and say a part's tests

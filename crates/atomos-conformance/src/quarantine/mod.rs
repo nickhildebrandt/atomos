@@ -19,15 +19,21 @@
 //!
 //! ```text
 //! # kind: exceptions
-//! # columns:<TAB>test<TAB>signature<TAB>[kind:]<TAB>[class:]<TAB>[verifies:]<TAB>[failed:]<TAB>[runs:]<TAB>[condition:]<TAB>[captured:]<TAB>[owner:]<TAB>[entered:]<TAB>why
+//! # columns:<TAB>test<TAB>signature<TAB>[kind:]<TAB>[class:]<TAB>[verifies:]<TAB>[measures:]<TAB>[failed:]<TAB>[runs:]<TAB>[condition:]<TAB>[captured:]<TAB>[owner:]<TAB>[entered:]<TAB>why
 //! ```
 //!
 //! each row a test, named by the lists' one identity
-//! ([`TestIdentity`], `<crate>/<lib|bin|test>/<target>/<full name>`), the
-//! kind of red it knows ([`Red`], `kind: flaky` or `kind: landed`), and a
-//! debt read by their one core ([`Debt`]) -- `until:`, its entry's day and
-//! seven more, and `row:` before its why, the owner's standing grant of its
-//! kind after them where the row is new ([`Red::grant`]).
+//! ([`TestIdentity`], `<crate>/<lib|bin|test>/<target>/<full name>`) -- or,
+//! a landed row's, a job of the driver's whose red is no test's
+//! (`<stage>/<job>[/<crate>]`; [`Identity`]) -- the kind of red it knows
+//! ([`Red`], `kind: flaky` or `kind: landed`), and a debt read by their one
+//! core ([`Debt`]) -- `until:`, its entry's day and seven more, and `row:`
+//! before its why, the owner's standing grant of its kind after them where
+//! the row is new ([`Red::grant`]). Past its last day ([`past`]) a row of
+//! either kind holds the landings that change its test program's own crate,
+//! never its owner's mend and never a revert, and no others, judged at the
+//! landing alone, never in a stage (decision 0424 points 3 and 5;
+//! [`Standing::Expired`]).
 //!
 //! - **A flaky row** ([`Entry`]) is proven by `failed:` and `runs:` measured
 //!   under one `condition:`, and `captured:`, the commit both its captures
@@ -93,7 +99,7 @@ use atomos_tsv::declaration::{Column, Kind, declared};
 use atomos_tsv::list::{Row, rows};
 
 use crate::lists::debt::{Debt, Unstated};
-use crate::lists::identity::{TargetKind, TestIdentity};
+use crate::lists::identity::{Identity, TargetKind, TestIdentity};
 use crate::{Change, ChangeRule, Class, Compared, Day, Finding, LastTree, Tree};
 
 /// The quarantine of flaky tests: a list of exceptions, each row a debt.
@@ -151,12 +157,17 @@ const FORMER: [&str; 4] = ["crate", "target", "test", "signature"];
 
 /// The keyed columns of the quarantine's rows, in order, each with how its
 /// value is written.
-const KEYED: [(&str, &str); 9] = [
+const KEYED: [(&str, &str); 10] = [
     ("kind", "<flaky or landed>"),
     ("class", "<security or other>, <one line of reason>"),
     (
         "verifies",
         "<the requirement its test verifies, one id the base's specification holds>",
+    ),
+    (
+        "measures",
+        "<the file or directory a job of the whole workspace measures, a path from the \
+         repository's root>",
     ),
     ("failed", "<the failures measured, a whole number>"),
     ("runs", "<the runs measured, a whole number>"),
@@ -370,8 +381,9 @@ pub struct Captured {
 pub struct Landed {
     /// Its line in the list, from one.
     pub line: usize,
-    /// The test that is red, by the lists' one identity.
-    pub test: TestIdentity,
+    /// What is red: a test, by the lists' one identity, or a job of the
+    /// driver's whose red is no test's ([`Identity`]).
+    pub identity: Identity,
     /// The cause it fails by, in its normal form ([`signature`]).
     pub signature: String,
     /// Where it was first seen.
@@ -384,6 +396,12 @@ pub struct Landed {
     /// test's among them, where the base's specification holds it
     /// ([`of_security`]).
     pub verifies: Option<String>,
+    /// The place a job of the whole workspace measures (`measures:`), a
+    /// file or directory by its path from the repository's root, which the
+    /// tree holds: what the landing holds it by past its last day (decision
+    /// 0424 point 5). Every row naming such a job has one, and no other
+    /// row.
+    pub measures: Option<String>,
     /// The lane that mends it.
     pub owner: String,
     /// The day it entered.
@@ -418,32 +436,66 @@ pub struct Listed {
 }
 
 impl Listed {
-    /// Every row's line, test, signature and day of entry, of either kind,
-    /// in the order of their lines.
+    /// Every row of either kind, as every kind says it ([`Listing`]), in
+    /// the order of their lines.
     #[must_use]
-    pub fn rows(&self) -> Vec<(usize, &TestIdentity, &str, Day)> {
+    pub fn rows(&self) -> Vec<Listing<'_>> {
         let mut rows: Vec<_> = self
             .flaky
             .iter()
-            .map(|entry| {
-                (
-                    entry.line,
-                    &entry.test,
-                    entry.signature.as_str(),
-                    entry.entered,
-                )
+            .map(|entry| Listing {
+                line: entry.line,
+                identity: Identity::Test(entry.test.clone()),
+                signature: &entry.signature,
+                measures: None,
+                owner: &entry.owner,
+                entered: entry.entered,
+                until: entry.debt.until,
             })
-            .chain(self.landed.iter().map(|landed| {
-                (
-                    landed.line,
-                    &landed.test,
-                    landed.signature.as_str(),
-                    landed.entered,
-                )
+            .chain(self.landed.iter().map(|landed| Listing {
+                line: landed.line,
+                identity: landed.identity.clone(),
+                signature: &landed.signature,
+                measures: landed.measures.as_deref(),
+                owner: &landed.owner,
+                entered: landed.entered,
+                until: landed.debt.until,
             }))
             .collect();
-        rows.sort_by_key(|(line, ..)| *line);
+        rows.sort_by_key(|listing| listing.line);
         rows
+    }
+}
+
+/// A row of [`LIST`] of either kind, as every kind says it: what the rules
+/// over the whole list, the release's hold and the landing's judgement of
+/// a last day read alike, by one code.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Listing<'a> {
+    /// Its line in the list, from one.
+    pub line: usize,
+    /// What is red: a test, or, a landed row's, a job of the driver's.
+    pub identity: Identity,
+    /// The cause it fails by, as written.
+    pub signature: &'a str,
+    /// The place a job of the whole workspace measures, a path from the
+    /// repository's root ([`Landed::measures`]); none for any other row.
+    pub measures: Option<&'a str>,
+    /// The lane that mends it.
+    pub owner: &'a str,
+    /// The day it entered.
+    pub entered: Day,
+    /// Its last day.
+    pub until: Day,
+}
+
+impl Listing<'_> {
+    /// What it is about without its day: what it names and its signature
+    /// without its line ([`unlined`]), the one cause a row and its row of
+    /// the ledger share.
+    #[must_use]
+    pub fn cause(&self) -> String {
+        cause(&self.identity.to_string(), self.signature)
     }
 }
 
@@ -458,13 +510,18 @@ pub fn is_commit(name: &str) -> bool {
 }
 
 /// Where a quarantined test stands on a day (decision 0259 §9's
-/// transitions).
+/// transitions; decision 0424 points 3 and 5).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Standing {
     /// Out of a gate's way: it runs, classified, and its failing sometimes
     /// makes the run exit 2.
     Quarantined,
-    /// Past its last day: it fails every gate again.
+    /// Past its last day. No stage judges the day -- a run honours the row as
+    /// before it, and the lists' rule reads only that its `until:` is a day of
+    /// the calendar -- the landing does: the row holds the landings that change
+    /// its test program's own crate, never its owner's mend and never a revert,
+    /// and no others, and is never extended (`cargo xtask __overdue`; decision
+    /// 0424 point 5).
     Expired,
     /// Passed [`MENDED_AFTER`] times in a row under its condition: it
     /// leaves the quarantine.
@@ -473,16 +530,25 @@ pub enum Standing {
 
 /// Where `entry` stands on `today`, having passed `clean_in_a_row` times in
 /// a row under its condition: mended at [`MENDED_AFTER`], whatever the
-/// day; else expired after its last day; else in quarantine.
+/// day; else expired after its last day ([`past`]); else in quarantine.
 #[must_use]
 pub fn standing(entry: &Entry, today: Day, clean_in_a_row: u32) -> Standing {
     if clean_in_a_row >= MENDED_AFTER {
         Standing::Mended
-    } else if today > entry.debt.until {
+    } else if past(entry.debt.until, today) {
         Standing::Expired
     } else {
         Standing::Quarantined
     }
+}
+
+/// Whether a row whose last day is `until` is past it on `today`: from the
+/// day after it -- on its last day it still stands. The one reading of a
+/// row's term, of either kind, for the run's word and the landing's
+/// judgement alike.
+#[must_use]
+pub fn past(until: Day, today: Day) -> bool {
+    today > until
 }
 
 /// A part of the workspace whose tests are of security, never in quarantine
@@ -903,8 +969,8 @@ fn read_each(text: &str) -> (Listed, Vec<(usize, String)>) {
                 0,
                 format!(
                     "declares {}: write `# kind: exceptions` and `# columns:<TAB>test<TAB>\
-                     signature<TAB>[kind:]<TAB>[class:]<TAB>[verifies:]<TAB>[failed:]<TAB>\
-                     [runs:]<TAB>\
+                     signature<TAB>[kind:]<TAB>[class:]<TAB>[verifies:]<TAB>\
+                     [measures:]<TAB>[failed:]<TAB>[runs:]<TAB>\
                      [condition:]<TAB>\
                      [captured:]<TAB>[owner:]<TAB>[entered:]<TAB>why`, a test named by the lists' \
                      one identity `<crate>/<lib|bin|test>/<target>/<full name>`",
@@ -1002,13 +1068,41 @@ enum Unread {
          (decision 0358)"
     )]
     NotTwoCaptures(String),
-    /// A test that is not named by the lists' one identity.
+    /// A test that is not named by the lists' one identity, nor a job of
+    /// the driver's.
     #[error(
         "names the test `{0}`: write it as the lists' one identity names a test, \
          `<crate>/<lib|bin|test>/<target>/<full name>` -- the target as cargo names it, \
-         `atomos-files/test/window/browser::tests::a_window_opens` -- never a pattern"
+         `atomos-files/test/window/browser::tests::a_window_opens` -- or, for a landed red that \
+         is no test's, the driver's job, `<stage>/<job>` or `<stage>/<job>/<crate>` \
+         (`coverage/measured/atomos-tpm`) -- never a pattern"
     )]
     NoTest(String),
+    /// A flaky row that names a job.
+    #[error(
+        "names the job `{0}` on a flaky row: a run honours a flaky row by the test it repeats, \
+         and a job is no test -- a red of a job is a landed row, `kind: landed`"
+    )]
+    JobNotFlaky(String),
+    /// A job of the whole workspace without the place it measures.
+    #[error(
+        "names the job `{0}` of the whole workspace and no place it measures: write `measures: \
+         <the file or directory it measures, a path from the repository's root>`, which the \
+         landing holds the row by past its last day (decision 0424 point 5)"
+    )]
+    NoMeasures(String),
+    /// A place measured named on a row whose red is of one crate.
+    #[error(
+        "names `{0}`, judged by its crate, and a place it measures: `measures:` is a job's of the \
+         whole workspace alone -- take it out"
+    )]
+    MeasuresOfOne(String),
+    /// A place measured that is no path from the repository's root.
+    #[error(
+        "`measures: {0}` is no path from the repository's root: write a file or a directory, \
+         relative, without a space, `.` or `..`, an empty part or a closing `/`"
+    )]
+    NoPlace(String),
     /// A column of the row's debt missing or not of its form.
     #[error("{0} -- {DEBT}")]
     Debt(Unstated),
@@ -1071,11 +1165,11 @@ enum Kinded {
     Landed(Landed),
 }
 
-/// What every row says, whatever its kind: its test, its signature, its
-/// owner, the day it entered and its debt.
+/// What every row says, whatever its kind: what it names, its signature,
+/// its owner, the day it entered and its debt.
 struct Common {
-    /// The test.
-    test: TestIdentity,
+    /// What it names: a test, or a job of the driver's.
+    identity: Identity,
     /// Its cause, as written.
     signature: String,
     /// The lane that mends it.
@@ -1101,33 +1195,51 @@ fn entry(row: &Row) -> Result<Kinded, Vec<String>> {
     let red = noted(&mut wrong, kind(row));
     let common = common(row, &mut wrong);
     let kinded = match red {
-        Some(Red::Flaky) => flaky(row, &mut wrong).zip(common).map(
-            |((failed, runs, condition, captured), common)| {
-                Kinded::Flaky(Entry {
-                    line: row.line,
-                    test: common.test,
-                    signature: common.signature,
-                    failed,
-                    runs,
-                    condition,
-                    captured,
-                    owner: common.owner,
-                    entered: common.entered,
-                    debt: common.debt,
-                })
-            },
-        ),
+        Some(Red::Flaky) => {
+            let proof = flaky(row, &mut wrong);
+            // A run honours a flaky row by the test it repeats.
+            let test = common.as_ref().and_then(|common| match &common.identity {
+                Identity::Test(test) => Some(test.clone()),
+                Identity::Job(job) => {
+                    wrong.push(Unread::JobNotFlaky(job.to_string()).to_string());
+                    None
+                }
+            });
+            proof.zip(common).zip(test).map(
+                |(((failed, runs, condition, captured), common), test)| {
+                    Kinded::Flaky(Entry {
+                        line: row.line,
+                        test,
+                        signature: common.signature,
+                        failed,
+                        runs,
+                        condition,
+                        captured,
+                        owner: common.owner,
+                        entered: common.entered,
+                        debt: common.debt,
+                    })
+                },
+            )
+        }
         Some(Red::Landed) => {
-            landed(row, &mut wrong)
+            let columns = landed(row, &mut wrong);
+            if let (Some((_, _, _, measures)), Some(common)) = (&columns, &common) {
+                wrong.extend(
+                    scoped(&common.identity, measures.as_deref()).map(|why| why.to_string()),
+                );
+            }
+            columns
                 .zip(common)
-                .map(|((seen, class, verifies), common)| {
+                .map(|((seen, class, verifies, measures), common)| {
                     Kinded::Landed(Landed {
                         line: row.line,
-                        test: common.test,
+                        identity: common.identity,
                         signature: common.signature,
                         seen,
                         class,
                         verifies,
+                        measures,
                         owner: common.owner,
                         entered: common.entered,
                         debt: common.debt,
@@ -1148,9 +1260,9 @@ fn common(row: &Row, wrong: &mut Vec<String>) -> Option<Common> {
         columns.next().unwrap_or_default(),
         columns.next().unwrap_or_default(),
     );
-    let test = noted(
+    let identity = noted(
         wrong,
-        TestIdentity::of(named).ok_or_else(|| Unread::NoTest(named.to_owned())),
+        Identity::of(named).ok_or_else(|| Unread::NoTest(named.to_owned())),
     );
     let owner = noted(wrong, keyed(row, "owner").map(str::to_owned));
     let entered = noted(
@@ -1167,7 +1279,7 @@ fn common(row: &Row, wrong: &mut Vec<String>) -> Option<Common> {
         })
         .ok();
     Some(Common {
-        test: test?,
+        identity: identity?,
         signature: signature.to_owned(),
         owner: owner?,
         entered: entered?,
@@ -1183,6 +1295,10 @@ fn flaky(row: &Row, wrong: &mut Vec<String>) -> Option<(u32, u32, String, Captur
         if keyed(row, key).is_ok() {
             wrong.push(Unread::NotOfFlaky(key).to_string());
         }
+    }
+    if keyed(row, "measures").is_ok() {
+        let named = row.named().next().unwrap_or_default();
+        wrong.push(Unread::MeasuresOfOne(named.to_owned()).to_string());
     }
     let failed = noted(wrong, count(row, "failed"));
     let runs = noted(wrong, count(row, "runs"));
@@ -1210,10 +1326,39 @@ fn flaky(row: &Row, wrong: &mut Vec<String>) -> Option<(u32, u32, String, Captur
     Some((failed?, runs?, condition?, captured?))
 }
 
-/// A landed row's proof -- where it was first seen -- and its sorting where
-/// it has one, or none, every field that does not read, and every count of
-/// a flaky test's it holds, put into `wrong`.
-fn landed(row: &Row, wrong: &mut Vec<String>) -> Option<(Seen, Option<Sorted>, Option<String>)> {
+/// What a landed row reads beside what every row says: where it was first
+/// seen, its sorting and the requirement it verifies, and the place it
+/// measures, each where it has one.
+type LandedRead = (Seen, Option<Sorted>, Option<String>, Option<String>);
+
+/// Why a row naming `identity` and measuring `measures` is of no scope the
+/// landing can judge it by: a job of the whole workspace measures a place,
+/// and nothing else names one; or none.
+fn scoped(identity: &Identity, measures: Option<&str>) -> Option<Unread> {
+    match (identity, measures) {
+        (Identity::Job(job), None) if job.crate_name.is_none() => {
+            Some(Unread::NoMeasures(job.to_string()))
+        }
+        (Identity::Job(job), Some(_)) if job.crate_name.is_none() => None,
+        (_, Some(_)) => Some(Unread::MeasuresOfOne(identity.to_string())),
+        (_, None) => None,
+    }
+}
+
+/// Whether `path` is a path from the repository's root: relative, of
+/// parts neither empty nor `.` nor `..`, without a space.
+fn is_place(path: &str) -> bool {
+    !path.is_empty()
+        && !path.contains(char::is_whitespace)
+        && path
+            .split('/')
+            .all(|part| !part.is_empty() && part != "." && part != "..")
+}
+
+/// A landed row's proof -- where it was first seen -- its sorting and the
+/// place it measures where it has them, or none, every field that does not
+/// read, and every count of a flaky test's it holds, put into `wrong`.
+fn landed(row: &Row, wrong: &mut Vec<String>) -> Option<LandedRead> {
     for key in FLAKY_ONLY {
         if keyed(row, key).is_ok() {
             wrong.push(Unread::NotOfLanded(key).to_string());
@@ -1238,6 +1383,16 @@ fn landed(row: &Row, wrong: &mut Vec<String>) -> Option<(Seen, Option<Sorted>, O
                 .ok_or_else(|| Unread::NoRequirement(said.to_owned())),
         ),
     };
+    let measures = match keyed(row, "measures") {
+        Err(_) => Some(None),
+        Ok(said) => noted(
+            wrong,
+            Some(said)
+                .filter(|path| is_place(path))
+                .map(|path| Some(path.to_owned()))
+                .ok_or_else(|| Unread::NoPlace(said.to_owned())),
+        ),
+    };
     let Ok(said) = keyed(row, "captured") else {
         wrong.push(
             Unread::NoColumn {
@@ -1258,7 +1413,7 @@ fn landed(row: &Row, wrong: &mut Vec<String>) -> Option<(Seen, Option<Sorted>, O
             _ => Err(Unread::NotSeen(said.to_owned())),
         },
     );
-    Some((seen?, class?, verifies?))
+    Some((seen?, class?, verifies?, measures?))
 }
 
 /// The sorting a landed row's `class:` says, `said`: a sort's word, a
@@ -1277,7 +1432,8 @@ fn sorted(said: &str) -> Result<Sorted, Unread> {
 
 /// Whether `name` is a lane's: lower-case letters, digits and `-`, one or
 /// more.
-fn is_lane(name: &str) -> bool {
+#[must_use]
+pub fn is_lane(name: &str) -> bool {
     !name.is_empty()
         && name
             .bytes()
@@ -1414,8 +1570,8 @@ fn entered_causes(tree: &Tree) -> BTreeSet<String> {
     text(tree, LIST)
         .map_or_default(|text| read_each(&text).0)
         .rows()
-        .into_iter()
-        .map(|(_, test, signature, _)| cause(&test.to_string(), signature))
+        .iter()
+        .map(Listing::cause)
         .collect()
 }
 
@@ -1471,11 +1627,11 @@ fn entered_once(change: &Change<'_>, landed: &[Landed]) -> Vec<Finding> {
         listed_before
             .rows()
             .iter()
-            .any(|(_, test, _, entered)| **test == row.test && *entered == row.entered)
+            .any(|listing| listing.identity == row.identity && listing.entered == row.entered)
     };
     landed
         .iter()
-        .filter(|row| tests_before.contains(&row.test.to_string()) && !kept(row))
+        .filter(|row| tests_before.contains(&row.identity.to_string()) && !kept(row))
         .filter(|row| !redecided(change.grants, row))
         .map(|row| {
             finding(
@@ -1488,7 +1644,7 @@ fn entered_once(change: &Change<'_>, landed: &[Landed]) -> Vec<Finding> {
                      0438) -- mend it at its cause, or name in its row's why `decision <nnnn>`, a \
                      decision of its own recorded on the base that names the test and its new \
                      cause",
-                    row.test
+                    row.identity
                 ),
             )
         })
@@ -1500,7 +1656,7 @@ fn entered_once(change: &Change<'_>, landed: &[Landed]) -> Vec<Finding> {
 /// `decision <nnnn>`, four digits, and the base's record of that number
 /// names the test by the lists' one identity.
 fn redecided(base: &Tree, row: &Landed) -> bool {
-    let test = row.test.to_string();
+    let test = row.identity.to_string();
     let named: BTreeSet<&str> = row
         .why
         .match_indices("decision ")
@@ -1605,32 +1761,119 @@ fn proven(end: &LastTree<'_>) -> Vec<Finding> {
                 .map(said(landed.line)),
         );
     }
-    for (line, test, signature, entered) in rows {
-        // Its row of the ledger as it is written: the signature whole.
-        let subject = [test.to_string().as_str(), signature, &entered.to_string()].join("\t");
-        if let Some(held) = &held
-            && !held.iter().any(|row| row.subject == subject)
-        {
-            found.push(finding(
+    if let Some(held) = &held {
+        found.extend(unledgered(&rows, held));
+    }
+    found.extend(uncrated(tree, &listed.landed));
+    found.extend(unplaced(end, &listed.landed));
+    found
+}
+
+/// Every landed row of `landed` measuring a place that the change's last
+/// tree `end` holds neither as a file nor as a directory, each a finding
+/// of [`PROOF`]: the landing holds a job of the whole workspace by the
+/// place it measures (decision 0424 point 5), so a place of nothing would
+/// hold nothing. The place is looked up among every path of the tree, as
+/// the driver lists the index ([`LastTree::holds_place`]), not among the
+/// files the rules read alone: `README.md` is none of theirs (pastdaystop's
+/// second review, decision 1 (b)).
+fn unplaced(end: &LastTree<'_>, landed: &[Landed]) -> Vec<Finding> {
+    landed
+        .iter()
+        .filter_map(|row| Some((row, row.measures.as_deref()?)))
+        .filter(|(_, place)| !end.holds_place(place))
+        .map(|(row, place)| {
+            finding(
+                PROOF_ID,
+                LIST,
+                row.line,
+                format!(
+                    "measures {place}, which the tree holds neither as a file nor as a directory: \
+                     the landing holds a job of the whole workspace by the place it measures \
+                     (decision 0424 point 5) -- name a file or directory of the tree"
+                ),
+            )
+        })
+        .collect()
+}
+
+/// Every landed row of `landed` naming a job of one crate that the
+/// workspace `tree` holds no manifest of, each a finding of [`PROOF`]: the
+/// landing holds by the crate a job's row names (decision 0424 point 5), so
+/// a crate of no folder would hold nothing.
+fn uncrated(tree: &Tree, landed: &[Landed]) -> Vec<Finding> {
+    let named: Vec<(usize, &str, &str)> = landed
+        .iter()
+        .filter_map(|row| match &row.identity {
+            Identity::Job(job) => job
+                .crate_name
+                .as_deref()
+                .map(|krate| (row.line, krate, job.job.as_str())),
+            Identity::Test(_) => None,
+        })
+        .collect();
+    if named.is_empty() {
+        return Vec::new();
+    }
+    let crates: BTreeSet<&str> = tree
+        .under(&["crates/"])
+        .filter_map(|(path, _)| crate::domains::in_crate(path))
+        .filter(|krate| krate.within == MANIFEST)
+        .map(|krate| krate.folder)
+        .collect();
+    named
+        .into_iter()
+        .filter(|(_, krate, _)| !crates.contains(krate))
+        .map(|(line, krate, job)| {
+            finding(
                 PROOF_ID,
                 LIST,
                 line,
                 format!(
-                    "{test} is in no row of the ledger: add to {LEDGER} the row `{}<TAB>entered \
-                     by <lane>` -- the ledger keeps every entry, so that no cause enters twice",
-                    subject.replace('\t', "<TAB>")
+                    "names the crate {krate} of the job {job}, and the workspace holds no crate of \
+                     that folder: the landing holds by the crate a job's row names (decision 0424 \
+                     point 5) -- name a crate of the workspace by its folder, or for a job of the \
+                     whole workspace none, and the place it measures (`measures:`)"
                 ),
-            ));
-        }
-    }
-    found
+            )
+        })
+        .collect()
+}
+
+/// Every row of `rows` the ledger's rows `held` hold not, as it is written
+/// there -- what it names, its signature whole and its day of entry -- each
+/// a finding of [`PROOF`].
+fn unledgered(rows: &[Listing<'_>], held: &[Row]) -> Vec<Finding> {
+    rows.iter()
+        .filter_map(|listing| {
+            let test = &listing.identity;
+            let subject = [
+                test.to_string().as_str(),
+                listing.signature,
+                &listing.entered.to_string(),
+            ]
+            .join("\t");
+            (!held.iter().any(|row| row.subject == subject)).then(|| {
+                finding(
+                    PROOF_ID,
+                    LIST,
+                    listing.line,
+                    format!(
+                        "{test} is in no row of the ledger: add to {LEDGER} the row `{}<TAB>entered \
+                         by <lane>` -- the ledger keeps every entry, so that no cause enters twice",
+                        subject.replace('\t', "<TAB>")
+                    ),
+                )
+            })
+        })
+        .collect()
 }
 
 /// What every row owes whatever its kind: its test, kind, owner, day of
 /// entry, debt and signature.
 struct Owed<'a> {
-    /// The test.
-    test: &'a TestIdentity,
+    /// What it names, as written.
+    test: String,
     /// Its kind.
     red: Red,
     /// The lane that mends it.
@@ -1647,7 +1890,7 @@ impl<'a> Owed<'a> {
     /// What the flaky row `entry` owes.
     fn of_flaky(entry: &'a Entry) -> Self {
         Self {
-            test: &entry.test,
+            test: entry.test.to_string(),
             red: Red::Flaky,
             owner: &entry.owner,
             entered: entry.entered,
@@ -1659,7 +1902,7 @@ impl<'a> Owed<'a> {
     /// What the landed row `landed` owes.
     fn of_landed(landed: &'a Landed) -> Self {
         Self {
-            test: &landed.test,
+            test: landed.identity.to_string(),
             red: Red::Landed,
             owner: &landed.owner,
             entered: landed.entered,
@@ -1697,7 +1940,7 @@ fn unproven(entry: &Entry) -> Vec<String> {
 /// kind's, and a signature in its normal form.
 fn owed(row: &Owed<'_>, today: Day) -> Vec<String> {
     let mut wrong = Vec::new();
-    let test = row.test;
+    let test = &row.test;
     if !is_lane(row.owner) {
         wrong.push(format!(
             "{test} is owned by `{}`, which is no lane: name the lane that mends it, lower-case \
@@ -1819,8 +2062,9 @@ fn refusal(test: &TestIdentity, traced: trace::Traced) -> Option<String> {
 ///   class, as it refuses a flaky row;
 /// - a requirement the row names (`verifies:`) that the base's
 ///   specification does not hold, or one of security, is security's;
-/// - a test of no trace by its kind, a QEMU test's among them, whose row
-///   names no requirement is security's: nobody clears a red by silence;
+/// - a test of no trace by its kind, a QEMU test's among them, or a job of
+///   the driver's, whose row names no requirement is security's: nobody
+///   clears a red by silence;
 /// - else -- its trace read whole outside security, or none by its kind
 ///   and the row naming a requirement of the base's outside security --
 ///   its sorter's class says it: `security` is, `other` is not;
@@ -1831,9 +2075,15 @@ fn refusal(test: &TestIdentity, traced: trace::Traced) -> Option<String> {
 /// the base's (C-QUARANTINE-2).
 #[must_use]
 pub fn of_security(base: &Tree, tree: &Tree, landed: &Landed) -> Option<String> {
-    let test = &landed.test;
+    let test = &landed.identity;
     let (change, before) = (trace::Reading::of(tree), trace::Reading::of(base));
-    let traced = trace::traced_in(&change, &before, test);
+    let traced = match test {
+        Identity::Test(test) => trace::traced_in(&change, &before, test),
+        // A job's red is no test's: no function carries its trace.
+        Identity::Job(job) => trace::Traced::Untraced(format!(
+            "{job} is a job of the driver's, whose red is no test's"
+        )),
+    };
     if let trace::Traced::Security(why) = &traced {
         return Some(format!("{test} is a test of security: {why}"));
     }
@@ -1890,21 +2140,21 @@ pub fn of_security(base: &Tree, tree: &Tree, landed: &Landed) -> Option<String> 
 /// word alone shows nothing (the coordinator's ruling of 2026-12-30 on the
 /// review of landuntilone).
 #[must_use]
-pub fn cited(tree: &Tree) -> Vec<(TestIdentity, Seen)> {
+pub fn cited(tree: &Tree) -> Vec<(Identity, Seen)> {
     text(tree, LIST)
         .map_or_default(|text| read_each(&text).0)
         .landed
         .into_iter()
-        .map(|landed| (landed.test, landed.seen))
+        .map(|landed| (landed.identity, landed.seen))
         .collect()
 }
 
 /// How [`crate::History::based`] holds a landed row the driver found the
-/// base's: its test, as the lists' identity says it, and the commit it was
-/// first seen on.
+/// base's: what it names, a test or a job as the lists' identity says it,
+/// and the commit it was first seen on.
 #[must_use]
-pub fn based(test: &TestIdentity, seen: &Seen) -> (String, String) {
-    (test.to_string(), seen.commit.clone())
+pub fn based(identity: &Identity, seen: &Seen) -> (String, String) {
+    (identity.to_string(), seen.commit.clone())
 }
 
 /// A row of the quarantine the security rule admits: a run honours no other
@@ -1977,11 +2227,12 @@ fn unguarded(end: &LastTree<'_>) -> Vec<Finding> {
         .map_or_default(|text| read_each(&text).0)
         .landed
         .iter()
-        .map(|landed| cause(&landed.test.to_string(), &landed.signature))
+        .map(|landed| cause(&landed.identity.to_string(), &landed.signature))
         .collect();
     for landed in &listed.landed {
-        let of_the_base = base_causes.contains(&cause(&landed.test.to_string(), &landed.signature))
-            || end.based.contains(&based(&landed.test, &landed.seen));
+        let of_the_base = base_causes
+            .contains(&cause(&landed.identity.to_string(), &landed.signature))
+            || end.based.contains(&based(&landed.identity, &landed.seen));
         if of_the_base {
             continue;
         }

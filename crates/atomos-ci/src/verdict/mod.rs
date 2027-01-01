@@ -638,13 +638,16 @@ struct Asking<'a> {
     evidence: &'a Evidencing<'a>,
 }
 
-/// Whether the quarantine's row `entry` holds the test `identity` on
-/// `today`: it names the test by the lists' one identity, and it is in
-/// force. The one rule of which test a row holds, the flakes stage's
-/// ([`crate::flakes::held`]) as every gate's.
+/// Whether the quarantine's row `entry` holds the test `identity`: it names
+/// the test by the lists' one identity. No run judges its day: past its
+/// last day a row holds a run's test as before it, and holds the landings
+/// that change its test program's own crate, judged at the landing alone
+/// (`cargo xtask __overdue`; decision 0424 points 3 and 5). The one rule of
+/// which test a row holds, the flakes stage's ([`crate::flakes::held`]) as
+/// every gate's.
 #[must_use]
-pub fn holds(entry: &Entry, identity: &TestIdentity, today: Day) -> bool {
-    entry.test == *identity && quarantine::standing(entry, today, 0) == Standing::Quarantined
+pub fn holds(entry: &Entry, identity: &TestIdentity) -> bool {
+    entry.test == *identity
 }
 
 /// Whether a failure's `cause`, its signature, is the cause the
@@ -655,13 +658,37 @@ pub fn of_its_cause(entry: &Entry, cause: &str) -> bool {
     quarantine::unlined(cause) == quarantine::unlined(&entry.signature)
 }
 
-/// What a run says of a quarantined test `entry` holds, its runs as
-/// `judged`: named, never counted silently green (decision 0358).
-fn named(entry: &Entry, judged: &Judged) -> String {
+/// What a run says of a quarantined test `entry` holds on `today`, its runs
+/// as `judged`: named, never counted silently green (decision 0358), and
+/// where its row is past its last day, that it holds the landings that
+/// change its crate ([`its_term`]).
+fn named(entry: &Entry, judged: &Judged, today: Day) -> String {
     format!(
-        "{}: failed {} of {} runs; in quarantine until {}, mended by {} ({})",
-        entry.test, judged.failures, judged.runs, entry.debt.until, entry.debt.row, entry.owner
+        "{}: failed {} of {} runs; {}, mended by {} ({})",
+        entry.test,
+        judged.failures,
+        judged.runs,
+        its_term(entry, today),
+        entry.debt.row,
+        entry.owner
     )
+}
+
+/// What a run says of the term of the quarantine's row `entry` on `today`:
+/// in quarantine until its last day, or past it, holding the landings that
+/// change its test program's own crate (decision 0424 point 5) -- which the
+/// landing judges, never the run.
+#[must_use]
+pub fn its_term(entry: &Entry, today: Day) -> String {
+    match quarantine::standing(entry, today, 0) {
+        Standing::Expired => format!(
+            "in quarantine, past its last day {}: it holds the landings that change {}",
+            entry.debt.until, entry.test.crate_name
+        ),
+        Standing::Quarantined | Standing::Mended => {
+            format!("in quarantine until {}", entry.debt.until)
+        }
+    }
 }
 
 /// Why the failed test `test`, its program's start `start`, cannot run
@@ -726,7 +753,7 @@ fn judge(
         let holds = |entry: &&Entry| {
             identity
                 .as_ref()
-                .is_some_and(|identity| holds(entry, identity, judging.today))
+                .is_some_and(|identity| holds(entry, identity))
         };
         let mut judged = Judged::first(program, start, Some(test));
         let signature = match &test.came {
@@ -775,7 +802,7 @@ fn judge(
         let flaky = judged.failures > 0 && judged.failures < judged.runs;
         let class = match (failed, judged.runs > 1, flaky, holding) {
             (_, true, true, Some(entry)) => {
-                quarantined.push(named(entry, &judged));
+                quarantined.push(named(entry, &judged, judging.today));
                 judged.quarantine = Some(format!("{} until {}", entry.debt.row, entry.debt.until));
                 Some(Class::Quarantined)
             }
@@ -1209,10 +1236,12 @@ mod tests {
 
     /// Verifies: REQ-CI-603, REQ-CI-674. Technique: decision table over a
     /// failure -- held by the quarantine or not, by its identity or one of
-    /// another kind of target, the same cause or another, in force or
-    /// expired, failing some repetitions or all -- the oracle 0259 §9:
-    /// a flaky test held in force for its cause is quarantined and makes
-    /// the job quarantined; every other combination leaves it failed.
+    /// another kind of target, the same cause or another, in force or past
+    /// its last day, failing some repetitions or all -- the oracle 0259 §9
+    /// and decision 0424 point 5: a flaky test held for its cause, before
+    /// its row's last day or past it, is quarantined and makes the job
+    /// quarantined, no run judging the day; every other combination leaves
+    /// it failed.
     #[test]
     fn a_flaky_test_in_quarantine_makes_the_job_quarantined_and_nothing_else_does() {
         let held = [entry("closes")];
@@ -1252,10 +1281,11 @@ mod tests {
         let broken = judged(&log(&["closes"], &[]), &held, "2026-12-24", REPETITIONS - 1);
         assert_eq!(broken.tests[0].class, Some(Class::Broken));
         assert_eq!(broken.quarantined, None);
-        // Expired: the day after its last.
+        // Past its last day: held as before it -- the landing judges the
+        // day, never the run.
         let expired = judged(&log(&["closes"], &[]), &held, "2026-12-31", 1);
-        assert_eq!(expired.tests[0].class, Some(Class::Flaky));
-        assert_eq!(expired.quarantined, None);
+        assert_eq!(expired.tests[0].class, Some(Class::Quarantined));
+        assert!(expired.quarantined.is_some());
         // Another cause: not the row's.
         let mut other_cause = entry("closes");
         other_cause.signature = "src/else.rs:1: another".to_owned();
@@ -1395,13 +1425,17 @@ mod tests {
         assert_eq!(clean.quarantined, None);
     }
 
-    /// Verifies: REQ-CI-781. Technique: state transition of one listed
-    /// test over its days -- in (red the day after it entered), green,
-    /// red on its last day, red past it. Oracle: decision 0358 -- a listed
-    /// red is run again and named, never counted silently green, and past
-    /// its last day it stops landings again.
+    /// Verifies: REQ-CI-781, REQ-CI-6230. Technique: state transition of
+    /// one listed test over its days -- in (red the day after it entered),
+    /// green, red on its last day, red one day past it, red a week past it.
+    /// Oracle: decision 0358 -- a listed red is run again and named, never
+    /// counted silently green -- and decision 0424 points 3 and 5: dates
+    /// are judged at the landing, never in a stage, so past its last day a
+    /// run honours the row as before it and says that it holds the
+    /// landings that change its crate. Breaker: `holds` reading the day
+    /// again turns the run past it flaky, and this test red.
     #[test]
-    fn a_listed_test_is_named_while_it_stands_and_fails_past_its_last_day() {
+    fn a_listed_test_is_named_while_it_stands_and_honoured_past_its_last_day() {
         let held = [entry("closes")];
         let red = log(&["closes"], &[]);
         let entered = judged(&red, &held, "2026-12-24", 1);
@@ -1420,9 +1454,25 @@ mod tests {
         let last_day = judged(&red, &held, "2026-12-30", 1);
         assert_eq!(last_day.tests[0].class, Some(Class::Quarantined));
         assert!(last_day.quarantined.is_some());
-        let past = judged(&red, &held, "2026-12-31", 1);
-        assert_eq!(past.tests[0].class, Some(Class::Flaky));
-        assert_eq!(past.quarantined, None);
+        assert!(
+            last_day.quarantined.as_ref().is_some_and(
+                |named| named[0].contains("in quarantine until 2026-12-30, mended by M0.180")
+            ),
+            "{:?}",
+            last_day.quarantined
+        );
+        for day in ["2026-12-31", "2027-01-06"] {
+            let past = judged(&red, &held, day, 1);
+            assert_eq!(past.tests[0].class, Some(Class::Quarantined), "{day}");
+            let named = past.quarantined.expect("named");
+            assert!(
+                named[0].contains(
+                    "in quarantine, past its last day 2026-12-30: it holds the landings that \
+                     change atomos-files, mended by M0.180"
+                ),
+                "{day}: {named:?}"
+            );
+        }
     }
 
     /// Verifies: REQ-CI-606, REQ-CI-653. Technique: equivalence
@@ -1731,7 +1781,7 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
     /// honoured by no run, whatever its base holds.
     #[test]
     fn only_a_flaky_row_the_base_holds_alike_is_honoured() {
-        let header = "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[verifies:]\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
+        let header = "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[verifies:]\t[measures:]\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
         let row = |test: &str, until: &str| {
             format!(
                 "atomos-files/test/window/{test}\t{}\tkind: flaky\tfailed: 3\truns: 41\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: 00-x\tentered: 2026-12-23\tuntil: {until}\trow: M0.8\twhy\n",
@@ -1765,6 +1815,33 @@ error: test failed: {PROGRAM} of atomos-files ended with status 101
         );
         assert_eq!(super::honoured(Some(&tree), None), []);
         assert_eq!(super::honoured(None, Some(&base)), []);
+    }
+
+    /// Verifies: REQ-CI-6152, REQ-CI-6230. Technique: state transition of a
+    /// landed row naming the failed test over its days -- the day after it
+    /// entered, its last day, the day after, a week after -- each judged
+    /// with the rows a run honours of a list and base that both hold it.
+    /// Oracle: decision 0438 (no run honours a landed row) and decision
+    /// 0424 point 5 (a row's day is judged at the landing alone): the
+    /// landed test fails every run it fails, before its last day and after
+    /// it alike.
+    #[test]
+    fn a_landed_row_is_honoured_by_no_run_before_or_after_its_day() {
+        let list = format!(
+            "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[verifies:]\t\
+             [measures:]\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n\
+             atomos-files/test/window/closes\t{}\tkind: landed\tclass: other, a window's race\t\
+             captured: 0123456789abcdef0123456789abcdef01234567 a\towner: 00-x\t\
+             entered: 2026-12-23\tuntil: 2026-12-30\trow: M0.8\twhy\n",
+            signature(SITE, MESSAGE)
+        );
+        let entries = super::honoured(Some(&list), Some(&list));
+        assert_eq!(entries, []);
+        for day in ["2026-12-24", "2026-12-30", "2026-12-31", "2027-01-06"] {
+            let verdict = judged(&log(&["closes"], &[]), &entries, day, 1);
+            assert_eq!(verdict.tests[0].class, Some(Class::Flaky), "{day}");
+            assert_eq!(verdict.quarantined, None, "{day}");
+        }
     }
 
     /// Verifies: REQ-CI-602. Technique: scenario over a run's directory --

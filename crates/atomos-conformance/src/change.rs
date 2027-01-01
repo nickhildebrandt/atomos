@@ -106,6 +106,15 @@ pub struct History {
     /// alone shows nothing. Empty where the driver asked nothing, or the
     /// change has no base.
     pub based: BTreeSet<(String, String)>,
+    /// Every path of the change's last tree by its name alone, its files'
+    /// and its links', as the driver lists the index without reading a
+    /// blob: what a rule asks of a place no rule reads the files of --
+    /// `README.md`, which a quarantined job of the whole workspace may
+    /// measure (decision 0424 point 5; the coordinator's ruling of
+    /// 2026-12-31 21:3x on pastdaystop's second review, decision 1 (b)).
+    /// None where no one listed them, a case's or a test's history, whose
+    /// last tree is then taken for every path it has.
+    pub paths: Option<BTreeSet<String>>,
 }
 
 impl History {
@@ -195,6 +204,7 @@ impl Pair {
             steps: vec![step("the change", self.tree)],
             today: Day::written(self.today)?,
             based: BTreeSet::new(),
+            paths: None,
         })
     }
 }
@@ -238,8 +248,35 @@ pub struct LastTree<'a> {
     /// Of the landed rows `tree` holds, those the driver found the base's
     /// red ([`History::based`]).
     pub based: &'a BTreeSet<(String, String)>,
+    /// Every path of `tree` by its name alone, where the driver listed them
+    /// ([`History::paths`]); none where `tree` is taken for every path.
+    pub paths: Option<&'a BTreeSet<String>>,
     /// The day of the run, UTC.
     pub today: Day,
+}
+
+impl LastTree<'_> {
+    /// Whether the last tree holds `place`, a path from the root: a file or
+    /// a link there, or a directory -- some path beneath `place/` -- by
+    /// the driver's listing of every path where it gave one
+    /// ([`Self::paths`]), else by the tree's own files.
+    #[must_use]
+    pub fn holds_place(&self, place: &str) -> bool {
+        let directory = format!("{place}/");
+        match self.paths {
+            Some(paths) => {
+                paths.contains(place)
+                    || paths
+                        .range::<str, _>((
+                            std::ops::Bound::Included(directory.as_str()),
+                            std::ops::Bound::Unbounded,
+                        ))
+                        .next()
+                        .is_some_and(|path| path.starts_with(&directory))
+            }
+            None => self.tree.holds(place) || self.tree.holds_under(&directory),
+        }
+    }
 }
 
 /// Every rule over a change.
@@ -323,6 +360,7 @@ pub fn check_history(rules: &[ChangeRule], history: &History) -> Judged {
         tree: last,
         base: &history.base.tree,
         based: &history.based,
+        paths: history.paths.as_ref(),
         today: history.today,
     };
     for rule in rules {
@@ -699,6 +737,7 @@ mod tests {
             steps,
             today: Day::written("2026-12-23").expect("a day"),
             based: BTreeSet::new(),
+            paths: None,
         }
     }
 

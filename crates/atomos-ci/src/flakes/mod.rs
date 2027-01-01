@@ -889,7 +889,8 @@ pub fn again(setting: &Setting<'_>, failures: &[Failure], run: &Path) -> Vec<Str
 }
 
 /// The failures of the rounds `ran` as `setting` asked that the
-/// quarantine's rows `entries` hold on `today`, a line each, and every
+/// quarantine's rows `entries` hold, a line each, its term said as on
+/// `today` ([`crate::verdict::its_term`]), and every
 /// other failure: a test failed in fewer of the runs of its program than
 /// it ran in -- flaky, not broken; the runs of a network of its own that
 /// left it out, where the machine-bound list names it, not counted -- each
@@ -938,7 +939,7 @@ pub fn held(
         let entry = entries.iter().find(|entry| {
             identity
                 .as_ref()
-                .is_some_and(|identity| crate::verdict::holds(entry, identity, today))
+                .is_some_and(|identity| crate::verdict::holds(entry, identity))
                 && failed.iter().all(|failure| {
                     failure
                         .cause
@@ -949,11 +950,11 @@ pub fn held(
         if let Some(entry) = entry.filter(|_| flaky) {
             holding.insert((*unit, *test));
             lines.push(format!(
-                "flakes: {} {} {test}: failed in {} of its {runs} runs; in quarantine until {}, mended by {} ({})",
+                "flakes: {} {} {test}: failed in {} of its {runs} runs; {}, mended by {} ({})",
                 of.krate,
                 of.target,
                 failed.len(),
-                entry.debt.until,
+                crate::verdict::its_term(entry, today),
                 entry.debt.row,
                 entry.owner
             ));

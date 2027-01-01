@@ -16,7 +16,7 @@ use super::{
     signature, standing, unguarded, unlined,
 };
 use crate::lists::debt::Debt;
-use crate::lists::identity::TestIdentity;
+use crate::lists::identity::{Identity, TestIdentity};
 use crate::{Change, Day, Finding, History, LastTree, Step, Tree, check_history};
 
 /// What C-QUARANTINE-2 finds in `tree` judged as its own base, on
@@ -26,13 +26,14 @@ fn unguarded_in(tree: &Tree) -> Vec<Finding> {
         tree,
         base: tree,
         based: &BTreeSet::new(),
+        paths: None,
         today: day("2026-12-23"),
     })
 }
 
 /// The quarantine's header.
-const HEADER: &str = "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[verifies:]\t[failed:]\t\
-                      [runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
+const HEADER: &str = "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[verifies:]\t\
+                      [measures:]\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
 
 /// The ledger's header.
 const LEDGER_HEADER: &str = "# kind: data\n# columns:\ttest\tsignature\tentered\twhy\n";
@@ -91,6 +92,7 @@ fn proven(base: &Tree, now: &Tree, today: &str) -> Vec<String> {
         tree: now,
         base,
         based: &BTreeSet::new(),
+        paths: None,
         today: day(today),
     })
     .into_iter()
@@ -906,6 +908,7 @@ fn a_commit_that_breaks_the_ledger_is_no_way_past_it_for_the_next_that_mends_it_
         steps,
         today: day("2026-12-23"),
         based: BTreeSet::new(),
+        paths: None,
     };
     let found = check_history(
         &[PROOF],
@@ -941,6 +944,7 @@ fn a_commit_that_breaks_the_ledger_is_no_way_past_it_for_the_next_that_mends_it_
         steps: vec![step(INTRODUCED, base)],
         today: day("2026-12-23"),
         based: BTreeSet::new(),
+        paths: None,
     };
     let judged = check_history(&[PROOF], &introduced);
     assert_eq!(judged.findings, []);
@@ -998,8 +1002,10 @@ fn a_landed_row_reads_into_its_red_beside_the_flaky() {
         listed.landed,
         [super::Landed {
             line: 3,
-            test: TestIdentity::of("atomos-files/test/window/browser::tests::a_window_opens")
-                .expect("a test"),
+            identity: Identity::Test(
+                TestIdentity::of("atomos-files/test/window/browser::tests::a_window_opens")
+                    .expect("a test")
+            ),
             signature: CAUSE.to_owned(),
             seen: super::Seen {
                 commit: COMMIT.to_owned(),
@@ -1007,6 +1013,7 @@ fn a_landed_row_reads_into_its_red_beside_the_flaky() {
             },
             class: None,
             verifies: None,
+            measures: None,
             owner: "00-windowmend".to_owned(),
             entered: day("2026-12-29"),
             debt: Debt {
@@ -1022,7 +1029,7 @@ fn a_landed_row_reads_into_its_red_beside_the_flaky() {
         listed
             .rows()
             .iter()
-            .map(|(line, _, _, entered)| (*line, entered.to_string()))
+            .map(|listing| (listing.line, listing.entered.to_string()))
             .collect::<Vec<_>>(),
         [(3, "2026-12-29".to_owned()), (4, "2026-12-23".to_owned())]
     );
@@ -1525,6 +1532,7 @@ fn guarded_against(tree: &Tree, base: &Tree, based: &[(&str, &str)]) -> Vec<Stri
             .iter()
             .map(|(test, commit)| ((*test).to_owned(), (*commit).to_owned()))
             .collect(),
+        paths: None,
         today: day("2026-12-23"),
     })
     .iter()
@@ -1948,4 +1956,340 @@ fn the_rows_cited_are_the_landed_rows_with_where_each_was_seen() {
         ]
     );
     assert_eq!(super::cited(&Tree::new()), []);
+}
+
+/// Verifies: REQ-CI-6231. Technique: equivalence partitioning over what a
+/// row names -- a job of one crate's program and one of the whole
+/// workspace on a landed row, the same job on a flaky row, and text of
+/// neither form. Oracle: decision 0424 point 5 and 01-redcourse's R117-7
+/// addendum: a landed red that is no test's is keyed by the gate's job,
+/// `<stage>/<job>[/<crate>]`, a test being one kind of a row's key; a
+/// flaky row names the test a run repeats.
+#[test]
+fn a_landed_row_names_a_job_and_a_flaky_row_a_test() {
+    let test = "atomos-files/test/window/browser::tests::a_window_opens";
+    for (job, row) in [
+        (
+            "coverage/measured/atomos-tpm",
+            landed_row(CAUSE, "run-1", "2026-12-29", "2027-01-05", "Q-723")
+                .replace(test, "coverage/measured/atomos-tpm"),
+        ),
+        ("readme/legacy", measuring("readme/legacy", "README.md")),
+    ] {
+        let landed = landed_of(&row);
+        assert_eq!(landed.identity, Identity::of(job).expect("a job"));
+        assert!(matches!(landed.identity, Identity::Job(_)), "{job}");
+        // The rows of either kind say it as the ledger writes it.
+        let listed = read(&format!("{HEADER}{row}")).expect("read");
+        assert_eq!(listed.rows()[0].identity.to_string(), job);
+        assert_eq!(
+            listed.rows()[0].cause(),
+            format!("{job}\t{}", super::unlined(CAUSE))
+        );
+    }
+    let flaky =
+        row(CAUSE, 3, 41, "2026-12-23", "2026-12-30").replace(test, "coverage/measured/atomos-tpm");
+    assert_eq!(
+        read(&format!("{HEADER}{flaky}")),
+        Err(vec![(
+            3,
+            "names the job `coverage/measured/atomos-tpm` on a flaky row: a run honours a flaky \
+             row by the test it repeats, and a job is no test -- a red of a job is a landed row, \
+             `kind: landed`"
+                .to_owned()
+        )])
+    );
+    let neither = landed_row(CAUSE, "run-1", "2026-12-29", "2027-01-05", "Q-723")
+        .replace(test, "release measurements: atomos-cli/variants_booted");
+    let wrong = read(&format!("{HEADER}{neither}")).expect_err("refused");
+    assert_eq!(wrong.len(), 1, "{wrong:?}");
+    assert!(
+        wrong[0]
+            .1
+            .contains("or, for a landed red that is no test's, the driver's job"),
+        "{wrong:?}"
+    );
+}
+
+/// A landed row of `job`, a job of the whole workspace, measuring
+/// `place`, entered on 2026-12-29.
+fn measuring(job: &str, place: &str) -> String {
+    landed_row(CAUSE, "run-1", "2026-12-29", "2027-01-05", "Q-723")
+        .replace(
+            "atomos-files/test/window/browser::tests::a_window_opens",
+            job,
+        )
+        .replace(
+            "kind: landed\t",
+            &format!("kind: landed\tmeasures: {place}\t"),
+        )
+}
+
+/// Verifies: REQ-CI-6231. Technique: decision table over a row's
+/// `measures:` -- on a landed row of a job of the whole workspace, present
+/// or missing; on a landed row of a test or of one crate's job, and on a
+/// flaky row; written as a path from the repository's root or as none.
+/// Oracle: the coordinator's ruling on the review, decision 1 (a): every
+/// row of a job of the whole workspace names the place it measures, and no
+/// other row names one; the place is a relative path of the tree's form.
+#[test]
+fn a_job_of_the_whole_workspace_and_no_other_row_names_the_place_it_measures() {
+    let test = "atomos-files/test/window/browser::tests::a_window_opens";
+    for place in [
+        "README.md",
+        "crates",
+        "docs/decisions/0438-landing-until-1-0.md",
+    ] {
+        let landed = landed_of(&measuring("readme/legacy", place));
+        assert_eq!(landed.measures.as_deref(), Some(place));
+        let listed = read(&format!("{HEADER}{}", measuring("readme/legacy", place))).expect("read");
+        assert_eq!(listed.rows()[0].measures, Some(place));
+    }
+    let refused = |row: &str| read(&format!("{HEADER}{row}")).expect_err("refused");
+    let unmeasured = landed_row(CAUSE, "run-1", "2026-12-29", "2027-01-05", "Q-723")
+        .replace(test, "readme/legacy");
+    assert_eq!(
+        refused(&unmeasured),
+        [(
+            3,
+            "names the job `readme/legacy` of the whole workspace and no place it measures: write \
+             `measures: <the file or directory it measures, a path from the repository's root>`, \
+             which the landing holds the row by past its last day (decision 0424 point 5)"
+                .to_owned()
+        )]
+    );
+    for (named, text) in [
+        (test, measuring(test, "README.md")),
+        (
+            "coverage/measured/atomos-tpm",
+            measuring("coverage/measured/atomos-tpm", "crates"),
+        ),
+        (
+            test,
+            row(CAUSE, 3, 41, "2026-12-23", "2026-12-30")
+                .replace("kind: flaky\t", "kind: flaky\tmeasures: README.md\t"),
+        ),
+    ] {
+        let wrong = refused(&text);
+        assert!(
+            wrong.iter().any(|(_, why)| why.starts_with(&format!(
+                "names `{named}`, judged by its crate, and a place it measures"
+            ))),
+            "{text}: {wrong:?}"
+        );
+    }
+    for place in [
+        "/etc",
+        "crates/../x",
+        "crates//a",
+        "crates/",
+        "./README.md",
+        "a b",
+    ] {
+        let wrong = refused(&measuring("readme/legacy", place));
+        assert!(
+            wrong
+                .iter()
+                .any(|(_, why)| why.starts_with(&format!("`measures: {place}` is no path"))),
+            "{place}: {wrong:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-CI-6231. Technique: equivalence partitioning over the
+/// place a job of the whole workspace measures -- a file of the tree, a
+/// directory of it, neither. Oracle: the coordinator's ruling on the
+/// review, decision 1 (a): the place is checked against the tree, as a
+/// job's crate is, so that no row holds nothing by a typo.
+#[test]
+fn a_job_of_the_whole_workspace_measures_a_place_of_the_tree() {
+    let judged = |place: &str| {
+        let ledger = format!("readme/legacy\t{CAUSE}\t2026-12-29\tentered\n");
+        let mut now = tree(&[measuring("readme/legacy", place)], &[ledger]);
+        now.insert(super::MANIFEST, manifest("0.1.0"));
+        now.insert("README.md", "atomos\n");
+        now.insert("crates/atomos-a/src/lib.rs", "a\n");
+        proven(&Tree::new(), &now, "2026-12-29")
+    };
+    assert_eq!(judged("README.md"), Vec::<String>::new());
+    assert_eq!(judged("crates"), Vec::<String>::new());
+    assert_eq!(judged("crates/atomos-a"), Vec::<String>::new());
+    for typo in ["READMe.md", "crates/atomos-b", "crates/atomos-a/src/lib"] {
+        let found = judged(typo);
+        assert_eq!(found.len(), 1, "{typo}: {found:?}");
+        assert!(
+            found[0].starts_with(&format!(
+                "ci/quarantine.tsv:3:0: measures {typo}, which the tree holds neither as a file \
+                 nor as a directory"
+            )),
+            "{typo}: {found:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-CI-6231. Technique: decision table over where a place a
+/// job of the whole workspace measures stands -- among the paths the
+/// driver lists, among the files the rules read, both, neither. Oracle:
+/// pastdaystop's second review, decision 1 (b): the driver reads only the
+/// rules' places' files, and `README.md` is none of them, so the place is
+/// held to every path the index lists, and where the driver lists them,
+/// to that listing alone.
+#[test]
+fn a_place_is_held_to_every_path_the_driver_lists_not_to_the_files_read() {
+    let judged = |place: &str, read: &[&str], listed: Option<&[&str]>| {
+        let ledger = format!("readme/legacy\t{CAUSE}\t2026-12-29\tentered\n");
+        let mut now = tree(&[measuring("readme/legacy", place)], &[ledger]);
+        now.insert(super::MANIFEST, manifest("0.1.0"));
+        for file in read {
+            now.insert(*file, "x\n");
+        }
+        let paths: Option<BTreeSet<String>> =
+            listed.map(|listed| listed.iter().map(|path| (*path).to_owned()).collect());
+        held(&LastTree {
+            tree: &now,
+            base: &Tree::new(),
+            based: &BTreeSet::new(),
+            paths: paths.as_ref(),
+            today: day("2026-12-29"),
+        })
+        .into_iter()
+        .map(|finding| finding.to_string())
+        .filter(|finding| finding.contains("which the tree holds neither"))
+        .count()
+    };
+    let listing: &[&str] = &["Cargo.toml", "README.md", "crates/atomos-a/src/lib.rs"];
+    // Listed, not read: the driver's case, held.
+    assert_eq!(judged("README.md", &[], Some(listing)), 0);
+    assert_eq!(judged("crates/atomos-a", &[], Some(listing)), 0);
+    // A typo, or a sibling's name, listed by no path: refused.
+    assert_eq!(judged("READMe.md", &[], Some(listing)), 1);
+    assert_eq!(judged("crates/atomos", &[], Some(listing)), 1);
+    assert_eq!(judged("README", &[], Some(listing)), 1);
+    // Read but not listed: the listing is the tree's every path, so the
+    // place is not there.
+    assert_eq!(judged("NOTES.md", &["NOTES.md"], Some(listing)), 1);
+    // No listing, a case's: the files read are every path.
+    assert_eq!(judged("NOTES.md", &["NOTES.md"], None), 0);
+    assert_eq!(judged("README.md", &[], None), 1);
+}
+
+/// Verifies: REQ-CI-6231. Technique: equivalence partitioning over the
+/// crate a job's landed row names -- one the workspace holds, in a domain
+/// or not; one it does not hold; none, a job of the whole workspace -- and
+/// a test's row beside them. Oracle: decision 0424 point 5: the landing
+/// holds by the crate a job's row names, so the crate is one of the
+/// workspace's, known by its manifest in its folder.
+#[test]
+fn a_job_s_row_names_a_crate_of_the_workspace_or_none() {
+    let test = "atomos-files/test/window/browser::tests::a_window_opens";
+    let judged = |job: &str, files: &[&str]| {
+        let row = landed_row(CAUSE, "effect-7.log", "2026-12-23", "2026-12-30", "Q-723")
+            .replace(test, job);
+        let ledger = format!("{job}\t{CAUSE}\t2026-12-23\tentered\n");
+        let mut now = tree(&[row], &[ledger]);
+        now.insert(super::MANIFEST, manifest("0.1.0"));
+        for file in files {
+            now.insert(*file, "[package]\n");
+        }
+        proven(&Tree::new(), &now, "2026-12-23")
+    };
+    assert_eq!(
+        judged(
+            "coverage/measured/atomos-tpm",
+            &["crates/atomos-tpm/Cargo.toml"]
+        ),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        judged(
+            "coverage/measured/atomos-tpm",
+            &["crates/foundation/atomos-tpm/Cargo.toml"]
+        ),
+        Vec::<String>::new()
+    );
+    // A folder without its manifest is no crate.
+    for files in [
+        &[][..],
+        &[
+            "crates/atomos-tmp/Cargo.toml",
+            "crates/atomos-tpm/src/lib.rs",
+        ],
+    ] {
+        let found = judged("coverage/measured/atomos-tpm", files);
+        assert_eq!(found.len(), 1, "{files:?}: {found:?}");
+        assert!(
+            found[0].starts_with(
+                "ci/quarantine.tsv:3:0: names the crate atomos-tpm of the job measured, and the \
+                 workspace holds no crate of that folder"
+            ),
+            "{found:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-CI-6231, REQ-CI-6175, REQ-CI-6153. Technique: decision
+/// table over a landed row keyed by a job, sorted `class: other` -- naming
+/// no requirement, one of security, one of the base's outside security --
+/// and the job's evidence found the base's or not. Oracle: decision 0438
+/// as the coordinator ruled it on 2026-12-30: a red of no trace by its kind
+/// is classed by the requirement its row names, and without one counts as
+/// security; a job carries no `Verifies:` line, so its row is read so.
+#[test]
+fn a_job_s_row_is_of_no_trace_by_its_kind_and_classed_by_its_requirement() {
+    let job = "coverage/measured/atomos-ingress";
+    // The specification of REQ-NET-1, outside security, and REQ-NET-2, of
+    // it.
+    let specified = firewall_tree("");
+    let of = |id: Option<&str>| {
+        super::of_security(&specified, &specified, &landed_of(&classed_row(job, id)))
+    };
+    let unnamed = of(None).expect("of security");
+    assert!(
+        unnamed.starts_with(&format!(
+            "{job} has no trace by its kind ({job} is a job of the driver's, whose red is no \
+             test's) and its row names no requirement it verifies"
+        )),
+        "{unnamed}"
+    );
+    assert_eq!(
+        of(Some("REQ-NET-2")),
+        Some(format!(
+            "{job} is classed by `verifies: REQ-NET-2`, a requirement of security"
+        ))
+    );
+    assert_eq!(of(Some("REQ-NET-1")), None);
+    // The landing: a job's row of security stands only as the base's red,
+    // which the driver found by its run's evidence.
+    let mut listed = specified.clone();
+    listed.insert(LIST, format!("{HEADER}{}", classed_row(job, None)));
+    let mut base = specified;
+    base.insert(LIST, HEADER);
+    assert_eq!(guarded_against(&listed, &base, &[]).len(), 1);
+    assert_eq!(
+        guarded_against(&listed, &base, &[(job, COMMIT)]),
+        Vec::<String>::new()
+    );
+}
+
+/// Verifies: REQ-CI-6230. Technique: boundary value analysis of a flaky
+/// row's term: its last day and the day after. Oracle: decision 0424 point
+/// 5: on its last day a row stands; from the day after it is past it
+/// (`past`, the one reading of a row's term the run's word and the
+/// landing's judgement share), and `standing` says it so.
+#[test]
+fn a_row_is_past_its_last_day_from_the_day_after() {
+    let until = day("2026-12-30");
+    assert!(!super::past(until, until));
+    assert!(!super::past(until, day("2026-12-23")));
+    assert!(super::past(until, day("2026-12-31")));
+    let entry = read(&format!(
+        "{HEADER}{}",
+        row(CAUSE, 3, 41, "2026-12-23", "2026-12-30")
+    ))
+    .expect("read")
+    .flaky
+    .pop()
+    .expect("a flaky row");
+    assert_eq!(standing(&entry, until, 0), Standing::Quarantined);
+    assert_eq!(standing(&entry, day("2026-12-31"), 0), Standing::Expired);
 }

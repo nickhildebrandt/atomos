@@ -85,6 +85,20 @@ const UNTRACKED_ENDINGS: &[&str] = &[
 /// Every file under `directory`, whose path from the root is `named`, into
 /// `tree`.
 fn read(named: &str, directory: &Path, tree: &mut Tree) {
+    walk(named, directory, &mut |name, path, link| {
+        if link {
+            tree.insert_link(name);
+        } else {
+            tree.insert(name, std::fs::read(path).expect("read"));
+        }
+    });
+}
+
+/// Each file and link under `directory`, whose path from the root is
+/// `named`, handed to `found` by its path from the root, where it is, and
+/// whether it is a link -- what `.gitignore` keeps out passed over, as the
+/// index would list the rest.
+fn walk(named: &str, directory: &Path, found: &mut dyn FnMut(String, &Path, bool)) {
     let mut entries: Vec<PathBuf> = std::fs::read_dir(directory)
         .expect("a place the rules read is a directory")
         .map(|entry| entry.expect("an entry").path())
@@ -101,16 +115,16 @@ fn read(named: &str, directory: &Path, tree: &mut Tree) {
         // A link is the tree's as a link, as the index holds it: never
         // followed.
         if kind.is_symlink() {
-            tree.insert_link(name);
+            found(name, &path, true);
         } else if kind.is_dir() {
             if !UNTRACKED.contains(&name.as_str()) && !name.ends_with("__pycache__") {
-                read(&name, &path, tree);
+                walk(&name, &path, found);
             }
         } else if !UNTRACKED_ENDINGS
             .iter()
             .any(|ending| name.ends_with(ending))
         {
-            tree.insert(name, std::fs::read(&path).expect("read"));
+            found(name, &path, false);
         }
     }
 }
@@ -153,7 +167,10 @@ fn the_repository_breaks_none_of_its_rules() {
 /// list of `ci/` declared, every debt within the horizon and its row
 /// unbuilt, every grant a settled question. The day is the tree's own, not
 /// the clock's, so that a commit passes this test whenever it is run, as on
-/// a bisection; the gate's driver holds the lists to the calendar.
+/// a bisection; the gate's driver holds the lists to the calendar. Every
+/// path of the working tree is handed beside them by its name, as the
+/// driver lists the index, for a place the rules read no file of -- the
+/// `README.md` a quarantined job of the whole workspace may measure.
 /// Verifies: STD-HYG-06
 #[test]
 fn the_repository_s_lists_break_none_of_their_rules() {
@@ -190,12 +207,30 @@ fn the_repository_s_lists_break_none_of_their_rules() {
         name: "the working tree".to_owned(),
         tree,
     };
+    let mut paths = std::collections::BTreeSet::new();
+    for entry in ENTRIES {
+        let path = Path::new(entry);
+        let name = path
+            .file_name()
+            .expect("an entry has a name")
+            .to_string_lossy()
+            .into_owned();
+        if path.is_dir() {
+            walk(&name, path, &mut |name, _, _| {
+                paths.insert(name);
+            });
+        } else {
+            paths.insert(name);
+        }
+    }
+    assert!(paths.contains("README.md"), "every path is listed");
     let history = History {
         start: Some(base.clone()),
         base,
         steps: Vec::new(),
         today,
         based: std::collections::BTreeSet::new(),
+        paths: Some(paths),
     };
     let found: Vec<String> = check_history(CHANGE_RULES, &history)
         .findings

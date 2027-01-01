@@ -42,14 +42,22 @@
 # extended, until: and row:, the roadmap row whose work mends it (decision
 # 0358). Each row is a breach of §7 -- a test that fails now and then, or
 # fails, is let through a landing -- and so the list is of exceptions; past
-# its last day it fails again. Its test is named by the lists' one
-# identity, <crate>/<lib|bin|test>/<target>/<full name> -- its program's
-# target as cargo names it, the kind and the name its artifact message
-# says (atomos_conformance::lists::identity::TestIdentity) -- and its debt
-# read by the lists' one core (lists::debt); its signature the failure's
-# cause in normal form, as the driver says it
+# its last day it holds the landings that change its test program's own
+# crate, never its owning lane's landing (its mend) nor a revert, judged at
+# the landing alone (cargo xtask __overdue; decision 0424 points 3 and 5).
+# Its test is named by the lists' one identity,
+# <crate>/<lib|bin|test>/<target>/<full name> -- its program's target as
+# cargo names it, the kind and the name its artifact message says
+# (atomos_conformance::lists::identity::TestIdentity); a landed red that is
+# no test's names the driver's job, <stage>/<job>, or <stage>/<job>/<crate>
+# where its red is of one crate's program
+# (atomos_conformance::lists::identity::JobIdentity), one of the whole
+# workspace naming, by `measures:`, the file or directory of the tree it
+# measures, its path from the repository's root, by which the landing judges
+# it -- and its debt read by the lists' one core (lists::debt); its
+# signature the failure's cause in normal form, as the driver says it
 # (atomos_conformance::quarantine::signature). Every row has a row of
 # ci/quarantine-entries.tsv, which keeps it once it has left, so that no
 # cause enters twice.
 # kind: exceptions
-# columns:	test	signature	[kind:]	[class:]	[verifies:]	[failed:]	[runs:]	[condition:]	[captured:]	[owner:]	[entered:]	why
+# columns:	test	signature	[kind:]	[class:]	[verifies:]	[measures:]	[failed:]	[runs:]	[condition:]	[captured:]	[owner:]	[entered:]	why
