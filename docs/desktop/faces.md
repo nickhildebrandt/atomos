@@ -66,9 +66,15 @@ library pins before anything reads it
 D-20261230-2239). Its copyright is in the library's copyright file beside
 the other faces', under the same SIL Open Font License 1.1.
 
-**The order by language** is written once, as fontconfig reads it,
-`/etc/fonts/conf.d/56-atomos-faces.conf`; GTK's Pango and Chromium both
-ask fontconfig, so both draw by it:
+**The order by language** is one table, written once in the font
+index's crate (`atomos_font_index::order`, roadmap M22.477) and rendered
+twice: as fontconfig reads it, `/etc/fonts/conf.d/56-atomos-faces.conf`,
+which GTK's Pango and Chromium both ask, and as the font index's chains,
+which atomos's own programs read (`/usr/share/fonts/atomos-font-index`,
+written by the image builder from the same faces). A test holds the two
+renderings equal for every language tag the table names, and the
+desktop's QEMU test asks the booted machine's index for every character
+of every catalogue. The table says:
 
 - the face a program asks for by name first for what it holds --
   Cantarell, the interface's, which is also the first face of `sans-serif`,
@@ -103,7 +109,13 @@ ask fontconfig, so both draw by it:
   Kurdish and Uyghur keep DejaVu Sans, which has every letter of their
   catalogues;
 - every other script by its one face of the set, as fontconfig finds it by
-  its coverage of the language;
+  its coverage of the language; the font index, which holds no
+  fontconfig rule beyond the table, takes the first face in its order that
+  covers the character and is of the generic family asked -- of fixed
+  pitch for monospace, with serifs for serif and without for sans-serif --
+  else the first that covers it, so that a sans-serif Hebrew text is drawn
+  in DejaVu Sans as fontconfig draws it, not in the documents' Noto Serif
+  Hebrew, and a serif Thai text in Noto Serif Thai;
 - emoji by fontconfig's own generic family `emoji`, which names Noto Color
   Emoji first: a character drawn as emoji by itself, or asked to be by its
   variation selector, is drawn in colour, and one drawn as text by itself
@@ -189,7 +201,16 @@ with them, never read whole.
 
 When the desktop and the kiosk declare their resources (decision 0275,
 `ci/legacy-modules.tsv`), they declare these through the same library, and
-the order stays written there alone.
+the order stays one table.
+
+**One source of each family.** The library is the image's one source of
+the families it lays: the step that lays them reads every face beneath
+`/usr/share/fonts` a package laid, each family as atomos-font reads it for
+the font index -- every face of a collection -- and refuses the build
+where one is of a family it lays, naming the file, the family and the
+library's face of it (D-20261226-2153). A package's face of another family
+is laid; a file the reader cannot read is the font index's to refuse, at
+the build's end.
 
 ## Tests
 

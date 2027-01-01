@@ -13,7 +13,9 @@
 //! (`fixed32`). Wire types 3 and 4 open and close a group, which proto3
 //! does not write; 6 and 7 are undefined. A varint is seven bits a byte,
 //! least significant first, the top bit set on every byte but the last: ten
-//! bytes at most for 64 bits.
+//! bytes at most for 64 bits -- LEB128, written and read by `atomos-leb128`,
+//! the one variable-length integer of the workspace, in the form protobuf's
+//! decoders take: any encoding within ten bytes, padded or not.
 //!
 //! What a message is -- its fields' numbers and types, and what a reader
 //! does with a field given twice or one it does not know -- is its
@@ -39,6 +41,8 @@
 //! ```
 
 #![forbid(unsafe_code)]
+
+use atomos_leb128::{Fault, Form, read_unsigned, unsigned_length, write_unsigned};
 
 /// Why bytes are no protocol buffer a reader takes. Each says where, as the
 /// message it is in and the byte it begins at, counted from 0 at the start
@@ -148,9 +152,6 @@ const FIXED32: u64 = 5;
 /// The largest field number protobuf allows, 2^29 - 1.
 const LARGEST_FIELD_NUMBER: u64 = (1 << 29) - 1;
 
-/// The most bytes a varint of 64 bits takes.
-const LONGEST_VARINT: usize = 10;
-
 /// What the readers say a varint is, in an error.
 const A_VARINT: &str = "a varint";
 
@@ -167,40 +168,24 @@ const PACKED_EIGHT_FIXED_BYTES: &str = "eight fixed bytes, or a packed run of th
 /// What the readers say four fixed bytes are, in an error.
 const FOUR_FIXED_BYTES: &str = "four fixed bytes";
 
-/// How many bytes `value` takes as a varint.
-#[must_use]
-pub fn varint_len(value: u64) -> usize {
-    // One byte per seven significant bits, and one for zero.
-    let mut len = 1;
-    let mut rest = value >> 7;
-    while rest != 0 {
-        len += 1;
-        rest >>= 7;
-    }
-    len
-}
-
-/// `value` appended as a varint.
-pub fn put_varint(out: &mut Vec<u8>, mut value: u64) {
-    // The low byte of what is left, its top bit the continuation's.
-    while value >= 0x80 {
-        out.push(value.to_le_bytes()[0] | 0x80);
-        value >>= 7;
-    }
-    out.push(value.to_le_bytes()[0]);
-}
-
 /// How many bytes the key of field `number` takes.
 #[must_use]
 pub fn key_len(number: u32) -> usize {
-    varint_len(u64::from(number) << 3)
+    unsigned_length(u64::from(number) << 3)
 }
 
 /// How many bytes field `number` takes as a length-delimited run of `len`
 /// bytes: its key, the length, the bytes.
 #[must_use]
 pub fn delimited_len(number: u32, len: usize) -> usize {
-    key_len(number) + varint_len(len as u64) + len
+    key_len(number) + unsigned_length(len as u64) + len
+}
+
+/// How many bytes field `number` takes as a varint of `value`: its key and
+/// the value.
+#[must_use]
+pub fn varint_field_len(number: u32, value: u64) -> usize {
+    key_len(number) + unsigned_length(value)
 }
 
 /// Field `number` appended as a length-delimited run of `bytes`.
@@ -212,19 +197,19 @@ pub fn put_delimited(out: &mut Vec<u8>, number: u32, bytes: &[u8]) {
 /// The key and the length of field `number` appended, a run of `len` bytes
 /// the caller appends next: how a message is written inside another.
 pub fn put_delimited_head(out: &mut Vec<u8>, number: u32, len: usize) {
-    put_varint(out, (u64::from(number) << 3) | LENGTH_DELIMITED);
-    put_varint(out, len as u64);
+    write_unsigned(out, (u64::from(number) << 3) | LENGTH_DELIMITED);
+    write_unsigned(out, len as u64);
 }
 
 /// Field `number` appended as a varint of `value`.
 pub fn put_varint_field(out: &mut Vec<u8>, number: u32, value: u64) {
-    put_varint(out, (u64::from(number) << 3) | VARINT);
-    put_varint(out, value);
+    write_unsigned(out, (u64::from(number) << 3) | VARINT);
+    write_unsigned(out, value);
 }
 
 /// Field `number` appended as eight fixed bytes of `value`, little-endian.
 pub fn put_fixed64(out: &mut Vec<u8>, number: u32, value: u64) {
-    put_varint(out, (u64::from(number) << 3) | FIXED64);
+    write_unsigned(out, (u64::from(number) << 3) | FIXED64);
     out.extend_from_slice(&value.to_le_bytes());
 }
 
@@ -420,30 +405,28 @@ impl<'a> Fields<'a> {
         Ok(taken)
     }
 
-    /// The next varint.
+    /// The next varint, in any of the forms protobuf's decoders take: up to
+    /// ten bytes, padded or not, by the one reader of LEB128.
     fn varint(&mut self) -> Result<u64, Error> {
         let at = self.here();
-        let mut value = 0_u64;
-        for index in 0..LONGEST_VARINT {
-            let byte = *self.bytes.get(self.position).ok_or(Error::Truncated {
+        let rest = self.bytes.get(self.position..).unwrap_or_default();
+        let (value, length) = read_unsigned(rest, 64, Form::Any).map_err(|fault| match fault {
+            // Ten bytes and more to come: longer than any varint, as a
+            // tenth byte that goes on is, wherever the input ends.
+            Fault::CutShort if rest.len() < atomos_leb128::LONGEST => Error::Truncated {
                 within: self.within,
                 at,
                 inside: A_VARINT,
-            })?;
-            self.position += 1;
-            // The tenth byte carries bit 63 alone.
-            if index == LONGEST_VARINT - 1 && byte > 1 {
-                break;
-            }
-            value |= u64::from(byte & 0x7f) << (7 * index);
-            if byte & 0x80 == 0 {
-                return Ok(value);
-            }
-        }
-        Err(Error::Overlong {
-            within: self.within,
-            at,
-        })
+            },
+            // `Form::Any` takes a longer form than the shortest: only a
+            // number past ten bytes or 64 bits is refused.
+            Fault::CutShort | Fault::Overflow { .. } | Fault::Overlong => Error::Overlong {
+                within: self.within,
+                at,
+            },
+        })?;
+        self.position += length;
+        Ok(value)
     }
 }
 
@@ -574,10 +557,11 @@ impl<'a> Field<'a> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_leb128::{unsigned_length, write_unsigned};
+
     use super::{
         Error, Fields, delimited_len, key_len, packed_fixed64_len, put_delimited,
-        put_delimited_head, put_fixed64, put_packed_fixed64, put_varint, put_varint_field,
-        varint_len,
+        put_delimited_head, put_fixed64, put_packed_fixed64, put_varint_field, varint_field_len,
     };
 
     /// What `bytes` read as a message named "m" holds, field by field, or
@@ -608,12 +592,12 @@ mod tests {
             (u64::MAX, 10),
         ] {
             let mut out = Vec::new();
-            put_varint(&mut out, value);
+            write_unsigned(&mut out, value);
             assert_eq!(out.len(), len, "{value}");
-            assert_eq!(varint_len(value), len, "{value}");
+            assert_eq!(unsigned_length(value), len, "{value}");
         }
         let mut out = Vec::new();
-        put_varint(&mut out, 300);
+        write_unsigned(&mut out, 300);
         assert_eq!(out, [0xac, 0x02]);
     }
 
@@ -625,7 +609,7 @@ mod tests {
         for value in [0, 1, 150, 1 << 35, u64::MAX >> 1, u64::MAX] {
             // Field 1 as a varint: the key 0x08 and the value.
             let mut out = vec![0x08];
-            put_varint(&mut out, value);
+            write_unsigned(&mut out, value);
             let mut fields = Fields::of(&out, "a test's message");
             let field = fields.next_field().expect("a field").expect("one");
             assert_eq!((field.number(), field.at()), (1, 0));
@@ -656,6 +640,8 @@ mod tests {
         assert_eq!(key_len(15), 1);
         assert_eq!(key_len(16), 2);
         assert_eq!(delimited_len(3, 4), 6);
+        assert_eq!(varint_field_len(1, 150), 3);
+        assert_eq!(varint_field_len(16, 1), 3);
         let mut fields = Fields::of(&out, "m");
         let varint = fields.next_field().expect("read").expect("a field");
         assert_eq!(
@@ -737,7 +723,7 @@ mod tests {
     /// at the byte it begins, saying why.
     #[test]
     fn what_is_no_message_is_refused_where_it_is() {
-        let cases: [(&[u8], &str); 12] = [
+        let cases: [(&[u8], &str); 13] = [
             (&[0x08], "m ends inside a varint begun at byte 1"),
             (&[0x80], "m ends inside a varint begun at byte 0"),
             (
@@ -764,6 +750,12 @@ mod tests {
             (
                 &[
                     0x08, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x00,
+                ],
+                "m has a varint at byte 1 longer than ten bytes or 64 bits",
+            ),
+            (
+                &[
+                    0x08, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80, 0x80,
                 ],
                 "m has a varint at byte 1 longer than ten bytes or 64 bits",
             ),
