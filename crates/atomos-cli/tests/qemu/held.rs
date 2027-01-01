@@ -40,6 +40,16 @@ const SWAP_HELD: &str = "/run/systemd/system/dev-zram0.swap.d/atomos-held.conf";
 const SETUP: &str = "systemd-zram-setup@zram0.service";
 const SETUP_HELD: &str = "/run/systemd/system/systemd-zram-setup@zram0.service.d/atomos-held.conf";
 
+/// The outcome the breakers of [`CLAIM`] and [`SWAP_CLAIM`] plan, each
+/// holding its units stopped: another answer (expectations/time.rs,
+/// expectations/memory.rs; 2c3f263df1b).
+const PLANNED: atomos_test_world::answer::Outcome = atomos_test_world::answer::Outcome::Otherwise;
+
+/// The daemon's line of `claim` broken as its breaker plans ([`PLANNED`]).
+fn broken(claim: &str) -> String {
+    format!("TESTD broke {claim} {}", PLANNED.word())
+}
+
 /// The `MESSAGE_ID` of a unit's start (`SD_MESSAGE_UNIT_STARTING`), which
 /// the daemon reads the starts beside a held unit by.
 const STARTING: &str = "7d4958e842da4a758f6c1cdc7b36dcc5";
@@ -106,7 +116,7 @@ fn a_unit_a_breaker_stops_stays_stopped_when_a_unit_that_wants_it_starts() {
 
     // Broken by the daemon: held, and the same start skipped.
     let broke = machine.broke(CLAIM, patience);
-    assert_eq!(broke.trim_end(), format!("TESTD broke {CLAIM}"));
+    assert_eq!(broke.trim_end(), broken(CLAIM));
     let held = as_root(&format!(
         "{} && systemctl start {UNIT} && systemctl show --property=ActiveState {UNIT} && \
          systemctl show --property=DropInPaths --value {UNIT}",
@@ -190,7 +200,7 @@ fn the_swap_is_held_as_a_unit_of_atomos_s_is(
 ) {
     let patience = Timeout::Answer.duration();
     let broke = machine.broke(SWAP_CLAIM, patience);
-    assert_eq!(broke.trim_end(), format!("TESTD broke {SWAP_CLAIM}"));
+    assert_eq!(broke.trim_end(), broken(SWAP_CLAIM));
     let held = as_root(&format!(
         "systemd-run --wait --quiet --property=Wants={SWAP} --property=After={SWAP} true && \
          systemctl start {SWAP} && systemctl show --property=ActiveState \

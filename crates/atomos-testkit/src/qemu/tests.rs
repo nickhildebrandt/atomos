@@ -2545,11 +2545,11 @@ mod told {
         // holds -- another claim's, another word's, a line not yet ended,
         // one after the kernel's -- for broken, mended and asked. Oracle:
         // docs/boot/testd.md, "What it says" and "Asked on its line".
-        let said = "TESTD broke a:bc\nTESTD mended a:b\tit is not broken\n[ 9.1] \
-                    atomos-testd[7]: TESTD broke a:b\nTESTD ok a:bc [x:1]\nTESTD ok a:b";
+        let said = "TESTD broke a:bc refused\nTESTD mended a:b\tit is not broken\n[ 9.1] \
+                    atomos-testd[7]: TESTD broke a:b otherwise\nTESTD ok a:bc [x:1]\nTESTD ok a:b";
         assert_eq!(
             of_the_claim(said, Some("broke"), "a:b"),
-            Some("TESTD broke a:b\n")
+            Some("TESTD broke a:b otherwise\n")
         );
         assert_eq!(
             of_the_claim(said, Some("mended"), "a:b"),
@@ -2557,7 +2557,7 @@ mod told {
         );
         assert_eq!(
             of_the_claim(said, Some("broke"), "a:bc"),
-            Some("TESTD broke a:bc\n")
+            Some("TESTD broke a:bc refused\n")
         );
         // An answer is the claim's id with its origin after it; its last
         // line has not ended.
@@ -2567,6 +2567,56 @@ mod told {
             Some("TESTD ok a:b [y:2]\ttook=3\r\n")
         );
         assert_eq!(of_the_claim("TESTD ok\nTESTD\n", None, "a:b"), None);
+    }
+
+    #[test]
+    fn a_claim_broken_is_said_with_a_planned_outcome_or_why_it_was_not() {
+        use crate::qemu::broken_as_said;
+        // Technique: equivalence partitioning over what follows the id on
+        // the daemon's line -- each outcome's word, a tab and why, nothing,
+        // a word that is no outcome. Oracle: docs/boot/testd.md, "Asked on
+        // its line" (2c3f263df1b), and atomos-test-world's outcomes.
+        for word in ["otherwise", "refused", "silent", "stopped"] {
+            assert_eq!(
+                broken_as_said(&format!("TESTD broke a:b {word}\n"), "a:b"),
+                Ok(())
+            );
+        }
+        assert_eq!(
+            broken_as_said("TESTD broke a:b\tno breaker of its kind\n", "a:b"),
+            Ok(())
+        );
+        for said in [
+            "TESTD broke a:b\n",
+            "TESTD broke a:b gone\n",
+            "TESTD broke a:b \n",
+        ] {
+            let refused = broken_as_said(said, "a:b").expect_err(said);
+            assert!(
+                refused.contains("`TESTD broke a:b <outcome>`")
+                    && refused.contains("otherwise, refused, silent, stopped"),
+                "{refused}"
+            );
+        }
+    }
+
+    #[test]
+    #[should_panic(expected = "a claim broken is said with the outcome its breaker plans")]
+    fn a_claim_said_broken_without_its_outcome_is_refused_at_once() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let mut machine =
+            super::running_having_said(temporary.path(), &super::kernel_started("enabled"));
+        let daemon = super::daemon_line(&machine);
+        let transcript = super::transcript_file(&machine);
+        let _answering = std::thread::spawn(move || {
+            let mut line = String::new();
+            std::io::BufReader::new(daemon)
+                .read_line(&mut line)
+                .expect("a line told");
+            super::transcribed(&transcript, "TESTD broke a:b\n");
+        });
+        // Refused as soon as the line is there, never after the patience.
+        machine.broke("a:b", crate::timeout::Timeout::Answer.duration());
     }
 
     #[test]
@@ -2587,7 +2637,7 @@ mod told {
             let mut heard = Vec::new();
             let mut lines = std::io::BufReader::new(daemon);
             for answer in [
-                "TESTD broke a:b\n",
+                "TESTD broke a:b otherwise\n",
                 "TESTD failed a:b [x:1]\twhile broken\n",
                 "TESTD mended a:b\n",
             ] {
@@ -2599,7 +2649,10 @@ mod told {
             heard
         });
         let patience = crate::timeout::Timeout::Answer.duration();
-        assert_eq!(machine.broke("a:b", patience), "TESTD broke a:b\n");
+        assert_eq!(
+            machine.broke("a:b", patience),
+            "TESTD broke a:b otherwise\n"
+        );
         assert_eq!(
             machine.asked_once("a:b", patience),
             "TESTD failed a:b [x:1]\twhile broken\n"
@@ -2890,7 +2943,7 @@ mod answers {
         let answering = std::thread::spawn(move || {
             let mut reading = std::io::BufReader::new(daemon);
             let mut heard = Vec::new();
-            for said in ["TESTD broke a:b\n", "TESTD mended a:b\n"] {
+            for said in ["TESTD broke a:b otherwise\n", "TESTD mended a:b\n"] {
                 let mut line = String::new();
                 reading.read_line(&mut line).expect("a line told");
                 heard.push(line);
@@ -2907,7 +2960,7 @@ mod answers {
         );
         assert_eq!(
             (broke.as_str(), mended.as_str()),
-            ("TESTD broke a:b\n", "TESTD mended a:b\n")
+            ("TESTD broke a:b otherwise\n", "TESTD mended a:b\n")
         );
     }
 }

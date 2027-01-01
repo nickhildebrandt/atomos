@@ -1235,9 +1235,14 @@ fn a_claim_that_needs_the_clock_unset_leaves_it_where_it_found_it() {
     eprintln!("the time service, settled before the claim:\n{before}");
     let patience = Timeout::Scenario.duration();
     let broke = machine.broke(ASKS_THE_CLOCK_UNSET, patience);
+    // Its breaker plans another answer (expectations/updates/waiting.rs,
+    // a drop-in).
     assert_eq!(
         broke.trim_end(),
-        format!("TESTD broke {ASKS_THE_CLOCK_UNSET}")
+        format!(
+            "TESTD broke {ASKS_THE_CLOCK_UNSET} {}",
+            atomos_test_world::answer::Outcome::Otherwise.word()
+        )
     );
     let broken = machine.asked_once(ASKS_THE_CLOCK_UNSET, patience);
     assert!(

@@ -977,12 +977,12 @@ const SERVED_BY_DHCP: &[&str] = &[
 /// daemon's own (a breaker whose effect takes a moment, a service that
 /// takes a moment to come back).
 fn broken_and_mended_on_its_line(machine: &mut Machine, claim: &str) {
-    let broke = machine.told(
-        &format!("break {claim}"),
-        told_broken,
-        Timeout::Scenario.duration(),
+    let broke = machine.broke(claim, Timeout::Scenario.duration());
+    assert_eq!(
+        broke.trim_end(),
+        format!("TESTD broke {claim} {}", planned(claim).word()),
+        "{claim} was not broken as its breaker plans"
     );
-    assert!(!broke.contains('\t'), "{claim} was not broken: {broke}");
     asked_until(machine, claim, "failed");
     let mended = machine.told(
         &format!("mend {claim}"),
@@ -1014,9 +1014,18 @@ fn asked_until(machine: &mut Machine, claim: &str, word: &str) {
     }
 }
 
-/// The line the daemon said a claim broken by.
-fn told_broken(said: &str) -> Option<String> {
-    whole_line_from(said, "TESTD broke ").map(str::to_owned)
+/// The outcome the breaker of `claim`, one of [`SERVED_BY_DHCP`] and
+/// [`SEALED_WITH_THE_DIAL_DOWN`], plans (2c3f263df1b): a stopped unit for
+/// the late port, whose breaker holds the port's listener aside
+/// (expectations/ingress.rs, `held_aside`); another answer for every other
+/// claim of the two lists, as each one's row declares it.
+fn planned(claim: &str) -> atomos_test_world::answer::Outcome {
+    use atomos_test_world::answer::Outcome;
+    if claim == "ingress:late_port/office" {
+        Outcome::Stopped
+    } else {
+        Outcome::Otherwise
+    }
 }
 
 /// The line the daemon said a claim mended by.

@@ -226,7 +226,14 @@ fn the_keas_started_again_serve(
     let leased = "networks:up/guests";
     let patience = Timeout::Scenario.duration();
     let broke = client.broke(leased, patience);
-    assert_eq!(broke.trim_end(), format!("TESTD broke {leased}"));
+    // Its breaker plans another answer (expectations/networks.rs, `up`).
+    assert_eq!(
+        broke.trim_end(),
+        format!(
+            "TESTD broke {leased} {}",
+            atomos_test_world::answer::Outcome::Otherwise.word()
+        )
+    );
     let down = client.asked_once(leased, patience);
     assert!(
         down.starts_with(&format!("TESTD failed {leased} [")),
