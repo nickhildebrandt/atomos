@@ -8,7 +8,8 @@
 //! that speaks plain NTP. The proof that atomos's client and atomos's server
 //! speak RFC 8915 to each other: keys agreed over TLS 1.3 with `ntske/1`,
 //! and the time answered sealed under them, as the status record says the
-//! clock is -- the machine's own, so that RFC 5905's offset is near nought.
+//! clock is -- the machine's own, so that the server's moments lie between
+//! the client's and RFC 5905's offset within half the round trip.
 //!
 //! The child test of this binary takes what systemd would hand it: a
 //! process takes what it inherited once, so only the child, started as
@@ -20,7 +21,7 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, TcpStream, U
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 use std::process::{ExitCode, Stdio};
-use std::sync::{Arc, mpsc};
+use std::sync::{Arc, RwLock, mpsc};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
@@ -38,10 +39,10 @@ use atomos_ntp::configuration::{SourceConfiguration, SourceId, Synchronisation};
 use atomos_ntp::identifiers::ReferenceId;
 use atomos_ntp::key_exchange;
 use atomos_ntp::packet::{self, NtpAssociationMode, NtpLeapIndicator, NtpPacket};
-use atomos_ntp::server::cookie::{KEPT, KeySet, ROTATED_EVERY};
+use atomos_ntp::server::cookie::{KEPT, KeySet, ROTATED_EVERY, Unopened};
 use atomos_ntp::source::{NtpSourceAction, NtsSession, Unselectable};
 use atomos_ntp::system::System;
-use atomos_ntp::time::{NtpInstant, NtpTimestamp, PollInterval};
+use atomos_ntp::time::{NtpDuration, NtpInstant, NtpTimestamp, PollInterval};
 use atomos_revocation::machine::Machine;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::{self, AddressFamily, Shutdown, SocketType, shutdown, sockopt};
@@ -158,6 +159,13 @@ struct World {
     certificate: String,
     /// What it said.
     journal: Heard,
+    /// Its journal, which a turn of the test's is said in.
+    shared: Arc<Journal>,
+    /// Its cookies' keys, which the test turns by its own hand as well
+    /// ([`World::turn`]).
+    keys: Arc<RwLock<KeySet>>,
+    /// How long after a turn the next is due.
+    every: Duration,
     /// A copy of each of its sockets, shut down to end it.
     sockets: (UdpSocket, TcpListener),
     /// It, serving.
@@ -197,11 +205,13 @@ impl World {
         );
         let sockets = serve::sorted(vec![OwnedFd::from(datagrams), OwnedFd::from(streams)])
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let keys = KeySet::new(Instant::now(), every).expect("keys");
+        let keys = Arc::new(RwLock::new(
+            KeySet::new(Instant::now(), every).expect("keys"),
+        ));
         let (shared, journal) = Heard::journal();
         let serving = {
-            let path = path.clone();
-            std::thread::spawn(move || serve::serve(sockets, Some(server), keys, &path, &shared))
+            let (path, keys, shared) = (path.clone(), Arc::clone(&keys), Arc::clone(&shared));
+            std::thread::spawn(move || serve::serve(sockets, Some(server), &keys, &path, &shared))
         };
         Self {
             directory,
@@ -210,9 +220,21 @@ impl World {
             key_exchange,
             certificate,
             journal,
+            shared,
+            keys,
+            every,
             sockets: copies,
             serving,
         }
+    }
+
+    /// Its cookies' keys turned over by the test's hand, as the server
+    /// turns them, at the moment the set says the turn is due: so that how
+    /// many turns came is a state the test sets, never a moment a loaded
+    /// machine decides. The next is due a period after it.
+    fn turn(&self) {
+        let due = self.keys.read().expect("the keys").due();
+        assert_eq!(serve::turn(&self.keys, due, &self.shared), due + self.every);
     }
 
     /// Its client: the time service's, trusting its certificate alone.
@@ -285,12 +307,6 @@ fn asked_at(ntp: SocketAddr, request: &[u8]) -> (Vec<u8>, NtpTimestamp, NtpTimes
     (answer, sent, came)
 }
 
-/// RFC 5905's offset of an answer whose request left at `sent` and which
-/// came at `came`: half of the server's time ahead on each leg, in seconds.
-fn offset(answer: &NtpPacket, sent: NtpTimestamp, came: NtpTimestamp) -> f64 {
-    ((answer.receive_timestamp() - sent) + (answer.transmit_timestamp() - came)).to_seconds() / 2.0
-}
-
 /// Verifies: REQ-TIME-61, REQ-TIME-62, REQ-TIME-218. Technique: scenario. Oracle: specification.
 #[test]
 fn our_client_agrees_keys_with_our_server_and_takes_its_time_authenticated() {
@@ -325,9 +341,18 @@ fn our_client_agrees_keys_with_our_server_and_takes_its_time_authenticated() {
     // 3 ms in NTP's short format, 2^-16 s its unit, cut down: 196 units.
     assert!(packet.root_dispersion().to_seconds() >= 196.0 / 65536.0);
     // The server's clock is this machine's, which the record says it
-    // keeps: RFC 5905's offset is near nought.
-    let offset = offset(&packet, sent, came);
-    assert!(offset.abs() < 0.05, "{offset} s off over the loopback");
+    // keeps: its moments of the request's receipt and of the answer's
+    // sending lie between the request's leaving and the answer's coming,
+    // in that order, on the one clock -- RFC 5905's offset within half the
+    // round trip, however long either leg took on a loaded machine.
+    let (received, answered) = (packet.receive_timestamp(), packet.transmit_timestamp());
+    for (leg, from, to) in [
+        ("there", sent, received),
+        ("at the server", received, answered),
+        ("back", answered, came),
+    ] {
+        assert!(to - from >= NtpDuration::ZERO, "{leg}: {from:?} to {to:?}");
+    }
 
     // The synchroniser's own source, with the cookies left.
     let mut system = System::new(
@@ -731,7 +756,9 @@ fn a_key_exchange_beyond_its_address_s_share_at_once_is_closed_at_once() {
 /// Verifies: REQ-TIME-60. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_cookie_opens_while_its_key_is_kept_and_is_refused_once_it_is_forgotten() {
-    let world = World::new(Some(&keeping(0)), Duration::from_millis(250));
+    // The server's own turn is a day after its start: every turn here is
+    // the test's ([`World::turn`]).
+    let world = World::new(Some(&keeping(0)), ROTATED_EVERY);
     let agreed = world.agreed();
     let asked_with = |cookie: &[u8]| {
         let (request, _) = NtpPacket::nts_request(cookie.to_vec(), 0, PollInterval::default())
@@ -742,35 +769,96 @@ fn a_cookie_opens_while_its_key_is_kept_and_is_refused_once_it_is_forgotten() {
         packet::read_unopened(&world.asked(&bytes).0).expect("a packet")
     };
     // Each cookie names the key it was sealed under first (RFC 8915 section
-    // 6's format, the server's), all of them one: the newest as the
-    // exchange sealed them -- a later one than the server's first where a
-    // turn came before, as on a loaded machine -- so the key followed is
-    // the cookies' own.
-    let key = sealed_under(&agreed.cookies[0]);
+    // 6's format, the server's): the one key the server holds.
+    let key = world.keys.read().expect("the keys").newest();
     assert!(
         agreed
             .cookies
             .iter()
             .all(|cookie| sealed_under(cookie) == key)
     );
-    assert!(!asked_with(&agreed.cookies[0]).is_kiss_ntsn());
-    // Its key forgotten as the KEPT-th key after it is made, kept through
-    // every turn before; and then its cookies refused.
-    let forgetting = |entry: &Recorded| key_in(entry, "ATOMOS_COOKIE_KEY_FORGOTTEN") == Some(key);
+    // Kept while it is the newest and through each of the KEPT - 1 turns
+    // after it: its cookies open, one asked after each.
+    let mut cookies = agreed.cookies.iter().cycle();
+    let mut next = || cookies.next().expect("cookies");
+    assert!(!asked_with(next()).is_kiss_ntsn(), "refused before a turn");
+    for turns in 1..KEPT {
+        world.turn();
+        assert!(
+            !asked_with(next()).is_kiss_ntsn(),
+            "refused after turn {turns}"
+        );
+    }
+    // The KEPT-th turn forgets it, each turn said with the key it made;
+    // and from then on every cookie of its is refused, as one under a key
+    // the server does not hold.
+    world.turn();
+    let said = world.journal.said();
+    assert_eq!(turns_in(&said), kept_through(key), "{said:?}");
+    for (place, cookie) in agreed.cookies.iter().enumerate() {
+        assert!(
+            asked_with(cookie).is_kiss_ntsn(),
+            "cookie {place} opened after its key was forgotten"
+        );
+    }
+    world.until_said(
+        &NTS_REQUEST_REFUSED,
+        &caused_by(&Unopened::Forgotten { key }),
+    );
+    assert_eq!(world.ended().0, ExitCode::FAILURE);
+}
+
+/// Verifies: REQ-TIME-60, REQ-TIME-153. Technique: state-transition. Oracle: specification.
+#[test]
+fn the_server_turns_its_cookies_keys_on_its_own_and_says_each_turn() {
+    // A turn due every millisecond, on the server's own clock: whenever
+    // each comes, the turns are said in their order, each key made the
+    // next after the one before, and the KEPT-th forgets the key the server
+    // started with. No cookie is asked, so no turn's moment matters; that a
+    // turn waits until it is due is the key set's own ([`KeySet::rotated`],
+    // atomos-ntp's tests).
+    let world = World::new(Some(&keeping(0)), Duration::from_millis(1));
+    let forgetting = |entry: &Recorded| key_in(entry, "ATOMOS_COOKIE_KEY_FORGOTTEN").is_some();
     world.until_said(&NTS_COOKIE_KEYS_ROTATED, &forgetting);
     let said = world.journal.said();
-    let turn = said
-        .of(&NTS_COOKIE_KEYS_ROTATED)
-        .into_iter()
-        .find(|entry| forgetting(entry))
-        .expect("the turn waited for");
-    assert_eq!(
-        key_in(turn, "ATOMOS_COOKIE_KEY"),
-        Some(key.wrapping_add(u32::try_from(KEPT).expect("a few"))),
+    let mut turns = turns_in(&said);
+    turns.truncate(KEPT);
+    let first = turns[0].0.expect("a key made").wrapping_sub(1);
+    assert_eq!(turns, kept_through(first), "{said:?}");
+    let started = format!("cookies sealed under key {first}");
+    assert!(
+        said.of(&TIME_SERVING_STARTED)
+            .iter()
+            .any(|entry| entry.text.ends_with(&started)),
         "{said:?}"
     );
-    assert!(asked_with(&agreed.cookies[1]).is_kiss_ntsn());
     assert_eq!(world.ended().0, ExitCode::FAILURE);
+}
+
+/// The turns of the cookies' keys `said` says, in their order, each by the
+/// key it made and the key it forgot, where it forgot one.
+fn turns_in(said: &Recording) -> Vec<(Option<u32>, Option<u32>)> {
+    said.of(&NTS_COOKIE_KEYS_ROTATED)
+        .into_iter()
+        .map(|turn| {
+            (
+                key_in(turn, "ATOMOS_COOKIE_KEY"),
+                key_in(turn, "ATOMOS_COOKIE_KEY_FORGOTTEN"),
+            )
+        })
+        .collect()
+}
+
+/// The first KEPT turns after the key `key` was made, as [`turns_in`]
+/// reads them: each makes the key after the one before, and the last
+/// forgets `key`, kept through every turn before.
+fn kept_through(key: u32) -> Vec<(Option<u32>, Option<u32>)> {
+    (1..=KEPT)
+        .map(|count| {
+            let made = key.wrapping_add(u32::try_from(count).expect("a few"));
+            (Some(made), (count == KEPT).then_some(key))
+        })
+        .collect()
 }
 
 /// The key `cookie` was sealed under, by its number: the cookie's first
