@@ -69,7 +69,7 @@ PIPELINE_ROOT="$REPO_ROOT"
 # execution order; commit, format, lint, unsafe, secrets and docs are its own
 # since CI-3 (decision 0200), flakes since the block flakesbase, and
 # mutation since the block mutationeverywhere2.
-STAGES=(deps contract clippy coverage fuzz effect package readme bench outstanding measurements)
+STAGES=(deps contract clippy coverage fuzz effect package readme bench measurements)
 
 # Which tier runs which stage, and what a whole run of each is, is the
 # driver's (crates/atomos-ci/src/model.rs, decision 0200); TIER is the one it
@@ -595,9 +595,9 @@ breaker_list_unbroken_check() {
 # What the pipeline may skip (§10), held to fixed cases each way before any
 # run relies on it: a row that allows a check whose tool or device is
 # missing is refused -- the machine is set up wrong, and ci/host-setup.sh
-# sets it up -- and each skip the pipeline makes by design is allowed: stage
-# 3's outstanding checks, as stage_outstanding says them. A row with no
-# why, or twice, is refused too.
+# sets it up. A row with no why, or twice, is refused too. Stage 3's
+# outstanding checks are no rows of it: their consent is the driver's
+# table's own column (atomos_ci::outstanding).
 check_skips_allowed() {
     ask_breakers check_skips_allowed || return
     local list="$REPO_ROOT/ci/skips-allowed.tsv" reason pattern why number=0
@@ -629,13 +629,6 @@ check_skips_allowed() {
             action "a machine that gates has every tool: ci/host-setup.sh installs it"
         fi
     done
-    local allowed=()
-    mapfile -t allowed < <(declare -f stage_outstanding | sed -nE 's/^[[:space:]]*skip "(.*)";?$/\1/p')
-    [ "${#allowed[@]}" -gt 0 ] || fail "stage_outstanding says no skip, and the allowed skips' fixed cases read theirs from it (§10)"
-    for reason in "${allowed[@]}"; do
-        skip_allowed "$reason" "$list" >/dev/null \
-            || fail "ci/skips-allowed.tsv refuses what the pipeline skips by design: \"$reason\" (§10)"
-    done
 
     # A test that says `skipped: ` passes where it did not run, and the run
     # reads the line as a skip: a test runs, or fails. The one that leaves a
@@ -656,7 +649,7 @@ check_skips_allowed() {
             action "fail where what it needs is missing, saying what installs it; or take the case out of the test's set with a reason ci/skips-allowed.tsv allows"
         done <<<"${printed:-}"
     fi
-    note "$((${#seen[@]})) allowed skip(s), each with why; ${#refused[@]} missing tools refused, ${#allowed[@]} skips by design allowed"
+    note "$((${#seen[@]})) allowed skip(s), each with why; ${#refused[@]} missing tools refused"
 }
 
 # The allowed skips' breakers: a row that allows any missing tool, and a
@@ -3383,7 +3376,7 @@ stage_bench() {
         done < <(tail -n +2 "$run/left-out.tsv")
     fi
     # What waits for a row of the roadmap: not measured, by name and row,
-    # as stage_outstanding says what is not built yet.
+    # as stage 3's outstanding says what is not built yet.
     if [ -f "$run/outstanding.tsv" ]; then
         while IFS=$'\t' read -r scenario carrier why; do
             skip "bench: $scenario not measured until $carrier: $why"
@@ -3395,16 +3388,6 @@ stage_bench() {
         0|4) ;;
         *) fail "bench: the candidate is slower than main in processor or wall time, measured twice, executes more instructions in atomos validate than ci/budgets.tsv's validate-instructions-reference allows, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
     esac
-}
-
-# What the release tier asks for (Q-326) and is not built yet, each named as a
-# skip: a release tier says what it did not check rather than passing on less.
-# main moves on a run whose only skips are these (Q-322); the list only
-# shrinks, and a skip added to it needs the owner's consent.
-stage_outstanding() {
-    skip "the update from the last release, with its fallback: not built yet (M9)"
-    skip "reproducibility: a second build from the first's lock list, in a fresh sandbox with no cache and its surroundings changed, the same byte for byte (Q-328): not built yet (M2)"
-    skip "the TLS audit beyond the claims a serving machine answers: not built yet (M2.38)"
 }
 
 # What only a running machine reaches (§7), measured in the machines of the

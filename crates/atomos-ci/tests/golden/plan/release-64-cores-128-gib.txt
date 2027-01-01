@@ -90,8 +90,8 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
                                 bash ci/legacy.sh readme
   44  bench/legacy              64 cores, 128 GiB, its tests beside no other job's, builds in target; the release tier runs it
                                 bash ci/legacy.sh bench
-  45  outstanding/legacy        1 core, 256 MiB; the release tier runs it
-                                bash ci/legacy.sh outstanding
+  45  outstanding/requirements  1 core, 512 MiB; the release tier runs it
+                                stage 3's requirements from their one table, and the continuous jobs' crashes, survivors and last good runs from the index, the driver's own program: cargo xtask __job outstanding/requirements
   46  measurements/legacy       64 cores, 128 GiB, its tests beside no other job's, builds in target; the release tier runs it
                                 bash ci/legacy.sh measurements
   47  mutation/mutants          24 cores, 48 GiB, its tests beside no other job's, builds in target/mutation-copies; the release tier runs it
