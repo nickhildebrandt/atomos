@@ -2928,7 +2928,14 @@ fn a_desktop_s_halting_consoles_are_enforced_and_claimed_only_where_a_running_ma
     assert!(UNPROFILED.iter().all(|row| row.unit != unit));
     let config =
         alone(desktop).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    assert_eq!(enforced_on(&config), [unit]);
+    // Among the machine's other enforced units -- the holder of the way to
+    // sleep, where the machine may sleep (decision 0400) -- once.
+    let enforced = enforced_on(&config);
+    assert_eq!(
+        enforced.iter().filter(|name| *name == unit).count(),
+        1,
+        "{enforced:?}"
+    );
     let expectations = claims(desktop);
     let ordered = claim(
         &expectations,
@@ -2949,5 +2956,6 @@ fn a_desktop_s_halting_consoles_are_enforced_and_claimed_only_where_a_running_ma
     );
     let none =
         alone("").unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
-    assert_eq!(enforced_on(&none), Vec::<String>::new());
+    let enforced = enforced_on(&none);
+    assert!(enforced.iter().all(|name| name != unit), "{enforced:?}");
 }
