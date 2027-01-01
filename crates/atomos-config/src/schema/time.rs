@@ -59,8 +59,9 @@ pub fn waited(seconds: u32) -> String {
 
 /// The status `atomos-time wait` ends with once its time is up and the clock
 /// is not set: the program's own (`atomos_time::program::NOT_YET`, held
-/// equal to it by a test of the `updates` module's), apart from 1 -- the
-/// kernel would not say how the clock stands.
+/// equal to it by a test of the `updates` module's), apart from 255 -- it
+/// could not judge the clock, a failed condition where a unit waits in its
+/// `ExecCondition=`.
 pub const NOT_YET: u8 = 3;
 
 /// Where the time service says what it knows, which `atomos-time status`
