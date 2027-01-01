@@ -9,9 +9,10 @@ the image: **the libraries it is linked against**, as Debian's packages
 ([decision 0039](../decisions/0039-linked-against-debian.md)): OpenSSL,
 `libssl3t64`, which the vault derives, opens and seals with
 ([decision 0040](../decisions/0040-openssl-everywhere.md)); and the TPM
-Software Stack -- ESAPI, its marshalling, the response codes, the loader of
-TCTIs and the device's TCTI (`systemd::TPM_STACK`, `libtss2-tctildr0t64`) --
-which it opens the vault's seal through where the TPM opens the vault
+Software Stack -- ESAPI, its marshalling and the response codes, over
+atomos's own transmission interface to `/dev/tpmrm0`, and the device's
+TCTI systemd's measurements load (`systemd::TPM_STACK`) -- which it opens
+the vault's seal through where the TPM opens the vault
 ([decision 0074](../decisions/0074-the-cryptography-crate.md) as amended
 2026-12-23). The program is one build for every way a vault opens, so these
 are installed for every way. The C library is every image's. NetworkManager is answered through atomos's own D-Bus

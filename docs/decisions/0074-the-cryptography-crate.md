@@ -118,6 +118,17 @@ TPM 2.0's structures are marshalled by tpm2-tss's own `libtss2-mu`, so an
 attestation is handed on as the TPM's bytes, never a parse marshalled again;
 the module `tpm` keeps its API, and hands no type of the binding's on.
 
+*Amended 2027-01-01* (the brief tpmtransport, roadmap M3.425, REQ-TPM-40;
+the coordinator's of 2027-01-01 on foldtrainb73's hung tests): tpm2-tss's
+loader of transmission interfaces, `libtss2-tctildr`, and the interfaces
+it loaded leave the binding, which reaches the TPM over its own interface
+instead: a descriptor it opens itself, closed when the process executes a
+program from the moment it is opened -- `/dev/tpmrm0`, and a test's
+emulator -- handed to `Esys_Initialize` as a context of tpm2-tss's own
+layout. The loaded interfaces opened theirs without that flag, so that a
+program another thread started during a command held the TPM. The binding
+links `libtss2-esys`, `-mu` and `-rc` alone.
+
 *Amended 2026-12-23* (D-20261223-0242, decision 0258 as amended the same
 day): `atomos-keyring` links libtss2 too -- ESAPI, its marshalling, the
 response codes, the loader of TCTIs and the device's TCTI -- since it opens

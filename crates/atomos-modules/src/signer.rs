@@ -51,16 +51,15 @@ pub const ID: ModuleId = ModuleId::new("signer");
 
 /// Debian's packages of the libraries the program is linked against, beside
 /// the C library: the TPM Software Stack -- ESAPI, its response codes and
-/// marshalling, the device's TCTI ([`systemd::TPM_STACK`]) -- with the
-/// loader of TCTIs the binding links, and OpenSSL (decision 0040): what
-/// `tests/linked.rs` of `atomos-device-signer` finds it linked against, and
-/// the TCTI that loader opens.
-pub const LINKS: [&str; 6] = [
+/// marshalling, over atomos's own transmission interface --, and OpenSSL
+/// (decision 0040): what `tests/linked.rs` of `atomos-device-signer` finds
+/// it linked against; and the device's TCTI, which systemd's TPM stack
+/// comes with ([`systemd::TPM_STACK`]).
+pub const LINKS: [&str; 5] = [
     systemd::TPM_STACK[0],
     systemd::TPM_STACK[1],
     systemd::TPM_STACK[2],
     systemd::TPM_STACK[3],
-    "libtss2-tctildr0t64",
     "libssl3t64",
 ];
 

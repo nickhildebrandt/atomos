@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The binding asked of a software TPM, `swtpm` -- libtpms, the TCG's
-//! reference code --, through tpm2-tss's own loader, and on the wire
-//! between them through a stand-in that keeps what it hands on: each entry
-//! point's answer held to TPM 2.0 Part 3's equations (TCG TPM 2.0 Library
-//! 1.83, worked out beside the TPM, not read from it), every refusal by the
-//! response code Part 3 names, and what a session encrypts absent from
-//! what the wire carried.
+//! reference code --, through atomos's own transmission interface, and on
+//! the wire between them through a stand-in that keeps what it hands on:
+//! each entry point's answer held to TPM 2.0 Part 3's equations (TCG TPM
+//! 2.0 Library 1.83, worked out beside the TPM, not read from it), every
+//! refusal by the response code Part 3 names, and what a session encrypts
+//! absent from what the wire carried.
 
 use atomos_cryptography::digest::{self, Standard};
 use atomos_testkit::tpm::{Emulator, Interposed};

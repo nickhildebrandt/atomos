@@ -2,12 +2,14 @@
 
 //! The TPM Software Stack's binding, `atomos-cryptography`'s alone (decision
 //! 0074): the one crate that links tpm2-tss -- its Enhanced System API
-//! (`libtss2-esys`), the loader of its transmission interfaces
-//! (`libtss2-tctildr`), its marshalling of TPM 2.0's structures
+//! (`libtss2-esys`), its marshalling of TPM 2.0's structures
 //! (`libtss2-mu`) and its words for a response code (`libtss2-rc`) --, over
 //! declarations bindgen generated from tpm2-tss's headers (decision 0422;
 //! `cargo xtask binding atomos-tss2` writes them, and the `deps` stage
-//! holds them to its generator).
+//! holds them to its generator). The way to the TPM is atomos's own
+//! transmission interface ([`transport`]), over a descriptor it opens
+//! itself, closed when the process executes a program: tpm2-tss's loader
+//! of interfaces, and the interfaces it loaded, are no part of it.
 //!
 //! The binding is shaped like the ESAPI, not like atomos's use of it
 //! (decision 0422 section 2.3): a [`Context`] on one TPM, each command of
@@ -22,14 +24,15 @@
 //! attributes, which policy and which session a command runs in are the
 //! dependent's.
 //!
-//! A context opens on the interface its caller names; a template is built
-//! by its fields, and is what the TPM reads back:
+//! A context opens on the TPM its caller names; a template is built by its
+//! fields, and is what the TPM reads back:
 //!
 //! ```
-//! use atomos_tss2::{Parameters, Public, Scheme, Transmission};
+//! use atomos_tss2::{Context, Error, Parameters, Public, Scheme, Transmission};
 //!
-//! let resource_manager = Transmission::Device("/dev/tpmrm0".to_owned());
-//! assert_eq!(resource_manager.configuration(), "device:/dev/tpmrm0");
+//! // The kernel's resource manager, where the machine has none.
+//! let absent = Transmission::Device("/nonexistent/tpmrm0".to_owned());
+//! assert!(matches!(Context::open(&absent), Err(Error::Transport { .. })));
 //!
 //! // A sealed data object's template: named by SHA-256 (0x000b), fixedTPM
 //! // and fixedParent, its policy a digest the caller worked out.
@@ -49,7 +52,9 @@
 //!
 //! Every answer of the library is checked in `raw` and becomes an
 //! [`Error`] that names the call, its response code and tpm2-tss's text for
-//! it ([`Error::response`] reads the TPM's own code out of it); a secret
+//! it ([`Error::response`] reads the TPM's own code out of it), or, where
+//! the transmission interface failed, the fault it met
+//! ([`Error::Transport`]); a secret
 //! the TPM answers -- an opened sealed object, an activated credential, its
 //! random bytes -- leaves the library's memory into an
 //! [`atomos_secret::Bytes`] and is wiped there before it is freed.
@@ -57,6 +62,7 @@
 #![deny(unsafe_code)]
 
 mod raw;
+pub mod transport;
 
 pub use raw::{Context, Object, Verified};
 
@@ -79,10 +85,17 @@ pub enum Error {
         /// The most the structure holds.
         most: usize,
     },
-    /// A transmission interface's name that holds a NUL, which C cannot be
-    /// handed.
-    #[error("the transmission interface {0:?} holds a NUL")]
-    Named(String),
+    /// The transmission interface did not carry a call's command or its
+    /// answer, or could not open its channel: the call, and the fault by
+    /// its name.
+    #[error("{call}: {fault}")]
+    Transport {
+        /// The call, by its name in tpm2-tss's headers, or
+        /// `Context::open`.
+        call: &'static str,
+        /// What the transport met.
+        fault: transport::Fault,
+    },
     /// A structure the TPM or the caller marshalled that names a type or a
     /// scheme this binding does not build or read.
     #[error("{what} of the type {algorithm:#06x}, which this binding does not {done}")]
@@ -450,16 +463,15 @@ pub struct Time {
     pub safe: bool,
 }
 
-/// The kind of transmission interface a context speaks to its TPM by, and
-/// where: tpm2-tss's names of its interfaces, which its loader loads.
+/// Where a context's transmission interface reaches its TPM.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Transmission {
     /// A character device: `/dev/tpmrm0`, the kernel's resource manager.
     Device(String),
-    /// `swtpm` serving on `host`, its commands at `port` and its control
-    /// channel at the next: a test's own TPM, behind the tests' feature
-    /// `tpm-emulator` (C-CRYPTO-3's `testing-only`), so that no shipped
-    /// program holds a way to a TPM on a network port.
+    /// `swtpm` serving on `host`, its commands at `port`: a test's own TPM,
+    /// behind the tests' feature `tpm-emulator` (C-CRYPTO-3's
+    /// `testing-only`), so that no shipped program holds a way to a TPM on
+    /// a network port.
     #[cfg(feature = "tpm-emulator")]
     Swtpm {
         /// Its host.
@@ -469,22 +481,9 @@ pub enum Transmission {
     },
 }
 
-impl Transmission {
-    /// tpm2-tss's configuration of the interface (`Tss2_TctiLdr_Initialize`'s
-    /// name): `device:<path>`, `swtpm:host=<host>,port=<port>`.
-    #[must_use]
-    pub fn configuration(&self) -> String {
-        match self {
-            Self::Device(path) => format!("device:{path}"),
-            #[cfg(feature = "tpm-emulator")]
-            Self::Swtpm { host, port } => format!("swtpm:host={host},port={port}"),
-        }
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Error, Transmission, response};
+    use super::{Error, response};
 
     /// A failure of `call` answered `code`.
     fn failed(code: u32) -> Error {
@@ -509,26 +508,10 @@ mod tests {
         // The ESAPI's own layer (7) and the marshalling's (9).
         assert_eq!(failed(0x0007_000b).response(), None);
         assert_eq!(failed(0x0009_0004).response(), None);
-        assert_eq!(Error::Named("a\0b".to_owned()).response(), None);
-    }
-
-    /// Verifies: REQ-TPM-6. Technique: partition, each interface. Oracle:
-    /// tpm2-tss's `Tss2_TctiLdr_Initialize(3)`: `<name>:<configuration>`,
-    /// the device's path, swtpm's `host=` and `port=`.
-    #[test]
-    fn an_interface_is_named_as_tpm2_tss_s_loader_reads_it() {
-        assert_eq!(
-            Transmission::Device("/dev/tpmrm0".to_owned()).configuration(),
-            "device:/dev/tpmrm0"
-        );
-        #[cfg(feature = "tpm-emulator")]
-        assert_eq!(
-            Transmission::Swtpm {
-                host: "127.0.0.1".to_owned(),
-                port: 2321
-            }
-            .configuration(),
-            "swtpm:host=127.0.0.1,port=2321"
-        );
+        let transport = Error::Transport {
+            call: "Esys_Sign",
+            fault: crate::transport::Fault::Answer(crate::transport::Malformed::Closed),
+        };
+        assert_eq!(transport.response(), None);
     }
 }
