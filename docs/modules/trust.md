@@ -233,6 +233,28 @@ never laid among the roots. atomos's own programs read
 `/etc/atomos/roots.pem`, the same roots without the pair, written on every
 image (Q-568).
 
+**What the pair holds, form by form** (OpenSSL 3.5.10 and GnuTLS 3.8.9,
+measured 2027-01-01;
+[decision 0391](../decisions/0391-an-organisation-s-authority-held-to-the-project-s-domain-by-a-cross-certified-anchor.md)'s
+amendment). A constraint holds only the forms of name it lists, so the
+pair lists the domain in every form a library holds to a subtree the
+domain can be written as: DNS names, the hosts of URIs and of mailboxes at
+the domain and below it, and no address. Both libraries refuse a DNS name,
+a common name with a dot, an address or a mailbox -- in the alternative
+names or the subject's `emailAddress` -- outside the domain; OpenSSL also
+a URI's host and an `SmtpUTF8Mailbox`, which GnuTLS holds to no subtree;
+GnuTLS also a common name without a dot (`CN=intranet`), which OpenSSL
+takes for a host's name unconstrained where no DNS name stands beside it.
+Neither holds the subject's own name, an SRV-ID or any other `otherName`.
+A program that trusts a certificate by a form its library does not hold
+trusts the organisation's for whatever it names. Whether a common name
+counts as a host's name is each program's own call to OpenSSL, which no
+configuration of the machine's sets. Three refusals within: GnuTLS refuses
+a certificate whose common name is no name of the domain and that carries
+no DNS name, as a person's certificate for mail may be; OpenSSL a URI of
+no host (`urn:`); webpki, by its source, every certificate with a URI or a
+mailbox among its names.
+
 ## Example
 
 A project whose router serves its network NTS, the instance having a domain

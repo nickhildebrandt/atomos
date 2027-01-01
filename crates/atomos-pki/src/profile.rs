@@ -41,10 +41,11 @@
     reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
 )]
 
+use std::borrow::Cow;
 use std::net::IpAddr;
 
 use atomos_cryptography::certificate::{
-    self, AlternativeName, Certificate, Crossed, ExtendedKeyUsage, Issuer, Request, Role, Serial,
+    self, AlternativeName, Certificate, ExtendedKeyUsage, Issuer, Request, Role, Serial,
 };
 use atomos_cryptography::key::{PrivateKey, PublicKey};
 use atomos_cryptography::policy;
@@ -199,7 +200,8 @@ pub enum Profile<'a> {
     /// domain under (D-20261224-1413-11): signed by its own key, which is
     /// thrown away once it has signed the one [`Profile::CrossCertificate`]
     /// below it, an authority of no bound of its own on the authorities
-    /// below, permitting the domain's subtree alone.
+    /// below, permitting the domain alone in every form of name a
+    /// constraint holds ([`ProjectDomain::anchored`]).
     ConstraintAnchor {
         /// The project domain.
         domain: &'a ProjectDomain,
@@ -209,14 +211,12 @@ pub enum Profile<'a> {
     /// An organisation's authority certified anew by its
     /// [`Profile::ConstraintAnchor`] (RFC 4158, 1.5.1): its subject, key,
     /// key identifier and path length, permitting what the authority is
-    /// held to under the domain alone -- the domain's subtree, or the
-    /// narrower part of it the authority's own constraints permit
-    /// ([`ProjectDomain::held`]) -- so that whatever it signed chains to
-    /// the anchor through it, and is held there by it, also by a reader
-    /// that takes it as its trust anchor.
+    /// held to under the domain alone -- the domain in every form of name
+    /// a constraint holds, or the narrower part of it the authority's own
+    /// constraints permit ([`ProjectDomain::held`]) -- so that whatever it
+    /// signed chains to the anchor through it, and is held there by it,
+    /// also by a reader that takes it as its trust anchor.
     CrossCertificate {
-        /// The project domain.
-        domain: &'a ProjectDomain,
         /// The organisation's authority.
         of: &'a Certificate,
         /// The DER of the `NameConstraints` it carries:
@@ -389,49 +389,54 @@ pub fn root_until(from: i64) -> i64 {
         .min(profile.root_latest)
 }
 
+/// The `NameConstraints` a certificate of `profile` carries, in DER: the
+/// project domain's own on a root and an intermediate
+/// ([`ProjectDomain::constraints`]); the domain in every form on an
+/// organisation's constraint anchor ([`ProjectDomain::anchored`]); what
+/// the authority is held to on its cross-certificate, as given; none on
+/// any other.
+fn constrained<'a>(profile: &Profile<'a>) -> Option<Cow<'a, [u8]>> {
+    match *profile {
+        Profile::Root { domain, .. } | Profile::Intermediate { domain, .. } => {
+            Some(Cow::Owned(domain.constraints()))
+        }
+        Profile::ConstraintAnchor { domain, .. } => {
+            Some(Cow::Owned(domain.anchored().der().to_vec()))
+        }
+        Profile::CrossCertificate { constraints, .. } => Some(Cow::Borrowed(constraints)),
+        _ => None,
+    }
+}
+
 /// What `request` is, where `profile` is one of an authority held to a
 /// domain -- a constraint anchor, a cross-certificate, a root, an
-/// intermediate: its subject, its role, its usage and the domain it
-/// permits. Nothing of any other, whose arm of [`issue`] says what it is.
+/// intermediate: its subject, its role, its usage and the authority a
+/// cross-certificate certifies anew; what it permits is [`constrained`]'s.
+/// Nothing of any other, whose arm of [`issue`] says what it is.
 fn of_an_authority<'a>(profile: &Profile<'a>, request: &mut Request<'a>) {
     match *profile {
-        Profile::ConstraintAnchor { domain, name } => {
+        Profile::ConstraintAnchor { name, .. } => {
             request.subject = Some(name);
             request.role = Role::Authority { path_length: None };
-            request.permitted = Some(domain.as_str());
         }
-        Profile::CrossCertificate {
-            domain,
-            of,
-            constraints,
-        } => {
+        Profile::CrossCertificate { of, .. } => {
             request.role = Role::Authority {
                 path_length: of.path_length(),
             };
-            request.permitted = Some(domain.as_str());
-            request.cross = Some(Crossed {
-                authority: of,
-                constraints,
-            });
+            request.cross = Some(of);
         }
-        Profile::Root { domain, name } => {
+        Profile::Root { name, .. } => {
             request.subject = Some(name);
             request.role = Role::Authority {
                 path_length: Some(1),
             };
-            request.permitted = Some(domain.as_str());
         }
-        Profile::Intermediate {
-            domain,
-            name,
-            usage,
-        } => {
+        Profile::Intermediate { name, usage, .. } => {
             request.subject = Some(name);
             request.role = Role::Authority {
                 path_length: Some(0),
             };
             request.usage = Some(usage.extended());
-            request.permitted = Some(domain.as_str());
         }
         _ => {}
     }
@@ -457,6 +462,7 @@ pub fn issue(
     signed_as_it_is(profile, &issuer)?;
     lifetime(profile, &issuer, from, until)?;
     named(profile)?;
+    let constraints = constrained(profile);
     let addresses: Vec<AlternativeName<'_>>;
     let hosts: Vec<HostName>;
     let single: [AlternativeName<'_>; 1];
@@ -468,7 +474,7 @@ pub fn issue(
         role: Role::Leaf,
         usage: None,
         names: &[],
-        permitted: None,
+        constraints: constraints.as_deref(),
         cross: None,
     };
     of_an_authority(profile, &mut request);
