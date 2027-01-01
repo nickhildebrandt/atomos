@@ -39,7 +39,7 @@
 
 #![forbid(unsafe_code)]
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 /// Where Debian's `publicsuffix` package installs the list.
 pub const DEBIAN: &str = "/usr/share/publicsuffix/public_suffix_list.dat";
@@ -48,13 +48,13 @@ pub const DEBIAN: &str = "/usr/share/publicsuffix/public_suffix_list.dat";
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct SuffixList {
     /// The names a rule names.
-    names: HashSet<String>,
+    names: BTreeSet<String>,
     /// The parents a wildcard rule names the children of.
-    wildcards: HashSet<String>,
+    wildcards: BTreeSet<String>,
     /// The names an exception rule takes out of a wildcard.
-    exceptions: HashSet<String>,
+    exceptions: BTreeSet<String>,
     /// The top-level domains any rule ends in.
-    tops: HashSet<String>,
+    tops: BTreeSet<String>,
 }
 
 impl SuffixList {

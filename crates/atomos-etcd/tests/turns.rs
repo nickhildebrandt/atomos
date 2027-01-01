@@ -36,7 +36,7 @@
 mod common;
 
 use std::cell::RefCell;
-use std::collections::{BTreeSet, HashSet, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
 
 use atomos_etcd::answers::{Member, Members, Transacted};
 use atomos_etcd::turn::{Admission, Advanced, Rejoin, Renewal, Waiting as _};
@@ -357,7 +357,8 @@ fn searched(turnless: bool, unadmitted: bool) -> Searched {
             Publication::Admitting(Admission::default(), false, false),
         ],
     };
-    let mut seen = HashSet::from([start.clone()]);
+    // Asked, never walked: std's table, by the states' own equality.
+    let mut seen: atomos_lookup::Members<State> = [start.clone()].into_iter().collect();
     let mut queue = VecDeque::from([start]);
     let mut found = Searched {
         states: 0,

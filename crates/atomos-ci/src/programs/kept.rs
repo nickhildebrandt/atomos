@@ -16,7 +16,7 @@
 //! machine's at the same time, and no line may be split by another's, nor
 //! a compaction drop another's runs.
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -205,8 +205,8 @@ pub struct Error {
 
 /// Of each program, what its runs in `tier` say in the history `text`.
 #[must_use]
-pub fn measured(text: &str, tier: &str) -> HashMap<String, Measured> {
-    let mut known: HashMap<String, Measured> = HashMap::new();
+pub fn measured(text: &str, tier: &str) -> BTreeMap<String, Measured> {
+    let mut known: BTreeMap<String, Measured> = BTreeMap::new();
     for row in RUN_FORM.rows(text).filter_map(Result::ok) {
         let [_, kept_tier, _, seconds, result, cores, key] = row.values;
         if kept_tier != tier || !matches!(result, "ok" | "hung") {
@@ -234,11 +234,11 @@ pub fn measured(text: &str, tier: &str) -> HashMap<String, Measured> {
 /// holds it most often does: once, though two hold it, and twice where one
 /// holds two runs alike in every field.
 #[must_use]
-pub fn elsewhere(histories: &[&str]) -> HashMap<String, Vec<Timed>> {
-    let mut most: HashMap<&str, usize> = HashMap::new();
-    let mut passed: HashMap<String, Vec<Timed>> = HashMap::new();
+pub fn elsewhere(histories: &[&str]) -> BTreeMap<String, Vec<Timed>> {
+    let mut most: BTreeMap<&str, usize> = BTreeMap::new();
+    let mut passed: BTreeMap<String, Vec<Timed>> = BTreeMap::new();
     for &text in histories {
-        let mut here: HashMap<&str, usize> = HashMap::new();
+        let mut here: BTreeMap<&str, usize> = BTreeMap::new();
         for line in text.lines() {
             let Ok([_, _, _, seconds, "ok", _, key]) = RUN_FORM.row(line) else {
                 continue;
@@ -288,7 +288,7 @@ pub fn compacted(text: &str, lines: usize, runs: usize) -> Option<String> {
     if every.len() <= lines {
         return None;
     }
-    let mut seen: HashMap<(&str, &str), usize> = HashMap::new();
+    let mut seen: BTreeMap<(&str, &str), usize> = BTreeMap::new();
     let mut kept = Vec::new();
     for line in every.iter().rev() {
         let Ok([_, tier, _, _, _, _, key]) = RUN_FORM.row(line) else {

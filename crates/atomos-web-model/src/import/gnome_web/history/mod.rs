@@ -4,7 +4,7 @@
 //! their pages' addresses and titles (the profile's reading is
 //! [`super::open`]'s).
 
-use std::collections::HashMap;
+use std::collections::BTreeMap;
 
 use super::{Error, LARGEST};
 use crate::history::Transition;
@@ -51,7 +51,7 @@ fn taken(bytes: &[u8], most: usize) -> Result<History, Error> {
         column(&urls, "urls", "url")?,
         column(&urls, "urls", "title")?,
     );
-    let pages: HashMap<i64, (String, Option<String>)> = urls
+    let pages: BTreeMap<i64, (String, Option<String>)> = urls
         .rows
         .iter()
         .filter_map(|row| {

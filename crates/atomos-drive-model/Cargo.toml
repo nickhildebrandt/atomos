@@ -21,6 +21,9 @@ atomos-hexadecimal = { workspace = true }
 # A head's root and the RFC 9162 consistency proof a device holds a log to:
 # the one log engine every space's log is kept in (decision 0307).
 atomos-ledger = { workspace = true }
+# A folder's names by their digests, which a device chooses and every
+# append looks up, a table no output walks (roadmap M0.784).
+atomos-lookup = { workspace = true }
 # The one statement form every entry and every opening is (decision 0349).
 atomos-statement = { workspace = true }
 thiserror = { workspace = true }

@@ -33,7 +33,7 @@
 //! The entry keeps its key file whole ([`Entry::key_file`]): its lines,
 //! comments and translations as they were, which a writer copies.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::exec::{self, Command};
 use crate::keyfile::{self, KeyFile, Locale, Malformed, Value};
@@ -276,18 +276,18 @@ pub fn read(text: &str) -> Result<Entry, Error> {
     })
 }
 
-/// What one pass over a desktop entry's key file finds, each in a time
-/// of its own whatever the file's length.
+/// What one pass over a desktop entry's key file finds, each looked up in
+/// a time that grows with no more than the logarithm of the file's length.
 struct Shape<'a> {
     /// The message of each key a translation gives a value of, without a
     /// locale, in the file's order.
     messages: Vec<Message>,
     /// Every group's name.
-    groups: HashSet<&'a str>,
+    groups: BTreeSet<&'a str>,
     /// Every group with a `Name` without a locale.
-    named: HashSet<&'a str>,
+    named: BTreeSet<&'a str>,
     /// Each group's `Exec` without a locale, its escapes taken out.
-    commands: HashMap<&'a str, String>,
+    commands: BTreeMap<&'a str, String>,
     /// The identifiers `Actions` names in `[Desktop Entry]`, in order.
     actions: Vec<String>,
 }
@@ -297,12 +297,12 @@ struct Shape<'a> {
 fn shaped(file: &KeyFile) -> Result<Shape<'_>, Error> {
     let mut shape = Shape {
         messages: Vec::new(),
-        groups: HashSet::new(),
-        named: HashSet::new(),
-        commands: HashMap::new(),
+        groups: BTreeSet::new(),
+        named: BTreeSet::new(),
+        commands: BTreeMap::new(),
         actions: Vec::new(),
     };
-    let mut keys: HashSet<(&str, &str, Option<&str>)> = HashSet::new();
+    let mut keys: BTreeSet<(&str, &str, Option<&str>)> = BTreeSet::new();
     let mut group = "";
     for (line, read) in file.lines().iter().enumerate() {
         let pair = match read {

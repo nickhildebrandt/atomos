@@ -54,7 +54,7 @@
 //! `fsck.fat` read the result in the tests.
 
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::collections::{BTreeMap, BTreeSet};
 
 use crate::boot::{self, FIRST_CLUSTER, Kind, Sector};
 use crate::entry;
@@ -699,7 +699,7 @@ impl<'a> Directory<'a> {
             return Err(Error::Crowded { entries });
         }
         let spellings: Vec<Spelling> = self.spellings().collect();
-        let mut taken: HashSet<[u8; 11]> = spellings
+        let mut taken: BTreeSet<[u8; 11]> = spellings
             .iter()
             .filter_map(|spelling| match spelling {
                 Spelling::Short(short) => Some(*short),

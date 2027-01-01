@@ -51,7 +51,7 @@ pub struct Program {
 const RECORD_HEAD: usize = 28;
 
 /// A count's term: none, a counter, or an expression, by their index.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Term {
     /// Zero.
     Zero,
@@ -62,7 +62,7 @@ pub enum Term {
 }
 
 /// An expression: two terms, added or the second taken from the first.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Expression {
     /// Whether the right term is added; taken away where not.
     pub adds: bool,
@@ -73,7 +73,7 @@ pub struct Expression {
 }
 
 /// How a function's regions' counts are had from its counters.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Mapping {
     /// Its expressions, by their index.
     pub expressions: Vec<Expression>,
@@ -84,7 +84,7 @@ pub struct Mapping {
 }
 
 /// A region that counts.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Region {
     /// Its count's term.
     pub term: Term,

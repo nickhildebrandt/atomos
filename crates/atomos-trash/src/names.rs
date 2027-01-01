@@ -79,7 +79,7 @@ fn cut(bytes: &[u8], room: usize) -> &[u8] {
 
 #[cfg(test)]
 mod tests {
-    use std::collections::HashSet;
+    use std::collections::BTreeSet;
     use std::ffi::{OsStr, OsString};
     use std::os::unix::ffi::{OsStrExt, OsStringExt};
 
@@ -179,7 +179,7 @@ mod tests {
             "\u{e4}".repeat(200),
         ];
         for name in names {
-            let tried: HashSet<OsString> = (1..=ATTEMPTS)
+            let tried: BTreeSet<OsString> = (1..=ATTEMPTS)
                 .map(|attempt| candidate(OsStr::new(&name), attempt))
                 .collect();
             assert_eq!(u64::try_from(tried.len()).ok(), Some(ATTEMPTS), "{name}");

@@ -45,7 +45,7 @@
 mod common;
 
 use std::cmp::Ordering;
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use atomos_cbor::{Admission, Fault, Float, Integer, Map, Simple, Value, read_first};
@@ -324,7 +324,7 @@ impl<'a> Notation<'a> {
 /// A difference from cbor2 the module's documentation names where
 /// atomos-cbor refuses: each is its stricter reading or a defect of
 /// cbor2's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Difference {
     /// An indefinite length, refused here.
     IndefiniteLength,
@@ -347,7 +347,7 @@ enum Difference {
 /// The differences a reading of cbor2's may show where both read, each
 /// named in the module's documentation, and which of them a comparison
 /// allows.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
 struct Allowed {
     /// A NaN written as a half, its payload dropped by cbor2.
     half_nan: bool,
@@ -592,7 +592,7 @@ fn depth(reading: &Reading) -> usize {
 
 /// How an input is judged: the two agree, or differ as the module's
 /// documentation names.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 enum Judged {
     /// Both read the same value, ending at the same byte.
     BothRead,
@@ -734,7 +734,7 @@ fn kept_once(rest: &[u8], reading: Option<&Reading>) -> bool {
 #[derive(Debug, Default)]
 struct Tally {
     /// How many inputs were judged each way.
-    counts: HashMap<Judged, usize>,
+    counts: BTreeMap<Judged, usize>,
     /// What is wrong with each input judged wrong.
     wrong: Vec<String>,
 }
@@ -749,7 +749,7 @@ impl Tally {
     }
 
     /// How the inputs were judged, none judged wrong.
-    fn counts(self) -> HashMap<Judged, usize> {
+    fn counts(self) -> BTreeMap<Judged, usize> {
         assert!(
             self.wrong.is_empty(),
             "{} inputs read otherwise than cbor2 reads them, beyond the named differences; \
@@ -762,7 +762,7 @@ impl Tally {
 }
 
 /// Judges every row of a fixture.
-fn judged_rows(rows: &[(Vec<u8>, Answer)]) -> HashMap<Judged, usize> {
+fn judged_rows(rows: &[(Vec<u8>, Answer)]) -> BTreeMap<Judged, usize> {
     let mut tally = Tally::default();
     for (input, answer) in rows {
         tally.judge(input, answer);
@@ -780,7 +780,7 @@ fn judged_rows(rows: &[(Vec<u8>, Answer)]) -> HashMap<Judged, usize> {
 /// Verifies: REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-5. Technique: differential, exhaustive. Oracle: reference.
 #[test]
 fn every_short_input_is_read_as_cbor2_reads_it_but_where_a_named_difference_is_the_reason() {
-    let recorded: HashMap<Vec<u8>, Answer> = rows(EXHAUSTIVE).into_iter().collect();
+    let recorded: BTreeMap<Vec<u8>, Answer> = rows(EXHAUSTIVE).into_iter().collect();
     assert!(
         recorded.keys().all(|input| match input.as_slice() {
             [_] | [_, _] => true,

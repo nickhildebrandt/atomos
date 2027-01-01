@@ -30,6 +30,9 @@ atomos-cryptography = { workspace = true }
 # A UUID written as hexadecimal by the one codec (decision 0053, amended
 # 2026-12-27).
 atomos-hexadecimal = { workspace = true }
+# A cell's clusters and the hyperlinks' pool, found by what the program
+# in the terminal writes, tables no output walks (roadmap M0.784).
+atomos-lookup = { workspace = true }
 # The columns a character takes, from the one width table generated from the
 # Unicode Character Database, which the programs inside the terminal are
 # measured by too (archreview R26-9; the study rustterminal, section 8).

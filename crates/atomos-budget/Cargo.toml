@@ -15,6 +15,9 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
+# The store's entries by the object numbers a document chooses (roadmap
+# M0.784).
+atomos-lookup = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

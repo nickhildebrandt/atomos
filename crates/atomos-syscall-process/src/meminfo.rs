@@ -18,7 +18,7 @@
 //! `sysinfo(2)` for the same total instead
 //! (`atomos_syscall::system::total_memory`).
 
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 
 /// What the file says, line by line.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -94,7 +94,7 @@ pub fn read(input: &[u8]) -> Result<Meminfo, Error> {
     // The names so far, each looked up once in a set: the bytes may come
     // from another root than this machine's, and a check over every line
     // before would cost as the square of their number.
-    let mut named = HashSet::new();
+    let mut named = BTreeSet::new();
     for (index, written) in input.split(|byte| *byte == b'\n').enumerate() {
         let line = index + 1;
         let (name, bytes) = entry(written).ok_or(Error::Malformed { line })?;

@@ -1,14 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Follows `quinn-proto`: `src/connection/cid_state.rs`; tracing gone, std's
-//! keyed hash set in place of `FxHashSet`.
+//! Follows `quinn-proto`: `src/connection/cid_state.rs`; tracing gone, an
+//! ordered set in place of `FxHashSet`: it holds only this endpoint's own
+//! sequence numbers, a few.
 //!
 //! Maintain the state of local connection IDs: how many were issued, which
 //! the peer has not retired, when each runs out of its lifetime, and the
 //! retire-prior-to value that asks the peer to retire them (RFC 9000
 //! section 5.1).
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{BTreeSet, VecDeque};
 
 use crate::{Duration, Instant, TransportError, shared::IssuedCid, transport_error::reason};
 
@@ -19,7 +20,7 @@ pub(super) struct CidState {
     /// Number of local connection IDs that have been issued in `NEW_CONNECTION_ID` frames.
     issued: u64,
     /// Sequence numbers of local connection IDs not yet retired by the peer
-    active_seq: HashSet<u64>,
+    active_seq: BTreeSet<u64>,
     /// Sequence number the peer has already retired all CIDs below at our request via `retire_prior_to`
     prev_retire_seq: u64,
     /// Sequence number to set in `retire_prior_to` field in `NEW_CONNECTION_ID` frame
@@ -188,8 +189,8 @@ impl CidState {
     /// The lowest and highest sequence numbers of the identifiers still active.
     #[cfg(test)]
     pub(crate) fn active_seq(&self) -> (u64, u64) {
-        let lowest = self.active_seq.iter().copied().min().unwrap_or(u64::MAX);
-        let highest = self.active_seq.iter().copied().max().unwrap_or(u64::MIN);
+        let lowest = self.active_seq.first().copied().unwrap_or(u64::MAX);
+        let highest = self.active_seq.last().copied().unwrap_or(u64::MIN);
         (lowest, highest)
     }
 
@@ -197,7 +198,7 @@ impl CidState {
     /// many identifiers that retires.
     #[cfg(test)]
     pub(crate) fn assign_retire_seq(&mut self, sequence: u64) -> u64 {
-        let highest = self.active_seq.iter().copied().max().unwrap_or(0);
+        let highest = self.active_seq.last().copied().unwrap_or(0);
         assert!(
             sequence <= highest + 1,
             "a test retires only identifiers that were issued"

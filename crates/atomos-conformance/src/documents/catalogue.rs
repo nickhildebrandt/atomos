@@ -25,7 +25,7 @@
 //! logged where it happens is a construction of the lints, not a reading of
 //! the text.
 
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::{missing, read};
 use crate::syntax;
@@ -516,7 +516,7 @@ fn entries(file: &syn::File) -> Vec<Entry> {
 /// `src/` -- each of `names` is on, as a word.
 fn lines_naming<'a>(tree: &Tree, names: &BTreeSet<&'a str>) -> BTreeMap<&'a str, usize> {
     // Each name's count, and the last line counted for it.
-    let mut counts: HashMap<&str, (usize, usize)> =
+    let mut counts: BTreeMap<&str, (usize, usize)> =
         names.iter().map(|name| (*name, (0, usize::MAX))).collect();
     let sources = tree.under(&["crates/"]).filter(|(path, _)| {
         crate::domains::in_crate(path).is_some_and(|krate| krate.within.starts_with("src/"))
