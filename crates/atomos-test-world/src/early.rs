@@ -30,7 +30,8 @@ pub const PREFIX: &str = "TESTD early-tasks ";
 /// What the daemon read of the machine as it started.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EarlyTasks {
-    /// The journal's group's `pids.max`, as the kernel says it.
+    /// The journal's group's `pids.max`, as systemd says a bound beside
+    /// its `DefaultTasksMax`: `infinity` where the kernel says `max`.
     pub journal: String,
     /// systemd's `DefaultTasksMax`.
     pub default: String,
