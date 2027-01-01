@@ -45,11 +45,6 @@ pub mod compatible {
     pub const SEALED: u32 = 1 << 0;
     /// The tail entry's boot ID is refreshed with every entry.
     pub const TAIL_ENTRY_BOOT_ID: u32 = 1 << 1;
-    /// Sealed epoch after epoch, with no epoch left out (systemd 255).
-    pub const SEALED_CONTINUOUS: u32 = 1 << 2;
-    /// Every flag systemd 257 knows and verifies
-    /// (`HEADER_COMPATIBLE_SUPPORTED`).
-    pub const SUPPORTED: u32 = SEALED | TAIL_ENTRY_BOOT_ID | SEALED_CONTINUOUS;
 }
 
 /// The incompatible flags (`HEADER_INCOMPATIBLE_*`).

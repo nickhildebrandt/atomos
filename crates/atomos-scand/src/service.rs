@@ -1347,6 +1347,7 @@ mod tests {
 
     #[test]
     fn every_refusal_is_the_interface_s_error_with_its_parameters() {
+        let description = super::super::interface::DEFINITION.description();
         for (refusal, name, parameters) in [
             (
                 Refusal::NoSuchScanner("s".to_owned()),
@@ -1410,10 +1411,7 @@ mod tests {
             );
             assert_eq!(atomos_json::Value::Object(reply.parameters), parameters);
             // Every error is the interface's own.
-            assert!(
-                super::super::interface::DESCRIPTION.contains(&format!("error {name} (")),
-                "{name}"
-            );
+            assert!(description.contains(&format!("error {name} (")), "{name}");
         }
     }
 
@@ -1658,6 +1656,7 @@ mod tests {
     #[test]
     fn every_condition_is_written_as_the_interface_names_it() {
         use atomos_escl::condition::Condition;
+        let description = super::super::interface::DEFINITION.description();
         for (condition, word) in [
             (Condition::Busy, "busy"),
             (Condition::FeederEmpty, "feederEmpty"),
@@ -1669,10 +1668,7 @@ mod tests {
             (Condition::Down, "down"),
         ] {
             assert_eq!(condition.word(), word);
-            assert!(
-                super::super::interface::DESCRIPTION.contains(word),
-                "{word}"
-            );
+            assert!(description.contains(word), "{word}");
         }
     }
 

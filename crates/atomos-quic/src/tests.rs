@@ -410,8 +410,6 @@ pub(crate) mod pair {
     pub(crate) enum IncomingConnectionBehaviour {
         /// Accepts it.
         Accept,
-        /// Refuses it with `CONNECTION_REFUSED`.
-        Reject,
         /// Answers it with a Retry.
         Retry,
         /// Keeps it waiting in [`TestEndpoint::waiting_incoming`].
@@ -510,7 +508,6 @@ pub(crate) mod pair {
                             IncomingConnectionBehaviour::Accept => {
                                 let _ = self.try_accept(incoming, now);
                             }
-                            IncomingConnectionBehaviour::Reject => self.reject(incoming),
                             IncomingConnectionBehaviour::Retry => self.retry(incoming),
                             IncomingConnectionBehaviour::Wait => {
                                 self.waiting_incoming.push(incoming);
@@ -588,7 +585,7 @@ pub(crate) mod pair {
         }
 
         /// Whether every connection waits only on timers that keep no exchange
-        /// going (its idle and keep-alive timers and the like).
+        /// going (its idle timer and the like).
         fn is_idle(&self) -> bool {
             self.connections.values().all(Connection::is_idle)
         }
@@ -637,18 +634,6 @@ pub(crate) mod pair {
                 .endpoint
                 .retry(incoming, &mut buffer)
                 .expect("the attempt is retried");
-            let size = transmit.size;
-            self.outbound
-                .extend(split_transmit(transmit, &buffer[..size]));
-        }
-
-        /// Refuses `incoming` with `CONNECTION_REFUSED`.
-        pub(crate) fn reject(&mut self, incoming: Incoming) {
-            let mut buffer = Vec::new();
-            let transmit = self
-                .endpoint
-                .refuse(incoming, &mut buffer)
-                .expect("the refusal is protected");
             let size = transmit.size;
             self.outbound
                 .extend(split_transmit(transmit, &buffer[..size]));
@@ -731,15 +716,13 @@ mod handshake {
     use bytes::{Bytes, BytesMut};
 
     use super::pair::{
-        CONTACT_KEY, IncomingConnectionBehaviour, OTHER_CONTACT_KEY, Pair,
-        assert_handshake_completed, client_config, datagram_buffer, endpoint_config, link_of,
-        server_config, server_config_with, version,
+        CONTACT_KEY, OTHER_CONTACT_KEY, Pair, assert_handshake_completed, client_config,
+        datagram_buffer, endpoint_config, link_of, server_config, server_config_with, version,
     };
     use crate::{
         ClientConfig, Connection, DatagramEvent, Dir, Duration, Endpoint, EndpointConfig, Event,
         FixedLengthConnectionIdParser, Instant, Lost, MIN_INITIAL_SIZE, ProtectedHeader,
-        TransportConfig, TransportErrorCode, VarInt, cid_generator, crypto::Cryptography,
-        packet::Header,
+        TransportConfig, VarInt, cid_generator, crypto::Cryptography, packet::Header,
     };
 
     /// Verifies: REQ-QUIC-5. Technique: state-transition. Oracle: specification.
@@ -1339,31 +1322,6 @@ mod handshake {
         );
     }
 
-    /// Verifies: REQ-QUIC-5. Technique: state-transition. Oracle: specification.
-    ///
-    /// An attempt the server refuses by hand closes the client with
-    /// `CONNECTION_REFUSED`.
-    #[test]
-    fn a_manually_refused_connection_is_closed_with_connection_refused() {
-        let mut pair = Pair::default();
-        pair.server.handle_incoming = Box::new(|_| IncomingConnectionBehaviour::Reject);
-        let client_handle = pair.begin_connect(client_config());
-        pair.drive();
-        pair.server.assert_no_accept();
-        let client = pair.client_connection(client_handle);
-        assert!(client.is_closed());
-        let event = client.poll();
-        assert!(
-            matches!(
-                &event,
-                Some(Event::ConnectionLost {
-                    reason: Lost::ConnectionClosed(close)
-                }) if close.error_code == TransportErrorCode::CONNECTION_REFUSED
-            ),
-            "{event:?}"
-        );
-    }
-
     /// Verifies: REQ-QUIC-8. Technique: partition. Oracle: specification.
     ///
     /// An endpoint can move to another thread, and be shared between threads;
@@ -1408,9 +1366,8 @@ mod handshake {
 }
 
 /// How a connection ends: closed by either application, at once or after
-/// the handshake, by its idle timeout or not while keep-alives run, and by a
-/// stateless reset from an end that lost it -- each reset within its least
-/// interval.
+/// the handshake, by its idle timeout, and by a stateless reset from an end
+/// that lost it -- each reset within its least interval.
 mod close {
     use std::{
         net::{IpAddr, Ipv4Addr, SocketAddr},
@@ -1541,7 +1498,7 @@ mod close {
         let config = Arc::new(endpoint_config());
         let mut endpoint = Endpoint::new(config.clone(), Some(Arc::new(server_config())), true)
             .expect("the endpoint is made");
-        let id = ConnectionIdGenerator::new(config.cid_key.clone(), None)
+        let id = ConnectionIdGenerator::new(config.cid_key.clone())
             .generate_cid()
             .expect("an ID is made");
         // A short header to that ID, of no connection the endpoint holds.
@@ -1587,7 +1544,7 @@ mod close {
         let config = Arc::new(config);
         let mut endpoint = Endpoint::new(config.clone(), Some(Arc::new(server_config())), true)
             .expect("the endpoint is made");
-        let id = ConnectionIdGenerator::new(config.cid_key.clone(), None)
+        let id = ConnectionIdGenerator::new(config.cid_key.clone())
             .generate_cid()
             .expect("an ID is made");
         let datagram = short_header_to(&id);
@@ -1746,41 +1703,14 @@ mod close {
             "the close carried the pending acknowledgement"
         );
     }
-
-    /// Verifies: REQ-QUIC-5. Technique: scenario. Oracle: specification.
-    ///
-    /// Keep-alives at half the idle timeout hold an otherwise idle connection
-    /// open at both ends for twenty idle timeouts.
-    #[test]
-    fn keep_alives_hold_an_idle_connection_open_beyond_the_idle_timeout() {
-        const IDLE_TIMEOUT: u64 = 10;
-        let mut config = server_config();
-        config.transport = Arc::new(TransportConfig {
-            keep_alive_interval: Some(Duration::from_millis(IDLE_TIMEOUT / 2)),
-            max_idle_timeout: Some(VarInt(IDLE_TIMEOUT)),
-            ..TransportConfig::default()
-        });
-        let mut pair = Pair::new(Arc::new(endpoint_config()), config);
-        let (client_handle, server_handle) = pair.connect();
-        let end = pair.time + Duration::from_millis(20 * IDLE_TIMEOUT);
-        while pair.time < end {
-            if !pair.step()
-                && let Some(time) = earliest(pair.client.next_wakeup(), pair.server.next_wakeup())
-            {
-                pair.time = time;
-            }
-            assert!(!pair.client_connection(client_handle).is_closed());
-            assert!(!pair.server_connection(server_handle).is_closed());
-        }
-    }
 }
 
 /// Address validation by Retry end to end (RFC 9000 section 8.1): a client
-/// retried connects, a retried attempt is refused or answered after the
-/// server stopped accepting, a token too large for an Initial ends the
-/// connection, and an expired one validates nothing.
+/// retried connects, a retried attempt is answered after the server stopped
+/// accepting, a token too large for an Initial ends the connection, and an
+/// expired one validates nothing.
 mod retry {
-    use std::{cell::RefCell, io::Cursor, rc::Rc, sync::Arc};
+    use std::{io::Cursor, sync::Arc};
 
     use bytes::{Bytes, BytesMut};
 
@@ -1800,20 +1730,6 @@ mod retry {
         assert_eq!(pair.client.known_cids(), 0);
         assert_eq!(pair.server.known_connections(), 0);
         assert_eq!(pair.server.known_cids(), 0);
-    }
-
-    /// Holds that `event` is the connection's loss by a peer's
-    /// `CONNECTION_CLOSE` with `code`.
-    fn assert_closed_with(event: Option<&Event>, code: TransportErrorCode) {
-        assert!(
-            matches!(
-                event,
-                Some(Event::ConnectionLost {
-                    reason: Lost::ConnectionClosed(close)
-                }) if close.error_code == code
-            ),
-            "{event:?}"
-        );
     }
 
     /// Verifies: REQ-QUIC-9. Technique: state-transition. Oracle: specification.
@@ -1848,57 +1764,6 @@ mod retry {
         assert!(
             std::iter::from_fn(|| pair.client_connection(client_handle).poll())
                 .any(|event| matches!(event, Event::Connected))
-        );
-    }
-
-    /// Verifies: REQ-QUIC-5, REQ-QUIC-9. Technique: state-transition. Oracle: specification.
-    ///
-    /// An attempt retried and then, validated, refused closes the client with
-    /// `CONNECTION_REFUSED`, and both ends free all they held of it. Adapted:
-    /// the link's `ClientHello` spans two datagrams, each of which the server
-    /// sees as an attempt of its own once the one before was answered, so the
-    /// test holds the order -- unvalidated attempts retried, then validated
-    /// ones refused -- where upstream counted exactly one of each.
-    #[test]
-    fn a_connection_refused_after_retry_validation_is_closed_and_frees_all_state() {
-        let attempts = Rc::new(RefCell::new(Vec::new()));
-        let mut pair = Pair::default();
-        pair.server.handle_incoming = Box::new({
-            let attempts = Rc::clone(&attempts);
-            move |incoming| {
-                let validated = incoming.remote_address_validated();
-                attempts.borrow_mut().push(validated);
-                if validated {
-                    IncomingConnectionBehaviour::Reject
-                } else {
-                    IncomingConnectionBehaviour::Retry
-                }
-            }
-        });
-        let client_handle = pair.begin_connect(client_config());
-        pair.drive();
-        pair.server.assert_no_accept();
-        let client = pair.client_connection(client_handle);
-        assert!(client.is_closed());
-        assert_closed_with(
-            client.poll().as_ref(),
-            TransportErrorCode::CONNECTION_REFUSED,
-        );
-        pair.drive();
-        assert!(pair.client_connection(client_handle).poll().is_none());
-        assert_all_state_freed(&pair);
-
-        let attempts = attempts.borrow();
-        let first_validated = attempts
-            .iter()
-            .position(|validated| *validated)
-            .expect("a validated attempt came");
-        assert!(first_validated > 0, "{attempts:?}");
-        assert!(
-            attempts[first_validated..]
-                .iter()
-                .all(|validated| *validated),
-            "{attempts:?}"
         );
     }
 
@@ -2054,21 +1919,14 @@ mod retry {
 }
 
 /// Paths and connection IDs end to end: a client that moves, and the IDs
-/// each end issues, replaced as they age and retired when the peer says so.
+/// each end issues, retired when the peer says so.
 mod migration {
-    use std::{
-        net::{Ipv4Addr, SocketAddr},
-        sync::Arc,
-    };
+    use std::net::{Ipv4Addr, SocketAddr};
 
     use bytes::BytesMut;
 
-    use super::pair::{
-        DEFAULT_MTU, Pair, earliest, endpoint_config, next_client_port, server_config,
-    };
-    use crate::{
-        Dir, Duration, Endpoint, INITIAL_MTU, Instant, LOC_CID_COUNT, cid_queue::CidQueue,
-    };
+    use super::pair::{DEFAULT_MTU, Pair, earliest, next_client_port};
+    use crate::{Dir, INITIAL_MTU, LOC_CID_COUNT, cid_queue::CidQueue};
 
     /// Verifies: REQ-QUIC-13, REQ-QUIC-14. Technique: scenario. Oracle: specification.
     ///
@@ -2232,66 +2090,6 @@ mod migration {
         }
     }
 
-    /// Verifies: REQ-QUIC-7. Technique: scenario. Oracle: specification.
-    ///
-    /// With a lifetime of 2 s on its connection IDs, a server replaces all it
-    /// has active each lifetime: once each rotation is done, the sequence
-    /// numbers of its active IDs have moved on by their count, the client's
-    /// limit of five, a lifetime after the rotation before. Adapted: the
-    /// lifetime is the endpoint's configuration, upstream's its generator's;
-    /// and the IDs are looked at once each rotation is done, where upstream
-    /// looked at the moment of the timer and counted the one ID issued beyond
-    /// the window then too; a rotation is waited for by its IDs, where
-    /// upstream counted lifetimes from the end of the handshake, which a
-    /// delayed acknowledgement moves.
-    #[test]
-    fn a_server_replaces_its_connection_ids_each_time_their_lifetime_ends() {
-        const CID_TIMEOUT: Duration = Duration::from_secs(2);
-        let mut server_endpoint = endpoint_config();
-        server_endpoint.cid_lifetime(Some(CID_TIMEOUT));
-        // Only the server's IDs age, so that its rotation alone is seen.
-        let server = Endpoint::new(
-            Arc::new(server_endpoint),
-            Some(Arc::new(server_config())),
-            true,
-        )
-        .expect("the server endpoint is made");
-        let client = Endpoint::new(Arc::new(endpoint_config()), None, true)
-            .expect("the client endpoint is made");
-        let mut pair = Pair::new_from_endpoint(client, server);
-        let (_, server_handle) = pair.connect();
-
-        let active = (CidQueue::LEN as u64).min(LOC_CID_COUNT);
-        let mut bounds = (0, active - 1);
-        assert_eq!(
-            pair.server_connection(server_handle).active_local_cid_seq(),
-            bounds
-        );
-        let mut previous: Option<Instant> = None;
-        for _ in 0..5 {
-            // Until the timer that pushes new IDs sets a rotation off, then
-            // all it sets off.
-            while pair.server_connection(server_handle).active_local_cid_seq() == bounds {
-                if !pair.step()
-                    && let Some(time) =
-                        earliest(pair.client.next_wakeup(), pair.server.next_wakeup())
-                {
-                    pair.time = time;
-                }
-            }
-            if let Some(previous) = previous {
-                assert_eq!(pair.time - previous, CID_TIMEOUT);
-            }
-            previous = Some(pair.time);
-            pair.drive();
-            bounds = (bounds.0 + active, bounds.1 + active);
-            assert_eq!(
-                pair.server_connection(server_handle).active_local_cid_seq(),
-                bounds
-            );
-        }
-    }
-
     /// Verifies: REQ-QUIC-7. Technique: state-transition. Oracle: specification.
     ///
     /// When the server retires its IDs by `retire_prior_to`, first the one in
@@ -2301,9 +2099,7 @@ mod migration {
     fn a_client_moves_to_new_connection_ids_when_the_server_retires_the_old_ones() {
         let mut pair = Pair::default();
         let (client_handle, server_handle) = pair.connect();
-        let now = pair.time;
-        pair.server_connection(server_handle)
-            .rotate_local_cid(1, now);
+        pair.server_connection(server_handle).rotate_local_cid(1);
         pair.drive();
         assert!(!pair.client_connection(client_handle).is_closed());
         assert!(!pair.server_connection(server_handle).is_closed());
@@ -2315,9 +2111,8 @@ mod migration {
         let active = (CidQueue::LEN as u64).min(LOC_CID_COUNT);
         let next_retire_prior_to = active + 1;
         pair.client_connection(client_handle).ping();
-        let now = pair.time;
         pair.server_connection(server_handle)
-            .rotate_local_cid(next_retire_prior_to, now);
+            .rotate_local_cid(next_retire_prior_to);
         pair.drive();
         assert!(!pair.client_connection(client_handle).is_closed());
         assert!(!pair.server_connection(server_handle).is_closed());
@@ -2678,14 +2473,13 @@ mod recovery {
 /// What the crate root's small modules hold, apart from the end-to-end
 /// topics: a transport error and its code as a person reads them, the
 /// wire's fixed-width values cut short and the variable-length integer's
-/// bound, the ECN codepoint of a datagram's two bits, a connection ID shown,
-/// and an endpoint told that a connection is gone.
-mod errors_values_and_events {
+/// bound, the ECN codepoint that says congestion was experienced, and a
+/// connection ID shown.
+mod errors_and_values {
     use std::net::{Ipv4Addr, Ipv6Addr};
 
-    use super::pair::Pair;
     use crate::{
-        ConnectionId, EcnCodepoint, EndpointEvent, FrameType, TransportError, TransportErrorCode,
+        ConnectionId, EcnCodepoint, FrameType, TransportError, TransportErrorCode,
         coding::{Codec, UnexpectedEnd, WriteCoded},
     };
 
@@ -2940,26 +2734,14 @@ mod errors_values_and_events {
 
     /// Verifies: REQ-QUIC-6. Technique: partition. Oracle: specification.
     ///
-    /// The two low bits of a datagram's traffic class read as their ECN
-    /// codepoint (RFC 3168 section 5): ECT(0), ECT(1), congestion
-    /// experienced, and none for Not-ECT; the six bits above them, the
-    /// DSCP's, change nothing.
+    /// Of the ECN codepoints (RFC 3168 section 5) the CE codepoint alone
+    /// says that congestion was experienced; ECT(0) and ECT(1) say only that
+    /// the sender is ECN-capable.
     #[test]
-    fn the_two_low_bits_of_the_traffic_class_read_as_their_ecn_codepoint() {
-        for dscp in [0, 0b1011_1000] {
-            assert_eq!(
-                EcnCodepoint::from_bits(dscp | 0b10),
-                Some(EcnCodepoint::Ect0)
-            );
-            assert_eq!(
-                EcnCodepoint::from_bits(dscp | 0b01),
-                Some(EcnCodepoint::Ect1)
-            );
-            assert_eq!(EcnCodepoint::from_bits(dscp | 0b11), Some(EcnCodepoint::Ce));
-            assert_eq!(EcnCodepoint::from_bits(dscp), None);
-        }
+    fn only_the_ce_codepoint_says_congestion_was_experienced() {
         assert!(EcnCodepoint::Ce.is_ce());
         assert!(!EcnCodepoint::Ect0.is_ce());
+        assert!(!EcnCodepoint::Ect1.is_ce());
     }
 
     /// Verifies: REQ-QUIC-7. Technique: example. Oracle: reference.
@@ -2972,25 +2754,5 @@ mod errors_values_and_events {
         let id = ConnectionId::new(&bytes);
         assert_eq!(id.to_string(), atomos_hexadecimal::encode(bytes));
         assert_eq!(format!("{id:?}"), format!("{bytes:?}"));
-    }
-
-    /// Verifies: REQ-QUIC-5. Technique: state-transition. Oracle: specification.
-    ///
-    /// An endpoint told that a connection will hand it no more events -- as
-    /// when its program dropped the connection -- frees the connection's
-    /// state at once; told so again, it changes nothing.
-    #[test]
-    fn an_endpoint_told_a_connection_is_drained_frees_its_state() {
-        let mut pair = Pair::default();
-        let (client_handle, _) = pair.connect();
-        assert_eq!(pair.client.known_connections(), 1);
-        for _ in 0..2 {
-            assert!(
-                pair.client
-                    .handle_event(client_handle, EndpointEvent::drained())
-                    .is_none()
-            );
-            assert_eq!(pair.client.known_connections(), 0);
-        }
     }
 }

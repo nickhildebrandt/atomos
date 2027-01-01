@@ -38,14 +38,6 @@ pub enum Theme {
 }
 
 impl Theme {
-    /// Every theme, in the standard's order.
-    pub const ALL: [Self; 4] = [
-        Self::Organisational,
-        Self::People,
-        Self::Physical,
-        Self::Technological,
-    ];
-
     /// The clause its controls are numbered under: 5 to 8.
     #[must_use]
     pub const fn clause(self) -> u8 {

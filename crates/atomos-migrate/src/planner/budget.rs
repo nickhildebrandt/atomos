@@ -123,10 +123,6 @@ pub struct Proportion(u16);
 impl Proportion {
     /// None of the replicas: the service needs only one to serve.
     pub const NONE: Self = Self(0);
-    /// Half of them.
-    pub const HALF: Self = Self(500);
-    /// All of them: no replica may leave without a pause.
-    pub const WHOLE: Self = Self(1000);
 
     /// `thousandths` of the replicas; none past the whole.
     #[must_use]
@@ -433,16 +429,18 @@ mod tests {
         // §2.6's first row at n = 2, 3, 5 and minimum_capacity 0, 0.5, 1:
         // (n, share, needed, budget, a further failure tolerated with the
         // budget out).
+        let half = Proportion::thousandths(500).expect("a share");
+        let whole = Proportion::thousandths(1000).expect("a share");
         let rows = [
             (2, Proportion::NONE, 1, 1, false),
             (3, Proportion::NONE, 1, 1, true),
             (5, Proportion::NONE, 1, 3, true),
-            (2, Proportion::HALF, 1, 1, false),
-            (3, Proportion::HALF, 2, 1, false),
-            (5, Proportion::HALF, 3, 1, true),
-            (2, Proportion::WHOLE, 2, 1, false),
-            (3, Proportion::WHOLE, 3, 1, false),
-            (5, Proportion::WHOLE, 5, 1, false),
+            (2, half, 1, 1, false),
+            (3, half, 2, 1, false),
+            (5, half, 3, 1, true),
+            (2, whole, 2, 1, false),
+            (3, whole, 3, 1, false),
+            (5, whole, 5, 1, false),
         ];
         for (members, minimum_capacity, needed, budget, margin) in rows {
             let need = Need::Replicas { minimum_capacity };
@@ -466,7 +464,7 @@ mod tests {
         // The share rounds up, and none is past the whole.
         let third = Proportion::thousandths(334).expect("a share");
         assert_eq!(third.of(3), 2);
-        assert_eq!(Proportion::thousandths(1000), Some(Proportion::WHOLE));
+        assert_eq!(whole.of(7), 7);
         assert_eq!(Proportion::thousandths(1001), None);
         assert_eq!(Proportion::NONE.of(7), 0);
     }

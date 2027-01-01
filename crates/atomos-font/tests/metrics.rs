@@ -8,6 +8,8 @@
 //! -- and the widths to the metric compatibility the faces were made for.
 
 use atomos_font::{Face, Malformed, Undrawn, read};
+use skrifa::string::StringId;
+use skrifa::{FontRef, MetadataProvider};
 
 /// The big-endian `u16` at `at` in `bytes`.
 fn u16_at(bytes: &[u8], at: usize) -> u16 {
@@ -213,22 +215,31 @@ fn a_character_mapped_beyond_the_font_s_glyphs_is_not_drawn() {
 /// Verifies: REQ-DIAGRAM-19. Technique: partition. Oracle: reference.
 #[test]
 fn each_face_is_the_release_s_file_and_names_its_family_and_weight() {
-    for face in Face::ALL {
+    // The SHA-256 of each file as the release publishes it.
+    let published = [
+        "76d04c18ea243f426b7de1f3ad208e927008f961dc5945e5aad352d0dfde8ee8",
+        "788abee4c806d660e8aee46689dd8540cd4bb98da03dcc9d171ce3efd99a9173",
+        "f2b83c763e8afd21709333370bed4774337fae82267937e2b5aea7e2fbd922c1",
+    ];
+    for (face, published) in Face::ALL.into_iter().zip(published) {
         let digest = atomos_cryptography::digest::content(face.program());
-        assert_eq!(
-            atomos_hexadecimal::encode(digest),
-            face.digest(),
-            "{face:?}"
-        );
+        assert_eq!(atomos_hexadecimal::encode(digest), published, "{face:?}");
     }
+    // The family as each face's name table says it.
+    let family = |face: Face| -> String {
+        let font = FontRef::new(face.program())
+            .unwrap_or_else(|error| panic!("{face:?}: {}", atomos_error::said(&error)));
+        let names = font.localized_strings(StringId::FAMILY_NAME);
+        let name = names
+            .english_or_first()
+            .unwrap_or_else(|| panic!("{face:?} names no family"));
+        name.chars().collect()
+    };
     assert_eq!(
-        Face::ALL.map(|face| (face.family(), face.weight())),
-        [
-            ("Liberation Sans", 400),
-            ("Liberation Sans", 700),
-            ("Liberation Mono", 400)
-        ]
+        Face::ALL.map(family),
+        ["Liberation Sans", "Liberation Sans", "Liberation Mono"]
     );
+    assert_eq!(Face::ALL.map(Face::weight), [400, 700, 400]);
     assert!(format!("{:?}", Face::SansBold.metrics()).contains("units_per_em: 2048"));
 }
 

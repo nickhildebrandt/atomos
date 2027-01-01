@@ -299,12 +299,6 @@ impl<'a, R: BufRead> Body<'a, R> {
         self.reader
     }
 
-    /// Whether the body was read to its end.
-    #[must_use]
-    pub fn is_ended(&self) -> bool {
-        self.ended
-    }
-
     /// The rest of the body read and dropped, so that the connection's
     /// next request can be read -- within the same bound.
     ///
@@ -478,7 +472,6 @@ mod tests {
         let mut body = Body::new(&mut reader, framing, longest);
         let mut read = Vec::new();
         body.read_to_end(&mut read)?;
-        assert!(body.is_ended());
         Ok(read)
     }
 

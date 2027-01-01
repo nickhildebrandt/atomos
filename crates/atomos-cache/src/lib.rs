@@ -42,8 +42,8 @@
 //! The base's artefacts are kept here too ([`content`]): every file by the
 //! SHA-256 of its bytes, beside the downloads named the same way, each
 //! artefact's manifest of its parts' trees in their normal form, and the
-//! output index that records, once, what every action made -- the early
-//! cutoff and the shallow lookups a build is planned by.
+//! output index that records, once, what every action made: the early
+//! cutoff.
 //!
 //! ## One account's, on a disk of the machine's own
 //!

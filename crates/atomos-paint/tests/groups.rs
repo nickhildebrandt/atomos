@@ -17,7 +17,7 @@ use atomos_paint::list::colour::ColourSpace;
 use atomos_paint::list::{Blend, DisplayList, Group, Kind, MaskKind, SoftMask, Transfer};
 use atomos_paint::raster::{Approximation, PATTERN_DEPTH};
 
-use common::{ample, drawn, filled, group, item, list, pixel, request, rgb};
+use common::{ample, drawn, filled, group, item, list, pixel, request, rgb, rgba};
 
 /// The whole of a test's region of 12 by 8 pixels.
 const WHOLE: Rect = Rect::new(0.0, 0.0, 12.0, 8.0);
@@ -25,14 +25,8 @@ const WHOLE: Rect = Rect::new(0.0, 0.0, 12.0, 8.0);
 /// Red and blue, each of half alpha, overlapping in the middle columns.
 fn overlapping() -> Vec<atomos_paint::list::Item> {
     vec![
-        filled(
-            Rect::new(0.0, 0.0, 8.0, 8.0),
-            rgb(1.0, 0.0, 0.0).with_alpha(0.5),
-        ),
-        filled(
-            Rect::new(4.0, 0.0, 12.0, 8.0),
-            rgb(0.0, 0.0, 1.0).with_alpha(0.5),
-        ),
+        filled(Rect::new(0.0, 0.0, 8.0, 8.0), rgba(1.0, 0.0, 0.0, 0.5)),
+        filled(Rect::new(4.0, 0.0, 12.0, 8.0), rgba(0.0, 0.0, 1.0, 0.5)),
     ]
 }
 
@@ -96,7 +90,7 @@ fn a_soft_mask_takes_its_groups_alpha_or_luminosity_over_its_backdrop_through_it
     let black = || vec![filled(WHOLE, rgb(0.0, 0.0, 0.0))];
     let half = Arc::new(list(vec![filled(
         Rect::new(0.0, 0.0, 6.0, 8.0),
-        rgb(1.0, 1.0, 1.0).with_alpha(0.5),
+        rgba(1.0, 1.0, 1.0, 0.5),
     )]));
     // Alpha: half where the mask's group is, nothing elsewhere.
     let alpha = over_white(&masked(

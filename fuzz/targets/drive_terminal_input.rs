@@ -26,7 +26,8 @@
 //!
 //! Checksums: none.
 
-use atomos_terminal_input::{Decoder, Event, Query, SEQUENCE_LIMIT, STRING_LIMIT};
+use atomos_terminal_input::{Decoder, Event, Paste, Query, SEQUENCE_LIMIT, STRING_LIMIT};
+use atomos_terminal_text::Piece;
 
 /// A decoder that was asked what `asked`'s bits say, its program having
 /// set bracketed paste where the fifth says so, taking pastes of at most
@@ -50,6 +51,19 @@ fn asking(asked: u8, limit: usize) -> Decoder {
     decoder
 }
 
+/// How many bytes `paste` holds, counted over its text's pieces.
+fn pasted(paste: &Paste) -> usize {
+    paste
+        .text()
+        .pieces()
+        .map(|piece| match piece {
+            Piece::Text(text) => text.len(),
+            Piece::Control(character, _) => character.len_utf8(),
+            Piece::Malformed(_) => 1,
+        })
+        .sum()
+}
+
 /// One run: the input read whole and in pieces.
 fn exercise(data: &[u8]) {
     let [asked, limit, piece, input @ ..] = data else {
@@ -69,7 +83,7 @@ fn exercise(data: &[u8]) {
     assert_eq!(events, expected);
     for event in &events {
         match event {
-            Event::Paste(paste) => assert!(paste.length() <= limit),
+            Event::Paste(paste) => assert!(pasted(paste) <= limit),
             Event::PasteRefused { length } => assert!(*length > limit),
             // A string, kept with its introducer in 7 bits or in 8, raw or
             // in UTF-8, to its own bound; a control sequence and anything

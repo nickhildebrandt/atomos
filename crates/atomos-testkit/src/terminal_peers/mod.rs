@@ -57,18 +57,6 @@ pub const ROLE: &str = "ATOMOS_TERMINAL_PEERS_ROLE";
 /// program again by.
 pub const TEST: &str = "ATOMOS_TERMINAL_PEERS_TEST";
 
-/// The peers recorded, as their recordings are named.
-pub const PEERS: [&str; 8] = [
-    "linux-console",
-    "foot",
-    "kitty",
-    "xterm",
-    "vte",
-    "tmux",
-    "ssh",
-    "serial",
-];
-
 /// A read of a peer's terminal: its bytes, and the time since the read
 /// before it ended -- for the first of a row, since the key was typed or
 /// the query written.
@@ -111,7 +99,7 @@ pub struct Row {
 /// What one peer sent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recording {
-    /// The peer's name, one of [`PEERS`].
+    /// The peer's name, as the recorder names its recording.
     pub peer: String,
     /// What the recording was made of and on, a line each, and each thing
     /// not recorded with why.
@@ -123,8 +111,8 @@ pub struct Recording {
 /// What a run of the recorder brought back.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Recorded {
-    /// Each peer's recording, in [`PEERS`]' order, those that could be
-    /// made.
+    /// Each peer's recording, in the order they were recorded, those that
+    /// could be made.
     pub recordings: Vec<Recording>,
     /// The documents the machine's packages carry that the run was asked
     /// to bring: kitty's specification of its keyboard protocol, as its

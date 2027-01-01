@@ -19,9 +19,7 @@ use std::time::{Duration, SystemTime};
 use atomos_cache::Store;
 use atomos_cache::collection::{Domain, Layout, Place, Policy};
 use atomos_cache::content::manifest::{Manifest, Part};
-use atomos_cache::content::outputs::{
-    Action, BaseLine, Found, Key, Namespace, Output, Plan, Recorded, Standing, Unordered, key,
-};
+use atomos_cache::content::outputs::{BaseLine, Found, Key, Namespace, Output, Recorded, key};
 use atomos_cache::content::tree::{
     self, CAPABILITY, Malformed, Reading, Refused, RelativePath, Times, normal, top,
 };
@@ -809,88 +807,66 @@ fn an_entry_that_is_no_record_of_its_key_is_neither_served_nor_written_over() {
     assert!(index.record(Namespace::Local, &second, &output).is_err());
 }
 
-/// A plan of three actions in a chain: a library, a program linked
-/// against it, an image holding the program.
-fn chain(library: [u8; 32]) -> Plan {
-    Plan::new(vec![
-        Action {
-            own: library,
-            inputs: vec![],
-        },
-        Action {
-            own: [20; 32],
-            inputs: vec![0],
-        },
-        Action {
-            own: [30; 32],
-            inputs: vec![1],
-        },
-    ])
-    .expect("each action after what it reads")
+/// The keys of three actions in a chain -- a library made from `library`,
+/// a program linked against it, an image holding the program -- where
+/// each makes what `made` names.
+fn chain(library: [u8; 32], made: &[Digest; 3]) -> [Key; 3] {
+    [
+        key(&library, &[]),
+        key(&[20; 32], &[made[0]]),
+        key(&[30; 32], &[made[1]]),
+    ]
 }
 
 /// Verifies: REQ-BUILD-10. Technique: scenario. Oracle: specification.
 #[test]
 fn a_rerun_that_makes_the_same_bytes_reruns_nothing_after_it() {
-    // Technique: scenario of early cutoff and the shallow lookup on a
-    // chain -- the property over generated plans is
-    // tests/content_properties.rs'. Oracle:
+    // Technique: scenario of early cutoff on a chain -- the property over
+    // generated plans is tests/content_properties.rs'. Oracle:
     // primitivesplan §4.3: what follows a result is keyed on its output
     // digest; a rerun that yields the same bytes stops there.
     let cache = scratch("cache");
     let contents = Contents::open(cache.path(), None).expect("opened");
     let index = contents.outputs();
     let namespace = Namespace::Local;
-    let plan = chain([10; 32]);
-    let standings = index.shallow(namespace, None, &plan).expect("looked up");
-    assert!(matches!(standings[0], Standing::Runs { .. }));
-    assert_eq!(&standings[1..], &[Standing::Waits, Standing::Waits]);
+    let made = [Digest([100; 32]), Digest([101; 32]), Digest([102; 32])];
+    let output = |digest| Output {
+        digest,
+        took: Duration::from_secs(1),
+    };
+    let first = chain([10; 32], &made);
+    assert_eq!(
+        index.found(namespace, &first[0], None).expect("looked up"),
+        Found::Unrecorded
+    );
 
     // A build runs the chain and records each output.
-    let mut outputs = Vec::new();
-    for (place_in_plan, action) in plan.actions().iter().enumerate() {
-        let inputs: Vec<Digest> = action.inputs.iter().map(|input| outputs[*input]).collect();
-        let output = Digest([u8::try_from(place_in_plan).expect("small") + 100; 32]);
+    for (action, digest) in first.iter().zip(made) {
         index
-            .record(
-                namespace,
-                &key(&action.own, &inputs),
-                &Output {
-                    digest: output,
-                    took: Duration::from_secs(1),
-                },
-            )
+            .record(namespace, action, &output(digest))
             .expect("recorded");
-        outputs.push(output);
     }
-    let all_recorded = index.shallow(namespace, None, &plan).expect("looked up");
-    assert!(
-        all_recorded
-            .iter()
-            .all(|standing| matches!(standing, Standing::Recorded { .. })),
-        "{all_recorded:?}"
-    );
+    for (action, digest) in first.iter().zip(made) {
+        assert_eq!(
+            index.found(namespace, action, None).expect("looked up"),
+            Found::Recorded(output(digest), namespace)
+        );
+    }
 
     // The library's own input changes -- a comment in its source -- and
     // it is made again into the same bytes.
-    let edited = chain([11; 32]);
-    let after_edit = index.shallow(namespace, None, &edited).expect("looked up");
-    let Standing::Runs { key: library } = after_edit[0] else {
-        panic!("{after_edit:?}");
-    };
-    assert_eq!(&after_edit[1..], &[Standing::Waits, Standing::Waits]);
+    let edited = chain([11; 32], &made);
+    assert_eq!(
+        index.found(namespace, &edited[0], None).expect("looked up"),
+        Found::Unrecorded
+    );
     index
-        .record(
-            namespace,
-            &library,
-            &Output {
-                digest: outputs[0],
-                took: Duration::from_secs(1),
-            },
-        )
+        .record(namespace, &edited[0], &output(made[0]))
         .expect("recorded");
-    let cut_off = index.shallow(namespace, None, &edited).expect("looked up");
-    assert_eq!(cut_off[1..], all_recorded[1..], "nothing after it moves");
+    assert_eq!(edited[1..], first[1..], "nothing after it moves");
+    // Made into other bytes, what reads it is keyed anew.
+    let other = chain([11; 32], &[Digest([99; 32]), made[1], made[2]]);
+    assert_ne!(other[1], first[1]);
 }
 
 /// Verifies: REQ-BUILD-12. Technique: scenario. Oracle: specification.
@@ -1316,73 +1292,6 @@ fn a_directory_or_a_file_its_reader_may_not_open_is_refused_naming_it() {
         matches!(&refused, Err(Refused::Io { path, source })
             if *path == tree.join("closed") && source.kind() == std::io::ErrorKind::PermissionDenied),
         "{refused:?}"
-    );
-}
-
-/// Verifies: REQ-BUILD-10. Technique: partition. Oracle: specification.
-#[test]
-fn a_plan_whose_action_reads_one_not_before_it_is_refused() {
-    let action = |inputs: Vec<usize>| Action {
-        own: [0; 32],
-        inputs,
-    };
-    assert_eq!(
-        Plan::new(vec![action(vec![]), action(vec![1])]),
-        Err(Unordered {
-            action: 1,
-            input: 1
-        })
-    );
-    assert_eq!(
-        Plan::new(vec![action(vec![1]), action(vec![])]),
-        Err(Unordered {
-            action: 0,
-            input: 1
-        })
-    );
-    assert_eq!(
-        Plan::new(vec![action(vec![]), action(vec![0])]).map(|plan| plan.actions().len()),
-        Ok(2)
-    );
-}
-
-/// Verifies: REQ-BUILD-11. Technique: state-transition. Oracle: specification.
-#[test]
-fn a_release_entry_the_base_line_does_not_vouch_for_makes_its_action_run_and_is_said() {
-    let cache = scratch("cache");
-    let contents = Contents::open(cache.path(), None).expect("opened");
-    let index = contents.outputs();
-    let plan = Plan::new(vec![Action {
-        own: [1; 32],
-        inputs: vec![],
-    }])
-    .expect("ordered");
-    let action = key(&[1; 32], &[]);
-    let released = Output {
-        digest: Digest([7; 32]),
-        took: Duration::from_secs(3),
-    };
-    index
-        .record(Namespace::Release, &action, &released)
-        .expect("recorded");
-    assert_eq!(
-        index
-            .shallow(Namespace::Local, None, &plan)
-            .expect("looked up"),
-        vec![Standing::Unvouched {
-            key: action,
-            output: released
-        }]
-    );
-    let vouching = BaseLine::new(BTreeMap::from([(action, released.digest)]));
-    assert_eq!(
-        index
-            .shallow(Namespace::Local, Some(&vouching), &plan)
-            .expect("looked up"),
-        vec![Standing::Recorded {
-            key: action,
-            output: released
-        }]
     );
 }
 

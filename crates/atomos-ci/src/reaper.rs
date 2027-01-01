@@ -66,13 +66,14 @@ pub const SLICE: &str = "atomos-ci.slice";
 /// How the reaper starts a driver among the apps: in a transient scope of
 /// the person's service manager, in [`SLICE`], which the program after
 /// `--` becomes.
-pub const APART: [&str; 7] = [
+pub const APART: [&str; 8] = [
     "systemd-run",
     "--user",
     "--scope",
     "--quiet",
     "--collect",
-    "--slice=atomos-ci.slice",
+    "--slice",
+    SLICE,
     "--",
 ];
 
@@ -308,7 +309,7 @@ mod tests {
     use super::{SLICE, bound, driver};
 
     /// Oracle: systemd-run(1) -- `--scope` runs the program in a transient
-    /// scope, `--slice=` names the slice it lies in.
+    /// scope, `--slice` names the slice it lies in.
     #[test]
     fn a_run_among_a_person_s_apps_starts_its_driver_in_a_slice_of_its_own() {
         let program = Path::new("/bin/atomos-xtask");
@@ -320,7 +321,7 @@ mod tests {
         assert_eq!(
             driver(program, &arguments, true).said(),
             format!(
-                "systemd-run --user --scope --quiet --collect --slice={SLICE} -- \
+                "systemd-run --user --scope --quiet --collect --slice {SLICE} -- \
                  /bin/atomos-xtask test flakes"
             )
         );

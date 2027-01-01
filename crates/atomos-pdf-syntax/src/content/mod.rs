@@ -28,10 +28,9 @@
 //! # Leniencies
 //!
 //! - *A token that is no operand* -- a stray `)`, `]`, `}`, `>` or `>>`,
-//!   `{`, a number glued to letters (`12abc`) -- reads as an operator
-//!   Annex A does not define ([`Operator::Unknown`]) with that token as
-//!   its keyword: the interpreter meets it as any unknown operator, and
-//!   says it.
+//!   `{`, a number glued to letters (`12abc`) -- reads as an operator of
+//!   its own that Annex A does not define ([`Operator::Unknown`]): the
+//!   interpreter meets it as any unknown operator, and says it.
 //! - *Operands beyond the most any operator takes* ([`MOST_OPERANDS`]):
 //!   the earliest are let go, so that a stream of numbers without an
 //!   operator holds no more than that; an operator reads the operands
@@ -104,7 +103,6 @@ impl Stop {
 #[derive(Debug)]
 pub struct Operation<'o, 'a> {
     operator: Operator,
-    keyword: &'a [u8],
     operands: &'o [Object<'a>],
     bytes: Range<usize>,
 }
@@ -114,12 +112,6 @@ impl<'o, 'a> Operation<'o, 'a> {
     #[must_use]
     pub fn operator(&self) -> Operator {
         self.operator
-    }
-
-    /// The operator's keyword as the stream spells it.
-    #[must_use]
-    pub fn keyword(&self) -> &'a [u8] {
-        self.keyword
     }
 
     /// The operands, in the stream's order, at most [`MOST_OPERANDS`].
@@ -253,7 +245,6 @@ impl<'a> Operations<'a> {
             }
             return Some(Operation {
                 operator,
-                keyword,
                 operands: &self.operands,
                 bytes: start.unwrap_or(offset)..self.reader.offset(),
             });

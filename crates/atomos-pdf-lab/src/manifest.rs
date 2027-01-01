@@ -611,15 +611,6 @@ impl Manifest {
         Ok(manifest)
     }
 
-    /// The terms and sources the crate carries.
-    ///
-    /// # Errors
-    ///
-    /// As [`Manifest::read_sources`].
-    pub fn pinned_sources() -> Result<Self, Error> {
-        Self::read_sources(TERMS, SOURCES)
-    }
-
     /// A row of the terms table.
     fn terms_row(&self, fields: Vec<&str>) -> Result<Terms, Why> {
         let fields = columns(fields, &["terms", "redistributed", "stated", "summary"])?;
@@ -768,13 +759,6 @@ impl Manifest {
     #[must_use]
     pub fn terms(&self, source: &Source) -> Option<&Terms> {
         self.terms.get(&source.terms)
-    }
-
-    /// The terms of `entry`.
-    #[must_use]
-    pub fn terms_of(&self, entry: &Entry) -> Option<&Terms> {
-        self.source(entry.source())
-            .and_then(|source| self.terms(source))
     }
 
     /// Whether `entry` lies on a third party's server, which a `.link`

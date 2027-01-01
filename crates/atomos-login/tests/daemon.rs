@@ -753,7 +753,7 @@ fn varlink_s_own_interface_is_answered() {
     );
     assert_eq!(
         description.expect("answered").expect("a description")["description"],
-        atomos_login::protocol::DESCRIPTION
+        atomos_login::protocol::DEFINITION.description()
     );
     let other = raw(
         &mut greeter,

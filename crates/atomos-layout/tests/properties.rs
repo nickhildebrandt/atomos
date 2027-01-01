@@ -237,6 +237,11 @@ fn constraints() -> impl Strategy<Value = Constraints> {
         )
 }
 
+/// Whether `constraints` allow `size`: its width and its height each.
+fn allowed(constraints: Constraints, size: Size) -> bool {
+    constraints.width.allows(size.width) && constraints.height.allows(size.height)
+}
+
 /// Builds `shape` into `tree` with `item`, and returns its root and every
 /// node made, the root last.
 fn build(
@@ -297,16 +302,17 @@ proptest! {
     ) {
         let (mut tree, root, nodes, overlaid) = overlaid_tree_of(&shape);
         let size = tree.layout(root, given, direction);
-        prop_assert!(given.allow(size));
+        prop_assert!(allowed(given, size));
         for &node in &nodes {
             let Some(placement) = tree.placement(node) else {
                 continue;
             };
             let rectangle = placement.rectangle;
             prop_assert!(
-                placement
-                    .constraints
-                    .allow(Size::new(rectangle.width, rectangle.height)),
+                allowed(
+                    placement.constraints,
+                    Size::new(rectangle.width, rectangle.height)
+                ),
                 "{node:?}: {placement:?}"
             );
             // What a parent offers a child -- its constraints' greatest
@@ -424,7 +430,12 @@ proptest! {
                 0 => tree.set_item(
                     node,
                     Item {
-                        margin: Insets::uniform(3),
+                        margin: Insets {
+                            top: 3,
+                            end: 3,
+                            bottom: 3,
+                            start: 3,
+                        },
                         ..Item::default()
                     },
                 ),

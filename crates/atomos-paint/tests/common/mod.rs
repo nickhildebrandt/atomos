@@ -76,6 +76,14 @@ pub(crate) fn rgb(red: f32, green: f32, blue: f32) -> Colour {
     Colour::rgb(red, green, blue)
 }
 
+/// A colour of sRGB with `alpha`.
+pub(crate) fn rgba(red: f32, green: f32, blue: f32, alpha: f32) -> Colour {
+    Colour {
+        alpha,
+        ..Colour::rgb(red, green, blue)
+    }
+}
+
 /// `rect` filled with `colour`.
 pub(crate) fn filled(rect: Rect, colour: Colour) -> Item {
     item(

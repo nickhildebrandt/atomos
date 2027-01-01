@@ -8,12 +8,13 @@
 
 mod common;
 
+use atomos_forecasts_interface::forecast::STEPS;
 use atomos_forecasts_interface::symbol::well_formed;
 use atomos_json::Value;
 use atomos_testkit::floats;
 use atomos_weather_model::Timestamp;
 use atomos_weather_model::condition::{Condition, Icon, Symbol, Variant};
-use atomos_weather_model::forecast::{Error, Forecast, Length, Period, STEPS, Step, read};
+use atomos_weather_model::forecast::{Error, Forecast, Length, Period, Step, read};
 use proptest::prelude::*;
 
 use common::forecasts::{OSLO, instant, oslo, utc, written};

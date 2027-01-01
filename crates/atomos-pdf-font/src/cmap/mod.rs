@@ -535,18 +535,6 @@ impl<'a> CMapName<'a> {
             .map_or(Self::Custom(name), |(predefined, _)| *predefined)
     }
 
-    /// The bytes the name is written with.
-    #[must_use]
-    pub fn to_bytes(&self) -> &[u8] {
-        match self {
-            Self::Custom(name) => name,
-            predefined => SPELLINGS
-                .iter()
-                .find(|(known, _)| known == predefined)
-                .map_or(&[][..], |(_, spelling)| *spelling),
-        }
-    }
-
     /// The place of a predefined name in the compiled-in set.
     fn predefined_index(&self) -> Option<usize> {
         SPELLINGS.iter().position(|(known, _)| known == self)
@@ -969,15 +957,18 @@ mod tests {
     fn every_predefined_cmap_is_read_under_its_own_name() {
         for name in predefined_names() {
             let cmap = predefined(name);
-            assert_eq!(cmap.metadata().name.as_deref(), Some(name.to_bytes()));
-            assert_eq!(CMapName::from_bytes(name.to_bytes()), name);
+            let spelling = cmap
+                .metadata()
+                .name
+                .as_deref()
+                .expect("a predefined CMap names itself");
+            assert_eq!(CMapName::from_bytes(spelling), name);
         }
         assert!(CMap::predefined(CMapName::Custom(b"NoSuchCMap")).is_none());
         assert_eq!(
             CMapName::from_bytes(b"NoSuchCMap"),
             CMapName::Custom(b"NoSuchCMap")
         );
-        assert_eq!(CMapName::Custom(b"NoSuchCMap").to_bytes(), b"NoSuchCMap");
         let first = predefined(CMapName::GbkEucH);
         let again = predefined(CMapName::GbkEucH);
         assert!(

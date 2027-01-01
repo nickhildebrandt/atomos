@@ -548,14 +548,14 @@ fn a_stream_reset_as_soon_as_opened_sends_its_head_before_its_reset() {
     let stream = asking
         .request(&request("POST", "/"), Content::Streamed)
         .expect("a stream");
-    asking.reset(stream, ErrorCode::INTERNAL_ERROR);
+    asking.reset(stream, ErrorCode::CANCEL);
     let written = written_by(&mut asking);
     let sent: Vec<_> = written
         .iter()
         .map(|frame| (frame.kind, frame.stream))
         .collect();
     assert_eq!(sent, [(HEADERS, 1), (RST_STREAM, 1)]);
-    assert_eq!(resets_in(&written), [(1, 2)]);
+    assert_eq!(resets_in(&written), [(1, 8)]);
 }
 
 // Ports h2 0.4.21: tests/h2-tests/tests/client_request.rs send_request_poll_ready_when_connection_error
@@ -800,14 +800,14 @@ fn a_response_that_ended_before_the_server_went_away_is_kept() {
         .expect("a stream");
     let answer = [headers(1, &[(":status", "200")], true), go_away(0, 2)].concat();
     let (events, _) = feed_client(&mut asking, &answer);
+    assert_eq!(events[0], response_seen(1, 200, true));
+    assert!(
+        matches!(&events[1], Seen::GoAway { last: 0, code } if code.value() == 2),
+        "{events:?}"
+    );
     assert_eq!(
-        events,
+        events[2..],
         [
-            response_seen(1, 200, true),
-            Seen::GoAway {
-                last: 0,
-                code: ErrorCode::INTERNAL_ERROR
-            },
             Seen::Reset {
                 stream: 1,
                 code: ErrorCode::REFUSED_STREAM,
@@ -1016,10 +1016,10 @@ fn every_stream_past_a_limit_of_none_is_refused_once_and_in_order() {
 fn the_caller_s_own_resets_are_not_counted_among_those_the_peer_caused() {
     // MadeYouReset (CVE-2025-8671) counts the resets the peer makes this
     // endpoint send; the caller's own -- NO_ERROR after an early response,
-    // INTERNAL_ERROR on a request it gives up -- are not. Boundary: a
-    // limit of 1, seven of the caller's resets; two the peer causes end
-    // the connection (the breaker). Oracle: RST_STREAM, GOAWAY, the next
-    // request answered.
+    // CANCEL on a request it gives up -- are not. Boundary: a limit of 1,
+    // seven of the caller's resets; two the peer causes end the connection
+    // (the breaker). Oracle: RST_STREAM, GOAWAY, the next request
+    // answered.
     let limits = Limits {
         resets: 1,
         ..Limits::STANDARD
@@ -1044,7 +1044,7 @@ fn the_caller_s_own_resets_are_not_counted_among_those_the_peer_caused() {
     assert_eq!(events.len(), 4);
     let mut wrote = written;
     for &stream in &ids[3..7] {
-        server.reset(stream, ErrorCode::INTERNAL_ERROR);
+        server.reset(stream, ErrorCode::CANCEL);
     }
     let (events, written) =
         feed_server(&mut server, &headers(15, &request_fields("GET", "/"), true));
@@ -1056,7 +1056,7 @@ fn the_caller_s_own_resets_are_not_counted_among_those_the_peer_caused() {
     wrote.extend(written_by(&mut server));
     assert_eq!(
         resets_in(&wrote),
-        [(1, 0), (3, 0), (5, 0), (7, 2), (9, 2), (11, 2), (13, 2)]
+        [(1, 0), (3, 0), (5, 0), (7, 8), (9, 8), (11, 8), (13, 8)]
     );
     assert_none(&wrote, GOAWAY);
     assert!(!server.ended());

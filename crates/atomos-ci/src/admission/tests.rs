@@ -1658,7 +1658,7 @@ fn a_request_of_no_test_and_a_line_that_is_no_request_are_refused_and_a_signal_e
 /// told empty -- each by its name of `CARGO_TOLD`, in its order.
 #[test]
 fn cargo_tells_a_program_every_field_of_its_package() {
-    let members = crate::deps::metadata::read_members(
+    let members: crate::deps::metadata::Members = atomos_json::from_slice(
         br#"{"packages": [
             {"id": "a", "name": "atomos-a", "version": "1.20.3-rc.1-two+build.5",
              "source": null, "manifest_path": "/w/crates/atomos-a/Cargo.toml",

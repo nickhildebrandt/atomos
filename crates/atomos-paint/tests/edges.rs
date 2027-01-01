@@ -22,7 +22,8 @@ use atomos_paint::raster::{Approximation, Rasteriser, Tile};
 use atomos_resample::{Layout, Raster};
 
 use common::{
-    Boxes, Pixels, ample, drawn, filled, group, item, list, onto, pixel, request, rgb, transforms,
+    Boxes, Pixels, ample, drawn, filled, group, item, list, onto, pixel, request, rgb, rgba,
+    transforms,
 };
 
 /// Every pixel of `pixels` white.
@@ -139,7 +140,7 @@ fn a_knockout_group_erases_by_every_kind_of_shape() {
         Kind::Group(group(
             vec![filled(
                 Rect::new(0.0, 0.0, 8.0, 16.0),
-                rgb(0.0, 0.0, 1.0).with_alpha(0.5),
+                rgba(0.0, 0.0, 1.0, 0.5),
             )],
             Blend::Normal,
             true,

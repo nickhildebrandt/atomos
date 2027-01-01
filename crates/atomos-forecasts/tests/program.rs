@@ -22,7 +22,7 @@ use atomos_forecasts::cache::{HELD_FOR, Kept};
 use atomos_forecasts::program::{CONNECTIONS_A_USER, LONGEST_RUN, Serving, run, serve};
 use atomos_forecasts::service::Service;
 use atomos_forecasts_interface::forecast::{Forecast, Step};
-use atomos_forecasts_interface::{DESCRIPTION, INTERFACE};
+use atomos_forecasts_interface::{DEFINITION, INTERFACE};
 use atomos_journal::Priority;
 use atomos_journal::message::forecasts::FORECASTS_SERVICE_NOT_STARTED;
 use atomos_journal::message::journal::SOCKET_SHUT;
@@ -203,7 +203,10 @@ fn the_service_interface_is_answered_and_a_call_it_refuses_says_why() {
             &json!({ "interface": INTERFACE }),
         ),
     );
-    assert_eq!(description.parameters["description"], json!(DESCRIPTION));
+    assert_eq!(
+        description.parameters["description"],
+        json!(DEFINITION.description())
+    );
     for (method, parameters, error, named) in [
         (
             "de.ts13.atomos.Forecasts.Forecast",

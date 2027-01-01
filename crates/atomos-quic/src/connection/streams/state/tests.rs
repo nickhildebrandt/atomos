@@ -504,134 +504,9 @@ fn a_final_offset_beyond_the_flow_control_limit_is_a_flow_control_error() {
     );
 }
 
-/// Verifies: REQ-QUIC-2. Technique: partition. Oracle: specification.
-#[test]
-fn streams_send_in_order_of_priority() {
-    let mut server = make(Side::Server);
-    server.set_params(&TransportParameters {
-        initial_max_streams_bidi: 3u32.into(),
-        initial_max_data: 10u32.into(),
-        initial_max_stream_data_bidi_remote: 10u32.into(),
-        ..TransportParameters::default()
-    });
-
-    let (mut pending, state) = (Retransmits::default(), ConnectionState::Established);
-    let mut streams = Streams {
-        state: &mut server,
-        conn_state: &state,
-    };
-
-    let id_high = streams.open(Dir::Bi).unwrap();
-    let id_mid = streams.open(Dir::Bi).unwrap();
-    let id_low = streams.open(Dir::Bi).unwrap();
-
-    let mut mid = SendStream {
-        id: id_mid,
-        state: &mut server,
-        pending: &mut pending,
-        conn_state: &state,
-    };
-    mid.write(b"mid").unwrap();
-
-    let mut low = SendStream {
-        id: id_low,
-        state: &mut server,
-        pending: &mut pending,
-        conn_state: &state,
-    };
-    low.set_priority(-1).unwrap();
-    low.write(b"low").unwrap();
-
-    let mut high = SendStream {
-        id: id_high,
-        state: &mut server,
-        pending: &mut pending,
-        conn_state: &state,
-    };
-    high.set_priority(1).unwrap();
-    high.write(b"high").unwrap();
-
-    let mut buffer = Vec::with_capacity(40);
-    let meta = server.write_stream_frames(&mut buffer, 40, true);
-    assert_eq!(meta[0].id, id_high);
-    assert_eq!(meta[1].id, id_mid);
-    assert_eq!(meta[2].id, id_low);
-
-    assert!(!server.can_send_stream_data());
-    assert_eq!(server.pending.len(), 0);
-}
-
-/// Verifies: REQ-QUIC-2. Technique: scenario. Oracle: specification.
-#[test]
-fn a_priority_change_applies_after_the_already_queued_send() {
-    let mut server = make(Side::Server);
-    server.set_params(&TransportParameters {
-        initial_max_streams_bidi: 3u32.into(),
-        initial_max_data: 1000u32.into(),
-        initial_max_stream_data_bidi_remote: 1000u32.into(),
-        ..TransportParameters::default()
-    });
-
-    let (mut pending, state) = (Retransmits::default(), ConnectionState::Established);
-    let mut streams = Streams {
-        state: &mut server,
-        conn_state: &state,
-    };
-
-    let id_high = streams.open(Dir::Bi).unwrap();
-    let id_mid = streams.open(Dir::Bi).unwrap();
-
-    let mut mid = SendStream {
-        id: id_mid,
-        state: &mut server,
-        pending: &mut pending,
-        conn_state: &state,
-    };
-    assert_eq!(mid.write(b"mid").unwrap(), 3);
-    assert_eq!(server.pending.len(), 1);
-
-    let mut high = SendStream {
-        id: id_high,
-        state: &mut server,
-        pending: &mut pending,
-        conn_state: &state,
-    };
-    high.set_priority(1).unwrap();
-    assert_eq!(high.write(&[0; 200]).unwrap(), 200);
-    assert_eq!(server.pending.len(), 2);
-
-    // Requeue the high priority stream to lowest priority. The initial send
-    // still uses high priority since it's queued that way. After that it will
-    // switch to low priority
-    let mut high = SendStream {
-        id: id_high,
-        state: &mut server,
-        pending: &mut pending,
-        conn_state: &state,
-    };
-    high.set_priority(-1).unwrap();
-
-    let mut buffer = Vec::with_capacity(1000);
-    let meta = server.write_stream_frames(&mut buffer, 40, true);
-    assert_eq!(meta.len(), 1);
-    assert_eq!(meta[0].id, id_high);
-
-    // After requeuing we should end up with 2 priorities - not 3
-    assert_eq!(server.pending.len(), 2);
-
-    // Send the remaining data. The initial mid priority one should go first now
-    let meta = server.write_stream_frames(&mut buffer, 1000, true);
-    assert_eq!(meta.len(), 2);
-    assert_eq!(meta[0].id, id_mid);
-    assert_eq!(meta[1].id, id_high);
-
-    assert!(!server.can_send_stream_data());
-    assert_eq!(server.pending.len(), 0);
-}
-
 /// Verifies: REQ-QUIC-2. Technique: decision-table. Oracle: specification.
 #[test]
-fn equal_priority_streams_interleave_with_fairness_and_run_to_completion_without_it() {
+fn streams_interleave_with_fairness_and_run_to_completion_without_it() {
     for fair in [true, false] {
         let mut server = make(Side::Server);
         server.set_params(&TransportParameters {
@@ -647,7 +522,6 @@ fn equal_priority_streams_interleave_with_fairness_and_run_to_completion_without
             conn_state: &state,
         };
 
-        // a, b and c all have the same priority
         let id_a = streams.open(Dir::Bi).unwrap();
         let id_b = streams.open(Dir::Bi).unwrap();
         let id_c = streams.open(Dir::Bi).unwrap();
@@ -695,100 +569,19 @@ fn equal_priority_streams_interleave_with_fairness_and_run_to_completion_without
         let stream_ids = metas.iter().map(|m| m.id).collect::<Vec<_>>();
         if fair {
             // When fairness is enabled, if we run out of buffer space to write out a stream,
-            // the stream is re-queued after all the streams with the same priority.
+            // the stream is re-queued after all the other streams.
             assert_eq!(
                 stream_ids,
                 vec![id_a, id_b, id_c, id_a, id_b, id_c, id_a, id_b, id_c]
             );
         } else {
-            // When fairness is disabled the stream is re-queued before all the other streams
-            // with the same priority.
+            // When fairness is disabled the stream is re-queued before all the other streams.
             assert_eq!(
                 stream_ids,
                 vec![id_a, id_a, id_a, id_b, id_b, id_b, id_c, id_c, id_c]
             );
         }
     }
-}
-
-/// Verifies: REQ-QUIC-2. Technique: scenario. Oracle: specification.
-#[test]
-fn without_fairness_a_higher_priority_stream_waits_for_a_partly_sent_stream_but_overtakes_the_rest()
-{
-    let mut server = make(Side::Server);
-    server.set_params(&TransportParameters {
-        initial_max_streams_bidi: 3u32.into(),
-        initial_max_data: 300u32.into(),
-        initial_max_stream_data_bidi_remote: 300u32.into(),
-        ..TransportParameters::default()
-    });
-
-    let (mut pending, state) = (Retransmits::default(), ConnectionState::Established);
-    let mut streams = Streams {
-        state: &mut server,
-        conn_state: &state,
-    };
-
-    // a, and b have the same priority, c has higher priority
-    let id_a = streams.open(Dir::Bi).unwrap();
-    let id_b = streams.open(Dir::Bi).unwrap();
-    let id_c = streams.open(Dir::Bi).unwrap();
-
-    let mut stream_a = SendStream {
-        id: id_a,
-        state: &mut server,
-        pending: &mut pending,
-        conn_state: &state,
-    };
-    stream_a.write(&[b'a'; 100]).unwrap();
-
-    let mut stream_b = SendStream {
-        id: id_b,
-        state: &mut server,
-        pending: &mut pending,
-        conn_state: &state,
-    };
-    stream_b.write(&[b'b'; 100]).unwrap();
-
-    let mut metas = vec![];
-    let mut buffer = Vec::with_capacity(1024);
-
-    // Write the first chunk of stream_a
-    let buffer_len = buffer.len();
-    let meta = server.write_stream_frames(&mut buffer, buffer_len + 40, false);
-    assert!(!meta.is_empty());
-    metas.extend(meta);
-
-    // Queue stream_c which has higher priority
-    let mut stream_c = SendStream {
-        id: id_c,
-        state: &mut server,
-        pending: &mut pending,
-        conn_state: &state,
-    };
-    stream_c.set_priority(1).unwrap();
-    stream_c.write(&[b'b'; 100]).unwrap();
-
-    // loop until all the streams are written
-    loop {
-        let buffer_len = buffer.len();
-        let meta = server.write_stream_frames(&mut buffer, buffer_len + 40, false);
-        if meta.is_empty() {
-            break;
-        }
-        metas.extend(meta);
-    }
-
-    assert!(!server.can_send_stream_data());
-    assert_eq!(server.pending.len(), 0);
-
-    let stream_ids = metas.iter().map(|m| m.id).collect::<Vec<_>>();
-    assert_eq!(
-        stream_ids,
-        // stream_c bumps stream_b but doesn't bump stream_a which had already been partly
-        // written out
-        vec![id_a, id_a, id_a, id_c, id_c, id_c, id_b, id_b, id_b]
-    );
 }
 
 /// Verifies: REQ-QUIC-3. Technique: state-transition. Oracle: specification.
@@ -966,168 +759,6 @@ fn a_smaller_receive_window_withholds_credit_until_the_shrink_is_absorbed() {
     assert_eq!(server.receive_window_shrink_debt, 0);
     assert_eq!(server.local_max_data, expected_local_max_data);
     assert!(should_transmit.should_transmit());
-}
-
-/// Verifies: REQ-QUIC-3. Technique: scenario. Oracle: specification.
-#[test]
-fn a_larger_send_window_makes_the_stream_writable_again() {
-    let mut server = make(Side::Server);
-
-    let initial_send_window = server.send_window;
-    let larger_send_window = initial_send_window * 2;
-
-    // Set `initial_max_data` larger than `send_window` so we're limited by local flow control
-    server.set_params(&TransportParameters {
-        initial_max_data: VarInt::MAX,
-        initial_max_stream_data_uni: VarInt::MAX,
-        initial_max_streams_uni: VarInt::from_u32(100),
-        ..TransportParameters::default()
-    });
-
-    assert_eq!(server.write_limit(), initial_send_window);
-    assert_eq!(server.poll(), None);
-
-    let mut retransmits = Retransmits::default();
-    let connection_state = ConnectionState::Established;
-
-    let stream_id = Streams {
-        state: &mut server,
-        conn_state: &connection_state,
-    }
-    .open(Dir::Uni)
-    .expect("should be able to open a stream");
-
-    let mut stream = SendStream {
-        id: stream_id,
-        state: &mut server,
-        pending: &mut retransmits,
-        conn_state: &connection_state,
-    };
-
-    // Check that the stream accepts `initial_send_window` bytes
-    let initial_send_len = usize::try_from(initial_send_window).expect("a window of 1 MiB");
-    let data = vec![0xFFu8; initial_send_len];
-
-    assert_eq!(stream.write(&data), Ok(initial_send_len));
-
-    // Try to write the same data again, observe that it's blocked
-    assert_eq!(stream.write(&data), Err(Unwritten::Blocked));
-
-    // Check that we get a `Writable` event after increasing the send window
-    stream.state.set_send_window(larger_send_window);
-    assert_eq!(
-        stream.state.poll(),
-        Some(StreamEvent::Writable { id: stream_id })
-    );
-
-    // Check that the stream accepts the exact same amount of data again
-    assert_eq!(stream.write(&data), Ok(initial_send_len));
-    assert_eq!(stream.write(&data), Err(Unwritten::Blocked));
-
-    assert_eq!(stream.state.poll(), None);
-
-    // Ack the data
-    stream.state.received_ack_of(frame::StreamMeta {
-        id: stream_id,
-        offsets: 0..larger_send_window,
-        fin: false,
-    });
-
-    assert_eq!(
-        stream.state.poll(),
-        Some(StreamEvent::Writable { id: stream_id })
-    );
-
-    // Check that our full send window is available again
-    assert_eq!(stream.write(&data), Ok(initial_send_len));
-    assert_eq!(stream.write(&data), Ok(initial_send_len));
-    assert_eq!(stream.write(&data), Err(Unwritten::Blocked));
-}
-
-/// Verifies: REQ-QUIC-3. Technique: scenario. Oracle: specification.
-#[test]
-fn a_smaller_send_window_takes_effect_once_outstanding_data_is_acknowledged() {
-    let mut server = make(Side::Server);
-
-    let initial_send_window = server.send_window;
-    let smaller_send_window = server.send_window / 2;
-
-    // Set `initial_max_data` larger than `send_window` so we're limited by local flow control
-    server.set_params(&TransportParameters {
-        initial_max_data: VarInt::MAX,
-        initial_max_stream_data_uni: VarInt::MAX,
-        initial_max_streams_uni: VarInt::from_u32(100),
-        ..TransportParameters::default()
-    });
-
-    assert_eq!(server.write_limit(), initial_send_window);
-    assert_eq!(server.poll(), None);
-
-    let mut retransmits = Retransmits::default();
-    let connection_state = ConnectionState::Established;
-
-    let stream_id = Streams {
-        state: &mut server,
-        conn_state: &connection_state,
-    }
-    .open(Dir::Uni)
-    .expect("should be able to open a stream");
-
-    let mut stream = SendStream {
-        id: stream_id,
-        state: &mut server,
-        pending: &mut retransmits,
-        conn_state: &connection_state,
-    };
-
-    let initial_send_len = usize::try_from(initial_send_window).expect("a window of 1 MiB");
-
-    let data = vec![0xFFu8; initial_send_len];
-
-    // Assert that the full send window is accepted
-    assert_eq!(stream.write(&data), Ok(initial_send_len));
-    assert_eq!(stream.write(&data), Err(Unwritten::Blocked));
-
-    assert_eq!(stream.state.write_limit(), 0);
-    assert_eq!(stream.state.poll(), None);
-
-    // Shrink our send window, assert that it's still not writable
-    stream.state.set_send_window(smaller_send_window);
-    assert_eq!(stream.state.write_limit(), 0);
-    assert_eq!(stream.state.poll(), None);
-
-    // Assert that data is still not accepted
-    assert_eq!(stream.write(&data), Err(Unwritten::Blocked));
-
-    // Ack some data, assert that writes are still not accepted due to outstanding sends
-    stream.state.received_ack_of(frame::StreamMeta {
-        id: stream_id,
-        offsets: 0..smaller_send_window,
-        fin: false,
-    });
-
-    assert_eq!(stream.write(&data), Err(Unwritten::Blocked));
-
-    // Ack the rest of the data
-    stream.state.received_ack_of(frame::StreamMeta {
-        id: stream_id,
-        offsets: smaller_send_window..initial_send_window,
-        fin: false,
-    });
-
-    // This should generate a `Writable` event
-    assert_eq!(
-        stream.state.poll(),
-        Some(StreamEvent::Writable { id: stream_id })
-    );
-    assert_eq!(stream.state.write_limit(), smaller_send_window);
-
-    // Assert that only `smaller_send_window` bytes are accepted
-    assert_eq!(
-        stream.write(&data),
-        Ok(usize::try_from(smaller_send_window).expect("half a window of 1 MiB"))
-    );
-    assert_eq!(stream.write(&data), Err(Unwritten::Blocked));
 }
 
 /// Verifies: REQ-QUIC-3. Technique: boundary. Oracle: specification.
@@ -1654,7 +1285,6 @@ fn an_acknowledged_reset_frees_only_a_stream_that_was_reset() {
     .expect("the peer's limits take five bytes");
     server.reset_acked(ids[0]);
     assert!(server.send.contains(&ids[0]));
-    assert_eq!(server.send_streams, 1);
 }
 
 /// Verifies: REQ-QUIC-2. Technique: example. Oracle: specification.
@@ -1841,12 +1471,11 @@ fn a_stream_acknowledged_whole_ignores_late_acknowledgements_and_losses() {
     server.received_ack_of(meta.clone());
     assert_eq!(server.poll(), Some(StreamEvent::Finished { id }));
     assert!(!server.send.contains(&id));
-    assert_eq!(server.send_streams, 0);
 
     server.received_ack_of(meta.clone());
     server.retransmit(meta);
     assert_eq!(server.poll(), None);
-    assert_eq!(server.send_streams, 0);
+    assert!(!server.send.contains(&id));
     assert!(!server.can_send_stream_data());
 }
 

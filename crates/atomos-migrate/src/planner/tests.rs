@@ -204,7 +204,7 @@ pub(super) fn group(group: u32, kind: GroupKind, generation: u32, members: &[u32
         group: Group(group),
         need: match kind {
             GroupKind::Replicas => Need::Replicas {
-                minimum_capacity: Proportion::HALF,
+                minimum_capacity: Proportion::thousandths(500).expect("a share"),
             },
             GroupKind::DatabaseCluster => Need::DatabaseCluster,
             GroupKind::ObjectStore => Need::ObjectStore,
