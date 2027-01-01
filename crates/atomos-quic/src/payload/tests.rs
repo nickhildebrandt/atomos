@@ -14,6 +14,7 @@ fn a_payload_of_a_ping_and_a_max_data_holds_two_frames() {
 }
 
 /// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
+/// Regression: RUSTSEC-2023-0063.
 #[test]
 fn an_unknown_frame_type_is_a_frame_encoding_error() {
     let refused = read(&[0x01, 0x3f]).expect_err("type 0x3f is no frame");

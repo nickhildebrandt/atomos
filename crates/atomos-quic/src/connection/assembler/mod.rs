@@ -157,6 +157,34 @@ impl Assembler {
         self.blocks.clear();
     }
 
+    /// The bytes it holds by construction: each block's own size, its
+    /// `BLOCK` bytes of data and its read bitmap where made, and the slots
+    /// of its list of blocks.
+    #[cfg(any(test, feature = "harness"))]
+    pub(super) fn held(&self) -> usize {
+        let blocks: usize = self
+            .blocks
+            .iter()
+            .flatten()
+            .map(|block| {
+                size_of::<Block>()
+                    + BLOCK
+                    + block.read.as_ref().map_or(0, |_| size_of::<[u64; WORDS]>())
+            })
+            .sum();
+        blocks + self.blocks.capacity() * size_of::<Option<Box<Block>>>()
+    }
+
+    /// The most it may hold for data within `window` of its prefix read,
+    /// read as it reads now (`bound`).
+    #[cfg(any(test, feature = "harness"))]
+    pub(super) fn bound(&self, window: u64) -> usize {
+        bound(
+            usize::try_from(window).unwrap_or(usize::MAX),
+            !self.unordered,
+        )
+    }
+
     /// The block of number `number` (its first offset divided by `BLOCK`),
     /// made where it is not; `None` only for a block below the prefix read,
     /// which no caller asks for.
@@ -341,6 +369,24 @@ impl Block {
     fn unread_word(&self, index: usize) -> u64 {
         self.arrived_word(index) & !self.read_word(index)
     }
+}
+
+/// The most an assembler may hold for data within `window` of its prefix
+/// read (decision 0382 item 7): every block the window and the two at its
+/// ends touch, each with its bitmap of the bytes arrived, and where reads
+/// are unordered its bitmap of those read, and two slots a block for the
+/// list's growth -- in order 1.14 times the window, unordered 1.27 times
+/// it, for windows of many blocks.
+#[cfg(any(test, feature = "harness"))]
+pub(super) fn bound(window: usize, ordered: bool) -> usize {
+    let read = if ordered {
+        0
+    } else {
+        size_of::<[u64; WORDS]>()
+    };
+    (window / BLOCK)
+        .saturating_add(2)
+        .saturating_mul(BLOCK + size_of::<Block>() + read + 2 * size_of::<Option<Box<Block>>>())
 }
 
 /// The position of `offset` in its block.
