@@ -1,0 +1,7 @@
+2# A scheduled job's newest run's start, as `cargo xtask __schedule began
+# <job>` recorded it from its service's `ExecCondition=` (docs/ci.md,
+# "Scheduled jobs"): the journal's cursor before anything of the run,
+# after which `cargo xtask __schedule ended <job>` reads the run's lines.
+# kind: data
+# columns:	invocation	cursor
+9bc1ca59b0904f4b869efb04178b4175	s=5f1c2a7e93b44d0e8f6a1b2c3d4e5f60;i=1a7f;b=77e2c4d1a9b84f2e9c3d5e6f7a8b9c0d;m=2b1c3d4e;t=6280a1b2c3d4e;x=4f3e2d1c0b9a8f7e
