@@ -358,8 +358,9 @@ mutationeverywhere2 built them (roadmap M0.220; docs/ci.md, "Mutation"):
   only ever rising as coverage is held (`ci/mutation-scores.tsv`); a fall
   is a find, each survivor a task of its crate (`ci/mutants-survived.tsv`,
   M0.10). The target is 100 % for every crate.
-- A job that tests no mutant is no good run, and the jobs' table says it
-  (`ci/continuous-jobs.tsv`): the router's mutation had tested none from
+- A job that tests no mutant is no good run, and the upstream watch's
+  liveness item of the job says it (its newest result read from the job's
+  own record where it runs, M0.762): the router's mutation had tested none from
   2026-12-13 to 2026-12-23 while its unit ran.
 
 As first decided (2026-12-12):

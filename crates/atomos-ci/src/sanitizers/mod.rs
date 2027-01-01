@@ -54,12 +54,14 @@
 //! (`allocator_may_return_null=1`).
 //!
 //! Each run keeps its reports in the results directory the router's jobs
-//! keep theirs in ([`RESULTS`]), under `sanitizers/<run>/` -- a directory
+//! keep theirs in ([`results`]: beneath the home, never the work tree),
+//! under `sanitizers/<run>/` -- a directory
 //! of its own, never one an earlier run wrote -- a directory a unit; once it judged them, its finds and its foreign reports in that
 //! directory's `finds.tsv`, in the form of the repository's
-//! `ci/sanitizer-finds.tsv` ([`finds`]); and a line of `sanitizers.tsv`
+//! `ci/sanitizer-finds.tsv` ([`finds`]); a line of `sanitizers.tsv`
 //! once it ended ([`Recorded`]), `completed` where it ran every unit and
-//! wrote its finds. `cargo xtask __continuous import` reads the two
+//! wrote its finds; and, red or not, its verdict's line and its counts in
+//! its directory's [`VERDICT`]. `cargo xtask __continuous import` reads the two
 //! ([`crate::continuous`]).
 //!
 //! Its rules, as each finding says them (decision 0279's draft of classes,
@@ -70,6 +72,7 @@ pub mod checked;
 pub mod report;
 pub mod selection;
 
+use std::ffi::OsString;
 use std::fmt::Write as _;
 use std::fs::File;
 use std::io::Write as _;
@@ -96,17 +99,29 @@ use crate::run::Outcome;
 /// the exceptions' tests together, 2.3 GB for one).
 pub const BUILD: &str = "target/sanitizers";
 
-/// The variable that names the results directory, where the router's jobs
-/// keep what they found; unset, [`RESULTS`] under the repository's root.
-pub const RESULTS_VARIABLE: &str = "ATOMOS_SANITIZER_RESULTS";
-
-/// The results directory where [`RESULTS_VARIABLE`] names none, from the
-/// repository's root.
-pub const RESULTS: &str = "target/sanitizers/results";
+/// The results directory a run keeps its reports and its record's line in:
+/// the continuous jobs' beneath `home` ([`crate::continuous::results::HOME`]),
+/// the one place -- no variable names another, as a job of the driver's own
+/// is handed none of the caller's variables of the project's own (the note
+/// assurance-r21-1) -- never one beneath the work tree, which its unit may
+/// make again and which takes a record with it (the note assurance-r15-3);
+/// none where `home` is no absolute path.
+#[must_use]
+pub fn results(home: Option<&Path>) -> Option<PathBuf> {
+    home.filter(|home| home.is_absolute())
+        .map(|home| home.join(crate::continuous::results::HOME))
+}
 
 /// The record of the runs in the results directory: a line a run that
 /// ended.
 pub const RECORD: &str = "sanitizers.tsv";
+
+/// The file of a run's directory, beneath the results' home, that keeps
+/// how it ended -- its verdict's line, and its counts where its units all
+/// ran -- red runs among them, so that they outlive the work tree its log
+/// lies in (the note assurance-r15-3; a run evicted on build13 on
+/// 2026-12-30 took its counts with its disk).
+pub const VERDICT: &str = "verdict.txt";
 
 /// What every cargo the job starts is given: pkg-config's crate takes a
 /// build for another target than the host's for a cross build, and
@@ -263,8 +278,9 @@ pub struct Setting {
     /// job's mechanics names the host's, its programs standing in for the
     /// runtime by writing a recorded report where `log_path` says.
     pub target: String,
-    /// The results directory.
-    pub results: PathBuf,
+    /// The results directory ([`results`]); none where `HOME` names no
+    /// absolute path, and a run then fails before it runs a unit.
+    pub results: Option<PathBuf>,
     /// The cargo every build and run is started with: the one that runs
     /// the driver ([`Program::cargo`]).
     pub cargo: Program,
@@ -277,19 +293,35 @@ pub struct Setting {
 
 impl Setting {
     /// The setting of `sanitizer`'s job over the repository at `root`:
-    /// its own target, the results directory `results` names, or
-    /// [`RESULTS`] under the root.
+    /// its own target, and the results directory `results`, where one is
+    /// set ([`results`]).
     #[must_use]
     pub fn of(sanitizer: Sanitizer, root: &Path, results: Option<PathBuf>) -> Self {
         Self {
             root: root.to_owned(),
             target: sanitizer.target().to_owned(),
-            results: results.unwrap_or_else(|| root.join(RESULTS)),
+            results,
             cargo: Program::cargo(),
             symboliser: std::env::var_os("PATH")
                 .and_then(|path| symboliser(&std::env::split_paths(&path).collect::<Vec<_>>())),
             stop: Arc::new(AtomicBool::new(false)),
         }
+    }
+
+    /// The setting of `sanitizer`'s job over the repository at `root` as the
+    /// driver starts it, `variable` reading the job's environment: its
+    /// results beneath `HOME` ([`results`]), whatever else the caller set.
+    #[must_use]
+    pub fn of_job(
+        sanitizer: Sanitizer,
+        root: &Path,
+        variable: impl Fn(&'static str) -> Option<OsString>,
+    ) -> Self {
+        Self::of(
+            sanitizer,
+            root,
+            results(variable("HOME").as_deref().map(Path::new)),
+        )
     }
 
     /// `program` in `directory`, with the job's environment.
@@ -571,11 +603,19 @@ fn fresh(runs: &Path, name: &str) -> Result<String, std::io::Error> {
 #[must_use]
 pub fn run(sanitizer: Sanitizer, setting: &Setting, mut log: File, bounds: Bounds) -> Outcome {
     let began = Timestamp::now();
+    let Some(results) = setting.results.as_deref() else {
+        return failed(
+            &mut log,
+            "the run has no results directory to keep its record in: HOME names no absolute \
+             path, and a record beneath the work tree would go with it"
+                .to_owned(),
+        );
+    };
     let revision = match revision(&setting.root) {
         Ok(revision) => revision,
         Err(error) => return failed(&mut log, atomos_error::said(&error)),
     };
-    let runs = setting.results.join("sanitizers");
+    let runs = results.join("sanitizers");
     let name = match fresh(&runs, &run_name(sanitizer, &revision, began)) {
         Ok(name) => name,
         Err(error) => {
@@ -631,7 +671,7 @@ pub fn run(sanitizer: Sanitizer, setting: &Setting, mut log: File, bounds: Bound
     };
     // A run the record does not hold is one the import never reads: the
     // job fails, whatever its reports.
-    let unrecorded = append(&setting.results.join(RECORD), &record.line())
+    let unrecorded = append(&results.join(RECORD), &record.line())
         .err()
         .map(|error| {
             format!(
@@ -639,7 +679,11 @@ pub fn run(sanitizer: Sanitizer, setting: &Setting, mut log: File, bounds: Bound
                 atomos_error::said(&error)
             )
         });
-    match (ran, unrecorded) {
+    let counted = ran
+        .as_ref()
+        .ok()
+        .map(|(units, judged)| counts(judged, *units));
+    let outcome = match (ran, unrecorded) {
         (Ok((units, judged)), None) => {
             logged(&mut log, &judged, units);
             judged.outcome()
@@ -653,6 +697,42 @@ pub fn run(sanitizer: Sanitizer, setting: &Setting, mut log: File, bounds: Bound
         (Err(Stopped::Failed(why)), Some(unrecorded)) => {
             failed(&mut log, format!("{why}; {unrecorded}"))
         }
+    };
+    verdict_kept(&mut log, &directory, outcome, counted)
+}
+
+/// How the run in `directory` ended, its `outcome` and the units it
+/// `counted` where they all ran, kept beside its reports beneath the
+/// results' home ([`VERDICT`]): the outcome, or a failure where it could
+/// not be written.
+fn verdict_kept(
+    log: &mut File,
+    directory: &Path,
+    outcome: Outcome,
+    counted: Option<String>,
+) -> Outcome {
+    let verdict = format!(
+        "{}\n{}\n",
+        outcome.failure().map_or_else(
+            || outcome.word().to_owned(),
+            |why| format!("{}: {why}", outcome.word())
+        ),
+        counted.unwrap_or_else(|| "its units did not all run".to_owned())
+    );
+    match std::fs::write(directory.join(VERDICT), verdict) {
+        Ok(()) => outcome,
+        Err(error) => failed(
+            log,
+            outcome
+                .failure()
+                .into_iter()
+                .chain([format!(
+                    "the run's {VERDICT} could not be written: {}",
+                    atomos_error::said(&error)
+                )])
+                .collect::<Vec<_>>()
+                .join("; "),
+        ),
     }
 }
 
@@ -1008,19 +1088,25 @@ fn logged(log: &mut File, judged: &Judged, units: usize) {
         );
     }
     let _ = write!(log, "{notes}");
+    let _ = writeln!(log, "        {}", counts(judged, units));
+}
+
+/// What a run whose `units` all ran came to, counted: its units, its finds,
+/// its reports in foreign libraries, its units failed with no report, and
+/// whether its breaker was seen.
+fn counts(judged: &Judged, units: usize) -> String {
     let breaker = if judged.seen {
         "its breaker seen"
     } else {
         "its breaker unseen"
     };
-    let _ = writeln!(
-        log,
-        "        {units} unit(s) run: {} find(s), {} report(s) in foreign libraries, {} unit(s) \
-         failed with no report, {breaker}",
+    format!(
+        "{units} unit(s) run: {} find(s), {} report(s) in foreign libraries, {} unit(s) failed \
+         with no report, {breaker}",
         judged.finds.len(),
         judged.foreign.len(),
         judged.unreported.len()
-    );
+    )
 }
 
 /// A report as a line of the log: its runtime, kind and place, the unit
@@ -1058,8 +1144,8 @@ mod tests {
 
     use super::report::{Report, Runtime};
     use super::{
-        BOUNDS, Bounds, Judged, RECORD, SYMBOLISER, Sanitizer, Setting, Unit, fresh, judged,
-        logged, options, run, run_name, said, symboliser,
+        BOUNDS, Bounds, Judged, RECORD, SYMBOLISER, Sanitizer, Setting, Unit, VERDICT, fresh,
+        judged, logged, options, run, run_name, said, symboliser,
     };
     use crate::continuous::tables::sanitizers::{self as finds, Code};
     use crate::process::Program;
@@ -1265,6 +1351,13 @@ fn main() {
         assert_eq!(fields.len(), 5);
         assert_eq!((fields[2], fields[4]), ("address", "completed"));
         let run = results.path().join("sanitizers").join(fields[3]);
+        assert_eq!(
+            std::fs::read_to_string(run.join(VERDICT)).expect("the run's verdict"),
+            format!(
+                "failed: {why}\n3 unit(s) run: 2 find(s), 1 report(s) in foreign libraries, 1 \
+                 unit(s) failed with no report, its breaker unseen\n"
+            )
+        );
         for unit in ["planted", "atomos-syscall", "fuzz/read_x"] {
             assert!(run.join(unit).is_dir(), "{unit}");
         }
@@ -1407,6 +1500,121 @@ fn main() {
         );
     }
 
+    /// Verifies: REQ-CI-6246. Technique: equivalence partitioning of the
+    /// environment the driver's job is started in -- what the driver hands
+    /// the job, the caller's variable of the project's own left out as the
+    /// driver leaves it out, and the caller's whole environment, that
+    /// variable in it. Oracle: specification -- the results beneath `HOME`,
+    /// the one place, either way. The breaker: a setting that honours a
+    /// variable the job is never handed names a directory no caller can
+    /// choose, and the case of the caller's whole environment names it.
+    #[test]
+    fn the_driver_s_job_keeps_its_results_beneath_home_whatever_the_caller_set() {
+        let caller = [
+            ("HOME", "/home/a"),
+            ("ATOMOS_SANITIZER_RESULTS", "/elsewhere"),
+        ];
+        let root = Path::new("/work/atomos");
+        let kept = Some(std::path::PathBuf::from("/home/a/continuous/results"));
+        // What the driver hands the job: the caller's variables but those
+        // of the project's own that are no input.
+        let handed: Vec<(&str, &str)> = caller
+            .into_iter()
+            .filter(|(name, _)| !crate::inputs::withheld(std::ffi::OsStr::new(name)))
+            .collect();
+        assert_eq!(handed, [("HOME", "/home/a")]);
+        for environment in [&handed[..], &caller[..]] {
+            let setting = Setting::of_job(Sanitizer::Address, root, |name| {
+                environment
+                    .iter()
+                    .find(|(set, _)| *set == name)
+                    .map(|(_, value)| (*value).into())
+            });
+            assert_eq!(setting.results, kept, "{environment:?}");
+            assert_eq!(setting.root, root);
+        }
+        let homeless = Setting::of_job(Sanitizer::Thread, root, |_| None);
+        assert_eq!(homeless.results, None);
+    }
+
+    /// Verifies: REQ-CI-6246. Technique: scenario -- a run that ends red,
+    /// its work tree taken away after its end -- and equivalence
+    /// partitioning of where the results are set. Oracle: specification --
+    /// the run's line kept beneath the home, where its work tree is not; a
+    /// run of no results directory fails before it runs a unit. The
+    /// breaker: a record kept beneath the work tree goes with it, and its
+    /// line is not there to read.
+    #[test]
+    fn a_red_run_s_record_outlives_its_work_tree() {
+        let home = tempfile::tempdir().expect("a directory of the test's own");
+        let kept = home.path().join("continuous/results");
+        assert_eq!(super::results(Some(home.path())), Some(kept.clone()));
+        assert_eq!(super::results(Some(Path::new(""))), None);
+        assert_eq!(super::results(Some(Path::new("home/a"))), None);
+        assert_eq!(super::results(None), None);
+        let repository = repository();
+        let red = Setting {
+            cargo: Program::new(home.path().join("no-cargo")),
+            ..Setting::of(
+                Sanitizer::Address,
+                repository.path(),
+                super::results(Some(home.path())),
+            )
+        };
+        let (outcome, said) = ran(Sanitizer::Address, &red);
+        assert!(matches!(outcome, Outcome::Failed(_)), "{said}");
+        repository.close().expect("the work tree taken away");
+        let record = std::fs::read_to_string(kept.join(RECORD)).expect("the record, kept");
+        let fields: Vec<&str> = record.trim_end().split('\t').collect();
+        assert_eq!(fields.len(), 5, "{record}");
+        assert_eq!((fields[2], fields[4]), ("address", "failed"), "{record}");
+        // How it ended, beside its reports beneath the home.
+        let verdict =
+            std::fs::read_to_string(kept.join("sanitizers").join(fields[3]).join(VERDICT))
+                .expect("the run's verdict, kept");
+        let lines: Vec<&str> = verdict.lines().collect();
+        assert!(
+            lines[0].starts_with("failed: ") && lines[0].contains("no-cargo"),
+            "{verdict}"
+        );
+        assert_eq!(lines[1..], ["its units did not all run"], "{verdict}");
+        // A run whose directory is gone by its end -- its cargo takes it
+        // away -- fails, saying its verdict went unwritten.
+        let tree = self::repository();
+        let taking = home.path().join("taking-cargo");
+        atomos_testkit::executable::write(
+            &taking,
+            format!(
+                "#!/bin/sh\nrm -r -- '{}'/sanitizers/*/\nexit 101\n",
+                kept.display()
+            ),
+            0o755,
+        );
+        let (outcome, said) = ran(
+            Sanitizer::Thread,
+            &Setting {
+                cargo: Program::new(&taking),
+                ..Setting::of(
+                    Sanitizer::Thread,
+                    tree.path(),
+                    super::results(Some(home.path())),
+                )
+            },
+        );
+        assert!(
+            matches!(&outcome, Outcome::Failed(why) if why.contains("; the run's verdict.txt could not be written: ")),
+            "{said}"
+        );
+        let (outcome, said) = ran(
+            Sanitizer::Address,
+            &Setting::of(Sanitizer::Address, home.path(), None),
+        );
+        assert!(
+            matches!(&outcome, Outcome::Failed(why) if why.starts_with("the run has no results directory")),
+            "{said}"
+        );
+    }
+
     /// Verifies: REQ-CI-436. Technique: equivalence partitioning of the
     /// ways a job ends before it judges: no revision, no room for its run's
     /// directory, its cargo not to be started, its build failing, its
@@ -1522,7 +1730,7 @@ fn main() {
         let (outcome, said) = ran(
             Sanitizer::Thread,
             &Setting {
-                results: unrecordable.path().to_owned(),
+                results: Some(unrecordable.path().to_owned()),
                 ..unknown
             },
         );

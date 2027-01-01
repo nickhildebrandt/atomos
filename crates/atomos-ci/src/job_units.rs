@@ -9,6 +9,11 @@
 //! measured where it runs (measurement 0569): a run that hangs is ended at
 //! its deadline (`TimeoutStartSec=`), one that grows without end at its
 //! memory's ceiling (`MemoryMax=`), and the job's timer starts the next.
+//! No service restarts without end: three starts within an hour are a
+//! loop, which systemd ends (`StartLimitIntervalSec=`, `StartLimitBurst=`).
+//! Beside the service of every job whose liveness the upstream watch
+//! judges -- whoever wrote the service -- a drop-in records each run's
+//! start and end where it runs ([`drop_in`]; [`crate::liveness::ends`]).
 //!
 //! The units of the CI's own machines are user units no image carries:
 //! the units of an image are another's, written with §12's baseline by
@@ -142,6 +147,32 @@ pub const WATCH: Units = Units {
     },
 };
 
+/// The name of the drop-in [`drop_in`] writes, in each judged job's
+/// service's directory of drop-ins (`atomos-<job>.service.d/`).
+pub const DROP_IN: &str = "ended.conf";
+
+/// The time within which [`START_BURST`] starts of a job's service are a
+/// loop: a job its timer starts runs once in its period.
+const START_INTERVAL: &str = "1h";
+
+/// How many starts within [`START_INTERVAL`] systemd allows a job's
+/// service before it ends the loop, the service failed with
+/// `start-limit-hit`, as the machine's reading of its jobs reads it.
+const START_BURST: &str = "3";
+
+/// The reading of a machine's jobs' units ([`crate::schedule::JOBS_READ`]):
+/// the gate machines' copy of the program, its six runs 43 to 72 ms and at
+/// most 6.2 MiB, rounded up to a second and 7 MiB (measurement 0569, as
+/// amended 2027-01-01).
+pub const READING: Units = Units {
+    runner: Runner::Installed,
+    measured: Measured {
+        time: Duration::from_secs(1),
+        memory: 7,
+        measurement: "0569",
+    },
+};
+
 /// What every unit the schedule writes says first: where its text comes
 /// from.
 const WRITTEN_BY: &str = "Written by cargo xtask schedule from the one definition of the CI's \
@@ -263,9 +294,90 @@ fn service(job: &Job, units: Units, program: Option<&Path>) -> Result<Option<Uni
     if units.runner == Runner::Develop {
         service.directive("Nice", YIELDING);
     }
+    let mut described = described(job);
+    described
+        .comment("A job its timer starts runs once in its period: three starts within an")
+        .comment("hour are a loop, which systemd ends, the service failed with")
+        .comment("`start-limit-hit`, as the machine's reading of its jobs reads it.")
+        .directive("StartLimitIntervalSec", START_INTERVAL)
+        .directive("StartLimitBurst", START_BURST);
     let mut unit = Unit::new();
-    unit.opening(WRITTEN_BY).push(described(job)).push(service);
+    unit.opening(WRITTEN_BY).push(described).push(service);
     Ok(Some(unit))
+}
+
+/// The typed form of the drop-in by which `job`'s service -- whoever wrote
+/// it, the schedule or the coordinator, for a job of another place --
+/// records each run's start and end with `program`, the task program the
+/// install copied: `cargo xtask __schedule began <job>` as its
+/// `ExecCondition=`, before anything of the run, and `cargo xtask
+/// __schedule ended <job>` as its `ExecStopPost=`, after a clean end, a failure and a
+/// stop at the machine's shutdown alike, where systemd starts no other
+/// unit. A failure of either is said in the journal and never the run's
+/// own (`-`).
+///
+/// # Errors
+///
+/// [`Unsayable`] where `program` is no path a unit's line carries as it is.
+pub fn drop_in(job: &Job, program: &Path) -> Result<String, Unsayable> {
+    let Some(program) = program.to_str() else {
+        return Err(Unsayable {
+            section: "Service".to_owned(),
+            what: Unsaid::Value {
+                name: "ExecStopPost".to_owned(),
+                value: program.display().to_string(),
+            },
+        });
+    };
+    let line = |command: &str| {
+        format!(
+            "-{}",
+            command_line(&[program, "__schedule", command, job.name].map(str::to_owned))
+        )
+    };
+    let mut service = Part::new("Service");
+    service
+        .comment("The run's start -- the journal's cursor, after which its end reads the")
+        .comment("run's own lines -- before anything of the run, as its condition.")
+        .directive("ExecCondition", line("began"))
+        .comment("Its end after a failure, and at the machine's shutdown too.")
+        .directive("ExecStopPost", line("ended"));
+    let mut unit = Unit::new();
+    unit.opening(WRITTEN_BY).push(service);
+    unit.text()
+}
+
+/// The drop-ins that record each run ([`drop_in`]), each beside a judged
+/// job's service in `directory`, run by the copy of the task program in
+/// `libexec`: of every such job where `gate` -- what [`installed`] writes on
+/// a gate machine -- and of the jobs of no gate machine's place alone where
+/// it is not: what `cargo xtask schedule install --drop-ins` writes on the
+/// router's VM, whose disk holds the router's jobs alone (decision 0059 as
+/// amended 2026-12-28), so that no gate machine's job is laid there in part.
+///
+/// # Errors
+///
+/// [`Unsayable`] where `libexec` is no path a unit's line carries as it is.
+pub fn drop_ins(
+    libexec: &Path,
+    directory: &Path,
+    gate: bool,
+) -> Result<Vec<(PathBuf, String)>, Unsayable> {
+    let program = libexec.join(INSTALLED);
+    let mut files = Vec::new();
+    for job in JOBS
+        .iter()
+        .filter(|job| crate::liveness::judges(job))
+        .filter(|job| gate || job.place != Place::GateMachines)
+    {
+        files.push((
+            directory
+                .join(format!("{}.service.d", job.unit()))
+                .join(DROP_IN),
+            drop_in(job, &program)?,
+        ));
+    }
+    Ok(files)
 }
 
 /// The typed form of the systemd user timer that starts `job`, where its
@@ -289,7 +401,9 @@ fn timer(job: &Job) -> Option<Unit> {
 
 /// What installing the jobs of this machine writes, by its path: each gate
 /// machine's job's units ([`units`]) in `directory`, its service running
-/// the task program copied to `libexec`.
+/// the task program copied to `libexec`; and beside the service of every
+/// job whose liveness the watch judges, the drop-in that records its runs
+/// ([`drop_ins`]).
 ///
 /// # Errors
 ///
@@ -302,6 +416,7 @@ pub fn installed(libexec: &Path, directory: &Path) -> Result<Vec<(PathBuf, Strin
             files.push((directory.join(name), text));
         }
     }
+    files.extend(drop_ins(libexec, directory, true)?);
     Ok(files)
 }
 
@@ -435,6 +550,8 @@ mod tests {
             assignments(&written[0].1),
             owned(&[
                 ("Unit", "Description", "atomos CI: Advisory snapshot"),
+                ("Unit", "StartLimitIntervalSec", "1h"),
+                ("Unit", "StartLimitBurst", "3"),
                 ("Service", "Type", "oneshot"),
                 (
                     "Service",
@@ -541,6 +658,8 @@ mod tests {
             assignments(&written[0].1),
             owned(&[
                 ("Unit", "Description", "atomos CI: Upstream watch"),
+                ("Unit", "StartLimitIntervalSec", "1h"),
+                ("Unit", "StartLimitBurst", "3"),
                 ("Service", "Type", "oneshot"),
                 ("Service", "WorkingDirectory", develop),
                 (
@@ -620,7 +739,12 @@ mod tests {
             .collect();
         assert_eq!(
             bounded,
-            ["advisory-snapshot", "toolchain-snapshot", "upstream-watch"]
+            [
+                "advisory-snapshot",
+                "toolchain-snapshot",
+                "upstream-watch",
+                "jobs-read"
+            ]
         );
         for job in &JOBS {
             let Some(bound) = job.units else {

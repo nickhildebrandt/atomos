@@ -441,6 +441,7 @@ dependencies = [
  "atomos-synthetic",
  "atomos-syscall-process",
  "atomos-task-grammar",
+ "atomos-terminal-text",
  "atomos-test-world",
  "atomos-text-location",
  "atomos-toolchain-file",
