@@ -17,7 +17,8 @@ to M0.133) are not built yet. The three questions it put to the owner
 (Q-642, Q-643, Q-644) are answered ([below](#the-owners-questions)); section
 9 as **amended 2026-12-22** by the owner's answer to Q-643; section 6
 **amended 2026-12-23** by the coordinator's reading of "persistent data" and
-"a gate" ·
+"a gate"; section 11 **amended 2026-12-31** by the coordinator's rulings
+eval-1 (a) and ctx-1 (a) ·
 **Amends:** [0059](0059-the-test-strategy.md) and Q-516, as section 13
 lists: what each test must establish and the depth by integrity level are
 added to 0059's stages; sanitizer runs and bounded proofs would join
@@ -644,6 +645,17 @@ it depends on held. Each app's review adds a heuristic evaluation against
 Nielsen's ten by three evaluators or more, each alone, and a cognitive
 walkthrough of each main task, recorded with the manual's screenshots of
 its steps. Mutation testing tests the tests.
+
+**Amended 2026-12-31** (the coordinator's rulings eval-1 (a) of
+2026-12-30, D-20261230-1133-9, and ctx-1 (a), D-20261230-1224-3; block
+portingevaluation): an app's three evaluators are fresh reviewer agents,
+each alone, and one of them or a fourth walks each main task; the
+evaluation reads the app against ISO 9241-110:2020's seven interaction
+principles beside Nielsen's ten, for the users and contexts of use the
+desktop rulebook's §1 states. How it is made is
+[the porting playbook](../desktop/porting.md)'s step 8.3; the method's
+literature uses people, and the porting record says that this evaluation
+departs from it.
 
 ### 12. What follows
 
