@@ -14,8 +14,8 @@ mod common;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modules::systemd::{self, Service};
 use atomos_program_manifest::{
-    Backoff, Capability, Device, Exception, Kind, Mounting, Network, Patience, ProgramManifest,
-    Recovery, Restart, Root, Succeeding, SystemCalls, Tries, User,
+    Backoff, Capability, Device, Exception, Kind, Mounting, Network, Patience, Preserved,
+    ProgramManifest, Recovery, Restart, Root, Succeeding, SystemCalls, Tries, User,
 };
 
 use common::units::{directives, plain, unit_of};
@@ -934,4 +934,150 @@ fn root_a_project_grants_is_written_for_its_own_service_held_to_the_image_alone(
     .map_err(|error| atomos_error::said(&error))
     .expect_err("a case of atomos's that keeps running, stopped within seconds");
     assert!(why.contains("it runs as root and keeps running"), "{why}");
+}
+
+/// Verifies: what a named account's service keeps withheld from the rest
+/// of its account is in systemd's private places -- `DynamicUser=yes`
+/// beside the account named, which systemd runs it as --, its own alone:
+/// its runtime directory kept past its run (its state directory below);
+/// and the unit module refuses it for a user of the moment's, for root's
+/// and where the service keeps nothing its own alone past its run.
+/// Technique: partition (the runtime directory kept as it must be; a user
+/// of the moment, root, no directory, one not its own alone, a runtime
+/// directory removed as each run ends). Oracle:
+/// systemd.exec(5), `DynamicUser=`, `RuntimeDirectoryPreserve=` and
+/// `StateDirectory=`, as measured on systemd 257 (measurement 0588: the
+/// place below `/var/lib/private`, a person's login and a unit of her
+/// manager refused it by both its paths); systemd's
+/// `exec_directory_is_private`, which keeps a user of the moment's runtime
+/// directory below `/run/private` only where it is kept past its run.
+#[test]
+fn what_an_account_keeps_withheld_is_systemd_s_private_place() {
+    let withheld = ProgramManifest {
+        directories: atomos_program_manifest::Directories {
+            runtime: vec!["kept".to_owned()],
+            runtime_preserved: Preserved::Yes,
+            alone: atomos_program_manifest::Alone {
+                runtime: true,
+                withheld: true,
+                ..atomos_program_manifest::Alone::default()
+            },
+            ..atomos_program_manifest::Directories::default()
+        },
+        user: User::Fixed("ada".to_owned()),
+        ..plain()
+    }
+    .program(&atomos_programs::COMPOSITOR, &[]);
+    let rendered = directives(&unit_of(&Service::declared(withheld.clone())));
+    for (directive, value) in [
+        ("User", "ada"),
+        ("Group", "ada"),
+        ("DynamicUser", "yes"),
+        ("RuntimeDirectory", "kept"),
+        ("RuntimeDirectoryMode", "0700"),
+        ("RuntimeDirectoryPreserve", "yes"),
+    ] {
+        assert_eq!(
+            rendered.get(directive).map(String::as_str),
+            Some(value),
+            "{directive}: {rendered:?}"
+        );
+    }
+    let refused = |program: ProgramManifest| {
+        systemd::install(
+            &mut Rootfs::new(),
+            atomos_modules::systemd::ID,
+            &Service::declared(program),
+        )
+        .expect_err("refused")
+        .to_string()
+    };
+    // A user of the moment's is withheld as it is, and root's from nobody:
+    // each refused, rather than written as `DynamicUser=yes` beside them --
+    // root's as one of its cases otherwise says it (a oneshot that
+    // administers).
+    for unnamed in [
+        ProgramManifest {
+            user: User::Dynamic,
+            ..withheld.clone()
+        },
+        ProgramManifest {
+            user: User::Root(Root::Storage),
+            capabilities: vec![Capability::Administer],
+            kind: Kind::Oneshot,
+            ..withheld.clone()
+        },
+    ] {
+        let user = unnamed.user.clone();
+        let said = refused(unnamed);
+        assert!(
+            said.contains("which only a named account's is"),
+            "{user:?}: {said}"
+        );
+    }
+    // Nothing of its own alone that systemd makes private: no directory,
+    // one the account may enter, one removed as each run ends -- systemd
+    // leaves that at `/run/<name>`, the account's.
+    for directories in [
+        atomos_program_manifest::Directories {
+            runtime: Vec::new(),
+            ..withheld.directories.clone()
+        },
+        atomos_program_manifest::Directories {
+            alone: atomos_program_manifest::Alone {
+                runtime: false,
+                ..withheld.directories.alone
+            },
+            ..withheld.directories.clone()
+        },
+        atomos_program_manifest::Directories {
+            runtime_preserved: Preserved::No,
+            ..withheld.directories.clone()
+        },
+    ] {
+        let unkept = refused(ProgramManifest {
+            directories,
+            ..withheld.clone()
+        });
+        assert!(
+            unkept.contains("and it keeps nothing its own alone past its run"),
+            "{unkept}"
+        );
+    }
+}
+
+/// Verifies: a named account's state directory, its own alone, is withheld
+/// so as well: `DynamicUser=yes` beside the account, and the directory
+/// `0700`. Technique: example. Oracle: systemd.exec(5), `DynamicUser=` and
+/// `StateDirectory=` (measurement 0588: the place below
+/// `/var/lib/private`).
+#[test]
+fn an_account_s_state_withheld_is_systemd_s_private_place_too() {
+    let state = ProgramManifest {
+        directories: atomos_program_manifest::Directories {
+            state: vec!["kept".to_owned()],
+            alone: atomos_program_manifest::Alone {
+                state: true,
+                withheld: true,
+                ..atomos_program_manifest::Alone::default()
+            },
+            ..atomos_program_manifest::Directories::default()
+        },
+        user: User::Fixed("ada".to_owned()),
+        ..plain()
+    }
+    .program(&atomos_programs::COMPOSITOR, &[]);
+    let rendered = directives(&unit_of(&Service::declared(state)));
+    for (directive, value) in [
+        ("User", "ada"),
+        ("DynamicUser", "yes"),
+        ("StateDirectory", "kept"),
+        ("StateDirectoryMode", "0700"),
+    ] {
+        assert_eq!(
+            rendered.get(directive).map(String::as_str),
+            Some(value),
+            "{directive}: {rendered:?}"
+        );
+    }
 }

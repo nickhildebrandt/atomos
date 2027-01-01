@@ -471,6 +471,12 @@ pub static SCROLLING: Command = claimed(
     &TIMED,
     "Measure what the desktop spends while a folder of Files is scrolled with two fingers",
 );
+/// `overview-shaders`.
+pub static OVERVIEW_SHADERS: Command = claimed(
+    Claim::OverviewShaders,
+    &ROOT_ALONE,
+    "Judge that a second start of the overview compiles none of the shaders its first kept",
+);
 
 /// The claims' commands, in the order of [`Claim::ALL`].
 pub static CLAIMS: [&Command; 49] = [
@@ -523,6 +529,7 @@ pub static CLAIMS: [&Command; 49] = [
     &DMABUF,
     &TYPING,
     &SCROLLING,
+    &OVERVIEW_SHADERS,
 ];
 
 /// What a bomb of the `storm` claim describes it is.
@@ -741,6 +748,7 @@ static COMMANDS: [&Command; 55] = [
     &DMABUF,
     &TYPING,
     &SCROLLING,
+    &OVERVIEW_SHADERS,
     &CAPTURE,
     &LIST,
     &SWEEP,

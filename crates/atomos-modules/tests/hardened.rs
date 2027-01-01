@@ -485,6 +485,7 @@ const QUIET: Daemon = Daemon {
     alone: Alone {
         runtime: false,
         state: false,
+        withheld: false,
     },
     state: None,
     configuration_mode: None,
@@ -543,6 +544,7 @@ fn a_daemon_is_hardened_as_it_is_described() {
             alone: Alone {
                 runtime: true,
                 state: true,
+                withheld: false,
             },
             state: Some("quiet"),
             configuration_mode: Some(0o2750),
@@ -706,6 +708,7 @@ fn a_daemon_is_refused_where_its_description_cannot_be_said() {
                 alone: Alone {
                     runtime: false,
                     state: false,
+                    withheld: false,
                 },
                 ..QUIET
             },
@@ -821,6 +824,7 @@ fn a_directory_its_own_alone_is_refused_where_the_daemon_names_none() {
                 alone: Alone {
                     runtime: true,
                     state: false,
+                    withheld: false,
                 },
                 ..QUIET
             },
@@ -833,6 +837,7 @@ fn a_directory_its_own_alone_is_refused_where_the_daemon_names_none() {
                 alone: Alone {
                     runtime: false,
                     state: true,
+                    withheld: false,
                 },
                 ..QUIET
             },

@@ -175,6 +175,17 @@ pub fn read(machine: &Machine, pids: &[u32], bounds: (usize, usize)) -> Result<R
     })
 }
 
+/// Whether a compositor said in what the journal held of it that it draws
+/// by the processor ([`Drawing::InSoftware`]): what the claim
+/// `overview-shaders` is unmet by, where GTK draws with Cairo and compiles
+/// no shader ([`crate::claims::overview_shaders`]).
+#[must_use]
+pub fn in_software(read: &Read) -> bool {
+    read.lines
+        .iter()
+        .any(|said| said.is(Drawing::InSoftware.message()))
+}
+
 /// How one compositor draws, as its entries say.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Drawn {
@@ -314,7 +325,7 @@ mod tests {
     use atomos_node::journal::file::File;
     use proptest::prelude::*;
 
-    use super::{NODE, Read, Said, judged, read, record, run};
+    use super::{NODE, Read, Said, in_software, judged, read, record, run};
     use crate::command::Settings;
     use crate::journal_reader::{BATCH, BATCHES, BOOT_ID, JOURNALS, MACHINE_ID, identity};
     use crate::machine::Machine;
@@ -468,6 +479,20 @@ mod tests {
         let mut both = said(903, &IN_SOFTWARE);
         both.lines.extend(said(904, &ON_THE_GPU).lines);
         assert_eq!(judged(&[903, 904], &both).verdict, Verdict::Unmet);
+    }
+
+    /// Verifies: a session is drawn in software where any compositor said
+    /// so, and not where each said it draws on a GPU or said nothing.
+    /// Technique: partition. Oracle: the compositor's entries' meaning
+    /// (decision 0256).
+    #[test]
+    fn a_session_is_in_software_where_any_compositor_said_it_draws_by_the_processor() {
+        assert!(in_software(&said(903, &IN_SOFTWARE)));
+        let mut both = said(904, &ON_THE_GPU);
+        both.lines.extend(said(903, &IN_SOFTWARE).lines);
+        assert!(in_software(&both));
+        assert!(!in_software(&said(904, &ON_THE_GPU)));
+        assert!(!in_software(&said(904, &[])));
     }
 
     #[test]

@@ -234,7 +234,194 @@ pub(crate) fn the_parts_are_units_of_her_session(port: u16, (key, root): (&Path,
         joined.contains("Permission denied") && joined.trim_end().ends_with("refused"),
         "{joined}"
     );
+    her_programs_reach_the_overview_s_shaders_by_no_path(port, (key, root));
     no_part_waits_for_a_service_the_image_lacks(port, root);
+}
+
+/// The place the overview keeps the shaders Mesa compiled for it in
+/// (roadmap M22.802, measurement 0588; the coordinator's ruling of
+/// 2027-01-01) is reached by no program of hers by a path, is found again
+/// by a restart, and is bounded. Read by root: the runtime directory of
+/// hers alone, named by her, which the unit keeps past each run, is
+/// systemd's private place, below root's `0700` `/run/private`, `0700` and
+/// `nobody`'s on the host, hers within the overview's namespace, which the
+/// link Mesa is told leads to; bound writable into the
+/// overview's own mount namespace, and Mesa told the place and the most it keeps there, said beside what
+/// `/run` holds at most. Then tried by programs of hers -- her login and a
+/// unit of her own manager, as her apps are -- each listing the place and
+/// writing into it, by the link and by the private place: each refused by
+/// the kernel's permission check, and nothing planted found by root; the
+/// breaker, the same tries on a place of her own, `/run/user/<uid>`, listed
+/// and written, so that a refusal is the place's and not the tries'. Then
+/// a mark of root's laid in the place, and the overview restarted and
+/// served again as a new process: the mark is still there. The overview's
+/// own root, `/proc/<pid>/root`, is not tried: it opens every place the
+/// overview writes to a process of hers that sees it in `/proc`
+/// (measurement 0588), the way this place shares with all of them.
+fn her_programs_reach_the_overview_s_shaders_by_no_path(port: u16, (key, root): (&Path, &Path)) {
+    let unit = unit("overview");
+    let pid = property(port, root, &unit, "MainPID");
+    let place = atomos_programs::overview_shaders_kept("ada");
+    let kept = atomos_programs::overview_shaders_private("ada");
+    let held = as_root(
+        port,
+        root,
+        &format!(
+            "stat -c '%a %U %n' /run/private {kept}; readlink {place}; awk '$5 == \"{kept}\" {{ \
+             print \"bound\", substr($6, 1, 3) }}' /proc/{pid}/mountinfo; tr '\\0' '\\n' < \
+             /proc/{pid}/environ | grep '^MESA_SHADER_CACHE' | sort"
+        ),
+    );
+    println!("{READ} the overview's place for its shaders, by root:\n{held}");
+    assert_eq!(
+        held.lines().collect::<Vec<_>>(),
+        [
+            "700 root /run/private".to_owned(),
+            format!("700 nobody {kept}"),
+            format!("private/{}", atomos_programs::overview_shaders("ada")),
+            "bound rw,".to_owned(),
+            format!("MESA_SHADER_CACHE_DIR={place}"),
+            "MESA_SHADER_CACHE_MAX_SIZE=16M".to_owned(),
+        ],
+        "{held}"
+    );
+    hers_within_the_overview(port, root, &pid, &place);
+    // The bound beside what `/run` holds at most: memory, as the place is.
+    let run = as_root(port, root, "df --output=size -B1 /run | tail -n 1");
+    println!(
+        "{READ} /run holds at most {} bytes; Mesa keeps at most 16 MiB in the overview's place",
+        run.trim()
+    );
+    let size: u64 = run
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("/run's size: {run}"));
+    assert!(size > 16 << 20, "{size}");
+    let uid = as_root(port, root, "id -u ada").trim().to_owned();
+    let own = format!("/run/user/{uid}");
+    let tried = super::desktop::as_ada(
+        port,
+        key,
+        &format!(
+            "tries='for p in {place} {kept} {own}; do if said=$( (ls \"$p\" > /dev/null) \
+             2>&1); then echo \"listed $p\"; else echo \"refused listing $p: $said\" | tr -d \
+             \"\\n\"; echo; fi; if said=$( (echo x > \"$p/planted\") 2>&1); then echo \"written \
+             $p\"; else echo \"refused writing $p: $said\" | tr -d \"\\n\"; echo; fi; done; rm -f \
+             {own}/planted'; sh -c \"$tries\" | sed 's/^/login: /'; systemd-run --user --wait \
+             --pipe --quiet -- sh -c \"$tries\" | sed 's/^/unit: /'"
+        ),
+        "her programs could not try the overview's place",
+    );
+    println!("{READ} her programs tried the overview's place:\n{tried}");
+    for by in ["login", "unit"] {
+        // Each refused by the kernel's permission check, not for want of
+        // the path: listing and writing, by the link and the private place.
+        assert_eq!(
+            tried
+                .lines()
+                .filter(|line| line.starts_with(&format!("{by}: refused "))
+                    && line.ends_with("Permission denied"))
+                .count(),
+            4,
+            "{tried}"
+        );
+        // The breaker: a place of her own, listed and written by the same
+        // tries.
+        for done in ["listed", "written"] {
+            assert!(
+                tried
+                    .lines()
+                    .any(|line| line == format!("{by}: {done} {own}")),
+                "{by} {done}: {tried}"
+            );
+        }
+    }
+    let planted = as_root(
+        port,
+        root,
+        &format!("find {kept} -name planted | sed 's/^/planted: /'"),
+    );
+    assert_eq!(planted.trim(), "", "{planted}");
+    the_overview_s_place_is_found_again_by_its_restart(port, root, (&unit, &pid), &kept);
+}
+
+/// The overview's place for its shaders, `place` as its unit sees it, is
+/// hers within the overview's own mount namespace, where Mesa writes it:
+/// on the host systemd 257 keeps a runtime directory of a user of the
+/// moment kept past its run `nobody`'s below root's `/run/private`, and
+/// maps it to the account the unit runs as in the unit's namespace -- so
+/// that no other account's process owns it by its uid, hers neither. Read
+/// by root entering that namespace (`nsenter`), and written there as her,
+/// the overview's process `pid` showing the way in.
+fn hers_within_the_overview(port: u16, root: &Path, pid: &str, place: &str) {
+    let seen = as_root(
+        port,
+        root,
+        &format!(
+            "in='nsenter --target {pid} --mount --'; $in stat -L -c '%a %U' {place}; $in setpriv \
+             --reuid=$(id -u ada) --regid=$(id -g ada) --clear-groups -- sh -c 'echo x > \
+             {place}/hers' && echo written; $in rm {place}/hers"
+        ),
+    );
+    println!("{READ} the overview's place within its namespace, by root and as her:\n{seen}");
+    assert_eq!(
+        seen.lines().collect::<Vec<_>>(),
+        ["700 ada", "written"],
+        "{seen}"
+    );
+}
+
+/// A restart of the overview finds its place for its shaders as it was
+/// ([`her_programs_reach_the_overview_s_shaders_by_no_path`]): a mark of
+/// root's laid in `kept`, the overview's unit `unit`, whose process is
+/// `pid`, started anew and served again by the compositor as a new
+/// process, and the mark still there, the place still `0700` and kept by
+/// systemd as it was ([`hers_within_the_overview`]).
+fn the_overview_s_place_is_found_again_by_its_restart(
+    port: u16,
+    root: &Path,
+    (unit, pid): (&str, &str),
+    kept: &str,
+) {
+    let laid = as_root(
+        port,
+        root,
+        &format!("touch {kept}/restart-mark && date +%s.%N"),
+    );
+    let since: f64 = laid
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("the machine's time: {laid}"));
+    as_root(port, root, &format!("systemctl restart {unit}"));
+    let again = property(port, root, unit, "MainPID");
+    assert_ne!(again, pid, "{unit} was not started anew");
+    entry_in_the_journal(
+        port,
+        root,
+        since,
+        (
+            &[&COMPOSITOR_SHELL_PART_SERVED],
+            &format!("{OVERVIEW_SERVED} {again} of its unit"),
+        ),
+        Timeout::Answer.duration(),
+    );
+    let found = as_root(
+        port,
+        root,
+        &format!(
+            "stat -c '%a %U %n' {kept}; stat -c '%U %n' {kept}/restart-mark && rm \
+             {kept}/restart-mark"
+        ),
+    );
+    println!("{READ} after the overview's restart, by root:\n{found}");
+    assert_eq!(
+        found.lines().collect::<Vec<_>>(),
+        [
+            format!("700 nobody {kept}"),
+            format!("root {kept}/restart-mark"),
+        ],
+        "{found}"
+    );
 }
 
 /// What GLib says of a D-Bus call that waited its whole deadline for an

@@ -760,8 +760,11 @@ impl Compiler<'_> {
         let directories = &program.directories;
         let mut grants = Vec::new();
         // A user of the moment's state is under /var/lib/private, which
-        // /var/lib/<name> links to (systemd.exec(5), DynamicUser=).
-        let state_root = if program.user == User::Dynamic {
+        // /var/lib/<name> links to (systemd.exec(5), DynamicUser=), and so
+        // is a named account's that keeps it withheld, by the same
+        // directive.
+        let private = program.user == User::Dynamic || directories.alone.withheld;
+        let state_root = if private {
             "/var/lib/private"
         } else {
             "/var/lib"
@@ -770,12 +773,11 @@ impl Compiler<'_> {
         // /run/private, which /run/<name> links to: a directory kept for
         // a uid the next service may be given is kept where no other
         // service reaches it (systemd's `exec_directory_is_private`).
-        let runtime_root =
-            if program.user == User::Dynamic && directories.runtime_preserved != Preserved::No {
-                "/run/private"
-            } else {
-                "/run"
-            };
+        let runtime_root = if private && directories.runtime_preserved != Preserved::No {
+            "/run/private"
+        } else {
+            "/run"
+        };
         for (directive, root, names, access) in [
             (
                 "StateDirectory",

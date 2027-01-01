@@ -163,6 +163,7 @@ pub(crate) const SUPPLICANT: systemd::Daemon<'static> = systemd::Daemon {
     alone: atomos_program_manifest::Alone {
         runtime: false,
         state: false,
+        withheld: false,
     },
     state: None,
     configuration_mode: None,
@@ -311,6 +312,7 @@ pub(crate) const BLUEZ: systemd::Daemon<'static> = systemd::Daemon {
     alone: atomos_program_manifest::Alone {
         runtime: false,
         state: false,
+        withheld: false,
     },
     state: Some("bluetooth"),
     // Debian's unit asks 0555 of /etc/bluetooth, which its package lays

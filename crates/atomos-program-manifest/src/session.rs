@@ -366,6 +366,35 @@ pub const MESA_ENVIRONMENT: [(Variable, &str); 1] = [(
     "true",
 )];
 
+/// Where Mesa keeps the shaders a GPU's driver compiled for a program, to
+/// take them from at its next start rather than compile them again
+/// (`MESA_SHADER_CACHE_DIR`): said where the program's unit gives it a
+/// place of its own for them that no other process of its account reaches
+/// by a path -- the overview's (measurement 0588), whose start compiles
+/// 1.47 times the processor time without them. Never a place of the home,
+/// which every process of the person's may fill
+/// ([`atomos_programs::SHELL_HOME_PLACES`]).
+pub const SHADER_CACHE: Variable = match Variable::new("MESA_SHADER_CACHE_DIR") {
+    Ok(variable) => variable,
+    Err(_) => panic!("MESA_SHADER_CACHE_DIR is a variable a unit sets"),
+};
+
+/// The most Mesa keeps in a program's [`SHADER_CACHE`]
+/// (`MESA_SHADER_CACHE_MAX_SIZE`), past which it takes away what was used
+/// least lately: 16 MiB, twelve times what the overview's first start keeps
+/// on the desktop's QEMU machine drawn with virgl (1,325,140 bytes,
+/// measurement 0588) -- a GPU's own driver keeps its machine code beside
+/// what virgl keeps -- and a bound on the memory it takes there, as `/run`
+/// is memory, smaller than `/var`: a small share of what `/run` holds at
+/// most, which the desktop's QEMU test says beside it.
+pub const SHADER_CACHE_BOUND: (Variable, &str) = (
+    match Variable::new("MESA_SHADER_CACHE_MAX_SIZE") {
+        Ok(variable) => variable,
+        Err(_) => panic!("MESA_SHADER_CACHE_MAX_SIZE is a variable a unit sets"),
+    },
+    "16M",
+);
+
 impl Session {
     /// The variables its unit takes out of its program's environment once
     /// PAM has set its own (`UnsetEnvironment=`): [`SESSION_UNSET`], and
