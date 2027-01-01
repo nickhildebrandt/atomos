@@ -49,8 +49,11 @@
 //! the binary of Debian's `6.12.121+deb13-amd64` too, and the testkit's
 //! QEMU guest sees the refusal, the message and the parameter's value.
 //!
-//! The categories are the owner's (Q-064, Q-074); the names are the Debian
-//! kernel's, each root with everything that depends on it.
+//! The categories are the owner's (Q-064, Q-074; NVIDIA's, decision 0407;
+//! the HID bridges', the coordinator's ruling D-20261229-2346-2 on the
+//! owner's decision 0310 and the owner's words of 2026-12-27,
+//! D-20261227-1233 and D-20261227-1240); the names are the Debian kernel's,
+//! each root with everything that depends on it.
 
 use atomos_kernel_modules::Name;
 
@@ -59,8 +62,11 @@ use atomos_kernel_modules::Name;
 ///
 /// Signed is not the same as wanted: every one of these is a Debian module
 /// with a Debian signature, and every one of them is attack surface on a
-/// machine that has no use for it. The categories are the owner's (Q-064); the
-/// names are the Debian kernel's, each root with everything that depends on it.
+/// machine that has no use for it. The categories are the owner's (Q-064; the
+/// HID bridges', the coordinator's ruling D-20261229-2346-2 on the owner's
+/// decision 0310 and the owner's words of 2026-12-27, D-20261227-1233 and
+/// D-20261227-1240); the names are the Debian kernel's, each root with
+/// everything that depends on it.
 pub const BLOCKED: &[(&str, &[&str])] = &[
     (
         "network protocols no atomos machine speaks and no hardware needs, and \
@@ -205,6 +211,29 @@ pub const BLOCKED: &[(&str, &[&str])] = &[
             "rivafb",
         ],
     ),
+    (
+        "the HID bridges of makers' boards: the kernel gives a USB device that \
+         says it is one an I2C bus, GPIO lines, an ADC or a framebuffer, chosen \
+         by the IDs the device gives alone, and decision 0310 admits a HID \
+         interface at a locked machine, where the driver those IDs name binds. \
+         No supported machine has one (D-20261229-2346-2: neither built nor \
+         loaded; decision 0310's bridges are the blocklist's)",
+        &[
+            // Each a leaf: no module of Debian's 6.12 needs one
+            // (`modules.dep`), and none is built in. The IDs each binds on
+            // the USB bus, its `hid_device_id` table, and what it gives
+            // there, as Debian's 6.12.121 modules register it: Silicon
+            // Labs' CP2112 (10c4:ea90), an I2C bus and GPIO lines; FTDI's
+            // FT260 (0403:6030), an I2C bus; Microchip's MCP2221
+            // (04d8:00dd), an I2C bus, GPIO lines, an ADC and a DAC; and
+            // the picoLCD (04d8:c002, and its boot loader 04d8:f002), a
+            // framebuffer, a backlight, LEDs and an infrared receiver.
+            "hid-cp2112",
+            "hid-ft260",
+            "hid-mcp2221",
+            "hid-picolcd",
+        ],
+    ),
 ];
 
 /// Every name [`BLOCKED`] lists, in its order.
@@ -341,6 +370,15 @@ mod tests {
         assert!(blocked("i2c-nvidia-gpu"));
         assert!(blocked("nvidiafb"));
         assert!(blocked("rivafb"));
+        // The four HID bridges (D-20261229-2346-2), in either spelling;
+        // the HID bus's own modules and the generic driver are not.
+        assert!(blocked("hid-cp2112"));
+        assert!(blocked("hid_ft260"));
+        assert!(blocked("hid-mcp2221"));
+        assert!(blocked("hid_picolcd"));
+        assert!(!blocked("hid"));
+        assert!(!blocked("usbhid"));
+        assert!(!blocked("hid-generic"));
     }
 
     #[test]
