@@ -18,6 +18,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::net::IpAddr;
 use std::os::fd::BorrowedFd;
 
 use atomos_ip_address::Prefix;
@@ -208,7 +209,60 @@ pub enum Action {
     },
 }
 
+/// The addresses a write names, which the journal has in fields of their
+/// own, written as personal, and never in its text: an address learnt on
+/// another's network, and its router, tell where the machine and its
+/// person are (the coordinator's ruling on coretech-r148's finding 1,
+/// 2027-01-01). A write's text in the alternate form, `{:#}`, says none of
+/// them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Addressed {
+    /// The machine's own address it adds or takes away.
+    pub local: Option<Prefix>,
+    /// Where the route it writes goes to.
+    pub destination: Option<Prefix>,
+    /// The router the route it writes goes through.
+    pub gateway: Option<IpAddr>,
+}
+
 impl Action {
+    /// The addresses the write names: an address's, or a route's
+    /// destination and router; none for a write of anything else.
+    #[must_use]
+    pub const fn addressed(&self) -> Addressed {
+        match self {
+            Self::AddAddress { local, .. } | Self::DeleteAddress { local, .. } => Addressed {
+                local: Some(*local),
+                destination: None,
+                gateway: None,
+            },
+            Self::AddRoute(route, _) | Self::ReplaceRoute(route, _) | Self::DeleteRoute(route) => {
+                Addressed {
+                    local: None,
+                    destination: Some(route.destination),
+                    gateway: route.gateway,
+                }
+            }
+            Self::Create { .. }
+            | Self::Enslave { .. }
+            | Self::Configure { .. }
+            | Self::Offload { .. }
+            | Self::Filter { .. }
+            | Self::Flag { .. }
+            | Self::Vlans { .. }
+            | Self::Unvlan { .. }
+            | Self::Country(_)
+            | Self::Radios { .. }
+            | Self::SetUp { .. }
+            | Self::AddRule(_)
+            | Self::DeleteRule(_) => Addressed {
+                local: None,
+                destination: None,
+                gateway: None,
+            },
+        }
+    }
+
     /// The phase of a transaction the write is of, in its word (research
     /// section 4.9): `create` (T2), `protect` (T3), `address` (T4), `up`
     /// (T5) and `route` (T6) as a link comes, `down` and `withdraw` as what
@@ -316,6 +370,9 @@ impl fmt::Display for Controlled {
     }
 }
 
+/// A write in words: with the addresses it names, or -- in the alternate
+/// form, `{:#}`, which the journal's text is written in -- without them,
+/// each said in a field of its own ([`Addressed`]).
 impl fmt::Display for Action {
     #[expect(
         clippy::too_many_lines,
@@ -334,6 +391,9 @@ impl fmt::Display for Action {
             ),
             Self::Enslave { link, master: None } => {
                 write!(formatter, "taking {} out of its master", link.name)
+            }
+            Self::AddAddress { link, .. } if formatter.alternate() => {
+                write!(formatter, "adding an address to {}", link.name)
             }
             Self::AddAddress { link, local } => {
                 write!(formatter, "adding the address {local} to {}", link.name)
@@ -412,6 +472,26 @@ impl fmt::Display for Action {
                 link.name,
                 if *up { "up" } else { "down" }
             ),
+            Self::AddRoute(route, link) if formatter.alternate() => write!(
+                formatter,
+                "adding a route in table {} by {}{}",
+                route.table,
+                link.name,
+                Controlled(route.congestion)
+            ),
+            Self::ReplaceRoute(route, link) if formatter.alternate() => write!(
+                formatter,
+                "replacing a route in table {} by {}{}",
+                route.table,
+                link.name,
+                Controlled(route.congestion)
+            ),
+            Self::DeleteRoute(route) if formatter.alternate() => {
+                write!(formatter, "taking away a route in table {}", route.table)
+            }
+            Self::DeleteAddress { link, .. } if formatter.alternate() => {
+                write!(formatter, "taking an address away from {}", link.name)
+            }
             Self::AddRoute(route, link) => write!(
                 formatter,
                 "adding the route to {} in table {} by {}{}",

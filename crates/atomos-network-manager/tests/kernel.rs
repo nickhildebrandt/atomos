@@ -30,7 +30,7 @@ use atomos_network_manager::control::Fact;
 use atomos_network_manager::enumeration::{Controller, Enumeration};
 use atomos_network_manager::hosting::Engines;
 use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
-use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, PROTOCOL, Subject};
+use atomos_network_manager::kernel::{Action, Addressed, Kernel, MAIN, Made, PROTOCOL, Subject};
 use atomos_network_manager::model::{
     CauseKind, Delta, Kind as ObjectKind, LinkState, Model, Object,
 };
@@ -725,7 +725,8 @@ fn what_the_kernel_holds_follows_the_plan_and_the_facts() {
 fn refused(kernel: &mut Rtnetlink, action: &Action, errno: i32) {
     match kernel.apply(action) {
         Err(Error::Refused { what, source, .. }) => {
-            assert_eq!(what, action.to_string());
+            // The refusal says the write without the addresses it names.
+            assert_eq!(what, format!("{action:#}"));
             assert_eq!(source.raw_os_error(), Some(errno), "{action}");
         }
         other => panic!("{action}: {other:?}"),
@@ -1676,6 +1677,82 @@ fn a_card_plugged_in_after_the_service_is_ready_is_made_on_udev_s_event() {
     );
 }
 
+#[test]
+fn a_write_in_the_journal_s_words_names_no_address_and_gives_each_to_its_field() {
+    let uplink = Subject {
+        index: 2,
+        name: "uplink".to_owned(),
+    };
+    let router = IpAddr::V4(Ipv4Addr::new(203, 0, 113, 1));
+    let route = KernelRoute {
+        table: 1001,
+        destination: prefix("0.0.0.0/0"),
+        gateway: Some(router),
+        link: Some(uplink.index),
+        metric: 0,
+        protocol: PROTOCOL,
+        kind: UNICAST,
+        congestion: None,
+    };
+    let host = KernelRoute {
+        destination: prefix("203.0.113.1/32"),
+        gateway: None,
+        ..route
+    };
+    let local = prefix("203.0.113.10/24");
+    let writes = [
+        (
+            Action::AddAddress {
+                link: uplink.clone(),
+                local,
+            },
+            "adding an address to uplink",
+            (Some(local), None, None),
+        ),
+        (
+            Action::DeleteAddress {
+                link: uplink.clone(),
+                local,
+            },
+            "taking an address away from uplink",
+            (Some(local), None, None),
+        ),
+        (
+            Action::AddRoute(host, uplink.clone()),
+            "adding a route in table 1001 by uplink",
+            (None, Some(host.destination), None),
+        ),
+        (
+            Action::ReplaceRoute(route, uplink.clone()),
+            "replacing a route in table 1001 by uplink",
+            (None, Some(route.destination), Some(router)),
+        ),
+        (
+            Action::DeleteRoute(route),
+            "taking away a route in table 1001",
+            (None, Some(route.destination), Some(router)),
+        ),
+    ];
+    for (action, said, (local, destination, gateway)) in writes {
+        assert_eq!(format!("{action:#}"), said);
+        assert_ne!(action.to_string(), said);
+        assert_eq!(
+            action.addressed(),
+            Addressed {
+                local,
+                destination,
+                gateway
+            }
+        );
+    }
+    let up = Action::SetUp {
+        link: uplink,
+        up: true,
+    };
+    assert_eq!(format!("{up:#}"), up.to_string());
+    assert_eq!(up.addressed(), Addressed::default());
+}
+
 /// A model as a service keeps it: the uplink's lease taken.
 fn kept_with_a_lease() -> Model {
     let mut transactions = Transactions::new(gateway(), true, Layers::default());
@@ -1792,6 +1869,14 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
                 "{journal}"
             );
             assert!(ip(&["address", "show", "dev", "uplink"]).contains("203.0.113.10"));
+            // What it wrote of the lease is said without the lease's address
+            // and its router -- where the machine is -- each in a field of
+            // its own (coretech-r148's finding 1).
+            assert!(
+                journal.contains("[network-manager-written] adding an address to uplink\n")
+                    && !journal.contains("203.0.113."),
+                "{journal}"
+            );
             // Its lineage goes on, no new one drawn, and the next model is
             // kept under the other name.
             assert_eq!(keeping.took.as_deref(), Some("model-a"));
