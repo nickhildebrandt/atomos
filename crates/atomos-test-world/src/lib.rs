@@ -533,6 +533,14 @@ pub const JOURNAL_COPIERS_RUN: &str = "atomos-test-journal";
 /// boot handed over, as journald forwards an entry.
 pub const JOURNAL_HANDED_UP_TO: &str = "/run/atomos-test-journal/handed";
 
+/// What the copier writes as the `_TRANSPORT` of an entry of its own, put
+/// into the boot's copy where entries before the one after it were not all
+/// handed over, its `MESSAGE` why: a copy that holds one fails the harness's
+/// judge. journald alone gives an entry its `_TRANSPORT` and knows none of
+/// this name, so that no process on the machine can write one
+/// (systemd.journal-fields(7), "Trusted Journal Fields").
+pub const JOURNAL_LACKS: &str = "atomos-test-journal-lacks";
+
 /// The drop-in by which the test daemon takes the journal off the console
 /// for the attack round, read after [`JOURNAL_ON_THE_CONSOLE`] and before
 /// a breaker's (`zz-atomos-broken.conf`), in `/run`, which a start empties:

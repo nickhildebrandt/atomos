@@ -34,8 +34,9 @@
 //! kernel's banner, its first line -- the machine hands its journal over
 //! from there (`atomos-testd`'s `hand-journal`, row 8d6b2bf092), and the
 //! console fills nothing in --; and a journal that could not be read whole,
-//! begun after a boot's start, or journald's word that it missed the
-//! kernel's lines, failing the test as a gap does.
+//! begun after a boot's start, the copier's word that entries are missing
+//! at a place in it ([`atomos_test_world::JOURNAL_LACKS`]), or journald's
+//! that it missed the kernel's lines, failing the test as a gap does.
 //!
 //! Where the daemon runs, it says in its transcript -- its own port, which
 //! no other writer shares ([`atomos_test_world::transcript`]) -- the
@@ -233,8 +234,8 @@ fn read_whole(export: &[u8]) -> Result<Vec<Exported>, usize> {
 /// `SYSLOG_FACILITY=0`; a process that writes to `/dev/kmsg` is given
 /// another), each its own line. Read whole and from each boot's start, or
 /// failing: a journal that stops inside an entry, a boot's copy that does
-/// not begin with the kernel's banner, journald's word that it missed
-/// lines of the kernel's, and a journal without a line of the kernel's
+/// not begin with the kernel's banner, the copier's word that it lacks
+/// entries, journald's that it missed lines of the kernel's, and a journal without a line of the kernel's
 /// each fail. Nothing is taken from the console: what a boot's copy left
 /// out of its start is lost to the judge, and fails.
 ///
@@ -258,9 +259,10 @@ pub fn refused_nothing_in_the_journal(export: &[u8], why: &'static str) -> Resul
 
 /// The kernel's records of `export`, as [`refused_nothing_in_the_journal`]
 /// reads them, and what of the journal itself fails it: an entry it stops
-/// inside, a boot's copy begun after its start ([`begun_late`]), journald's
-/// word that it missed lines of the kernel's, no line of the kernel's at
-/// all.
+/// inside, a boot's copy begun after its start ([`begun_late`]), the
+/// copier's word that it lacks entries
+/// ([`atomos_test_world::JOURNAL_LACKS`]), journald's that it missed lines
+/// of the kernel's, no line of the kernel's at all.
 fn journal_s_console(export: &[u8]) -> (Console, Vec<String>) {
     let mut lines = Vec::new();
     let mut kernel_s = String::new();
@@ -292,6 +294,10 @@ fn journal_s_console(export: &[u8]) -> (Console, Vec<String>) {
             (Some("driver"), _) if refusal::journald_missed_kernel_lines(message) => {
                 lines.push(format!("journald said: {message}"));
             }
+            (Some(atomos_test_world::JOURNAL_LACKS), _) => lines.push(format!(
+                "the machine handed the journal of boot {} over with entries missing: {message}",
+                field("_BOOT_ID").unwrap_or_else(|| "(unnamed)".into())
+            )),
             _ => {}
         }
     }
@@ -810,6 +816,29 @@ mod tests {
                     "the journal of boot c begins after the kernel's banner, at \"started\""
                 ),
             "{lines:?}"
+        );
+    }
+
+    /// Verifies: row d16b2c2768 (a boot's journal handed over in part fails).
+    /// Technique: fault injection -- the kernel's banner, a hole and the
+    /// stream after it, as the machine's copier says one; partition over
+    /// what says so (the copier's entry; the same words as a process's own
+    /// line). Oracle: what was refused in the hole was read by no one, and
+    /// journald alone gives an entry its `_TRANSPORT`.
+    #[test]
+    fn a_journal_handed_over_with_a_hole_after_the_banner_fails() {
+        let banner = kernel_s_of("a", "Linux version 6.12.48+deb13-amd64");
+        let stream = kernel_s_of("a", FIRST);
+        let said = |transport: &str| {
+            format!("{banner}_BOOT_ID=a\n_TRANSPORT={transport}\nMESSAGE=1 of 2\n\n{stream}")
+        };
+        assert_eq!(
+            failed_in_the_journal(&said(atomos_test_world::JOURNAL_LACKS)),
+            ["the machine handed the journal of boot a over with entries missing: 1 of 2"]
+        );
+        assert_eq!(
+            refused_nothing_in_the_journal(said("stdout").as_bytes(), WHY),
+            Ok(())
         );
     }
 

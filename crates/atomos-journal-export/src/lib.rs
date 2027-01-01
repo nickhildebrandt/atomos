@@ -52,6 +52,7 @@ pub mod followed;
 pub mod native;
 
 use std::fmt;
+use std::hash::{DefaultHasher, Hasher};
 
 /// What every entry `journalctl --output=export` writes begins with: its
 /// cursor.
@@ -439,39 +440,130 @@ fn said(entry: &Exported) -> Vec<(&[u8], &[u8])> {
     said
 }
 
-/// The entries of `journal`, journalctl's export of a boot, that stand
-/// after `after` -- the last entry handed over by an earlier connection of
-/// journald's, none where the boot has had none -- and before `first`, the
-/// first entry journald forwarded on its connection now, each written as
-/// journald forwards one ([`as_forwarded`]): what journald took while no
-/// socket took it, which it forwarded nowhere. journald forwards an entry
-/// before it writes it to its file, one entry at a time, so its file keeps
-/// them in the order it forwarded them, and what stands between the two
-/// there is all it took while none took them, each once. None where
-/// `journal` holds no entry that is `first`, or none before it that is
-/// `after` ([`same_entry`]): not yet written, or of another boot.
-#[must_use]
-pub fn between(journal: &[u8], after: Option<&Exported>, first: &Exported) -> Option<Vec<u8>> {
-    let mut head = Vec::new();
+/// What was written of a boot's journal, over one read or several that each
+/// went on where the one before stopped ([`between`]): how many entries, a
+/// running digest of them in their order, and the last. Two are the same
+/// where they wrote the same entries in the same order ([`Written::same`]).
+/// The digest is std's hash of their bytes: it tells two reads of one
+/// journal apart, not a forger's from the machine's.
+#[derive(Debug, Default)]
+pub struct Written {
+    /// How many entries were written.
+    entries: u64,
+    /// The digest of their bytes, each as it was written.
+    digest: DefaultHasher,
+    /// The last one written.
+    last: Option<Exported>,
+}
+
+impl Written {
+    /// How many entries were written.
+    #[must_use]
+    pub fn entries(&self) -> u64 {
+        self.entries
+    }
+
+    /// The last entry written: where a read that goes on begins.
+    #[must_use]
+    pub fn last(&self) -> Option<&Exported> {
+        self.last.as_ref()
+    }
+
+    /// Whether `other` wrote the same entries in the same order.
+    #[must_use]
+    pub fn same(&self, other: &Self) -> bool {
+        (self.entries, self.digest.finish()) == (other.entries, other.digest.finish())
+    }
+
+    /// Writes `entry` onto `head`, and counts it.
+    fn write(
+        &mut self,
+        entry: Exported,
+        head: &mut impl std::io::Write,
+    ) -> Result<(), std::io::Error> {
+        let bytes = as_forwarded(&entry);
+        head.write_all(&bytes)?;
+        self.entries += 1;
+        self.digest.write(&bytes);
+        self.last = Some(entry);
+        Ok(())
+    }
+}
+
+/// Writes onto `head` the entries of `journal`, journalctl's export of a
+/// boot, that stand after `after` -- the last entry handed over by an
+/// earlier connection of journald's, none where the boot has had none --
+/// and before `first`, the first entry journald forwarded on its connection
+/// now, each as journald forwards one ([`as_forwarded`]), and counts them in
+/// `written`: what journald took while no socket took it, which it forwarded
+/// nowhere. journald forwards an entry before it writes it to its file, one
+/// entry at a time, so its file keeps them in the order it forwarded them,
+/// and what stands between the two there is all it took while none took them,
+/// each once.
+///
+/// An entry is written once the next has come ([`followed`]), so that one is
+/// held back at a time, however long the boot's journal is (row d16b2c2768),
+/// and the last of a journal that ends before `first` is never written: its
+/// writer may have stopped inside it, and what is left of it reads as an
+/// entry with fewer fields.
+///
+/// Whether `first` was met, and `after` before it ([`same_entry`]): false
+/// where `journal` holds them not so -- not yet written, or of another
+/// boot --, with what stands after `after` written all the same, never an
+/// entry of `first`'s boot of a later time since its start, which the
+/// stream after `first` holds: the journal is read no further there. A
+/// caller that hands over nothing then asks first, onto
+/// [`std::io::sink`].
+///
+/// # Errors
+///
+/// What `head` answered a write with.
+pub fn between(
+    journal: impl std::io::BufRead,
+    after: Option<&Exported>,
+    first: &Exported,
+    written: &mut Written,
+    head: &mut impl std::io::Write,
+) -> Result<bool, std::io::Error> {
     let mut found = after.is_none();
-    for entry in entries(journal) {
+    let mut latest: Option<Exported> = None;
+    for entry in followed::entries(journal) {
+        if let Some(whole) = latest.take() {
+            written.write(whole, head)?;
+        }
         if same_entry(&entry, first) {
-            return found.then_some(head);
+            return Ok(found);
+        }
+        if is_later(&entry, first) {
+            return Ok(false);
         }
         if found {
-            head.extend(as_forwarded(&entry));
+            latest = Some(entry);
         } else {
             found = after.is_some_and(|after| same_entry(&entry, after));
         }
     }
-    None
+    Ok(false)
+}
+
+/// Whether `entry` is of `first`'s boot and was taken later in it, by its
+/// time since the boot: false where either names no such time.
+fn is_later(entry: &Exported, first: &Exported) -> bool {
+    let since = |of: &Exported| of.text(MONOTONIC)?.parse::<u64>().ok();
+    entry.value("_BOOT_ID") == first.value("_BOOT_ID")
+        && since(entry)
+            .zip(since(first))
+            .is_some_and(|(entry, first)| entry > first)
 }
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::cell::Cell;
+    use std::io::{BufReader, Read, Write};
+
     use proptest::prelude::*;
 
-    use super::{Exported, Field, as_forwarded, between, entries, forwarded, same_entry};
+    use super::{Exported, Field, Written, as_forwarded, between, entries, forwarded, same_entry};
 
     /// The entries of `export`, `journalctl --output=export`'s form, as
     /// [`as_text`] gives them.
@@ -960,6 +1052,12 @@ pub(crate) mod tests {
     /// file was forwarded nowhere, each once.
     #[test]
     fn the_head_is_what_stands_between_the_last_handed_and_the_first_forwarded_entry() {
+        let between = |journal: &[u8], after: Option<&Exported>, first: &Exported| {
+            let mut head = Vec::new();
+            between(journal, after, first, &mut Written::default(), &mut head)
+                .expect("a vector takes every write")
+                .then_some(head)
+        };
         let first = &forwarded(FORWARDED_THIRD)[0];
         let head = between(KEPT, None, first).expect("the third is kept");
         let read = forwarded(&head);
@@ -984,5 +1082,164 @@ pub(crate) mod tests {
         // The last handed over not kept before the first: not found.
         assert_eq!(between(KEPT, Some(&unkept[0]), first), None);
         assert_eq!(between(KEPT, Some(first), first), None);
+    }
+
+    /// Verifies: row d16b2c2768 (a boot's journal is handed over without
+    /// being held). Technique: counting -- a journal of 1000 entries that
+    /// gives one entry a read, and a head that counts the entries written
+    /// onto it. Oracle: no more than the entry being written and the one
+    /// after it were read and not yet written, at every write.
+    #[test]
+    fn the_head_is_written_entry_by_entry_and_one_is_held_at_a_time() {
+        const ENTRIES: usize = 1000;
+        struct Journal<'a> {
+            given: &'a Cell<usize>,
+        }
+        impl Read for Journal<'_> {
+            fn read(&mut self, buffer: &mut [u8]) -> Result<usize, std::io::Error> {
+                let number = self.given.get();
+                if number > ENTRIES {
+                    return Ok(0);
+                }
+                let entry = entry(number);
+                self.given.set(number + 1);
+                buffer[..entry.len()].copy_from_slice(&entry);
+                Ok(entry.len())
+            }
+        }
+        struct Head<'a> {
+            given: &'a Cell<usize>,
+            written: usize,
+            most: usize,
+        }
+        impl Write for Head<'_> {
+            fn write(&mut self, entry: &[u8]) -> Result<usize, std::io::Error> {
+                self.most = self.most.max(self.given.get() - self.written);
+                self.written += 1;
+                Ok(entry.len())
+            }
+            fn flush(&mut self) -> Result<(), std::io::Error> {
+                Ok(())
+            }
+        }
+        fn entry(number: usize) -> Vec<u8> {
+            format!(
+                "__CURSOR=s={number}\n__REALTIME_TIMESTAMP={number}\n\
+                 __MONOTONIC_TIMESTAMP={number}\nMESSAGE=said\n\n"
+            )
+            .into_bytes()
+        }
+        let given = Cell::new(0);
+        let mut head = Head {
+            given: &given,
+            written: 0,
+            most: 0,
+        };
+        let first = entries(&entry(ENTRIES)).remove(0);
+        let journal = BufReader::new(Journal { given: &given });
+        let mut written = Written::default();
+        assert!(between(journal, None, &first, &mut written, &mut head).expect("written"));
+        assert_eq!((head.written, head.most), (ENTRIES, 2));
+        assert_eq!(written.entries(), 1000);
+    }
+
+    /// Verifies: row d16b2c2768 (what a read that does not come to the first
+    /// forwarded entry writes). Technique: fault injection -- the journal cut
+    /// at every byte before the third entry, and without the third, entries
+    /// of a later time, of the same and of another boot in its place.
+    /// Oracle: no entry but a whole one of the journal is written, in order,
+    /// never the last of a cut journal; none of the boot's later than the
+    /// first forwarded; and a second read from the last one written writes
+    /// the rest, the two together counted and digested as one whole read.
+    #[test]
+    fn a_read_that_does_not_come_to_the_first_writes_whole_earlier_entries_alone() {
+        let first = &forwarded(FORWARDED_THIRD)[0];
+        let kept = entries(KEPT);
+        let before: Vec<u8> = kept[..2].iter().flat_map(as_forwarded).collect();
+        let banner = as_forwarded(&kept[0]).len();
+        let mut whole = Written::default();
+        assert!(between(KEPT, None, first, &mut whole, &mut Vec::new()).expect("written"));
+        assert_eq!(whole.entries(), 2);
+
+        let third = KEPT
+            .windows(b"__CURSOR=s=3".len())
+            .position(|at| at == b"__CURSOR=s=3")
+            .expect("the third");
+        for cut in 0..third {
+            let (mut head, mut written) = (Vec::new(), Written::default());
+            let met = between(&KEPT[..cut], None, first, &mut written, &mut head);
+            assert!(!met.expect("written"), "{cut}");
+            assert!(
+                head.is_empty() || head == before[..banner],
+                "cut at {cut}: {}",
+                head.escape_ascii()
+            );
+            assert!(!written.same(&whole), "{cut}");
+            let last = written.last().cloned();
+            let met = between(KEPT, last.as_ref(), first, &mut written, &mut head);
+            assert!(met.expect("written"), "{cut}");
+            assert_eq!(head, before, "{cut}");
+            assert!(written.same(&whole), "{cut}");
+        }
+
+        let later = b"__CURSOR=s=4\n__REALTIME_TIMESTAMP=300\n__MONOTONIC_TIMESTAMP=30\n\
+            _BOOT_ID=b\nMESSAGE=after\n\n__CURSOR=s=5\n__REALTIME_TIMESTAMP=400\n\
+            __MONOTONIC_TIMESTAMP=40\n_BOOT_ID=b\nMESSAGE=later still\n\n";
+        let lacking = [&KEPT[..third], later].concat();
+        let (mut head, mut written) = (Vec::new(), Written::default());
+        let met = between(&lacking[..], None, first, &mut written, &mut head);
+        assert!(!met.expect("written"));
+        assert_eq!(head, before);
+
+        // Another boot's time says nothing of this one's.
+        let other = String::from_utf8_lossy(later).replace("_BOOT_ID=b", "_BOOT_ID=a");
+        let beside = [other.as_bytes(), KEPT].concat();
+        let mut head = Vec::new();
+        let met = between(&beside[..], None, first, &mut Written::default(), &mut head);
+        assert!(met.expect("written"));
+        assert_eq!(forwarded(&head).len(), 4);
+    }
+
+    /// Verifies: row d16b2c2768 (two reads of a boot's journal compared).
+    /// Technique: partition -- the same entries, one fewer, as many with
+    /// one's words changed, and two in the other order. Oracle: the same
+    /// entries in the same order alone are the same.
+    #[test]
+    fn two_reads_are_the_same_where_they_wrote_the_same_entries_in_the_same_order() {
+        let first = &forwarded(FORWARDED_THIRD)[0];
+        let written = |journal: &[u8]| {
+            let mut written = Written::default();
+            between(journal, None, first, &mut written, &mut std::io::sink())
+                .expect("a sink takes every write");
+            written
+        };
+        let kept = entries(KEPT);
+        let third = as_forwarded(&kept[2]);
+        let whole = written(KEPT);
+        let of = |parts: &[&[u8]]| {
+            let export: Vec<u8> = forwarded(&parts.concat())
+                .iter()
+                .enumerate()
+                .flat_map(|(number, entry)| {
+                    let mut export = format!("__CURSOR=s={number}\n").into_bytes();
+                    for field in &entry.fields {
+                        export.extend(framed(field));
+                    }
+                    export.push(b'\n');
+                    export
+                })
+                .collect();
+            written(&export)
+        };
+        let (one, two) = (as_forwarded(&kept[0]), as_forwarded(&kept[1]));
+        let changed = String::from_utf8_lossy(&one).replace("version 6", "version 7");
+        assert!(whole.same(&of(&[&one, &two, &third])));
+        for other in [
+            &[&two[..], &third][..],
+            &[changed.as_bytes(), &two, &third],
+            &[&two, &one, &third],
+        ] {
+            assert!(!whole.same(&of(other)));
+        }
     }
 }

@@ -3152,9 +3152,8 @@ connection at a time --, and as a connection ends its copier keeps the
 last entry it handed over in `/run/atomos-test-journal`, which a boot
 begins empty: the next hands over what stands after that one, not the
 boot from its first entry again. Where its journal holds no such first entry,
-nothing is handed over before it and the copier says so on the kernel's
-log; the harness's judge then finds the boot's copy begun after the
-kernel's banner and fails. The console is never the way the head is
+nothing but an entry of the copier's own is handed over before it, as
+where it is handed over in part (below). The console is never the way the head is
 filled in. journald holds nothing open on a file
 system for it, and neither the socket, the copier nor the test's slices --
 `atomos.slice` and `atomos-test.slice`, laid without systemd's default
@@ -3183,6 +3182,21 @@ target's link wants the socket -- the rule starts it, and Setup's stand-in
 asks for it by a `Wants=` of its own, whose start there would wait for the
 device as long as systemd waits for one; every machine a test image runs on
 is given the port.
+
+A boot's journal is as long as the boot, and the copier runs beside the
+attacks on the machine's memory, so it holds one entry back at a time (row
+d16b2c2768): a read that finds the first entry writes nothing, and the
+journal is read once more, each entry written as soon as the next has come,
+so that one cut short is never written as whole. A read that breaks off is
+gone on with from the last entry written, three reads at most, and ends at
+any entry of the boot later than the first forwarded, which the stream
+holds. What was written is compared with what the read before passed, by
+the count of the entries and a digest of them. Where they differ -- a file
+vacuumed, renamed or left out between the two --, or no read came to the
+first entry, the copier writes an entry of its own where the stream begins
+(`atomos_test_world::JOURNAL_LACKS`, a `_TRANSPORT` no process can give an
+entry), says so on the kernel's log and fails; and the harness's judge
+fails on that entry, whatever the copy begins with.
 
 Every stop of the machine is judged from it as a start is from the
 console ([its stops](#its-stops)).
