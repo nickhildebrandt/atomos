@@ -1211,7 +1211,7 @@ too; `applications` takes those it names and nothing more. Each is named by
 its program's name without `atomos-`, in `snake_case` as every value, and
 what an application needs comes with it and is never named: the Clocks
 bring the service that rings their alarms and the broker that wakes the
-machine for them, Files its thumbnailer. What the session itself is -- the
+machine for them, Files the decode helper. What the session itself is -- the
 compositor, the Secret Service, the Settings -- comes with every desktop.
 
 **Not beside a kiosk.** A kiosk is the machine's screen given to one page or

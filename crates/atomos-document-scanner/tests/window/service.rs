@@ -32,6 +32,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 
+use atomos_desktop_testkit::decode_helper::{self, Carried, Layout};
 use atomos_json::{Map, Value, json};
 use atomos_scanner_interface::reply::INTERFACE;
 use atomos_testkit::own_time::Within;
@@ -48,7 +49,45 @@ const LONGEST_CALL: usize = 1 << 16;
 
 /// A colour JPEG of 120 by 170 pixels: a sky, a sun and a field
 /// (`tests/fixtures/pages/make-fixtures.sh`).
-pub(crate) const PHOTO_JPEG: &[u8] = include_bytes!("../fixtures/pages/photo.jpg");
+const PHOTO_JPEG: &[u8] = include_bytes!("../fixtures/pages/photo.jpg");
+
+/// The photo's width.
+const PHOTO_WIDTH: u32 = 120;
+
+/// The photo's height.
+const PHOTO_HEIGHT: u32 = 170;
+
+/// [`PHOTO_JPEG`] carrying the pixels it was encoded from, as
+/// `make-fixtures.sh` writes them, for the decode helper's stand-in, which
+/// decodes nothing (`decode_helper::carrying`).
+pub(crate) fn photo_jpeg() -> Vec<u8> {
+    let mut samples = Vec::new();
+    for y in 0..PHOTO_HEIGHT {
+        for x in 0..PHOTO_WIDTH {
+            let pixel = if x.abs_diff(80).pow(2) + y.abs_diff(40).pow(2) < 225 {
+                [40, 30, 20]
+            } else if y < 110 {
+                [90 + y / 2, 140 + y / 2, 230]
+            } else {
+                [40 + x / 3, 150 - (y - 110) / 2, 50]
+            };
+            samples.extend(pixel.map(|sample| u8::try_from(sample).unwrap_or(u8::MAX)));
+        }
+    }
+    carried(PHOTO_JPEG, PHOTO_WIDTH, PHOTO_HEIGHT, Layout::Rgb, &samples)
+}
+
+/// `picture` carrying `samples`, `width` by `height` laid as `layout`
+/// says, for the decode helper's stand-in.
+fn carried(picture: &[u8], width: u32, height: u32, layout: Layout, samples: &[u8]) -> Vec<u8> {
+    let frame = Carried {
+        width,
+        height,
+        layout,
+        samples,
+    };
+    decode_helper::carrying(picture, &frame).unwrap_or_else(|| panic!("a frame of its sides"))
+}
 
 /// The width of a page the tests' scanner hands over: A4 at 50 dpi.
 pub(crate) const PAPER_WIDTH: u32 = 413;
@@ -619,6 +658,11 @@ pub(crate) enum Shade {
 /// `shade` across its top, a dark square at its top left corner -- which
 /// shows which way it is turned -- and lines of grey text below.
 pub(crate) fn paper(shade: Shade) -> Vec<u8> {
+    png_of(PAPER_WIDTH, PAPER_HEIGHT, &paper_samples(shade))
+}
+
+/// The RGB samples of a page of [`paper`].
+fn paper_samples(shade: Shade) -> Vec<u8> {
     let band = match shade {
         Shade::Blue => [40, 90, 200],
         Shade::Green => [40, 160, 80],
@@ -642,17 +686,21 @@ pub(crate) fn paper(shade: Shade) -> Vec<u8> {
             samples.extend_from_slice(&pixel);
         }
     }
-    png_of(PAPER_WIDTH, PAPER_HEIGHT, &samples)
+    samples
 }
 
-/// `samples` as an eight-bit RGB PNG of `width` by `height`.
+/// `samples` as an eight-bit RGB PNG of `width` by `height`, carrying them
+/// for the decode helper's stand-in.
 pub(crate) fn png_of(width: u32, height: u32, samples: &[u8]) -> Vec<u8> {
-    png_coloured(width, height, png::ColorType::Rgb, samples)
+    let png = png_coloured(width, height, png::ColorType::Rgb, samples);
+    carried(&png, width, height, Layout::Rgb, samples)
 }
 
-/// `samples` as an eight-bit grey PNG of `width` by `height`.
+/// `samples` as an eight-bit grey PNG of `width` by `height`, carrying
+/// them for the decode helper's stand-in.
 pub(crate) fn grey_png(width: u32, height: u32, samples: &[u8]) -> Vec<u8> {
-    png_coloured(width, height, png::ColorType::Grayscale, samples)
+    let png = png_coloured(width, height, png::ColorType::Grayscale, samples);
+    carried(&png, width, height, Layout::Grey, samples)
 }
 
 /// `samples` as an eight-bit PNG of `colour`, `width` by `height`.
@@ -676,7 +724,12 @@ fn png_coloured(width: u32, height: u32, colour: png::ColorType, samples: &[u8])
 /// A PNG whose header is whole and whose pixels are cut short: taken in by
 /// its header, refused as it is decoded.
 pub(crate) fn damaged_png() -> Vec<u8> {
-    let whole = paper(Shade::Red);
+    let whole = png_coloured(
+        PAPER_WIDTH,
+        PAPER_HEIGHT,
+        png::ColorType::Rgb,
+        &paper_samples(Shade::Red),
+    );
     let mut damaged = whole[..whole.len() / 2].to_vec();
     // The end chunk, so that the file is read to the cut pixels.
     damaged.extend_from_slice(&[0, 0, 0, 0, b'I', b'E', b'N', b'D', 0xae, 0x42, 0x60, 0x82]);

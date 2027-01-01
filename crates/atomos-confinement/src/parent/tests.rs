@@ -20,7 +20,7 @@ use atomos_testkit::timeout::Timeout;
 use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
 use super::{
-    Cancel, Deadline, Failure, Held, Kept, Ready, Start, Started, Wake, environment, look,
+    Cancel, Deadline, Failure, Heard, Held, Kept, Ready, Start, Started, Wake, environment, look,
     looked_again, map, waited,
 };
 use crate::channel::{self, Channel, Messages, pair};
@@ -743,4 +743,79 @@ proptest! {
             before = Some((served, now));
         }
     }
+}
+
+/// Verifies: decision 0350's one wait: a receive whose cancel was rung
+/// ends the helper and says it was cancelled, rather than waiting for a
+/// message that does not come. Technique: state transition (a helper that
+/// sends nothing; its cancel rung before the wait). Oracle: the failure the
+/// wait is specified to say, and the helper ended.
+#[test]
+fn a_receive_whose_cancel_was_rung_ends_the_helper_and_says_so() {
+    let mut helper = started("/bin/sleep", &["60"]);
+    let cancel = Cancel::new();
+    cancel.cancel();
+    let said = received(&mut helper, Some(&cancel));
+    assert!(matches!(said, Err(Failure::Cancelled { .. })), "{said:?}");
+    assert!(helper.ended(), "the cancelled helper ended");
+}
+
+/// Verifies: decision 0350's one wait for a helper that runs one long
+/// request: a wait whose caller's wake was rung hands it on and leaves the
+/// helper as it is, the wake quieted for the next. Technique: state
+/// transition (a helper that sends nothing; its caller's wake rung before
+/// the wait). Oracle: the wait's specified answer, `Heard::Woken`, the
+/// helper still running, and the wake no longer rung.
+#[test]
+fn a_wait_whose_wake_was_rung_hands_it_on_and_leaves_the_helper_running() {
+    let mut helper = started("/bin/sleep", &["60"]);
+    let wake = Wake::new();
+    wake.ring();
+    let mut buffer = Vec::new();
+    let heard = helper
+        .heard::<Raw, Broken>(&mut buffer, &Deadline::never(), &wake)
+        .expect("heard");
+    assert!(matches!(heard, Heard::Woken), "{heard:?}");
+    assert!(!wake.0.is_rung(), "the wake quieted");
+    assert!(!helper.ended(), "the helper left running");
+    let ended = helper.end().expect("ended");
+    assert_eq!(ended, ChildStatus::Killed(Signal::KILL));
+}
+
+/// Verifies: decision 0350's one wait: a helper that ends without a word
+/// while a process it left behind still holds its channel open is said as
+/// ended, with how it ended, rather than waited for until the deadline.
+/// Technique: state transition (a shell that leaves a sleep holding its
+/// channel and exits at once). Oracle: the failure the wait is specified
+/// to say, `Failure::Ended` with the shell's exit status 0. The sleep's end
+/// is waited for, its channel closed, so that the test leaves no process
+/// running.
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
+)]
+fn a_helper_that_ended_while_its_channel_stays_open_is_said_ended() {
+    let mut helper = started("/bin/sh", &["-c", "sleep 2 & exit 0"]);
+    let said = received(&mut helper, None);
+    assert!(
+        matches!(
+            said,
+            Err(Failure::Ended {
+                ending: Ending(ChildStatus::Exited(0)),
+                ..
+            })
+        ),
+        "{said:?}"
+    );
+    let mut closed = [atomos_syscall::event::PollFd::new(
+        &helper.channel,
+        PollFlags::IN,
+    )];
+    let within = atomos_syscall::time::Timespec::from(Timeout::Answer.duration());
+    atomos_syscall::event::poll(&mut closed, Some(&within)).expect("polled");
+    assert!(
+        matches!(helper.channel.frame(&mut [0; 16], false), Ok(None)),
+        "the sleep ended, its channel closed"
+    );
 }

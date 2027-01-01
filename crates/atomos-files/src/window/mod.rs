@@ -99,7 +99,7 @@ impl Window {
             .property("settings", settings)
             .property("history", history)
             .build();
-        window.imp().thumbnails.set_helper(&machine.thumbnailer);
+        window.imp().thumbnails.set_helper(&machine.decode_helper);
         let _ = window.imp().machine.set(machine.clone());
         crate::file_actions::follow(&machine.installed);
         places::drives(&window);

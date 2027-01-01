@@ -8,7 +8,6 @@
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_document_scanner::messages;
-use atomos_document_scanner::scanning::Scanning;
 use atomos_document_scanner::settings::keys;
 use atomos_document_scanner::window::Window;
 use atomos_document_scanner_model::advice;
@@ -100,14 +99,17 @@ fn status_title(window: &Window) -> String {
     first::<adw::StatusPage>(window).title().to_string()
 }
 
-/// While the scanners are searched for, the status page says so; none
-/// found, it says so and what to check, and nothing can be scanned.
+/// Verifies: while the scanners are searched for, the status page says
+/// so; with the list empty, it says so and what to check, and scanning
+/// stays disabled. Technique: a scenario, the tests' service listing an
+/// empty list. Oracle: the status page's title and text, the service's
+/// calls and the scan action's state.
 fn nothing_found() {
     let service = ScanService::serving(Script::no_scanner());
     let window = Window::new(
         &registered(),
         &fresh_settings(),
-        Scanning::at(service.socket()),
+        crate::scanning_at(service.socket()),
     );
     window.present();
     assert_eq!(status_title(&window), text(messages::SEARCHING));
@@ -222,8 +224,10 @@ fn refreshed() {
     window.destroy();
 }
 
-/// A listing the service refuses is said with what to do, and no scanner
-/// is offered.
+/// Verifies: a listing the service refuses is said with what to do, and
+/// the scanner list stays empty. Technique: error guessing, the tests'
+/// service refusing the listing. Oracle: the status page's title and
+/// text.
 fn listing_refused() {
     let service = ScanService::serving(Script {
         listing: refusal("KeysUnavailable", json!({ "scanner": "" })),
@@ -232,7 +236,7 @@ fn listing_refused() {
     let window = Window::new(
         &registered(),
         &fresh_settings(),
-        Scanning::at(service.socket()),
+        crate::scanning_at(service.socket()),
     );
     window.present();
     let advised =
@@ -253,14 +257,16 @@ fn listing_refused() {
     closed_whole(window, &[shown]);
 }
 
-/// Where no scan service listens, the window says it cannot connect and
-/// that the service is not running.
+/// Verifies: where the scan service's socket is absent, the window says
+/// the connection failed and that the service is down. Technique: error
+/// guessing, a socket path of an absent file. Oracle: the status page's
+/// title and text.
 fn serviceless() {
     let directory = scratch("serviceless-");
     let window = Window::new(
         &registered(),
         &fresh_settings(),
-        Scanning::at(&directory.path().join("absent")),
+        crate::scanning_at(&directory.path().join("absent")),
     );
     window.present();
     let shown = dialog_of::<adw::AlertDialog>(&window)
@@ -342,9 +348,10 @@ fn chosen_none() {
     window.destroy();
 }
 
-/// An answer of what a scanner can do that comes after another scanner
-/// was chosen is not that one's: the window neither takes it nor says its
-/// refusal, and scans from the scanner chosen.
+/// Verifies: an answer of what a scanner can do that comes after another
+/// scanner was chosen is set aside, and the window scans from the scanner
+/// chosen. Technique: a scenario, the tests' service answering late.
+/// Oracle: the service's calls and the scanners offered.
 fn stale_answer() {
     let mut script = two_scanners();
     script.answer_capabilities(
@@ -356,7 +363,7 @@ fn stale_answer() {
     let window = Window::new(
         &registered(),
         &fresh_settings(),
-        Scanning::at(service.socket()),
+        crate::scanning_at(service.socket()),
     );
     window.present();
     until("the office scanner is asked", || {
@@ -402,7 +409,7 @@ fn freed_while_asked() {
     let window = Window::new(
         &registered(),
         &fresh_settings(),
-        Scanning::at(service.socket()),
+        crate::scanning_at(service.socket()),
     );
     window.present();
     until("the office scanner is asked", || {

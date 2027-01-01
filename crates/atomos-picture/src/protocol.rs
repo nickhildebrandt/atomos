@@ -9,14 +9,19 @@
 //!
 //! - **The request**, the parent's, [`REQUEST_LENGTH`] bytes: [`MAGIC`], the
 //!   size asked for -- a box the frame is fitted into ([`Size::Fitted`]),
-//!   or the picture whole ([`Size::Whole`]) -- and the colour space wanted
-//!   ([`Colour`]). The box is the screen's: in the orientation the picture
+//!   or the picture whole ([`Size::Whole`]) --, the colour space wanted
+//!   ([`Colour`]), and, for a request no person made, the most bytes its
+//!   decode may hold ([`Request::holding_at_most`]): a picture that would
+//!   hold more is refused by its count, from its header, before its
+//!   pixels are allocated. The box is the screen's: in the orientation the picture
 //!   is shown in, which the helper, knowing the picture's metadata, turns
 //!   back to the stored pixels' before it fits them. Beside it comes one
 //!   descriptor, the frame's memory: a memory file the parent made, empty
 //!   and open to sealing, which the helper writes the frame's pixels into.
-//! - **The answer**, the helper's: either a [`Message::Refused`] with why,
-//!   or a [`Message::Metadata`] -- the orientation the picture is shown
+//! - **The answer**, the helper's: either a [`Message::Refused`] with why --
+//!   for a picture refused at a bound, which bound it met and the sides
+//!   the picture declares where they were read -- or a
+//!   [`Message::Metadata`] -- the orientation the picture is shown
 //!   in, as the one metadata engine reads it in the helper
 //!   (`atomos_metadata::Record::orientation`, decisions 0233 and 0315), in
 //!   a block of at most one byte ([`metadata`]) -- followed by a
@@ -49,6 +54,8 @@
 //! message is checked against beyond itself -- the frame's size against
 //! the request, its memory against its header -- is the client's
 //! ([`crate::client`]).
+
+use std::num::NonZeroU16;
 
 use atomos_confinement::channel::Messages;
 use atomos_metadata::Orientation;
@@ -101,8 +108,17 @@ pub const LONGEST_SIDE: u32 = 65_535;
 /// The most pixels of a picture the helper decodes: 2^28, a 268-megapixel
 /// panorama, a gibibyte of eight-bit pixels. The helper's address space is
 /// sized from it (decision 0247 §9), so it is the helper's bound, whichever
-/// program asks.
+/// program asks; a request may bound its own decode lower
+/// ([`Request::holding_at_most`]).
 pub const MOST_PIXELS: u64 = 1 << 28;
+
+/// The processor time the helper is given for a picture, in seconds:
+/// thirty, within which a picture at the limit of pixels decodes and
+/// converts on the development host (decision 0247 §9). It is the
+/// helper's own limit, which ends its work, and the Document Scanner's
+/// deadline for a frame takes it; every other program waits by its own
+/// deadline (Files a thumbnail's, the Settings their services').
+pub const PROCESSOR_SECONDS: u64 = 30;
 
 /// The bytes every message begins with.
 pub const MAGIC: [u8; 4] = *b"ATPI";
@@ -113,8 +129,9 @@ pub const REQUEST_LENGTH: usize = 16;
 /// The bytes of a frame's message.
 pub const FRAME_LENGTH: usize = 30;
 
-/// The bytes of a refusal.
-pub const REFUSED_LENGTH: usize = 6;
+/// The bytes of a refusal: its code, and the sides the picture declares,
+/// nought where the refusal names none.
+pub const REFUSED_LENGTH: usize = 14;
 
 /// The bytes of a metadata message before its block.
 pub const METADATA_HEADER_LENGTH: usize = 5;
@@ -231,11 +248,13 @@ impl Colour {
     }
 }
 
-/// A request: the size and the colour space of the frame asked for.
+/// A request: the size and the colour space of the frame asked for, and
+/// the most its decode may hold where the request bounds it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Request {
     size: Size,
     colour: Colour,
+    most: Option<NonZeroU16>,
 }
 
 impl Request {
@@ -250,6 +269,7 @@ impl Request {
             Ok(Self {
                 size: Size::Fitted { width, height },
                 colour,
+                most: None,
             })
         } else {
             Err(Malformed::Box { width, height })
@@ -262,6 +282,22 @@ impl Request {
         Self {
             size: Size::Whole,
             colour,
+            most: None,
+        }
+    }
+
+    /// The request, its decode bounded to `mebibytes` (attack-r30-1): the
+    /// pixels decoded, their colours converted beside them and the frame
+    /// together, which a picture past it is refused by
+    /// ([`Refusal::TooManyPixels`]) before they are allocated. A request no
+    /// person made -- a folder's thumbnail -- holds a picture to what that
+    /// caller would hold, below the helper's own bound ([`MOST_PIXELS`]),
+    /// which every other request keeps.
+    #[must_use]
+    pub fn holding_at_most(self, mebibytes: NonZeroU16) -> Self {
+        Self {
+            most: Some(mebibytes),
+            ..self
         }
     }
 
@@ -277,9 +313,17 @@ impl Request {
         self.colour
     }
 
+    /// The most bytes the decode may hold, where the request bounds it.
+    #[must_use]
+    pub fn most_bytes(self) -> Option<u64> {
+        self.most.map(|mebibytes| u64::from(mebibytes.get()) << 20)
+    }
+
     /// The request as the parent writes it: the magic, the kind -- 1 a box,
-    /// 2 whole --, the colour's code, two bytes of nought, and the box's
-    /// width and height, nought for the whole picture.
+    /// 2 whole --, the colour's code, the most mebibytes its decode may
+    /// hold in two bytes -- nought where it is unbounded below the helper's
+    /// own bound --, and the box's width and height, nought for the whole
+    /// picture.
     #[must_use]
     pub fn bytes(self) -> [u8; REQUEST_LENGTH] {
         let mut bytes = [0; REQUEST_LENGTH];
@@ -290,6 +334,7 @@ impl Request {
         };
         bytes[4] = kind;
         bytes[5] = self.colour.code();
+        bytes[6..8].copy_from_slice(&self.most.map_or(0, NonZeroU16::get).to_le_bytes());
         bytes[8..12].copy_from_slice(&width.to_le_bytes());
         bytes[12..].copy_from_slice(&height.to_le_bytes());
         bytes
@@ -300,8 +345,7 @@ impl Request {
     /// # Errors
     ///
     /// [`Malformed::Length`] for other than [`REQUEST_LENGTH`] bytes,
-    /// [`Malformed::Magic`], [`Malformed::Kind`], [`Malformed::Colour`],
-    /// [`Malformed::Reserved`] for a reserved byte not nought, and
+    /// [`Malformed::Magic`], [`Malformed::Kind`], [`Malformed::Colour`], and
     /// [`Malformed::Box`] for a box outside the bounds, or one given with
     /// the whole picture.
     pub fn read(input: &[u8]) -> Result<Self, Malformed> {
@@ -313,17 +357,16 @@ impl Request {
             return Err(Malformed::Magic);
         }
         let colour = Colour::of_code(bytes[5]).ok_or(Malformed::Colour { code: bytes[5] })?;
-        if bytes[6..8] != [0, 0] {
-            return Err(Malformed::Reserved);
-        }
+        let most = NonZeroU16::new(u16::from_le_bytes([bytes[6], bytes[7]]));
         let width = word(bytes, 8);
         let height = word(bytes, 12);
-        match bytes[4] {
+        let request = match bytes[4] {
             1 => Self::fitted(width, height, colour),
             2 if width == 0 && height == 0 => Ok(Self::whole(colour)),
             2 => Err(Malformed::Box { width, height }),
             kind => Err(Malformed::Kind { kind }),
-        }
+        }?;
+        Ok(Self { most, ..request })
     }
 }
 
@@ -569,6 +612,16 @@ impl Header {
     }
 }
 
+/// The sides a picture declares in its header, as a refusal at a bound
+/// carries them: each one or more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Sides {
+    /// The width it declares.
+    pub width: u32,
+    /// The height it declares.
+    pub height: u32,
+}
+
 /// Why the helper made no frame, as it says it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
 pub enum Refusal {
@@ -581,10 +634,17 @@ pub enum Refusal {
     /// The file is no JPEG and no PNG, by its first bytes.
     #[error("the file is no JPEG and no PNG")]
     Unsupported,
-    /// The picture declares a side longer than `LONGEST_SIDE`, or more
-    /// pixels than `MOST_PIXELS`.
-    #[error("the picture declares more pixels than the helper decodes")]
-    TooManyPixels,
+    /// The picture declares a side longer than [`LONGEST_SIDE`]: refused
+    /// by its header, before a pixel is allocated.
+    #[error("the picture declares a side longer than the helper decodes")]
+    SideTooLong(Sides),
+    /// The picture declares more pixels than [`MOST_PIXELS`], its decode
+    /// needs more memory than the helper's bound of them gives it
+    /// (decision 0247's amendment of 2026-12-23), or more than the
+    /// request's own bound ([`Request::holding_at_most`]): its sides where
+    /// its header was read, none where the decode stopped before.
+    #[error("the picture needs more memory to decode than the helper gives it")]
+    TooManyPixels(Option<Sides>),
     /// The decoder refused the picture.
     #[error("the decoder refused the picture")]
     Corrupt,
@@ -599,38 +659,72 @@ pub enum Refusal {
 }
 
 impl Refusal {
-    /// Every refusal, in the order of its code. Code 1 is none: a request
-    /// that does not read ends the helper's work unanswered (decision
-    /// 0350), so the refusal that said it is gone, and a code 1 does not
-    /// read.
-    pub const ALL: [Self; 7] = [
-        Self::Unreadable,
-        Self::TooLarge,
-        Self::Unsupported,
-        Self::TooManyPixels,
-        Self::Corrupt,
-        Self::Colour,
-        Self::Memory,
-    ];
-
-    /// Its code in a refusal: 2 and up.
+    /// Its code in a refusal: 2 and up. Code 1 is none: a request that
+    /// does not read ends the helper's work unanswered (decision 0350), so
+    /// the refusal that said it is gone, and a code 1 does not read.
     #[must_use]
     pub fn code(self) -> u8 {
         match self {
             Self::Unreadable => 2,
             Self::TooLarge => 3,
             Self::Unsupported => 4,
-            Self::TooManyPixels => 5,
+            Self::TooManyPixels(_) => 5,
             Self::Corrupt => 6,
             Self::Colour => 7,
             Self::Memory => 8,
+            Self::SideTooLong(_) => 9,
         }
     }
 
-    /// The refusal of a code, where it is one.
+    /// The sides it carries: a side too long's, and too many pixels' where
+    /// the header was read; none for every other.
     #[must_use]
-    pub fn of_code(code: u8) -> Option<Self> {
-        Self::ALL.into_iter().find(|refusal| refusal.code() == code)
+    pub fn sides(self) -> Option<Sides> {
+        match self {
+            Self::SideTooLong(sides) => Some(sides),
+            Self::TooManyPixels(sides) => sides,
+            Self::Unreadable
+            | Self::TooLarge
+            | Self::Unsupported
+            | Self::Corrupt
+            | Self::Colour
+            | Self::Memory => None,
+        }
+    }
+
+    /// The refusal of `code` carrying `width` by `height`, as a refusal's
+    /// message says it: the sides nought where it names none, both of
+    /// them a side of a picture where it does -- one longer than
+    /// [`LONGEST_SIDE`] for a side too long, both within it for too many
+    /// pixels.
+    ///
+    /// # Errors
+    ///
+    /// [`Malformed::Refusal`] for a code that names none,
+    /// [`Malformed::Sides`] for sides its code does not carry.
+    pub fn of(code: u8, width: u32, height: u32) -> Result<Self, Malformed> {
+        let none = (width, height) == (0, 0);
+        let sides = Sides { width, height };
+        let malformed = Malformed::Sides {
+            code,
+            width,
+            height,
+        };
+        let bare = |refusal: Self| if none { Ok(refusal) } else { Err(malformed) };
+        let carried = |fits: bool| if fits { Ok(sides) } else { Err(malformed) };
+        match code {
+            2 => bare(Self::Unreadable),
+            3 => bare(Self::TooLarge),
+            4 => bare(Self::Unsupported),
+            5 if none => Ok(Self::TooManyPixels(None)),
+            5 => carried(side(width) && side(height)).map(|sides| Self::TooManyPixels(Some(sides))),
+            6 => bare(Self::Corrupt),
+            7 => bare(Self::Colour),
+            8 => bare(Self::Memory),
+            9 => carried(width >= 1 && height >= 1 && width.max(height) > LONGEST_SIDE)
+                .map(Self::SideTooLong),
+            code => Err(Malformed::Refusal { code }),
+        }
     }
 }
 
@@ -675,7 +769,15 @@ impl Message {
                 }
                 bytes.push(header.dropped.map_or(0, Dropped::code));
             }
-            Self::Refused(refusal) => bytes.extend([REFUSED, refusal.code()]),
+            Self::Refused(refusal) => {
+                bytes.extend([REFUSED, refusal.code()]);
+                let sides = refusal.sides().unwrap_or(Sides {
+                    width: 0,
+                    height: 0,
+                });
+                bytes.extend_from_slice(&sides.width.to_le_bytes());
+                bytes.extend_from_slice(&sides.height.to_le_bytes());
+            }
         }
         bytes
     }
@@ -713,9 +815,6 @@ pub enum Malformed {
         /// The code.
         code: u8,
     },
-    /// A reserved byte is not nought.
-    #[error("a reserved byte of the request is not nought")]
-    Reserved,
     /// A box outside 1 to `LONGEST_SIDE` a side, or one beside the whole
     /// picture.
     #[error("a box of {width} by {height} pixels is outside the bounds of its request")]
@@ -771,6 +870,18 @@ pub enum Malformed {
         /// The code.
         code: u8,
     },
+    /// A refusal's sides are not the ones its code carries: nought for a
+    /// refusal at no bound, a side longer than the helper decodes for a
+    /// side too long, sides within it or none for too many pixels.
+    #[error("a refusal of code {code} does not carry sides of {width} by {height} pixels")]
+    Sides {
+        /// The refusal's code.
+        code: u8,
+        /// The width it carries.
+        width: u32,
+        /// The height it carries.
+        height: u32,
+    },
 }
 
 /// Whether `length` is a side a picture or a box may have.
@@ -821,7 +932,8 @@ pub fn orientation(block: &[u8]) -> Option<Orientation> {
 /// other than its kind's length or a metadata block longer than
 /// [`LONGEST_METADATA`]; for a frame, [`Malformed::Code`],
 /// [`Malformed::Flag`], [`Malformed::Stored`], [`Malformed::Frame`] and
-/// [`Malformed::Stride`]; for a refusal, [`Malformed::Refusal`].
+/// [`Malformed::Stride`]; for a refusal, [`Malformed::Refusal`] and
+/// [`Malformed::Sides`].
 pub fn read(input: &[u8]) -> Result<Message, Malformed> {
     if input.get(..4).is_none_or(|magic| magic != MAGIC) {
         return Err(Malformed::Magic);
@@ -856,9 +968,7 @@ pub fn read(input: &[u8]) -> Result<Message, Malformed> {
         }
         REFUSED => {
             exactly(REFUSED_LENGTH)?;
-            Refusal::of_code(input[5])
-                .map(Message::Refused)
-                .ok_or(Malformed::Refusal { code: input[5] })
+            Refusal::of(input[5], word(input, 6), word(input, 10)).map(Message::Refused)
         }
         tag => Err(Malformed::Tag { tag }),
     }

@@ -25,8 +25,9 @@
 
 use std::path::Path;
 
+use atomos_desktop_kit::texture::{Layout, memory_format};
 use atomos_picture::client::{self, Loader};
-use atomos_picture::protocol::{Colour, Header, MemoryFormat, Request, Space};
+use atomos_picture::protocol::{Colour, Header, Request, Space};
 use atomos_syscall_process::Errno;
 use atomos_system_settings_model::users;
 use gtk::prelude::*;
@@ -38,13 +39,6 @@ use crate::sources::Sources;
 /// at 96 by 96 pixels, a few kilobytes, and takes none larger than a
 /// mebibyte (its `SetIconFile`).
 pub const PICTURE: usize = 1024 * 1024;
-
-// The helper's sixteen-bit samples are little-endian, GDK's are the
-// machine's own: the two are one on every architecture atomos is built for.
-const _: () = assert!(
-    cfg!(target_endian = "little"),
-    "a frame's sixteen-bit samples are little-endian, as GDK reads them here"
-);
 
 /// The person's picture in the file at `path`, as upstream's
 /// `setup_avatar_for_user` (`user-utils.c`) takes it: decoded by the decode
@@ -121,28 +115,15 @@ pub(crate) fn texture(header: &Header, pixels: Vec<u8>) -> gtk::gdk::Texture {
     gtk::gdk::MemoryTexture::new(
         i32::try_from(header.width).unwrap_or(i32::MAX),
         i32::try_from(header.height).unwrap_or(i32::MAX),
-        memory_format(header.memory),
+        memory_format(Layout {
+            grey: header.memory.grey(),
+            alpha: header.memory.has_alpha(),
+            sixteen: header.memory.sixteen_bits(),
+        }),
         &glib::Bytes::from_owned(pixels),
         usize::try_from(header.stride).unwrap_or(usize::MAX),
     )
     .upcast()
-}
-
-/// GDK's name for the helper's memory format `format`: the same samples in
-/// the same order, the alpha straight -- GDK's formats without
-/// `_PREMULTIPLIED` -- and sixteen bits in the machine's order.
-#[must_use]
-pub(crate) fn memory_format(format: MemoryFormat) -> gtk::gdk::MemoryFormat {
-    match format {
-        MemoryFormat::G8 => gtk::gdk::MemoryFormat::G8,
-        MemoryFormat::G8a8 => gtk::gdk::MemoryFormat::G8a8,
-        MemoryFormat::R8g8b8 => gtk::gdk::MemoryFormat::R8g8b8,
-        MemoryFormat::R8g8b8a8 => gtk::gdk::MemoryFormat::R8g8b8a8,
-        MemoryFormat::G16 => gtk::gdk::MemoryFormat::G16,
-        MemoryFormat::G16a16 => gtk::gdk::MemoryFormat::G16a16,
-        MemoryFormat::R16g16b16 => gtk::gdk::MemoryFormat::R16g16b16,
-        MemoryFormat::R16g16b16a16 => gtk::gdk::MemoryFormat::R16g16b16a16,
-    }
 }
 
 #[cfg(test)]

@@ -298,6 +298,11 @@ msgid "The page is too large to keep. Scan it again at a lower resolution, chose
 msgstr "Страницата е прекалено голяма, за да бъде запазена. Сканирайте я отново с по-ниска разделителна способност, избрана в настройките."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %i is a resolution in dots per inch at which the page is taken, such as 600.
+msgid "The page is too large to keep. Scan it again at %i dpi or lower, chosen in Preferences."
+msgstr "Страницата е прекалено голяма, за да бъде запазена. Сканирайте я отново с разделителна способност %i dpi или по-ниска, избрана в настройките."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
 msgstr "Файлът не може да бъде записан. Изберете друга папка или освободете място и запазете отново."
 
@@ -308,6 +313,22 @@ msgstr "Страницата не може да бъде кодирана в и�
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
 msgstr "Сканирайте страница, преди да запазите документа."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages not shown yet"
+msgstr "По-ранните страници още не са показани"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time could not be shown yet. They stay kept, and are shown once they can be read; until then, save the document to keep the pages scanned now."
+msgstr "Страниците, сканирани миналия път, все още не могат да бъдат показани. Те остават съхранени и ще бъдат показани, щом могат да бъдат прочетени; дотогава запазете документа, за да съхраните страниците, сканирани сега."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages could not be read"
+msgstr "По-ранните страници не можаха да бъдат прочетени"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time are no longer kept. The pages scanned since are kept in their place."
+msgstr "Страниците, сканирани миналия път, вече не се съхраняват. Вместо тях се съхраняват страниците, сканирани след това."
 
 # Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"

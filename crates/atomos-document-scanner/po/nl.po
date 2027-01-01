@@ -297,6 +297,11 @@ msgid "The page is too large to keep. Scan it again at a lower resolution, chose
 msgstr "De pagina is te groot om te bewaren. Scan deze opnieuw met een lagere resolutie, in te stellen in Voorkeuren."
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+#. Translators: %i is a resolution in dots per inch at which the page is taken, such as 600.
+msgid "The page is too large to keep. Scan it again at %i dpi or lower, chosen in Preferences."
+msgstr "De pagina is te groot om te bewaren. Scan deze opnieuw met een resolutie van %i dpi of lager, in te stellen in Voorkeuren."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The file could not be written. Choose another folder, or free some space, and save again."
 msgstr "Het bestand kon niet worden geschreven. Kies een andere map of maak ruimte vrij, en sla opnieuw op."
 
@@ -307,6 +312,22 @@ msgstr "De pagina kon niet worden gecodeerd in het gekozen formaat. Kies een and
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Scan a page before saving the document."
 msgstr "Scan een pagina voordat u het document opslaat."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages not shown yet"
+msgstr "Eerdere pagina's nog niet getoond"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time could not be shown yet. They stay kept, and are shown once they can be read; until then, save the document to keep the pages scanned now."
+msgstr "De pagina's die de vorige keer zijn gescand, konden nog niet worden getoond. Ze blijven bewaard en worden getoond zodra ze kunnen worden gelezen; sla tot die tijd het document op om de nu gescande pagina's te bewaren."
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Earlier pages could not be read"
+msgstr "Eerdere pagina's konden niet worden gelezen"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "The pages scanned last time are no longer kept. The pages scanned since are kept in their place."
+msgstr "De pagina's die de vorige keer zijn gescand, worden niet langer bewaard. In plaats daarvan worden de sindsdien gescande pagina's bewaard."
 
 # Taken from GNOME's dconf-editor catalogue (main, 003efa0c1efd).
 msgid "Keyboard Shortcuts"

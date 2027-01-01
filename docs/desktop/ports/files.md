@@ -1,8 +1,7 @@
 # Porting GNOME Files 52.alpha
 
-The porting specification of `atomos-files`, `atomos-files-model` and
-`atomos-files-thumbnailer` ([the playbook](../porting.md), step 0.2), first
-slice: browsing (roadmap M22.23). It holds the map of upstream's files to
+The porting specification of `atomos-files` and `atomos-files-model`
+([the playbook](../porting.md), step 0.2), first slice: browsing (roadmap M22.23). It holds the map of upstream's files to
 Rust modules, the locations and file formats the port reads and writes,
 the window, its actions and keys, the settings, the command line, the tests
 and the translations, and the list of upstream's bugs and weaknesses the
@@ -57,9 +56,9 @@ planned.
 
 ### 1.2 File -> Rust module map
 
-`model` is `atomos-files-model`, `program` is `atomos-files`, `helper` is
-`atomos-files-thumbnailer`, `interface` is
-`atomos-files-thumbnailer-interface`.
+`model` is `atomos-files-model`, `program` is `atomos-files`; a thumbnail's
+picture is decoded by the decode helper `atomos-picture-loader` (decision
+0247).
 
 | Upstream file (lines) | Content | Rust target | Notes |
 |---|---|---|---|
@@ -76,7 +75,7 @@ planned.
 | nautilus-tag-manager.c (871), nautilus-starred-directory.c | starred files | model `starred` (`Starred`, `starrable`) | a file of its own (D3) |
 | GIO's `g_unix_mount_guess_should_display` (`gio/gunixmounts.c`), nautilus-sidebar.c's mounts | the drives the sidebar lists | model `drives` (`shown`, `current`, `SYSTEM_KINDS`) over `atomos-mounts` | mounted file systems only |
 | nautilus-mime-actions.c (2341), nautilus-program-choosing.c (308), GIO's `gio/gdesktopappinfo.c` | a file opened in its type's app | the desktop's one launcher, `atomos-activation` (`bus_name`, `object_path`, `activatable`, `for_content_type`, `ask`, written from the specifications), which the desktop shell launches by too; program `launcher.rs` (`open`) | D-Bus activation, no unit made (F4, decisions 0238 and 0239) |
-| nautilus-thumbnails.c (840), nautilus-image.c (879), nautilus-file.c (`nautilus_file_should_show_thumbnail`) | which files get a thumbnail, at what size; the thumbnail made | model `thumbnail` (policy, `make`); interface (protocol); program `thumbnails.rs` (queue), `icon/`; helper `lib.rs`, `main.rs` | a confined helper of atomos's own (F5) |
+| nautilus-thumbnails.c (840), nautilus-image.c (879), nautilus-file.c (`nautilus_file_should_show_thumbnail`) | which files get a thumbnail, at what size; the thumbnail made | model `thumbnail` (policy, `make`, `oriented`); program `thumbnails.rs` (queue), `icon/`; the decode helper `atomos-picture-loader` | a confined helper of atomos's own (F5) |
 | (none) | every message the model returns | model `messages` | upstream's msgids |
 | nautilus-application.c (1367), nautilus-main.c | the application, its options, its windows | program `application.rs` | D-Bus services dropped (§8) |
 | nautilus-window.c (1740), nautilus-window-slot.c (2998), nautilus-toolbar.c (644), nautilus-files-view.c (9262), nautilus-window.blp, nautilus-toolbar.blp, nautilus-view-controls.blp, nautilus-files-view.blp, nautilus-toolbar-view-menu.ui, nautilus-files-view-context-menus.ui | the window, its header, its tabs, menus and actions | program `window/` (`mod.rs`, `imp.rs`, `actions.rs`, `work.rs`), template `data/ui/window.ui`; every widget and GObject type a folder of its own, `mod.rs` and `imp.rs` (R3.5) | tabs §3.11 |
@@ -146,15 +145,14 @@ person's file system and four small formats beside it.
   every launcher shares): the well-known name an activatable app's ID
   makes, or none, and the object path made of it, as the Desktop Entry
   and D-Bus Specifications have them (§3.5).
-- **The thumbnailer's protocol** (interface, a crate of its own, so that
-  the helper links nothing of the model): a request of a magic
-  number and the size asked for, an answer of the magic, a status and, for
-  a thumbnail, its width, height, stride and rows of straight-alpha RGBA
-  pixels; every length bounded before it is multiplied, the reader total
-  and fuzzed (§3.6).
-- **Images**: PNG and JPEG, decoded in the helper by `png` and `zune-jpeg`,
-  the memory-safe Rust decoders glycin's loaders use (decision 0235; D11).
-  No C decoder reads an untrusted image (R22.16).
+- **The picture protocol** (`atomos-picture`, decision 0247): a thumbnail
+  is a frame fitted to its box in sRGB, asked of the decode helper through
+  the picture client, its every message read totally and fuzzed
+  (`read_picture_message`), its pixels in a memory file the client seals
+  and holds to the frame's length (§3.6).
+- **Images**: PNG and JPEG, decoded in the decode helper by `png` and by
+  `atomos-jpeg` on `zune-jpeg` (decisions 0235 and 0247; D11). No C
+  decoder reads an untrusted image (R22.16).
 
 ## 3. Windows and dialogs
 
@@ -430,9 +428,9 @@ into one launch (D5, D13, F3, F4).
 ### 3.6 Thumbnails
 
 As upstream's `nautilus_file_should_show_thumbnail`: a file of a type the
-helper decodes -- PNG and JPEG, by Rust's `png` and `zune-jpeg` -- no
-larger than `thumbnail-limit` megabytes (50, upstream's default) nor than
-the helper reads (64 MiB), while `show-image-thumbnails` is on. The
+decode helper decodes -- PNG and JPEG -- no larger than `thumbnail-limit`
+megabytes (50, upstream's default) nor than the helper reads (256 MiB,
+`MAXIMUM_IMAGE_BYTES`), while `show-image-thumbnails` is on. The
 program's queue starts at most two helpers at once, off the main thread,
 asks each for a thumbnail whose longest side is the Thumbnail Managing
 Standard's *large*, 256 pixels, or *x-large* or *xx-large* for the largest
@@ -441,29 +439,29 @@ longer shown when its turn comes. As a window goes, the helpers running
 for it are ended at once and none is started for it any more
 (`thumbnail::Stop`): none is left to its deadline or to the program's end.
 
-The helper, `/usr/libexec/atomos/atomos-files-thumbnailer`, is a program
-of the image's own (decision 0139), started through `atomos-confinement`'s
-launcher with exactly three descriptors: 0 the image, opened read-only by
-Files and checked to be a regular file within the size, 1 its end of a
-stream socket, 2 Files's standard error; its environment holds nothing of
-Files's, and its command line no word: it takes none of its own, answers
-`--help` and `--version` on standard output only when asked, and refuses
-any other word with 2, before it takes a descriptor. Before it reads a
-byte of the image it takes its descriptors and confines itself (its
-decoders are compiled in, so nothing is loaded from a file afterwards):
-limits (an address space of 1.25 GiB, no file grown, eight descriptors,
-four seconds of processor time, the parent-death signal), no new
-privileges and no dump, a Landlock domain that grants no right to any
-path or port (ABI 6), and a seccomp allow-list of the calls its reference
-work traced (`data/system-calls`). An image that declares more than 2^27
-pixels is refused before its pixels are allocated. The picture is reduced
-by an alpha-weighted box filter of at most sixteen samples a pixel, so the
-work grows with the thumbnail and not with the picture, and a photo's EXIF
-orientation is applied, as GdkPixbuf applied it. A JPEG is decoded
-strictly and a PNG cut short is refused, where GdkPixbuf showed what it
-could read (decision 0235). Whatever the image does to the
-decoder, it does it in a process that can open nothing and reach nobody;
-Files sees a refusal or a helper that ended.
+The model's `thumbnail::make` asks the decode helper of decision 0247,
+`/usr/libexec/atomos/atomos-picture-loader`, through `atomos-picture`'s
+client (`Loader`): one helper for each picture, started by
+`atomos-confinement`'s parent's side with exactly three descriptors -- 0
+the picture, opened read-only by the client and checked to be a regular
+file within the size, 1 its end of the framed channel, 2 Files's standard
+error -- and ended with its answer, for decision 0350 keeps a helper to
+the inputs of one origin. Before the helper reads a byte of the picture it
+confines itself (limits, no new privileges and no dump, a Landlock domain
+granting no path or port, and the seccomp list of its reference trace,
+decision 0139), reads the picture's header and refuses a side longer than
+65,535 pixels or more than 2^28 in all before its pixels are allocated. A
+JPEG is decoded at the smallest scale of its inverse DCT that holds the
+box, and the frame is resized by the one resampler, Lanczos3 in
+premultiplied linear light, and converted into sRGB; a JPEG that breaks
+its standard and a PNG cut short are refused, where GdkPixbuf showed what
+it could read (decision 0235). The helper never turns pixels: Files turns
+the frame by the orientation of the picture's record
+(`thumbnail::oriented`), as the Image Viewer turns it. Whatever the
+picture does to the decoder, it does it in a process that can open
+nothing and reach nobody; Files sees a refusal, which names its kind --
+a side too long, too many pixels, a damaged picture -- or a helper that
+ended, and the picture keeps its type's icon.
 
 ### 3.7 Drives
 
@@ -783,25 +781,21 @@ The port adds:
   `naming`, `search` (the walk against the deleted walk's recorded
   results, links, hidden entries, file systems, every bound, the index's
   names shown and hidden as a walk's), `starred`, `drives` (mount tables as
-  the kernel writes them), `thumbnail` (the policy, and the client's
-  refusals before it starts, its deadline, its stop and its reading of a
-  helper that ends early or answers what does not read, against programs
-  of the test's in the helper's place), `messages` (every message listed once, as upstream
+  the kernel writes them), `thumbnail` (the policy, every error said, the
+  eight EXIF orientations and their composition), `messages` (every message listed once, as upstream
   wrote it), `versions` (the decision table -- unchanged, changed,
   deleted, renamed, not readable then, not readable now, thinned while
   listed -- and a state model of saving, snapshotting, thinning, restoring
   and replacing); property tests where a law exists;
-- fuzz targets: `read_location`, `read_starred`,
-  `scan_hidden_names` and `read_thumbnail` (`fuzz/targets/`), each with
-  its corpus;
-- interface: `tests/protocol.rs` (requests and answers written and read
-  back, every malformation, property tests over any bytes);
-- helper: `tests/thumbnails.rs` (thumbnails made end to end, the helper
-  asked as the model asks it, every format and size, every refusal) and
-  `tests/confined.rs` (`harness = false`: the list of system calls traced
-  again from the reference work, and a breaker for each layer with its
-  control -- the attack run under the layer that refuses it and, without
-  that layer, succeeding; rules R22.52);
+- fuzz targets: `read_location`, `read_starred` and
+  `scan_hidden_names` (`fuzz/targets/`), each with its corpus; the decode
+  helper's own (`decode_picture_png`, `decode_picture_jpeg`,
+  `read_picture_message`) are the helper's;
+- the decode helper's `tests/thumbnails.rs` (thumbnails made end to end
+  through `thumbnail::make`: each EXIF orientation shown as the picture is
+  shown, the frame the Image Viewer asks for in the same box turned alike,
+  and each kind of refusal said with the caller going on); its
+  confinement's tests and breakers are the helper's own (rules R22.52);
 - program: the window tests (`tests/window.rs`, `harness = false`, on a
   headless display) -- the places walked, the views, the search, every
   operation run and undone, the trash, the starred files, files opened
@@ -816,8 +810,10 @@ The port adds:
   said, a folder's version browsed and copies of its files saved, the
   question before deleting for good, the dialog's tree in English and
   German), the
-  thumbnails, the settings, the translations and the
-  command line; reference pictures and accessibility trees under
+  thumbnails -- made through the decode helper's protocol by its
+  stand-in, the test program itself started under the helper's name
+  (`atomos_desktop_testkit::decode_helper`) --, the settings, the
+  translations and the command line; reference pictures and accessibility trees under
   `tests/golden/<topic>/` -- and the translations test.
 
 ## 7. Translations
@@ -909,10 +905,10 @@ brackets are upstream issues.
 5. **F** Thumbnails decode an image in the file manager's reach: upstream
    runs gnome-desktop's thumbnailers under bubblewrap and reads their
    output through glycin, its can-thumbnail check blocking on the main
-   thread (#4017). Port: one helper per image, handed the image as a
-   descriptor, confined before it reads a byte (§3.6); its answer bounded
-   before it is read and its reader fuzzed; a helper past its five seconds
-   is ended.
+   thread (#4017). Port: one decode helper per picture, handed the picture
+   as a descriptor, confined before it reads a byte (§3.6); its answer
+   bounded before it is read and its reader fuzzed; a helper past its five
+   seconds is ended.
 6. **F** A name appearing between the check and the act is replaced:
    upstream's validator judges the loaded model and GIO renames after a
    look. Port: a rename is `renameat2(2)` with `RENAME_NOREPLACE`, a new
@@ -1065,7 +1061,7 @@ decided.
 |---|---|
 | R16.3, R22.9 budgets | not measured yet: to be measured against GNOME Files as the Calculator's were |
 | R20.3, R22.12 fluidity | no fluidity harness exists yet |
-| R22.14, R22.15 sandbox | the thumbnailer is confined by decision 0139's layers; Files itself waits for M22.3 |
+| R22.14, R22.15 sandbox | the decode helper that makes a thumbnail is confined by decision 0139's layers; Files itself waits for M22.3 |
 
 ## 10. Interaction review
 
@@ -1087,7 +1083,7 @@ are the window tests' to hold.
 | Long work | every operation a kit `Operation`, in the indicator with its progress and Cancel, running on when its window closes; trash said in a toast with Undo | kept (R23.5, decision 0140). Not built: upstream's "Open Folder" toast after a copy or move |
 | Empty state | a status page per place: folder, trash, Starred, Recent, search, and a place that could not be read | kept (R23.6) |
 | Help | F1 and the menu's Help open `desktop/files` of the manual installed on the machine | kept (R23.11) |
-| About | the kit's dialog: GNOME Files 52.alpha, "© 1999–2026 The Files Authors", The GNOME Project as its developers, as its about dialog lists them (`src/nautilus-window.c:1680-1720`), GPL-3.0-or-later; no library of its own beside the desktop's, its thumbnailer's decoders compiled in (decision 0235) | kept (R23.12) |
+| About | the kit's dialog: GNOME Files 52.alpha, "© 1999–2026 The Files Authors", The GNOME Project as its developers, as its about dialog lists them (`src/nautilus-window.c:1680-1720`), GPL-3.0-or-later; no library of its own beside the desktop's, its thumbnails' pictures decoded by the decode helper (decisions 0235 and 0247) | kept (R23.12) |
 | Preferences | none in this slice | kept (R23.10) |
 | Window state | the window's place and size the compositor's (decision 0361); whether the sidebar shows written as it is changed by hand on a wide window | kept (R23.13, R8.3) |
 | Tabs | a window's places in tabs (§3.11): Ctrl+T, Shift+Ctrl+T, Ctrl+W the tab and the window with its last, Ctrl+Page Up and Down, Alt+1 to Alt+9; below 600sp the tab button, with two tabs or more, and the overview; the tab menu Move to New Window · Close Other Tabs, Close | kept (R23.3, R7.1). Not kept across runs, as upstream's are not (M22.388) |

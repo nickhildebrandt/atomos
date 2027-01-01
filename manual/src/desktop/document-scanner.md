@@ -177,6 +177,14 @@ time Document Scanner opens it shows the document as it was, without
 asking.
 The draft holds each page as the scanner sent it, so it takes no more
 space than the scans themselves.
+If the draft's pages cannot be shown when Document Scanner opens -- the
+computer too busy to read them in time, say -- the draft is kept as it
+is, and read again when you next change the document. Once it can be
+read, its pages come before the ones you scanned since. Until then,
+Document Scanner says **Earlier pages not shown yet** once, and the new
+pages are kept only when you save the document. If the earlier pages then
+turn out to be unreadable, Document Scanner says **Earlier pages could not
+be read** once, and keeps the pages you scanned since in their place.
 If you have no place to keep a draft in -- no home folder, say --
 Document Scanner still starts, and a bar at the top says that the scanned
 pages are not kept until they are saved, and why.
@@ -205,7 +213,9 @@ Every problem is a dialog that names what failed and says what to do:
 | The page could not be received completely | Scan it again, at a lower resolution if it is very large |
 | The scanner sent the page in a format Document Scanner cannot show yet | Use another scanner |
 | The scanner sent a damaged page | Scan it again; if it is damaged again, switch the scanner off and on |
-| The page is too large to keep | Scan it at a lower resolution |
+| The page is too large to keep | Scan it at the resolution the message names, or lower, which works at any colour depth; where it names none, at a lower resolution |
+| The pages scanned last time could not be shown yet | Save the document to keep the pages you scanned now. The earlier pages stay kept, and come back once they can be read |
+| The pages scanned last time are no longer kept | Nothing needs doing: the pages scanned since are kept in their place. Scan the earlier pages again if you still need them |
 | The file could not be written | Choose another folder, or free some space, and save again |
 
 {{#picture document-scanner-refused}}

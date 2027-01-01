@@ -2,14 +2,15 @@
 
 //! JPEG encoded as upstream encodes it (`compress_jpeg`, `src/book.vala`):
 //! by `GdkPixbuf`'s saver, Debian's libjpeg-turbo, which GTK links already.
-//! What it encodes are the app's own pixels, decoded by memory-safe
-//! decoders: no untrusted byte reaches the C library (decision 0235 keeps
-//! C decoders from untrusted images; an encoder reads none).
+//! What it encodes are the app's own pixels, decoded by the confined
+//! decode helper: no untrusted byte reaches the C library (decision 0235
+//! keeps C decoders from untrusted images; an encoder reads none). It
+//! writes RGB, a grey page's sample repeated, as upstream's does.
 
 use std::io;
 
-use atomos_document_scanner_model::export::JpegEncoder;
-use atomos_document_scanner_model::pixels::Pixels;
+use atomos_document_scanner_model::export::{Encoded, JpegEncoder};
+use atomos_document_scanner_model::pixels::{Colour, Pixels};
 use gtk::gdk_pixbuf;
 
 /// `GdkPixbuf`'s JPEG saver.
@@ -17,7 +18,7 @@ use gtk::gdk_pixbuf;
 pub struct Pixbuf;
 
 impl JpegEncoder for Pixbuf {
-    fn encode(&self, pixels: &Pixels, quality: u8, resolution: u32) -> Result<Vec<u8>, io::Error> {
+    fn encode(&self, pixels: &Pixels, quality: u8, resolution: u32) -> Result<Encoded, io::Error> {
         let width = i32::try_from(pixels.width).map_err(io::Error::other)?;
         let height = i32::try_from(pixels.height).map_err(io::Error::other)?;
         let stride = width
@@ -43,6 +44,10 @@ impl JpegEncoder for Pixbuf {
                     ("y-dpi", resolution.as_str()),
                 ],
             )
+            .map(|bytes| Encoded {
+                bytes,
+                colour: Colour::Rgb,
+            })
             .map_err(io::Error::other)
     }
 }
