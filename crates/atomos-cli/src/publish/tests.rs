@@ -21,7 +21,7 @@ use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_update::manifest::Part;
 use atomos_update::published::Published;
 use atomos_update::push::{Files, OnQuorum, Verdict};
-use atomos_update::report::{Admission, Boot, Pending, Rejoin, Report};
+use atomos_update::report::{Admission, Boot, Pending, Rejoin, Report, Waited};
 use atomos_vault::administrator::rights::Right;
 use atomos_vault::administrator::{Administrator, Day, PrivateKey, Refusal};
 
@@ -73,6 +73,9 @@ pub(super) struct State {
     /// The version it wrote and has not restarted into, with the deadline
     /// its manifest signed.
     pending: Option<(String, Option<atomos_update::deadline::Deadline>)>,
+    /// Where nothing waits for the restart into the version it wrote, the
+    /// last words its report says of the wait.
+    unwaited: Option<String>,
     /// Each version pushed and written, with what it required.
     written: Vec<(String, Option<String>)>,
     /// For each push, the approval of the velocity brake handed over
@@ -185,6 +188,7 @@ impl Machine {
                 unreachable: false,
                 restarting: Restarting::AtOnce,
                 pending: None,
+                unwaited: None,
                 written: Vec::new(),
                 approvals: Vec::new(),
                 store: None,
@@ -265,10 +269,11 @@ impl Link for Machine {
             admission: Admission::None,
             rejoin: rejoin.unwrap_or(Rejoin::None),
             published: state.published.clone(),
-            pending: state
-                .pending
-                .clone()
-                .map(|(version, deadline)| Pending { version, deadline }),
+            pending: state.pending.clone().map(|(version, deadline)| Pending {
+                version,
+                deadline,
+                waited: state.unwaited.clone().map_or(Waited::For, Waited::Not),
+            }),
         }
         .text();
         // Said on trial once; then it starts with no unit failed, or falls
@@ -1985,6 +1990,7 @@ fn a_hop_restarted_into_after_the_patience_ends_the_run_written_and_the_next_run
     let pending = |deadline| Pending {
         version: "20260101t0000z".to_owned(),
         deadline,
+        waited: Waited::For,
     };
     assert_eq!(
         super::written("gw", &pending(None)),
@@ -2001,6 +2007,54 @@ fn a_hop_restarted_into_after_the_patience_ends_the_run_written_and_the_next_run
         "gw: 20260101t0000z written, and restarted into by its deadline 2027-01-01T00:00:00Z \
          at the latest -- run atomos publish again after it to go on"
     );
+}
+
+#[test]
+fn a_hop_written_whose_restart_nothing_waits_for_fails_the_run_by_the_wait_s_name() {
+    // Requirement: the coordinator's choice A of 2027-01-01 -- a version
+    // written whose restart's wait does not run (its start refused for want
+    // of its profile, 231/APPARMOR; killed; failed and not yet started
+    // again) is never a hop that waits for its person: the publication
+    // fails, naming the machine and the unit, with the wait's last words.
+    // Technique: state transitions -- not waited for until the patience's
+    // end; not waited for at first and then waited for. Oracle: the
+    // report's three states.
+    let project = Project::new();
+    let image = project.built("20240101t0000z", "13.1", 1);
+    let words = "atomos-update-restart.service: Main process exited, code=exited, \
+                 status=231/APPARMOR\natomos-update-restart.service: Failed with result \
+                 'exit-code'.\u{1b}[2J";
+    let machine = Machine::running(project.administrators.clone(), "20230601t0000z");
+    {
+        let mut state = machine.state.borrow_mut();
+        state.restarting = Restarting::Held;
+        state.unwaited = Some(words.to_owned());
+    }
+    let clock = Moved::new();
+    let unwaited = project
+        .publishing(&image, &machine, false, &clock)
+        .expect_err("nothing waits");
+    assert_eq!(
+        atomos_error::said(unwaited.as_ref()),
+        "gw: 20240101t0000z is written, and nothing waits for its restart: \
+         atomos-update-restart.service does not run -- its last words on the machine:\n\
+         atomos-update-restart.service: Main process exited, code=exited, \
+         status=231/APPARMOR\natomos-update-restart.service: Failed with result \
+         'exit-code'.\\x1b[2J"
+    );
+    assert_eq!(
+        clock.passed(),
+        Patience::MACHINE.settling,
+        "its patience waited out"
+    );
+    assert_eq!(machine.written().len(), 1);
+    // Run again once a wait runs: the hop written, waited for.
+    machine.state.borrow_mut().unwaited = None;
+    assert_eq!(
+        project.published(&image, &machine).expect("written"),
+        "20240101t0000z"
+    );
+    assert_eq!(machine.written().len(), 1, "not pushed again");
 }
 
 #[test]

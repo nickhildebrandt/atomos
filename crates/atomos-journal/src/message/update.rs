@@ -1566,6 +1566,22 @@ messages! {
         finding: None,
     };
 
+    /// The restart's wait could not mark that it waits.
+    RESTART_UNMARKED = Message {
+        id: 0x782f_c03d_e70a_4939_a409_1563_79db_77f5,
+        name: "update-restart-unmarked",
+        subject: "The restart's wait could not mark that it waits",
+        explanation: "The unit that waits for the moment the machine starts again into a \
+                      version written marks that it waits in its own runtime directory, \
+                      /run/atomos-update-waiting, which the machine's report reads: a \
+                      version written whose restart nothing waits for is said so there, \
+                      and atomos publish stops at it. It could not leave the mark, so the \
+                      report says that nothing waits, with this entry among the unit's last \
+                      words, while it waits all the same. The entry says what failed.",
+        remedy: "Mend what the entry names; the next start of the unit marks anew.",
+        finding: None,
+    };
+
     /// The machine starts again now into the version written.
     RESTART_COMES = Message {
         id: 0x2e78_edf4_09c7_4e1c_acf9_ca4e_4d1b_e829,

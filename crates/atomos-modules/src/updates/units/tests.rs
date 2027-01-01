@@ -675,7 +675,9 @@ fn the_reboot_follows_a_write_alone_and_the_reporter_reads_alone() {
 /// grants what it reads beside the bus, each said in its manifest (decision
 /// 0411): the reasons, the update's settings and the peak of its own
 /// memory; the system bus's messages and local sockets; no capability,
-/// and nothing written but its own temporary files. Technique:
+/// and nothing written but its own temporary files and the runtime
+/// directory it marks that it waits in, which systemd removes at each of
+/// its ends (the coordinator's choice A of 2027-01-01). Technique:
 /// specification-based checks. Oracle: the unit builder's rules for an
 /// enforced manifest and `apparmor.d(5)`.
 #[test]
@@ -685,6 +687,7 @@ fn the_restart_s_wait_runs_under_its_own_profile_enforced() {
     let peak = format!("/sys/fs/cgroup/base.slice/base-agent.slice/{RESTARTER}/memory.peak");
     for line in [
         "AppArmorProfile=atomos-update-restart".to_owned(),
+        "RuntimeDirectory=atomos-update-waiting".to_owned(),
         "Wants=atomos-apparmor-profiles.service".to_owned(),
         "After=atomos-apparmor-profiles.service".to_owned(),
         format!("ReadOnlyPaths=/run/atomos-update-restart /etc/atomos/update -{peak}"),
@@ -703,10 +706,20 @@ fn the_restart_s_wait_runs_under_its_own_profile_enforced() {
         assert!(has(&profile, &rule), "{rule}:\n{profile}");
     }
     // No capability, and nothing of the machine's written: its own
-    // temporary files alone.
+    // temporary files and the mark's directory alone.
     assert!(!profile.contains("capability"), "{profile}");
+    let mark = [
+        "  /run/atomos-update-waiting/ rwkl,",
+        "  /run/atomos-update-waiting/** rwkl,",
+    ];
     for line in profile.lines().filter(|line| line.ends_with(" rwkl,")) {
-        assert!(line.starts_with("  owner "), "{line}:\n{profile}");
+        assert!(
+            line.starts_with("  owner ") || mark.contains(&line),
+            "{line}:\n{profile}"
+        );
+    }
+    for line in mark {
+        assert!(has(&profile, line), "{line}:\n{profile}");
     }
     assert!(atomos_config::expectations::ENFORCED.contains(&RESTARTER));
 }
@@ -2028,8 +2041,16 @@ fn the_writer_judges_by_the_minimum_after_its_units_and_never_reaches_the_tpm() 
     assert_eq!(
         values(&reporter, "BindReadOnlyPaths"),
         // And the reasons a writer left, with the version written and
-        // its deadline, which the report says is pending (M9.63).
-        ["-/run/atomos-update-floor", "-/run/atomos-update-restart"],
+        // its deadline, which the report says is pending (M9.63); the
+        // restart's wait's mark, there only while it waits, and the
+        // journal in memory its last words may be in where it does not
+        // (the coordinator's choice A of 2027-01-01).
+        [
+            "-/run/atomos-update-floor",
+            "-/run/atomos-update-restart",
+            "-/run/atomos-update-waiting",
+            "-/run/log/journal",
+        ],
         "{reporter}"
     );
     for text in [&pushed, &reporter] {

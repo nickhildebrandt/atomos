@@ -54,6 +54,18 @@ pub const ESP: &str = "efi";
 /// it in success, and start the machine again whatever it decided.
 pub const RESTART: &str = "run/atomos-update-restart";
 
+/// Where the unit that waits for the moment the machine starts again
+/// (`atomos-update-restart.service`, M9.63) marks that it waits, under the
+/// root: the one file of its own runtime directory
+/// (`atomos_config::schema::update::WAITING`), written by its program as
+/// it begins and removed with the directory by systemd at each of the
+/// unit's ends -- a failure, a kill, a start refused before the program
+/// ran -- so that it is there only while a wait runs. What the report
+/// reads ([`Machine::waited_for`]): a version written whose restart
+/// nothing waits for is said so (the coordinator's choice A of
+/// 2027-01-01).
+pub const WAITING: &str = "run/atomos-update-waiting/waiting";
+
 /// The lock one publication at a time is carried under, under the root
 /// (decision 0098, amended 2026-12-26): the one file of the receiver's
 /// runtime directory (`atomos_config::schema::update::RECEIVING`), which
@@ -827,6 +839,39 @@ impl Machine {
             }));
         }
         Ok(None)
+    }
+
+    /// [`WAITING`] marked: the wait for the moment the machine starts
+    /// again runs. Written whole beside it and put in its place, readable
+    /// by all.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Write`] where it cannot be left.
+    pub fn wait_marked(&self) -> Result<(), Error> {
+        let path = self.path(WAITING);
+        replace(
+            &path,
+            Attributes::mode(0o644),
+            Existing::Replaced,
+            |mut file| file.write_all(b"waiting\n"),
+        )
+        .map_err(|source| Error::Write { path, source })
+    }
+
+    /// Whether [`WAITING`] is marked: whether a wait for the moment the
+    /// machine starts again runs.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Read`] where whether it is there cannot be read.
+    pub fn waited_for(&self) -> Result<bool, Error> {
+        let path = self.path(WAITING);
+        match std::fs::metadata(&path) {
+            Ok(_) => Ok(true),
+            Err(source) if source.kind() == std::io::ErrorKind::NotFound => Ok(false),
+            Err(source) => Err(Error::Read { path, source }),
+        }
     }
 
     /// The reasons to start the machine again left in [`RESTART`]: what the
