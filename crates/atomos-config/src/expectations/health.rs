@@ -17,7 +17,8 @@
 use atomos_catalogue::runtime::health::{MEMORY_NOUGHT, SENSORS_WITHIN};
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in_sections, quoted,
+    Argv, Breaker, Check, Expectation, Level, Origin, Scripted, Section, Why, dropped_in_sections,
+    quoted,
 };
 
 /// `smartd`'s unit, as Debian names it.
@@ -106,34 +107,69 @@ pub(super) fn derive() -> Vec<Expectation> {
 fn crashes() -> [Expectation; 4] {
     let module = format!("/sys/module/{CRASH_STORE}");
     let record = format!("{VARIABLES}/{FORGED_PART}-{CRASH_GUID}");
+    // The backend pstore took is the firmware's store, its module loaded and
+    // not told to write nothing, and pstore's file system there for the
+    // records it reads back.
+    let (store_id, store_argv) = Scripted::HealthCrashStore.sh(
+        "",
+        format!(
+            "backend=$(cat /sys/module/pstore/parameters/backend) && \
+             [ \"$backend\" = {CRASH_STORE} ] || \
+             {{ echo \"pstore writes to ${{backend:-nothing}}\"; exit 1; }}; \
+             [ \"$(cat {module}/initstate)\" = live ] && \
+             [ \"$(cat {module}/parameters/pstore_disable)\" = N ] || \
+             {{ echo '{CRASH_STORE} is not loaded, or writes nothing'; exit 1; }}; \
+             findmnt -n -t pstore /sys/fs/pstore >/dev/null || \
+             {{ echo 'no pstore file system at /sys/fs/pstore'; exit 1; }}"
+        ),
+    );
+    // What efivarfs says is free in the store (QueryVariableInfo), at least
+    // a record's room.
+    let (room_id, room_argv) = Scripted::HealthCrashRoom.sh(
+        "",
+        format!(
+            "free=$(stat -f -c '%a %S' {VARIABLES} | {{ read -r blocks size && \
+             echo $((blocks * size)); }}) && [ \"$free\" -ge {CRASH_ROOM} ] || \
+             {{ echo \"the firmware's store has ${{free:-no}} bytes free, and a \
+             panic's record needs {CRASH_ROOM}\"; exit 1; }}"
+        ),
+    );
+    // Nothing pstore shows, and no part of a record in the firmware's store:
+    // systemd-pstore took every record there was at this start, and nothing
+    // crashed since. A part is one efivarfs reads whole -- its attributes,
+    // four bytes, and data: efivarfs lists what the store held as it was
+    // mounted, and keeps listing a variable `efi_pstore` erased since, which
+    // reads as empty (measured, decision 0250).
+    let (read_id, read_argv) = Scripted::HealthCrashRecordsRead.sh(
+        "",
+        format!(
+            "left=$(ls -A /sys/fs/pstore; cd {VARIABLES} && for part in {RECORD_PART}*-{CRASH_GUID}; do \
+             [ \"$(head -c 5 \"$part\" 2>/dev/null | wc -c)\" -eq 5 ] && echo \"$part\"; \
+             done); [ -z \"$left\" ] || {{ echo \"crash records unread:\" $left; exit 1; }}"
+        ),
+    );
+    // systemd-pstore writes a record into the journal, which is kept where
+    // the machine keeps it, and nowhere else; and takes it out of the store,
+    // which has room for the next.
+    let (journalled_id, journalled_argv) = Scripted::HealthCrashRecordsJournalled.sh(
+        "",
+        "said=$(systemd-analyze cat-config systemd/pstore.conf) && \
+         [ \"$(printf '%s\\n' \"$said\" | sed -n 's/^Storage=//p' | tail -n 1)\" = journal ] \
+         && [ \"$(printf '%s\\n' \"$said\" | sed -n 's/^Unlink=//p' | tail -n 1)\" = yes ] \
+         || { echo 'systemd-pstore keeps its records elsewhere than the journal, or \
+         leaves them in the store'; exit 1; }"
+            .to_owned(),
+    );
     [
         Expectation {
             breaker: Breaker::Commands {
                 breaks: format!("rmmod {CRASH_STORE}"),
                 mends: format!("modprobe {CRASH_STORE}"),
             },
-            id: "health:crash_store".to_owned(),
+            id: store_id,
             level: Level::Two,
             origin: Origin::defaulted("health"),
-            // The backend pstore took is the firmware's store, its module
-            // loaded and not told to write nothing, and pstore's file system
-            // there for the records it reads back.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "backend=$(cat /sys/module/pstore/parameters/backend) && \
-                         [ \"$backend\" = {CRASH_STORE} ] || \
-                         {{ echo \"pstore writes to ${{backend:-nothing}}\"; exit 1; }}; \
-                         [ \"$(cat {module}/initstate)\" = live ] && \
-                         [ \"$(cat {module}/parameters/pstore_disable)\" = N ] || \
-                         {{ echo '{CRASH_STORE} is not loaded, or writes nothing'; exit 1; }}; \
-                         findmnt -n -t pstore /sys/fs/pstore >/dev/null || \
-                         {{ echo 'no pstore file system at /sys/fs/pstore'; exit 1; }}"
-                    ),
-                ],
-            },
+            check: Check::CommandSucceeds { argv: store_argv },
         },
         Expectation {
             breaker: Breaker::Unbreakable(
@@ -141,23 +177,10 @@ fn crashes() -> [Expectation; 4] {
                 "the firmware's own store, which only writing it full would break -- and a \
                  firmware whose store is full may not start again",
             ),
-            id: "health:crash_room".to_owned(),
+            id: room_id,
             level: Level::Three,
             origin: Origin::defaulted("health"),
-            // What efivarfs says is free in the store (QueryVariableInfo),
-            // at least a record's room.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "free=$(stat -f -c '%a %S' {VARIABLES} | {{ read -r blocks size && \
-                         echo $((blocks * size)); }}) && [ \"$free\" -ge {CRASH_ROOM} ] || \
-                         {{ echo \"the firmware's store has ${{free:-no}} bytes free, and a \
-                         panic's record needs {CRASH_ROOM}\"; exit 1; }}"
-                    ),
-                ],
-            },
+            check: Check::CommandSucceeds { argv: room_argv },
         },
         Expectation {
             breaker: Breaker::Commands {
@@ -167,27 +190,10 @@ fn crashes() -> [Expectation; 4] {
                 ),
                 mends: format!("rm {}", quoted(&record)),
             },
-            id: "health:crash_records_read".to_owned(),
+            id: read_id,
             level: Level::Three,
             origin: Origin::defaulted("health"),
-            // Nothing pstore shows, and no part of a record in the
-            // firmware's store: systemd-pstore took every record there was
-            // at this start, and nothing crashed since. A part is one
-            // efivarfs reads whole -- its attributes, four bytes, and data:
-            // efivarfs lists what the store held as it was mounted, and
-            // keeps listing a variable `efi_pstore` erased since, which
-            // reads as empty (measured, decision 0250).
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "left=$(ls -A /sys/fs/pstore; cd {VARIABLES} && for part in {RECORD_PART}*-{CRASH_GUID}; do \
-                         [ \"$(head -c 5 \"$part\" 2>/dev/null | wc -c)\" -eq 5 ] && echo \"$part\"; \
-                         done); [ -z \"$left\" ] || {{ echo \"crash records unread:\" $left; exit 1; }}"
-                    ),
-                ],
-            },
+            check: Check::CommandSucceeds { argv: read_argv },
         },
         Expectation {
             breaker: Breaker::Commands {
@@ -196,23 +202,11 @@ fn crashes() -> [Expectation; 4] {
                     .to_owned(),
                 mends: "rm /run/systemd/pstore.conf.d/zz-atomos-broken.conf".to_owned(),
             },
-            id: "health:crash_records_journalled".to_owned(),
+            id: journalled_id,
             level: Level::Two,
             origin: Origin::defaulted("health"),
-            // systemd-pstore writes a record into the journal, which is kept
-            // where the machine keeps it, and nowhere else; and takes it out
-            // of the store, which has room for the next.
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    "said=$(systemd-analyze cat-config systemd/pstore.conf) && \
-                     [ \"$(printf '%s\\n' \"$said\" | sed -n 's/^Storage=//p' | tail -n 1)\" = journal ] \
-                     && [ \"$(printf '%s\\n' \"$said\" | sed -n 's/^Unlink=//p' | tail -n 1)\" = yes ] \
-                     || { echo 'systemd-pstore keeps its records elsewhere than the journal, or \
-                     leaves them in the store'; exit 1; }"
-                        .to_owned(),
-                ],
+                argv: journalled_argv,
             },
         },
     ]
@@ -233,12 +227,12 @@ fn watched(id: &str) -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("health"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(vec![
                 "systemctl".to_owned(),
                 "is-active".to_owned(),
                 "--quiet".to_owned(),
                 watch(),
-            ],
+            ]),
         },
     }
 }
@@ -253,12 +247,12 @@ fn found(id: &str, verdict: &str, why: &'static str) -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("health"),
         check: Check::CommandOutputContains {
-            argv: vec![
+            argv: Argv::new(vec![
                 "systemctl".to_owned(),
                 "show".to_owned(),
                 "--property=StatusText".to_owned(),
                 watch(),
-            ],
+            ]),
             needle: verdict.to_owned(),
         },
     }
@@ -282,6 +276,21 @@ fn sensors() -> [Expectation; 2] {
 
 /// systemd keeping the hardware watchdog.
 fn watchdog() -> Expectation {
+    // A minute asked for; and where the machine has a watchdog, systemd has
+    // pinged it -- a machine with none goes on as it would.
+    let (id, argv) = Scripted::HealthWatchdog.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            "[ \"$(systemctl show --property=RuntimeWatchdogUSec --value)\" = 1min ] || \
+             { echo 'systemd keeps no watchdog'; exit 1; }; \
+             [ -e /dev/watchdog0 ] || exit 0; \
+             [ -n \"$(systemctl show --property=WatchdogLastPingTimestamp --value)\" ] || \
+             { echo 'the watchdog is there and systemd does not ping it'; exit 1; }"
+                .to_owned(),
+        ],
+    );
     Expectation {
         // The watchdog let go, by systemd, and kept again: the minute
         // in microseconds.
@@ -289,24 +298,10 @@ fn watchdog() -> Expectation {
             breaks: format!("{MANAGER} 0"),
             mends: format!("{MANAGER} 60000000"),
         },
-        id: "health:watchdog".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("health"),
-        // A minute asked for; and where the machine has a watchdog,
-        // systemd has pinged it -- a machine with none goes on as it
-        // would.
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                "[ \"$(systemctl show --property=RuntimeWatchdogUSec --value)\" = 1min ] || \
-                 { echo 'systemd keeps no watchdog'; exit 1; }; \
-                 [ -e /dev/watchdog0 ] || exit 0; \
-                 [ -n \"$(systemctl show --property=WatchdogLastPingTimestamp --value)\" ] || \
-                 { echo 'the watchdog is there and systemd does not ping it'; exit 1; }"
-                    .to_owned(),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -327,66 +322,70 @@ fn memory() -> [Expectation; 2] {
 
 /// The disks that answer SMART, watched and healthy.
 fn disks() -> [Expectation; 2] {
+    // Skipped where it is meant to be; anywhere else running, and every disk
+    // smartctl finds said by its run as one it took into its list -- its own
+    // lines, those of the run's process this boot (`_PID`), so that a run
+    // before it does not answer: the run goes on, and journald finds a
+    // running process's unit as it reads its line. Never by the run's
+    // invocation, which a stream journald takes up once its run has ended
+    // does not carry (C-JOURNAL-1). A disk it could not open under its
+    // confinement it says it could not.
+    let (watched_id, watched_argv) = Scripted::HealthDisksWatched.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "{SKIPPED} && exit 0; \
+                 [ \"$(systemctl show --property=ActiveState --value {UNIT})\" = active ] || \
+                 {{ echo 'smartd does not run'; exit 1; }}; \
+                 pid=$(systemctl show --property=MainPID --value {UNIT}) && \
+                 {{ [ -n \"$pid\" ] && [ \"$pid\" != 0 ] || \
+                 {{ echo \"smartd runs with no main process: '$pid'\"; exit 1; }}; }} && \
+                 said=$({read}) && \
+                 smartctl --scan | while read -r disk _; do \
+                 printf '%s\\n' \"$said\" | grep -F -e \"Device: $disk,\" -e \"Device: $disk [\" \
+                 | grep -qF 'Adding to \"monitor\" list' \
+                 || {{ echo \"smartd does not watch $disk\"; exit 1; }}; done",
+                read = super::reading::read(&format!(
+                    "-q -o cat --boot _SYSTEMD_UNIT={UNIT} _PID=\"$pid\""
+                )),
+            ),
+        ],
+    );
+    // Each disk asked for its health as smartctl finds it: failing (8) or a
+    // figure past the point the maker says it fails at (16) is a disk to
+    // replace. The rest of what smartctl's status says -- a log with an old
+    // error in it -- is not.
+    let (healthy_id, healthy_argv) = Scripted::HealthDisksHealthy.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            "smartctl --scan | while read -r disk _ kind _; do \
+             smartctl -q silent -H -d \"$kind\" \"$disk\"; said=$?; \
+             [ $((said & 24)) -eq 0 ] || { echo \"$disk says it is failing\"; exit 1; }; done"
+                .to_owned(),
+        ],
+    );
     [
         Expectation {
             breaker: failed_to_start(),
-            id: "health:disks_watched".to_owned(),
+            id: watched_id,
             level: Level::Three,
             origin: Origin::defaulted("health"),
-            // Skipped where it is meant to be; anywhere else running, and
-            // every disk smartctl finds said by its run as one it took into
-            // its list -- its own lines, those of the run's process this boot
-            // (`_PID`), so that a run before it does not answer: the run goes
-            // on, and journald finds a running process's unit as it reads its
-            // line. Never by the run's invocation, which a stream journald
-            // takes up once its run has ended does not carry (C-JOURNAL-1). A
-            // disk it could not open under its confinement it says it could
-            // not.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "{SKIPPED} && exit 0; \
-                         [ \"$(systemctl show --property=ActiveState --value {UNIT})\" = active ] || \
-                         {{ echo 'smartd does not run'; exit 1; }}; \
-                         pid=$(systemctl show --property=MainPID --value {UNIT}) && \
-                         {{ [ -n \"$pid\" ] && [ \"$pid\" != 0 ] || \
-                         {{ echo \"smartd runs with no main process: '$pid'\"; exit 1; }}; }} && \
-                         said=$({read}) && \
-                         smartctl --scan | while read -r disk _; do \
-                         printf '%s\\n' \"$said\" | grep -F -e \"Device: $disk,\" -e \"Device: $disk [\" \
-                         | grep -qF 'Adding to \"monitor\" list' \
-                         || {{ echo \"smartd does not watch $disk\"; exit 1; }}; done",
-                        read = super::reading::read(&format!(
-                            "-q -o cat --boot _SYSTEMD_UNIT={UNIT} _PID=\"$pid\""
-                        )),
-                    ),
-                ],
-            },
+            check: Check::CommandSucceeds { argv: watched_argv },
         },
         Expectation {
-            breaker: Breaker::Unbreakable(Why::Hardware,
+            breaker: Breaker::Unbreakable(
+                Why::Hardware,
                 "each disk's own verdict on itself, which nothing on the machine changes short \
                  of the disk failing",
             ),
-            id: "health:disks_healthy".to_owned(),
+            id: healthy_id,
             level: Level::Three,
             origin: Origin::defaulted("health"),
-            // Each disk asked for its health as smartctl finds it: failing
-            // (8) or a figure past the point the maker says it fails at (16)
-            // is a disk to replace. The rest of what smartctl's status says
-            // -- a log with an old error in it -- is not.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    "smartctl --scan | while read -r disk _ kind _; do \
-                     smartctl -q silent -H -d \"$kind\" \"$disk\"; said=$?; \
-                     [ $((said & 24)) -eq 0 ] || { echo \"$disk says it is failing\"; exit 1; }; done"
-                        .to_owned(),
-                ],
-            },
+            check: Check::CommandSucceeds { argv: healthy_argv },
         },
     ]
 }

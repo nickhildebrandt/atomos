@@ -6,7 +6,7 @@
 
 use atomos_program_manifest::{Helpers, Network, ProgramManifest, SystemCalls};
 
-use super::super::{Check, Expectation, Level, Origin, Section, dropped_in};
+use super::super::{Argv, Check, Expectation, Level, Origin, Scripted, Section, dropped_in};
 
 /// The two layers of a helper's confinement that only the kernel lays
 /// (decision 0139), asked of the running kernel by a process as a helper is
@@ -36,27 +36,29 @@ pub(super) fn helper_layers() -> Vec<Expectation> {
         // the one before; the breaker's drop-in is the prefix's, which
         // systemd lays over every unit whose name begins with it.
         let prefix = format!("atomos-confinement-{layer}-");
+        let (id, argv) = Scripted::HardeningConfinement.claim(
+            layer,
+            vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "exec systemd-run --quiet --wait --pipe --collect \
+                     --unit={prefix}$$.service --property=DynamicUser=yes \
+                     {testd} confinement {layer}",
+                    testd = super::super::reading::TESTD,
+                ),
+            ],
+        );
         Expectation {
             breaker: dropped_in(
                 &format!("{prefix}.service"),
                 Section::Service,
                 &format!("SystemCallFilter=~{call}\nSystemCallErrorNumber=EPERM\n"),
             ),
-            id: format!("hardening:confinement/{layer}"),
+            id,
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "exec systemd-run --quiet --wait --pipe --collect \
-                         --unit={prefix}$$.service --property=DynamicUser=yes \
-                         {testd} confinement {layer}",
-                        testd = super::super::reading::TESTD,
-                    ),
-                ],
-            },
+            check: Check::CommandSucceeds { argv },
         }
     })
     .collect()
@@ -145,7 +147,9 @@ pub(super) fn confined_helpers() -> Vec<Expectation> {
                 id: format!("hardening:confined_helpers/{layer}"),
                 level: Level::Three,
                 origin: Origin::defaulted("hardening"),
-                check: Check::CommandSucceeds { argv },
+                check: Check::CommandSucceeds {
+                    argv: Argv::new(argv),
+                },
             }
         })
         .collect()

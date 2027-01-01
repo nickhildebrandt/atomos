@@ -4,7 +4,7 @@
 //! and from outside.
 
 use atomos_config::expectations::{
-    Action, Breaker, Check, Expectation, Level, PACKAGE_LIST, Stopped,
+    Action, Argv, Breaker, Check, Expectation, Level, PACKAGE_LIST, Stopped,
 };
 use atomos_test_world::steps::Role;
 
@@ -66,9 +66,7 @@ fn an_operators_test_is_a_claim_of_its_kind_and_not_turns_it_round() {
     assert_eq!(
         not_there.check,
         Check::CommandSucceeds {
-            argv: ["test", "!", "-e", "/usr/sbin/telnetd"]
-                .map(str::to_owned)
-                .to_vec()
+            argv: Argv::new(["test", "!", "-e", "/usr/sbin/telnetd"])
         }
     );
     // Turned round, it is broken by making it true for a moment.

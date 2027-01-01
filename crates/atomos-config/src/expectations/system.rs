@@ -10,7 +10,7 @@
 
 use atomos_yaml::Spanned;
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use super::{Argv, Breaker, Check, Expectation, Level, Origin, Scripted, Why};
 use crate::schema::Config;
 
 /// The machine's identity, declared or entirely defaulted.
@@ -83,6 +83,19 @@ fn caches_made_in_the_build() -> Vec<Expectation> {
     // A unit that asks for an update, the core dump's message in systemd's
     // catalogue and the account of a breaker's own.
     let core = "fc2e22bc6ee647b6b90729ab34a250b1";
+    let (not_remade, not_run) =
+        Scripted::SystemCachesNotRemadeAtStart.claim("", ["sh", "-c", not_run.as_str()]);
+    let (linker_id, linker_argv) = Scripted::SystemCachesLinker.claim(
+        "",
+        [
+            "sh",
+            "-c",
+            "LD_DEBUG=libs /usr/bin/true 2>&1 | grep -A1 'search cache=/etc/ld.so.cache' \
+             | grep -q 'trying file=.*/libc.so.6$'",
+        ],
+    );
+    let (accounts_made, dry_run) = Scripted::SystemCachesAccountsMade
+        .claim("", ["sh", "-c", "systemd-sysusers --dry-run 2>&1"]);
     vec![
         Expectation {
             // The stamp of /etc taken away, and the linker's cache made again
@@ -99,12 +112,10 @@ fn caches_made_in_the_build() -> Vec<Expectation> {
                         restart ldconfig.service"
                     .to_owned(),
             },
-            id: "system:caches/not_remade_at_start".to_owned(),
+            id: not_remade,
             level: Level::Three,
             origin: Origin::defaulted("(always)"),
-            check: Check::CommandSucceeds {
-                argv: argv(&["sh", "-c", &not_run]),
-            },
+            check: Check::CommandSucceeds { argv: not_run },
         },
         Expectation {
             // An empty cache in its place: the loader searches its
@@ -117,17 +128,10 @@ fn caches_made_in_the_build() -> Vec<Expectation> {
                         /run/atomos-broken-ld.so.cache"
                     .to_owned(),
             },
-            id: "system:caches/linker".to_owned(),
+            id: linker_id,
             level: Level::Three,
             origin: Origin::defaulted("(always)"),
-            check: Check::CommandSucceeds {
-                argv: argv(&[
-                    "sh",
-                    "-c",
-                    "LD_DEBUG=libs /usr/bin/true 2>&1 | grep -A1 'search cache=/etc/ld.so.cache' \
-                     | grep -q 'trying file=.*/libc.so.6$'",
-                ]),
-            },
+            check: Check::CommandSucceeds { argv: linker_argv },
         },
         Expectation {
             breaker: Breaker::Commands {
@@ -154,14 +158,14 @@ fn caches_made_in_the_build() -> Vec<Expectation> {
                     .to_owned(),
                 mends: "rm /etc/sysusers.d/atomos-broken.conf".to_owned(),
             },
-            id: "system:caches/accounts_made".to_owned(),
+            id: accounts_made,
             level: Level::Two,
             origin: Origin::defaulted("(always)"),
             // What it would make it says as "Creating ...", and then which
             // files it "Would write" (systemd 257, read on Debian 13): with
             // nothing to make, it writes none.
             check: Check::CommandOutputExcludes {
-                argv: argv(&["sh", "-c", "systemd-sysusers --dry-run 2>&1"]),
+                argv: dry_run,
                 needle: "Would write".to_owned(),
             },
         },
@@ -243,16 +247,17 @@ fn openssl_policy_said() -> String {
 /// `libssl` reaches it, and OpenSSL's defaults speak: TLS 1.2's suites, the
 /// suite of 128 bits and its own groups, `ffdhe2048` among them.
 fn openssl_policy() -> Expectation {
+    let (id, argv) = Scripted::SystemOpensslPolicy.claim("", ["sh", "-c", OPENSSL_POLICY]);
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!("mount --bind /dev/null {OPENSSL_CONFIGURATION}"),
             mends: format!("umount {OPENSSL_CONFIGURATION}"),
         },
-        id: "system:openssl-policy".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("(always)"),
         check: Check::CommandOutputContains {
-            argv: argv(&["sh", "-c", OPENSSL_POLICY]),
+            argv,
             needle: openssl_policy_said(),
         },
     }
@@ -268,6 +273,8 @@ fn openssl_policy() -> Expectation {
 /// sandbox and takes it away again (M15.30); this is the claim that it is
 /// gone. Derived from no declaration: true of every image.
 fn no_policy_against_starting_services() -> Expectation {
+    let (id, argv) = Scripted::SystemServicesNoStartPolicy
+        .claim("", ["sh", "-c", "test ! -e /usr/sbin/policy-rc.d"]);
     Expectation {
         // Docker's file, put back for a moment.
         breaker: Breaker::Commands {
@@ -276,12 +283,10 @@ fn no_policy_against_starting_services() -> Expectation {
                 .to_owned(),
             mends: "rm /usr/sbin/policy-rc.d".to_owned(),
         },
-        id: "system:services/no_start_policy".to_owned(),
+        id,
         level: Level::One,
         origin: Origin::defaulted("(always)"),
-        check: Check::CommandSucceeds {
-            argv: argv(&["sh", "-c", "test ! -e /usr/sbin/policy-rc.d"]),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -331,6 +336,10 @@ fn hostname(config: &Config) -> Vec<Expectation> {
     if let Some(class) = config.device_of() {
         return device_s(class, origin);
     }
+    let (live, argv) = Scripted::SystemHostnameLive.claim(
+        "",
+        ["sh", "-c", &format!("test \"$(hostname)\" = '{value}'")],
+    );
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,
@@ -346,12 +355,10 @@ fn hostname(config: &Config) -> Vec<Expectation> {
         // is what a machine whose name was never applied answers.
         Expectation {
             breaker: renamed(&value),
-            id: "system:hostname/live".to_owned(),
+            id: live,
             level: Level::Three,
             origin,
-            check: Check::CommandSucceeds {
-                argv: argv(&["sh", "-c", &format!("test \"$(hostname)\" = '{value}'")]),
-            },
+            check: Check::CommandSucceeds { argv },
         },
     ]
 }
@@ -363,6 +370,16 @@ fn hostname(config: &Config) -> Vec<Expectation> {
 /// over, its own kept aside to be put back, as only the file knows it.
 fn device_s(class: &str, origin: Origin) -> Vec<Expectation> {
     let named = device_named(class, "");
+    let (file, read) = Scripted::SystemHostnameFile.claim(
+        "",
+        [
+            "sh",
+            "-c",
+            &format!("test \"$(cat /etc/hostname)\" = {named}"),
+        ],
+    );
+    let (live, held) = Scripted::SystemHostnameLive
+        .claim("", ["sh", "-c", &format!("test \"$(hostname)\" = {named}")]);
     vec![
         Expectation {
             breaker: Breaker::Commands {
@@ -371,25 +388,17 @@ fn device_s(class: &str, origin: Origin) -> Vec<Expectation> {
                 ),
                 mends: format!("cp {HOSTNAME_ASIDE} /etc/hostname"),
             },
-            id: "system:hostname/file".to_owned(),
+            id: file,
             level: Level::Three,
             origin: origin.clone(),
-            check: Check::CommandSucceeds {
-                argv: argv(&[
-                    "sh",
-                    "-c",
-                    &format!("test \"$(cat /etc/hostname)\" = {named}"),
-                ]),
-            },
+            check: Check::CommandSucceeds { argv: read },
         },
         Expectation {
             breaker: renamed_back(),
-            id: "system:hostname/live".to_owned(),
+            id: live,
             level: Level::Three,
             origin,
-            check: Check::CommandSucceeds {
-                argv: argv(&["sh", "-c", &format!("test \"$(hostname)\" = {named}")]),
-            },
+            check: Check::CommandSucceeds { argv: held },
         },
     ]
 }
@@ -419,14 +428,16 @@ fn fully_qualified_name(config: &Config) -> Vec<Expectation> {
         ),
         None => (format!("'{short}.{}'", domain.value), renamed(short)),
     };
+    let (id, argv) = Scripted::SystemFqdn.claim(
+        "",
+        ["sh", "-c", &format!("test \"$(hostname -f)\" = {expected}")],
+    );
     vec![Expectation {
         breaker,
-        id: "system:fqdn".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::declared("domain", domain.defined.line()),
-        check: Check::CommandSucceeds {
-            argv: argv(&["sh", "-c", &format!("test \"$(hostname -f)\" = {expected}")]),
-        },
+        check: Check::CommandSucceeds { argv },
     }]
 }
 
@@ -502,30 +513,33 @@ fn keyboard(config: &Config) -> Vec<Expectation> {
 /// it.
 fn keymap_compiled_once(origin: Origin) -> Expectation {
     let cache = "/etc/console-setup/cached_setup_keyboard.sh";
+    let (id, argv) = Scripted::SystemKeyboardCompiledOnce.claim(
+        "",
+        [
+            "sh",
+            "-c",
+            &format!(
+                "test -e {cache} && test -z \"$(find /etc/console-setup -maxdepth 1 -name \
+                 'cached_*' -newermt @0)\""
+            ),
+        ],
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!("touch {cache}"),
             mends: format!("touch -d @0 {cache}"),
         },
-        id: "system:keyboard/compiled_once".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: argv(&[
-                "sh",
-                "-c",
-                &format!(
-                    "test -e {cache} && test -z \"$(find /etc/console-setup -maxdepth 1 -name \
-                     'cached_*' -newermt @0)\""
-                ),
-            ]),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
 fn locale(config: &Config) -> Vec<Expectation> {
     let value = config.locale.value.as_str().to_owned();
     let origin = Origin::declared("locale", config.locale.defined.line());
+    let (live, said) = Scripted::SystemLocaleLive.claim("", ["sh", "-c", "echo $LANG"]);
     vec![
         Expectation {
             breaker: Breaker::OfItsKind,
@@ -543,11 +557,11 @@ fn locale(config: &Config) -> Vec<Expectation> {
                 "the daemon's own environment, which systemd gave it at boot from the configured \
                  locale: no command changes it for a process that is running",
             ),
-            id: "system:locale/live".to_owned(),
+            id: live,
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
-                argv: argv(&["sh", "-c", "echo $LANG"]),
+                argv: said,
                 needle: value,
             },
         },
@@ -728,6 +742,6 @@ fn origin_of<T>(field: Option<&Spanned<T>>, name: &str) -> Origin {
     )
 }
 
-fn argv(parts: &[&str]) -> Vec<String> {
-    parts.iter().map(|p| (*p).to_owned()).collect()
+fn argv(parts: &[&str]) -> Argv {
+    Argv::new(parts.iter().copied())
 }

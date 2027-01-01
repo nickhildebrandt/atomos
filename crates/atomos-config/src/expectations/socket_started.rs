@@ -5,7 +5,7 @@
 //! is asked whether its socket is active and listens where it is to, not
 //! whether the unit runs (decision 0224). The scan service is the one.
 
-use super::{Check, Expectation, Level, Origin, Section, dropped_in};
+use super::{Argv, Check, Expectation, Level, Origin, Section, dropped_in};
 use crate::schema::desktop::{SCAND_SOCKET, SCAND_UNIT};
 
 /// A socket that starts a unit held under a ceiling, at its first
@@ -50,12 +50,12 @@ pub(super) fn started_by(unit: &str) -> Option<Starting> {
 pub(super) fn listening(starting: &Starting) -> [Expectation; 2] {
     let socket = starting.socket();
     let shown = |property: &str| {
-        vec![
+        Argv::new(vec![
             "systemctl".to_owned(),
             "show".to_owned(),
             format!("--property={property}"),
             socket.clone(),
-        ]
+        ])
     };
     [
         Expectation {

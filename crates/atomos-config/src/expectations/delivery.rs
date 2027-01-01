@@ -15,7 +15,7 @@
 //! that the slot is the one the command line names, each asked of the kernel
 //! and the disk on the running machine ([`root`]).
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use super::{Breaker, Check, Expectation, Level, Origin, Scripted, Why};
 use crate::schema::storage::member;
 use crate::schema::{Config, Target};
 
@@ -104,18 +104,20 @@ pub(super) fn the_command_line_saying(word: &str, to: &str) -> Breaker {
 /// A claim of the root's, its `script` run by `bash` after
 /// [`THE_COMMAND_LINE`].
 fn of_the_root(id: &str, breaker: Breaker, origin: &Origin, script: &str) -> Expectation {
+    let (id, argv) = Scripted::TargetRoot.claim(
+        id,
+        vec![
+            "bash".to_owned(),
+            "-c".to_owned(),
+            format!("{THE_COMMAND_LINE}{script}"),
+        ],
+    );
     Expectation {
         breaker,
-        id: format!("target:root/{id}"),
+        id,
         level: Level::Two,
         origin: origin.clone(),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "bash".to_owned(),
-                "-c".to_owned(),
-                format!("{THE_COMMAND_LINE}{script}"),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -256,31 +258,33 @@ fn partitions(config: &Config) -> Vec<Expectation> {
             let size = pool.capacity.as_ref()?;
             let sectors = size.value.bytes() / 512;
             let name = super::quoted(&format!("PARTNAME={}", member(&pool.name.value, 1)));
+            // The one partition of that name, among every block device the
+            // kernel has, as it says it -- each a line of its own, so that
+            // `data:1` is not `data:10`, and a partition, never a disk -- and
+            // its size; none of that name fails.
+            let (id, argv) = Scripted::TargetVmPartition.claim(
+                &pool.name.value,
+                vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "for partition in {BLOCK}/*; do \
+                         grep -qx DEVTYPE=partition \"$partition/uevent\" || continue; \
+                         grep -qx {name} \"$partition/uevent\" || continue; \
+                         [ \"$(cat \"$partition/size\")\" = {sectors} ]; exit; done; exit 1"
+                    ),
+                ],
+            );
             Some(Expectation {
                 breaker: Breaker::Unbreakable(
                     Why::Data,
                     "the partition its pool is on: made smaller to break the claim, it would \
                      take the pool's data with it",
                 ),
-                id: format!("target:vm/partition/{}", pool.name.value),
+                id,
                 level: Level::Two,
                 origin: Origin::declared("pools.capacity", size.defined.line()),
-                // The one partition of that name, among every block device
-                // the kernel has, as it says it -- each a line of its own,
-                // so that `data:1` is not `data:10`, and a partition, never
-                // a disk -- and its size; none of that name fails.
-                check: Check::CommandSucceeds {
-                    argv: vec![
-                        "sh".to_owned(),
-                        "-c".to_owned(),
-                        format!(
-                            "for partition in {BLOCK}/*; do \
-                             grep -qx DEVTYPE=partition \"$partition/uevent\" || continue; \
-                             grep -qx {name} \"$partition/uevent\" || continue; \
-                             [ \"$(cat \"$partition/size\")\" = {sectors} ]; exit; done; exit 1"
-                        ),
-                    ],
-                },
+                check: Check::CommandSucceeds { argv },
             })
         })
         .collect()

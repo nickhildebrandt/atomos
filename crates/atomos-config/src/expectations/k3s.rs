@@ -18,8 +18,8 @@
 use atomos_feeds::sets::TABLE;
 
 use super::{
-    Breaker, Check, DropIn, Expectation, Guarded, Level, Origin, Section, Stopped, Takes, Why,
-    dropped_in_sections, quoted, taking_the_voter,
+    Argv, Breaker, Check, DropIn, Expectation, Guarded, Level, Origin, Scripted, Section, Stopped,
+    Takes, Why, dropped_in_sections, quoted, taking_the_voter,
 };
 use crate::layers::WORKLOAD;
 use crate::project::{
@@ -50,8 +50,8 @@ pub const CLUSTER_COMMAND_LINE: &[&str] = &["cgroup_disable=hugetlb"];
 
 /// A listener of a member's k3s, as a claim asks it.
 struct Listener {
-    /// Its claim.
-    id: &'static str,
+    /// Its claim's name, after `k3s:tls/`.
+    name: &'static str,
     /// Its port.
     port: u16,
     /// The authority that issued its certificate, under [`K3S_TLS`].
@@ -66,25 +66,25 @@ struct Listener {
 /// every peer for a certificate of one of its own authorities.
 const LISTENERS: [Listener; 4] = [
     Listener {
-        id: "k3s:tls/api",
+        name: "api",
         port: API_PORT,
         authority: "server-ca.crt",
         shown: None,
     },
     Listener {
-        id: "k3s:tls/kubelet",
+        name: "kubelet",
         port: KUBELET_PORT,
         authority: "server-ca.crt",
         shown: None,
     },
     Listener {
-        id: "k3s:tls/etcd",
+        name: "etcd",
         port: ETCD_CLIENT_PORT,
         authority: "etcd/server-ca.crt",
         shown: Some(("etcd/client.crt", "etcd/client.key")),
     },
     Listener {
-        id: "k3s:tls/etcd_peers",
+        name: "etcd_peers",
         port: ETCD_PEER_PORT,
         authority: "etcd/peer-ca.crt",
         shown: Some(("etcd/peer-server-client.crt", "etcd/peer-server-client.key")),
@@ -253,6 +253,17 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // network they speak on.
     let origin = |field: &str| Origin::in_the_project(field, Some(cluster.entered.line));
     let name = config.name.value.host_name();
+    let (ready_id, ready) = Scripted::K3sReady.claim("", shell(&kubectl("get --raw=/readyz"), &[]));
+    let (node_id, node) = Scripted::K3sNode.claim(
+        "",
+        shell(
+            &kubectl(
+                "get node \"$0\" -o \
+                 'jsonpath={.status.conditions[?(@.type==\"Ready\")].status}'",
+            ),
+            &[name],
+        ),
+    );
     vec![
         Expectation {
             breaker: Breaker::Unbreakable(
@@ -264,7 +275,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             level: Level::Two,
             origin: origin("sites.cluster"),
             check: Check::CommandOutputContains {
-                argv: vec!["sha256sum".to_owned(), K3S_PROGRAM.to_owned()],
+                argv: Argv::new(["sha256sum", K3S_PROGRAM]),
                 needle: format!("{K3S_SHA256}  {K3S_PROGRAM}"),
             },
         },
@@ -274,35 +285,25 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin("sites.cluster"),
             check: Check::CommandSucceeds {
-                argv: ["systemctl", "is-active", "--quiet", K3S_UNIT]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::new(["systemctl", "is-active", "--quiet", K3S_UNIT]),
             },
         },
         // Ready as the API server says it: etcd answering with its quorum,
         // and every check of the server's own.
         Expectation {
             breaker: stopped(),
-            id: "k3s:ready".to_owned(),
+            id: ready_id,
             level: Level::Three,
             origin: origin("sites.cluster"),
-            check: Check::CommandSucceeds {
-                argv: shell(&kubectl("get --raw=/readyz"), &[]),
-            },
+            check: Check::CommandSucceeds { argv: ready },
         },
         Expectation {
             breaker: stopped(),
-            id: "k3s:node".to_owned(),
+            id: node_id,
             level: Level::Four,
             origin: origin("sites.cluster"),
             check: Check::CommandOutputContains {
-                argv: shell(
-                    &kubectl(
-                        "get node \"$0\" -o \
-                         'jsonpath={.status.conditions[?(@.type==\"Ready\")].status}'",
-                    ),
-                    &[name],
-                ),
+                argv: node,
                 needle: "True".to_owned(),
             },
         },
@@ -407,6 +408,25 @@ fn granted_devices(name: &str, origin: Origin) -> Expectation {
     let settings = format!("{K3S_SETTINGS_DROP_INS}/{BREAKER_SETTINGS}");
     let root = WORKLOAD.trim_end_matches(".slice");
     let restarted = format!("systemctl restart {K3S_UNIT}");
+    let (id, argv) = Scripted::K3sGrantedDevices.claim(
+        "",
+        ["timeout".to_owned(), GRANTED_WITHIN.to_owned()]
+            .into_iter()
+            .chain(shell(
+                &format!(
+                    "{GRANTED_DEVICES}{}; {GRANTED_DEVICES_ASKED}",
+                    super::layers::on_every_end("gone", "exit 1", "HUP INT TERM")
+                ),
+                &[
+                    name,
+                    K3S_PROGRAM,
+                    K3S_UNIT,
+                    WORKLOAD,
+                    super::reading::TESTD,
+                    &runc(),
+                ],
+            )),
+    );
     Expectation {
         // k3s started again under the breaker and the mend: the voter taken
         // (decision 0148, amended 2026-12-26).
@@ -423,28 +443,10 @@ fn granted_devices(name: &str, origin: Origin) -> Expectation {
                 &format!("rm {} && {restarted}", quoted(&settings)),
             )),
         )),
-        id: "k3s:granted_devices".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), GRANTED_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(
-                    &format!(
-                        "{GRANTED_DEVICES}{}; {GRANTED_DEVICES_ASKED}",
-                        super::layers::on_every_end("gone", "exit 1", "HUP INT TERM")
-                    ),
-                    &[
-                        name,
-                        K3S_PROGRAM,
-                        K3S_UNIT,
-                        WORKLOAD,
-                        super::reading::TESTD,
-                        &runc(),
-                    ],
-                ))
-                .collect(),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -624,17 +626,18 @@ const POD_SECURITY_WITHIN: &str = "200";
 /// warn of what it refuses, mended by binding it to refuse again
 /// ([`warned`]).
 fn pod_security(origin: Origin) -> Expectation {
+    let (id, argv) = Scripted::K3sPodSecurityLabels.claim(
+        "",
+        ["timeout".to_owned(), POD_SECURITY_WITHIN.to_owned()]
+            .into_iter()
+            .chain(shell(POD_SECURITY, &[POLICY])),
+    );
     Expectation {
         breaker: warned(POLICY, POLICY_MANIFEST),
-        id: "k3s:pod_security_labels".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), POD_SECURITY_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(POD_SECURITY, &[POLICY]))
-                .collect(),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -771,28 +774,29 @@ const WORKLOAD_OBJECTS_WITHIN: &str = "300";
 /// The claim of the policy of a workload's objects on the member `name`:
 /// broken as the policy of the Pod Security labels is ([`warned`]).
 fn workload_objects(name: &str, origin: Origin) -> Expectation {
+    let (id, argv) = Scripted::K3sWorkloadObjects.claim(
+        "",
+        ["timeout".to_owned(), WORKLOAD_OBJECTS_WITHIN.to_owned()]
+            .into_iter()
+            .chain(shell(
+                &namespace_taken_away(WORKLOAD_OBJECTS, WORKLOAD_OBJECTS_ASKED),
+                &[
+                    OBJECTS_POLICY,
+                    APPLIER,
+                    &claimed_namespace(name),
+                    MANAGED_BY,
+                    MANAGER,
+                    REFUSAL,
+                    CONTROLLERS,
+                ],
+            )),
+    );
     Expectation {
         breaker: warned(OBJECTS_POLICY, WORKLOAD_OBJECTS_MANIFEST),
-        id: "k3s:workload_objects".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), WORKLOAD_OBJECTS_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(
-                    &namespace_taken_away(WORKLOAD_OBJECTS, WORKLOAD_OBJECTS_ASKED),
-                    &[
-                        OBJECTS_POLICY,
-                        APPLIER,
-                        &claimed_namespace(name),
-                        MANAGED_BY,
-                        MANAGER,
-                        REFUSAL,
-                        CONTROLLERS,
-                    ],
-                ))
-                .collect(),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -925,6 +929,7 @@ fn workload_bounds(name: &str, origin: Origin) -> Expectation {
             },
         },
     }));
+    let (id, argv) = bounds_held(&namespace, &deployment, &autoscaler);
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -940,28 +945,34 @@ fn workload_bounds(name: &str, origin: Origin) -> Expectation {
                  {BOUNDS_REFUSED} --ignore-not-found"
             )),
         },
-        id: "k3s:workload_bounds".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), WORKLOAD_BOUNDS_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(
-                    &namespace_taken_away(WORKLOAD_BOUNDS, WORKLOAD_BOUNDS_ASKED),
-                    &[
-                        OBJECTS_POLICY,
-                        APPLIER,
-                        &namespace,
-                        MANAGED_BY,
-                        MANAGER,
-                        REFUSAL,
-                        &deployment,
-                        &autoscaler,
-                    ],
-                ))
-                .collect(),
-        },
+        check: Check::CommandSucceeds { argv },
     }
+}
+
+/// The claim that the applier's autoscaler holds `deployment` of
+/// `namespace` within its bounds, by `autoscaler`: its id and its command.
+fn bounds_held(namespace: &str, deployment: &str, autoscaler: &str) -> (String, Argv) {
+    Scripted::K3sWorkloadBounds.claim(
+        "",
+        ["timeout".to_owned(), WORKLOAD_BOUNDS_WITHIN.to_owned()]
+            .into_iter()
+            .chain(shell(
+                &namespace_taken_away(WORKLOAD_BOUNDS, WORKLOAD_BOUNDS_ASKED),
+                &[
+                    OBJECTS_POLICY,
+                    APPLIER,
+                    namespace,
+                    MANAGED_BY,
+                    MANAGER,
+                    REFUSAL,
+                    deployment,
+                    autoscaler,
+                ],
+            )),
+    )
 }
 
 /// A frame from a pod's interface held to this member's own pods' subnet:
@@ -983,20 +994,21 @@ const POD_SOURCES_WITHIN: &str = "90";
 /// The claim of the pods' sources on the member `name`: broken by emptying
 /// the set, mended by loading again what k3s's unit wrote at its start.
 fn pod_sources(name: &str, origin: Origin) -> Expectation {
+    let (id, argv) = Scripted::K3sPodSources.claim(
+        "",
+        ["timeout".to_owned(), POD_SOURCES_WITHIN.to_owned()]
+            .into_iter()
+            .chain(shell(POD_SOURCES, &[name, PODS_SET])),
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!("/usr/sbin/nft flush set inet atomos {PODS_SET}"),
             mends: format!("/usr/sbin/nft -f {PODS_FILE}"),
         },
-        id: "k3s:pod_sources".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), POD_SOURCES_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(POD_SOURCES, &[name, PODS_SET]))
-                .collect(),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -1043,6 +1055,15 @@ const KEPT_SETTINGS: &str = "/run/atomos-claim-k3s-settings";
 /// names no name server but the loopback: a member told its resolver by its
 /// network finds one there, and the kubelet broken reads that file instead.
 fn pods_resolver(name: &str, address: Option<&str>, origin: Origin) -> Expectation {
+    let (id, argv) = Scripted::K3sPodsResolver.claim(
+        "",
+        ["timeout".to_owned(), PODS_RESOLVER_WITHIN.to_owned()]
+            .into_iter()
+            .chain(shell(
+                PODS_RESOLVER_CLAIM,
+                &[name, PODS_RESOLVER, address.unwrap_or("")],
+            )),
+    );
     Expectation {
         breaker: Breaker::TakesAVoter(Guarded::Commands {
             breaks: format!(
@@ -1054,18 +1075,10 @@ fn pods_resolver(name: &str, address: Option<&str>, origin: Origin) -> Expectati
                  {GENERATED_RESOLVER} && systemctl restart {K3S_UNIT}"
             ),
         }),
-        id: "k3s:pods_resolver".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), PODS_RESOLVER_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(
-                    PODS_RESOLVER_CLAIM,
-                    &[name, PODS_RESOLVER, address.unwrap_or("")],
-                ))
-                .collect(),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -1077,26 +1090,27 @@ fn tls(cluster: &Cluster, listener: &Listener, origin: Origin) -> Expectation {
         .map_or((String::new(), String::new()), |(certificate, key)| {
             (under(certificate), under(key))
         });
+    let (id, argv) = Scripted::K3sTls.claim(
+        listener.name,
+        ["timeout".to_owned(), TLS_WITHIN.to_owned()]
+            .into_iter()
+            .chain(shell(
+                TLS,
+                &[
+                    &cluster.address,
+                    &listener.port.to_string(),
+                    &under(listener.authority),
+                    &certificate,
+                    &key,
+                ],
+            )),
+    );
     Expectation {
         breaker: stopped(),
-        id: listener.id.to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), TLS_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(
-                    TLS,
-                    &[
-                        &cluster.address,
-                        &listener.port.to_string(),
-                        &under(listener.authority),
-                        &certificate,
-                        &key,
-                    ],
-                ))
-                .collect(),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -1108,6 +1122,21 @@ const TLS_WITHIN: &str = "140";
 /// How k3s started, read back from the journal of this boot, and k3s below
 /// the base, which serves with it frozen and killed.
 fn started_below_the_base(origin: Origin) -> [Expectation; 2] {
+    let (started_id, read_back) = Scripted::K3sStarted.claim("", shell(&started(), &[]));
+    let (layer_id, layer) = Scripted::K3sBelowTheBase.claim(
+        "",
+        ["timeout".to_owned(), BELOW_THE_BASE_WITHIN.to_owned()]
+            .into_iter()
+            .chain(shell(
+                &below_the_base(),
+                &[
+                    crate::layers::WORKLOAD,
+                    PODS_GROUP,
+                    &KUBELET_PORT.to_string(),
+                    K3S_SUBGROUP,
+                ],
+            )),
+    );
     [
         // How it started, read back from the journal of this boot.
         Expectation {
@@ -1116,34 +1145,23 @@ fn started_below_the_base(origin: Origin) -> [Expectation; 2] {
                 "what a start said is in the journal of the boot, which nothing on the machine \
                  takes back; atomos-node's tests show each start said",
             ),
-            id: "k3s:started".to_owned(),
+            id: started_id,
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
-                argv: shell(&started(), &[]),
+                argv: read_back,
                 needle: "k3s starts: ".to_owned(),
             },
         },
         // Below the base, and the base serving with it frozen and killed.
         Expectation {
             breaker: stopped(),
-            id: "k3s:below_the_base".to_owned(),
+            id: layer_id,
             level: Level::Three,
             origin,
             check: Check::Attack {
                 takes: Takes::Voter,
-                argv: ["timeout".to_owned(), BELOW_THE_BASE_WITHIN.to_owned()]
-                    .into_iter()
-                    .chain(shell(
-                        &below_the_base(),
-                        &[
-                            crate::layers::WORKLOAD,
-                            PODS_GROUP,
-                            &KUBELET_PORT.to_string(),
-                            K3S_SUBGROUP,
-                        ],
-                    ))
-                    .collect(),
+                argv: layer,
             },
         },
     ]
@@ -1227,27 +1245,28 @@ const UNDELEGATED: &str = "Delegate=no\n";
 /// the drop-in away again.
 fn controllers(name: &str, origin: Origin) -> Expectation {
     let drop_in = super::DropIn::new(K3S_UNIT, super::BROKEN_DROP_IN);
+    let (id, argv) = Scripted::K3sControllers.claim(
+        "",
+        ["timeout".to_owned(), KUBELET_CONTROLLERS_WITHIN.to_owned()]
+            .into_iter()
+            .chain(shell(
+                KUBELET_CONTROLLERS,
+                &[
+                    &[name, &PODS_ROOT[1..], UNMANAGED_CONTROLLER][..],
+                    &DELEGATED_CONTROLLERS[..],
+                ]
+                .concat(),
+            )),
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: drop_in.laid(&[(super::Section::Service, UNDELEGATED)]),
             mends: drop_in.taken(),
         },
-        id: "k3s:controllers".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: ["timeout".to_owned(), KUBELET_CONTROLLERS_WITHIN.to_owned()]
-                .into_iter()
-                .chain(shell(
-                    KUBELET_CONTROLLERS,
-                    &[
-                        &[name, &PODS_ROOT[1..], UNMANAGED_CONTROLLER][..],
-                        &DELEGATED_CONTROLLERS[..],
-                    ]
-                    .concat(),
-                ))
-                .collect(),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -1375,6 +1394,26 @@ fn ordered(origin: Origin) -> [Expectation; 2] {
         "LoadCredential=\nLoadCredential=ungiven:{}\n",
         crate::schema::vault::GIVE
     );
+    let (laid_id, laid) = Scripted::K3sWithItsAuthorities.claim(
+        "",
+        shell(WITH_ITS_AUTHORITIES, &[AUTHORITIES_UNIT, K3S_UNIT, opened]),
+    );
+    let (apart_id, apart) = Scripted::K3sApartFromTheStart.claim(
+        "",
+        [
+            "timeout".to_owned(),
+            format!("--kill-after={KILLED_AFTER}"),
+            APART_WITHIN.to_string(),
+        ]
+        .into_iter()
+        .chain(shell(
+            &format!(
+                "{APART_FROM_THE_START}{}\n{APART_FROM_THE_START_ASKED}",
+                super::layers::on_every_end("gone", "exit 1", "TERM")
+            ),
+            &[START, K3S_UNIT, "multi-user.target", "boot-complete.target"],
+        )),
+    );
     [
         Expectation {
             breaker: Breaker::TakesAVoter(Guarded::Commands {
@@ -1404,34 +1443,19 @@ fn ordered(origin: Origin) -> [Expectation; 2] {
                 ),
                 mends: format!("{} && systemctl start {K3S_UNIT}", ungiven.taken()),
             }),
-            id: "k3s:with_its_authorities".to_owned(),
+            id: laid_id,
             level: Level::Three,
             origin: origin.clone(),
-            check: Check::CommandSucceeds {
-                argv: shell(WITH_ITS_AUTHORITIES, &[AUTHORITIES_UNIT, K3S_UNIT, opened]),
-            },
+            check: Check::CommandSucceeds { argv: laid },
         },
         Expectation {
             breaker: super::dropped_in(K3S_UNIT, Section::Unit, "DefaultDependencies=yes\n"),
-            id: "k3s:apart_from_the_start".to_owned(),
+            id: apart_id,
             level: Level::Three,
             origin,
             check: Check::Attack {
                 takes: Takes::Voter,
-                argv: [
-                    "timeout".to_owned(),
-                    format!("--kill-after={KILLED_AFTER}"),
-                    APART_WITHIN.to_string(),
-                ]
-                .into_iter()
-                .chain(shell(
-                    &format!(
-                        "{APART_FROM_THE_START}{}\n{APART_FROM_THE_START_ASKED}",
-                        super::layers::on_every_end("gone", "exit 1", "TERM")
-                    ),
-                    &[START, K3S_UNIT, "multi-user.target", "boot-complete.target"],
-                ))
-                .collect(),
+                argv: apart,
             },
         },
     ]
@@ -1444,14 +1468,13 @@ fn voters(cluster: &Cluster, origin: Origin) -> Expectation {
         .iter()
         .map(|member| member.name.as_str())
         .collect();
+    let (id, argv) = Scripted::K3sVoters.claim("", shell(VOTERS, &members));
     Expectation {
         breaker: stopped(),
-        id: "k3s:voters".to_owned(),
+        id,
         level: Level::Four,
         origin,
-        check: Check::CommandSucceeds {
-            argv: shell(VOTERS, &members),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -1511,7 +1534,7 @@ mod tests {
             .expect("claimed")
             .check
         {
-            Check::CommandSucceeds { argv } | Check::Attack { argv, .. } => argv.clone(),
+            Check::CommandSucceeds { argv } | Check::Attack { argv, .. } => argv.to_vec(),
             other => panic!("{id}: {other:?}"),
         }
     }
@@ -2103,11 +2126,13 @@ mod tests {
         let Check::CommandSucceeds { argv } = &mut before.check else {
             panic!("{:?}", before.check);
         };
-        let at = argv[4].find("has=").expect("the kubelet's root asked");
-        argv[4].insert_str(
+        let mut words = argv.to_vec();
+        let at = words[4].find("has=").expect("the kubelet's root asked");
+        words[4].insert_str(
             at,
             "systemctl restart k3s.service || { echo 'k3s did not start again'; exit 1; }\n",
         );
+        *argv = super::Scripted::K3sControllers.claim("", words).1;
         assert!(takes_k3s_unsaid(&before));
         // A message that names a restart runs none, nor does a status asked.
         for script in [

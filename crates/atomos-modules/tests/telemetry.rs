@@ -352,7 +352,7 @@ fn a_machine_with_a_provider_ships_its_metrics_by_a_unit_of_their_own() {
         .find(|claim| claim.id == format!("hardening:confined/{METRICS_UNIT}"))
         .expect("claimed confined");
     assert!(
-        confined.check == expectations::under_its_ceiling(METRICS_UNIT),
+        held_under_its_ceiling(&confined.check, METRICS_UNIT),
         "{confined:?}"
     );
 }
@@ -475,7 +475,10 @@ fn the_unit_is_claimed_confined_and_running() {
         .iter()
         .find(|claim| claim.id == format!("hardening:confined/{UNIT}"))
         .expect("claimed confined");
-    assert_eq!(confined.check, expectations::under_its_ceiling(UNIT));
+    assert!(
+        held_under_its_ceiling(&confined.check, UNIT),
+        "{confined:?}"
+    );
     let running = claims
         .iter()
         .find(|claim| claim.id == format!("hardening:running/{UNIT}"))
@@ -577,4 +580,19 @@ fn a_step_without_what_it_names_is_refused() {
         .expect_err("a link");
     let said = atomos_error::said(&refused);
     assert!(said.contains("its part of the keyring's table"), "{said}");
+}
+
+/// Whether `check` holds `unit` under the exposure ceiling its unit file
+/// states ([`expectations::CEILING`]): the confined families' one script,
+/// `sh -c` with the unit as its `$0`, which hands the ceiling to
+/// `systemd-analyze security`; atomos-config's own tests hold it word for
+/// word.
+fn held_under_its_ceiling(check: &Check, unit: &str) -> bool {
+    let Check::CommandSucceeds { argv } = check else {
+        return false;
+    };
+    matches!(&argv[..], [shell, line, script, named]
+        if shell == "sh" && line == "-c" && named == unit
+            && script.contains(expectations::CEILING)
+            && script.contains("systemd-analyze security"))
 }

@@ -34,7 +34,7 @@
 
 use atomos_peer::unit::PIPEWIRE;
 
-use super::{Breaker, Check, Expectation, Level, Origin, PathKind};
+use super::{Argv, Breaker, Check, Expectation, Level, Origin, PathKind};
 use crate::media::{
     Brought, CLOCK_DROP_IN, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SILENCE_DROP_IN, SOUND_UNITS,
     SUSPENDED_AFTER, clock_as_merged, consented_codecs, framework, hidden_manager, sound,
@@ -64,16 +64,14 @@ fn clock_and_silence(origin: &Origin) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
-                argv: [
+                argv: Argv::new([
                     "pw-config",
                     "--no-colors",
                     "--name",
                     "pipewire.conf",
                     "merge",
                     "context.properties",
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                ]),
                 needle: merged,
             },
         })

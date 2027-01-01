@@ -39,7 +39,7 @@
 //! and wait for nothing, so there is no wait to look at: the units' own
 //! tests hold their confinement there, as everywhere.
 
-use super::{Check, Expectation, Level, Origin};
+use super::{Check, Expectation, Level, Origin, Scripted};
 use crate::schema::Config;
 use crate::schema::update::RAISE;
 
@@ -136,6 +136,16 @@ pub(super) fn unprivileged(config: &Config, origin: Origin) -> Option<Expectatio
     if !crate::schema::time::settable(config) {
         return None;
     }
+    let (id, argv) = Scripted::UpdatesClockWaitUnprivileged.claim(
+        "",
+        vec![
+            "timeout".to_owned(),
+            BOUND.to_string(),
+            "bash".to_owned(),
+            "-c".to_owned(),
+            script(crate::schema::time::SYNCHRONISER_UNIT, PATIENCE),
+        ],
+    );
     Some(Expectation {
         breaker: crate::expectations::dropped_in(
             RAISE,
@@ -145,18 +155,10 @@ pub(super) fn unprivileged(config: &Config, origin: Origin) -> Option<Expectatio
                 crate::schema::time::waited(300)
             ),
         ),
-        id: "updates:clock_wait_unprivileged".to_owned(),
+        id,
         level: Level::Two,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "timeout".to_owned(),
-                BOUND.to_string(),
-                "bash".to_owned(),
-                "-c".to_owned(),
-                script(crate::schema::time::SYNCHRONISER_UNIT, PATIENCE),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     })
 }
 

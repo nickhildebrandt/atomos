@@ -19,7 +19,7 @@
 //! derivation calls it.
 
 use super::unit_files::Section;
-use super::{Breaker, Check, Expectation, Level, Origin, dropped_in, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, Scripted, dropped_in, quoted};
 use crate::schema::Config;
 
 /// The engines' units' name: `atomos-network-manager-engine.socket`, and
@@ -48,17 +48,22 @@ pub fn engines(config: &Config, heard: &[&str]) -> Vec<Expectation> {
     let Some(first) = networks.first() else {
         return Vec::new();
     };
+    // An instance as each connection's is, read from the template.
+    let (id, check) = super::hardening::claimed_under_its_ceiling(
+        Scripted::HardeningConfined,
+        &format!("{ENGINE_UNIT}@.service"),
+        &format!("{ENGINE_UNIT}@0.service"),
+    );
     let mut out = vec![Expectation {
         breaker: dropped_in(
             &format!("{ENGINE_UNIT}@.service"),
             Section::Service,
             GIVEN_RAW_SOCKETS,
         ),
-        id: format!("hardening:confined/{ENGINE_UNIT}@.service"),
+        id,
         level: Level::Three,
         origin: Origin::declared("networks.name", first.name.defined.line()),
-        // An instance as each connection's is, read from the template.
-        check: super::hardening::under_its_ceiling(&format!("{ENGINE_UNIT}@0.service")),
+        check,
     }];
     for network in networks {
         let link = network.name.value.as_str();

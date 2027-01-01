@@ -4,10 +4,10 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::Check;
+use atomos_config::expectations::{Argv, Check};
 use indoc::indoc;
 
-use super::common::claims::{claims, claims_on};
+use super::common::claims::{claims, claims_on, held_under_its_ceiling};
 
 #[test]
 fn a_hardware_category_claims_what_can_be_asked_of_a_machine_without_the_hardware() {
@@ -168,7 +168,7 @@ fn a_wireless_card_claims_that_a_member_of_netdev_may_not_call_its_supplicant() 
     assert_eq!(
         claim.check,
         Check::CommandRefused {
-            argv: [
+            argv: Argv::new([
                 "setpriv",
                 "--reuid=65534",
                 "--regid=65534",
@@ -184,9 +184,7 @@ fn a_wireless_card_claims_that_a_member_of_netdev_may_not_call_its_supplicant() 
                 "ss",
                 "fi.w1.wpa_supplicant1",
                 "Interfaces",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "Call failed: Access denied".to_owned(),
         }
     );
@@ -243,7 +241,7 @@ fn bluetooth_with_a_sound_server_claims_the_codecs_debian_builds_and_no_aac() {
     assert_eq!(
         aac.check,
         Check::CommandOutputExcludes {
-            argv: vec!["ls".to_owned(), MODULES.to_owned()],
+            argv: Argv::new(["ls", MODULES]),
             needle: "libspa-codec-bluez5-aac.so".to_owned(),
         }
     );
@@ -281,10 +279,7 @@ fn bluetooth_s_daemon_is_measured_but_not_claimed_running() {
         .iter()
         .find(|expectation| expectation.id == "hardening:confined/bluetooth.service")
         .expect("measured");
-    assert_eq!(
-        measured.check,
-        atomos_config::expectations::under_its_ceiling("bluetooth.service")
-    );
+    assert!(held_under_its_ceiling(&measured.check, "bluetooth.service"));
     assert!(
         !with
             .iter()

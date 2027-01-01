@@ -39,8 +39,8 @@ use atomos_ingress_definition::units;
 
 use super::kernel_settings::{ALWAYS, KernelSetting, PtraceScope};
 use super::{
-    AddedUnit, Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in, quoted,
-    reassigned,
+    AddedUnit, Argv, Breaker, Check, Expectation, Level, Origin, Scripted, Section, Why,
+    dropped_in, quoted, reassigned,
 };
 use crate::accounts::{MACHINE_PIDS, STOP_ANSWERED};
 use crate::machine::Subsystem;
@@ -732,16 +732,14 @@ fn from_outside() -> Vec<Expectation> {
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandOutputExcludes {
-            argv: [
+            argv: Argv::new([
                 "systemctl",
                 "list-units",
                 "--all",
                 "--plain",
                 "--no-legend",
                 "--type=socket",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "sshd-".to_owned(),
         },
     };
@@ -768,9 +766,7 @@ fn from_outside() -> Vec<Expectation> {
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandOutputContains {
-                argv: ["systemctl", "show", "--property=LoadState", unit]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::new(["systemctl", "show", "--property=LoadState", unit]),
                 needle: "LoadState=masked".to_owned(),
             },
         }
@@ -794,16 +790,14 @@ fn from_outside() -> Vec<Expectation> {
         // asked in -- the service's properties before the unit's -- and
         // [`SYSTEMD_READ_AT`] is the version that is so.
         check: Check::CommandOutputContains {
-            argv: [
+            argv: Argv::new([
                 "systemctl",
                 "show",
                 "--property=ImportCredential",
                 "--property=LoadState",
                 "--",
                 import.unit,
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "ImportCredential=\nLoadState=loaded\n".to_owned(),
         },
     });
@@ -854,9 +848,7 @@ fn importers_absent() -> impl Iterator<Item = Expectation> {
                 // `LoadState=not-found` is what `show` says of a unit no file of
                 // which is anywhere systemd reads units.
                 check: Check::CommandOutputContains {
-                    argv: ["systemctl", "show", "--property=LoadState", unit]
-                        .map(str::to_owned)
-                        .to_vec(),
+                    argv: Argv::new(["systemctl", "show", "--property=LoadState", unit]),
                     needle: "LoadState=not-found".to_owned(),
                 },
             }
@@ -871,24 +863,17 @@ fn importers_absent() -> impl Iterator<Item = Expectation> {
 /// nothing atomos configures reads it, and a self-signed RSA-2048
 /// certificate is below the standard. Asked on every image, ssl-cert or not.
 fn no_snakeoil() -> Expectation {
+    let (id, argv) = Scripted::HardeningNoSnakeoil.claim("", ["sh", "-c", NO_SNAKEOIL, "sh", "/"]);
     Expectation {
         // A certificate where ssl-cert's would be, and taken away.
         breaker: Breaker::Commands {
             breaks: format!("touch {SNAKEOIL_CERTIFICATE}"),
             mends: format!("rm -f {SNAKEOIL_CERTIFICATE}"),
         },
-        id: "hardening:no_snakeoil".to_owned(),
+        id,
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                NO_SNAKEOIL.to_owned(),
-                "sh".to_owned(),
-                "/".to_owned(),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -1170,23 +1155,18 @@ fn every_unit_held(config: &Config, out: &mut Vec<Expectation>) {
          test -z \"$unheld\" && test -z \"$over\" && test -z \"$altered\"\n",
         test_slice = atomos_test_world::TEST_SLICE,
     );
+    let (id, argv) = Scripted::HardeningExposureEveryUnitHeld
+        .claim("", ["sh", "-c", script.as_str(), ATOMOS_UNITS]);
     out.push(Expectation {
         // A daemon of nobody's: a transient unit, held by nothing.
         breaker: Breaker::Commands {
             breaks: "systemd-run --quiet --unit=atomos-broken sleep 600".to_owned(),
             mends: "systemctl stop atomos-broken.service".to_owned(),
         },
-        id: "hardening:exposure/every_unit_held".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                script,
-                ATOMOS_UNITS.to_owned(),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     });
 }
 
@@ -1389,6 +1369,8 @@ fn every_process_profiled(config: &Config) -> Expectation {
         row = PROFILES_ROW,
         test_slice = atomos_test_world::TEST_SLICE,
     );
+    let (id, argv) = Scripted::HardeningApparmorEveryProcessProfiled
+        .claim("", ["sh", "-c", script.as_str(), CONTROL_GROUPS]);
     Expectation {
         // A daemon of nobody's: a transient unit, which no profile confines
         // and nothing names.
@@ -1396,17 +1378,10 @@ fn every_process_profiled(config: &Config) -> Expectation {
             breaks: "systemd-run --quiet --unit=atomos-broken-profile sleep 600".to_owned(),
             mends: "systemctl stop atomos-broken-profile.service".to_owned(),
         },
-        id: "hardening:apparmor/every_process_profiled".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                script,
-                CONTROL_GROUPS.to_owned(),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -1470,6 +1445,7 @@ fn root_in_its_own_pids(out: &mut Vec<Expectation>) {
          done\n\
          test -z \"$shared\" || {{ echo \"root in the machine's PID namespace:$shared\"; exit 1; }}\n"
     );
+    let (id, argv) = Scripted::HardeningRootInItsOwnPids.claim("", ["sh", "-c", script.as_str()]);
     out.push(Expectation {
         // A unit of root's that says nothing of PID namespaces.
         breaker: Breaker::Commands {
@@ -1479,12 +1455,10 @@ fn root_in_its_own_pids(out: &mut Vec<Expectation>) {
             ),
             mends: format!("rm -f {} && systemctl daemon-reload", SHARING.file()),
         },
-        id: "hardening:root_in_its_own_pids".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
-        },
+        check: Check::CommandSucceeds { argv },
     });
 }
 
@@ -1517,6 +1491,8 @@ fn stops_reach_their_services(out: &mut Vec<Expectation>) {
          done\n\
          test -z \"$held\" || {{ echo \"stopped by a signal its PID namespace drops:$held\"; exit 1; }}\n"
     );
+    let (id, argv) =
+        Scripted::HardeningStopsReachTheirServices.claim("", ["sh", "-c", script.as_str()]);
     out.push(Expectation {
         // A unit in a PID namespace of its own, stopped by SIGTERM.
         breaker: Breaker::Commands {
@@ -1526,12 +1502,10 @@ fn stops_reach_their_services(out: &mut Vec<Expectation>) {
             ),
             mends: format!("rm -f {UNREACHED} && systemctl daemon-reload"),
         },
-        id: "hardening:stops_reach_their_services".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
-        },
+        check: Check::CommandSucceeds { argv },
     });
 }
 
@@ -1579,7 +1553,9 @@ fn manager_out_of_reach(config: &Config) -> Expectation {
         id: "hardening:manager_out_of_reach".to_owned(),
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds { argv },
+        check: Check::CommandSucceeds {
+            argv: Argv::new(argv),
+        },
     }
 }
 
@@ -1600,12 +1576,13 @@ fn confinement_of(units: Vec<String>, logged_in: &[String]) -> Vec<Expectation> 
     let mut out = Vec::new();
     for unit in units {
         let unit = unit.as_str();
+        let (id, check) = claimed_under_its_ceiling(Scripted::HardeningConfined, unit, unit);
         out.push(Expectation {
             breaker: dropped_in(unit, Section::Service, UNCONFINED),
-            id: format!("hardening:confined/{unit}"),
+            id,
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
-            check: under_its_ceiling(unit),
+            check,
         });
         // smartd runs on real hardware alone, which its own claim knows, and
         // bluetoothd only once a controller has appeared, which a machine
@@ -1684,33 +1661,35 @@ fn resolver_s_own_unit(config: &Config) -> Option<Expectation> {
         .iter()
         .map(|path| format!("test ! -e {path}"))
         .collect();
+    let (id, argv) = Scripted::HardeningOwnUnit.claim(
+        RESOLVER_UNIT,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "test \"{}\" = {} && test \"{}\" = unbound && test -z \"{}{}\" && \
+                 case \"{}\" in *'argv[]=/usr/sbin/unbound-control reload ;'*) ;; *) exit 1 ;; \
+                 esac && {}",
+                shown("FragmentPath"),
+                resolver_unit_file(),
+                shown("User"),
+                shown("ExecStartPre"),
+                shown("ExecStopPost"),
+                shown("ExecReload"),
+                gone.join(" && "),
+            ),
+        ],
+    );
     Some(Expectation {
         breaker: dropped_in(
             RESOLVER_UNIT,
             Section::Service,
             "ExecStartPre=/usr/bin/true\n",
         ),
-        id: format!("hardening:own_unit/{RESOLVER_UNIT}"),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "test \"{}\" = {} && test \"{}\" = unbound && test -z \"{}{}\" && \
-                     case \"{}\" in *'argv[]=/usr/sbin/unbound-control reload ;'*) ;; *) exit 1 ;; \
-                     esac && {}",
-                    shown("FragmentPath"),
-                    resolver_unit_file(),
-                    shown("User"),
-                    shown("ExecStartPre"),
-                    shown("ExecStopPost"),
-                    shown("ExecReload"),
-                    gone.join(" && "),
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     })
 }
 
@@ -1718,10 +1697,17 @@ fn resolver_s_own_unit(config: &Config) -> Option<Expectation> {
 /// file's, or that of the drop-in atomos laid over a package's, as systemd
 /// reads them (`systemctl cat`), and `systemd-analyze security`'s score of
 /// it on the running machine no higher. A unit that says none fails it.
-#[must_use]
-pub fn under_its_ceiling(unit: &str) -> Check {
-    Check::CommandSucceeds {
-        argv: vec![
+///
+/// The claim of `family` with `variable` in its id: its id, and the check,
+/// together, so that no claim of another id carries the script.
+pub(crate) fn claimed_under_its_ceiling(
+    family: Scripted,
+    variable: &str,
+    unit: &str,
+) -> (String, Check) {
+    let (id, argv) = family.claim(
+        variable,
+        vec![
             "sh".to_owned(),
             "-c".to_owned(),
             format!(
@@ -1732,7 +1718,8 @@ pub fn under_its_ceiling(unit: &str) -> Check {
             ),
             unit.to_owned(),
         ],
-    }
+    );
+    (id, Check::CommandSucceeds { argv })
 }
 
 /// That `unit` is running.
@@ -2089,12 +2076,12 @@ fn setting_claimed(setting: KernelSetting, origin: &Origin) -> Vec<Expectation> 
                 level: Level::Three,
                 origin: origin.clone(),
                 check: Check::CommandOutputExcludes {
-                    argv: vec![
+                    argv: Argv::new(vec![
                         "sysctl".to_owned(),
                         "--all".to_owned(),
                         "--pattern".to_owned(),
                         format!("^net\\.ipv4\\.conf\\..*\\.{switch}$"),
-                    ],
+                    ]),
                     needle: "= 1".to_owned(),
                 },
             },
@@ -2220,6 +2207,17 @@ fn not_periodic(unit: &str) -> Expectation {
         (Section::Timer, "OnCalendar=daily"),
         (Section::Install, "WantedBy=timers.target"),
     ]);
+    let (id, argv) = Scripted::HardeningNotPeriodic.claim(
+        unit,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "test \"$(systemctl show -P LoadState {named})\" = not-found || test \
+                 \"$(systemctl is-enabled {named})\" = disabled"
+            ),
+        ],
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -2231,19 +2229,10 @@ fn not_periodic(unit: &str) -> Expectation {
                 added.file()
             ),
         },
-        id: format!("hardening:not_periodic/{unit}"),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "test \"$(systemctl show -P LoadState {named})\" = not-found || test \
-                     \"$(systemctl is-enabled {named})\" = disabled"
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -2278,6 +2267,12 @@ fn forwarding(config: &Config, out: &mut Vec<Expectation>) {
 /// pages of 10 holds a 0 too.
 fn kubelet(config: &Config, out: &mut Vec<Expectation>) {
     for (key, value) in config.cluster_sysctls() {
+        let (id, check) = super::answers(
+            Scripted::HardeningKubelet,
+            key,
+            &format!("sysctl -n {key}"),
+            value,
+        );
         out.push(Expectation {
             // A panic for a container out of memory, the one other value,
             // would stop the machine with the first that ran out while it
@@ -2291,13 +2286,13 @@ fn kubelet(config: &Config, out: &mut Vec<Expectation>) {
             } else {
                 set(key, value)
             },
-            id: format!("hardening:{key}"),
+            id,
             level: Level::Three,
             origin: Origin::in_the_project(
                 "sites.cluster",
                 config.cluster.as_ref().map(|cluster| cluster.entered.line),
             ),
-            check: super::answers(&format!("sysctl -n {key}"), value),
+            check,
         });
     }
 }
@@ -2353,8 +2348,8 @@ fn set(key: &str, value: &str) -> Breaker {
     reassigned(key, value)
 }
 
-fn sysctl(key: &str) -> Vec<String> {
-    vec!["sysctl".to_owned(), "-n".to_owned(), key.to_owned()]
+fn sysctl(key: &str) -> Argv {
+    Argv::new(["sysctl", "-n", key])
 }
 
 /// Which kernel modules may load, asked of the kernel.
@@ -2424,23 +2419,24 @@ fn modules() -> Vec<Expectation> {
     // already loaded it prints nothing at all, and the root filesystem is a
     // squashfs, so it always is. What modprobe is configured to do is asked
     // instead, which a loaded module does not hide.
+    let (id, argv) = Scripted::HardeningBlockedNotSquashfs.claim(
+        "",
+        [
+            "sh",
+            "-c",
+            "configured=$(/usr/sbin/modprobe --showconfig) && ! printf '%s\\n' \"$configured\" \
+             | grep -qE '^(install|blacklist) squashfs( |$)'",
+        ],
+    );
     out.push(Expectation {
         breaker: Breaker::Commands {
             breaks: format!("echo 'blacklist squashfs' > {SQUASHFS_BLOCKED}"),
             mends: format!("rm {SQUASHFS_BLOCKED}"),
         },
-        id: "hardening:blocked/not_squashfs".to_owned(),
+        id,
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                "configured=$(/usr/sbin/modprobe --showconfig) && ! printf '%s\\n' \"$configured\" \
-                 | grep -qE '^(install|blacklist) squashfs( |$)'"
-                    .to_owned(),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     });
     out.extend(module_tree());
     out.push(udf_read_only());
@@ -2547,26 +2543,28 @@ fn module_tree() -> Vec<Expectation> {
         ("iscsi", "iscsi_tcp"),
         ("nvidia", "nouveau"),
     ] {
+        let (id, argv) = Scripted::HardeningNotShipped.claim(
+            category,
+            vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "! find {MODULE_TREE} -name '{module}.ko*' | grep -q . && \
+                     /usr/sbin/modprobe --config=/dev/null --show-depends {module} 2>&1 \
+                     | grep -q 'not found'"
+                ),
+            ],
+        );
         out.push(Expectation {
             // A file of its name put into the tree, and taken away again.
             breaker: Breaker::Commands {
                 breaks: format!("touch {MODULE_TREE}/kernel/{module}.ko"),
                 mends: format!("rm {MODULE_TREE}/kernel/{module}.ko"),
             },
-            id: format!("hardening:not_shipped/{category}"),
+            id,
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "! find {MODULE_TREE} -name '{module}.ko*' | grep -q . && \
-                         /usr/sbin/modprobe --config=/dev/null --show-depends {module} 2>&1 \
-                         | grep -q 'not found'"
-                    ),
-                ],
-            },
+            check: Check::CommandSucceeds { argv },
         });
     }
 
@@ -2574,6 +2572,7 @@ fn module_tree() -> Vec<Expectation> {
     // module it names in its `.modinfo` as one it needs, in the tree or
     // built into the kernel -- what the build proved of the image, asked of
     // the machine.
+    let (id, argv) = Scripted::HardeningModulesNeedsMet.claim("", ["sh", "-c", NEEDS_MET]);
     out.push(Expectation {
         // A module two others need, moved aside, and back.
         breaker: Breaker::Commands {
@@ -2584,12 +2583,10 @@ fn module_tree() -> Vec<Expectation> {
                 "mv /run/atomos-broken-llc.ko.xz {MODULE_TREE}/kernel/net/llc/llc.ko.xz"
             ),
         },
-        id: "hardening:modules/needs_met".to_owned(),
+        id,
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), NEEDS_MET.to_owned()],
-        },
+        check: Check::CommandSucceeds { argv },
     });
 
     out

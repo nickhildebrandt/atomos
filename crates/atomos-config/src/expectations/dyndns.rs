@@ -19,8 +19,8 @@
 use atomos_dyndns_interface::{CREDENTIAL, SETTINGS};
 
 use super::{
-    BROKEN_DROP_IN, Breaker, Check, DropIn, Expectation, Level, Origin, Section, Why, covered,
-    quoted,
+    Argv, BROKEN_DROP_IN, Breaker, Check, DropIn, Expectation, Level, Origin, Scripted, Section,
+    Why, covered, quoted,
 };
 use crate::schema::Config;
 use crate::schema::dyndns::{Dyndns, Protocol, UNIT};
@@ -37,16 +37,14 @@ const KEPT_ASIDE: &str = "/run/atomos-dyndns.settings";
 /// under, never by its unit, which journald reads from the sender's `/proc`
 /// as it takes the line -- a line the program said just before it ended
 /// has none (decision 0256 §1, stated openly there).
-fn journal() -> Vec<String> {
-    [
+fn journal() -> Argv {
+    Argv::new([
         "journalctl",
         "--boot",
         &identified(),
         "--output=cat",
         "--no-pager",
-    ]
-    .map(str::to_owned)
-    .to_vec()
+    ])
 }
 
 /// The program's own lines, as journalctl matches them: the name it says
@@ -211,6 +209,22 @@ fn account(dyndns: &Dyndns) -> (Option<Expectation>, Option<(&'static str, u64)>
 /// interface has: what the kernel answers, a PPPoE session's included, and
 /// not a guess.
 fn learned(name: &str, line: u64) -> Expectation {
+    let (id, argv) = Scripted::DyndnsLearns.claim(
+        name,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "a=$(ip -4 -o address show dev {name} scope global | \
+                 awk '{{print $4}}' | cut -d/ -f1 | head -n 1) && test -n \"$a\" && {}",
+                super::reading::says_line(
+                    &journal()[1..].join(" "),
+                    &format!("\"atomos-dyndns: the address is $a, as {name} says\""),
+                    super::reading::LATE
+                )
+            ),
+        ],
+    );
     Expectation {
         // No address on the network at all -- its connection down -- and up
         // again, which gives it the one it had: a session's address taken
@@ -219,24 +233,10 @@ fn learned(name: &str, line: u64) -> Expectation {
             breaks: format!("nmcli connection down {}", quoted(name)),
             mends: format!("nmcli connection up {}", quoted(name)),
         },
-        id: format!("dyndns:learns/{name}"),
+        id,
         level: Level::Three,
         origin: Origin::declared("networks.internet", line),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "a=$(ip -4 -o address show dev {name} scope global | \
-                     awk '{{print $4}}' | cut -d/ -f1 | head -n 1) && test -n \"$a\" && {}",
-                    super::reading::says_line(
-                        &journal()[1..].join(" "),
-                        &format!("\"atomos-dyndns: the address is $a, as {name} says\""),
-                        super::reading::LATE
-                    )
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -249,11 +249,11 @@ fn given((field, line): (&str, u64)) -> Expectation {
         level: Level::Three,
         origin: Origin::declared(field, line),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(vec![
                 "test".to_owned(),
                 "-s".to_owned(),
                 format!("/run/credentials/{UNIT}/{CREDENTIAL}"),
-            ],
+            ]),
         },
     }
 }

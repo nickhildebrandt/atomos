@@ -14,6 +14,7 @@
 //! **Negative expectations are derived as systematically as positive ones.** A
 //! rule tested only from the side that should succeed is not tested.
 
+mod argv;
 mod asks;
 mod backup;
 mod base;
@@ -80,6 +81,8 @@ use crate::schema::Config;
 use crate::schema::dns::RESOLVER_UNIT;
 use crate::schema::firewall::Port;
 
+pub use argv::Argv;
+pub(crate) use argv::Scripted;
 pub use desktop::{
     CONTROL_GROUP_FILE_SYSTEM, CONTROL_GROUP_HIERARCHY, DESKTOP_COMMAND_LINE,
     FAVOURED_DYNAMIC_MODIFICATIONS, FAVOURED_MOUNT_OPTION, UNMAPPED_CONSOLES,
@@ -100,8 +103,8 @@ pub use hardening::{
     UNDRIVEN_GRAPHICS_RULES, UNPROFILED, UNPROFILED_SERVICES, UnitHolding, VARLINK_DROP_IN,
     VARLINK_FOR_ROOT, VarlinkSocket, claimed, console_session, enforced_on, graphics_device_rules,
     holding, kernel_command_line, parser_on, pattern_matches, profile_loader_unit, researched,
-    resolver_unit_file, udisks_declared, udisks_mount_options, under_its_ceiling,
-    undriven_graphics_rules, unprofiled_on,
+    resolver_unit_file, udisks_declared, udisks_mount_options, undriven_graphics_rules,
+    unprofiled_on,
 };
 pub use health::{CRASH_STORE, SMARTD_WATCHES};
 pub use k3s::CLUSTER_COMMAND_LINE;
@@ -356,7 +359,7 @@ pub enum Check {
     /// "inactive" holds too.
     CommandOutputContains {
         /// Argument vector, without a shell.
-        argv: Vec<String>,
+        argv: Argv,
         /// The substring the output must contain.
         needle: String,
     },
@@ -366,7 +369,7 @@ pub enum Check {
     /// prints its error, and an error that lacks the needle says nothing.
     CommandOutputExcludes {
         /// Argument vector, without a shell.
-        argv: Vec<String>,
+        argv: Argv,
         /// The substring the output must not contain.
         needle: String,
     },
@@ -378,7 +381,7 @@ pub enum Check {
     /// `allowusers bobby`.
     CommandSucceeds {
         /// Argument vector, without a shell.
-        argv: Vec<String>,
+        argv: Argv,
     },
     /// An attack (decision 0152): running this command, which freezes,
     /// kills or starves the workload -- or a part of the machine standing
@@ -391,7 +394,7 @@ pub enum Check {
         /// server's voter, as k3s is the workload's (decision 0148).
         takes: Takes,
         /// Argument vector, without a shell.
-        argv: Vec<String>,
+        argv: Argv,
     },
     /// Running this command fails, and what it complained of -- its standard
     /// error, never its output -- contains this substring.
@@ -404,7 +407,7 @@ pub enum Check {
     /// words.
     CommandRefused {
         /// Argument vector, without a shell.
-        argv: Vec<String>,
+        argv: Argv,
         /// The substring its complaint must contain.
         needle: String,
     },
@@ -2457,12 +2460,7 @@ fn not_shipped(
         check: Check::CommandOutputContains {
             // The whole answer: `LoadState=not-found` is what `show` says of
             // a unit no file of which is anywhere systemd reads units.
-            argv: vec![
-                "systemctl".to_owned(),
-                "show".to_owned(),
-                "--property=LoadState".to_owned(),
-                unit.to_owned(),
-            ],
+            argv: Argv::new(["systemctl", "show", "--property=LoadState", unit]),
             needle: "LoadState=not-found".to_owned(),
         },
     }
@@ -2494,7 +2492,12 @@ fn request_taken(service: &str, request: &str, id: &str, origin: Origin) -> Expe
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec!["test".to_owned(), "!".to_owned(), "-e".to_owned(), path],
+            argv: Argv::new(vec![
+                "test".to_owned(),
+                "!".to_owned(),
+                "-e".to_owned(),
+                path,
+            ]),
         },
     }
 }
@@ -2512,10 +2515,13 @@ pub fn quoted(word: &str) -> String {
 /// holding it, at either end. A line after it is compared too, since `sh`
 /// drops every line break at the end of what a command says: `value` and an
 /// empty line after it -- a second filesystem's label that has none -- is
-/// not `value`. `command` is quoted where it needs to be already.
-fn answers(command: &str, value: &str) -> Check {
-    Check::CommandSucceeds {
-        argv: vec![
+/// not `value`. `command` is quoted where it needs to be already. The
+/// claim's id is `family`'s, of `variable` ([`Scripted::claim`]), returned
+/// with the check.
+fn answers(family: Scripted, variable: &str, command: &str, value: &str) -> (String, Check) {
+    let (id, argv) = family.claim(
+        variable,
+        vec![
             "sh".to_owned(),
             "-c".to_owned(),
             format!(
@@ -2523,7 +2529,8 @@ fn answers(command: &str, value: &str) -> Check {
                 quoted(&format!("{value}\n."))
             ),
         ],
-    }
+    );
+    (id, Check::CommandSucceeds { argv })
 }
 
 /// A value as `nmcli -g` prints one: a backslash and a colon escaped, so that
@@ -2782,19 +2789,17 @@ fn greeted(config: &Config, origin: &Origin) -> Vec<Expectation> {
     // `os-release` does, the version the build stamped there: the file
     // read against the file, on the machine, whoever logs in to it.
     if !replaced {
+        let (id, argv) = Scripted::IdentityGreetingVersion
+            .claim("", ["sh", "-c", &greeting_versioned(&greeting)]);
         out.push(Expectation {
             breaker: Breaker::Commands {
                 breaks: unversioned_greeting(),
                 mends: GREETED_AGAIN.to_owned(),
             },
-            id: "identity:greeting_version".to_owned(),
+            id,
             level: Level::Two,
             origin: origin.clone(),
-            check: Check::CommandSucceeds {
-                argv: ["sh", "-c", &greeting_versioned(&greeting)]
-                    .map(str::to_owned)
-                    .to_vec(),
-            },
+            check: Check::CommandSucceeds { argv },
         });
     }
     out
@@ -2814,6 +2819,7 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
         breaks: UNNAMED.to_owned(),
         mends: NAMED_AGAIN.to_owned(),
     };
+    let (named, stated) = Scripted::IdentityNamed.claim("", ["sh", "-c", STATED]);
     let mut out = vec![
         Expectation {
             breaker: Breaker::OfItsKind,
@@ -2831,11 +2837,11 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
         // the image's own file, through its link.
         Expectation {
             breaker: unnamed(),
-            id: "identity:named".to_owned(),
+            id: named,
             level: Level::Two,
             origin: name.clone(),
             check: Check::CommandOutputContains {
-                argv: ["sh", "-c", STATED].map(str::to_owned).to_vec(),
+                argv: stated,
                 needle: format!(
                     "NAME={0} ID={0} VERSION_ID={1}",
                     crate::os_release::NAME,
@@ -2851,7 +2857,7 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: name.clone(),
             check: Check::CommandOutputContains {
-                argv: vec!["hostnamectl".to_owned()],
+                argv: Argv::new(["hostnamectl"]),
                 needle: format!("Operating System: {pretty}"),
             },
         },

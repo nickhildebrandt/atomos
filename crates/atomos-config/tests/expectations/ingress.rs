@@ -3,11 +3,11 @@
 //! Where the XDP ingress program is attached and what it does there,
 //! derived from the networks (decision 0086), and what it claims.
 
-use atomos_config::expectations::{Beside, Breaker, Check, Expectation, Flood, Level};
+use atomos_config::expectations::{Argv, Beside, Breaker, Check, Expectation, Flood, Level};
 use atomos_ingress_definition::attachment::Protection;
 use indoc::indoc;
 
-use super::common::claims::{claim, claims_on};
+use super::common::claims::{claim, claims_on, held_under_its_ceiling};
 use super::common::projects::on;
 
 /// A project of a network handed out, one provided and handed nothing,
@@ -595,14 +595,14 @@ fn each_card_of_a_bond_is_measured_under_its_ceiling_and_runs_once() {
         })
         .collect();
     assert_eq!(measured, ["lan-1.service", "lan-2.service"]);
-    assert_eq!(
-        claim(
+    assert!(held_under_its_ceiling(
+        &claim(
             &claims,
             "hardening:confined/atomos-ingress-card@lan-1.service"
         )
         .check,
-        atomos_config::expectations::under_its_ceiling("atomos-ingress-card@lan-1.service")
-    );
+        "atomos-ingress-card@lan-1.service"
+    ));
     // A oneshot that judges its card and ends, as the program's others: of
     // the program's units only the clients' teller is claimed running.
     let running: Vec<&str> = claims
@@ -877,12 +877,12 @@ fn kea_held_back_is_read_off_its_binding_and_broken_by_the_binding_taken_out() {
     assert_eq!(
         held.check,
         Check::CommandOutputContains {
-            argv: vec![
-                "systemctl".to_owned(),
-                "show".to_owned(),
-                "--property=BindsTo".to_owned(),
-                "atomos-kea@lan.service".to_owned(),
-            ],
+            argv: Argv::new([
+                "systemctl",
+                "show",
+                "--property=BindsTo",
+                "atomos-kea@lan.service",
+            ]),
             needle: "atomos-ingress@lan.service".to_owned(),
         }
     );

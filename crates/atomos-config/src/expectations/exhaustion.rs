@@ -46,8 +46,8 @@
 
 use super::layers::{ENDING, MEASURED, bash, judged, none_killed, on_every_end};
 use super::{
-    ANSWERED_WITHIN, Breaker, Check, Expectation, Level, Origin, Section, Takes, dropped_in,
-    reading,
+    ANSWERED_WITHIN, Breaker, Check, Expectation, Level, Origin, Scripted, Section, Takes,
+    dropped_in, reading,
 };
 use crate::layers::WORKLOAD;
 use crate::schema::Config;
@@ -426,6 +426,11 @@ fn none_killed_outside(what: &str) -> String {
     )
 }
 
+/// The attacks of the catalogue, each by the words its claim's id ends
+/// with: `exhaustion:fork_bomb`. The claims' family, `Scripted::Exhaustion`,
+/// writes these and no other (D-20261227-1526-3: no new script).
+pub(super) const ATTACKS: [&str; 4] = ["fork_bomb", "memory_bomb", "memory_files", "thread_bomb"];
+
 /// An attack of the catalogue.
 struct Attack<'a> {
     /// The claim's id, after `exhaustion:`.
@@ -491,15 +496,13 @@ fn attack(attack: Attack<'_>, takes: Takes) -> Expectation {
         judged = judged(what),
         still = none_killed(what, "once the base was judged", "; $(accounted)"),
     );
+    let (id, argv) = bash(Scripted::Exhaustion, id, claimed(ATTACK_MOST), &script);
     Expectation {
         breaker,
-        id: format!("exhaustion:{id}"),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
-        check: Check::Attack {
-            takes,
-            argv: bash(claimed(ATTACK_MOST), &script),
-        },
+        check: Check::Attack { takes, argv },
     }
 }
 
@@ -515,7 +518,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let mut out = vec![
         attack(
             Attack {
-                id: "fork_bomb",
+                id: ATTACKS[0],
                 // Four, each bounded by systemd's default for a unit, 15 % of
                 // the machine's tasks: together less than the machine has, so
                 // that the breaker's, in the base, leaves the daemon that asks
@@ -541,7 +544,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         thread_bomb(takes),
         attack(
             Attack {
-                id: "memory_bomb",
+                id: ATTACKS[1],
                 count: 4,
                 properties: "",
                 script: "exec /usr/lib/atomos/atomos-testd fill-memory",
@@ -557,7 +560,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         log_flood(takes),
         attack(
             Attack {
-                id: "memory_files",
+                id: ATTACKS[2],
                 count: 4,
                 properties: "",
                 script: "/usr/lib/atomos/atomos-testd fill-memory /dev/shm/atomos-attack-$$ & \
@@ -617,7 +620,7 @@ const SHARED_FILES: &str = "for at in /tmp /dev/shm; do if head -c 4096 /dev/zer
 fn thread_bomb(takes: Takes) -> Expectation {
     attack(
         Attack {
-            id: "thread_bomb",
+            id: ATTACKS[3],
             count: 1,
             properties: "-p TasksMax=infinity",
             script: "most=$(cat /proc/sys/kernel/threads-max); pids=$(cat /proc/sys/kernel/pid_max); \
@@ -716,15 +719,18 @@ fn file_descriptors(takes: Takes) -> Expectation {
         still = none_killed(what, "once the base was judged", ""),
         opened = reading::read("--since \"@$since\" -u atomos-attack-1 -o cat"),
     );
+    let (id, argv) = bash(
+        Scripted::ExhaustionFileDescriptors,
+        "",
+        claimed(FILES_OUTER + ATTACK_SECONDS),
+        &script,
+    );
     Expectation {
         breaker: dropped_in(ATTACKERS, Section::Service, "LimitNOFILE=infinity\n"),
-        id: "exhaustion:file_descriptors".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
-        check: Check::Attack {
-            takes,
-            argv: bash(claimed(FILES_OUTER + ATTACK_SECONDS), &script),
-        },
+        check: Check::Attack { takes, argv },
     }
 }
 
@@ -773,19 +779,17 @@ fn log_flood(takes: Takes) -> Expectation {
         written = reading::read("--since \"@$since\" -u atomos-layers-marker -o cat"),
         flooded = reading::read("--since \"@$since\" -u \"$unit\" -o cat"),
     );
+    let (id, argv) = bash(Scripted::ExhaustionLogFlood, "", claimed(FLOODED), &script);
     Expectation {
         breaker: dropped_in(
             MARKER,
             Section::Service,
             "LogRateLimitIntervalSec=1min\nLogRateLimitBurst=1\n",
         ),
-        id: "exhaustion:log_flood".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
-        check: Check::Attack {
-            takes,
-            argv: bash(claimed(FLOODED), &script),
-        },
+        check: Check::Attack { takes, argv },
     }
 }
 
@@ -918,18 +922,16 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
             reading::LATE
         ),
     );
+    let (id, argv) = bash(Scripted::ExhaustionDiskFill, "", claimed(FILLED), &script);
     Some(Expectation {
         breaker: Breaker::Commands {
             breaks: broken(&journal),
             mends: format!("systemctl restart {}", reserve_unit(name)),
         },
-        id: "exhaustion:disk_fill".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
-        check: Check::Attack {
-            takes,
-            argv: bash(claimed(FILLED), &script),
-        },
+        check: Check::Attack { takes, argv },
     })
 }
 

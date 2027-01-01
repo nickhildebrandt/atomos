@@ -318,7 +318,7 @@ fn a_member_reserves_no_huge_page_and_each_count_is_claimed_whole() {
             matches!(
                 &claim.check,
                 atomos_config::expectations::Check::CommandSucceeds { argv }
-                    if *argv == [
+                    if argv[..] == [
                         "sh".to_owned(),
                         "-c".to_owned(),
                         format!("test \"$(sysctl -n {key}; echo .)\" = '0\n.'"),

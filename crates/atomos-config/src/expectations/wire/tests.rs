@@ -7,7 +7,7 @@
 
 #![cfg(test)]
 
-use super::super::{Beside, Breaker, Check, Expectation, Flood, Level, Origin, PathKind};
+use super::super::{Argv, Beside, Breaker, Check, Expectation, Flood, Level, Origin, PathKind};
 use super::write;
 use crate::error::Error;
 use crate::recommended::on;
@@ -325,7 +325,7 @@ fn a_command_is_the_needle_and_then_the_argument_vector() {
     // The vector is however long it is, so it goes last and nothing after
     // it needs counting.
     let written = write(&[claim(Check::CommandOutputContains {
-        argv: vec!["hostname".to_owned(), "--fqdn".to_owned()],
+        argv: Argv::new(["hostname", "--fqdn"]),
         needle: "gw01.example".to_owned(),
     })]);
     assert_eq!(
@@ -335,7 +335,7 @@ fn a_command_is_the_needle_and_then_the_argument_vector() {
     // A refusal the same way: the words it is refused with, then the
     // vector.
     let written = write(&[claim(Check::CommandRefused {
-        argv: vec!["busctl".to_owned(), "call".to_owned()],
+        argv: Argv::new(["busctl", "call"]),
         needle: "Access denied".to_owned(),
     })]);
     assert_eq!(
@@ -1361,7 +1361,7 @@ fn an_attack_and_a_breaker_say_the_voter_they_take_as_the_document_writes_it() {
         assert!(
             write(&[claim(Check::Attack {
                 takes,
-                argv: vec!["timeout".to_owned(), "420".to_owned()],
+                argv: Argv::new(["timeout", "420"]),
             })])
             .ends_with(&format!("\tattack\t{word}\ttimeout\t420\n"))
         );
@@ -1370,7 +1370,7 @@ fn an_attack_and_a_breaker_say_the_voter_they_take_as_the_document_writes_it() {
         super::breakers(&[Expectation {
             breaker,
             ..claim(Check::CommandSucceeds {
-                argv: vec!["true".to_owned()],
+                argv: Argv::new(["true"]),
             })
         }])
     };
@@ -2059,20 +2059,22 @@ fn at_its_ports() -> Vec<Check> {
 fn asked_of_a_command() -> Vec<Check> {
     vec![
         Check::CommandOutputContains {
-            argv: Vec::new(),
+            argv: Argv::new(["true"]),
             needle: String::new(),
         },
         Check::CommandOutputExcludes {
-            argv: Vec::new(),
+            argv: Argv::new(["true"]),
             needle: String::new(),
         },
-        Check::CommandSucceeds { argv: Vec::new() },
+        Check::CommandSucceeds {
+            argv: Argv::new(["true"]),
+        },
         Check::Attack {
             takes: atomos_test_world::answer::Takes::Workload,
-            argv: Vec::new(),
+            argv: Argv::new(["true"]),
         },
         Check::CommandRefused {
-            argv: Vec::new(),
+            argv: Argv::new(["true"]),
             needle: String::new(),
         },
         Check::NothingDenied,

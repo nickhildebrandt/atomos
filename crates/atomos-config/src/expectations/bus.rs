@@ -3,7 +3,7 @@
 //! The claims about the system bus every image has (Q-165): its daemon runs,
 //! and it answers -- asked over the bus itself, as every service on it asks.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use super::{Argv, Breaker, Check, Expectation, Level, Origin, Why};
 
 /// What every image claims about its bus.
 pub(super) fn derive() -> Vec<Expectation> {
@@ -37,7 +37,7 @@ pub(super) fn derive() -> Vec<Expectation> {
             // before it is made -- the daemon's minute, every breaking run
             // (measurement 0073).
             check: Check::CommandOutputContains {
-                argv: [
+                argv: Argv::new([
                     "timeout",
                     "5",
                     "busctl",
@@ -48,9 +48,7 @@ pub(super) fn derive() -> Vec<Expectation> {
                     "/org/freedesktop/DBus",
                     "org.freedesktop.DBus",
                     "GetId",
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                ]),
                 needle: "s \"".to_owned(),
             },
         },

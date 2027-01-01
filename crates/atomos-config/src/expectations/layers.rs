@@ -30,7 +30,9 @@ use atomos_test_world::answer::{HOSTED, Taken};
 
 use super::delivery::the_command_line_saying;
 use super::reading::TESTD;
-use super::{Breaker, Check, Expectation, Level, Origin, Section, Takes, dropped_in};
+use super::{
+    Argv, Breaker, Check, Expectation, Level, Origin, Scripted, Section, Takes, dropped_in,
+};
 use crate::layers::{
     BASE, BASE_CPU, BASE_OOM_SCORE_ADJUST, MANAGER, MANAGER_CPU, OWN_MEMORY_TEXT, PID_MAX,
     PID_MAX_CONF, UNITS, WORKLOAD, WORKLOAD_CPU,
@@ -662,17 +664,21 @@ pub(super) const ENDING: u32 = 60;
 /// words, which need not be made anew for each claim of each machine.
 static PRELUDE: LazyLock<String> = LazyLock::new(prelude);
 
-/// The argument vector a claim's script runs as, under a timeout of
-/// `seconds` of its own, killed [`KILLED_AFTER`] seconds after that.
-pub(super) fn bash(seconds: u32, script: &str) -> Vec<String> {
-    vec![
-        "timeout".to_owned(),
-        format!("--kill-after={KILLED_AFTER}"),
-        seconds.to_string(),
-        "bash".to_owned(),
-        "-c".to_owned(),
-        [PRELUDE.as_str(), script].concat(),
-    ]
+/// The id of the claim of `family` and `variable` ([`Scripted::claim`]),
+/// and the argument vector its script runs as, under a timeout of `seconds`
+/// of its own, killed [`KILLED_AFTER`] seconds after that.
+pub(super) fn bash(family: Scripted, variable: &str, seconds: u32, script: &str) -> (String, Argv) {
+    family.claim(
+        variable,
+        [
+            "timeout".to_owned(),
+            format!("--kill-after={KILLED_AFTER}"),
+            seconds.to_string(),
+            "bash".to_owned(),
+            "-c".to_owned(),
+            [PRELUDE.as_str(), script].concat(),
+        ],
+    )
 }
 
 /// The base's floor and the workload's bounds as the machine works them
@@ -773,6 +779,24 @@ const OWNED: &str = "held=; kepts=; above_at=; before_bytes=; while read -r word
 /// leaves nothing running; as the breaker is taken away, what was counted
 /// is recorded, as an attack's is, so that the claim holds again.
 fn workload_unpressed() -> Expectation {
+    let (id, argv) = bash(
+        Scripted::LayersWorkloadUnpressed,
+        "",
+        30,
+        "cleanup; stand_in || fail \"the workload's stand-in did not start\"; was=; [ ! -e \
+         /run/atomos-layers-pressed ] || was=$(cat /run/atomos-layers-pressed); \
+         now=$(pressed); noted \"the workload's memory events: $now against \
+         ${was:-none}\"; more() { awk -v was=\"$was\" -v now=\"$now\" -v keys=\" $1 \" \
+         'BEGIN { n = split(was, w, \", \"); for (i = 1; i <= n; i++) { split(w[i], kv, \
+         \" \"); before[kv[1]] = kv[2] } m = split(now, x, \", \"); for (i = 1; i <= m; \
+         i++) { split(x[i], kv, \" \"); if (kv[1] != \"\" && index(keys, \" \" kv[1] \" \") \
+         && kv[2] + 0 > before[kv[1]] + 0) printf \"%s %d more, \", kv[1], kv[2] - \
+         before[kv[1]] } }'; }; met=$(more \"high max\"); [ -z \"$met\" ] || noted \"the \
+         workload met its throttle or its bound outside an attack, said and not judged: \
+         $met\"; oomed=$(more \"oom oom_kill\"); [ -z \"$oomed\" ] || fail \"the workload \
+         was killed for its memory outside an attack: its memory.events says $now where \
+         the last attack left ${was:-nothing}: $oomed\"",
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -783,27 +807,10 @@ fn workload_unpressed() -> Expectation {
                 "{PRESSED} /sys/fs/cgroup/workload.slice/memory.events > /run/atomos-layers-pressed"
             ),
         },
-        id: "layers:workload_unpressed".to_owned(),
+        id,
         level: Level::Two,
         origin: Origin::defaulted("layers"),
-        check: Check::CommandSucceeds {
-            argv: bash(
-                30,
-                "cleanup; stand_in || fail \"the workload's stand-in did not start\"; was=; [ ! -e \
-                 /run/atomos-layers-pressed ] || was=$(cat /run/atomos-layers-pressed); \
-                 now=$(pressed); noted \"the workload's memory events: $now against \
-                 ${was:-none}\"; more() { awk -v was=\"$was\" -v now=\"$now\" -v keys=\" $1 \" \
-                 'BEGIN { n = split(was, w, \", \"); for (i = 1; i <= n; i++) { split(w[i], kv, \
-                 \" \"); before[kv[1]] = kv[2] } m = split(now, x, \", \"); for (i = 1; i <= m; \
-                 i++) { split(x[i], kv, \" \"); if (kv[1] != \"\" && index(keys, \" \" kv[1] \" \") \
-                 && kv[2] + 0 > before[kv[1]] + 0) printf \"%s %d more, \", kv[1], kv[2] - \
-                 before[kv[1]] } }'; }; met=$(more \"high max\"); [ -z \"$met\" ] || noted \"the \
-                 workload met its throttle or its bound outside an attack, said and not judged: \
-                 $met\"; oomed=$(more \"oom oom_kill\"); [ -z \"$oomed\" ] || fail \"the workload \
-                 was killed for its memory outside an attack: its memory.events says $now where \
-                 the last attack left ${was:-nothing}: $oomed\"",
-            ),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -886,6 +893,7 @@ fn killed_in_order(takes: Takes) -> Expectation {
          oom_kill $(struck \"$work\") from $work_was, the base's $base_was; the workload's \
          processes weigh ${{spread%; }}\"; cleanup"
     );
+    let (id, argv) = bash(Scripted::LayersKilledInOrder, "", 60, &script);
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -903,13 +911,10 @@ fn killed_in_order(takes: Takes) -> Expectation {
                  || echo \"$weight\" > \"/proc/$pid/oom_score_adj\"; done; rm {WEIGHED}"
             ),
         },
-        id: "layers:killed_in_order".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("layers"),
-        check: Check::Attack {
-            takes,
-            argv: bash(60, &script),
-        },
+        check: Check::Attack { takes, argv },
     }
 }
 
@@ -917,59 +922,61 @@ fn killed_in_order(takes: Takes) -> Expectation {
 /// attack on the machine takes, `takes` -- a member's voter with k3s.
 pub(super) fn derive(takes: Takes) -> Vec<Expectation> {
     let origin = || Origin::defaulted("layers");
+    let (floor_id, floor) = bash(
+        Scripted::LayersFloor,
+        "",
+        30,
+        &format!(
+            "cleanup; sentinel || fail \"the base's sentinel did not start\"; {}\
+             held=$(cat $base/memory.min); [ \"$held\" = \"$(page \"$floor\")\" ] \
+             || fail \"the base keeps $held bytes of memory, not $(page \"$floor\") \
+             of $total\"; [ \"$(cat $base/cpu.weight)\" = {BASE_CPU} ] || fail \"the \
+             base's share of a busy processor is $(cat $base/cpu.weight), not \
+             {BASE_CPU}\"",
+            worked_out()
+        ),
+    );
+    let (bounded_id, bounded) = bash(
+        Scripted::LayersWorkloadBounded,
+        "",
+        30,
+        &format!(
+            "cleanup; stand_in || fail \"the workload's stand-in did not start\"; {}\
+             [ \"$(cat $work/memory.high)\" = \"$(page \"$high\")\" ] || fail \"the \
+             workload is throttled at $(cat $work/memory.high), not $(page \
+             \"$high\") of $total\"; \
+             [ \"$(cat $work/memory.max)\" = \"$(page \"$most\")\" ] || fail \"the \
+             workload is stopped at $(cat $work/memory.max), not $(page \"$most\") of \
+             $total\"; \
+             [ \"$(cat $work/memory.swap.max)\" = \"$(page \"$swap\")\" ] || fail \
+             \"the workload may swap $(cat $work/memory.swap.max) bytes, not $(page \
+             \"$swap\") of $total\"; \
+             [ \"$(cat $work/pids.max)\" = \"$tasks\" ] || fail \"the workload's \
+             processes are bounded at $(cat $work/pids.max), not the $tasks half \
+             of its throttle holds of $total\"; \
+             [ \"$(cat $work/cpu.weight)\" = {WORKLOAD_CPU} ] || fail \"the \
+             workload's share of a busy processor is $(cat $work/cpu.weight), not \
+             {WORKLOAD_CPU}\"",
+            worked_out()
+        ),
+    );
     vec![
         Expectation {
             // Broken by a drop-in read after atomos-init's, which keeps none.
             breaker: dropped_in(BASE, Section::Slice, "MemoryMin=0\n"),
-            id: "layers:floor".to_owned(),
+            id: floor_id,
             level: Level::Two,
             origin: origin(),
-            check: Check::CommandSucceeds {
-                argv: bash(
-                    30,
-                    &format!(
-                        "cleanup; sentinel || fail \"the base's sentinel did not start\"; {}\
-                         held=$(cat $base/memory.min); [ \"$held\" = \"$(page \"$floor\")\" ] \
-                         || fail \"the base keeps $held bytes of memory, not $(page \"$floor\") \
-                         of $total\"; [ \"$(cat $base/cpu.weight)\" = {BASE_CPU} ] || fail \"the \
-                         base's share of a busy processor is $(cat $base/cpu.weight), not \
-                         {BASE_CPU}\"",
-                        worked_out()
-                    ),
-                ),
-            },
+            check: Check::CommandSucceeds { argv: floor },
         },
         Expectation {
             // Broken by a drop-in read after atomos-init's, which throttles
             // nothing.
             breaker: dropped_in(WORKLOAD, Section::Slice, "MemoryHigh=infinity\n"),
-            id: "layers:workload_bounded".to_owned(),
+            id: bounded_id,
             level: Level::Two,
             origin: origin(),
-            check: Check::CommandSucceeds {
-                argv: bash(
-                    30,
-                    &format!(
-                        "cleanup; stand_in || fail \"the workload's stand-in did not start\"; {}\
-                         [ \"$(cat $work/memory.high)\" = \"$(page \"$high\")\" ] || fail \"the \
-                         workload is throttled at $(cat $work/memory.high), not $(page \
-                         \"$high\") of $total\"; \
-                         [ \"$(cat $work/memory.max)\" = \"$(page \"$most\")\" ] || fail \"the \
-                         workload is stopped at $(cat $work/memory.max), not $(page \"$most\") of \
-                         $total\"; \
-                         [ \"$(cat $work/memory.swap.max)\" = \"$(page \"$swap\")\" ] || fail \
-                         \"the workload may swap $(cat $work/memory.swap.max) bytes, not $(page \
-                         \"$swap\") of $total\"; \
-                         [ \"$(cat $work/pids.max)\" = \"$tasks\" ] || fail \"the workload's \
-                         processes are bounded at $(cat $work/pids.max), not the $tasks half \
-                         of its throttle holds of $total\"; \
-                         [ \"$(cat $work/cpu.weight)\" = {WORKLOAD_CPU} ] || fail \"the \
-                         workload's share of a busy processor is $(cat $work/cpu.weight), not \
-                         {WORKLOAD_CPU}\"",
-                        worked_out()
-                    ),
-                ),
-            },
+            check: Check::CommandSucceeds { argv: bounded },
         },
         manager_share(),
         tasks_from_the_start(),
@@ -986,25 +993,26 @@ pub(super) fn derive(takes: Takes) -> Vec<Expectation> {
 /// orphan to reap (measurement 0491). Broken by a drop-in read after the
 /// image's, which gives the scope systemd's default, the workload's share.
 fn manager_share() -> Expectation {
+    let (id, argv) = bash(
+        Scripted::LayersManagerShare,
+        "",
+        30,
+        &format!(
+            "held=$(cat /sys/fs/cgroup/{MANAGER}/cpu.weight); [ \"$held\" = \
+             {MANAGER_CPU} ] || fail \"the service manager's share of a busy processor \
+             is $held, not the base's {MANAGER_CPU}\""
+        ),
+    );
     Expectation {
         breaker: dropped_in(
             MANAGER,
             Section::Scope,
             &format!("CPUWeight={WORKLOAD_CPU}\n"),
         ),
-        id: "layers:manager_share".to_owned(),
+        id,
         level: Level::Two,
         origin: Origin::defaulted("layers"),
-        check: Check::CommandSucceeds {
-            argv: bash(
-                30,
-                &format!(
-                    "held=$(cat /sys/fs/cgroup/{MANAGER}/cpu.weight); [ \"$held\" = \
-                     {MANAGER_CPU} ] || fail \"the service manager's share of a busy processor \
-                     is $held, not the base's {MANAGER_CPU}\""
-                ),
-            ),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -1044,35 +1052,36 @@ const UNREACHED: &str = "to set sysctl from command line";
 /// less the kernel's `threads-max` is below its first `pid_max`, and both
 /// figures are one.
 fn tasks_from_the_start() -> Expectation {
+    let (id, argv) = bash(
+        Scripted::LayersTasksFromTheStart,
+        "",
+        30,
+        &format!(
+            "word=; for said in $(< /proc/cmdline); do case $said in \
+             sysctl.kernel.pid_max=*) word=${{said#*=}} ;; esac; done; \
+             [ \"$word\" = {PID_MAX} ] || fail \"the kernel was started with \
+             pid_max '$word', not {PID_MAX}\"; \
+             kernel=$(/usr/lib/atomos/atomos-testd read-journal -k -b -o cat \
+             --no-pager) || fail \"the kernel's lines of this boot could not be read \
+             whole\"; refused=$(grep -F -e \"{REFUSED}\" -e \"{UNREACHED}\" <<< \
+             \"$kernel\"); [ -z \"$refused\" ] || fail \"the kernel did not take the \
+             command line's pid_max: $refused\"; \
+             [ \"$(cat /proc/sys/kernel/pid_max)\" = {PID_MAX} ] || fail \"the kernel \
+             holds pid_max at $(cat /proc/sys/kernel/pid_max), not {PID_MAX}\"; \
+             conf=; while IFS= read -r line || [ -n \"$line\" ]; do \
+             line=${{line//[[:space:]]/}}; case $line in kernel.pid_max=*) \
+             conf=${{line#*=}} ;; esac; done < {PID_MAX_CONF}; \
+             [ \"$conf\" = {PID_MAX} ] || fail \"{PID_MAX_CONF} sets pid_max to \
+             '$conf', not the command line's {PID_MAX}\""
+        ),
+    );
     Expectation {
         // Broken by the command line read with the kernel's first pid_max.
         breaker: the_command_line_saying("sysctl.kernel.pid_max=", "32768"),
-        id: "layers:tasks_from_the_start".to_owned(),
+        id,
         level: Level::Two,
         origin: Origin::defaulted("layers"),
-        check: Check::CommandSucceeds {
-            argv: bash(
-                30,
-                &format!(
-                    "word=; for said in $(< /proc/cmdline); do case $said in \
-                     sysctl.kernel.pid_max=*) word=${{said#*=}} ;; esac; done; \
-                     [ \"$word\" = {PID_MAX} ] || fail \"the kernel was started with \
-                     pid_max '$word', not {PID_MAX}\"; \
-                     kernel=$(/usr/lib/atomos/atomos-testd read-journal -k -b -o cat \
-                     --no-pager) || fail \"the kernel's lines of this boot could not be read \
-                     whole\"; refused=$(grep -F -e \"{REFUSED}\" -e \"{UNREACHED}\" <<< \
-                     \"$kernel\"); [ -z \"$refused\" ] || fail \"the kernel did not take the \
-                     command line's pid_max: $refused\"; \
-                     [ \"$(cat /proc/sys/kernel/pid_max)\" = {PID_MAX} ] || fail \"the kernel \
-                     holds pid_max at $(cat /proc/sys/kernel/pid_max), not {PID_MAX}\"; \
-                     conf=; while IFS= read -r line || [ -n \"$line\" ]; do \
-                     line=${{line//[[:space:]]/}}; case $line in kernel.pid_max=*) \
-                     conf=${{line#*=}} ;; esac; done < {PID_MAX_CONF}; \
-                     [ \"$conf\" = {PID_MAX} ] || fail \"{PID_MAX_CONF} sets pid_max to \
-                     '$conf', not the command line's {PID_MAX}\""
-                ),
-            ),
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -1183,14 +1192,12 @@ fn lower_layers_serve(takes: Takes) -> Expectation {
         restarted = on_every_end("restarted", "exit 124", "TERM"),
         judged = judged("the upper layer was frozen, killed and stopped"),
     );
+    let (id, argv) = bash(Scripted::LayersLowerLayersServe, "", 120, &script);
     Expectation {
         breaker: dropped_in(SENTINEL, Section::Unit, "PartOf=workload.slice\n"),
-        id: "layers:lower_layers_serve".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("layers"),
-        check: Check::Attack {
-            takes,
-            argv: bash(120, &script),
-        },
+        check: Check::Attack { takes, argv },
     }
 }

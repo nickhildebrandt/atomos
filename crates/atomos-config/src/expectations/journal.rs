@@ -24,7 +24,10 @@
 //! given and what the filesystem leaves -- on a machine with little memory,
 //! less than 64 MiB -- so the number it says is not the number it was told.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, answers, quoted, reading};
+use super::{
+    Argv, Breaker, Check, Expectation, Level, Origin, Scripted, Section, Why, answers, quoted,
+    reading,
+};
 use crate::accounts::OF_THE_MOMENT;
 use crate::schema::Config;
 use crate::schema::journal::{
@@ -44,10 +47,12 @@ const LOGS: &str = "/var/log";
 
 /// What systemd makes of journald's configuration, every file in its place --
 /// the value in effect for `key` the last it assigns, as later files override
-/// earlier ones -- held to `held`: a script that fails where it does not hold.
-fn in_effect(key: &str, held: &str) -> Check {
-    Check::CommandSucceeds {
-        argv: vec![
+/// earlier ones -- held to `held`: a script that fails where it does not hold,
+/// the claim of `family`, whose id has no variable part: its id and its check.
+fn in_effect(family: Scripted, key: &str, held: &str) -> (String, Check) {
+    let (id, argv) = family.claim(
+        "",
+        vec![
             "sh".to_owned(),
             "-c".to_owned(),
             format!(
@@ -55,12 +60,13 @@ fn in_effect(key: &str, held: &str) -> Check {
                  | tail -n 1) && {held}"
             ),
         ],
-    }
+    );
+    (id, Check::CommandSucceeds { argv })
 }
 
-/// The value in effect for `key` is `value`.
-fn is(key: &str, value: &str) -> Check {
-    in_effect(key, &format!("test \"$value\" = {}", quoted(value)))
+/// The value in effect for `key` is `value`, the claim of `family`.
+fn is(family: Scripted, key: &str, value: &str) -> (String, Check) {
+    in_effect(family, key, &format!("test \"$value\" = {}", quoted(value)))
 }
 
 /// A breaker that sets `key` to `value` in a file of journald's
@@ -89,23 +95,39 @@ const SAID_AT_BOOT: &str = "what journald said when it started, which stays in t
 
 /// What journald has said about itself this boot: where it keeps the journal
 /// and how much of it.
-fn journald_said() -> Vec<String> {
-    [
+fn journald_said() -> Argv {
+    Argv::new([
         "journalctl",
         "--boot",
         "--unit",
         "systemd-journald.service",
         "--output",
         "cat",
-    ]
-    .map(str::to_owned)
-    .to_vec()
+    ])
 }
 
 /// What the journal claims: no log file of its own beside it, kept on the pool
 /// where there is one and in memory where there is not, and nothing handed to
 /// a syslog daemon.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
+    // Debian has journald hand every line to a syslog daemon, and an atomos
+    // machine has none: what is in effect never says so.
+    let (forwarded_id, forwarded) = in_effect(
+        Scripted::JournalNotForwarded,
+        "ForwardToSyslog",
+        "test \"$value\" != yes",
+    );
+    let (compressed_id, compressed) = is(Scripted::JournalCompressed, "Compress", "yes");
+    let (in_memory_id, in_memory) = is(
+        Scripted::JournalInMemoryAtMost,
+        "RuntimeMaxUse",
+        &for_journald(crate::schema::journal::IN_MEMORY),
+    );
+    let (files_id, files) = is(
+        Scripted::JournalFilesAtMost,
+        "SystemMaxFileSize",
+        &for_journald(atomos_journal::room::FILE_MOST),
+    );
     let mut out = vec![
         Expectation {
             breaker: Breaker::OfItsKind,
@@ -124,12 +146,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
         Expectation {
             breaker: set("ForwardToSyslog", "yes"),
-            id: "journal:not_forwarded".to_owned(),
-            // Debian has journald hand every line to a syslog daemon, and an
-            // atomos machine has none: what is in effect never says so.
+            id: forwarded_id,
             level: Level::Two,
             origin: Origin::defaulted("journal"),
-            check: in_effect("ForwardToSyslog", "test \"$value\" != yes"),
+            check: forwarded,
         },
         Expectation {
             breaker: Breaker::Unbreakable(Why::Said, SAID_AT_BOOT),
@@ -145,30 +165,24 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
         Expectation {
             breaker: set("Compress", "no"),
-            id: "journal:compressed".to_owned(),
+            id: compressed_id,
             level: Level::Two,
             origin: Origin::defaulted("journal"),
-            check: is("Compress", "yes"),
+            check: compressed,
         },
         Expectation {
             breaker: set("RuntimeMaxUse", "1G"),
-            id: "journal:in_memory_at_most".to_owned(),
+            id: in_memory_id,
             level: Level::Two,
             origin: Origin::defaulted("journal"),
-            check: is(
-                "RuntimeMaxUse",
-                &for_journald(crate::schema::journal::IN_MEMORY),
-            ),
+            check: in_memory,
         },
         Expectation {
             breaker: set("SystemMaxFileSize", "128M"),
-            id: "journal:files_at_most".to_owned(),
+            id: files_id,
             level: Level::Two,
             origin: Origin::defaulted("journal"),
-            check: is(
-                "SystemMaxFileSize",
-                &for_journald(atomos_journal::room::FILE_MOST),
-            ),
+            check: files,
         },
         kept_for(config),
     ];
@@ -211,15 +225,16 @@ fn kept_for(config: &Config) -> Expectation {
             reading::LATE
         )
     );
+    let (id, check) = in_effect(Scripted::JournalKeep, "MaxRetentionSec", &held);
     Expectation {
         breaker: set("MaxRetentionSec", &format!("{days}d")),
-        id: "journal:keep".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::in_the_project(
             "retention.security_evidence",
             Some(config.retention.security_evidence.at.line),
         ),
-        check: in_effect("MaxRetentionSec", &held),
+        check,
     }
 }
 
@@ -283,38 +298,43 @@ fn where_kept(config: &Config) -> Vec<Expectation> {
     // The pool's dataset, whole -- `data/atomos-journal` is not
     // `data/atomos-journal-old` -- and nothing on it that runs: the
     // journal's files are read, never executed.
+    let (id, check) = answers(
+        Scripted::JournalDataset,
+        "",
+        &format!("findmnt -n -o SOURCE {}", quoted(DIRECTORY)),
+        &dataset(&pool.name.value, DATASET),
+    );
     out.push(Expectation {
         breaker: Breaker::Unbreakable(
             Why::StoodOn,
             "which dataset is mounted there is the mount itself: another would move the journal \
              from under journald",
         ),
-        id: "journal:dataset".to_owned(),
+        id,
         level: Level::Three,
         origin: on_the_pool.clone(),
-        check: answers(
-            &format!("findmnt -n -o SOURCE {}", quoted(DIRECTORY)),
-            &dataset(&pool.name.value, DATASET),
-        ),
+        check,
     });
+    let (id, argv) = Scripted::JournalNoexec.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "findmnt -n -o OPTIONS {} | tr , '\\n' | grep -qx noexec",
+                quoted(DIRECTORY)
+            ),
+        ],
+    );
     out.push(Expectation {
         breaker: Breaker::Commands {
             breaks: format!("mount -o remount,exec {}", quoted(DIRECTORY)),
             mends: format!("mount -o remount,noexec {}", quoted(DIRECTORY)),
         },
-        id: "journal:noexec".to_owned(),
+        id,
         level: Level::Three,
         origin: on_the_pool.clone(),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "findmnt -n -o OPTIONS {} | tr , '\\n' | grep -qx noexec",
-                    quoted(DIRECTORY)
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     });
     out.push(synchronised_at_stop(on_the_pool.clone()));
     out.push(read_by_whom(on_the_pool));
@@ -335,27 +355,29 @@ fn synchronised_at_stop(origin: Origin) -> Expectation {
     // The package's stop as its unit says it, by systemd's search path.
     let shipped = format!("journalctl {RELINQUISH}");
     let synchronised = SYNCHRONISED_STOP.map(|argv| argv.join(" ")).join("\n");
+    let (id, argv) = Scripted::JournalSynchronisedAtStop.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "stop=$(systemctl show -P ExecStop {FLUSH} | sed -n 's/^.* argv\\[\\]=\\([^;]*\\) ;.*$/\\1/p') \
+                 && test \"$stop\" = {} && test \"$(sed -n 's/^ExecStop=//p' {PACKAGE_UNITS}/{FLUSH})\" = {}",
+                quoted(&synchronised),
+                quoted(&shipped),
+            ),
+        ],
+    );
     Expectation {
         breaker: super::dropped_in(
             FLUSH,
             Section::Service,
             &format!("ExecStop=\nExecStop={shipped}\n"),
         ),
-        id: "journal:synchronised_at_stop".to_owned(),
+        id,
         level: Level::Two,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "stop=$(systemctl show -P ExecStop {FLUSH} | sed -n 's/^.* argv\\[\\]=\\([^;]*\\) ;.*$/\\1/p') \
-                     && test \"$stop\" = {} && test \"$(sed -n 's/^ExecStop=//p' {PACKAGE_UNITS}/{FLUSH})\" = {}",
-                    quoted(&synchronised),
-                    quoted(&shipped),
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -364,32 +386,34 @@ fn synchronised_at_stop(origin: Origin) -> Expectation {
 /// writing nowhere for the rest of the boot. Broken by telling journald to
 /// write to memory, mended by moving it back.
 fn boot_kept(origin: Origin) -> Expectation {
+    let (id, argv) = Scripted::JournalBootKept.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "mark=\"kept $(cat /proc/sys/kernel/random/uuid)\"; \
+                 echo \"$mark\" | systemd-cat -t atomos-claim && journalctl --sync && {}",
+                super::reading::says_line(
+                    &format!(
+                        "--directory={} --boot --quiet --output=cat --identifier=atomos-claim",
+                        quoted(DIRECTORY)
+                    ),
+                    "\"$mark\"",
+                    super::reading::LATE
+                )
+            ),
+        ],
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: "journalctl --relinquish-var".to_owned(),
             mends: "journalctl --flush".to_owned(),
         },
-        id: "journal:boot_kept".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "mark=\"kept $(cat /proc/sys/kernel/random/uuid)\"; \
-                     echo \"$mark\" | systemd-cat -t atomos-claim && journalctl --sync && {}",
-                    super::reading::says_line(
-                        &format!(
-                            "--directory={} --boot --quiet --output=cat --identifier=atomos-claim",
-                            quoted(DIRECTORY)
-                        ),
-                        "\"$mark\"",
-                        super::reading::LATE
-                    )
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -441,32 +465,34 @@ fn read_by_whom(origin: Origin) -> Expectation {
     // One file for everybody, in effect once journald starts again.
     let restarted = "systemctl restart systemd-journald";
     let (breaks, mends) = dropped_in("SplitMode", "none");
+    let (id, argv) = Scripted::JournalReadByWhom.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "mark=$(cat /proc/sys/kernel/random/uuid) && \
+                 echo \"system $mark\" | systemd-cat -t atomos-claim && \
+                 echo \"own $mark\" | {own_person} systemd-cat -t atomos-claim && \
+                 echo \"other $mark\" | {other_person} systemd-cat -t atomos-claim && \
+                 journalctl --sync && {seen_by_the_administrator} && \
+                 seen=$({own_person} {}) && printf '%s\\n' \"$seen\" | grep -qx \"own $mark\" && \
+                 {{ ! printf '%s\\n' \"$seen\" | grep -q -e \"system $mark\" -e \"other $mark\" \
+                 || {{ echo \"a person read what is not theirs: $seen\" >&2; exit 1; }}; }}",
+                super::reading::read(&read),
+                own_person = person(own),
+                other_person = person(other),
+            ),
+        ],
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!("{breaks} && {restarted}"),
             mends: format!("{mends} && {restarted}"),
         },
-        id: "journal:read_by_whom".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "mark=$(cat /proc/sys/kernel/random/uuid) && \
-                     echo \"system $mark\" | systemd-cat -t atomos-claim && \
-                     echo \"own $mark\" | {own_person} systemd-cat -t atomos-claim && \
-                     echo \"other $mark\" | {other_person} systemd-cat -t atomos-claim && \
-                     journalctl --sync && {seen_by_the_administrator} && \
-                     seen=$({own_person} {}) && printf '%s\\n' \"$seen\" | grep -qx \"own $mark\" && \
-                     {{ ! printf '%s\\n' \"$seen\" | grep -q -e \"system $mark\" -e \"other $mark\" \
-                     || {{ echo \"a person read what is not theirs: $seen\" >&2; exit 1; }}; }}",
-                    super::reading::read(&read),
-                    own_person = person(own),
-                    other_person = person(other),
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }

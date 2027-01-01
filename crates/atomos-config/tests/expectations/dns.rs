@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::Check;
+use atomos_config::expectations::{Argv, Check};
 use indoc::indoc;
 
 use super::common::claims::claims_on;
@@ -186,9 +186,7 @@ fn a_refused_forgery_is_explained_to_the_client_in_its_answer() {
     assert_eq!(
         explained.check,
         Check::CommandOutputContains {
-            argv: ["dig", "+time=3", "+tries=1", "bogus.example"]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::new(["dig", "+time=3", "+tries=1", "bogus.example"]),
             needle: "\n; EDE: 6 (DNSSEC Bogus)\n".to_owned(),
         }
     );

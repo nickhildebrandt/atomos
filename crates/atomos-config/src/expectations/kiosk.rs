@@ -19,7 +19,8 @@ use atomos_program_manifest::{A_BROWSER, Departure};
 
 use super::unit_baseline::baseline_as_systemd_shows;
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Section, dropped_in, dropped_in_sections, quoted,
+    Breaker, Check, Expectation, Level, Origin, Scripted, Section, dropped_in, dropped_in_sections,
+    quoted,
 };
 use crate::schema::Config;
 use crate::schema::kiosk::{Display, Kiosk, PROGRAM_UNIT, SCREEN_ACCOUNT, STATE, UNIT};
@@ -76,41 +77,45 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         ),
         (None, None) => return out,
     };
+    let (id, argv) = Scripted::KioskShows.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            showing(account, &program, word.as_deref()),
+        ],
+    );
     out.push(Expectation {
         breaker: stopped(),
-        id: "kiosk:shows".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                showing(account, &program, word.as_deref()),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     });
+    let (id, argv) = Scripted::KioskAs.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            units
+                .iter()
+                .map(|(unit, user)| {
+                    format!(
+                        "[ \"$(systemctl show --property=User --value {unit})\" = {} ]",
+                        quoted(user)
+                    )
+                })
+                .collect::<Vec<_>>()
+                .join(" && "),
+        ],
+    );
     out.push(Expectation {
         // Root, by its number, which no account's name is a part of.
         breaker: dropped_in(&format!("{UNIT}.service"), Section::Service, "User=0\n"),
-        id: "kiosk:as".to_owned(),
+        id,
         level: Level::Three,
         origin: as_whom.clone(),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                units
-                    .iter()
-                    .map(|(unit, user)| {
-                        format!(
-                            "[ \"$(systemctl show --property=User --value {unit})\" = {} ]",
-                            quoted(user)
-                        )
-                    })
-                    .collect::<Vec<_>>()
-                    .join(" && "),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     });
     out.push(shown_on(kiosk, screen, &program));
     if graphical {
@@ -144,7 +149,7 @@ fn handed_to_the_compositor(kiosk: &Kiosk) -> Vec<Expectation> {
     let handed = [
         kiosk.administrator_key.as_ref().map(|key| {
             (
-                "kiosk:administrator-key",
+                Scripted::KioskAdministratorKey,
                 "--administrator-key",
                 key.value.to_string(),
                 Origin::declared("kiosk.administrator_key", key.defined.line()),
@@ -152,7 +157,7 @@ fn handed_to_the_compositor(kiosk: &Kiosk) -> Vec<Expectation> {
         }),
         kiosk.blank_after.as_ref().map(|lit| {
             (
-                "kiosk:blank-after",
+                Scripted::KioskBlankAfter,
                 "--blank-after",
                 lit.value.seconds().to_string(),
                 Origin::declared("kiosk.blank_after", lit.defined.line()),
@@ -162,18 +167,22 @@ fn handed_to_the_compositor(kiosk: &Kiosk) -> Vec<Expectation> {
     handed
         .into_iter()
         .flatten()
-        .map(|(id, option, value, origin)| Expectation {
-            breaker: stopped(),
-            id: id.to_owned(),
-            level: Level::Three,
-            origin,
-            check: Check::CommandSucceeds {
-                argv: vec![
+        .map(|(family, option, value, origin)| {
+            let (id, argv) = family.claim(
+                "",
+                vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
                     compositor_handed(SCREEN_ACCOUNT, option, &value),
                 ],
-            },
+            );
+            Expectation {
+                breaker: stopped(),
+                id,
+                level: Level::Three,
+                origin,
+                check: Check::CommandSucceeds { argv },
+            }
         })
         .collect()
 }
@@ -206,27 +215,29 @@ const ITS_CREDENTIALS: &str = "uid=$(awk '/^Uid:/ { print $2 }' /proc/$pid/statu
 fn cards_refused() -> Expectation {
     let unit = format!("{UNIT}.service");
     let restarted = format!("systemctl restart {unit}");
+    let (id, argv) = Scripted::KioskCards.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "pid=$(systemctl show --property=MainPID --value {unit}) && \
+                 [ \"$pid\" -gt 0 ] && {ITS_CREDENTIALS} && nsenter --target \"$pid\" \
+                 --mount setpriv --reuid=\"$uid\" --regid=\"$gid\" \"$@\" sh -c {}",
+                quoted(CARDS_REFUSED)
+            ),
+        ],
+    );
     Expectation {
         breaker: dropped_in_sections(
             &unit,
             &[(Section::Service, "SupplementaryGroups=video\n")],
             Some((&restarted, &restarted)),
         ),
-        id: "kiosk:cards".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("kiosk"),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "pid=$(systemctl show --property=MainPID --value {unit}) && \
-                     [ \"$pid\" -gt 0 ] && {ITS_CREDENTIALS} && nsenter --target \"$pid\" \
-                     --mount setpriv --reuid=\"$uid\" --regid=\"$gid\" \"$@\" sh -c {}",
-                    quoted(CARDS_REFUSED)
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -283,18 +294,17 @@ fn what_it_may_open(graphical: bool, card: bool) -> Expectation {
     } else {
         "PrivateDevices=no\n"
     };
+    let (id, argv) = Scripted::KioskDevices.claim("", ["sh", "-c", script.as_str()]);
     Expectation {
         breaker: dropped_in_sections(
             &unit,
             &[(Section::Service, broken)],
             Some((&restarted, &restarted)),
         ),
-        id: "kiosk:devices".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("kiosk"),
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -304,25 +314,27 @@ fn what_it_may_open(graphical: bool, card: bool) -> Expectation {
 /// (Q-229). Broken by making it as large as the layer, for a moment.
 fn kept_in_memory_of_its_own() -> Expectation {
     let state = format!("/var/lib/{STATE}");
+    let (id, argv) = Scripted::KioskKept.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "[ \"$(stat -f -c %T {state})\" = tmpfs ] && share=$(( $(stat -f -c '%b * %S' \
+                 {state}) * 100 / $(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo) )) && \
+                 [ \"$share\" -ge 9 ] && [ \"$share\" -le 10 ]"
+            ),
+        ],
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!("mount -o remount,size=80% {state}"),
             mends: format!("mount -o remount,size=10% {state}"),
         },
-        id: "kiosk:kept".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("kiosk"),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "[ \"$(stat -f -c %T {state})\" = tmpfs ] && share=$(( $(stat -f -c '%b * %S' \
-                     {state}) * 100 / $(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo) )) && \
-                     [ \"$share\" -ge 9 ] && [ \"$share\" -le 10 ]"
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -411,14 +423,13 @@ fn shown_on(kiosk: &Kiosk, account: &str, program: &str) -> Expectation {
             )
         }
     };
+    let (id, argv) = Scripted::KioskDisplay.claim("", ["sh", "-c", script.as_str()]);
     Expectation {
         breaker: stopped(),
-        id: "kiosk:display".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -434,29 +445,31 @@ fn apart(kiosk: &Kiosk, account: &str) -> Expectation {
         |display| Origin::declared("kiosk.display", display.defined.line()),
     );
     let unit = format!("{PROGRAM_UNIT}.service");
+    let (id, argv) = Scripted::KioskApart.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "pid=$(systemctl show --property=MainPID --value {unit}) && \
+                 [ \"$pid\" -gt 0 ] && [ \"$(stat -c %U /proc/$pid)\" = {} ] && \
+                 [ \"$(awk '/^PPid:/ {{ print $2 }}' /proc/$pid/status)\" = 1 ] && \
+                 [ \"$(readlink /proc/$pid/ns/pid)\" != \"$(readlink /proc/1/ns/pid)\" ] && \
+                 [ \"$(awk '/^NSpid:/ {{ print $NF }}' /proc/$pid/status)\" = 1 ] && \
+                 gid=$(awk -F: -v name={} '$1 == name {{ print $3 }}' /etc/group) && \
+                 [ -n \"$gid\" ] && awk -v gid=\"$gid\" '/^Groups:/ {{ for (i = 2; i <= NF; \
+                 i++) if ($i == gid) found = 1 }} END {{ exit !found }}' /proc/$pid/status",
+                quoted(account),
+                quoted(SCREEN_ACCOUNT)
+            ),
+        ],
+    );
     Expectation {
         breaker: super::stopped(unit.clone()),
-        id: "kiosk:apart".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "pid=$(systemctl show --property=MainPID --value {unit}) && \
-                     [ \"$pid\" -gt 0 ] && [ \"$(stat -c %U /proc/$pid)\" = {} ] && \
-                     [ \"$(awk '/^PPid:/ {{ print $2 }}' /proc/$pid/status)\" = 1 ] && \
-                     [ \"$(readlink /proc/$pid/ns/pid)\" != \"$(readlink /proc/1/ns/pid)\" ] && \
-                     [ \"$(awk '/^NSpid:/ {{ print $NF }}' /proc/$pid/status)\" = 1 ] && \
-                     gid=$(awk -F: -v name={} '$1 == name {{ print $3 }}' /etc/group) && \
-                     [ -n \"$gid\" ] && awk -v gid=\"$gid\" '/^Groups:/ {{ for (i = 2; i <= NF; \
-                     i++) if ($i == gid) found = 1 }} END {{ exit !found }}' /proc/$pid/status",
-                    quoted(account),
-                    quoted(SCREEN_ACCOUNT)
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -499,18 +512,17 @@ fn hardened(origin: Origin, browser: bool, graphical: bool) -> Expectation {
     } else {
         as_shown(UNIT, differences)
     };
+    let (id, argv) = Scripted::KioskHardened.claim("", ["sh", "-c", script.as_str()]);
     Expectation {
         breaker: dropped_in(
             &format!("{UNIT}.service"),
             Section::Service,
             "ProtectKernelTunables=no\n",
         ),
-        id: "kiosk:hardened".to_owned(),
+        id,
         level: Level::Two,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 

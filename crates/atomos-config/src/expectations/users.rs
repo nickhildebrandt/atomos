@@ -15,7 +15,7 @@
 //! password is refused is asked of it, because asking the running system
 //! would need a password to try -- a stop-short, written down here.
 
-use super::{Breaker, Check, Expectation, Level, Origin, answers, quoted};
+use super::{Argv, Breaker, Check, Expectation, Level, Origin, Scripted, answers, quoted};
 use crate::schema::User;
 
 /// What every account claims, and what a service account and a key add.
@@ -32,7 +32,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
             level: Level::Two,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
-                argv: vec!["getent".to_owned(), "passwd".to_owned(), name.clone()],
+                argv: Argv::new(vec!["getent".to_owned(), "passwd".to_owned(), name.clone()]),
                 needle: format!("{name}:"),
             },
         });
@@ -61,7 +61,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
                 Origin::written("users.shell", user.shell.as_ref().map(|s| s.defined.line()))
             },
             check: Check::CommandOutputContains {
-                argv: vec!["getent".to_owned(), "passwd".to_owned(), name.clone()],
+                argv: Argv::new(vec!["getent".to_owned(), "passwd".to_owned(), name.clone()]),
                 needle: user.login_shell().to_owned(),
             },
         });
@@ -71,12 +71,18 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         // kernel says it -- not another one an account the image had moved
         // it to. Broken by the account's line given another.
         if let Some(uid) = &user.uid {
+            let (id, check) = answers(
+                Scripted::UsersId,
+                name,
+                &format!("id -u {}", quoted(name)),
+                &uid.value.to_string(),
+            );
             out.push(Expectation {
                 breaker: accounts(&with_field(name, 3, &(uid.value ^ 1).to_string())),
-                id: format!("users:id/{name}"),
+                id,
                 level: Level::Two,
                 origin: Origin::declared("users.uid", uid.defined.line()),
-                check: answers(&format!("id -u {}", quoted(name)), &uid.value.to_string()),
+                check,
             });
         }
 
@@ -86,19 +92,23 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
         // not applied.
         if user.is_a_service() {
             let origin = Origin::declared("users.service", user.service.defined.line());
+            // The system range, which is what `adduser --system` uses and
+            // what tells a service account from a person's at a glance.
+            let (id, argv) = Scripted::UsersServiceId.claim(
+                name,
+                vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!("id -u {name} | awk '$1 < 1000 {{ print \"system\" }}'"),
+                ],
+            );
             out.push(Expectation {
                 breaker: accounts(&with_field(name, 3, "4242")),
-                id: format!("users:service_id/{name}"),
+                id,
                 level: Level::Two,
                 origin: origin.clone(),
                 check: Check::CommandOutputContains {
-                    // The system range, which is what `adduser --system` uses and
-                    // what tells a service account from a person's at a glance.
-                    argv: vec![
-                        "sh".to_owned(),
-                        "-c".to_owned(),
-                        format!("id -u {name} | awk '$1 < 1000 {{ print \"system\" }}'"),
-                    ],
+                    argv,
                     needle: "system".to_owned(),
                 },
             });
@@ -108,7 +118,7 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
                 level: Level::Two,
                 origin,
                 check: Check::CommandOutputContains {
-                    argv: vec!["getent".to_owned(), "passwd".to_owned(), name.clone()],
+                    argv: Argv::new(vec!["getent".to_owned(), "passwd".to_owned(), name.clone()]),
                     needle: "/nonexistent".to_owned(),
                 },
             });
@@ -138,16 +148,18 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
 /// whole word.
 fn as_a_process(user: &User, origin: &Origin) -> Vec<Expectation> {
     let name = &user.name.value;
+    let (id, argv) = Scripted::UsersRunsAs.claim(
+        name,
+        shell(&format!(
+            "test \"$(runuser -u {name} -- id -un)\" = '{name}'"
+        )),
+    );
     let mut out = vec![Expectation {
         breaker: accounts(&removed(name)),
-        id: format!("users:runs_as/{name}"),
+        id,
         level: Level::Three,
         origin: origin.clone(),
-        check: Check::CommandSucceeds {
-            argv: shell(&format!(
-                "test \"$(runuser -u {name} -- id -un)\" = '{name}'"
-            )),
-        },
+        check: Check::CommandSucceeds { argv },
     }];
     // The machine's own disks are held by its rights, never by leaving a
     // program out (decision 0300, point 4 as amended 2026-12-28): their
@@ -157,31 +169,32 @@ fn as_a_process(user: &User, origin: &Origin) -> Vec<Expectation> {
     // and wipefs alike. An account the configuration gives `disk` is given
     // the disks on purpose, and claims no refusal.
     if !user.groups.iter().any(|group| group.value == DISK_GROUP) {
+        let (id, argv) = Scripted::UsersDisksRefused.claim(name, shell(&disks_refused(name)));
         out.push(Expectation {
             breaker: accounts(&with_member(name, DISK_GROUP)),
-            id: format!("users:disks_refused/{name}"),
+            id,
             level: Level::Three,
             origin: origin.clone(),
-            check: Check::CommandSucceeds {
-                argv: shell(&disks_refused(name)),
-            },
+            check: Check::CommandSucceeds { argv },
         });
     }
     // `id -nG` always lists the account's own group, so `adm` would have been
     // found in `admin`.
     for group in &user.groups {
+        let (id, argv) = Scripted::UsersGroup.claim(
+            &format!("{name}/{}", group.value),
+            shell(&format!(
+                "groups=$(runuser -u {name} -- id -nG) && printf '%s\\n' $groups \\
+                     | grep -qx '{}'",
+                group.value
+            )),
+        );
         out.push(Expectation {
             breaker: accounts(&without_member(name, &group.value)),
-            id: format!("users:group/{name}/{}", group.value),
+            id,
             level: Level::Three,
             origin: Origin::declared("users.groups", group.defined.line()),
-            check: Check::CommandSucceeds {
-                argv: shell(&format!(
-                    "groups=$(runuser -u {name} -- id -nG) && printf '%s\\n' $groups \\
-                     | grep -qx '{}'",
-                    group.value
-                )),
-            },
+            check: Check::CommandSucceeds { argv },
         });
     }
     out

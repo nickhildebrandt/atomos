@@ -14,15 +14,15 @@ use atomos_backup_moment::SNAPSHOT_PREFIX;
 use atomos_backup_moment::keeping::{DATASETS, SETTINGS};
 
 use super::{
-    Breaker, Check, DropIn, Expectation, Level, Origin, Section, fresh_run, quoted, reading,
+    Breaker, Check, DropIn, Expectation, Level, Origin, Scripted, Section, fresh_run, quoted,
+    reading,
 };
 use crate::schema::Config;
 use crate::schema::backup::{
     ALLOWED_SIGNERS, Backup, DATASETS_SENT, DELEGATION_UNIT, ENDPOINT_ACCOUNT, ENDPOINT_UNIT,
     Holding, MARKED_MOMENT, MOMENT, NAMESPACE, NOTHING_TO_FETCH, PORT, PULLED, READ_WHOLE,
     RECEIVED, RECEIVED_AT, RECEIVES, SENDS, SIGNED, SNAPSHOT_ACCOUNT, SNAPSHOTS, SNAPSHOTTED,
-    STAGING, Source, THIN_UNIT, check_unit, fetch_unit, pull_unit, pulled_claim, release_unit,
-    snapshot_unit,
+    STAGING, Source, THIN_UNIT, check_unit, fetch_unit, pull_unit, release_unit, snapshot_unit,
 };
 use crate::schema::vault::KEYRING_UNIT;
 
@@ -67,11 +67,11 @@ fn held(holding: &Holding) -> Origin {
     Origin::declared("pools.holds", holding.at.line)
 }
 
-/// A script, as `sh -c` runs it.
-fn script(text: String) -> Check {
-    Check::CommandSucceeds {
-        argv: vec!["sh".to_owned(), "-c".to_owned(), text],
-    }
+/// A script, as `sh -c` runs it: the claim of `family`, `variable` its id's
+/// variable part -- its id and its check.
+fn script(family: Scripted, variable: &str, text: String) -> (String, Check) {
+    let (id, argv) = family.claim(variable, vec!["sh".to_owned(), "-c".to_owned(), text]);
+    (id, Check::CommandSucceeds { argv })
 }
 
 /// A script that starts a backup unit for a run of its own
@@ -79,17 +79,20 @@ fn script(text: String) -> Check {
 /// its own -- the step's [`RUNS_WITHIN`], [`reading::LATE`] for the lines
 /// and [`REST_WITHIN`] for the rest -- which the test daemon gives that and
 /// ten seconds more (`atomos_test_world::patience`): the step's deadline
-/// said by the step, never cut off by the daemon's minute.
-fn started_script(text: String) -> Check {
-    Check::CommandSucceeds {
-        argv: vec![
+/// said by the step, never cut off by the daemon's minute. The claim of
+/// `family`, `variable` its id's variable part: its id and its check.
+fn started_script(family: Scripted, variable: &str, text: String) -> (String, Check) {
+    let (id, argv) = family.claim(
+        variable,
+        vec![
             "timeout".to_owned(),
             (RUNS_WITHIN + reading::LATE + REST_WITHIN).to_string(),
             "sh".to_owned(),
             "-c".to_owned(),
             text,
         ],
-    }
+    );
+    (id, Check::CommandSucceeds { argv })
 }
 
 /// What a script that starts a backup unit does besides the run and its
@@ -106,20 +109,10 @@ fn endpoint(backup: &Backup) -> Expectation {
         .as_ref()
         .filter(|_| backup.to.is_none())
         .map_or_else(|| sent(backup), held);
-    Expectation {
-        // The endpoint given back to root.
-        breaker: super::dropped_in_sections(
-            ENDPOINT_UNIT,
-            &[(Section::Service, "User=root\nGroup=root")],
-            Some((
-                &format!("systemctl restart {ENDPOINT_UNIT}"),
-                &format!("systemctl restart {ENDPOINT_UNIT}"),
-            )),
-        ),
-        id: "backup:endpoint".to_owned(),
-        level: Level::Three,
-        origin,
-        check: script(format!(
+    let (id, check) = script(
+        Scripted::BackupEndpoint,
+        "",
+        format!(
             "shown() {{ systemctl show --property=\"$1\" --value {ENDPOINT_UNIT}; }} && \
              [ \"$(shown ActiveState)\" = active ] && [ \"$(shown User)\" = {ENDPOINT_ACCOUNT} ] \
              && [ -z \"$(shown CapabilityBoundingSet)\" ] && \
@@ -131,7 +124,22 @@ fn endpoint(backup: &Backup) -> Expectation {
                 ))],
                 reading::LATE
             )
-        )),
+        ),
+    );
+    Expectation {
+        // The endpoint given back to root.
+        breaker: super::dropped_in_sections(
+            ENDPOINT_UNIT,
+            &[(Section::Service, "User=root\nGroup=root")],
+            Some((
+                &format!("systemctl restart {ENDPOINT_UNIT}"),
+                &format!("systemctl restart {ENDPOINT_UNIT}"),
+            )),
+        ),
+        id,
+        level: Level::Three,
+        origin,
+        check,
     }
 }
 
@@ -140,19 +148,24 @@ fn endpoint(backup: &Backup) -> Expectation {
 /// ([`crate::schema::backup::schedule::Calendar::on_calendar`]).
 fn scheduled(backup: &Backup, pool: &str) -> Expectation {
     let timer = snapshot_unit(pool).replace(".service", ".timer");
-    Expectation {
-        breaker: super::stopped(timer.clone()),
-        id: format!("backup:scheduled/{pool}"),
-        level: Level::Three,
-        origin: Origin::in_the_project("backup.every", Some(backup.every_at.line)),
-        check: script(format!(
+    let (id, check) = script(
+        Scripted::BackupScheduled,
+        pool,
+        format!(
             "systemctl is-active --quiet {timer} && systemctl show --property=TimersCalendar \
              --value {timer} | grep -qF {}",
             quoted(&format!(
                 "OnCalendar={}",
                 backup.schedule.snapshot().on_calendar()
             ))
-        )),
+        ),
+    );
+    Expectation {
+        breaker: super::stopped(timer.clone()),
+        id,
+        level: Level::Three,
+        origin: Origin::in_the_project("backup.every", Some(backup.every_at.line)),
+        check,
     }
 }
 
@@ -162,17 +175,14 @@ fn scheduled(backup: &Backup, pool: &str) -> Expectation {
 /// name and GUID, which OpenSSH verifies against the machine's own key.
 fn snapshotted(backup: &Backup, pool: &str) -> Expectation {
     let unit = snapshot_unit(pool);
-    Expectation {
-        // Snapshots that cannot be taken, as a confinement too tight would.
-        breaker: super::dropped_in(&unit, Section::Service, "ExecStart=\nExecStart=/bin/false"),
-        id: format!("backup:snapshotted/{pool}"),
-        level: Level::Three,
-        origin: sent(backup),
-        // A run of its own, begun after any the timer began, and its lines
-        // waited for, as journald reads them from its stream after the run
-        // has ended, and read whole: the unit's after a cursor taken before
-        // the start ([`run`]).
-        check: started_script(format!(
+    // A run of its own, begun after any the timer began, and its lines
+    // waited for, as journald reads them from its stream after the run has
+    // ended, and read whole: the unit's after a cursor taken before the
+    // start ([`run`]).
+    let (id, check) = started_script(
+        Scripted::BackupSnapshotted,
+        pool,
+        format!(
             "cursor=$({cursor}) && {started} && {said} && said=$({read}) \
              && taken=$(printf '%s\\n' \"$said\" | sed -n 's/.*@\\({SNAPSHOT_PREFIX}[0-9TZ]*\\) \
              {SNAPSHOTTED}.*/\\1/p') && [ -n \"$taken\" ] && while read -r name _; do \
@@ -190,7 +200,15 @@ fn snapshotted(backup: &Backup, pool: &str) -> Expectation {
             started = fresh_run::started(&unit, RUNS_WITHIN),
             said = reading::says(&run(&unit), &[&quoted(SNAPSHOTTED)], reading::LATE),
             read = reading::read(&run(&unit)),
-        )),
+        ),
+    );
+    Expectation {
+        // Snapshots that cannot be taken, as a confinement too tight would.
+        breaker: super::dropped_in(&unit, Section::Service, "ExecStart=\nExecStart=/bin/false"),
+        id,
+        level: Level::Three,
+        origin: sent(backup),
+        check,
     }
 }
 
@@ -218,6 +236,29 @@ const RUNS_WITHIN: u32 = 60;
 /// the clear refused by ZFS itself (`send:encrypted`), whatever a receiver
 /// asks, a resume token it crafted among it (OpenZFS #14153).
 fn raw_only(backup: &Backup, pool: &str) -> Expectation {
+    // Each step that fails says which, and what ZFS holds there. A stream is
+    // counted, not matched: its first record's type is 0, a NUL, which no
+    // `grep` takes for a character.
+    let (id, check) = script(
+        Scripted::BackupRawOnly,
+        pool,
+        format!(
+            "while read -r name _; do case $name in '#'*|'') continue ;; esac; \
+             newest=$(zfs list -H -o name -t snapshot -s createtxg {pool}/$name | tail -n 1); \
+             [ -n \"$newest\" ] || {{ echo \"{pool}/$name has no snapshot\" >&2; exit 1; }}; \
+             sent=$(runuser -u {ENDPOINT_ACCOUNT} -- zfs send -w \"$newest\" 2>/dev/null | \
+             head -c 16 | wc -c); [ \"$sent\" -eq 16 ] || {{ echo \"$newest is not sent raw by \
+             {ENDPOINT_ACCOUNT}: $(runuser -u {ENDPOINT_ACCOUNT} -- zfs send -w \"$newest\" 2>&1 \
+             >/dev/null | head -n 1)\" >&2; exit 1; }}; \
+             if runuser -u {ENDPOINT_ACCOUNT} -- zfs send \"$newest\" >/dev/null 2>&1; then \
+             echo \"$newest is sent in the clear by {ENDPOINT_ACCOUNT}\" >&2; exit 1; fi; \
+             granted=$(zfs allow {pool}/$name | tr '\\n\\t' '  '); \
+             zfs allow {pool}/$name | grep -qE '^[[:space:]]+user {ENDPOINT_ACCOUNT} {SENDS}$' && \
+             zfs allow {pool}/$name | grep -qE '^[[:space:]]+user {SNAPSHOT_ACCOUNT} {SNAPSHOTS}$' \
+             || {{ echo \"{pool}/$name grants other powers: $granted\" >&2; exit 1; }}; \
+             done < {DATASETS}/{pool}"
+        ),
+    );
     Expectation {
         // A plain send given to the endpoint's account besides.
         breaker: super::dropped_in_sections(
@@ -234,28 +275,10 @@ fn raw_only(backup: &Backup, pool: &str) -> Expectation {
                 ),
             )),
         ),
-        id: format!("backup:raw_only/{pool}"),
+        id,
         level: Level::Three,
         origin: sent(backup),
-        // Each step that fails says which, and what ZFS holds there. A
-        // stream is counted, not matched: its first record's type is 0, a
-        // NUL, which no `grep` takes for a character.
-        check: script(format!(
-            "while read -r name _; do case $name in '#'*|'') continue ;; esac; \
-             newest=$(zfs list -H -o name -t snapshot -s createtxg {pool}/$name | tail -n 1); \
-             [ -n \"$newest\" ] || {{ echo \"{pool}/$name has no snapshot\" >&2; exit 1; }}; \
-             sent=$(runuser -u {ENDPOINT_ACCOUNT} -- zfs send -w \"$newest\" 2>/dev/null | \
-             head -c 16 | wc -c); [ \"$sent\" -eq 16 ] || {{ echo \"$newest is not sent raw by \
-             {ENDPOINT_ACCOUNT}: $(runuser -u {ENDPOINT_ACCOUNT} -- zfs send -w \"$newest\" 2>&1 \
-             >/dev/null | head -n 1)\" >&2; exit 1; }}; \
-             if runuser -u {ENDPOINT_ACCOUNT} -- zfs send \"$newest\" >/dev/null 2>&1; then \
-             echo \"$newest is sent in the clear by {ENDPOINT_ACCOUNT}\" >&2; exit 1; fi; \
-             granted=$(zfs allow {pool}/$name | tr '\\n\\t' '  '); \
-             zfs allow {pool}/$name | grep -qE '^[[:space:]]+user {ENDPOINT_ACCOUNT} {SENDS}$' && \
-             zfs allow {pool}/$name | grep -qE '^[[:space:]]+user {SNAPSHOT_ACCOUNT} {SNAPSHOTS}$' \
-             || {{ echo \"{pool}/$name grants other powers: $granted\" >&2; exit 1; }}; \
-             done < {DATASETS}/{pool}"
-        )),
+        check,
     }
 }
 
@@ -270,6 +293,7 @@ fn raw_only(backup: &Backup, pool: &str) -> Expectation {
 fn restorable(backup: &Backup, pool: &str) -> Expectation {
     let fetch = fetch_unit(pool);
     let drop_in = DropIn::new(&fetch, TAMPERED_DROP_IN);
+    let (id, check) = fetched_and_checked(Scripted::BackupRestorable, pool, READ_WHOLE);
     Expectation {
         // What the hub sends altered on its way: the fetch's `ssh` one that
         // turns a byte of every stream it is sent -- 4 KiB in, past its
@@ -286,10 +310,10 @@ fn restorable(backup: &Backup, pool: &str) -> Expectation {
             ),
             mends: format!("rm -f {TAMPERED}/ssh && {}", drop_in.taken()),
         },
-        id: format!("backup:restorable/{pool}"),
+        id,
         level: Level::Three,
         origin: sent(backup),
-        check: fetched_and_checked(pool, READ_WHOLE),
+        check,
     }
 }
 
@@ -313,8 +337,9 @@ const HUB_CATCHES_UP: u32 = 240;
 /// or refused, is waited for in the journal after a cursor taken before it
 /// ran, as journald reads it from the check's stream: a run's invocation is
 /// not what its lines carry once it has ended. Under a `timeout` of its
-/// own, which is how long the daemon gives it.
-fn fetched_and_checked(pool: &str, said: &str) -> Check {
+/// own, which is how long the daemon gives it. The claim of `family`, of the
+/// pool `pool`: its id and its check.
+fn fetched_and_checked(family: Scripted, pool: &str, said: &str) -> (String, Check) {
     let after =
         |unit: &str| format!("--quiet --output=cat --unit={unit} --after-cursor=\"$cursor\"");
     let checked = after(&check_unit(pool));
@@ -360,15 +385,17 @@ fn fetched_and_checked(pool: &str, said: &str) -> Check {
         snapshot = snapshot_unit(pool),
         started = fresh_run::started(&check_unit(pool), RUNS_WITHIN),
     );
-    Check::CommandSucceeds {
-        argv: vec![
+    let (id, argv) = family.claim(
+        pool,
+        vec![
             "timeout".to_owned(),
             (HUB_CATCHES_UP + RUNS_WITHIN + 3 * reading::LATE + 120).to_string(),
             "sh".to_owned(),
             "-c".to_owned(),
             text,
         ],
-    }
+    );
+    (id, Check::CommandSucceeds { argv })
 }
 
 /// What a pool's backups fetched back are of: each dataset of the pool's
@@ -382,6 +409,7 @@ fn moment(backup: &Backup, pool: &str) -> Expectation {
         .replace("@POOL@", pool)
         .replace("@DATASETS@", DATASETS)
         .replace("@PREFIX@", SNAPSHOT_PREFIX);
+    let (id, check) = fetched_and_checked(Scripted::BackupMoment, pool, MARKED_MOMENT);
     Expectation {
         // A hub that hands an older backup back under the newest's name, as
         // the machine's own snapshots hand it to the hub: each new snapshot
@@ -410,10 +438,10 @@ fn moment(backup: &Backup, pool: &str) -> Expectation {
             ),
             mends: format!("rm -f {REPLAYED}/replay && {}", drop_in.taken()),
         },
-        id: format!("backup:moment/{pool}"),
+        id,
         level: Level::Three,
         origin: sent(backup),
-        check: fetched_and_checked(pool, MARKED_MOMENT),
+        check,
     }
 }
 
@@ -474,6 +502,20 @@ fn append_only(holding: &Holding, source: &Source) -> Expectation {
     let below = format!("{pool}/{RECEIVED}");
     let part = format!("{below}/{}", source.name);
     let account = &source.account;
+    let (id, check) = script(
+        Scripted::BackupAppendOnly,
+        &source.name,
+        format!(
+            "newest=$(zfs list -H -o name -t snapshot -s createtxg -r {part} | tail -n 1) && \
+             [ -n \"$newest\" ] && if refused=$(runuser -u {account} -- zfs rollback \
+             \"$newest\" 2>&1); then echo \"{account} may roll back to $newest\" >&2; exit 1; fi \
+             && case $refused in *'permission denied'*) ;; *) echo \"{account} was refused a \
+             rollback to $newest for another reason: $refused\" >&2; exit 1 ;; esac && \
+             zfs allow {part} | grep -qE '^[[:space:]]+user {account} {RECEIVES}$' && \
+             [ \"$(zfs allow {below} | grep -c {account})\" = 0 ] && \
+             [ \"$(zfs get -H -o value readonly {below})\" = on ]"
+        ),
+    );
     Expectation {
         // The powers to roll back and destroy, given besides.
         breaker: super::dropped_in_sections(
@@ -490,19 +532,10 @@ fn append_only(holding: &Holding, source: &Source) -> Expectation {
                 ),
             )),
         ),
-        id: format!("backup:append_only/{}", source.name),
+        id,
         level: Level::Three,
         origin: held(holding),
-        check: script(format!(
-            "newest=$(zfs list -H -o name -t snapshot -s createtxg -r {part} | tail -n 1) && \
-             [ -n \"$newest\" ] && if refused=$(runuser -u {account} -- zfs rollback \
-             \"$newest\" 2>&1); then echo \"{account} may roll back to $newest\" >&2; exit 1; fi \
-             && case $refused in *'permission denied'*) ;; *) echo \"{account} was refused a \
-             rollback to $newest for another reason: $refused\" >&2; exit 1 ;; esac && \
-             zfs allow {part} | grep -qE '^[[:space:]]+user {account} {RECEIVES}$' && \
-             [ \"$(zfs allow {below} | grep -c {account})\" = 0 ] && \
-             [ \"$(zfs get -H -o value readonly {below})\" = on ]"
-        )),
+        check,
     }
 }
 
@@ -511,21 +544,26 @@ fn append_only(holding: &Holding, source: &Source) -> Expectation {
 /// fills its own share and stops nobody else's backups.
 fn bounded(holding: &Holding, source: &Source) -> Expectation {
     let part = format!("{}/{RECEIVED}/{}", holding.pool, source.name);
-    Expectation {
-        breaker: Breaker::Commands {
-            breaks: format!("zfs set quota=none {part}"),
-            mends: format!("systemctl restart {DELEGATION_UNIT}"),
-        },
-        id: format!("backup:bounded/{}", source.name),
-        level: Level::Three,
-        origin: held(holding),
-        check: script(format!(
+    let (id, check) = script(
+        Scripted::BackupBounded,
+        &source.name,
+        format!(
             "quota=$(zfs get -H -p -o value quota {part}) && size=$(( $(zfs get -H -p -o \
              value used {pool}) + $(zfs get -H -p -o value available {pool}) )) && {{ [ \
              \"$quota\" -gt 0 ] && [ \"$quota\" -lt \"$size\" ] || {{ echo \"{part} is bounded \
              by no quota below the pool's $size bytes: $quota\" >&2; exit 1; }}; }}",
             pool = holding.pool
-        )),
+        ),
+    );
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!("zfs set quota=none {part}"),
+            mends: format!("systemctl restart {DELEGATION_UNIT}"),
+        },
+        id,
+        level: Level::Three,
+        origin: held(holding),
+        check,
     }
 }
 
@@ -557,19 +595,10 @@ fn thinned(backup: &Backup, holding: &Holding) -> Expectation {
         format!("{part}/{SNAPSHOT_PREFIX}1"),
     );
     let probe = format!("{}/{RECEIVED}/{THINNING}", holding.pool);
-    Expectation {
-        // A thinning that runs and removes nothing.
-        breaker: super::dropped_in(
-            THIN_UNIT,
-            Section::Service,
-            "ExecStart=\nExecStart=/bin/true",
-        ),
-        id: format!("backup:thinned/{}", holding.pool),
-        level: Level::Three,
-        // How long it keeps a backup is the project's `backup.keep`, which
-        // the settings the thinning reads say.
-        origin: Origin::in_the_project("backup.keep", Some(backup.keep_at.line)),
-        check: started_script(format!(
+    let (id, check) = started_script(
+        Scripted::BackupThinned,
+        &holding.pool,
+        format!(
             "grep -qx {keep} {SETTINGS} && {{ zfs destroy -r {probe} 2>/dev/null || true; }} && \
              zfs create -u -p {earlier} && zfs create -u {current} && zfs snapshot \
              {current}@{SNAPSHOT_PREFIX}2 && zfs snapshot {earlier}@{SNAPSHOT_PREFIX}1 \
@@ -584,7 +613,21 @@ fn thinned(backup: &Backup, holding: &Holding) -> Expectation {
              \"the thinning dated nothing it received with no time: $dated\" >&2; exit 1 ;; esac",
             keep = quoted(&format!("keep={}", backup.keep)),
             started = fresh_run::started(&quoted(THIN_UNIT), RUNS_WITHIN),
-        )),
+        ),
+    );
+    Expectation {
+        // A thinning that runs and removes nothing.
+        breaker: super::dropped_in(
+            THIN_UNIT,
+            Section::Service,
+            "ExecStart=\nExecStart=/bin/true",
+        ),
+        id,
+        level: Level::Three,
+        // How long it keeps a backup is the project's `backup.keep`, which
+        // the settings the thinning reads say.
+        origin: Origin::in_the_project("backup.keep", Some(backup.keep_at.line)),
+        check,
     }
 }
 
@@ -603,12 +646,10 @@ fn pulled(holding: &Holding, source: &str) -> Expectation {
     let unit = pull_unit(source);
     let mark = format!("/run/atomos-pulled-{source}");
     let before = "before the ask it was $was, its last result $result";
-    Expectation {
-        breaker: super::dropped_in(&unit, Section::Service, "ExecStart=\nExecStart=/bin/false"),
-        id: pulled_claim(source),
-        level: Level::Four,
-        origin: held(holding),
-        check: started_script(format!(
+    let (id, check) = started_script(
+        Scripted::BackupPulled,
+        source,
+        format!(
             "was=$(systemctl show --property=ActiveState --value {unit}) && \
              result=$(systemctl show --property=Result --value {unit}) && \
              if [ ! -e {mark} ]; then : > {mark}; [ \"$result\" != start-limit-hit ] || {{ echo \
@@ -620,7 +661,14 @@ fn pulled(holding: &Holding, source: &str) -> Expectation {
             reading::cursor(),
             reading::says(&run(&unit), &[&quoted(PULLED)], reading::LATE),
             started = fresh_run::started(&unit, RUNS_WITHIN),
-        )),
+        ),
+    );
+    Expectation {
+        breaker: super::dropped_in(&unit, Section::Service, "ExecStart=\nExecStart=/bin/false"),
+        id,
+        level: Level::Four,
+        origin: held(holding),
+        check,
     }
 }
 
@@ -639,25 +687,10 @@ fn current(backup: &Backup, holding: &Holding, source: &str) -> Expectation {
     let below = format!("{}/{RECEIVED}/{source}", holding.pool);
     let seconds = (backup.schedule.days() + 1) * 86_400;
     let stale = format!("/run/atomos-stale-{source}");
-    Expectation {
-        // The newest backups made stale: the time the hub received each of
-        // the machine's snapshots set to the epoch's first second, as a hub
-        // that stopped pulling long ago would hold them -- and set back.
-        breaker: Breaker::Commands {
-            breaks: format!(
-                "zfs get -H -p -o name,value -s local -r -t snapshot {RECEIVED_AT} {below} > \
-                 {stale} && [ -s {stale} ] && while read -r snapshot _; do zfs set \
-                 {RECEIVED_AT}=1 \"$snapshot\"; done < {stale}"
-            ),
-            mends: format!(
-                "while read -r snapshot received; do zfs set \"{RECEIVED_AT}=$received\" \
-                 \"$snapshot\"; done < {stale} && rm -f {stale}"
-            ),
-        },
-        id: format!("backup:current/{source}"),
-        level: Level::Three,
-        origin: held(holding),
-        check: script(format!(
+    let (id, check) = script(
+        Scripted::BackupCurrent,
+        source,
+        format!(
             "now=$(date +%s) && newest() {{ zfs get -H -p -o value -s local -r -t snapshot \
              {RECEIVED_AT} \"$1\" 2>/dev/null | sort -n | tail -n 1; }} && listed=$(zfs get -H \
              -o value -s local {DATASETS_SENT} {below} 2>/dev/null || true) && {{ [ -n \
@@ -676,6 +709,26 @@ fn current(backup: &Backup, holding: &Holding, source: &str) -> Expectation {
              \"@$received\" +%F); echo \"the hub keeps ${{dataset#{below}/}} of {source}, which \
              it no longer sends, since $since\"; done",
             depth = below.split('/').count() + 2
-        )),
+        ),
+    );
+    Expectation {
+        // The newest backups made stale: the time the hub received each of
+        // the machine's snapshots set to the epoch's first second, as a hub
+        // that stopped pulling long ago would hold them -- and set back.
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "zfs get -H -p -o name,value -s local -r -t snapshot {RECEIVED_AT} {below} > \
+                 {stale} && [ -s {stale} ] && while read -r snapshot _; do zfs set \
+                 {RECEIVED_AT}=1 \"$snapshot\"; done < {stale}"
+            ),
+            mends: format!(
+                "while read -r snapshot received; do zfs set \"{RECEIVED_AT}=$received\" \
+                 \"$snapshot\"; done < {stale} && rm -f {stale}"
+            ),
+        },
+        id,
+        level: Level::Three,
+        origin: held(holding),
+        check,
     }
 }

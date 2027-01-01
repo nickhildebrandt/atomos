@@ -2,7 +2,7 @@
 
 //! What a machine built from a file is asked.
 
-use atomos_config::expectations::{Expectation, derive};
+use atomos_config::expectations::{CEILING, Check, Expectation, derive};
 
 use super::projects::{alone, on};
 
@@ -21,6 +21,20 @@ pub(crate) fn claims_on(blocks: &str, source: &str) -> Vec<Expectation> {
         &on(blocks, source)
             .unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error))),
     )
+}
+
+/// Whether `check` holds `unit` under the exposure ceiling its unit file
+/// states ([`CEILING`]): the one script of the confined families, `sh -c`
+/// run with the unit as its `$0`, which reads the ceiling and hands it
+/// `systemd-analyze security` -- the claim's behaviour the crate's own
+/// tests hold word for word.
+pub(crate) fn held_under_its_ceiling(check: &Check, unit: &str) -> bool {
+    let Check::CommandSucceeds { argv } = check else {
+        return false;
+    };
+    matches!(&argv[..], [shell, line, script, named]
+        if shell == "sh" && line == "-c" && named == unit
+            && script.contains(CEILING) && script.contains("systemd-analyze security"))
 }
 
 /// The claim `id` among `claims`.

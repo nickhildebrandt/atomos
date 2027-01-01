@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::{
-    Breaker, Check, GRAPHICS_DEVICE_RULES, Level, Origin, PTRACE_SCOPE, PtraceScope,
+    Argv, Breaker, Check, GRAPHICS_DEVICE_RULES, Level, Origin, PTRACE_SCOPE, PtraceScope,
     UDF_SIGNATURES, UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, Why, blocklist, graphics_device_rules,
     kernel_command_line, udisks_declared, udisks_mount_options, undriven_graphics_rules,
 };
@@ -435,8 +435,8 @@ fn every_image_claims_the_kernel_lays_a_helper_s_layers_and_a_refused_call_break
             panic!("a command's answer: {:?}", claim.check);
         };
         assert_eq!(
-            argv,
-            &[
+            argv[..],
+            [
                 "sh".to_owned(),
                 "-c".to_owned(),
                 format!(
@@ -480,9 +480,7 @@ fn every_image_holds_io_uring_s_switch_at_2_and_claims_its_refusal_to_root_and_t
     assert_eq!(
         switch.check,
         Check::CommandOutputContains {
-            argv: ["sysctl", "-n", "kernel.io_uring_disabled"]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::new(["sysctl", "-n", "kernel.io_uring_disabled"]),
             needle: "2".to_owned(),
         }
     );
@@ -529,7 +527,7 @@ fn every_image_holds_io_uring_s_switch_at_2_and_claims_its_refusal_to_root_and_t
         assert_eq!(
             refused.check,
             Check::CommandSucceeds {
-                argv: argv.iter().map(|word| (*word).to_owned()).collect(),
+                argv: Argv::new(argv.iter().copied()),
             }
         );
         assert_eq!(
@@ -1504,9 +1502,7 @@ fn every_image_claims_each_way_in_from_outside_closed_and_a_breaker_for_each() {
         assert_eq!(
             claim.check,
             Check::CommandOutputContains {
-                argv: ["systemctl", "show", "--property=LoadState", unit]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::new(["systemctl", "show", "--property=LoadState", unit]),
                 needle: "LoadState=masked".to_owned(),
             }
         );
@@ -1525,16 +1521,14 @@ fn every_image_claims_each_way_in_from_outside_closed_and_a_breaker_for_each() {
         assert_eq!(
             claim.check,
             Check::CommandOutputContains {
-                argv: [
+                argv: Argv::new([
                     "systemctl",
                     "show",
                     "--property=ImportCredential",
                     "--property=LoadState",
                     "--",
                     import.unit,
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                ]),
                 needle: SAID_OF_A_UNIT_CLOSED.to_owned(),
             }
         );
@@ -1610,9 +1604,7 @@ fn every_image_claims_the_importers_it_does_not_carry_absent_with_a_breaker_each
         assert_eq!(
             claim.check,
             Check::CommandOutputContains {
-                argv: ["systemctl", "show", "--property=LoadState", unit]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::new(["systemctl", "show", "--property=LoadState", unit]),
                 needle: "LoadState=not-found".to_owned(),
             }
         );
@@ -1708,14 +1700,12 @@ fn every_image_claims_what_emergency_and_rescue_mode_run_and_a_breaker_for_each(
         assert_eq!(
             held.check,
             Check::CommandOutputContains {
-                argv: [
+                argv: Argv::new([
                     "systemctl",
                     "show",
                     "--property=ExecStart",
-                    &format!("{mode}.service")
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                    &format!("{mode}.service"),
+                ]),
                 needle: format!("argv[]=/usr/lib/atomos/atomos-init {mode} ;"),
             }
         );
@@ -1755,9 +1745,7 @@ fn every_image_claims_systemd_knows_no_target_of_logins_and_breaks_it_by_one() {
     assert_eq!(
         prompts.check,
         Check::CommandOutputContains {
-            argv: ["systemctl", "show", "--property=LoadState", "getty.target"]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::new(["systemctl", "show", "--property=LoadState", "getty.target"]),
             needle: "LoadState=not-found".to_owned(),
         }
     );
@@ -1949,14 +1937,12 @@ fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_its_loader() {
     assert_eq!(
         ordered.check,
         Check::CommandOutputContains {
-            argv: [
+            argv: Argv::new([
                 "systemctl",
                 "show",
                 "--property=After",
-                "atomos-zfs-arc.service"
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+                "atomos-zfs-arc.service",
+            ]),
             needle: "atomos-profile@atomos-zfs-arc.service".to_owned(),
         }
     );

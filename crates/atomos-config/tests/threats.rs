@@ -11,7 +11,7 @@ mod common;
 use std::fmt::Write as _;
 
 use atomos_config::error::Error;
-use atomos_config::expectations::{Breaker, Check, Stopped, derive};
+use atomos_config::expectations::{Argv, Breaker, Check, Stopped, derive};
 use atomos_config::threats::{Allowed, Layer, Rule, of};
 use atomos_feeds::feed::Feed;
 
@@ -872,9 +872,7 @@ fn each_feed_s_canary_is_claimed_refused_and_each_allowance_written() {
     assert_eq!(
         taken.check,
         Check::CommandSucceeds {
-            argv: ["test", "!", "-e", "/run/atomos-feeds/changed"]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::new(["test", "!", "-e", "/run/atomos-feeds/changed"]),
         }
     );
     assert_eq!(

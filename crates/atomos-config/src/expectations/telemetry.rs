@@ -15,7 +15,7 @@
 //! the domain is taken by the project's root, which the `trust` claims ask
 //! of the machine (decision 0122, item 7).
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why, covered};
+use super::{Argv, Breaker, Check, Expectation, Level, Origin, Why, covered};
 use crate::schema::Config;
 use crate::schema::telemetry::{AUTHORITY, UNIT};
 
@@ -23,16 +23,14 @@ use crate::schema::telemetry::{AUTHORITY, UNIT};
 const CREDENTIAL: &str = "telemetry-client";
 
 /// The shipper's journal, this boot's.
-fn journal() -> Vec<String> {
-    [
+fn journal() -> Argv {
+    Argv::new([
         "journalctl",
         "--boot",
         &format!("--unit={UNIT}"),
         "--output=cat",
         "--no-pager",
-    ]
-    .map(str::to_owned)
-    .to_vec()
+    ])
 }
 
 /// What the shipper says it ships to, and the certificate it was given --
@@ -70,11 +68,11 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::declared("telemetry.to", line),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(vec![
                     "test".to_owned(),
                     "-s".to_owned(),
                     format!("/run/credentials/{UNIT}/{CREDENTIAL}"),
-                ],
+                ]),
             },
         },
     ];

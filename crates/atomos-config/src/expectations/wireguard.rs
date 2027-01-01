@@ -23,7 +23,9 @@
 //! handed it -- where the build made its pair, which is the one file of a
 //! device's there is to have (Q-159).
 
-use super::{Breaker, Check, Expectation, Level, Origin, quoted, reassigned, unreachable};
+use super::{
+    Breaker, Check, Expectation, Level, Origin, Scripted, quoted, reassigned, unreachable,
+};
 use crate::schema::Config;
 use crate::schema::networks::{parse_octets, parse_range};
 use crate::schema::wireguard::WireGuard;
@@ -280,26 +282,28 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
         .find(|declared| declared.name.value == *network)
         .and_then(crate::schema::networks::Network::own_address)
         .unwrap_or_default();
+    // Up, and holding the machine's address on the network alone -- the
+    // network's prefix is the wire's.
+    let (id, argv) = Scripted::WireguardUp.claim(
+        network,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "ip -o link show dev '{device}' | grep -q LOWER_UP && \
+                 ip -4 -o address show dev '{device}' | grep -qF ' inet {address}/32 '"
+            ),
+        ],
+    );
     out.push(Expectation {
         breaker: Breaker::Commands {
             breaks: format!("nmcli connection down {}", quoted(device)),
             mends: again(device),
         },
-        id: format!("wireguard:up/{network}"),
+        id,
         level: Level::Three,
         origin: joined.clone(),
-        // Up, and holding the machine's address on the network alone --
-        // the network's prefix is the wire's.
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "ip -o link show dev '{device}' | grep -q LOWER_UP && \
-                     ip -4 -o address show dev '{device}' | grep -qF ' inet {address}/32 '"
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     });
     out.push(Expectation {
         breaker: reassigned(&format!("net/ipv4/conf/{network}/proxy_arp"), "1"),

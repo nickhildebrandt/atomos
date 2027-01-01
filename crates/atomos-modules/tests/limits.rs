@@ -290,7 +290,7 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
             let atomos_config::expectations::Check::CommandSucceeds { argv } = &claim.check else {
                 panic!("{} is a command's: {:?}", claim.id, claim.check);
             };
-            let [sh, dash_c, command] = argv.as_slice() else {
+            let [sh, dash_c, command] = &argv[..] else {
                 panic!("{} is `sh -c` of one script: {argv:?}", claim.id);
             };
             assert_eq!((sh.as_str(), dash_c.as_str()), ("sh", "-c"));

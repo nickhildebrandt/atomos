@@ -10,7 +10,9 @@
 use atomos_program_manifest::facts::{PARSER, PARSER_NAME, POLICY_REMOVE, profile_loader};
 
 use super::{enforced_on, parser_on, profile_loader_unit};
-use crate::expectations::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section};
+use crate::expectations::{
+    AddedUnit, Argv, Breaker, Check, Expectation, Level, Origin, Scripted, Section,
+};
 use crate::schema::Config;
 
 /// Where a breaker lays a unit in the place of the image's, above
@@ -73,12 +75,12 @@ pub(super) fn enforced_profiles(config: &Config) -> Vec<Expectation> {
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandOutputContains {
-                argv: vec![
+                argv: Argv::new(vec![
                     "systemctl".to_owned(),
                     "show".to_owned(),
                     "--property=After".to_owned(),
                     unit.clone(),
-                ],
+                ]),
                 needle: loader,
             },
         });
@@ -144,6 +146,8 @@ fn parser_run_by_loaders_alone() -> Expectation {
         name = PARSER_NAME,
         directories = UNIT_DIRECTORIES.join(" "),
     );
+    let (id, argv) =
+        Scripted::HardeningApparmorParserRunByLoadersAlone.claim("", ["sh", "-c", script.as_str()]);
     Expectation {
         breaker: Breaker::Commands {
             breaks: PARSING.laid(&[(
@@ -152,12 +156,10 @@ fn parser_run_by_loaders_alone() -> Expectation {
             )]),
             mends: format!("rm -f {}", PARSING.file()),
         },
-        id: PARSER_RUN_BY_LOADERS_ALONE.to_owned(),
+        id,
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), script],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 

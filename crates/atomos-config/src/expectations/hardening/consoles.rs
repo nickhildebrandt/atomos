@@ -50,7 +50,7 @@
 //! terminal is one of them, running what it is declared to run, and each of
 //! systemd's own that every image has is there.
 
-use super::super::{AddedUnit, Section};
+use super::super::{AddedUnit, Argv, Section};
 use super::{Breaker, Check, Expectation, Level, Origin};
 
 /// systemd's target of the logins on a console, "Login Prompts", which no
@@ -293,16 +293,14 @@ pub(super) fn consoles() -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandOutputContains {
-                argv: [
+                argv: Argv::new([
                     "busctl",
                     "get-property",
                     "org.freedesktop.login1",
                     "/org/freedesktop/login1",
                     "org.freedesktop.login1.Manager",
                     "NAutoVTs",
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                ]),
                 needle: "u 0".to_owned(),
             },
         },
@@ -321,9 +319,7 @@ pub(super) fn consoles() -> Vec<Expectation> {
             level: Level::Two,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandOutputContains {
-                argv: ["systemctl", "show", "--property=LoadState", LOGIN_PROMPTS]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::new(["systemctl", "show", "--property=LoadState", LOGIN_PROMPTS]),
                 needle: "LoadState=not-found".to_owned(),
             },
         },
@@ -360,9 +356,7 @@ fn mode_runs(mode: &str, runs: &[&str]) -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandOutputContains {
-            argv: ["systemctl", "show", "--property=ExecStart", unit.as_str()]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::new(["systemctl", "show", "--property=ExecStart", unit.as_str()]),
             needle: format!("argv[]={} ;", runs.join(" ")),
         },
     }

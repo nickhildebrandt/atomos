@@ -11,7 +11,7 @@
 //! (D-20261229-1348); a home a pool's dataset holds is asked among the
 //! storage claims.
 
-use super::{Breaker, Check, Expectation, Level, Origin, answers, covered, quoted};
+use super::{Argv, Breaker, Check, Expectation, Level, Origin, Scripted, answers, covered, quoted};
 use crate::schema::{Config, mounts::Found};
 
 /// Four claims at most per mount.
@@ -54,7 +54,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             _ => continue,
         };
         out.push(answered(
-            format!("mounts:filesystem{path}"),
+            (Scripted::MountsFilesystem, path),
             origin,
             path,
             column,
@@ -62,32 +62,34 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         ));
         if let Some(subvolume) = &mount.subvolume {
             out.push(answered(
-                format!("mounts:subvolume{path}"),
+                (Scripted::MountsSubvolume, path),
                 Origin::declared("mounts.subvolume", subvolume.defined.line()),
                 path,
                 "FSROOT",
                 &format!("/{}", subvolume.value),
             ));
         }
+        let (id, argv) = Scripted::MountsConfined.claim(
+            path,
+            vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                // Of the filesystem seen there, mounted last: one laid over
+                // it is what a program there meets.
+                format!(
+                    "o=$(findmnt --noheadings --output OPTIONS --mountpoint {} | tail -n 1) \
+                     && printf '%s\\n' \"$o\" | tr , '\\n' | grep -qx nodev && \
+                     printf '%s\\n' \"$o\" | tr , '\\n' | grep -qx nosuid",
+                    quoted(path)
+                ),
+            ],
+        );
         out.push(Expectation {
             breaker: covered(path),
-            id: format!("mounts:confined{path}"),
+            id,
             level: Level::Three,
             origin: at,
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    // Of the filesystem seen there, mounted last: one laid
-                    // over it is what a program there meets.
-                    format!(
-                        "o=$(findmnt --noheadings --output OPTIONS --mountpoint {} | tail -n 1) \
-                         && printf '%s\\n' \"$o\" | tr , '\\n' | grep -qx nodev && \
-                         printf '%s\\n' \"$o\" | tr , '\\n' | grep -qx nosuid",
-                        quoted(path)
-                    ),
-                ],
-            },
+            check: Check::CommandSucceeds { argv },
         });
     }
     out
@@ -95,42 +97,42 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
 /// `findmnt` asked for one column of what is mounted at `path`, as a command
 /// that fails when nothing is.
-fn findmnt(path: &str, column: &str) -> Vec<String> {
-    [
+fn findmnt(path: &str, column: &str) -> Argv {
+    Argv::new([
         "findmnt",
         "--noheadings",
         "--output",
         column,
         "--mountpoint",
         path,
-    ]
-    .into_iter()
-    .map(str::to_owned)
-    .collect()
+    ])
 }
 
 /// The claim that `findmnt` answers exactly this for a column -- the whole
 /// line, so that a label `scratch` cannot pass on `myscratch`, nor a
-/// subvolume `builds` on `/data/builds`.
+/// subvolume `builds` on `/data/builds` -- its id `family`'s, of `variable`.
 pub(super) fn answered(
-    id: String,
+    (family, variable): (Scripted, &str),
     origin: Origin,
     path: &str,
     column: &str,
     value: &str,
 ) -> Expectation {
+    let (id, check) = answers(
+        family,
+        variable,
+        &format!(
+            "findmnt --noheadings --output {column} --mountpoint {}",
+            quoted(path)
+        ),
+        value,
+    );
     Expectation {
         breaker: covered(path),
         id,
         level: Level::Three,
         origin,
-        check: answers(
-            &format!(
-                "findmnt --noheadings --output {column} --mountpoint {}",
-                quoted(path)
-            ),
-            value,
-        ),
+        check,
     }
 }
 

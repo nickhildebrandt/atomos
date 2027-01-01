@@ -11,7 +11,7 @@
 
 use atomos_yaml::Spanned;
 
-use super::{Breaker, Check, Expectation, Level, Origin, PACKAGE_LIST, off_the_list};
+use super::{Breaker, Check, Expectation, Level, Origin, PACKAGE_LIST, Scripted, off_the_list};
 
 /// The programs of the package tooling, each by its path and the package
 /// that ships it: none of them is on a machine whose list does not name its
@@ -62,6 +62,7 @@ fn tooling_absent() -> Expectation {
         }))
         .collect::<Vec<_>>()
         .join(" && ");
+    let (id, argv) = Scripted::PackagesToolingAbsent.claim("", ["sh", "-c", check.as_str()]);
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -74,11 +75,9 @@ fn tooling_absent() -> Expectation {
                  rm /usr/bin/dpkg; }}"
             ),
         },
-        id: "packages:tooling_absent".to_owned(),
+        id,
         level: Level::Two,
         origin: Origin::defaulted("(always)"),
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), check],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }

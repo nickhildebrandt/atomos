@@ -631,16 +631,12 @@ fn a_network_is_claimed_up_with_its_address_or_a_lease() {
         "},
     );
     let up = |network: &str, address: &str| {
-        assert_eq!(
-            check_of(&expectations, &format!("networks:up/{network}")),
-            Check::CommandSucceeds {
-                argv: argv(&[
-                    "sh",
-                    "-c",
-                    &format!("ip -o link show dev '{network}' | grep -q LOWER_UP && {address}"),
-                ]),
-            }
-        );
+        let check = check_of(&expectations, &format!("networks:up/{network}"));
+        let Check::CommandSucceeds { argv } = &check else {
+            panic!("networks:up/{network} is a command: {check:?}");
+        };
+        let script = format!("ip -o link show dev '{network}' | grep -q LOWER_UP && {address}");
+        assert_eq!(*argv, ["sh", "-c", script.as_str()]);
     };
     up(
         "private",
@@ -1522,7 +1518,7 @@ fn dial_claim_script() -> String {
     else {
         panic!("a yes or no");
     };
-    let [shell, flag, script] = argv.as_slice() else {
+    let [shell, flag, script] = &argv[..] else {
         panic!("sh -c and a script: {argv:?}");
     };
     assert_eq!((shell.as_str(), flag.as_str()), ("sh", "-c"));

@@ -19,8 +19,8 @@ use atomos_journal::message::keyring::{KEYRING_DIAL_LET, KEYRING_NETWORK_SECRET_
 use atomos_network_plan::{pppoe_port, pppoe_vlan};
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Why, answers, as_nmcli_prints, quoted,
-    taking_the_voter, unreachable,
+    Argv, Breaker, Check, Expectation, Level, Origin, Scripted, Why, answers, as_nmcli_prints,
+    quoted, taking_the_voter, unreachable,
 };
 use crate::machine::{NETWORK_MANAGER_UNIT, Subsystem};
 use crate::schema::Config;
@@ -52,12 +52,12 @@ fn held_by_the_kernel(config: &Config) -> Vec<Expectation> {
             mends: format!("systemctl start {NETWORK_MANAGER_UNIT}"),
         };
         let shown = |property: &str| {
-            vec![
+            Argv::new(vec![
                 "systemctl".to_owned(),
                 "show".to_owned(),
                 format!("--property={property}"),
                 NETWORK_MANAGER_UNIT.to_owned(),
-            ]
+            ])
         };
         out.extend([
             // Active only once it said `READY=1` (`Type=notify`): every link
@@ -108,11 +108,11 @@ fn held_by_the_kernel(config: &Config) -> Vec<Expectation> {
                 level: Level::Three,
                 origin: origin.clone(),
                 check: Check::CommandOutputContains {
-                    argv: vec![
+                    argv: Argv::new(vec![
                         "stat".to_owned(),
                         "--format=%a %G".to_owned(),
                         MODEL_SOCKET.to_owned(),
-                    ],
+                    ]),
                     needle: "660 atomos-network\n".to_owned(),
                 },
             },
@@ -127,12 +127,12 @@ fn held_by_the_kernel(config: &Config) -> Vec<Expectation> {
                 level: Level::Three,
                 origin,
                 check: Check::CommandOutputContains {
-                    argv: vec![
+                    argv: Argv::new(vec![
                         "systemctl".to_owned(),
                         "show".to_owned(),
                         "--property=LoadState".to_owned(),
                         BACKEND_UNIT.to_owned(),
-                    ],
+                    ]),
                     needle: "LoadState=not-found".to_owned(),
                 },
             },
@@ -223,6 +223,17 @@ fn held_by_networkmanager(config: &Config) -> Vec<Expectation> {
         // And only root drives it (the networkmanager module's page): asked
         // as `nobody`, it grants nothing -- every permission a plain `no`,
         // not the `auth` a polkit rule could turn into a yes.
+        let (id, argv) = Scripted::NetworksRootOnly.claim(
+            "",
+            vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                "said=$(setpriv --reuid=65534 --regid=65534 --clear-groups \
+                 nmcli -t general permissions) && test -n \"$said\" && \
+                 ! printf '%s\\n' \"$said\" | grep -qv ':no$'"
+                    .to_owned(),
+            ],
+        );
         out.push(Expectation {
             // Everyone let in: polkit not asked, read after what atomos wrote.
             breaker: Breaker::Commands {
@@ -236,19 +247,10 @@ fn held_by_networkmanager(config: &Config) -> Vec<Expectation> {
                      {BACKEND_UNIT}"
                 ),
             },
-            id: "networks:root_only".to_owned(),
+            id,
             level: Level::Three,
             origin: Origin::declared("networks.name", first.name.defined.line()),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    "said=$(setpriv --reuid=65534 --regid=65534 --clear-groups \
-                     nmcli -t general permissions) && test -n \"$said\" && \
-                     ! printf '%s\\n' \"$said\" | grep -qv ':no$'"
-                        .to_owned(),
-                ],
-            },
+            check: Check::CommandSucceeds { argv },
         });
         // NetworkManager's script runner is not in the image (the owner,
         // 2026-12-26 17:07): systemd knows no unit of it, and the bus
@@ -376,7 +378,7 @@ fn paired(config: &Config) -> Vec<Expectation> {
                     level: Level::Three,
                     origin: origin.clone(),
                     check: Check::CommandOutputContains {
-                        argv: last,
+                        argv: Argv::new(last),
                         needle: "to HOT-STANDBY state".to_owned(),
                     },
                 },
@@ -389,7 +391,7 @@ fn paired(config: &Config) -> Vec<Expectation> {
                     level: Level::Three,
                     origin: origin.clone(),
                     check: Check::CommandOutputExcludes {
-                        argv: journal(kea_unit(network), REFUSED_HANDSHAKE),
+                        argv: Argv::new(journal(kea_unit(network), REFUSED_HANDSHAKE)),
                         needle: REFUSED_HANDSHAKE.to_owned(),
                     },
                 },
@@ -430,14 +432,12 @@ fn secret_from_vault(config: &Config, network: &Network) -> Option<Expectation> 
         level: Level::Three,
         origin: Origin::declared(field, line),
         check: Check::CommandOutputContains {
-            argv: [
+            argv: Argv::new([
                 "journalctl",
                 &format!("--unit={KEYRING_UNIT}"),
                 "--output=cat",
                 "--no-pager",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             // The keyring's stream names the message, then the network and
             // the setting (decision 0256): `external` is not `external2`,
             // which the comma after the name says, and the colon after the
@@ -519,6 +519,41 @@ fn dials_with_its_password(config: &Config, network: &Network) -> Option<Expecta
     );
     let [update, named, autoconnect, succeeded] =
         let_dial_by_networkmanager(name).map(|part| super::quoted(&part));
+    let (id, argv) = Scripted::NetworksPppoeDialsWithItsPassword.claim(
+        name,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "{keyring_said} && said=$({read}) && printf '%s\\n' \"$said\" | awk \
+                 -v update={update} -v named={named} -v autoconnect={autoconnect} \
+                 -v succeeded={succeeded} -v starting={starting} -v auto={auto} -v up={up} '\
+                 index($0, \"CHAP authentication failed\") || \
+                 index($0, \"PAP authentication failed\") || \
+                 index($0, \"ppp-manager: No agents were available\") \
+                 {{ if (!refused++) first = $0 }} \
+                 !let && index($0, starting) {{ if (!early) early = $0 }} \
+                 !let && index($0, update) && index($0, named) && index($0, autoconnect) && \
+                 index($0, succeeded) {{ let = 1; next }} \
+                 let && !activated && index($0, auto) {{ activated = 1; next }} \
+                 activated && !came && index($0, up) {{ came = 1 }} \
+                 END {{ \
+                 if (refused) {{ print refused \" refusals in this boot, the first: \" first; \
+                 exit 1 }} \
+                 if (early) {{ print \"{name} was dialled before NetworkManager was let \
+                 dial it: \" early; exit 1 }} \
+                 if (!let) {{ print \"NetworkManager never took the keyring'\\''s update \
+                 that lets {name} dial\"; exit 1 }} \
+                 if (!activated) {{ print \"NetworkManager did not dial {name} once it was \
+                 let\"; exit 1 }} \
+                 if (!came) {{ print \"{name} never came up once it was dialled\"; \
+                 exit 1 }} }}'",
+                starting = super::quoted(&format!("device ({name}): Activation: starting")),
+                auto = super::quoted(&format!("policy: auto-activating connection '{name}'")),
+                up = super::quoted(&format!("device ({name}): Activation: successful")),
+            ),
+        ],
+    );
     Some(Expectation {
         breaker: Breaker::Unbreakable(
             Why::Elsewhere,
@@ -527,43 +562,10 @@ fn dials_with_its_password(config: &Config, network: &Network) -> Option<Expecta
              written before 2026-12-25 -- is refused by the provider and turns it red, as the \
              QEMU run of the pairwise variant v5 showed",
         ),
-        id: format!("{DIALS_WITH_ITS_PASSWORD}{name}"),
+        id,
         level: Level::Three,
         origin: Origin::declared("networks.pppoe.password", pppoe.password.defined.line()),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "{keyring_said} && said=$({read}) && printf '%s\\n' \"$said\" | awk \
-                     -v update={update} -v named={named} -v autoconnect={autoconnect} \
-                     -v succeeded={succeeded} -v starting={starting} -v auto={auto} -v up={up} '\
-                     index($0, \"CHAP authentication failed\") || \
-                     index($0, \"PAP authentication failed\") || \
-                     index($0, \"ppp-manager: No agents were available\") \
-                     {{ if (!refused++) first = $0 }} \
-                     !let && index($0, starting) {{ if (!early) early = $0 }} \
-                     !let && index($0, update) && index($0, named) && index($0, autoconnect) && \
-                     index($0, succeeded) {{ let = 1; next }} \
-                     let && !activated && index($0, auto) {{ activated = 1; next }} \
-                     activated && !came && index($0, up) {{ came = 1 }} \
-                     END {{ \
-                     if (refused) {{ print refused \" refusals in this boot, the first: \" first; \
-                     exit 1 }} \
-                     if (early) {{ print \"{name} was dialled before NetworkManager was let \
-                     dial it: \" early; exit 1 }} \
-                     if (!let) {{ print \"NetworkManager never took the keyring'\\''s update \
-                     that lets {name} dial\"; exit 1 }} \
-                     if (!activated) {{ print \"NetworkManager did not dial {name} once it was \
-                     let\"; exit 1 }} \
-                     if (!came) {{ print \"{name} never came up once it was dialled\"; \
-                     exit 1 }} }}'",
-                    starting = super::quoted(&format!("device ({name}): Activation: starting")),
-                    auto = super::quoted(&format!("policy: auto-activating connection '{name}'")),
-                    up = super::quoted(&format!("device ({name}): Activation: successful")),
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     })
 }
 
@@ -634,18 +636,21 @@ fn connection(network: &Network) -> Vec<Expectation> {
     // otherwise, and five minutes of nothing (measurement 0059). That the
     // machine then takes one again is the disturbed world's to show.
     if network.address.value == Addressing::Dhcp && network.wifi.is_none() {
+        let (id, check) = answers(
+            Scripted::NetworksAsksAgain,
+            name,
+            &format!(
+                "nmcli -g connection.autoconnect-retries connection show {}",
+                quoted(name)
+            ),
+            "0",
+        );
         claims.push(Expectation {
             breaker: modified(name, "connection.autoconnect-retries 4"),
-            id: format!("networks:asks_again/{name}"),
+            id,
             level: Level::Two,
             origin: Origin::placed("networks.address", &network.address),
-            check: answers(
-                &format!(
-                    "nmcli -g connection.autoconnect-retries connection show {}",
-                    quoted(name)
-                ),
-                "0",
-            ),
+            check,
         });
     }
     claims
@@ -690,18 +695,20 @@ fn up(config: &Config, network: &Network, subsystem: Subsystem) -> Vec<Expectati
             mends: format!("systemctl start {NETWORK_MANAGER_UNIT}"),
         },
     };
+    let (id, argv) = Scripted::NetworksUp.claim(
+        name,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!("ip -o link show dev '{name}' | grep -q LOWER_UP && {address}"),
+        ],
+    );
     vec![Expectation {
         breaker,
-        id: format!("networks:up/{name}"),
+        id,
         level: Level::Three,
         origin: Origin::placed("networks.address", &network.address),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!("ip -o link show dev '{name}' | grep -q LOWER_UP && {address}"),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }]
 }
 
@@ -765,13 +772,13 @@ fn on_its_port(config: &Config, network: &Network) -> Vec<Expectation> {
         // (Q-119). Not sysfs's link to the device: a virtio card's device is
         // the virtio bus under the slot, and udev walks up to the slot.
         Check::CommandOutputContains {
-            argv: vec![
+            argv: Argv::new(vec![
                 "udevadm".to_owned(),
                 "info".to_owned(),
                 "--query=property".to_owned(),
                 "--property=ID_PATH".to_owned(),
                 format!("/sys/class/net/{name}"),
-            ],
+            ]),
             needle: format!("ID_PATH={}\n", port.value),
         }
     } else {
@@ -876,20 +883,13 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
         // from there, so no server can, and the breaker could not make it,
         // and the claim held while broken (the flagship's effect run of
         // 2026-12-25).
-        (Role::Consumer, Some(served)) if network.pppoe.is_none() => vec![Expectation {
-            // The network among the interfaces the first served network's Kea
-            // serves after all -- the edit held to the line it makes -- and
-            // that Kea started again on it; its configuration kept, and put
-            // back.
-            breaker: serving_also(served, name),
-            id: format!("networks:serves_nothing/{name}"),
-            level: Level::Three,
-            origin,
+        (Role::Consumer, Some(served)) if network.pppoe.is_none() => {
             // A yes or no, which a pipeline that ends in a failing grep
             // cannot give as an output: awk's exit says whether Kea serves
             // at all, and on the network's interface not.
-            check: Check::CommandSucceeds {
-                argv: vec![
+            let (id, argv) = Scripted::NetworksServesNothing.claim(
+                name,
+                vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
                     format!(
@@ -899,8 +899,19 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
                          no interface\"; exit !serving || found }}'"
                     ),
                 ],
-            },
-        }],
+            );
+            vec![Expectation {
+                // The network among the interfaces the first served network's
+                // Kea serves after all -- the edit held to the line it makes
+                // -- and that Kea started again on it; its configuration
+                // kept, and put back.
+                breaker: serving_also(served, name),
+                id,
+                level: Level::Three,
+                origin,
+                check: Check::CommandSucceeds { argv },
+            }]
+        }
         (Role::Provider | Role::Consumer, _) => Vec::new(),
     };
 
@@ -959,19 +970,56 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
     };
     let name = &network.name.value;
     let mut out = session(config, network);
+    // Whole, and as `nmcli -g` prints it: `user:1@isp` passes on itself, and
+    // `ISP-user` not on `ISP-user-12345`.
+    let (user, user_named) = answers(
+        Scripted::NetworksPppoeUser,
+        name,
+        &format!("nmcli -g pppoe.username connection show {}", quoted(name)),
+        &as_nmcli_prints(&pppoe.username.value),
+    );
+    let (keepalive, kept_alive) = answers(
+        Scripted::NetworksPppoeKeepalive,
+        name,
+        &format!(
+            "nmcli -g ppp.lcp-echo-interval,ppp.lcp-echo-failure,connection.\
+             autoconnect-retries connection show {}",
+            quoted(name)
+        ),
+        "10\n3\n0",
+    );
+    let pap_refused = if pppoe.methods().admits_pap() {
+        "no"
+    } else {
+        "yes"
+    };
+    let (authentication, authenticated) = answers(
+        Scripted::NetworksPppoeAuthentication,
+        name,
+        &format!(
+            "nmcli -g connection.id,ppp.refuse-pap,ppp.refuse-chap connection show {}",
+            quoted(name)
+        ),
+        &format!("{}\n{pap_refused}\nno", as_nmcli_prints(name)),
+    );
+    let (weak, weak_refused) = answers(
+        Scripted::NetworksPppoeWeakMethodsRefused,
+        name,
+        &format!(
+            "nmcli -g connection.id,ppp.refuse-eap,ppp.refuse-mschap,ppp.refuse-mschapv2 \
+             connection show {}",
+            quoted(name)
+        ),
+        &format!("{}\nyes\nyes\nyes", as_nmcli_prints(name)),
+    );
 
     out.extend([
         Expectation {
             breaker: modified_session(name, "pppoe.username atomos-broken"),
-            id: format!("networks:pppoe_user/{name}"),
+            id: user,
             level: Level::Two,
             origin: Origin::declared("networks.pppoe.username", pppoe.username.defined.line()),
-            // Whole, and as `nmcli -g` prints it: `user:1@isp` passes on
-            // itself, and `ISP-user` not on `ISP-user-12345`.
-            check: answers(
-                &format!("nmcli -g pppoe.username connection show {}", quoted(name)),
-                &as_nmcli_prints(&pppoe.username.value),
-            ),
+            check: user_named,
         },
         // The negative that matters, and the one the vault exists for: the
         // password is asked for when it is needed rather than kept in the
@@ -994,17 +1042,10 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
         // it. That the machine then does is the provider's ugly cases'.
         Expectation {
             breaker: modified_session(name, "ppp.lcp-echo-failure 0"),
-            id: format!("networks:pppoe_keepalive/{name}"),
+            id: keepalive,
             level: Level::Two,
             origin: Origin::placed("networks.address", &network.address),
-            check: answers(
-                &format!(
-                    "nmcli -g ppp.lcp-echo-interval,ppp.lcp-echo-failure,connection.\
-                     autoconnect-retries connection show {}",
-                    quoted(name)
-                ),
-                "10\n3\n0",
-            ),
+            check: kept_alive,
         },
         // The methods the session admits (A-7, Q-547's answer): CHAP
         // always, and PAP beside it only where `pap` is written -- which
@@ -1023,7 +1064,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
                     "ppp.refuse-pap no"
                 },
             ),
-            id: format!("networks:pppoe_authentication/{name}"),
+            id: authentication,
             level: Level::Two,
             origin: match &pppoe.authentication {
                 Some(method) => {
@@ -1031,21 +1072,7 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
                 }
                 None => Origin::defaulted("networks.pppoe.authentication"),
             },
-            check: answers(
-                &format!(
-                    "nmcli -g connection.id,ppp.refuse-pap,ppp.refuse-chap connection show {}",
-                    quoted(name)
-                ),
-                &format!(
-                    "{}\n{}\nno",
-                    as_nmcli_prints(name),
-                    if pppoe.methods().admits_pap() {
-                        "no"
-                    } else {
-                        "yes"
-                    }
-                ),
-            ),
+            check: authenticated,
         },
         // The methods no session admits, refused whatever is written: EAP,
         // whose method a provider asks for is EAP-MD5, and MS-CHAPv1 (the
@@ -1055,17 +1082,10 @@ fn pppoe(config: &Config, network: &Network) -> Vec<Expectation> {
         Expectation {
             // EAP let in again.
             breaker: modified_session(name, "ppp.refuse-eap no"),
-            id: format!("networks:pppoe_weak_methods_refused/{name}"),
+            id: weak,
             level: Level::Two,
             origin: Origin::placed("networks.address", &network.address),
-            check: answers(
-                &format!(
-                    "nmcli -g connection.id,ppp.refuse-eap,ppp.refuse-mschap,ppp.refuse-mschapv2 \
-                     connection show {}",
-                    quoted(name)
-                ),
-                &format!("{}\nyes\nyes\nyes", as_nmcli_prints(name)),
-            ),
+            check: weak_refused,
         },
     ]);
     out
@@ -1120,45 +1140,49 @@ pub(super) fn sent_by(config: &Config) -> Option<String> {
 fn session(config: &Config, network: &Network) -> Vec<Expectation> {
     let name = &network.name.value;
     let origin = Origin::placed("networks.address", &network.address);
+    let (id, argv) = Scripted::NetworksPppoeSession.claim(
+        name,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "ip -o link show dev '{name}' | grep -q 'link/ppp' && \
+                 ip -4 -o address show dev '{name}' scope global | grep -q ' inet '"
+            ),
+        ],
+    );
     let mut out = vec![Expectation {
         breaker: Breaker::Commands {
             breaks: format!("nmcli connection down {}", quoted(name)),
             mends: format!("nmcli connection up {}", quoted(name)),
         },
-        id: format!("networks:pppoe_session/{name}"),
+        id,
         level: Level::Three,
         origin: origin.clone(),
-        check: Check::CommandSucceeds {
-            argv: vec![
+        check: Check::CommandSucceeds { argv },
+    }];
+    if let Some(over) = runs_over(config, network) {
+        let (id, argv) = Scripted::NetworksPppoeRunsOver.claim(
+            name,
+            vec![
                 "sh".to_owned(),
                 "-c".to_owned(),
                 format!(
-                    "ip -o link show dev '{name}' | grep -q 'link/ppp' && \
-                     ip -4 -o address show dev '{name}' scope global | grep -q ' inet '"
+                    "ip -o link show dev '{over}' | grep -q LOWER_UP && \
+                     ! ip -o address show dev '{over}' | grep -q inet"
                 ),
             ],
-        },
-    }];
-    if let Some(over) = runs_over(config, network) {
+        );
         out.push(Expectation {
             // An address on the line, which is nobody's to have.
             breaker: Breaker::Commands {
                 breaks: format!("ip address add {ANOTHER}/32 dev {}", quoted(&over)),
                 mends: format!("ip address del {ANOTHER}/32 dev {}", quoted(&over)),
             },
-            id: format!("networks:pppoe_runs_over/{name}"),
+            id,
             level: Level::Three,
             origin,
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "ip -o link show dev '{over}' | grep -q LOWER_UP && \
-                         ! ip -o address show dev '{over}' | grep -q inet"
-                    ),
-                ],
-            },
+            check: Check::CommandSucceeds { argv },
         });
     }
     out
@@ -1239,36 +1263,50 @@ fn bonded(config: &Config, network: &Network) -> Vec<Expectation> {
         .map_or(named, |port| {
             Origin::declared("bonds.sockets", port.defined.line())
         });
-    let script = |body: String| Check::CommandSucceeds {
-        argv: vec![
-            "sh".to_owned(),
-            "-c".to_owned(),
-            format!("f=/proc/net/bonding/{device}; {body}"),
-        ],
+    // The claim of `family` on the network, its id and its check: `body`
+    // run with the bond's file in `f`.
+    let script = |family: Scripted, body: String| {
+        let (id, argv) = family.claim(
+            name,
+            vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!("f=/proc/net/bonding/{device}; {body}"),
+            ],
+        );
+        (id, Check::CommandSucceeds { argv })
     };
-    let mut claims = vec![Expectation {
-        breaker: Breaker::OfItsKind,
-        id: format!("networks:bonded/{name}"),
-        level: Level::Three,
-        origin,
-        check: script(format!(
+    let (id, check) = script(
+        Scripted::NetworksBonded,
+        format!(
             "grep -qx 'Bonding Mode: {says}' \"$f\" && \
              [ \"$(grep -c '^Slave Interface:' \"$f\")\" -eq {sockets} ] && \
              [ \"$(grep -A1 '^Slave Interface:' \"$f\" | grep -c '^MII Status: up$')\" -eq {sockets} ]"
-        )),
+        ),
+    );
+    let mut claims = vec![Expectation {
+        breaker: Breaker::OfItsKind,
+        id,
+        level: Level::Three,
+        origin,
+        check,
     }];
     if bond.mode == "802.3ad" {
-        claims.push(Expectation {
-            breaker: Breaker::OfItsKind,
-            id: format!("networks:aggregated/{name}"),
-            // The switch's answer as much as this machine's.
-            level: Level::Four,
-            origin: aggregated,
-            check: script(format!(
+        let (id, check) = script(
+            Scripted::NetworksAggregated,
+            format!(
                 "a=$(sed -n '/^Active Aggregator Info:/,/^$/p' \"$f\") && \
                  printf '%s\\n' \"$a\" | grep -qx \"$(printf '\\t')Number of ports: {sockets}\" && \
                  ! printf '%s\\n' \"$a\" | grep -q 'Partner Mac Address: 00:00:00:00:00:00'"
-            )),
+            ),
+        );
+        claims.push(Expectation {
+            breaker: Breaker::OfItsKind,
+            id,
+            // The switch's answer as much as this machine's.
+            level: Level::Four,
+            origin: aggregated,
+            check,
         });
     }
     claims
@@ -1451,25 +1489,56 @@ fn wifi(network: &Network) -> Vec<Expectation> {
     } else {
         BROKEN_SSID
     };
+    let (agreed, agreed_argv) = Scripted::NetworksWifiSaeAgreed.claim(
+        &network.name.value,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            SAE_AGREED.to_owned(),
+            "sh".to_owned(),
+            network.name.value.clone(),
+        ],
+    );
+    let (secret, secret_argv) = Scripted::NetworksWifiSecretNotInImage.claim(
+        &network.name.value,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            "! grep -rqs '^psk=' /etc/NetworkManager/system-connections".to_owned(),
+        ],
+    );
+    // The whole answer, as `nmcli` prints a value: with `:` and `\` escaped
+    // -- so that `home` cannot pass on `home-guest`, and `Cafe:Guest` passes
+    // on itself.
+    let (ssid, ssid_named) = answers(
+        Scripted::NetworksWifi,
+        &network.name.value,
+        &format!(
+            "nmcli -g 802-11-wireless.ssid connection show {}",
+            quoted(&network.name.value)
+        ),
+        &as_nmcli_prints(&wifi.ssid.value),
+    );
+    let (sae, sae_alone) = answers(
+        Scripted::NetworksWifiSae,
+        &network.name.value,
+        &format!(
+            "nmcli -g connection.id,802-11-wireless-security.key-mgmt,\
+             802-11-wireless-security.pmf connection show {}",
+            quoted(&network.name.value)
+        ),
+        &format!("{}\nsae\n3", as_nmcli_prints(&network.name.value)),
+    );
     vec![
         Expectation {
             breaker: modified(
                 &network.name.value,
                 &format!("802-11-wireless.ssid {}", quoted(another)),
             ),
-            id: format!("networks:wifi/{}", network.name.value),
+            id: ssid,
             level: Level::Two,
             origin: Origin::declared("networks.wifi.ssid", wifi.ssid.defined.line()),
-            // The whole answer, as `nmcli` prints a value: with `:` and `\`
-            // escaped -- so that `home` cannot pass on `home-guest`, and
-            // `Cafe:Guest` passes on itself.
-            check: answers(
-                &format!(
-                    "nmcli -g 802-11-wireless.ssid connection show {}",
-                    quoted(&network.name.value)
-                ),
-                &as_nmcli_prints(&wifi.ssid.value),
-            ),
+            check: ssid_named,
         },
         // WPA3-Personal alone (the cryptography standard of 2026-12-13):
         // SAE and protected management frames, required -- as `nmcli -g`
@@ -1482,17 +1551,10 @@ fn wifi(network: &Network) -> Vec<Expectation> {
                 &network.name.value,
                 "802-11-wireless-security.key-mgmt wpa-psk",
             ),
-            id: format!("networks:wifi_sae/{}", network.name.value),
+            id: sae,
             level: Level::Two,
             origin: Origin::declared("networks.wifi.ssid", wifi.ssid.defined.line()),
-            check: answers(
-                &format!(
-                    "nmcli -g connection.id,802-11-wireless-security.key-mgmt,\
-                     802-11-wireless-security.pmf connection show {}",
-                    quoted(&network.name.value)
-                ),
-                &format!("{}\nsae\n3", as_nmcli_prints(&network.name.value)),
-            ),
+            check: sae_alone,
         },
         // And what the radio agreed: wpa_supplicant, asked over the bus for
         // the network's interface, authenticated by SAE (its fast
@@ -1507,18 +1569,10 @@ fn wifi(network: &Network) -> Vec<Expectation> {
                 breaks: format!("nmcli device disconnect {}", quoted(&network.name.value)),
                 mends: format!("nmcli connection up {}", quoted(&network.name.value)),
             },
-            id: format!("networks:wifi_sae_agreed/{}", network.name.value),
+            id: agreed,
             level: Level::Three,
             origin: Origin::declared("networks.wifi.ssid", wifi.ssid.defined.line()),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    SAE_AGREED.to_owned(),
-                    "sh".to_owned(),
-                    network.name.value.clone(),
-                ],
-            },
+            check: Check::CommandSucceeds { argv: agreed_argv },
         },
         // The negative that matters: the passphrase is a reference in the
         // configuration, and the plaintext must not have become a literal
@@ -1531,7 +1585,7 @@ fn wifi(network: &Network) -> Vec<Expectation> {
                 breaks: format!("printf 'psk=broken\\n' > {LEAKED}"),
                 mends: format!("rm {LEAKED}"),
             },
-            id: format!("networks:wifi_secret_not_in_image/{}", network.name.value),
+            id: secret,
             level: Level::One,
             origin: Origin::declared("networks.wifi.passphrase", wifi.passphrase.defined.line()),
             // The keyfiles themselves, which is where a secret would be written
@@ -1539,13 +1593,7 @@ fn wifi(network: &Network) -> Vec<Expectation> {
             // differently: `nmcli` never prints a secret without
             // `--show-secrets`, so asking it for the field could not have
             // failed, whatever the profile held.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    "! grep -rqs '^psk=' /etc/NetworkManager/system-connections".to_owned(),
-                ],
-            },
+            check: Check::CommandSucceeds { argv: secret_argv },
         },
     ]
 }
@@ -1764,7 +1812,7 @@ fn dispatcher_unknown(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandRefused {
-            argv: [
+            argv: Argv::new([
                 "busctl",
                 "--system",
                 "--timeout=5",
@@ -1773,9 +1821,7 @@ fn dispatcher_unknown(origin: Origin) -> Expectation {
                 "/",
                 "org.freedesktop.DBus.Peer",
                 "Ping",
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: format!(
                 "Call failed: The name {DISPATCHER_BUS_NAME} was not provided by any .service \
                  files"
@@ -1784,10 +1830,10 @@ fn dispatcher_unknown(origin: Origin) -> Expectation {
     }
 }
 
-fn nmcli(args: &[&str]) -> Vec<String> {
+fn nmcli(args: &[&str]) -> Argv {
     let mut command = vec!["nmcli".to_owned()];
     command.extend(args.iter().map(|a| (*a).to_owned()));
-    command
+    Argv::new(command)
 }
 
 /// Where what a network's leases may be named is kept, a file per network,
