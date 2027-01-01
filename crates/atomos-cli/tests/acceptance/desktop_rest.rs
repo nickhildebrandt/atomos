@@ -418,18 +418,39 @@ fn the_monitor_raised_under_the_resting_pointer(machine: &Machine, port: u16, ke
         &format!("systemctl --user stop '{unit}'"),
         "the System Monitor could not be stopped",
     );
-    first_screen_that(machine, "the System Monitor gone", |now| {
-        !shows_the_resources(now)
-    });
+    // The record of what the person sees holds still from a window's closing
+    // until the next press, and the compositor sees the window close a while
+    // after its process ended: so Shift alone, a press that asks nothing,
+    // comes before each look, until the record names the window no longer.
+    // Only then is the app opened again: a record still naming the window
+    // closed would be taken for the new one's, and the click meant for it
+    // would go to the window that stands there until it shows. The screen
+    // does not say it: the focused window may cover the page's colours.
+    // Escape: ESC-109.
+    let read = format!("cat {RECORD} 2>/dev/null; true");
+    let pressed = || {
+        machine
+            .press(&["shift"])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    };
+    pressed();
+    as_ada_until(
+        port,
+        key,
+        &read,
+        "the record never said the System Monitor's window closed",
+        |said| {
+            let open = open_in(said);
+            let closed = !open.is_empty() && open.iter().all(|app| app != MONITOR);
+            if !closed {
+                pressed();
+            }
+            closed
+        },
+    );
     // Opened again as a launcher opens it: its unit started without an
     // activation shows no window, the session starting apps on demand.
     opened(port, key, &[MONITOR]);
-    // Shift alone first, a press that asks nothing: the record of what the
-    // person sees holds still from a window's closing until the next press.
-    machine
-        .press(&["shift"])
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let read = format!("cat {RECORD} 2>/dev/null; true");
     let record = as_ada_until(
         port,
         key,
