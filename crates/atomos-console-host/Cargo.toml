@@ -43,6 +43,10 @@ atomos-console-model = { workspace = true }
 atomos-dbus = { workspace = true }
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The command line's locale and the variables that choose one, named once
+# by the crate of the C library's locale: what a shell's unit is started
+# with and without (decision 0413 point 6).
+atomos-gettext = { workspace = true }
 # A shell's unit named by random bytes written as hexadecimal (decision
 # 0053).
 atomos-hexadecimal = { workspace = true }

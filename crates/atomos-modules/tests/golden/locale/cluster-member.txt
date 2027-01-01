@@ -3,3 +3,50 @@
 # Written by atomos: locale.
 # Changes here are replaced on the next build; change the configuration instead.
 LANG=C.UTF-8
+== /etc/pam.d/systemd-run0  file, 0644, 0:0
+# Written by atomos: run0's sessions, which speak the command line's locale (decision 0413 point 6).
+# Changes here are replaced on the next build; change the configuration instead.
+# run0's sessions, which the service manager opens for its command: Debian's
+# includes, then the command line's locale, after every other writer of the
+# session's environment.
+@include common-auth
+@include common-account
+@include common-session
+session	required	pam_env.so readenv=0 user_readenv=0 conffile=/etc/security/command-line-locale.conf
+== /etc/security/command-line-locale.conf  file, 0644, 0:0
+# Written by atomos: the command line's locale, English whatever the machine's (decision 0413 point 6).
+# Changes here are replaced on the next build; change the configuration instead.
+# A command-line session -- an SSH login, run0's -- speaks English, its
+# messages and its formats, in UTF-8, whatever the machine's or a person's
+# language (decision 0413 point 6): LANG C.UTF-8 and no other variable
+# that chooses a locale. pam_env takes a variable away only where the
+# session holds it, so each is set first and then taken away.
+LANG OVERRIDE=C.UTF-8
+LANGUAGE OVERRIDE=C.UTF-8
+LANGUAGE
+LC_ALL OVERRIDE=C.UTF-8
+LC_ALL
+LC_CTYPE OVERRIDE=C.UTF-8
+LC_CTYPE
+LC_NUMERIC OVERRIDE=C.UTF-8
+LC_NUMERIC
+LC_TIME OVERRIDE=C.UTF-8
+LC_TIME
+LC_COLLATE OVERRIDE=C.UTF-8
+LC_COLLATE
+LC_MONETARY OVERRIDE=C.UTF-8
+LC_MONETARY
+LC_MESSAGES OVERRIDE=C.UTF-8
+LC_MESSAGES
+LC_PAPER OVERRIDE=C.UTF-8
+LC_PAPER
+LC_NAME OVERRIDE=C.UTF-8
+LC_NAME
+LC_ADDRESS OVERRIDE=C.UTF-8
+LC_ADDRESS
+LC_TELEPHONE OVERRIDE=C.UTF-8
+LC_TELEPHONE
+LC_MEASUREMENT OVERRIDE=C.UTF-8
+LC_MEASUREMENT
+LC_IDENTIFICATION OVERRIDE=C.UTF-8
+LC_IDENTIFICATION
