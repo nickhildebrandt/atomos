@@ -1,0 +1,7 @@
+Generic AdwWrapBox [named]
+  Generic GtkBox
+    Label GtkLabel "Check the File\u{2019}s Encoding" [named]
+    Label GtkLabel "Read as Western European (Windows-1252): this file is not UTF-8." [named]
+  Generic AdwWrapBox
+    Button GtkButton [named]
+      Label GtkLabel "Reopen With _Encoding" [named]
