@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! atomos-json against the unchanged `serde_json` 1.0.157 it was adopted
 //! from, both reading every float exactly (`float_roundtrip`), on the

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! How a service's last run ended, as systemd says it (its `Result`
 //! property and `$SERVICE_RESULT`): each word with what it means, from

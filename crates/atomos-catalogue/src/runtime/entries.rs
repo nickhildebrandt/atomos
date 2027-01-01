@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The runtime entries of the one catalogue: each a check a running
 //! machine judges itself by, of decision 0154's operational kind -- what a

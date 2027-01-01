@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The readers held to the formats on any fields (§7): an entry written
 //! from fields that hold no colon and no line break is read back to them,

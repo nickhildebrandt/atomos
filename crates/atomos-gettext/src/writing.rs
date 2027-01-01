@@ -1,12 +1,13 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The MO file of a catalogue, written as GNU gettext's `msgfmt` writes it
 //! (`write-mo.c`): the same messages, in the same order, with the same hash
 //! table, so that the C library finds in it what it finds in `msgfmt`'s --
-//! which the oracle test holds byte for byte, GTK's own German catalogue
-//! among its cases. Like `msgfmt`, it leaves the header's
-//! `POT-Creation-Date:` out, so that two builds of one translation are the
-//! same file. And its PO file, which the reader reads back.
+//! which the oracle test holds byte for byte, among its cases a German
+//! catalogue of over a thousand messages in every form a PO file writes.
+//! Like `msgfmt`, it leaves the header's `POT-Creation-Date:` out, so that
+//! two builds of one translation are the same file. And its PO file, which
+//! the reader reads back.
 
 use std::fmt::Write as _;
 
@@ -210,34 +211,36 @@ pub(crate) fn mo(catalogue: &Catalogue) -> Vec<u8> {
     file
 }
 
-/// The size of the hash table `msgfmt` gives `count` strings: the next
-/// prime from four thirds of it, at least three.
+/// The size of the hash table `msgfmt` gives `count` strings: the first
+/// size it takes from four thirds of the count up, and at least three.
 fn hash_table_size(count: u32) -> u32 {
-    next_prime(count.saturating_mul(4) / 3).max(3)
+    first_size(count.saturating_mul(4) / 3).max(3)
 }
 
-/// The smallest odd number from `seed` up that `prime` takes for one, as
-/// GNU gettext's `next_prime` finds it.
-fn next_prime(seed: u32) -> u32 {
-    let mut candidate = seed | 1;
-    while !prime(candidate) {
-        candidate += 2;
-    }
-    candidate
+/// The smallest odd number from `seed` up that `msgfmt` takes for a hash
+/// table's size: one, or a prime of five or more. `msgfmt` takes 1 for a
+/// prime and passes 3 over, so that a table is three long only by the
+/// floor of [`hash_table_size`]. Past the largest prime a `u32` holds, a
+/// count no MO file's 32-bit offsets could reach, it is `u32::MAX`, as the
+/// file's other sizes saturate.
+fn first_size(seed: u32) -> u32 {
+    (seed | 1..=u32::MAX)
+        .step_by(2)
+        .find(|candidate| size_taken(*candidate))
+        .unwrap_or(u32::MAX)
 }
 
-/// Whether an odd `candidate` is prime, by GNU gettext's trial division --
-/// which takes one for a prime, as `msgfmt` does.
-fn prime(candidate: u32) -> bool {
+/// Whether `msgfmt` takes the odd number `candidate` for a hash table's
+/// size: where it is 1, or five or more and divided by no odd number from
+/// three up whose square does not pass it.
+fn size_taken(candidate: u32) -> bool {
     let candidate = u64::from(candidate);
-    let mut divisor: u64 = 3;
-    let mut square = divisor * divisor;
-    while square < candidate && candidate % divisor != 0 {
-        divisor += 1;
-        square += 4 * divisor;
-        divisor += 1;
-    }
-    candidate % divisor != 0
+    candidate == 1
+        || (candidate >= 5
+            && (3_u64..)
+                .step_by(2)
+                .take_while(|divisor| divisor * divisor <= candidate)
+                .all(|divisor| !candidate.is_multiple_of(divisor)))
 }
 
 /// The hash the C library looks a key up by (`hash-string.c`, `hashpjw`),
@@ -261,16 +264,16 @@ pub(crate) fn hash(key: &[u8]) -> u32 {
 mod tests {
     use proptest::prelude::proptest;
 
-    use super::{escaped, hash, hash_table_size, next_prime, prime, undated};
+    use super::{escaped, first_size, hash, hash_table_size, size_taken, undated};
     use crate::{Catalogue, Entry, read};
 
     /// Verifies: R9.5. Technique: boundary. Oracle: reference.
     #[test]
     fn the_template_s_date_is_left_out_of_the_mo_file_s_header() {
         // GNU gettext's msgfmt (write-mo.c, as the oracle test holds it on
-        // GTK 4.18.6's po/de.po): the header's POT-Creation-Date line is
-        // not written, wherever it stands; a field that merely holds the
-        // words is kept.
+        // the large German catalogue tests/mo.rs writes): the header's
+        // POT-Creation-Date line is not written, wherever it stands; a
+        // field that merely holds the words is kept.
         let date = "POT-Creation-Date: 2025-04-02 01:44+0000";
         assert_eq!(undated(&format!("A: 1\n{date}\nB: 2\n")), "A: 1\nB: 2\n");
         assert_eq!(undated(&format!("{date}\nB: 2\n")), "B: 2\n");
@@ -367,23 +370,36 @@ mod tests {
     }
 
     #[test]
-    fn primes_are_found_as_gettext_finds_them() {
+    fn primes_are_found_as_msgfmt_finds_them() {
         let found: Vec<u32> = (1..40)
             .step_by(2)
-            .filter(|candidate| prime(*candidate))
+            .filter(|candidate| size_taken(*candidate))
             .collect();
-        // gettext's trial division begins at three, and so takes one for a
-        // prime and three for none: `msgfmt` sizes its tables by it.
+        // `msgfmt` takes one for a prime and three for none, and sizes its
+        // tables by what it takes.
         assert_eq!(found, [1, 5, 7, 11, 13, 17, 19, 23, 29, 31, 37]);
-        assert_eq!(next_prime(0), 1);
-        assert_eq!(next_prime(2), 5);
-        assert_eq!(next_prime(8), 11);
-        assert_eq!(next_prime(24), 29);
+        assert_eq!(first_size(0), 1);
+        assert_eq!(first_size(2), 5);
+        assert_eq!(first_size(8), 11);
+        assert_eq!(first_size(24), 29);
         assert_eq!(hash_table_size(0), 3);
         assert_eq!(hash_table_size(1), 3);
         assert_eq!(hash_table_size(2), 5);
         assert_eq!(hash_table_size(6), 11);
         assert_eq!(hash_table_size(300), 401);
+    }
+
+    /// Verifies: R9.5. Technique: boundary. Oracle: reference -- `msgfmt`'s
+    /// table sizes for these counts, which the oracle test
+    /// (`tests/mo.rs`, `the_mo_file_is_msgfmt_s_byte_for_byte`) holds byte
+    /// for byte on a catalogue of each count.
+    #[test]
+    fn a_small_catalogue_s_table_is_as_long_as_msgfmt_makes_it() {
+        // Four thirds of each count, made odd, is 5, 9 or 25: five is
+        // taken, and the squares nine and 25 are passed over for 11 and 29.
+        for (count, size) in [(3, 5), (6, 11), (7, 11), (18, 29), (19, 29)] {
+            assert_eq!(hash_table_size(count), size, "{count} strings");
+        }
     }
 
     #[test]

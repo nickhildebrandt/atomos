@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The subordinate ids a user is given, read as shadow's `newuidmap` and
 //! `newgidmap` read them (shadow 4.17.5, the version Debian 13 ships; its

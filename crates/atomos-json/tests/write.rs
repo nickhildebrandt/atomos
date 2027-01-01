@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! What the writer writes: every kind of value serde hands a serializer,
 //! written compactly and indented, directly and by way of a `Value`, as

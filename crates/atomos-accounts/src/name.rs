@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The names an account may have, by the published rules atomos holds them
 //! to, each written once (§5d rule 28): the reader of the databases applies

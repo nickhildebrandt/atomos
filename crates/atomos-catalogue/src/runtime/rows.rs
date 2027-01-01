@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The one table of thresholds (roadmap M7.18, M7.57): each row the one
 //! place its numbers are written, in the quantity's base unit, with where

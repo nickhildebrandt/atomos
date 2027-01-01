@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Why a text is no URI reference, an authority or a query, or why a
 //! reference has no normal form: the fault, said by what was expected

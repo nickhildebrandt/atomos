@@ -68,3 +68,15 @@ takes one for a prime and three for none).
   hold each catalogue complete, and the oracle stays available for the
   rest.
 - Dropping it would mean `msgfmt` on the build path, which §3 forbids.
+
+## Amendment of 2026-12-31 (roadmap M24.98; the coordinator's rulings of 2026-12-31 under D-20261230-0011-4)
+
+"`atomos-gettext`, a crate of atomos's own (Apache-2.0" is amended:
+`atomos-gettext` is offered under `MIT OR Apache-2.0`, a shared part the
+atomos Shell, conveyed under GPL-2.0-only, links through
+`atomos-catalogue` (CONTRIBUTING §11, "A shared part offered under MIT as
+well"). Every file was read for its origin before the offer; GTK's German
+catalogue, which its MO test held, gave way to a catalogue atomos writes,
+and the size of the MO file's hash table is reckoned from `msgfmt`'s
+behaviour, no longer following GNU gettext's code. Nothing else of this
+decision changes.

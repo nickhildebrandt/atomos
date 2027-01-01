@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The account databases as SSSD answers them: the requests and replies of
 //! its NSS responder, the protocol `libnss_sss.so` and `libsubid_sss.so`

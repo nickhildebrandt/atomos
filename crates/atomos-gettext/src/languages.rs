@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The languages the atomos Desktop speaks, kept once: the table of the
 //! owner's decision D-20261227-2016 ("this rule is fixed").

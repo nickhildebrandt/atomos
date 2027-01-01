@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! An exact number, a quantity's value in its base unit: what a threshold
 //! is written as and what a reading is judged as. Prometheus's base units

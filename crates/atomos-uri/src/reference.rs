@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A URI reference (RFC 3986 section 4.1): read by the grammar of the RFC's
 //! appendix A, its authority by atomos-uri's one reader ([`Authority`]),
