@@ -161,7 +161,6 @@ impl Legacy for Dyndns {
         .writes(Place::path(SETTINGS))
         .writes(Place::path(table()))
         .writes(Place::path(&unit))
-        .writes(systemd::profile_beside(UNIT))
         .writes(Place::path(format!(
             "{}/multi-user.target.wants/{UNIT}",
             systemd::DIRECTORY

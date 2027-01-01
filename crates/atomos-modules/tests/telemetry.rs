@@ -533,7 +533,7 @@ fn a_security_receiver_is_shipped_to_by_a_unit_of_its_own_beside_the_journal_s()
             );
         }
         assert!(
-            atomos_config::expectations::ENFORCED.contains(&SECURITY_UNIT)
+            atomos_config::expectations::is_enforced(SECURITY_UNIT)
                 && !atomos_config::expectations::UNPROFILED
                     .iter()
                     .any(|debt| debt.unit == SECURITY_UNIT),

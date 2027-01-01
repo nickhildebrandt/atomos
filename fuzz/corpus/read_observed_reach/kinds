@@ -1,0 +1,5 @@
+# the record
+atomos-scrub-%Z	read	/proc/spl/kstat/zfs/%Z/state	apparmor	router
+atomos-ingress@	read	/sys/class/net/%i/ifindex	apparmor	router
+thing	capability	chown	apparmor	router
+thing	file	/var/lib/thing/x w	apparmor	router

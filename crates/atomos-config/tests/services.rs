@@ -93,15 +93,6 @@ fn a_name_is_a_name_and_none_of_atomos_s_own() {
         ("Releases", "not a name"),
         ("releases_page", "not a name"),
         ("atomos-web", "a name atomos's own units have"),
-        // AppArmor's own, under /etc/apparmor.d and in the kernel.
-        ("abi", "a name AppArmor keeps for itself"),
-        ("abstractions", "a name AppArmor keeps for itself"),
-        ("cache", "a name AppArmor keeps for itself"),
-        ("disable", "a name AppArmor keeps for itself"),
-        ("force-complain", "a name AppArmor keeps for itself"),
-        ("local", "a name AppArmor keeps for itself"),
-        ("tunables", "a name AppArmor keeps for itself"),
-        ("unconfined", "a name AppArmor keeps for itself"),
     ] {
         let refused = refused_at_home(&at_home(&format!("services:\n  - name: {name}\n{COMMAND}")));
         assert_eq!(refused.field, "services.name", "{name}");
@@ -112,8 +103,10 @@ fn a_name_is_a_name_and_none_of_atomos_s_own() {
     )));
     assert_eq!(refused.problem, "the same service twice");
     assert_eq!(refused.location.line, 8);
-    // A name that only begins as one of AppArmor's is the service's own.
-    for name in ["local-web", "cachet", "abides"] {
+    // A name of AppArmor's directories or the kernel's own is the
+    // service's too: no profile of an operator's service is laid under
+    // /etc/apparmor.d, as none is enforced (the block enforcedonly).
+    for name in ["abi", "local", "unconfined", "local-web", "cachet"] {
         assert_eq!(
             accepted_at_home(&at_home(&format!("services:\n  - name: {name}\n{COMMAND}"))).services
                 [0]

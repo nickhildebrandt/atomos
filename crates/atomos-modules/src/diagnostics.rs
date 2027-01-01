@@ -305,7 +305,7 @@ pub(crate) fn run(module: ModuleId, step: &Step, build: &mut Build<'_>) -> Resul
         // record's journald starts after it. systemd refuses a link as a
         // service's directory of logs (ELOOP, status 240), so the service
         // is given the dataset's mountpoint itself, which it mounts first.
-        let laying = atomos_config::schema::storage::reserve_unit(pooled);
+        let laying = atomos_config::schema::storage::Upkeep::Reserve.unit(pooled);
         systemd::change(
             build.image,
             &Changed {

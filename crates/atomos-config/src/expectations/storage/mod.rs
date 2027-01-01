@@ -42,8 +42,7 @@ use crate::schema::storage::mount_point::mount_unit;
 use crate::schema::storage::role::Role;
 use crate::schema::storage::{
     CHECKER, COMPATIBILITY, EARLY_KEY_UNIT, ENCRYPTION, Made, Mounted, Owner, Pool, RECORD,
-    ROOT_PROPERTIES, ZED, ZED_RUNTIME, ZFS_DEVICE, ZFS_DEVICE_RULE, ZfsDevice, dataset,
-    reserve_unit,
+    ROOT_PROPERTIES, Upkeep, ZED, ZED_RUNTIME, ZFS_DEVICE, ZFS_DEVICE_RULE, ZfsDevice, dataset,
 };
 use crate::schema::units::Share;
 use crate::schema::vault::{DEVICE_VAULT_MOUNT, EARLY_DIRECTORY, EARLY_UNIT};
@@ -175,7 +174,7 @@ fn reserved(config: &Config, first: &Pool) -> Expectation {
                 .map(|(one, _)| format!("zfs set reservation=none {}", quoted(one)))
                 .collect::<Vec<_>>()
                 .join(" && "),
-            mends: format!("systemctl restart {}", quoted(&reserve_unit(name))),
+            mends: format!("systemctl restart {}", quoted(&Upkeep::Reserve.unit(name))),
             outcome: Outcome::Otherwise,
         },
         id: format!("storage:reserved/{name}"),
@@ -688,22 +687,28 @@ fn health_claims(pool: &Pool) -> Vec<Expectation> {
     let name = &pool.name.value;
     let origin = Origin::placed("pools.name", &pool.name);
     let mut out = Vec::new();
-    for (what, every, runs, broken) in [
+    for (upkeep, every, runs, broken) in [
         (
-            "scrub",
+            Upkeep::Scrub,
             "scrubbed_monthly",
             "scrubs",
             Some("a scrub that cannot run, as one its confinement stopped would"),
         ),
         (
-            "trim",
+            Upkeep::Trim,
             "trimmed_weekly",
             "trims",
             Some("a trim that cannot run, as one its confinement stopped would"),
         ),
-        ("device-errors", "errors_watched", "device_errors", None),
-        ("pool-room", "room_watched", "room", None),
+        (
+            Upkeep::DeviceErrors,
+            "errors_watched",
+            "device_errors",
+            None,
+        ),
+        (Upkeep::Room, "room_watched", "room", None),
     ] {
+        let what = upkeep.word();
         out.push(Expectation {
             breaker: timer_stopped(name, what),
             id: format!("storage:{every}/{name}"),
@@ -712,13 +717,13 @@ fn health_claims(pool: &Pool) -> Vec<Expectation> {
             check: timer_active(name, what),
         });
         out.push(Expectation {
-            breaker: match (what, broken) {
+            breaker: match (upkeep, broken) {
                 (_, Some(_)) => dropped_in(
-                    &format!("atomos-{what}-{name}.service"),
+                    &upkeep.unit(name),
                     Section::Service,
                     "ExecStart=\nExecStart=/bin/false",
                 ),
-                ("device-errors", None) => Breaker::Unbreakable(Why::Elsewhere, COUNTED),
+                (Upkeep::DeviceErrors, None) => Breaker::Unbreakable(Why::Elsewhere, COUNTED),
                 (_, None) => Breaker::Unbreakable(Why::Elsewhere, ROOM),
             },
             id: format!("storage:{runs}/{name}"),

@@ -44,249 +44,7 @@ profile "atomos-device-errors-data" {
   ptrace (readby),
   # What its trace recorded it reading, executing and connecting to.
   /etc/hostid r,
-  /usr/lib/locale/C.utf8/LC_ADDRESS r,
-  /usr/lib/locale/C.utf8/LC_COLLATE r,
-  /usr/lib/locale/C.utf8/LC_CTYPE r,
-  /usr/lib/locale/C.utf8/LC_IDENTIFICATION r,
-  /usr/lib/locale/C.utf8/LC_MEASUREMENT r,
-  /usr/lib/locale/C.utf8/LC_MESSAGES/ r,
-  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES r,
-  /usr/lib/locale/C.utf8/LC_MONETARY r,
-  /usr/lib/locale/C.utf8/LC_NAME r,
-  /usr/lib/locale/C.utf8/LC_NUMERIC r,
-  /usr/lib/locale/C.utf8/LC_PAPER r,
-  /usr/lib/locale/C.utf8/LC_TELEPHONE r,
-  /usr/lib/locale/C.utf8/LC_TIME r,
-  /usr/sbin/zpool mrix,
   /usr/share/zfs/compatibility.d/openzfs-2.4 r,
-}
-== /etc/apparmor.d/atomos-pool-create-data  file, 0644, 0:0
-# Written by atomos: the AppArmor profile of the atomos-pool-create-data service, compiled from its manifest as its unit is (decision 0323).
-# Changes here are replaced on the next build; change the configuration instead.
-# The profile of the atomos-pool-create-data service, named as its unit is.
-abi <abi/4.0>,
-
-profile "atomos-pool-create-data" {
-  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
-  /etc/ld.so.cache r,
-  /usr/lib/x86_64-linux-gnu/** mr,
-  /dev/null rw,
-  /dev/zero r,
-  /dev/full rw,
-  /dev/random r,
-  /dev/urandom r,
-  network unix stream,
-  # Its program and every command its manager runs under the profile (ExecStart= and the others).
-  /usr/lib/atomos/atomos-pools mr,
-  # ReadWritePaths=/efi/EFI/ATOMOS
-  /efi/EFI/ATOMOS rwkl,
-  /efi/EFI/ATOMOS/ rwkl,
-  /efi/EFI/ATOMOS/** rwkl,
-  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
-  /tmp/ r,
-  owner /tmp/** rwkl,
-  /var/tmp/ r,
-  owner /var/tmp/** rwkl,
-  /dev/shm/ r,
-  owner /dev/shm/** rwkl,
-  # DeviceAllow=/dev/zfs rw, and what libzfs reads of its module, block-sd rw, block-virtblk rw, block-blkext rw, block-mmc rw
-  /dev/zfs rw,
-  /sys/module/zfs/version r,
-  /sys/module/zfs/features.pool/ r,
-  /sys/module/zfs/features.pool/** r,
-  /sys/module/zfs/properties.dataset/ r,
-  /sys/module/zfs/properties.dataset/** r,
-  /sys/module/zfs/properties.pool/ r,
-  /sys/module/zfs/properties.pool/** r,
-  /sys/module/zfs/properties.vdev/ r,
-  /sys/module/zfs/properties.vdev/** r,
-  /dev/sd[a-z]* rw,
-  /dev/vd[a-z]* rw,
-  /dev/nvme[0-9]*n[0-9]* rw,
-  /dev/mmcblk[0-9]* rw,
-  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
-  owner /proc/[0-9]*/** r,
-  # CapabilityBoundingSet=sys_admin
-  capability sys_admin,
-  # RestrictAddressFamilies=none
-  # The signals its manager stops it with, and those among its own processes.
-  signal (receive) peer=unconfined,
-  signal (send, receive) peer="atomos-pool-create-data",
-  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
-  ptrace (readby),
-  # What its trace recorded it reading, executing and connecting to.
-  /etc/hostid r,
-  /etc/ssl/openssl.cnf r,
-  /sys/class/block/ r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/ r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/ r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/dev r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/queue/logical_block_size r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/queue/physical_block_size r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/removable r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda1/partition r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda2/partition r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda3/partition r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda4/partition r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda5/partition r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda6/ r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda6/partition r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda6/size r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda6/start r,
-  /usr/lib/atomos/atomos-pools mrix,
-  /usr/lib/locale/C.utf8/LC_ADDRESS r,
-  /usr/lib/locale/C.utf8/LC_COLLATE r,
-  /usr/lib/locale/C.utf8/LC_CTYPE r,
-  /usr/lib/locale/C.utf8/LC_IDENTIFICATION r,
-  /usr/lib/locale/C.utf8/LC_MEASUREMENT r,
-  /usr/lib/locale/C.utf8/LC_MESSAGES/ r,
-  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES r,
-  /usr/lib/locale/C.utf8/LC_MONETARY r,
-  /usr/lib/locale/C.utf8/LC_NAME r,
-  /usr/lib/locale/C.utf8/LC_NUMERIC r,
-  /usr/lib/locale/C.utf8/LC_PAPER r,
-  /usr/lib/locale/C.utf8/LC_TELEPHONE r,
-  /usr/lib/locale/C.utf8/LC_TIME r,
-  /usr/sbin/zpool mrix,
-  /usr/share/zfs/compatibility.d/openzfs-2.4 r,
-}
-== /etc/apparmor.d/atomos-pool-import-data  file, 0644, 0:0
-# Written by atomos: the AppArmor profile of the atomos-pool-import-data service, compiled from its manifest as its unit is (decision 0323).
-# Changes here are replaced on the next build; change the configuration instead.
-# The profile of the atomos-pool-import-data service, named as its unit is.
-abi <abi/4.0>,
-
-profile "atomos-pool-import-data" {
-  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
-  /etc/ld.so.cache r,
-  /usr/lib/x86_64-linux-gnu/** mr,
-  /dev/null rw,
-  /dev/zero r,
-  /dev/full rw,
-  /dev/random r,
-  /dev/urandom r,
-  network unix stream,
-  # Its program and every command its manager runs under the profile (ExecStart= and the others).
-  /usr/lib/atomos/atomos-pools mr,
-  # RuntimeDirectory=atomos-pools/held
-  /run/atomos-pools/held/ rwkl,
-  /run/atomos-pools/held/** rwkl,
-  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
-  /tmp/ r,
-  owner /tmp/** rwkl,
-  /var/tmp/ r,
-  owner /var/tmp/** rwkl,
-  /dev/shm/ r,
-  owner /dev/shm/** rwkl,
-  # DeviceAllow=/dev/zfs rw, and what libzfs reads of its module, block-sd rw, block-virtblk rw, block-blkext rw, block-mmc rw
-  /dev/zfs rw,
-  /sys/module/zfs/version r,
-  /sys/module/zfs/features.pool/ r,
-  /sys/module/zfs/features.pool/** r,
-  /sys/module/zfs/properties.dataset/ r,
-  /sys/module/zfs/properties.dataset/** r,
-  /sys/module/zfs/properties.pool/ r,
-  /sys/module/zfs/properties.pool/** r,
-  /sys/module/zfs/properties.vdev/ r,
-  /sys/module/zfs/properties.vdev/** r,
-  /dev/sd[a-z]* rw,
-  /dev/vd[a-z]* rw,
-  /dev/nvme[0-9]*n[0-9]* rw,
-  /dev/mmcblk[0-9]* rw,
-  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
-  owner /proc/[0-9]*/** r,
-  # CapabilityBoundingSet=sys_admin
-  capability sys_admin,
-  # RestrictAddressFamilies=none
-  # The signals its manager stops it with, and those among its own processes.
-  signal (receive) peer=unconfined,
-  signal (send, receive) peer="atomos-pool-import-data",
-  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
-  ptrace (readby),
-  # What its trace recorded it reading, executing and connecting to.
-  /efi/EFI/ATOMOS/members.id r,
-  /efi/EFI/ATOMOS/pools.id r,
-  /etc/hostid r,
-  /etc/ssl/openssl.cnf r,
-  /sys/class/block/ r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/ r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/queue/logical_block_size r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/removable r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda1/partition r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda1/size r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda2/partition r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda2/size r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda3/partition r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda3/size r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda4/partition r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda4/size r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda5/partition r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda5/size r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda6/partition r,
-  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/vda6/size r,
-  /sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/nvme0n1/ r,
-  /sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/nvme0n1/size r,
-  /sys/devices/virtual/block/dm-0/ r,
-  /sys/devices/virtual/block/dm-0/size r,
-  /sys/devices/virtual/block/zram0/ r,
-  /sys/devices/virtual/block/zram0/size r,
-  /usr/lib/atomos/atomos-pools mrix,
-  /usr/lib/locale/C.utf8/LC_ADDRESS r,
-  /usr/lib/locale/C.utf8/LC_COLLATE r,
-  /usr/lib/locale/C.utf8/LC_CTYPE r,
-  /usr/lib/locale/C.utf8/LC_IDENTIFICATION r,
-  /usr/lib/locale/C.utf8/LC_MEASUREMENT r,
-  /usr/lib/locale/C.utf8/LC_MESSAGES/ r,
-  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES r,
-  /usr/lib/locale/C.utf8/LC_MONETARY r,
-  /usr/lib/locale/C.utf8/LC_NAME r,
-  /usr/lib/locale/C.utf8/LC_NUMERIC r,
-  /usr/lib/locale/C.utf8/LC_PAPER r,
-  /usr/lib/locale/C.utf8/LC_TELEPHONE r,
-  /usr/lib/locale/C.utf8/LC_TIME r,
-  /usr/sbin/zfs mrix,
-  /usr/sbin/zpool mrix,
-  /usr/share/zfs/compatibility.d/openzfs-2.4 r,
-}
-== /etc/apparmor.d/atomos-pool-lost-data  file, 0644, 0:0
-# Written by atomos: the AppArmor profile of the atomos-pool-lost-data service, compiled from its manifest as its unit is (decision 0323).
-# Changes here are replaced on the next build; change the configuration instead.
-# The profile of the atomos-pool-lost-data service, named as its unit is.
-abi <abi/4.0>,
-
-profile "atomos-pool-lost-data" {
-  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
-  /etc/ld.so.cache r,
-  /usr/lib/x86_64-linux-gnu/** mr,
-  /dev/null rw,
-  /dev/zero r,
-  /dev/full rw,
-  /dev/random r,
-  /dev/urandom r,
-  network unix stream,
-  # Its program and every command its manager runs under the profile (ExecStart= and the others).
-  /usr/lib/atomos/atomos-pools mr,
-  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
-  /tmp/ r,
-  owner /tmp/** rwkl,
-  /var/tmp/ r,
-  owner /var/tmp/** rwkl,
-  /dev/shm/ r,
-  owner /dev/shm/** rwkl,
-  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
-  owner /proc/[0-9]*/** r,
-  # RestrictAddressFamilies=AF_UNIX
-  network unix dgram,
-  network unix seqpacket,
-  unix,
-  dbus,
-  # The signals its manager stops it with, and those among its own processes.
-  signal (receive) peer=unconfined,
-  signal (send, receive) peer="atomos-pool-lost-data",
-  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
-  ptrace (readby),
-  # What its trace recorded it reading, executing and connecting to.
-  /run/atomos-pools/held/ r,
 }
 == /etc/apparmor.d/atomos-pool-reserve-data  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-pool-reserve-data service, compiled from its manifest as its unit is (decision 0323).
@@ -340,21 +98,6 @@ profile "atomos-pool-reserve-data" {
   ptrace (readby),
   # What its trace recorded it reading, executing and connecting to.
   /etc/machine-id r,
-  /usr/lib/locale/C.utf8/LC_ADDRESS r,
-  /usr/lib/locale/C.utf8/LC_COLLATE r,
-  /usr/lib/locale/C.utf8/LC_CTYPE r,
-  /usr/lib/locale/C.utf8/LC_IDENTIFICATION r,
-  /usr/lib/locale/C.utf8/LC_MEASUREMENT r,
-  /usr/lib/locale/C.utf8/LC_MESSAGES/ r,
-  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES r,
-  /usr/lib/locale/C.utf8/LC_MONETARY r,
-  /usr/lib/locale/C.utf8/LC_NAME r,
-  /usr/lib/locale/C.utf8/LC_NUMERIC r,
-  /usr/lib/locale/C.utf8/LC_PAPER r,
-  /usr/lib/locale/C.utf8/LC_TELEPHONE r,
-  /usr/lib/locale/C.utf8/LC_TIME r,
-  /usr/sbin/zfs mrix,
-  /usr/sbin/zpool mrix,
 }
 == /etc/apparmor.d/atomos-pool-room-data  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-pool-room-data service, compiled from its manifest as its unit is (decision 0323).
@@ -400,21 +143,6 @@ profile "atomos-pool-room-data" {
   signal (send, receive) peer="atomos-pool-room-data",
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
-  # What its trace recorded it reading, executing and connecting to.
-  /usr/lib/locale/C.utf8/LC_ADDRESS r,
-  /usr/lib/locale/C.utf8/LC_COLLATE r,
-  /usr/lib/locale/C.utf8/LC_CTYPE r,
-  /usr/lib/locale/C.utf8/LC_IDENTIFICATION r,
-  /usr/lib/locale/C.utf8/LC_MEASUREMENT r,
-  /usr/lib/locale/C.utf8/LC_MESSAGES/ r,
-  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES r,
-  /usr/lib/locale/C.utf8/LC_MONETARY r,
-  /usr/lib/locale/C.utf8/LC_NAME r,
-  /usr/lib/locale/C.utf8/LC_NUMERIC r,
-  /usr/lib/locale/C.utf8/LC_PAPER r,
-  /usr/lib/locale/C.utf8/LC_TELEPHONE r,
-  /usr/lib/locale/C.utf8/LC_TIME r,
-  /usr/sbin/zpool mrix,
 }
 == /etc/apparmor.d/atomos-scrub-data  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-scrub-data service, compiled from its manifest as its unit is (decision 0323).
@@ -462,59 +190,6 @@ profile "atomos-scrub-data" {
   signal (send, receive) peer="atomos-scrub-data",
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
-  # What its trace recorded it reading, executing and connecting to.
-  /usr/lib/locale/C.utf8/LC_ADDRESS r,
-  /usr/lib/locale/C.utf8/LC_COLLATE r,
-  /usr/lib/locale/C.utf8/LC_CTYPE r,
-  /usr/lib/locale/C.utf8/LC_IDENTIFICATION r,
-  /usr/lib/locale/C.utf8/LC_MEASUREMENT r,
-  /usr/lib/locale/C.utf8/LC_MESSAGES/ r,
-  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES r,
-  /usr/lib/locale/C.utf8/LC_MONETARY r,
-  /usr/lib/locale/C.utf8/LC_NAME r,
-  /usr/lib/locale/C.utf8/LC_NUMERIC r,
-  /usr/lib/locale/C.utf8/LC_PAPER r,
-  /usr/lib/locale/C.utf8/LC_TELEPHONE r,
-  /usr/lib/locale/C.utf8/LC_TIME r,
-}
-== /etc/apparmor.d/atomos-session-places-ada  file, 0644, 0:0
-# Written by atomos: the AppArmor profile of the atomos-session-places-ada service, compiled from its manifest as its unit is (decision 0323).
-# Changes here are replaced on the next build; change the configuration instead.
-# The profile of the atomos-session-places-ada service, named as its unit is.
-abi <abi/4.0>,
-
-profile "atomos-session-places-ada" {
-  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
-  /etc/ld.so.cache r,
-  /usr/lib/x86_64-linux-gnu/** mr,
-  /dev/null rw,
-  /dev/zero r,
-  /dev/full rw,
-  /dev/random r,
-  /dev/urandom r,
-  network unix stream,
-  # Its program and every command its manager runs under the profile (ExecStart= and the others).
-  /usr/bin/systemd-tmpfiles mr,
-  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
-  /tmp/ r,
-  owner /tmp/** rwkl,
-  /var/tmp/ r,
-  owner /var/tmp/** rwkl,
-  /dev/shm/ r,
-  owner /dev/shm/** rwkl,
-  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
-  owner /proc/[0-9]*/** r,
-  # RestrictAddressFamilies=none
-  # The signals its manager stops it with, and those among its own processes.
-  signal (receive) peer=unconfined,
-  signal (send, receive) peer="atomos-session-places-ada",
-  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
-  ptrace (readby),
-  # What its trace recorded it reading, executing and connecting to.
-  /etc/atomos/session-places.conf r,
-  /etc/group r,
-  /etc/nsswitch.conf r,
-  /etc/passwd r,
 }
 == /etc/apparmor.d/atomos-trim-data  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-trim-data service, compiled from its manifest as its unit is (decision 0323).
@@ -562,21 +237,6 @@ profile "atomos-trim-data" {
   signal (send, receive) peer="atomos-trim-data",
   # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
   ptrace (readby),
-  # What its trace recorded it reading, executing and connecting to.
-  /usr/lib/locale/C.utf8/LC_ADDRESS r,
-  /usr/lib/locale/C.utf8/LC_COLLATE r,
-  /usr/lib/locale/C.utf8/LC_CTYPE r,
-  /usr/lib/locale/C.utf8/LC_IDENTIFICATION r,
-  /usr/lib/locale/C.utf8/LC_MEASUREMENT r,
-  /usr/lib/locale/C.utf8/LC_MESSAGES/ r,
-  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES r,
-  /usr/lib/locale/C.utf8/LC_MONETARY r,
-  /usr/lib/locale/C.utf8/LC_NAME r,
-  /usr/lib/locale/C.utf8/LC_NUMERIC r,
-  /usr/lib/locale/C.utf8/LC_PAPER r,
-  /usr/lib/locale/C.utf8/LC_TELEPHONE r,
-  /usr/lib/locale/C.utf8/LC_TIME r,
-  /usr/sbin/zpool mrix,
 }
 == /etc/apparmor.d/atomos-zfs-arc  file, 0644, 0:0
 # Written by atomos: the AppArmor profile of the atomos-zfs-arc service, compiled from its manifest as its unit is (decision 0323).
@@ -690,6 +350,8 @@ zfs
 [Unit]
 Description=Check the health of the pool data's devices
 After=atomos-pool-import-data.service
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
 
 [Service]
 Type=oneshot
@@ -713,6 +375,7 @@ IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=
 DeviceAllow=/dev/zfs rw
+AppArmorProfile=atomos-device-errors-data
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -972,6 +635,8 @@ After=atomos-pool-import-data.service
 Before=shutdown.target
 RequiresMountsFor=/var/log/journal
 ConditionKernelCommandLine=!systemd.unit=atomos-setup.target
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
 
 [Service]
 Type=oneshot
@@ -996,6 +661,7 @@ RestrictAddressFamilies=none
 CapabilityBoundingSet=CAP_SYS_ADMIN
 AmbientCapabilities=CAP_SYS_ADMIN
 DeviceAllow=/dev/zfs rw
+AppArmorProfile=atomos-pool-reserve-data
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -1035,6 +701,8 @@ X-AtomosStartedBecause=each kept dataset's room is set once its pool is imported
 [Unit]
 Description=Check how full the pool data is
 After=atomos-pool-import-data.service
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
 
 [Service]
 Type=oneshot
@@ -1058,6 +726,7 @@ IPAddressDeny=any
 RestrictAddressFamilies=none
 CapabilityBoundingSet=
 DeviceAllow=/dev/zfs rw
+AppArmorProfile=atomos-pool-room-data
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -1106,6 +775,8 @@ WantedBy=timers.target
 [Unit]
 Description=Scrub the pool data
 After=atomos-pool-import-data.service
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
 
 [Service]
 Type=oneshot
@@ -1128,6 +799,7 @@ RestrictAddressFamilies=none
 CapabilityBoundingSet=CAP_SYS_ADMIN
 AmbientCapabilities=CAP_SYS_ADMIN
 DeviceAllow=/dev/zfs rw
+AppArmorProfile=atomos-scrub-data
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes
@@ -1238,6 +910,8 @@ X-AtomosStartedBecause=the places the session's parts bind are made, as their pe
 [Unit]
 Description=Trim the pool data's disks
 After=atomos-pool-import-data.service
+Wants=atomos-apparmor-profiles.service
+After=atomos-apparmor-profiles.service
 
 [Service]
 Type=oneshot
@@ -1260,6 +934,7 @@ RestrictAddressFamilies=none
 CapabilityBoundingSet=CAP_SYS_ADMIN
 AmbientCapabilities=CAP_SYS_ADMIN
 DeviceAllow=/dev/zfs rw
+AppArmorProfile=atomos-trim-data
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

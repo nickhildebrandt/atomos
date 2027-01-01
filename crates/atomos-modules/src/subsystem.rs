@@ -105,8 +105,8 @@ pub const DEVICE_TREE: &str = "/sys/devices";
 /// What Debian's libssl reads as OpenSSL starts, which the program links
 /// through atomos-cryptography: OpenSSL's configuration
 /// (`atomos_cryptography`'s `tls::trust`), as every service's that links it
-/// reads it (crates/atomos-modules/data/apparmor-trace.tsv). With `-`: a
-/// machine without it starts all the same.
+/// reads it, as `AppArmor`'s trace of the services saw (roadmap M4.9). With
+/// `-`: a machine without it starts all the same.
 pub const OPENSSL_CONFIGURATION: &str = "/etc/ssl/openssl.cnf";
 
 /// What `ExplainPacket` reads (`atomos_network_manager`'s

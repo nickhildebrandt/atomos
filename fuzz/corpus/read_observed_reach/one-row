@@ -1,0 +1,1 @@
+atomos-zfs-arc	read	/etc/atomos/zfs-arc-share	apparmor	router
