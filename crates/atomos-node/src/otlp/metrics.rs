@@ -312,8 +312,7 @@ impl Data {
                     .iter()
                     .map(|data_point| atomos_protobuf::delimited_len(1, data_point.len()))
                     .sum::<usize>()
-                    + atomos_protobuf::key_len(2)
-                    + atomos_protobuf::varint_len(CUMULATIVE)
+                    + atomos_protobuf::varint_field_len(2, CUMULATIVE)
             }
             // Gauge.data_points = 1.
             Self::Gauge(data_points) => data_points_len(data_points),
@@ -324,13 +323,12 @@ impl Data {
                 data_points,
             } => {
                 let monotonic = if *monotonic {
-                    atomos_protobuf::key_len(3) + atomos_protobuf::varint_len(1)
+                    atomos_protobuf::varint_field_len(3, 1)
                 } else {
                     0
                 };
                 data_points_len(data_points)
-                    + atomos_protobuf::key_len(2)
-                    + atomos_protobuf::varint_len(CUMULATIVE)
+                    + atomos_protobuf::varint_field_len(2, CUMULATIVE)
                     + monotonic
             }
         }
