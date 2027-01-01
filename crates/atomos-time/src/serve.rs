@@ -93,7 +93,8 @@ pub const KEY: &str = "nts.key";
 /// How many key exchanges run at once at most: one more is closed at once.
 /// A key exchange is one handshake and some hundred bytes; 32 at once each
 /// within [`EXCHANGED_WITHIN`] is 3 a second from slow clients, where the
-/// firewall lets one source make 30 a minute -- and a thread's stack apiece,
+/// firewall lets one address make 600 a minute, 32 at once (decision 0465)
+/// -- and a thread's stack apiece,
 /// which no flood multiplies.
 pub const CONNECTIONS: usize = 32;
 

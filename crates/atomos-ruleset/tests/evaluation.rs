@@ -252,6 +252,8 @@ const RULES: &[&str] = &[
     "ct state established ct expiration > 2m ct mark & 0x1 == 0x0 accept",
     "ct expiration <= 30s drop",
     "tcp dport 853 reject with tcp reset",
+    "update @s { ip saddr } counter",
+    "ip saddr @s reject with tcp reset",
 ];
 
 /// The rules a chain before the connection tracker draws from: no
@@ -343,7 +345,7 @@ fn member(
     field: Field,
     set: &str,
     packet: &Packet,
-    (world, load): (&World, Load),
+    (world, load, written): (&World, Load, &[(String, u128)]),
 ) -> Result<Option<bool>, Unanswered> {
     let (place, declared) = ruleset.tables[0]
         .sets
@@ -376,6 +378,12 @@ fn member(
                         .any(|interval| interval.first <= value && value <= interval.last),
                     _ => false,
                 }
+            } else if written
+                .iter()
+                .any(|(named, held)| named == set && *held == value)
+            {
+                // A rule on the packet's way put it there.
+                true
             } else {
                 asked(world, load, Question::Listed(place, value))?
             }
@@ -383,14 +391,15 @@ fn member(
     }))
 }
 
-/// Whether `test` holds of `packet` in `world` -- the kernel's semantics,
-/// said again.
+/// Whether `test` holds of `packet` in `world`, the rules before it on its
+/// way having put `written` into their sets -- the kernel's semantics, said
+/// again.
 fn holds(
     ruleset: &Ruleset,
     line: usize,
     test: &Match,
     packet: &Packet,
-    (world, load): (&World, Load),
+    (world, load, written): (&World, Load, &[(String, u128)]),
 ) -> Result<bool, Unanswered> {
     let over = |matches_when_over: bool| -> Result<bool, Unanswered> {
         Ok(asked(world, load, Question::Over(line))? == matches_when_over)
@@ -420,7 +429,7 @@ fn holds(
             field,
             negated,
             set,
-        } => member(ruleset, *field, set, packet, (world, load))?
+        } => member(ruleset, *field, set, packet, (world, load, written))?
             .is_some_and(|held| held != *negated),
         Match::Flags {
             mask,
@@ -566,6 +575,9 @@ fn interpreted(
     world: (&World, Load),
 ) -> Result<Concrete, Unanswered> {
     let mut packet = *packet;
+    let (world, load) = world;
+    // What the rules on its way put into their sets: a set's and a value.
+    let mut written: Vec<(String, u128)> = Vec::new();
     let table = &ruleset.tables[0];
     let mut hooked: Vec<(i32, Hook, usize)> = table
         .chains
@@ -601,7 +613,19 @@ fn interpreted(
                 for term in &rule.terms {
                     match term {
                         Term::Match(test) => {
-                            if !holds(ruleset, rule.line, test, &packet, world)? {
+                            let held =
+                                holds(ruleset, rule.line, test, &packet, (world, load, &written))?;
+                            // An update puts the value into its set where it
+                            // matches, and one with a meter below the meter's
+                            // ceiling too: the set's being full is a state
+                            // the domain leaves out.
+                            if let Match::Update { set, key, meter } = test
+                                && let Some(value) = packet.value(*key)
+                                && (held || meter.is_some())
+                            {
+                                written.push((set.clone(), value));
+                            }
+                            if !held {
                                 continue 'rules;
                             }
                         }
@@ -873,8 +897,23 @@ fn differing(evaluated: &str, interpreted: &str, bound: Bound) -> Option<String>
                 .or_insert_with(|| evaluation.arriving(&class, load).expect("of its space"));
             let found = symbolic(outcomes, &atoms);
             if found != concrete {
+                // Each of the evaluation's outcomes that holds the packet,
+                // with what its path assumed and wrote: where they part.
+                let ways: Vec<String> = outcomes
+                    .iter()
+                    .filter(|outcome| !symbolic(std::slice::from_ref(*outcome), &atoms).is_empty())
+                    .map(|outcome| {
+                        format!(
+                            "{} assuming {:?} having written {:?}",
+                            evaluation.decision(outcome),
+                            evaluation.assumed(&outcome.trail),
+                            outcome.trail.written
+                        )
+                    })
+                    .collect();
                 return Some(format!(
-                    "{packet:?} under {load:?}: the evaluation {found:?}, the interpreter {concrete:?}"
+                    "{packet:?} under {load:?}: the evaluation {found:?}, the interpreter \
+                     {concrete:?}; its ways {ways:?}"
                 ));
             }
         }
@@ -1029,6 +1068,32 @@ fn the_comparison_tells_a_ruleset_of_marks_and_resets_from_its_mutants() {
         );
     }
     assert_eq!(differing(&original, &original, Bound::Unbounded), None);
+}
+
+/// Verifies: REQ-FIREWALL-2, decision 0465. Technique: state transition,
+/// a set a rule writes on the packet's own way asked before the write and
+/// after it, the test turned or not, a reset of what the set holds among
+/// them; on the input and the forward hook. Oracle: specification (the
+/// interpreter: the set holds what the rule put into it from there on).
+#[test]
+fn a_set_a_rule_writes_holds_what_it_wrote_from_there_on() {
+    assert_eq!(RULES[55], "update @s { ip saddr } counter");
+    assert_eq!(RULES[47], "tcp dport 22 reject with tcp reset");
+    assert_eq!(RULES[56], "ip saddr @s reject with tcp reset");
+    // The forward chain's rules are drawn from those without the SYN
+    // proxy, one fewer before these.
+    let crossing = |rule: usize| rule - 1;
+    for input in [
+        [55, 2, 3],
+        [55, 3, 2],
+        [3, 55, 2],
+        [2, 55, 3],
+        [55, 47, 2],
+        [56, 55, 56],
+    ] {
+        let forward = [crossing(55), crossing(56), 3];
+        agree(&ruleset(&[], &input, &forward, (false, true))).expect("agrees");
+    }
 }
 
 /// Verifies: REQ-FIREWALL-2. Technique: equivalence classes, rules a

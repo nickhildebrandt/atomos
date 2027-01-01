@@ -72,6 +72,7 @@ fn a_public_port_is_claimed_answered_by_the_proxy_under_a_flood() {
             network: "uplink".to_owned(),
             port: Port::tcp(443),
             scale: 7,
+            crowd: 20,
         }
     );
     assert_eq!(proxied.origin.field(), "networks.internet");

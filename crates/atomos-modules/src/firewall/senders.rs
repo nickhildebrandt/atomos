@@ -8,13 +8,15 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::openings::{self, Counting, ECHO, Source};
+use atomos_config::filtering;
+use atomos_config::openings::{self, Counting, ECHO, Limit, Source};
 use atomos_config::schema::Config;
+use atomos_config::schema::firewall::Protocol;
 use atomos_ip_address::Family;
 
 use super::{
-    ANSWERED_KEPT, Answered, Expiry, Opening, SIXTY_FOUR, echo_set, ipv6_counted, ipv6_sender,
-    is_exposed, over_ipv6, reached_over,
+    ANSWERED_KEPT, Answered, Expiry, ONLY_SYN, Opening, SIXTY_FOUR, administrators, echo_set,
+    ipv6_counted, ipv6_sender, is_exposed, over_ipv6, reached_over,
 };
 
 /// The sets one opening's ceilings keep their counts in.
@@ -363,9 +365,6 @@ pub(super) fn guards(config: &Config, openings: &[Opening]) -> String {
         };
         for device in reached_over(config, opening) {
             let port = format!("{} dport {}", opening.protocol.word(), opening.port);
-            if opening.proxied && device == opening.from {
-                out.push_str(&proven(opening));
-            }
             // A connection refused over its sender's ceiling, refused whole:
             // every packet after the one answered with a reset.
             if counting == Counting::CompletedConnection {
@@ -398,6 +397,9 @@ pub(super) fn guards(config: &Config, openings: &[Opening]) -> String {
                 );
             }
         }
+    }
+    for (port, guarded) in proven_ports(openings, &forgotten_ports(config)) {
+        out.push_str(&proven(port, &guarded));
     }
     // Every echo, not the first of each: what ping sends next is the same
     // conversation to conntrack.
@@ -495,25 +497,217 @@ pub(super) fn answered(config: &Config, openings: &[Opening]) -> String {
     out
 }
 
-/// The guards of an opening the SYN proxy answers, beside those on its
-/// network, which count what comes below the proxy's threshold: counted
-/// where the handshake its sender completed reaches the service, over the
-/// loopback, and so only for senders that answered the proxy's cookie -- a
-/// flood of forged ones never fills the set, nor uses up a real client's
-/// allowance. The machine's own connections to itself are not counted.
-/// The connection is marked counted there, before its count: its packets
-/// on the wire after the proxy handed it on are of the same entry, the
-/// tracker's established, and [`guards`] counts none of them again. Over
-/// IPv4, said before the mark: the SYN proxy answers nothing else.
-fn proven(opening: &Opening) -> String {
+/// The guard of a port the SYN proxy answers, beside those on each network
+/// it answers on, which count what comes below the proxy's threshold:
+/// counted where the handshake its sender completed reaches the service,
+/// over the loopback, and so only for senders that answered the proxy's
+/// cookie -- a flood of forged ones never fills a set, nor uses up a real
+/// client's allowance. The machine's own connections to itself are not
+/// counted.
+///
+/// **One guard for the port, whatever way the handshake came by**,
+/// counting in sets of its own ([`proven_set`]): on the loopback no rule
+/// can tell the way, as the interface is the loopback's and the address the
+/// proxy's SYN is sent to may be the same on two ways. A rule for each
+/// way's opening met every such SYN, and each drew a token of the sender's
+/// in its own way's set, so that one way's handshakes spent the other's
+/// allowance (open-reds 96957b3ea8). One opening, one token.
+///
+/// **Counted once.** The connection is marked counted here
+/// ([`openings::CONNECTION_COUNTED`]), before its count: its packets on the
+/// wire after the proxy handed it on are of the same entry, the tracker's
+/// established, and [`guards`] counts none of them again. Over IPv4, said
+/// before the mark: the SYN proxy answers nothing else.
+///
+/// **A refusal the client sees, never silence** (decision 0465). The
+/// handshake reaching the service here is one the proxy has completed: a
+/// drop of it leaves a client that believes itself connected and hears
+/// nothing -- for good, where the server speaks first -- and a reset of it
+/// would not reach the client, whose window waits for the proxy's sequence,
+/// not the one the proxy's SYN carries. So the ceiling is kept in two
+/// steps. Past `limit` -- one no address many people share meets -- the
+/// handshake is still handed on, and the sender's address put into the
+/// port's set of the refused ([`refused_set`]) for as long as the ceiling
+/// takes to give its burst back: its next SYNs are refused before the
+/// proxy answers them, with a reset, where its client sees it at once
+/// ([`refused`]). Handshakes already completed when the address passed it
+/// are handed on up to [`IN_FLIGHT`] at once; only past that -- a flood of
+/// handshakes in flight from one real address, no crowd of people -- is
+/// one dropped, silently.
+///
+/// **Nothing remembered on an administrators' way in** (A-8 (a): no set
+/// the machine fills itself may cut the administrators' way in, decisions
+/// 0092 and 0309): where the port is one ([`Proven::remembered`]), no
+/// address is refused for a while; past the ceiling each handshake is
+/// answered alone, dropped as before, and the next is asked of the ceiling
+/// anew.
+///
+/// **Counted at every step**, each rule's counter in the ruleset as `nft
+/// list ruleset` prints it -- what `atomos test` keeps of the machine's
+/// network once a claim asked across it failed: what the guard took in,
+/// what was past the ceiling, and what was dropped -- so that a run says
+/// who drew the tokens and what came of them.
+fn proven(port: u16, proven: &Proven) -> String {
+    let Proven { limit, remembered } = proven;
+    let set = proven_set(port);
+    let taken = format!(
+        "iif lo tcp dport {port} meta nfproto ipv4 ct state new fib saddr type != local ct mark \
+         set ct mark | {}",
+        openings::mark_bits(openings::CONNECTION_COUNTED)
+    );
+    if !remembered {
+        return format!(
+            "\t\t{taken} counter update @{set} {{ ip saddr limit rate over {rate} }} counter \
+             drop\t# {because}, once the SYN proxy has checked the handshake, on every way it \
+             answers, an administrators' way in among them: nothing remembered, each past the \
+             ceiling dropped alone -- the first counter what was taken in, the second what was \
+             dropped\n",
+            rate = limit.nft(),
+            because = limit.counts,
+        );
+    }
     format!(
-        "\t\tiif lo tcp dport {port} meta nfproto ipv4 ct state new fib saddr type != local ct mark \
-         set ct mark | {counted} update @{set} {{ ip saddr limit rate over {rate} }} drop\t# \
-         {because}, once the SYN proxy has checked the handshake\n",
-        port = opening.port,
-        counted = openings::mark_bits(openings::CONNECTION_COUNTED),
-        set = opening.flood.set,
-        rate = opening.flood.limit.nft(),
-        because = opening.flood.limit.counts,
+        "\t\t{taken} counter update @{set} {{ ip saddr limit rate over {rate} }} update \
+         @{refused} {{ ip saddr }} counter\t# {because}, once the SYN proxy has checked the \
+         handshake, on every way it answers: the first counter what was taken in, the second \
+         what was past the ceiling, whose sender is refused at its next SYN\n\
+         \t\tiif lo tcp dport {port} ct state new fib saddr type != local update @{set}{HARD} {{ \
+         ip saddr limit rate over {hard} }} counter drop\t# what one address has in flight past \
+         that: a flood's, dropped\n",
+        rate = limit.nft(),
+        refused = refused_set(port),
+        hard = in_flight(limit).nft(),
+        because = limit.counts,
     )
+}
+
+/// How many handshakes the SYN proxy completed one address may have handed
+/// on at once past its ceiling, before one is dropped ([`proven`]): those
+/// already in flight when the address was refused. As many as a hub's
+/// peers behind one translated address ([`openings::WIREGUARD`]'s 256), or
+/// the port's own burst where that is more.
+pub(super) const IN_FLIGHT: u32 = 256;
+
+/// The ceiling past which a handshake the SYN proxy completed is dropped
+/// ([`proven`]): `limit`'s rate, and at once [`IN_FLIGHT`] or its own burst,
+/// the more.
+pub(super) fn in_flight(limit: &Limit) -> Limit {
+    Limit {
+        burst: std::num::NonZeroU32::new(IN_FLIGHT)
+            .map_or(limit.burst, |at_once| limit.burst.max(at_once)),
+        ..*limit
+    }
+}
+
+/// What the set an address's handshakes in flight are counted in is named
+/// after its port's ([`proven_set`]).
+pub(super) const HARD: &str = ".flight";
+
+/// The set the handshakes the SYN proxy handed on to `port` are counted in,
+/// whatever way each came by ([`proven`]): `proven.tcp22`.
+pub(super) fn proven_set(port: u16) -> String {
+    format!("proven.tcp{port}")
+}
+
+/// The set of the addresses whose handshakes to `port` are refused at
+/// their SYN for a while, having passed the port's ceiling ([`proven`]):
+/// `refused.tcp22`.
+pub(super) fn refused_set(port: u16) -> String {
+    format!("refused.tcp{port}")
+}
+
+/// How long an address that passed `limit` is refused: as long as the
+/// ceiling takes to give its burst back, in whole seconds, at least one.
+pub(super) fn refused_for(limit: &Limit) -> Expiry {
+    let back = u64::from(limit.burst.get()) * u64::from(limit.per.seconds());
+    let seconds = back.div_ceil(u64::from(limit.rate.get())).max(1);
+    Expiry(u32::try_from(seconds).unwrap_or(u32::MAX))
+}
+
+/// A SYN to a port the SYN proxy answers, on `network`, from an address
+/// that passed the port's ceiling on the loopback a moment ago
+/// ([`proven`]): refused with a reset before the proxy answers it, so that
+/// its client hears at once that it is not let in -- never a handshake
+/// completed and then silence. Only a SYN, tracked below the threshold or
+/// kept from the tracker above it: a handshake already answered goes on.
+pub(super) fn refused(network: &str, port: u16) -> String {
+    format!(
+        "\t\tiifname \"{network}\" meta nfproto ipv4 tcp dport {port} {ONLY_SYN} fib daddr . iif \
+         type local ct state {{ new, untracked }} ip saddr @{} counter reject with tcp reset\t# \
+         past its ceiling a moment ago: refused where its client sees it\n",
+        refused_set(port)
+    )
+}
+
+/// How the handshakes the SYN proxy hands on to one port are guarded
+/// ([`proven`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) struct Proven {
+    /// The ceiling they are counted at.
+    pub(super) limit: Limit,
+    /// Whether an address past it is remembered and refused at its SYN for
+    /// a while ([`refused`]): not where the port is an administrators' way
+    /// in on a way the proxy answers it on.
+    pub(super) remembered: bool,
+}
+
+/// Each port the SYN proxy answers, once, with the ceiling its proven
+/// handshakes are counted at ([`proven`]): its openings', which on every
+/// way it is opened on are one kind's and carry one limit -- and, where two
+/// kinds of opening share the port on two ways, the wider of theirs, so
+/// that no client is held below its own -- and whether an address past it
+/// is remembered: not where the port is among the `forgotten`, an
+/// administrators' way in on any of those ways, as on the loopback no rule
+/// can tell them apart ([`forgotten_ports`]).
+pub(super) fn proven_ports(
+    openings: &[Opening],
+    forgotten: &std::collections::BTreeSet<u16>,
+) -> std::collections::BTreeMap<u16, Proven> {
+    let mut ports = std::collections::BTreeMap::new();
+    for opening in openings.iter().filter(|opening| opening.proxied) {
+        let limit = opening.flood.limit;
+        ports
+            .entry(opening.port)
+            .and_modify(|proven: &mut Proven| proven.limit = wider(proven.limit, limit))
+            .or_insert(Proven {
+                limit,
+                remembered: !forgotten.contains(&opening.port),
+            });
+    }
+    ports
+}
+
+/// The ports the SYN proxy answers that are an administrators' way in on
+/// a network it answers them on ([`administrators`]): where no address is
+/// remembered past its ceiling (A-8 (a)).
+pub(super) fn forgotten_ports(config: &Config) -> std::collections::BTreeSet<u16> {
+    let proxied = filtering::proxied(config);
+    administrators(config)
+        .into_iter()
+        .filter(|way| {
+            way.protocol == Protocol::Tcp
+                && proxied.iter().any(|opening| {
+                    opening.port == way.port && opening.network == way.network.name.value
+                })
+        })
+        .map(|way| way.port)
+        .collect()
+}
+
+/// The wider of two ceilings, each of its parts on its own: the greater
+/// rate, told in a minute's tokens, and the greater burst, whichever of the
+/// two each comes from, so that neither kind's clients are held below their
+/// own ceiling in either part.
+pub(super) fn wider(one: Limit, other: Limit) -> Limit {
+    let a_minute =
+        |limit: &Limit| u64::from(limit.rate.get()) * u64::from(60 / limit.per.seconds());
+    let faster = if a_minute(&other) > a_minute(&one) {
+        other
+    } else {
+        one
+    };
+    Limit {
+        burst: one.burst.max(other.burst),
+        ..faster
+    }
 }
