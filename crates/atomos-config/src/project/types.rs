@@ -969,8 +969,10 @@ impl Described for Site {
 pub struct ProjectNetwork {
     /// Its name.
     pub name: Spanned<String>,
-    /// Its addresses, `192.168.10.0/24`; absent where somebody else hands
-    /// an address on it.
+    /// Its addresses, `192.168.10.0/24`; on a network somebody else runs,
+    /// where it is said: what an inward service is accepted from where the
+    /// internet is behind it (Q-330), and where it is not, what the lease's
+    /// table answers for beside the private ranges (finding acts-r5-1).
     #[serde(default)]
     pub range: Option<Spanned<String>>,
     /// What the internet is to it, for every machine on it (Q-330).
@@ -1090,8 +1092,10 @@ impl Described for ProjectNetwork {
                     Absence::Nothing(
                         "none, where somebody else runs it and hands out an address on it",
                     ),
-                    "Its addresses, `192.168.10.0/24`; absent where somebody else hands an address \
-                        on it.",
+                    "Its addresses, `192.168.10.0/24`; on a network somebody else runs, where it \
+                        is said: what an inward service is accepted from where the internet is \
+                        behind it, and where it is not, what the lease's table answers for beside \
+                        the private ranges.",
                 ),
                 Field::of(
                     internet,

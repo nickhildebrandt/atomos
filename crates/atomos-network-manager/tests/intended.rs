@@ -20,15 +20,15 @@ use atomos_ip_address::{Family, Prefix};
 use atomos_netlink::route::{Congestion, InetSetting};
 use atomos_network_manager::intended::{
     Card, Facts, IntendedLink, IntendedOffload, IntendedRoute, IntendedRule, IntendedSetting,
-    LEARNT_TABLES, Lease, LeaseRoute, Offload, RULE_LEARNT, intended, offloads, settings,
+    Lease, LeaseRoute, Offload, intended, offloads, settings,
 };
 use atomos_network_manager::kernel::MAIN;
 use atomos_network_manager::profile::layer::{Change, Key, Layer};
 use atomos_network_manager::profile::{Kind, Owner, Profile, Wired, Wlan};
 use atomos_network_manager::wifi::security::Proven;
 use atomos_network_plan::{
-    Addressing, CongestionControl, InterfaceName, Link, LinkKind, OrderedPlan, Place, Plan, Route,
-    Rule, WayOut,
+    Addressing, CongestionControl, InterfaceName, LEARNT_AT_MOST, LEARNT_TABLES, Link, LinkKind,
+    OrderedPlan, Place, Plan, RULE_LEARNT, Route, Rule, WayOut,
 };
 use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 use proptest::strategy::Strategy;
@@ -145,8 +145,9 @@ fn a_lease_without_a_router_or_place_or_on_a_fixed_network_is_read_as_it_is() {
     let mut plan = gateway().into_plan();
     let mut facts = leased();
     // A way out with no place: a table of the network's own, never `main`,
-    // asked by a rule after `main`'s; of no metric -- an IPv6 router's of
-    // 1024, as the kernel holds it.
+    // asked by a rule after `main`'s and after every learnt network's that
+    // is no way out; of no metric -- an IPv6 router's of 1024, as the
+    // kernel holds it.
     plan.networks
         .iter_mut()
         .filter(|network| network.name == name("uplink"))
@@ -176,7 +177,7 @@ fn a_lease_without_a_router_or_place_or_on_a_fixed_network_is_read_as_it_is() {
     }));
     assert!(wanted.rules.contains(&IntendedRule {
         family: Family::Ipv6,
-        priority: RULE_LEARNT,
+        priority: RULE_LEARNT + LEARNT_AT_MOST,
         table: LEARNT_TABLES,
         mark: None,
         suppress_prefix_length: None,
@@ -505,6 +506,101 @@ fn a_learnt_network_that_is_no_way_out_gets_no_default_but_its_routes() {
         mark: None,
         suppress_prefix_length: None,
     }));
+}
+
+/// Verifies: REQ-NET-874. Technique: partition (a machine's one way out of
+/// no place first among the plan's learnt networks -- `iot` before
+/// `uplink` and `lab`, two learnt networks that are no way out -- the order
+/// develop asked them in).
+/// Oracle: decision 0137 section 5 (a network that is no way out is asked
+/// before every way out's whole table), the study leasewayout's F2: under
+/// develop's order the way out's default answered every destination first,
+/// and the lab's lease route never.
+#[test]
+fn every_network_that_is_no_way_out_is_asked_before_the_one_way_out_whatever_its_name() {
+    let mut plan = gateway().into_plan();
+    for network in &mut plan.networks {
+        if network.name == name("iot") {
+            network.addressing = Addressing::Learnt;
+            network.way_out = Some(WayOut {
+                place: None,
+                congestion: None,
+            });
+        } else if network.name == name("lab") || network.name == name("uplink") {
+            network.addressing = Addressing::Learnt;
+            network.way_out = None;
+        }
+    }
+    let via = |text: &str| Some(IpAddr::V4(text.parse().expect("an address")));
+    let facts = Facts {
+        leases: [
+            (
+                name("iot"),
+                Lease {
+                    local: prefix("203.0.113.10/24"),
+                    router: via("203.0.113.1"),
+                    routes: Vec::new(),
+                },
+            ),
+            (
+                name("lab"),
+                Lease {
+                    local: prefix("10.9.0.10/24"),
+                    router: via("10.9.0.1"),
+                    routes: vec![LeaseRoute {
+                        destination: prefix("10.20.0.0/16"),
+                        gateway: via("10.9.0.1"),
+                    }],
+                },
+            ),
+            (
+                name("uplink"),
+                Lease {
+                    local: prefix("172.20.0.10/24"),
+                    router: via("172.20.0.1"),
+                    routes: vec![LeaseRoute {
+                        destination: prefix("172.21.0.0/16"),
+                        gateway: via("172.20.0.1"),
+                    }],
+                },
+            ),
+        ]
+        .into_iter()
+        .collect(),
+        ..Facts::default()
+    };
+    let plan = plan.ordered().expect("an order");
+    let wanted = intended(&plan, &Layer::default(), &facts);
+    let asking = |table: u32| {
+        wanted
+            .rules
+            .iter()
+            .find(|rule| rule.table == table && rule.mark.is_none())
+            .map(|rule| rule.priority)
+    };
+    // The way out first by name, its default in the first learnt table.
+    assert!(wanted.routes.iter().any(|route| {
+        route.link == name("iot")
+            && route.table == LEARNT_TABLES
+            && route.destination == prefix("0.0.0.0/0")
+    }));
+    let way_out = asking(LEARNT_TABLES).expect("the way out's table is asked");
+    assert_eq!(way_out, RULE_LEARNT + LEARNT_AT_MOST);
+    // The plan's order -- lan, iot, uplink, lab, vpn -- is the learnt
+    // networks' places: iot the first, uplink the second, lab the third.
+    for (network, index) in [("uplink", 1), ("lab", 2)] {
+        assert!(
+            wanted.routes.iter().any(|route| {
+                route.link == name(network) && route.table == LEARNT_TABLES + index
+            })
+        );
+        let asked = asking(LEARNT_TABLES + index).expect("its table is asked");
+        assert_eq!(asked, RULE_LEARNT + index, "{network}");
+        assert!(
+            asked < way_out,
+            "{network} asked after the way out's default"
+        );
+    }
 }
 
 #[test]
@@ -1253,7 +1349,7 @@ fn shaped() -> impl Strategy<Value = (Plan, Vec<IntendedLink>)> {
         ]
         .into_iter()
         .collect(),
-        ..leased()
+        ..Facts::default()
     };
     let links = intended(&gateway(), &Layer::new(true, []), &facts).links;
     (

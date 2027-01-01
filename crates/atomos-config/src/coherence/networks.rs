@@ -4,14 +4,14 @@
 
 use std::collections::BTreeMap;
 
-use atomos_ip_address::Prefix;
+use atomos_ip_address::{Prefix, WIDEST_LEASE_ROUTE};
 use atomos_network_plan::{pppoe_port, pppoe_vlan};
 use atomos_yaml::Spanned;
 
 use super::{Anchor, Contradiction, location};
 use crate::error::{Error, Location};
 use crate::schema::hardware::Hardware;
-use crate::schema::networks::{Fixed, Internet, Network, Role, parse_range};
+use crate::schema::networks::{Addressing, Fixed, Internet, Network, Role, parse_range};
 use crate::schema::{Config, NameInUse};
 
 /// Every network check, in the order a reader would ask the questions.
@@ -25,6 +25,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     providers_have_a_fixed_address(path, config)?;
     providers_have_room_for_clients(path, config)?;
     networks_do_not_overlap(path, config)?;
+    a_range_aside_is_no_wider_than_a_lease_route(path, config)?;
     a_served_network_needs_a_domain(path, config)?;
     subdomains_hide_no_name(path, config)?;
     dhcp_ranges_do_not_include_us(path, config)?;
@@ -413,18 +414,49 @@ fn providers_have_room_for_clients(path: &str, config: &Config) -> Result<(), Er
     Ok(())
 }
 
+/// No two networks of the machine share an address: each fixed address's
+/// network -- a way out's router among its addresses (Q-275) -- and each
+/// written `range`, which a network somebody else runs numbers its leases
+/// from and, on a network that is no way out, its lease's table answers for
+/// (finding acts-r5-1, the study leasewayout's G1). A range that shared an
+/// address with another network -- the way out's own subnet and router
+/// above all -- would have that address answered by the side network's
+/// lease.
 fn networks_do_not_overlap(path: &str, config: &Config) -> Result<(), Error> {
-    let ranges: Vec<(&Network, Prefix)> = config
+    let ranges: Vec<(&Network, Prefix, (Location, &str, String))> = config
         .networks
         .iter()
-        .filter_map(|n| Some((n, n.address.value.fixed()?.network())))
+        .flat_map(|network| {
+            let fixed = network.address.value.fixed().map(|fixed| {
+                (
+                    network,
+                    fixed.network(),
+                    (
+                        location(&network.address),
+                        "networks.address",
+                        network.address.value.to_string(),
+                    ),
+                )
+            });
+            // A range as its network, read in its form already (its own
+            // check, `networks.range`).
+            let range = network.range.as_ref().and_then(|range| {
+                Some((
+                    network,
+                    range.value.parse::<Prefix>().ok()?.network(),
+                    (location(range), "networks.range", range.value.clone()),
+                ))
+            });
+            fixed.into_iter().chain(range)
+        })
         .collect();
 
-    for (index, (network, prefix)) in ranges.iter().enumerate() {
-        for (other, other_prefix) in ranges.iter().take(index) {
+    for (index, (network, prefix, here)) in ranges.iter().enumerate() {
+        for (other, other_prefix, there) in ranges.iter().take(index) {
             // Whether either holds the other: a subnet sitting inside a
-            // larger one overlaps it as much as an equal one.
-            if !prefix.overlaps(*other_prefix) {
+            // larger one overlaps it as much as an equal one. A network's
+            // own router lies in its own subnet.
+            if !prefix.overlaps(*other_prefix) || network.name.value == other.name.value {
                 continue;
             }
             return Err(two_of_a_kind(
@@ -433,20 +465,58 @@ fn networks_do_not_overlap(path: &str, config: &Config) -> Result<(), Error> {
                     "networks {:?} and {:?} cover the same addresses",
                     other.name.value, network.name.value
                 ),
-                (
-                    location(&network.address),
-                    "networks.address",
-                    network.address.value.to_string(),
-                ),
-                (
-                    location(&other.address),
-                    "networks.address",
-                    other.address.value.to_string(),
-                ),
+                here.clone(),
+                there.clone(),
                 "an address in the overlap belongs to both networks, so which one carries it \
                  is decided by routing order rather than by this file",
             ));
         }
+    }
+    Ok(())
+}
+
+/// A network that is no way out, learnt by DHCP, says no `range` wider than
+/// a /8 (finding acts-r5-1): its lease's table answers every address of
+/// it, so a range of `0.0.0.0/1` or wider would answer the internet by its
+/// lease's routes -- the way out made of a network that is none.
+fn a_range_aside_is_no_wider_than_a_lease_route(path: &str, config: &Config) -> Result<(), Error> {
+    for network in &config.networks {
+        if network.is_way_out() || network.address.value != Addressing::Dhcp {
+            continue;
+        }
+        // A range is read in its form already (its own check,
+        // `networks.range`).
+        let Some((range, prefix)) = network.range.as_ref().and_then(|range| {
+            let prefix = range.value.parse::<Prefix>().ok()?;
+            Some((range, prefix))
+        }) else {
+            continue;
+        };
+        if prefix.length() >= WIDEST_LEASE_ROUTE {
+            continue;
+        }
+        return Err(Contradiction {
+            path: path.to_owned(),
+            problem: format!(
+                "the range of {:?}, which is no way out, is wider than a /{WIDEST_LEASE_ROUTE}",
+                network.name.value
+            ),
+            primary: Anchor {
+                file: None,
+                location: location(range),
+                field: "networks.range".to_owned(),
+                note: format!(
+                    "{}: its lease's routes would answer every address of it",
+                    range.value
+                ),
+            },
+            related: Vec::new(),
+            remedy: format!(
+                "write the subnet the network's server numbers it from, a /{WIDEST_LEASE_ROUTE} or \
+                 narrower; where the internet is behind the network, say so with `internet:`"
+            ),
+        }
+        .at());
     }
     Ok(())
 }

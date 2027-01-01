@@ -206,6 +206,28 @@ pub fn zoned(address: IpAddr) -> bool {
     address.is_ipv6() && scope(address) == Scope::LinkLocal
 }
 
+/// The networks of somebody's own and the carriers' shared one, of
+/// `family`, in order: the blocks of [`Scope::Private`] and
+/// [`Scope::Shared`] -- of IPv4, RFC 1918's three and RFC 6598's
+/// `100.64.0.0/10`; of IPv6, the unique local addresses. What a lease on
+/// a network that is no way out may route to, and nothing beyond it (Q-330):
+/// one list, which the DHCP client's policy and the rules a profile asks
+/// such a lease's table by are both drawn from.
+#[must_use]
+pub fn private_blocks(family: Family) -> Vec<Prefix> {
+    blocks(family, |scope, _| {
+        matches!(scope, Scope::Private | Scope::Shared)
+    })
+}
+
+/// The widest route a DHCP lease may make, and so the widest `range` a
+/// network that is no way out may say: a /8. A wider route is a default in
+/// disguise, whatever its server calls it; a /8 is as wide as the widest of
+/// the [`private_blocks`], so that a lease on a network that is no way out
+/// may route a whole private block and nothing wider. One bound, which the
+/// DHCP client's policy and the configuration's check both read.
+pub const WIDEST_LEASE_ROUTE: u8 = 8;
+
 /// The fewest networks of `family` that hold exactly the addresses whose
 /// most specific block `keeps` -- given its scope and reach, those of an
 /// address no block holds being [`Scope::Global`] and [`Reach::Global`]
@@ -248,7 +270,8 @@ mod tests {
 
     use super::{
         BLOCKS, IPV4_MAPPED, IPV6_LINK_LOCAL, IPV6_SITE_LOCAL, LOCAL_NETWORK, Reach, Scope,
-        assignable, block, blocks, globally_reachable, scope, zoned,
+        WIDEST_LEASE_ROUTE, assignable, block, blocks, globally_reachable, private_blocks, scope,
+        zoned,
     };
     use crate::prefix::{Family, Prefix};
 
@@ -455,5 +478,61 @@ mod tests {
                 "224.0.0.0/3",
             ]
         );
+    }
+
+    /// Verifies: REQ-NET-872. Technique: exhaustive. Oracle: reference.
+    /// The private blocks are the networks of somebody's own and the carriers'
+    /// shared one, of each family, in order (RFC 1918, RFC 6598, RFC 4193;
+    /// Q-330). Inputs: the whole list of each family, and the addresses just
+    /// outside each IPv4 block. Decided by: the RFCs, worked by hand.
+    #[test]
+    fn the_private_blocks_are_rfc_1918_s_three_the_shared_one_and_ula() {
+        let written = |family| -> Vec<String> {
+            private_blocks(family)
+                .iter()
+                .map(ToString::to_string)
+                .collect()
+        };
+        assert_eq!(
+            written(Family::Ipv4),
+            [
+                "10.0.0.0/8",
+                "100.64.0.0/10",
+                "172.16.0.0/12",
+                "192.168.0.0/16"
+            ]
+        );
+        assert_eq!(written(Family::Ipv6), ["fc00::/7"]);
+        let blocks = private_blocks(Family::Ipv4);
+        for outside in [
+            "9.255.255.255",
+            "11.0.0.0",
+            "100.63.255.255",
+            "100.128.0.0",
+            "172.15.255.255",
+            "172.32.0.0",
+            "192.167.255.255",
+            "192.169.0.0",
+        ] {
+            assert!(
+                !blocks.iter().any(|block| block.contains(address(outside))),
+                "{outside}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-NET-872, REQ-NET-875. Technique: boundary. Oracle:
+    /// reference. The widest route a lease may make is as wide as the widest
+    /// private block of IPv4, so that a lease on a network that is no way
+    /// out may route `10.0.0.0/8` whole and nothing wider. Decided by: RFC
+    /// 1918's widest block, worked by hand.
+    #[test]
+    fn the_widest_lease_route_is_the_widest_private_block() {
+        let widest = private_blocks(Family::Ipv4)
+            .into_iter()
+            .map(Prefix::length)
+            .min()
+            .expect("blocks");
+        assert_eq!((WIDEST_LEASE_ROUTE, widest), (8, 8));
     }
 }

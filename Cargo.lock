@@ -3866,6 +3866,7 @@ dependencies = [
  "atomos-confinement",
  "atomos-cryptography",
  "atomos-dbus",
+ "atomos-dhcp",
  "atomos-dns",
  "atomos-error",
  "atomos-hexadecimal",

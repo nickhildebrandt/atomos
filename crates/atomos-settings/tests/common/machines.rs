@@ -4,6 +4,8 @@
 //! declares them, and the settings that put them on its sockets -- each
 //! shape of wiring the profiles and the network plan are both made for.
 
+use std::fmt::Write as _;
+
 use atomos_network_plan::{Authentication, Plan, Renewal};
 use atomos_settings::{Address, Declared, Peer, Place, Settings, Tunnel, Wlan, plan};
 
@@ -22,6 +24,7 @@ pub(crate) fn declared() -> Vec<Declared> {
             resolvers: Vec::new(),
             wlan: None,
             joined: None,
+            range: None,
         },
         Declared {
             name: "guests".to_owned(),
@@ -33,6 +36,7 @@ pub(crate) fn declared() -> Vec<Declared> {
             resolvers: Vec::new(),
             wlan: None,
             joined: None,
+            range: None,
         },
         Declared {
             name: "office".to_owned(),
@@ -44,6 +48,7 @@ pub(crate) fn declared() -> Vec<Declared> {
             resolvers: Vec::new(),
             wlan: Some(wlan("Office 5GHz")),
             joined: None,
+            range: None,
         },
     ]
 }
@@ -62,6 +67,7 @@ pub(crate) fn fixed() -> Vec<Declared> {
         resolvers: vec!["9.9.9.9".to_owned(), "149.112.112.112".to_owned()],
         wlan: None,
         joined: None,
+        range: None,
     };
     networks
 }
@@ -148,6 +154,7 @@ pub(crate) fn uplink(authentication: Authentication) -> Vec<Declared> {
         resolvers: Vec::new(),
         wlan: None,
         joined: None,
+        range: None,
     };
     networks
 }
@@ -199,6 +206,7 @@ pub(crate) fn tunnelled() -> Vec<Declared> {
         resolvers: Vec::new(),
         wlan: None,
         joined: None,
+        range: None,
     });
     networks
 }
@@ -247,6 +255,7 @@ pub(crate) fn linked() -> Vec<Declared> {
         resolvers: Vec::new(),
         wlan: None,
         joined: None,
+        range: None,
     });
     networks
 }
@@ -276,4 +285,54 @@ pub(crate) fn nth(nth: u32) -> Place {
 pub(crate) fn planned(declared: &[Declared], settings: &Settings) -> Plan {
     plan(declared, &[], settings, None)
         .unwrap_or_else(|error| panic!("bound: {}", atomos_error::said(&error)))
+}
+
+/// A network learnt by DHCP that is no way out, `range` its written range
+/// where it has one.
+pub(crate) fn side(name: &str, range: Option<&str>) -> Declared {
+    Declared {
+        name: name.to_owned(),
+        address: Address::Dhcp,
+        vlan: None,
+        way_out: false,
+        place: None,
+        gateway: None,
+        resolvers: Vec::new(),
+        wlan: None,
+        joined: None,
+        range: range.map(str::to_owned),
+    }
+}
+
+/// The gateway of the settings tests -- its private and guest networks, its
+/// wireless way out `office` -- and two side networks learnt by DHCP: a lab
+/// numbered privately, and a storage network numbered from public space
+/// with its range written.
+pub(crate) fn sided() -> Vec<Declared> {
+    let mut networks = declared();
+    networks.push(side("lab", None));
+    networks.push(side("storage", Some("192.0.2.0/24")));
+    networks
+}
+
+/// The settings of [`sided`]'s gateway: the side networks each on a socket
+/// of its own, and any `more` networks after them, each on a socket of its
+/// own.
+pub(crate) fn sided_settings(more: &[String]) -> Settings {
+    let mut text = "hostname: gw01\nnetworks:\n  - network: private\n    socket: \
+                    a4:bb:6d:00:1f:02\n    tagged: false\n  - network: guests\n    socket: \
+                    a4:bb:6d:00:1f:02\n    tagged: true\n  - network: office\n    socket: \
+                    a4:bb:6d:00:1f:09\n    tagged: false\n  - network: lab\n    socket: \
+                    a4:bb:6d:00:1f:0a\n    tagged: false\n  - network: storage\n    socket: \
+                    a4:bb:6d:00:1f:0b\n    tagged: false\n"
+        .to_owned();
+    for (at, network) in more.iter().enumerate() {
+        let _ = write!(
+            text,
+            "  - network: {network}\n    socket: a4:bb:6d:00:{:02x}:{:02x}\n    tagged: false\n",
+            at / 256,
+            at % 256
+        );
+    }
+    Settings::read(&text).expect("settings")
 }
