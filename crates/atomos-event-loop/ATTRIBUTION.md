@@ -7,12 +7,11 @@
 This crate, atomos's event loop, is adopted code: the part of
 **calloop** 0.14.5 (repository <https://github.com/Smithay/calloop>,
 crates.io's `calloop-0.14.5.crate`, SHA-256
-`43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e`) that the
-programs waiting on it use -- the compositor, its Wayland frontend
-atomos-wayland, atomos-notifications, atomos-reflect and atomos-reactor --
-taken in, restructured and cut down, as decision 0149 records. calloop is named here as the origin
-only; the code is atomos's own, held to atomos's whole standard, and
-compatible with nothing upstream.
+`43b32313e937c8721c9d17ee9bf60699a6402b4b7c2cb6ac1bee0ffcaa4b4e5e`) that
+atomos's programs use, taken in, restructured and cut down, as decision
+0149 records. calloop is named here as the origin only; the code is
+atomos's own, held to atomos's whole standard, and compatible with nothing
+upstream.
 
 Upstream is watched: the CI driver (`cargo xtask __adopted`) fails the `deps`
 stage where an advisory names the version followed, and a newer calloop
@@ -68,21 +67,37 @@ the call returns, never logged.
 
 Within the modules followed, the crate does not keep calloop's unbounded
 channel (every channel here has a bound, and a send into a full one is
-refused: `src/channel.rs`), its executor of futures (`calloop:src/sources/futures.rs`:
-no future runs on this loop; a source's readiness goes to its callback),
-its stream source (`calloop:src/sources/stream.rs`: values sent from other threads
-come through the bounded channel), its transient source
+refused: `src/channel.rs`), its executor of futures
+(`calloop:src/sources/futures.rs`: no future runs on this loop; a source's
+readiness goes to its callback), its stream source
+(`calloop:src/sources/stream.rs`: values sent from other threads come
+through the bounded channel), its transient source
 (`calloop:src/sources/transient.rs`: a source leaves the loop by the
 `PostAction::Remove` it returns and is dropped with it), the pipe and IOCP
-backends of its ping (`calloop:src/sources/ping/pipe.rs`, `calloop:src/sources/ping/iocp.rs`:
-atomos runs on Linux alone, where calloop takes the eventfd too), its idle
-callbacks, `LoopSignal`, `run`, `block_on`, weak handle and the extra
-lifecycle events of a source (`before_sleep`, `before_handle_events`): the
-compositor, atomos-wayland and atomos-reactor drive the loop by
-`EventLoop::dispatch` -- or `dispatch_until`, whose wait ends at a moment
-rather than after a timeout (atomos's own, measurement 0568) -- in loops of
-their own and wake it by a `Ping`. The modules left out whole are under
-`## Not taken`.
+backends of its ping (`calloop:src/sources/ping/pipe.rs`,
+`calloop:src/sources/ping/iocp.rs`: atomos runs on Linux alone, where
+calloop takes the eventfd too), its idle callbacks, `block_on`, weak handle,
+`LoopSignal`'s wakeup, or a source's extra lifecycle event
+`before_handle_events`: no work runs on the loop but its sources' callbacks
+and a run's turn, and another thread wakes the loop by a `Ping`. It keeps
+`run` and `LoopSignal`'s stop as `EventLoop::run` and its `Stop`, on the
+loop's own thread -- a stop asked by a callback, or by the run's turn, which
+hands the program's work between two waits and says how long the next may
+last --, and of the extra lifecycle events `before_sleep`, asked of the
+sources whose `ASKED_BEFORE_SLEEP` says so and that are not disabled, which
+answer whether they hold events. Where a run's turn, which answers a timeout
+alone, does not serve, a program drives the loop by a form of
+`EventLoop::dispatch` in a loop of its own: the compositor by
+`dispatch_woken`, which hands it its waking before any callback runs -- to
+tell systemd it is watched --, and atomos-reactor by `dispatch_until`, whose
+wait ends at a moment rather than after a timeout (atomos's own, measurement
+0568). Beyond calloop, the loop keeps whether a source is disabled, so that
+a disabled source is handed no event -- not one the dispatch under way found
+for it --, asked nothing and left out of the polling by `update`, and
+`disable` and `enable` answer alike whatever the source's kind; and a
+dispatch reads at most 32 signals, as many as a wait takes in ready
+descriptors, so that a flood of signals holds no dispatch, and no timer, for
+its length. The modules left out whole are under `## Not taken`.
 
 No calloop release follows 0.14.5. calloop's main branch after it changes
 two followed files: commit `c4f43a4` moves `calloop:src/sources/signals.rs` from
@@ -136,10 +151,10 @@ keep.
 - `calloop:src/loop_logic.rs` `dispatch_idle` -- not ported: tests idle callbacks, which the crate does not keep: work after a dispatch is its caller's, or a `Ping`'s callback
 - `calloop:src/loop_logic.rs` `cancel_idle` -- not ported: tests idle callbacks, which the crate does not keep
 - `calloop:src/loop_logic.rs` `wakeup` -- not ported: tests `LoopSignal`'s wakeup, which the crate does not keep: a `Ping` wakes the loop
-- `calloop:src/loop_logic.rs` `wakeup_stop` -- not ported: tests `LoopSignal` and `run`, which the crate does not keep: its callers drive `EventLoop::dispatch` in loops of their own
-- `calloop:src/loop_logic.rs` `additional_events` -- not ported: tests a source's extra lifecycle events (`before_sleep`, `before_handle_events`), which the crate does not keep
-- `calloop:src/loop_logic.rs` `default_additional_events` -- not ported: tests the extra lifecycle events, which the crate does not keep
-- `calloop:src/loop_logic.rs` `additional_events_synthetic` -- not ported: tests the extra lifecycle events, which the crate does not keep
+- `calloop:src/loop_logic.rs` `wakeup_stop` -- not ported: tests a stop and a wakeup of `LoopSignal` sent from another thread, which the crate does not keep: its `Stop` is asked on the loop's own thread, and `tests/dispatch.rs`'s `a_run_turns_until_a_stop_is_asked_and_its_turn_comes_before_each_dispatch` holds `run`
+- `calloop:src/loop_logic.rs` `additional_events` -- not ported: tests `before_sleep` paired with `before_handle_events`, which the crate does not keep; its `before_sleep` is held by `tests/dispatch.rs`'s four tests of a source that holds events, and a disabled source not asked by `tests/disabled.rs`
+- `calloop:src/loop_logic.rs` `default_additional_events` -- not ported: tests the default forms of both extra lifecycle events through `EventSource` for `Box` and `&mut`, which the crate does not keep; a source that does not ask is never asked, `tests/dispatch.rs`'s `a_source_that_does_not_ask_is_not_asked`
+- `calloop:src/loop_logic.rs` `additional_events_synthetic` -- not ported: tests an event `before_sleep` makes up, paired with `before_handle_events`, which the crate does not keep; a held source told with its descriptor quiet is `tests/dispatch.rs`'s `a_source_that_holds_events_while_its_descriptor_is_quiet_is_told_them_readable`
 - `calloop:src/loop_logic.rs` `insert_bad_source` -> `tests/upstream.rs` `a_descriptor_epoll_cannot_watch_is_refused_and_not_inserted` -- ported: there a number no descriptor has; here `Generic` holds an open descriptor by its type, so the bad source is one epoll cannot watch: a regular file
 - `calloop:src/loop_logic.rs` `invalid_token` -> `tests/upstream.rs` `the_token_of_a_source_that_left_is_refused` -- ported
 - `calloop:src/loop_logic.rs` `insert_source_no_interest` -> `tests/upstream.rs` `a_descriptor_watched_for_its_hang_up_alone_is_inserted` -- ported: there an empty interest; here a descriptor watched for its hang-up alone
@@ -151,7 +166,7 @@ keep.
 - `calloop:src/loop_logic.rs` `block_on_test` -- not ported: tests `block_on`, calloop's executor of a future, which the crate does not keep
 - `calloop:src/loop_logic.rs` `block_on_early_cancel` -- not ported: tests `block_on`, which the crate does not keep
 - `calloop:src/loop_logic.rs` `reuse` -> `tests/upstream.rs` `a_timer_s_callback_inserts_a_timer_that_fires_in_its_place` -- ported: there the timer removes itself by its token; here by what it returns
-- `calloop:src/loop_logic.rs` `drop_of_subsource` -- not ported: tests a part dropped in `before_sleep`, an extra lifecycle event the crate does not keep
+- `calloop:src/loop_logic.rs` `drop_of_subsource` -- not ported: tests an event `before_sleep` names by a later part's token, which the crate's `before_sleep` does not: it answers whether the source holds events, handed by its first part's token; a held source that leaves by what it returns is `tests/dispatch.rs`'s `a_source_that_holds_events_is_told_them_once_with_what_the_wait_found`
 - `calloop:src/loop_logic.rs` `weak_loop_handle` -- not ported: tests `WeakLoopHandle`, which the crate does not keep: a callback holds a `LoopHandle`
 - `calloop:src/token.rs` `overflow_subid` -> `tests/upstream.rs` `a_source_that_asks_for_more_parts_than_a_token_numbers_is_refused` -- ported: there a panic; here an error
 - `calloop:src/io.rs` -- not ported: tests `Async`, the adapter of a descriptor to futures, which the crate does not keep (`## Not taken`: `calloop:src/io.rs`)
@@ -159,7 +174,7 @@ keep.
 - `calloop:tests/signals.rs` `single_usr1` -- not ported: run against this crate from a scratch crate as a like scenario, it passes; `tests/signals.rs`'s `a_signal_sent_to_the_process_is_handed_to_the_callback_and_never_acted_on` holds the case
 - `calloop:tests/signals.rs` `usr2_added_afterwards` -- not ported: tests `Signals::add_signals`, which the crate does not keep: a source's signals are fixed when it is made
 - `calloop:tests/signals.rs` `usr2_signal_removed` -- not ported: tests `Signals::remove_signals`, which the crate does not keep: a source's signals are fixed when it is made
-- `calloop` documentation examples: 11 -- none ported: three run by rustdoc (the crate root's, which drives `LoopSignal` and `run`; `src/sources/generic.rs`'s, which chooses an `Interest` and a `Mode`; and `LoopHandle::downgrade`'s) and eight marked `none`, never compiled, of the batch registration macros (three, `src/macros.rs`) and the transient source (five, `src/sources/transient.rs`), none of which the crate keeps; the crate root holds an example of its own, a timer fired once by `EventLoop::dispatch`
+- `calloop` documentation examples: 11 -- none ported: three run by rustdoc (the crate root's, a timer that stops `run` by a `LoopSignal` handed as the loop's data, where the crate's `Stop` is held by the callback; `src/sources/generic.rs`'s, which chooses an `Interest` and a `Mode`; and `LoopHandle::downgrade`'s) and eight marked `none`, never compiled, of the batch registration macros (three, `src/macros.rs`) and the transient source (five, `src/sources/transient.rs`), none of which the crate keeps; the crate root holds an example of its own, a timer fired once by `EventLoop::dispatch`
 
 calloop's `examples/` (two programs) and `benches/` (one, the timer's) are
 no tests and are not carried: the timer's cost is measured by measurement
@@ -177,6 +192,8 @@ no tests and are not carried: the timer's cost is measured by measurement
 - `calloop:src/loop_logic.rs` `LoopInner` -> `src/event_loop.rs` `Inner`
 - `calloop:src/loop_logic.rs` `LoopInner::sources` -> `src/event_loop.rs` `Inner::slots`
 - `calloop:src/loop_logic.rs` `EventLoop::try_new` -> `src/event_loop.rs` `EventLoop::new`
+- `calloop:src/loop_logic.rs` `EventLoop::get_signal` -> `src/event_loop.rs` `EventLoop::stop`
+- `calloop:src/loop_logic.rs` `LoopSignal` -> `src/event_loop.rs` `Stop` -- its stop alone, on the loop's own thread
 - `calloop:src/sources/channel.rs` `sync_channel` -> `src/channel.rs` `channel` -- the bounded channel, the one kept; calloop's unbounded `channel` is not
 - `calloop:src/sources/channel.rs` `SyncSender` -> `src/channel.rs` `Sender` -- calloop's unbounded `Sender` is not kept
 - `calloop:src/sources/channel.rs` `SyncSender::try_send` -> `src/channel.rs` `Sender::send` -- the one way to send, refusing when full
@@ -210,22 +227,22 @@ no tests and are not carried: the timer's cost is measured by measurement
 What of its upstream's `src/` the crate did not take, a unit each, and why
 (CONTRIBUTING §5d rule 47; the units are `ci/adopted/calloop.units`).
 
-- `calloop:src/io.rs` -- its adapter of a descriptor to futures (`Async`, `Readable`, `Writable`, made by `LoopHandle::adapt_io`): no future runs on this loop, a descriptor's readiness goes to its source's callback, and the servers' connections are read and written by `atomos-reactor` through this crate's `Duplex` (decision 0381)
+- `calloop:src/io.rs` -- its adapter of a descriptor to futures (`Async`, `Readable`, `Writable`, made by `LoopHandle::adapt_io`): no future runs on this loop, a descriptor's readiness goes to its source's callback, and the servers' connections are read and written by `atomos-reactor` through this crate's `Generic` and its holder's end, `Watching` (decision 0381)
 - `calloop:src/macros.rs` -- `batch_register!`, `batch_reregister!` and `batch_unregister!`, which register a composed source's parts in one statement: a composed source here (`PingSource`, `Channel`, `Signals`) calls its parts' methods in turn and returns the first failure, as `EventSource`'s methods are written
 
 ## Files
 
 - `calloop:src/error.rs` -> `src/error.rs` -- one `Error` of five kinds, each naming what failed (the kernel's call, a source, the tokens, a stale or a busy source), a source's own error its cause, and no `InsertError`, `Result` alias or conversion into `io::Error`, a refused source dropped rather than handed back: a failure is told by the call the kernel refused, and no caller takes a refused source back
-- `calloop:src/lib.rs` -> `src/lib.rs` -- the crate's description rewritten for what is kept, its sources, `Interest`, `Poll` and `Readiness` re-exported at the root, and no `Mode`, `LoopSignal`, `InsertError` or `io` module: those parts are not kept (`## What atomos changed`, `## Not taken`)
+- `calloop:src/lib.rs` -> `src/lib.rs` -- the crate's description rewritten for what is kept, its sources, `Interest`, `Poll`, `Readiness`, `Stop` (calloop's `LoopSignal`) and `dispatches_to_hand` re-exported at the root, and no `Mode`, `InsertError` or `io` module: those parts are not kept (`## What atomos changed`, `## Not taken`)
 - `calloop:src/list.rs` -> `src/event_loop.rs` -- the places of the sources and their generations kept in the loop's shared part, a place retired once its generations are spent, so that no token names a later source, a vacant place taken from a list of free places rather than searched for, and a loop out of places an error (`Error::Exhausted`) rather than a panic: an insertion costs the same however many sources the loop holds, and running out fails the insertion rather than the process
-- `calloop:src/loop_logic.rs` -> `src/event_loop.rs` -- `EventLoop` and `LoopHandle` without idle callbacks, `LoopSignal`, `run`, `block_on`, a weak handle, futures, the extra lifecycle events but `before_sleep`, a lifetime of borrowed callbacks or logging; a failed dispatch ends the loop, and a loop dropped drops its sources; the sources that ask it asked before each wait, a held one's events handed first and once by its first part's token, though the wait brings that token too; every failure returned rather than logged, a callback's own source taken out by the handle refused (`Error::Busy`), a wait a signal interrupts resumed for what is left of its timeout, and a dispatch whose wait ends at a moment of the loop's clock (`dispatch_until`) beside calloop's timeout: the loop is cut to what the compositor, atomos-wayland and atomos-reactor use (decision 0149), a deadline handed as it is arms the timer descriptor again only where it moves (measurement 0568), and their callers see each failure
+- `calloop:src/loop_logic.rs` -> `src/event_loop.rs` -- `EventLoop` and `LoopHandle` without idle callbacks, `block_on`, a weak handle, futures, the extra lifecycle events but `before_sleep`, a lifetime of borrowed callbacks or logging, and `run` with `LoopSignal`'s stop alone, as `Stop`, on the loop's own thread; a failed dispatch ends the loop, and a loop dropped drops its sources; the loop keeps whether a source is disabled, so that a disabled source is handed no event -- not one the dispatch under way found for it --, asked nothing before a wait, left out of the polling by `update` and unregistered once by `remove`, `disable` and `enable` of a source already so answer alike whatever its kind, and an enabling refused half-way is taken back whole, where calloop leaves that to each source and its `update` of a disabled one fails or registers it again by the source's kind; the most dispatches it takes to reach a ready descriptor's event said by `dispatches_to_hand`; the sources that ask it asked before each wait, a held one's events handed first and once by its first part's token, though the wait brings that token too; every failure returned rather than logged, a callback's own source taken out by the handle refused (`Error::Busy`), a wait a signal interrupts resumed for what is left of its timeout, and a dispatch whose wait ends at a moment of the loop's clock (`dispatch_until`) beside calloop's timeout: the loop is cut to what atomos's programs use (decision 0149), a deadline handed as it is arms the timer descriptor again only where it moves (measurement 0568), a disabled source is out of the polling by construction, whichever kind it is, and their callers see each failure; not-forwarded: waits for the owner
 - `calloop:src/loop_logic.rs` -> `src/token.rs` -- `RegistrationToken` as a place and its generation, two numbers of its own rather than a wrapped inner token: one token type for the loop's numbers, laid out alike on every target
 - `calloop:src/sources/channel.rs` -> `src/channel.rs` -- the bounded channel alone, a send into a full channel refused and its value handed back (`Refused`) rather than waited for, at most the bound handed over at one dispatch rather than at most 1,024, and no `recv` or `try_recv` outside the loop: no thread, the loop's own least of all, is held up by a callback that has not run yet (decision 0149)
 - `calloop:src/sources/generic.rs` -> `src/generic.rs` -- no mode to choose, a descriptor watched for reading unless its `Interest` says otherwise (`Generic::with_interest`, `Generic::set_interest`) or for its hang-up alone (`Generic::hang_up`), level-triggered, its `Readiness` handed to the callback, paused by leaving the epoll set (`Generic::pause`, `Generic::resume`) rather than registered with no interest, watched exclusively where many loops wait on one file (`Generic::exclusive`), its callback's error type a parameter, and its holder's end, `Watching`, by which the holder of a connected socket changes the interest at once: what atomos's sources wait for, a connection with something to send waiting for room to write too, the loop level-triggered alone (decision 0149), and one source for every descriptor, the former own `src/duplex.rs` folded into it (decision 0381)
 - `calloop:src/sources/mod.rs` -> `src/source.rs` -- `EventSource` with an error type of its own, and without metadata, the extra lifecycle events but `before_sleep` -- asked of a source whose `ASKED_BEFORE_SLEEP` says so, answering whether it holds events rather than a readiness and a token -- or its forms for `Box` and `&mut`, and `PostAction` without `Disable` or its combination by `|`: what atomos's sources use, a source's failure the dispatch's `Error::Source`
 - `calloop:src/sources/ping.rs` -> `src/ping.rs` -- the eventfd alone, with no pipe or IOCP backend and no `PingError`: atomos runs on Linux alone, where calloop takes the eventfd too, and a failure is the crate's one `Error`
 - `calloop:src/sources/ping/eventfd.rs` -> `src/ping.rs` -- calloop's counter, counted up by a ping and by the last handle's end and the two told apart by its lowest bit, kept; the eventfd made by atomos-syscall's `eventfd` and read and written as a `File` rather than through rustix's calls on a raw descriptor, the counter read whole, on the `Generic` source: the crate says no `unsafe` and reaches the kernel through atomos-syscall alone
-- `calloop:src/sources/signals.rs` -> `src/signals.rs` -- the signals as atomos-syscall's `Signal` on its `signalfd` and `pthread_sigmask` rather than nix's, a signal handed over as itself rather than in an `Event` of its `siginfo`, the set fixed when the source is made (no `add_signals`, `remove_signals` or `set_signals`), the source made only in a process of one thread, and the mask restored exactly where the signalfd cannot be made and never lifted after, so that a signal pending as the source is dropped is not acted on: a service blocks one set of signals for its life, and a source that fails leaves the thread's mask as it was; and the first signal waited for with no loop (`Signals::waited`); not-forwarded: waits for the owner
+- `calloop:src/sources/signals.rs` -> `src/signals.rs` -- the signals as atomos-syscall's `Signal` on its `signalfd` and `pthread_sigmask` rather than nix's, a signal handed over as itself rather than in an `Event` of its `siginfo`, the set fixed when the source is made (no `add_signals`, `remove_signals` or `set_signals`), the source made only in a process of one thread, and the mask restored exactly where the signalfd cannot be made and never lifted after, so that a signal pending as the source is dropped is not acted on: a service blocks one set of signals for its life, and a source that fails leaves the thread's mask as it was; the first signal waited for with no loop (`Signals::waited`), and at most 32 signals read at a dispatch, as many as a wait takes in ready descriptors, rather than every one pending; a flood of signals read until none was left held a dispatch, and every timer, for as long as it lasted (roadmap M4.342); not-forwarded: waits for the owner
 - `calloop:src/sources/timer.rs` -> `src/timer.rs` -- `Timer` from a duration alone (no `immediate`, `from_deadline`, setters or `TimeoutFuture`), its deadline reckoned at its registration on the loop's clock, a test's or the machine's (`atomos-monotonic`), `TimeoutAction` without `ToInstant`, its deadline kept in atomos's one store of deadlines, `src/deadlines.rs`, rather than calloop's heap, whose cancellation was a pass over every timer, and the count of insertions there 64 bits wide rather than the heap's 32: what atomos's sources use, a timer a test fires by moving its clock, a cancellation that costs no pass (measurement 0524), and a counter that never wraps in a loop's life; not-forwarded: waits for the owner
 - `calloop:src/sys.rs` -> `src/poll.rs` -- the epoll instance and the timers' deadlines, read on the loop's one clock, over atomos-syscall's `epoll_pwait2` and `timerfd` rather than the `polling` crate, what a descriptor waits for an `Interest`, level-triggered alone, with no `Mode`, notifier or emulated level triggering, its `Readiness` without an error of its own, a hang-up or a failure ready to be read and written as the polling crate reads them, and the timer descriptor kept in the epoll set and armed only when the end of a wait changes, a wait's end a timeout or a moment (`wait_until`): a timer descriptor fires on time where epoll's own timeout is stretched by the timer slack, and a dispatch of a ready descriptor makes two calls where calloop's made five, one where its wait ends at a moment that stays (measurements 0137 and 0568)
 - `calloop:src/sys.rs` -> `src/token.rs` -- `Token` and `TokenFactory`, the token's three numbers its own fields rather than a wrapped inner token, and a factory out of parts an error rather than a panic: one token type where calloop has two, and a registration that asks too much fails rather than the process
