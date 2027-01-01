@@ -13,6 +13,10 @@
 //! and checked in. [`BINDINGS`] names each, with what is its own: where
 //! its headers are read from ([`Source`]), the library's name, its opaque
 //! types, the names of its parameters and how bindgen names its constants.
+//! A binding whose declarations outgrow one file is split by subject
+//! (decision 0422 §3.8): each of its [`Binding::subjects`] has a list of
+//! its own, `bindings/<subject>.list`, and a file of its own beside the
+//! binding, `src/raw/ffi_<subject>.rs`, every symbol one list's.
 //!
 //! A binding's headers are a component's of the project's sysroot
 //! (`atomos-sysroot`, roadmap M24.8), the root the crate's build script
@@ -109,6 +113,63 @@ pub struct Binding {
     pub macros: Macros,
     /// The precondition the line above each callback's type names.
     pub precondition: &'static str,
+    /// The subjects the binding's declarations are split by beside its own,
+    /// each a list of its own, `bindings/<subject>.list`, and a file of its
+    /// own, `src/raw/ffi_<subject>.rs`, a module the crate's `raw` declares,
+    /// so that no file outgrows C-LENGTH-1's bound: `provider`. Every
+    /// symbol is one list's.
+    pub subjects: &'static [&'static str],
+}
+
+/// Which of a binding's files is made: the binding itself, or the file of
+/// one of its subjects beside it ([`Binding::subjects`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part<'a> {
+    /// `src/raw/ffi.rs`, from `bindings.list`, beside the files of its
+    /// `subjects`.
+    Binding {
+        /// The binding's subjects.
+        subjects: &'a [&'a str],
+    },
+    /// `src/raw/ffi_<subject>.rs`, from `bindings/<subject>.list`.
+    Subject(&'a str),
+}
+
+impl Part<'_> {
+    /// Its list, under the crate.
+    #[must_use]
+    pub fn list(&self) -> String {
+        match self {
+            Self::Binding { .. } => LIST.to_owned(),
+            Self::Subject(subject) => format!("{SUBJECTS}/{subject}.list"),
+        }
+    }
+
+    /// Its file, under the crate.
+    #[must_use]
+    pub fn file(&self) -> String {
+        match self {
+            Self::Binding { .. } => BINDING.to_owned(),
+            Self::Subject(subject) => subject_file(subject),
+        }
+    }
+
+    /// Whether the crate has another list whose symbols bindgen is asked
+    /// not to declare in this file.
+    #[must_use]
+    pub fn blocks(&self) -> bool {
+        match self {
+            Self::Binding { subjects } => !subjects.is_empty(),
+            Self::Subject(_) => true,
+        }
+    }
+}
+
+/// The file of a binding's `subject`, under its crate: beside the binding,
+/// its name the binding's and the subject's, `src/raw/ffi_<subject>.rs`.
+#[must_use]
+pub fn subject_file(subject: &str) -> String {
+    format!("{}_{subject}.rs", BINDING.trim_end_matches(".rs"))
 }
 
 /// Where a binding's headers are read from.
@@ -254,6 +315,7 @@ pub const BINDINGS: &[Binding] = &[
         enumerators: Enumerators::Prefixed,
         macros: Macros::Signed,
         precondition: "OS-1",
+        subjects: &[],
     },
     // Linux-PAM's, which atomos-login alone depends on (decision 0039).
     Binding {
@@ -271,6 +333,7 @@ pub const BINDINGS: &[Binding] = &[
         enumerators: Enumerators::Prefixed,
         macros: Macros::Signed,
         precondition: "PAM-6",
+        subjects: &[],
     },
     // OpenZFS's libzfs, libzfs_core and libnvpair, which atomos-zfs alone
     // depends on (decision 0054), from the project's sysroot: the crate's
@@ -289,6 +352,7 @@ pub const BINDINGS: &[Binding] = &[
         enumerators: Enumerators::Unprefixed,
         macros: Macros::Unsigned,
         precondition: "ZF-1",
+        subjects: &[],
     },
     // tpm2-tss's ESAPI, the layout of a transmission interface, its
     // marshalling and its response codes, which atomos-cryptography alone
@@ -309,6 +373,7 @@ pub const BINDINGS: &[Binding] = &[
         enumerators: Enumerators::Prefixed,
         macros: Macros::Unsigned,
         precondition: "TS-1",
+        subjects: &[],
     },
     // The C library's functions the `libc` crate does not declare, in the
     // crate that binds glibc's (decision 0422 §1.3): `vsnprintf`, which the
@@ -328,6 +393,7 @@ pub const BINDINGS: &[Binding] = &[
         enumerators: Enumerators::Prefixed,
         macros: Macros::Signed,
         precondition: "SC-22",
+        subjects: &[],
     },
 ];
 
@@ -353,6 +419,13 @@ pub const INPUTS: [&str; 8] = [
 
 /// The binding, under its crate.
 pub const BINDING: &str = "src/raw/ffi.rs";
+
+/// The binding's list, under its crate.
+pub const LIST: &str = "bindings.list";
+
+/// The directory of the lists of a binding's subjects, under its crate
+/// ([`Binding::subjects`]).
+pub const SUBJECTS: &str = "bindings";
 
 /// What the generator writes under a crate, each held byte for byte: the
 /// declarations, the owning types where the crate has a `handles.list`
@@ -831,12 +904,17 @@ fn checked(
 }
 
 /// The paths under the repository `binding` is generated from: its
-/// crate's inputs and the file, the generator's own code, and for a
-/// component's headers its pin and the code that answers it.
+/// crate's inputs and the file, each subject's list and file, the
+/// generator's own code, and for a component's headers its pin and the
+/// code that answers it.
 fn generated_from(binding: &Binding) -> Vec<String> {
     INPUTS
         .iter()
         .map(|input| format!("{}/{input}", binding.path))
+        .chain(binding.subjects.iter().flat_map(|subject| {
+            let part = Part::Subject(subject);
+            [part.list(), part.file()].map(|path| format!("{}/{path}", binding.path))
+        }))
         .chain([GENERATOR.to_owned()])
         .chain(answered_by(binding))
         .collect()
@@ -893,12 +971,15 @@ fn held(
                 .map_err(|error| atomos_error::said(&error))
         });
     let written = std::fs::read(&binding_at);
-    let others: Vec<Kept> = OUTPUTS[1..]
+    let others: Vec<Kept> = binding
+        .subjects
         .iter()
-        .map(|&output| Kept {
+        .map(|subject| subject_file(subject))
+        .chain(OUTPUTS[1..].iter().map(|&output| output.to_owned()))
+        .map(|output| Kept {
+            committed: std::fs::read(crate_root.join(&output)).ok(),
+            written: std::fs::read(scratch.join(&output)).ok(),
             output,
-            committed: std::fs::read(crate_root.join(output)).ok(),
-            written: std::fs::read(scratch.join(output)).ok(),
         })
         .collect();
     let _ = std::fs::remove_dir_all(scratch);
@@ -941,7 +1022,7 @@ fn held(
 /// no such file.
 struct Kept {
     /// The file's path in the crate.
-    output: &'static str,
+    output: String,
     /// What the crate holds.
     committed: Option<Vec<u8>>,
     /// What the generator wrote.
@@ -1161,6 +1242,7 @@ mod tests {
         enumerators: Enumerators::Prefixed,
         macros: Macros::Signed,
         precondition: "X-1",
+        subjects: &[],
     };
 
     /// A binding of the tests' own, of a component's headers of the
@@ -1179,6 +1261,7 @@ mod tests {
         enumerators: Enumerators::Unprefixed,
         macros: Macros::Unsigned,
         precondition: "Z-1",
+        subjects: &[],
     };
 
     /// The version the tests' dpkg answers.
