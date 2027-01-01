@@ -126,6 +126,16 @@ pub fn unreserved(pool: &str, dataset: &str, bytes: u64, (roomless, why): (bool,
     }
 }
 
+/// What is said of `dataset` of the pool `pool` whose quota of `bytes` ZFS
+/// refused for `why`: it is bounded by the pool's room alone.
+#[must_use]
+pub fn unbounded(pool: &str, dataset: &str, bytes: u64, why: &str) -> String {
+    format!(
+        "{dataset} is held to no room of its own: its quota of {bytes} bytes on the pool {pool} \
+         is refused ({why}), and it may fill what the pool has left"
+    )
+}
+
 /// What the trim of the pool `pool` says: of the leaves ZFS can write to,
 /// those `trimmed` and those `unsupported` -- which take no discard, and
 /// fail nothing --, and those `left` that it cannot write to, each said at
@@ -299,7 +309,7 @@ mod tests {
     use atomos_journal::message::pools::{POOL_FULL, POOL_ROOM_READ, POOL_UNHEALTHY};
     use atomos_zfs_model::state::{Device, Errors, Health, PoolState, Room as Space, Scan};
 
-    use super::{Room, checked, kept, trimmed, unreserved, watched};
+    use super::{Room, checked, kept, trimmed, unbounded, unreserved, watched};
 
     /// A pool `data` whose one disk is `health` with `errors`, and that
     /// lost data in `lost` places.
@@ -370,6 +380,12 @@ mod tests {
             ),
             "state/j keeps no room of its own: its reservation of 9 bytes is refused (pool is \
              read-only (EZFS_POOLREADONLY))"
+        );
+        // The record's quota refused: what it may then fill.
+        assert_eq!(
+            unbounded("state", "state/atomos-record", 9, "pool is read-only"),
+            "state/atomos-record is held to no room of its own: its quota of 9 bytes on the pool \
+             state is refused (pool is read-only), and it may fill what the pool has left"
         );
     }
 

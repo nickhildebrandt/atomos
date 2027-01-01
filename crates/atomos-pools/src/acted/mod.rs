@@ -19,7 +19,7 @@ mod vault;
 use std::path::Path;
 
 use atomos_pools_model::Machine;
-use atomos_pools_model::acts::{Act, Told};
+use atomos_pools_model::acts::{Act, Told, linked};
 use atomos_zfs::Zfs;
 
 /// `act` done on `machine`, through ZFS's libraries, opened here, saying
@@ -60,8 +60,9 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
         Act::Reserve {
             pool,
             journals,
+            recorded,
             room,
-        } => opened().and_then(|zfs| upkeep::reserved(&zfs, (pool, *journals), room, &mut told)),
+        } => reserved((pool, *journals, *recorded), room, &mut told),
         Act::Reserved {
             pool,
             journals,
@@ -123,4 +124,25 @@ pub(crate) fn acted(act: &Act, machine: &Machine, mut told: Told) -> Told {
         told.act_failed(why);
     }
     told
+}
+
+/// The reserve act on `pool`: the record's place first, which asks nothing
+/// of ZFS -- laid before the record's journald opens it, whatever the room
+/// -- then each dataset's `room`, and where the image raises detail
+/// (`recorded`) the record's dataset bounded by its room as well: its
+/// quota.
+fn reserved(
+    (pool, journals, recorded): (&str, u64, bool),
+    room: &[(String, atomos_pools_model::acts::upkeep::Room)],
+    told: &mut Told,
+) -> Result<(), String> {
+    told.heard_from(linked::laid(
+        Path::new(linked::JOURNALS),
+        Path::new(linked::MACHINE_ID),
+        recorded.then(|| Path::new(linked::LINKED_TO)),
+    ));
+    let record = format!("{pool}/{}", linked::NAMESPACE);
+    let bounded = recorded.then_some(record.as_str());
+    let zfs = Zfs::open().map_err(|error| atomos_error::said(&error))?;
+    upkeep::reserved(&zfs, (pool, journals), (room, bounded), told)
 }

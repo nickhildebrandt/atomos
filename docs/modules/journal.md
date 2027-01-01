@@ -351,9 +351,9 @@ quota and a reservation of a tenth of the journal's largest room, so that
 it never takes the journal's room and the pool filled from above still
 holds it; its directory beside the journal's, named by the machine's ID
 (`/var/log/journal/<machine-id>.atomos-record`, which no unit of a build
-can name), is a link to it, made at every start by the storage module's
-rule of `tmpfiles.d` (`%m`, in `atomos-state.conf`); systemd refuses a
-link as a service's directory of logs, so the record's journald is given
+can name), is a link to it, laid at every start by the state pool's
+reserve unit before the record's journald starts (decision 0352, section
+6); systemd refuses a link as a service's directory of logs, so the record's journald is given
 the dataset's mountpoint in place of its package's `LogsDirectory=`
 (`systemd-journald@atomos-record.service.d/50-atomos-record.conf`). It
 is left out of the pool's backups. Without a pool it is kept in memory.
@@ -363,8 +363,11 @@ file they read, and at most that room (`SystemMaxUse=409M` of 4 GiB,
 `atomos-time retain-journal` and the clock as the time service set it
 (decision 0295), at most 90 -- the longest raised detail lasts -- never by
 journald's `MaxRetentionSec=`. An image without the block removes it: its
-dataset at the next start, and its directory beside the journal's with
-whatever an earlier image left there. The shipper never reads it (decision
+dataset at the next start, and the reserve unit takes the link beside
+the journal's away. A directory there that is no link, as journald leaves
+it where the link was missing, is never removed: the unit refuses it and
+says so (`pool-record-place-refused`), and an administrator reads and
+removes it. The shipper never reads it (decision
 0122); `journalctl --namespace=atomos-record` does, on the machine. A person's session units are not raised here: their builders read
 the same block where they write them.
 

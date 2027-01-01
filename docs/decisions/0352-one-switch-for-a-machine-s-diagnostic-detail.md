@@ -192,9 +192,9 @@ diagnostics:
   holds its own when the pool is filled from above (the review's finding
   2); journald's namespace keeps its files in a directory named by the
   machine's ID, which no unit of a build can name, so that directory is a
-  link to the dataset, made at every start by the storage module's rule
-  of `tmpfiles.d` (`%m`, among the state's rules in `atomos-state.conf`,
-  the storage module's alone by CONTRIBUTING §12b); systemd refuses a
+  link to the dataset, laid at every start by the state pool's reserve
+  unit (`atomos-pools reserve`, its word `record`) before the record's
+  journald starts, which is ordered after it; systemd refuses a
   link as a service's directory of logs (`LogsDirectory=`, ELOOP, found
   by the QEMU test), so the record's journald is given the dataset's
   mountpoint in its place (`50-atomos-record.conf`, with its mode,
@@ -211,13 +211,29 @@ diagnostics:
   service set it (decision 0295) -- never journald's `MaxRetentionSec=`,
   which judges an entry by the clock as it read -- at most 90 days, the
   longest raised detail lasts. An image without the block removes the
-  record: its dataset at the next start (the pool's room unit), and its
-  directory beside the journal's with whatever an earlier image left in it
-  (`tmpfiles.d`'s `R`).
+  record: its dataset at the next start (the pool's room unit), and the
+  link beside the journal's, which the same reserve unit takes away (its
+  word `no-record`). A directory or a file there that is no link -- as
+  journald leaves it where it opened the record while the link was
+  missing -- is never removed or written over: the unit refuses it and
+  says so (`pool-record-place-refused`), and fails; an administrator reads
+  it with `journalctl --namespace=atomos-record` and removes it.
 - **Never shipped**: the fleet's shipper reads the main journal alone
   (decision 0122). Detail leaves a machine only in a bundle somebody makes
   (roadmap M7.77). No history view reads it (B3): `journalctl
   --namespace=atomos-record` does, on the machine, for an administrator.
+
+**Amended 2027-01-01** (the coordinator's ruling on diagnosticdetail, (b)):
+the record's link is laid and taken away by the state pool's reserve unit,
+one unit both ways in the same order at every start, and no longer by a
+rule of `tmpfiles.d`. The typed writer of the storage module's
+`atomos-state.conf` (roadmap M4.240) takes a directory's line alone and no
+`%m`, and a link's line would be a new debt of its audit, on a list that
+only shrinks (D-20261226-1701); an interim without the link would take the
+record's own quota away (D-20261227-1526-3). The unit writes the journal's
+directory and nothing else beside its own, on the journal's dataset. The
+right link stays untouched, a link to another place is set anew, and what
+is no link is refused and said, never deleted.
 
 ### 7. Fields of a class: what never gets in
 
@@ -356,7 +372,12 @@ the day's first second, normal from it, for a process started then and one
 running across it. The journal module's tests: the drop-ins of a raised
 component's services and no other's, with the day, the manager's at
 `system`, nothing without the block; the record's dataset bounded where
-raised and removed where not, its link or its removal; the oracle
+raised and removed where not; the reserve act's third word, and the
+record's place laid, left as it is, set anew, taken away, and a directory
+or a file there refused and kept, each act run twice (`atomos-pools-model`);
+the QEMU test `diagnosed`, which raises, lowers and raises the machine's
+detail again across restarts on one pool, and its breaker that leaves the
+link out, which `kept_apart` finds red; the oracle
 `each_level_is_read_back_from_the_journal_it_belongs_in` starts journald
 and the record's journald with the files the build writes, each ready by
 its own word, tells them an entry of every level through `atomos-journal`

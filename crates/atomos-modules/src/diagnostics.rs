@@ -41,9 +41,9 @@
 //!   `/etc/systemd/journald@atomos-record.conf` and listening from the
 //!   start (`sockets.target` wants its socket, which stops where nothing
 //!   does). On a pool in a dataset of its own, `<pool>/atomos-record`,
-//!   with a reservation of a tenth of the journal's largest room (its
-//!   quota of the same room is the pools' acts' still to come), so that
-//!   it never takes the journal's
+//!   with a reservation and a quota of a tenth of the journal's largest
+//!   room, both the state pool's reserve unit's, so that it never takes
+//!   the journal's
 //!   ([`atomos_config::schema::journal::RECORD_DATASET`]; the journal
 //!   module links its directory to it), and in memory where there is no
 //!   pool -- compressed, never sealed, never handed to syslog, at most that
@@ -209,7 +209,9 @@ pub(crate) fn step(
     })?;
     let units = raised_units(module, config, generated, diagnostics)?;
     let managed = diagnostics.raises(SYSTEM);
-    let pooled = config.journal_pool().is_some();
+    let pooled = config
+        .journal_pool()
+        .map_or_else(String::new, |pool| pool.name.value.clone());
     let mut step = Step::new(
         module,
         format!(
@@ -231,13 +233,13 @@ pub(crate) fn step(
             .join(" "),
     )
     .with(MANAGED, if managed { "yes" } else { "no" })
-    .with(POOLED, if pooled { "yes" } else { "no" })
+    .with(POOLED, pooled.clone())
     .with(DAY, diagnostics.expires.value.clone())
     .with(FIRST_SECOND, ends.first_second().to_string());
     for unit in &units {
         step = step.writes(Place::path(dropped_in(unit)));
     }
-    if pooled {
+    if !pooled.is_empty() {
         step = step.writes(Place::path(format!(
             "{}/{RECORD_SERVICE}.d/{RECORD_DROP_IN}.conf",
             systemd::DIRECTORY
@@ -294,22 +296,27 @@ pub(crate) fn run(module: ModuleId, step: &Step, build: &mut Build<'_>) -> Resul
             )
         },
     )?;
-    if pooled == "yes" {
+    if !pooled.is_empty() {
         // journald's namespace names its directory by the machine's ID, a
-        // link to the record's dataset there; systemd refuses a link as a
+        // link to the record's dataset there, which the state pool's
+        // reserve unit lays at every start (decision 0352, section 6): the
+        // record's journald starts after it. systemd refuses a link as a
         // service's directory of logs (ELOOP, status 240), so the service
         // is given the dataset's mountpoint itself, which it mounts first.
+        let laying = atomos_config::schema::storage::reserve_unit(pooled);
         systemd::change(
             build.image,
             &Changed {
                 name: RECORD_DROP_IN,
                 logs: Some((RECORD_LOGS, RECORD_MODE)),
+                after: &[laying.as_str()],
                 ..unchanged(
                     RECORD_SERVICE,
                     &[
                         "The diagnostic record is kept in a dataset of its own (decision 0352):",
                         "its journald is given that dataset, mounted at /var/log/atomos-record,",
-                        "and writes through the link its directory in the journal's is.",
+                        "and writes through the link its directory in the journal's is, which",
+                        "the state pool's reserve unit lays before it starts.",
                     ],
                 )
             },
@@ -335,7 +342,7 @@ pub(crate) fn run(module: ModuleId, step: &Step, build: &mut Build<'_>) -> Resul
         build.image,
         &SystemFile {
             path: RECORD_CONFIGURATION.to_owned(),
-            contents: record(pooled == "yes"),
+            contents: record(!pooled.is_empty()),
             because: "where the diagnostic record is kept, and how much of it (decision 0352)"
                 .to_owned(),
         },
