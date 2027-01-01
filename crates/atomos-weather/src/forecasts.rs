@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The forecast service's client: `de.ts13.atomos.Forecasts`, asked over
 //! Varlink at the socket its unit listens on (decision 0206 points 2 and 5),
 //! by the interface's one definition (`atomos_forecasts_interface`: its

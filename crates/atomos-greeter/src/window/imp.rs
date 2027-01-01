@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The window's subclass.
 
 #![expect(

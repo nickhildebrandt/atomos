@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/widgets/qr_screen_bin.rs`, `src/widgets/qr_bottom_sheet.rs`; ported
+//! to Rust, a code's text cleaned and a link opened only where the model offers it.
+//!
 //! QR codes, read in the code mode (upstream's `qr_screen_bin.rs` and
 //! `qr_bottom_sheet.rs`): the pipeline reads the camera's frames while the
 //! mode is on ([`crate::pipeline::Pipeline::read_codes`]), and a code read

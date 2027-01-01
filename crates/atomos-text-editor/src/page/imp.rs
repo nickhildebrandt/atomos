@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-page.c`, `src/editor-page-actions.c`,
+//! `src/editor-info-bar.c`; ported to Rust as a gtk-rs subclass, the info bar a revealer
+//! around a stack in place of the deprecated `GtkInfoBar`.
+//!
 //! The page's subclass: its template, its parts made in code, its
-//! properties and its actions (GNOME Text Editor 51.0's `EditorPage`,
+//! properties and its actions (GNOME Text Editor's `EditorPage`,
 //! `src/editor-page.c`, `src/editor-page-actions.c`,
 //! `src/editor-info-bar.c`).
 

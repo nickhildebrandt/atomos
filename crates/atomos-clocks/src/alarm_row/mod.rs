@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/alarm-row.vala`, `data/ui/alarm-row.ui`; ported to Rust, in
+//! the one row shape, its buttons named and a missed alarm said in words.
+//!
 //! A row of the alarms: the title (the name, snoozed or missed), the time,
 //! the days it repeats on, a switch and a button that removes it (GNOME
-//! Clocks 51.0's `Alarm.Row`, `src/alarm-row.vala`, `data/ui/alarm-row.ui`).
+//! Clocks' `Alarm.Row`, `src/alarm-row.vala`, `data/ui/alarm-row.ui`).
 //!
 //! The row has the one shape of the four lists (decision 0267,
 //! [`crate::overview`]): its title in the alarm's colour, beside its

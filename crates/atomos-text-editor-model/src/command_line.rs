@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Text Editor's command line, GNOME Text Editor 51.0's (`src/main.c`
 //! and `editor_application_command_line`, `src/editor-application.c`):
 //! `-i`/`--ignore-session`, `-n`/`--new-window`, `-s`/`--standalone` and

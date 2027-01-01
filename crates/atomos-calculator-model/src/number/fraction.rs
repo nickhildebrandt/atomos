@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A rational's fractions beyond its numerator and denominator: its regular
 //! continued fraction, the best fraction within a bound on the
 //! denominator, and the shape of its decimal expansion -- roadmap M12.83,

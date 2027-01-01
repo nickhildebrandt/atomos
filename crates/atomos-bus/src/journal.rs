@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The bus's messages that more than one of its places says -- the launcher's,
 //! the broker's or both -- each said by one function here, side by side
 //! (C-WARNINGS-2): the one use of its constant, from the line that calls it, so

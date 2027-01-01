@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/screenshot.js`; `Flashspot` and `_checkArea`'s rule ported to
+//! Rust, every capture flashed on the desktop's one fade and read back off the compositor's
+//! thread.
+//!
 //! A capture of the desktop (roadmap M22.10, decision 0219): the picture
 //! drawn anew into a framebuffer of its own and read back, and the flash
 //! that shows the person a picture was taken (rulebook R22.37: every

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- GDM's prompt as gnome-shell draws it (js/gdm/authPrompt.js, js/ui/userWidget.js, 48.7): -->
+<!-- GDM's prompt as gnome-shell draws it (js/gdm/authPrompt.js, js/ui/userWidget.js): -->
 <!-- the person's avatar and name, the row of the back button, the entry and the well its -->
 <!-- spinner turns in, and the message line. Its texts are the program's, -->
 <!-- which words each of the model's messages in its own domain. -->

@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-sidebar-row.c`; ported to Rust, bound to its item
+//! in the template, the document's age shown.
+//!
 //! A row of the open popover: a recent document's title and directory, how
 //! long ago it was used, a dot where it has unsaved changes, and a button
 //! that forgets it -- "Remove From List" -- or, for a draft without a file,
 //! deletes the draft once the person agrees -- "Delete Draft" (GNOME Text
-//! Editor 51.0's `EditorSidebarRow`, `src/editor-sidebar-row.c`, whose
+//! Editor's `EditorSidebarRow`, `src/editor-sidebar-row.c`, whose
 //! button said "Remove" for both and deleted a draft unasked).
 //!
 //! What the row shows is bound to its [`Recent`] in the template; the

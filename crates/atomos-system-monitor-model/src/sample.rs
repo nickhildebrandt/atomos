@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! One look at the machine -- its clock, processors, memory, interfaces,
 //! disks and processes, read together -- and the [`Source`] a look is
 //! taken from: the kernel through [`crate::reader::Reader`], or what a test

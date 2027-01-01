@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The differential against the former parser: the repository's YAML files
-//! as they were frozen, each read by atomos-yaml as serde-saphyr 1.3.0 read
-//! it. The texts and the former parser's readings are frozen together in
+//! as they were frozen, each read by atomos-yaml as serde-saphyr read it.
+//! The texts and the former parser's readings are frozen together in
 //! `tests/fixtures/corpus/readings.json` by the script beside it, since
 //! serde-saphyr is no dependency of the workspace any more (decision 0126).
 //!

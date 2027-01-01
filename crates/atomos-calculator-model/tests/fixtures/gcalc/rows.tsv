@@ -1,4 +1,4 @@
-# Rows carried over from the GCalc tests of GNOME Calculator 51.1 (tests/gcalc-solving-basic.vala and
+# Rows carried over from the GCalc tests of GNOME Calculator (tests/gcalc-solving-basic.vala and
 # tests/gcalc-parsing.vala, the porting specification 11.6): values the main engine must give too,
 # written fixed with nine trailing digits in decimal and degrees. Rows of one script share their variables.
 # file	line	script	expression	expected	error

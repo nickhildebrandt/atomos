@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The service's messages that more than one place says, each said by its
 //! one function here (C-WARNINGS-2, CONTRIBUTING §6a: every message of the
 //! journal is said at one place), from the line that calls it: each takes

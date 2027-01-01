@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/wayland/meta-wayland-touch.c`; read in behaviour and written anew, no
+//! code of Mutter's.
+//!
 //! A touch screen's points: each goes to the surface it went down on, as
 //! Mutter's `MetaWaylandTouch` sends it, to its up, wherever it moves; the
 //! first of them does what a first button's press does before its client

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What a person can see of each surface in the frame about to be
 //! composed, and what follows from it for the clients' buffers: a buffer
 //! is read, and a commit asks for a frame, only where what it changes can

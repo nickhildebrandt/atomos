@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/kgx-utils.c`; ported to Rust, a single word run through the shell's
+//! `exec` rather than looked up in the app's sandbox.
+//!
 //! The Console's command line: its tree in `atomos-arguments`' model, what
 //! a start read by it asks of the Console's one instance, and, until the
 //! own application library takes the hand-over to the first instance

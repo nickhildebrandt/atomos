@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! An edit: every change to a photo as a parameter, never as pixels.
 //!
 //! The parameters are applied in one fixed order, whatever order a person

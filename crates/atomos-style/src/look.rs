@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `libadwaita`: `base.css`, `defaults-light.css`, `defaults-dark.css`; their values read
+//! and typed, no line translated.
+//!
 //! The look: every value of it, in this one file. The values are
 //! libadwaita 1.7.6's, as its stylesheet states them (`base.css`,
 //! `defaults-light.css` and `defaults-dark.css`) and as the measurement

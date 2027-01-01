@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/alarm-face.vala`, `src/timer-face.vala`; ported to Rust, the
+//! records' form now that of the alarm service's interface and file.
+//!
 //! The model's records as `GVariant`s and back: an `a{sv}` a record, an
 //! `aa{sv}` a list of them -- on the bus and in the files the Clocks keep
 //! (decision 0138). A value's GLib type becomes the model's [`Value`]: a

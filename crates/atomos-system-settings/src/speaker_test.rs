@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `panels/sound/cc-output-test-window.c`,
+//! `panels/sound/cc-output-test-wheel.c`; ported to Rust, the speakers on a grid in place of
+//! a wheel and the test's sound the port's own.
+//!
 //! The Sound page's speaker test (upstream's `cc-output-test-window` and
 //! `cc-output-test-wheel`): a dialog of the output's speakers, each a
 //! button that plays the test's sound at its position. Upstream places the

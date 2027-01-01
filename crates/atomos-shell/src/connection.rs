@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The component's end of `atomos_desktop_shell_v1`, the compositor's private
 //! protocol (`crates/atomos-wayland-protocols/protocols/atomos-desktop-shell-v1.xml`,
 //! its code generated and checked in), on a connection of its own to the

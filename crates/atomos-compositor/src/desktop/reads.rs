@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A refresh's reads of shared memory: bounded over every client together,
 //! and given out in turn (the porting record's D-11, roadmap M22.434).
 //!

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-archive-libarchive.c`; ported to Rust, read by atomos's own
+//! tar reader rather than libarchive.
+//!
 //! tar archives, plain or compressed: listed and read by atomos's own tar
 //! reader (`atomos_archive_read::tar`, decision 0135), which reads pax's and
 //! GNU's long names and sparse files, through the decoder of their

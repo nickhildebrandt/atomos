@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The session: the Calculator's open windows, each with its tabs, every
 //! tab a workspace written as a worksheet, kept in one file between runs
 //! (roadmap M12.54; new in the port: upstream kept one window's mode,

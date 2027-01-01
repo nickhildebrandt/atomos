@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/widgets/window.rs`; ported to Rust, the portal spoken through GDBus
+//! rather than `ashpd`.
+//!
 //! The Camera portal, `org.freedesktop.portal.Camera`: the one way the
 //! Camera reaches a camera (the rulebook, R22.22). The program asks for
 //! access -- which the portal grants from the person's stored permission or

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The compositor's messages that more than one of its places says, each
 //! made here and only here, side by side (C-WARNINGS-2, CONTRIBUTING §6a:
 //! every message of the journal is said at one place): each place hands

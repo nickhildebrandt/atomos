@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What the Camera makes of the QR codes a frame holds (decision 0265),
 //! beside the model's choice of what a code offers
 //! ([`atomos_camera_model::code`]):

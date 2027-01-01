@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/wayland/meta-wayland-tablet-seat.c`,
+//! `src/wayland/meta-wayland-tablet-tool.c`; read in behaviour and written anew, no code of
+//! Mutter's.
+//!
 //! Drawing tablets (roadmap M22.155): tablet-v2's global, each tablet and
 //! pad plugged handed to the clients, each tool as it is first seen, and
 //! where each tool's frames go -- Mutter's `MetaWaylandTabletSeat`.

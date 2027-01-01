@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The commands of an app's active window as a search provider of the
 //! shell (decision 0262 as amended on 2026-12-26; the owner, 2026-12-24
 //! 14:34, D-20261224-1434-8: every function of an app is found by search,

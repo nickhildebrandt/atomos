@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `data/org.gnome.Weather.gschema.xml`; the schema's keys ported to Rust,
+//! the places identifiers of the table, the place shown and the view kept.
+//!
 //! The Weather's settings: the schema's identifier and keys
-//! (`data/de.ts13.atomos.Weather.gschema.xml`, ported from GNOME Weather
-//! 50.0's `data/org.gnome.Weather.gschema.xml`) and the journal's word on
+//! (`data/de.ts13.atomos.Weather.gschema.xml`, ported from GNOME
+//! Weather's `data/org.gnome.Weather.gschema.xml`) and the journal's word on
 //! a setting not written.
 //!
 //! Upstream kept its places as serialised `GWeather` locations, at most ten,

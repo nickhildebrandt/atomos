@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The Camera's model, without a screen: what GNOME Camera (Snapshot,
-//! `main` at 6a81ba8908c2) and its camera library Aperture decide without
+//! atomos's own.
+//!
+//! The Camera's model, without a screen: what GNOME Camera (Snapshot)
+//! and its camera library Aperture decide without
 //! `GStreamer`, `PipeWire` or GTK, ported to Rust.
 //!
 //! Upstream decides these inside its widgets and its `GStreamer` caps; here

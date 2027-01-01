@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/world-standalone.vala`, `data/ui/world-standalone.ui`; ported
+//! to Rust, every text bound to the item in the template.
+//!
 //! One world clock on a page of its own: the place and its country in the
 //! header, the time with seconds, large (smaller below 400 sp), the day,
-//! and the sunrise and sunset (GNOME Clocks 51.0's `World.Standalone`,
+//! and the sunrise and sunset (GNOME Clocks' `World.Standalone`,
 //! `src/world-standalone.vala`, `data/ui/world-standalone.ui`).
 //!
 //! Every text is bound to the item's properties in the template; the page

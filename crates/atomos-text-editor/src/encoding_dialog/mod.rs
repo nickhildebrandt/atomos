@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-encoding-dialog.c`, `src/editor-encoding-model.c`;
+//! ported to Rust, the mark following the document's character set and the encodings sorted
+//! as the person's language sorts them.
+//!
 //! The encoding dialog: the document's file read again in an encoding the
-//! person chooses, found by a search (GNOME Text Editor 51.0's
+//! person chooses, found by a search (GNOME Text Editor's
 //! `EditorEncodingDialog` and `EditorEncodingModel`,
 //! `src/editor-encoding-dialog.c`, `src/editor-encoding-model.c`), titled
 //! for its one act, "Reopen With Encoding": the encoding a document is

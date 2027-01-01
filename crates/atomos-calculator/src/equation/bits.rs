@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/buttons-programming.vala`; ported to Rust, computed in the
+//! equation the view binds to rather than in the panel.
+//!
 //! The display's number bit by bit, and in the bases it is not shown in:
 //! what the programming mode's bit keys and status line show (GNOME
-//! Calculator 51.1's `update_bit_panel`, `src/buttons-programming.vala`),
+//! Calculator's `update_bit_panel`, `src/buttons-programming.vala`),
 //! computed in the equation that the view binds to.
 
 use atomos_calculator_model::number::Number;

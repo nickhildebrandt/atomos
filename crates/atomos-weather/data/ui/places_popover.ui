@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Weather 50.0's data/places-popover.ui: the search
+<!-- Ported from GNOME Weather's data/places-popover.ui: the search
      for a city over the places kept and the current location, a result
      list in its place while a search is typed, and "No Results" where it
      finds none (R23.6). -->

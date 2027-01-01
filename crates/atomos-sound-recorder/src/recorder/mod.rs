@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/recorder.ts`; ported to Rust, an explicit pipeline without
+//! `encodebin`, its end of stream waited for.
+//!
 //! The recorder: the view model of the recorder page, and the `GStreamer`
 //! pipeline it records with (upstream's `Recorder`, `src/recorder.ts`).
 //!

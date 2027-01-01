@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The keys a test counts (roadmap M0.622): where the compositor's command
 //! line asks for it (`--count-keys`), which a test image's drop-in alone
 //! gives, the session counts every press and release of a key it read from

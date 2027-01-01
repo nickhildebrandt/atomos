@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The pen a path is stroked with (ISO 32000-2 §8.4.3): its width, the
 //! joins and caps of its segments, its dash and its miter limit.
 

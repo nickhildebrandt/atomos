@@ -7,15 +7,15 @@
 This crate, the decode helper of the atomos Desktop (decision 0247), takes
 the place of the loaders of **glycin** (repository
 <https://gitlab.gnome.org/GNOME/glycin>), the sandboxed image loading GNOME
-uses, as the crates `glycin` 2.2.6, `glycin-core` 4.0.5 and `glycin-utils`
-5.0.1 publish it (MPL-2.0 OR LGPL-2.1-or-later). GNOME is named here as
+uses, as the crates `glycin`, `glycin-core` and `glycin-utils`
+publish it (MPL-2.0 OR LGPL-2.1-or-later). GNOME is named here as
 the origin only.
 
 What it takes from upstream is behaviour, read and rewritten, not code:
 
 | Upstream file | What is followed | atomos file |
 | --- | --- | --- |
-| `glycin-utils/src/memory/shared.rs` | the frame written into a memory file; here the program makes and seals it (`atomos-picture`'s `src/client.rs`), and the helper only writes into it | `src/memory.rs` |
+| `glycin-utils/src/memory/shared.rs` | the frame written into a memory file; here the program makes and seals it (`atomos-picture`'s `src/client/mod.rs`), and the helper only writes into it | `src/memory.rs` |
 | `glycin-core/src/icc.rs` | the ICC profile a picture embeds applied with `moxcms`, a profile that does not read ignored | `src/colour.rs` |
 | glycin's loader for JPEG and PNG (`glycin-loaders/glycin-image-rs`) | the decoders, `zune-jpeg` (through atomos's one JPEG decoder, `atomos-jpeg`) and `png`, the memory-safe Rust ones (decision 0235) | `src/decode/` |
 

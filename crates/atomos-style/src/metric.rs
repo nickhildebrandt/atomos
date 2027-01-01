@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The look's measures: [`Spacing`], [`Radius`], the [`FocusRing`] and the
 //! [`Shadow`]s, each a token whose length is the look's ([`Length`], which
 //! nothing outside this crate makes).

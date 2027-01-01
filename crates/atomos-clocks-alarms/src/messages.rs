@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The messages the service shows, in its notifications: those of
 //! `atomos-clocks-interface`, which Clocks lists in its translation
 //! template, looked up in the Clocks' own domain.

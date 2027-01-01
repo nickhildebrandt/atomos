@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The page's subclass: its template's children, the view it shows and
 //! the rows of each of its groups.
 

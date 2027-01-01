@@ -1,4 +1,4 @@
-# Porting GNOME Shell's polkit agent (main at 119761e55a61)
+# Porting GNOME Shell's polkit agent
 
 The porting specification of `atomos-polkit-agent` and
 `atomos-polkit-agent-model` ([the playbook](../porting.md), step 0.2):
@@ -13,8 +13,9 @@ compositor will start it, is [decision 0244](../../decisions/0244-the-polkit-age
 GNOME Shell keeps its polkit agent inside the shell: the dialog in
 `js/ui/components/polkitAgent.js` (474 lines), the registration and
 the requests in `src/shell-polkit-authentication-agent.c` over polkit's
-`libpolkit-agent-1`. The port follows `main` at **119761e55a61**
-(2026-12-21), the newest code and the newest catalogues.
+`libpolkit-agent-1`. The port follows `main` at the point
+the manifest follows (`crates/atomos-polkit-agent/Cargo.toml`), the newest
+code and the newest catalogues.
 
 | | |
 |---|---|

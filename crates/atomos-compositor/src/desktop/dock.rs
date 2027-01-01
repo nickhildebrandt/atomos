@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The overview's dock as the compositor moves it (the owner, 2026-12-29
 //! 20:49: the dock goes out below while a person searches and comes back
 //! when the search is empty, and comes in from below and goes out below

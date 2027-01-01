@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/interface.cpp`; ported to Rust as a GTK 4 subclass.
+//!
 //! The window's subclass: its template's children, its properties, its
 //! actions and what it keeps between readings.
 

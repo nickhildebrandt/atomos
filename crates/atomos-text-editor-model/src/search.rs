@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-sidebar-item.c`, `src/editor-search-model.c`;
+//! ported to Rust, matched by the desktop's one matching in place of GLib's case folding and
+//! GtkSourceView's fuzzy match.
+//!
 //! The open popover's search: whether a recent document matches what a
 //! person types, how well, and what of it to highlight -- GNOME Text
-//! Editor 51.0's `_editor_sidebar_item_matches`
+//! Editor's `_editor_sidebar_item_matches`
 //! (src/editor-sidebar-item.c:557) and its search model's order
 //! (`editor_search_model_refilter`, src/editor-search-model.c:232), matched
 //! by the desktop's one matching (`atomos-matching`, decision 0205) in

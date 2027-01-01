@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The type scale: libadwaita's text styles ([`TypeStyle`]) and the font
 //! each asks of the person's interface or monospace font ([`Font`]). The
 //! family and the base size are the person's font settings; a style

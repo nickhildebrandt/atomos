@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/backends/native/meta-seat-impl.c`,
+//! `src/backends/native/meta-device-pool.c`; read in behaviour, a device opened by the loop and
+//! not by the reading thread.
+//!
 //! The seat's devices read on a thread of their own, so that nothing the
 //! session's loop does -- a frame drawn, a mode set, a hot plug's probe, a
 //! call of logind's -- keeps the kernel's buffer of a device unread: Mutter

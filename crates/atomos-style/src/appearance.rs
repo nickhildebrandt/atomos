@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The appearance a window is drawn in, and the resolution of the look's
 //! tones and transitions in it: what of the appearance each read, so that a
 //! change of the appearance re-resolves only what read the part that

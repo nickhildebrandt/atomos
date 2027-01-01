@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-source-view.c`, `src/editor-source-iter.c`,
+//! `src/editor-page.c`, `src/editor-page-vim.c`, `src/editor-utils.c`; ported to Rust, the
+//! font a rule of the display's stylesheet, the zoom bounded and a word selected from the
+//! line around it alone.
+//!
 //! The source view: GtkSourceView's view of a document, with the editor's
 //! zoom, font and line height, its Vim input method, the white space it
 //! draws, its own line actions, and the scrolling that keeps the cursor in
-//! sight (GNOME Text Editor 51.0's `EditorSourceView`,
+//! sight (GNOME Text Editor's `EditorSourceView`,
 //! `src/editor-source-view.c`, its word selection from
 //! `src/editor-source-iter.c`, and the space drawing and Vim set-up of
 //! `src/editor-page.c` and `src/editor-page-vim.c`).

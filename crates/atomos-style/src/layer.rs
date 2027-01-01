@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The look's opacities: an element dimmed, disabled or bordered
 //! ([`Opacity`]), and the state layers laid over a control or a row that
 //! is hovered, pressed, checked or selected ([`Layer`]).

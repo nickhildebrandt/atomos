@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/wayland/meta-wayland-tablet-tool.c`; read in behaviour and written anew,
+//! no code of Mutter's.
+//!
 //! Drawing tablets as the desktop takes them (roadmap M22.155): a tablet
 //! and its pad described as they are plugged ([`Plugged`]), each tool as
 //! it is first seen over a tablet ([`ToolSeen`]), and each of a tool's

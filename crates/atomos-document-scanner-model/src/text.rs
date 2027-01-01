@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What the model says to a person: every message untranslated, as GNOME
 //! Document Scanner wrote it or as the port adds it, so that upstream's
 //! translations apply unchanged where its message is kept.

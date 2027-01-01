@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `/proc/<pid>/io` (`proc_pid_io(5)`): what a process read from and wrote to
 //! storage, upstream's Disk Read and Disk Write columns. The kernel lets
 //! only a process's own user (and a tracer) read it, so a process of

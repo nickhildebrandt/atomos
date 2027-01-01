@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! How a tree of a client's surfaces is drawn ([`Desktop::drawn_tree`]):
 //! each surface the caller keeps, by its pixels -- the part of it its
 //! viewport shows, what of it its client said is opaque, its motion and

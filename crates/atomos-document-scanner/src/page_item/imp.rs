@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/page-view.vala`; ported to Rust as the page item's GObject subclass,
+//! each property told only when it changes.
+//!
 //! The page item's subclass: its page and its properties.
 //!
 //! A property flagged `explicit_notify` is told only by its setter: GObject

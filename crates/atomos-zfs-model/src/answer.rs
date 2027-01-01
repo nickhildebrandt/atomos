@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What every reader of a list ZFS answers shares: why an answer was not
 //! read, the form a property's value comes in, and the list of failures a
 //! batch call answers beside its error.

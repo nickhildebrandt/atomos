@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/workspaceAnimation.js`, `js/ui/workspacesView.js`; read for their
+//! facts and written anew, no code of gnome-shell's.
+//!
 //! The workspaces side by side, and the desktop moving between them
 //! (roadmap M22.7; the port document's D-20): gnome-shell's
 //! `WorkspaceAnimation` on the desktop and its `WorkspacesView` in the

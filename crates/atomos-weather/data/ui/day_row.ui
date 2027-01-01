@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Weather 50.0's data/day-entry.ui: a day of the
+<!-- Ported from GNOME Weather's data/day-entry.ui: a day of the
      daily view as a row, its weekday and date, its condition, its low and
      high with its range on the week's scale (upstream's thermometer), what
      falls, and the popover of its four parts. -->

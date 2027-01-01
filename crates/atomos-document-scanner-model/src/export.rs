@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/book.vala`; ported to Rust, the PDF without upstream's PDF/A claim
+//! and a scanner's own JPEG kept where the page is not cropped.
+//!
 //! The document saved (upstream's `BookSaver` and `PDFWriter`,
 //! `src/book.vala`): as one PDF of every page, or as an image a page --
 //! PNG, lossless, or JPEG -- each file of several named by its page

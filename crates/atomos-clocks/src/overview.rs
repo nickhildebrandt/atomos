@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The one shape of the four lists -- world clocks, alarms, stopwatches and
 //! timers -- and what every one of them does alike (new in the port,
 //! decision 0267): a row shows its item's title, its time and a line under

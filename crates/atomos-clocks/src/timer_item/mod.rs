@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A timer as the window shows it (GNOME Clocks 51.0's `Timer.Item`,
+//! Follows `gnome-clocks`: `src/timer-item.vala`; ported to Rust, counted on the boot clock,
+//! woken only at its end and its next change, every change asked of the alarm service.
+//!
+//! A timer as the window shows it (GNOME Clocks' `Timer.Item`,
 //! `src/timer-item.vala`, whose state machine is the model's [`Timer`]):
 //! its title, its countdown, and whether it runs, is paused or stopped.
 //!

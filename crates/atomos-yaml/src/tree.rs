@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A text's nodes, built from its events: what the deserializer reads a
 //! type from. Each node keeps where it begins and ends; comments are left
 //! out.

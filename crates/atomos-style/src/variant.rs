@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! libadwaita's style classes as a type: a component takes a [`Variant`],
 //! never a class's name as text, so that a variant no component knows
 //! cannot be written (the rulebook's R4.5: one style among several is a

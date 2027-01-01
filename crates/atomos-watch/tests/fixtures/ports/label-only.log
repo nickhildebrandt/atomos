@@ -1,0 +1,10 @@
+# A change whose message says nothing of security; the merge request that brought it is
+# labelled `1. Security` on GNOME's GitLab (request 4123, in label-only.requests.json,
+# GitLab's answer). Class: security (the label alone). Constructed in the form of
+# GNOME's commits, not recorded from a network. The forge's answer is
+# label-only.requests.json beside it. Both are to be replaced by a recording at the
+# watch's first run (roadmap M22.730).
+bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb	2026-11-20	polkitAgent: Clear the entry when the dialog closes
+ Part-of: <https://gitlab.gnome.org/GNOME/example/-/merge_requests/4123>
+
+js/ui/components/polkitAgent.js

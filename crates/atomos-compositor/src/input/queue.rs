@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The queue between the thread that reads the seat's devices and the
 //! session's loop ([`super::reader`]): what was read and not yet taken,
 //! bounded, so that a loop held for minutes cannot make the compositor

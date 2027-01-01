@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Settings' own icons, compiled into the program as one GResource
 //! (decision 0109): GNOME Settings' panel icons (`panels/*/icons/`) --
 //! each panel's own, and the Sound panel's speakers for its test -- in

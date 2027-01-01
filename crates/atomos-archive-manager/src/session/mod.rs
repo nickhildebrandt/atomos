@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-window.c`, `src/fr-archive.c`; ported to Rust
+//! as a view model whose every operation runs off the main thread under a
+//! control the window can cancel.
+//!
 //! The archive a window shows, as a `ViewModel` (the rulebook, R4): the
 //! archive opened, the folder shown, the way back and forward, the rows of
-//! the list, and the work running on it -- File Roller 44.8's `FrWindow`
+//! the list, and the work running on it -- File Roller's `FrWindow`
 //! state and `FrArchive`'s asynchronous operations, `src/fr-window.c` and
 //! `src/fr-archive.c`.
 //!

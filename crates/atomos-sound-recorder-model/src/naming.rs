@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/recorder.ts`, `src/row.ts`; ported to Rust, a typed name checked
+//! before the file system is asked and the file named with its profile's extension.
+//!
 //! A recording's name, which is its file's name in the recordings
 //! directory without its extension: the name a new recording gets, whether
 //! a name a person typed can be one, and the file name each is written as.

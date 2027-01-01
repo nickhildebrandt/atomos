@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `panels/network/net-device-ethernet.c`,
+//! `panels/network/panel-common.c`; ported to Rust, made of the atomos Network Manager's model
+//! and read only.
+//!
 //! The Network page: GNOME Settings' network panel (`panels/network/`) for
 //! the wired networks, made of the atomos Network Manager's model as its
 //! Varlink interface streams it (`de.ts13.atomos.NetworkManager.Subscribe`,

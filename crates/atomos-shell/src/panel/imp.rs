@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/status/volume.js`; ported to Rust, the volume scrolled through
+//! the settings daemon, the menus made at their first opening.
+//!
 //! The top bar's subclass.
 
 use std::cell::RefCell;

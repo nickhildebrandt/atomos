@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `dbus-broker`: `src/bus/match.c`; match rules kept by the sender they name, read and
+//! rewritten, no line translated.
+//!
 //! The match rules of a bus's connections (`AddMatch`, `RemoveMatch`), and
 //! who a broadcast goes to.
 //!

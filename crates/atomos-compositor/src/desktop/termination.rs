@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! How a client the compositor ends is ended: an application the person
 //! chose Force Quit for ([`super::Desktop::force_quit`]) with every process
 //! of its app's unit, a component of the shell that does not answer with

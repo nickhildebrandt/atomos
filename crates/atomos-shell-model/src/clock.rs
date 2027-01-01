@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-desktop`: `libgnome-desktop/gnome-wall-clock.c`; ported to Rust without a
+//! screen, its period the desktop's system clock's.
+//!
 //! The top bar's clock: which format it shows, and how the text formatted
 //! is finished -- gnome-desktop's `GnomeWallClock`
-//! (`libgnome-desktop/gnome-wall-clock.c`, 44.x, Debian's 44.1 in
+//! (`libgnome-desktop/gnome-wall-clock.c`, Debian 13's in
 //! `libgnome-desktop-4.so.2`), which gnome-shell's `DateMenuButton`
 //! (`js/ui/dateMenu.js`) shows.
 //!

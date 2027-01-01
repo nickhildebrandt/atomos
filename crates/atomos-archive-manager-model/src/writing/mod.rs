@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-archive.c`, `src/fr-archive-libarchive.c`; ported to Rust,
+//! the new archive renamed over the old only once whole and synced, with the old one's
+//! permission bits.
+//!
 //! Making and changing archives (upstream's `fr_archive_create`,
 //! `fr_archive_add_files`, `fr_archive_remove`, `fr_archive_rename` and
 //! "Save As", `src/fr-archive-libarchive.c`'s `_fr_archive_libarchive_save`).

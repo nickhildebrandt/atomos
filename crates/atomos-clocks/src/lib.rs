@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The Clocks of the atomos Desktop: GNOME Clocks 51.0's window, world
+//! atomos's own.
+//!
+//! The Clocks of the atomos Desktop: GNOME Clocks' window, world
 //! clocks, alarms, stopwatch and timers, their settings, translations and
 //! command line, ported to Rust on GTK 4 and libadwaita. The engine
 //! underneath -- the places, the times, the state machines -- is

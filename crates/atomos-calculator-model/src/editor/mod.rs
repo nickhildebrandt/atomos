@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/math-equation.vala`; ported to Rust, without GTK, one undo
+//! step per command.
+//!
 //! The display's text and its editing: lib/math-equation.vala's
 //! `MathEquation`, without GTK.
 //!

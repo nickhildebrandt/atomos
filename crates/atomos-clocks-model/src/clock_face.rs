@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/utils.vala`, `src/alarm-setup-dialog.vala`; ported to Rust,
+//! written from the time's numbers and the locale's periods handed in.
+//!
 //! A time as a clock shows it: `WallClock.format_time` of
 //! `src/utils.vala:174-193`, and the hour of the alarm's dialog in either
 //! format, `set_from_alarm` and `apply_to_alarm` of

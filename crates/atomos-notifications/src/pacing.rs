@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! When the record is written: at most once in [`INTERVAL`], and a change
 //! within [`INTERVAL`] of it -- the roadmap's M22.12, "persisted within
 //! 1 s".

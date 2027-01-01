@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Camera's settings schema (data/org.gnome.Snapshot.gschema.xml.in,
-     main at 6a81ba8): the capture mode with upstream's code detection, the countdown
+<!-- Ported from GNOME Camera's settings schema (data/org.gnome.Snapshot.gschema.xml.in):
+     the capture mode with upstream's code detection, the countdown
      (the owner's off, three and ten seconds, 2026-12-22, where upstream's integer took
      any), the shutter sound, the composition guidelines, the sound of a video and the
      picture format, under upstream's names; and the last camera, now a camera's PipeWire

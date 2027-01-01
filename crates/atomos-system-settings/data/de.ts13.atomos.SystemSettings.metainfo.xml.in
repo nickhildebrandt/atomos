@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: CC0-1.0 -->
 <!-- Copyright 2015 Richard Hughes and contributors -->
-<!-- Ported from GNOME Settings' AppStream metainfo (shell/appdata/, 52.alpha); its summary -->
+<!-- Ported from GNOME Settings' AppStream metainfo (shell/appdata/); its summary -->
 <!-- named GNOME's desktop, and is the port's here (the rulebook, R1.1). -->
 <component type="desktop-application">
   <id>de.ts13.atomos.SystemSettings</id>

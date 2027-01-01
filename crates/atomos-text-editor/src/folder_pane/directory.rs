@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! One directory of the folder pane's tree: its entries, listed without
 //! waiting and followed by a file monitor ([`super::listing`]), filtered
 //! by its `.gitignore` files and by what the pane shows, and sorted

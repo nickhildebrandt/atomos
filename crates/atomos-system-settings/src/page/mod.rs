@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `panels/sound/cc-level-bar.c`,
+//! `panels/sound/cc-device-combo-row.c`, `panels/sound/cc-volume-slider.c`,
+//! `panels/sound/cc-balance-slider.c`, `panels/sound/cc-fade-slider.c`,
+//! `panels/sound/cc-subwoofer-slider.c`, `panels/system/users/cc-user-page.c`; ported to
+//! Rust as the rows of one page widget that draws every panel's view.
+//!
 //! A page of the Settings: one widget that draws every panel's view
 //! (decision 0217). Each group of the view is GNOME's `AdwPreferencesGroup`
 //! holding a boxed list bound to the group's items ([`RowItem`]), each row

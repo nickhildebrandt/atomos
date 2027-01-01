@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-history.vala`; ported to Rust, without the rows, the
+//! history capped and searchable.
+//!
 //! The history of a window's calculations: what src/math-history.vala's
 //! `HistoryView` decided about its rows, without its rows.
 //!

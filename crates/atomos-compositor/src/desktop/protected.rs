@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The desktop's part in the protected surfaces (`atomos_protected_surface_v1`,
 //! `atomos_wayland::protected_surface`): who may mark a surface is asked
 //! there; the desktop answers what it holds -- the text input that takes

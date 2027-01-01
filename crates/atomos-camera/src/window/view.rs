@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/widgets/guidelines_bin.rs`, `src/widgets/camera_controls.rs`,
+//! `src/widgets/camera_row.rs`; ported to Rust beside the viewfinder of the port's own.
+//!
 //! What lies over the viewfinder and beside it: the composition guidelines
 //! -- the rule of thirds over the picture the viewfinder shows (upstream's
 //! `guidelines_bin.rs`) -- and the cameras to choose from, by their names,

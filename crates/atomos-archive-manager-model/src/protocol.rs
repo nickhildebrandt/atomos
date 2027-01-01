@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The protocol the engine speaks with its archive reader,
 //! `atomos-archive-reader` (decision 0114 as amended 2026-12-20, decision
 //! 0139): fixed binary messages, each one datagram of a `SOCK_SEQPACKET`

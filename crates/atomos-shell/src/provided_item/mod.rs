@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/search.js`; ported to Rust as a list item, which live items and
+//! date-menu entries share.
+//!
 //! What a provider gave, as the shell's lists hold it (decision 0262): a
 //! live item of the top bar, an entry of the date menu, or a search
 //! result of the overview -- its title, its line more, its icon, and the

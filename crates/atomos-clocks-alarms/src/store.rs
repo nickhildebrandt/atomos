@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The service's file, `$XDG_STATE_HOME/atomos-clocks/alarms` (decision
 //! 0138): its alarms and timers, read when it starts and written whole after
 //! every change, in the form the Clocks keep all their files in

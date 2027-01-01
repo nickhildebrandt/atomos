@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/components/polkitAgent.js`; ported to Rust as GTK 4's
+//! template subclass, the identities' list added.
+//!
 //! The authentication dialog's subclass.
 
 use std::cell::{Cell, RefCell};

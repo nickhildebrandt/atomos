@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What a plain scalar is: YAML 1.2's core schema, narrowed to one spelling
 //! for each kind.
 //!

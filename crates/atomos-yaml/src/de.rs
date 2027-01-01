@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A type read from a text's nodes through serde, the type saying what each
 //! value is.
 //!

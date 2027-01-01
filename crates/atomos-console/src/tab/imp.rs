@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/kgx-tab.c`, `src/kgx-simple-tab.c`, `src/kgx-terminal.c`; ported to
+//! Rust, one type, its shell started by the host's service, VTE's widget configured in code.
+//!
 //! The tab's subclass: its template's widgets, what it shows of its
 //! terminal, and the shell it was started with.
 

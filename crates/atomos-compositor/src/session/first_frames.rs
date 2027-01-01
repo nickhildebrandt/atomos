@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What waits for every monitor's first frame (roadmap M0.203, amended
 //! 2026-12-25): the session's target is begun once each monitor on has
 //! presented the first frame after the mode set.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Why a capture or the camera's stream failed, in words that name no
 //! file of the person's.
 

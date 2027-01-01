@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The one place the System Monitor reads the kernel: the files under
 //! `/proc` a [`Sample`] is made of, a process's properties, memory maps and
 //! open files, the devices under `/sys` that tell a

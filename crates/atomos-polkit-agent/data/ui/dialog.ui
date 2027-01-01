@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- GNOME Shell's polkit authentication dialog (js/ui/components/polkitAgent.js, main): -->
+<!-- GNOME Shell's polkit authentication dialog (js/ui/components/polkitAgent.js): -->
 <!-- the title and the action's message, the identity's avatar and name, the password -->
 <!-- entry with its error and information below it, and Cancel and Authenticate in a -->
 <!-- row. The list of identities is the port's, where more than one is offered. Its -->

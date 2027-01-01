@@ -1,17 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/panel.js`, `js/ui/workspaceThumbnail.js`; ported to Rust
+//! without a screen, the easing left to the shell's program.
+//!
 //! The top bar's workspace indicator, which GNOME 45 put into the
 //! Activities button: a dot per workspace, the active one drawn wider and
-//! whole (`js/ui/panel.js`, `WorkspaceIndicators` and `WorkspaceDot`, main
-//! at 9f080c59). Upstream eases each dot's `expansion` between 0 and 1 as
+//! whole (`js/ui/panel.js`, `WorkspaceIndicators` and `WorkspaceDot`).
+//! Upstream eases each dot's `expansion` between 0 and 1 as
 //! the active workspace moves; here the compositor tells the desktop's
 //! position along the workspaces at every frame it moves -- under the
 //! person's fingers too -- the shell's program moves no dot by a motion of
 //! its own, and this module is what a dot looks like at a position.
 
 /// The most workspaces the overview shows no strip for
-/// (`NUM_WORKSPACES_THRESHOLD`, `js/ui/workspaceThumbnail.js:16`, main at
-/// 9f080c59).
+/// (`NUM_WORKSPACES_THRESHOLD`, `js/ui/workspaceThumbnail.js:16`).
 pub const STRIP_THRESHOLD: u32 = 2;
 
 /// Whether the overview shows its workspace strip for `count` workspaces:

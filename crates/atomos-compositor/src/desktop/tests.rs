@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The desktop's own tests, in a file of their own beside the desktop
 //! they hold (C-LENGTH-1: the module grew past 3000 lines with them).
 

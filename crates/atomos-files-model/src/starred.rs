@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-tag-manager.c`; ported to Rust, the stars kept in a file of
+//! atomos's own rather than an indexer.
+//!
 //! The files a person starred. Upstream keeps them in the `TinySPARQL`
 //! database of its indexer (`src/nautilus-tag-manager.c`: each a
 //! `nautilus:File` with `nautilus:starred true`); atomos runs no indexer,

@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The page of one stopwatch (GNOME Clocks 51.0's `Stopwatch.Face`,
+//! Follows `gnome-clocks`: `src/stopwatch-face.vala`, `data/ui/stopwatch-face.ui`; ported to
+//! Rust, the controls under the time, the laps copied and exported, the time compact when
+//! narrow.
+//!
+//! The page of one stopwatch (GNOME Clocks' `Stopwatch.Face`,
 //! `src/stopwatch-face.vala`, `data/ui/stopwatch-face.ui`, as one of
 //! several: the owner, 2026-12-20): its time large, the controls directly
 //! under it in the shape of the timers' round buttons -- Lap or Reset on

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/swipeTracker.js`; read for its facts and written anew, no code of
+//! gnome-shell's.
+//!
 //! A touchpad's swipe of three fingers or more, as the desktop reads it
 //! (roadmap M22.7): across, from one workspace to another; along, between
 //! the desktop and the overview -- gnome-shell's `SwipeTracker` and its

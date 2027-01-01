@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The greeter of the atomos Desktop: see the library. It reads its words
 //! by its tree first ([`atomos_greeter::command_line`]) -- the login
 //! daemon's socket, as its unit names it -- and answers `--help` and

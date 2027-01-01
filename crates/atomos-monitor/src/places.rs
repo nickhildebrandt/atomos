@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/core/window.c`; `kwin`: `src/placementtracker.cpp`; read in behaviour
+//! and not translated, each window's place kept per set of monitors.
+//!
 //! Every window's place, kept per set of monitors and returned when the
 //! set returns (decision 0341).
 //!

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/stopwatch-face.vala`, `src/stopwatch-lap.vala`,
+//! `src/stopwatch-laps-row.vala`; ported to Rust over the time since boot, laps in whole
+//! nanoseconds, several stopwatches kept across a restart.
+//!
 //! The stopwatch and its laps: `Stopwatch.Face`'s state machine of
 //! `src/stopwatch-face.vala:151-274`, the lap of
 //! `src/stopwatch-lap.vala:23-31` and the lap row's text of

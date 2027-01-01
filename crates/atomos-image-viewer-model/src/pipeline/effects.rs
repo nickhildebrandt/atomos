@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Step 6: the vignette, on the cropped canvas.
 //!
 //! A pixel's distance from the canvas's centre is measured in halves of

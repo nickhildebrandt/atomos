@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `zfs`: `include/libzfs_core.h`; read and written anew, no line
+//! translated: the answer read as a typed list.
+//!
 //! A snapshot's holds, as `lzc_get_holds()` (`<libzfs_core.h>`, OpenZFS
 //! 2.4.5) answers them: a list by each hold's tag of when it was put, in
 //! seconds since the epoch.

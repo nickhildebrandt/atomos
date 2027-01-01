@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/settings-keys.h`,
+//! `src/org.gnome.gnome-system-monitor.gschema.xml.in`; ported to Rust, the keys the port
+//! reads, the window's size the compositor's.
+//!
 //! The System Monitor's settings: the schema's identifier and keys
 //! (`data/de.ts13.atomos.SystemMonitor.gschema.xml`, ported from GNOME
 //! System Monitor's `src/org.gnome.gnome-system-monitor.gschema.xml.in`).

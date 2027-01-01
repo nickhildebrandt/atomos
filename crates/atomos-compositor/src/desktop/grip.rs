@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/windowPreview.js`, `js/ui/dnd.js`, `js/ui/workspaceThumbnail.js`,
+//! `js/ui/windowManager.js`; read for their facts and written anew, no code of gnome-shell's.
+//!
 //! A window taken in the overview to another workspace, and the wheel
 //! over the overview (roadmap M22.7): gnome-shell's window previews, its
 //! drag and drop and its strip of thumbnails, read for their facts

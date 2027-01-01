@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The program's journal messages that more than one place says, each said
 //! here alone (C-WARNINGS-2, CONTRIBUTING §6a): one function a message, side
 //! by side, that the places call. Each is `#[track_caller]`, so that the

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME System Monitor's Processes page (data/interface.ui, main at
-     d464bed8): the search bar, the list of processes and the action bar that ends the
+<!-- Ported from GNOME System Monitor's Processes page (data/interface.ui):
+     the search bar, the list of processes and the action bar that ends the
      selected ones. Upstream's GtkTreeView is a GtkColumnView over a tree list model (the
      rulebook, R5.5). Its columns are made in code from the model's table of upstream's
      columns (src/processes_page/mod.rs), the numbers right-aligned (upstream's issue

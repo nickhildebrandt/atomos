@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- The close dialog: gnome-shell's CloseDialog (js/ui/closeDialog.js, main
-     at 9f080c59), a message dialog of its title, its description and two
+<!-- The close dialog: gnome-shell's CloseDialog (js/ui/closeDialog.js),
+     a message dialog of its title, its description and two
      buttons, Force Quit and Wait. Wait is the default here, and Escape
      chooses it too (the window's close, which is Wait). -->
 <interface domain="atomos-shell">

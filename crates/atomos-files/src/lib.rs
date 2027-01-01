@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! Files of the atomos Desktop: GNOME Files 52.alpha's window, sidebar,
+//! atomos's own.
+//!
+//! Files of the atomos Desktop: GNOME Files's window, sidebar,
 //! views, dialogs, settings, translations and command line, ported to Rust
 //! on GTK 4 and libadwaita. The engine underneath -- folders listed and
 //! searched, files copied, moved, renamed and put in the trash, and the

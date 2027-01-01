@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The atomos Desktop's notification daemon: a process without GTK that
 //! holds every notification, Do Not Disturb and the unread count, so that
 //! the shell's UI shows them and a crash of the UI loses none of them (the

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The look's transitions: the two kinds of the desktop's one motion
 //! (decision 0257) as tokens a component names, resolved in the window's
 //! appearance to their timing -- `atomos-motion`'s one duration and its

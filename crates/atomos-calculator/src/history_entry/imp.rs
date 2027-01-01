@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-history.vala`; ported to Rust, with a menu that
+//! copies, which upstream's rows had none of.
+//!
 //! The history row's subclass: its labels, its menu, its actions and the
 //! gestures that open the menu.
 

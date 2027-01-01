@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What is recorded of a client that does not answer (roadmap M7.81; the
 //! desktop's rulebook, R16.4): how long it owed the answer to a ping, said
 //! as [`APP_DID_NOT_ANSWER`] where that is [`UNANSWERED`] or longer, of

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-application.c`, `src/fr-application-menu.c`,
+//! `src/main.c`; ported to Rust on the desktop kit's application, one process
+//! reached on the session bus serving every launch, without the D-Bus service.
+//!
 //! The application: what the Archive Manager is, its command line, its
-//! actions beyond the kit's, and its windows (File Roller 44.8's
+//! actions beyond the kit's, and its windows (File Roller's
 //! `src/fr-application.c` and `src/fr-application-menu.c`).
 //!
 //! One process serves every launch, reached by its name on the session bus

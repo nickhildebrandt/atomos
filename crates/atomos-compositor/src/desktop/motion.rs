@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The motions apps' layers run while the apps sleep (`atomos_motion_v1`,
 //! the user interface library's design; decision 0393): a caret's blink,
 //! a fade, a move, a pulse, each one of the desktop's own

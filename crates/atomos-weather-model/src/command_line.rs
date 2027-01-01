@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Weather's command line, GNOME Weather's: the program alone, with
 //! `--help` and `--version`, or started by the session bus with
 //! `--gapplication-service` -- its tree in `atomos-arguments`' model (the

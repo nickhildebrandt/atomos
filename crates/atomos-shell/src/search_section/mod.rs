@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/search.js`; ported to Rust and GTK 4, a provider declared by its
+//! desktop entry.
+//!
 //! A provider's section of the overview's search (decision 0262): its name
 //! and icon, which open its own search (`LaunchSearch`), and the results it
 //! answered, at most [`SHOWN`], each opened in it (`ActivateResult`) --

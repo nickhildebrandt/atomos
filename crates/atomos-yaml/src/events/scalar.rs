@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Scalars as they are written: plain, in single or double quotes, and as a
 //! literal block. Each reads from where its first character is and says
 //! what it holds and where it ends.

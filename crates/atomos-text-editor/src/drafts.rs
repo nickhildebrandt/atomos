@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The documents' drafts in the app's store of unsaved work
 //! (`atomos-drafts`, D-20261224-1434-7): each document's draft is one
 //! draft of the store, named by the document's draft identifier, whose one

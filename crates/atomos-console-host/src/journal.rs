@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The service's messages it says from more than one place, each said here
 //! once, side by side (C-WARNINGS-2, CONTRIBUTING §6a): every other line
 //! calls them.

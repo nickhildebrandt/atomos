@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-error.c`; ported to Rust as typed errors, each one thing a
+//! person can be told, worded by the program rather than here.
+//!
 //! Why an operation failed. Each variant is one thing a person can be told
 //! and do something about; the program words it in their language, and the
 //! journal reads it whole with every cause under it (§5d rule 39).

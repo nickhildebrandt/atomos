@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `zfs`: `include/libzfs.h`, `module/zfs/dsl_deleg.c`,
+//! `module/zfs/zfs_ioctl.c`; read and written anew, no line translated: only
+//! the powers atomos grants can be written.
+//!
 //! ZFS's delegation of its powers to a user -- `zfs allow` -- as data: the
 //! permissions atomos grants, a grant of them to one account on a dataset,
 //! the list `zfs_set_fsacl()` (`<libzfs.h>`, OpenZFS 2.4.5) takes for it,

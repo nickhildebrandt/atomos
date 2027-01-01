@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/row.ts`, `data/ui/row.ui`; ported to Rust, the seek back seeking and
+//! a name refused with its reason.
+//!
 //! One row of the list: a recording's name, age and duration, and, when
 //! the row is opened, its waveform and the buttons that play, seek, delete,
 //! rename and export it (upstream's `Row`, `src/row.ts`, and

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The timers that keep a document's text on the main loop: its draft's,
 //! armed at the first edit no draft holds (R22.13), and its save by
 //! itself's, armed again at every edit (roadmap M12.22). When each is due

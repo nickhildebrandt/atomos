@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What Settings say in the journal at more than one place, each message said
 //! by its one function here, side by side (C-WARNINGS-2, CONTRIBUTING
 //! §6a, after Kea's check of its messages): the one place its catalogue

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-preferences.vala`; ported to Rust, without the currency
+//! rows.
+//!
 //! The preferences dialog's subclass.
 
 use adw::subclass::prelude::*;

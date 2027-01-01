@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Work done on GIO's pool of threads, off the main thread: what it came
 //! to, its panic an error like the work's own; the one way such work
 //! reads a small file a document's settings or a folder's ignore rules

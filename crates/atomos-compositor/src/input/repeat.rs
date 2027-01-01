@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/backends/native/meta-seat-impl.c`; read in behaviour and written anew, no
+//! code of Mutter's.
+//!
 //! A held key's repeats, kept by the compositor (`wl_seat` version 10):
 //! the part of Mutter's native seat that repeats a key from a timer of its
 //! own (`MetaSeatImpl`'s `repeat_timer`), moved from the clients, so that

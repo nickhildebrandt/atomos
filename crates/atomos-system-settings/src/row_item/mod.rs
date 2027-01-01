@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A row of a page, the `ViewModel`'s item (the rulebook, R4.2): the model's
 //! [`Row`], translated and made markup, as properties a row widget binds
 //! to. A row keeps its item while its page's view keeps its shape, and the

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/messageTray.js`; ported to Rust in a daemon without GTK, every
+//! field and count bounded and the store kept across a restart.
+//!
 //! The notifications the desktop holds: the list, Do Not Disturb and what
 //! is unread -- the state the rulebook's R21.2 and R21.3 keep in a daemon
 //! without GTK, so that a crash of the shell's UI loses none of it

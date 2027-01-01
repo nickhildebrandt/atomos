@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `zfs`: `module/zfs/zfs_ioctl.c`, `include/libzfs_core.h`; read
+//! and written anew, no line translated: the list `lzc_create()` hands over.
+//!
 //! What a dataset is made with besides its encryption: each property in
 //! the type the kernel reads it in from `lzc_create()`'s list
 //! (`zfs_ioc_create()`, `module/zfs/zfs_ioctl.c`, OpenZFS 2.4.5) -- the list

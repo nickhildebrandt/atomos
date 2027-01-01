@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-document.c`; ported to Rust as a gtk-rs subclass.
+//!
 //! The document's subclass: GtkSourceView's buffer with the file it was
 //! read from, its draft, its encoding and line ends, and the state of its
-//! loading and saving (GNOME Text Editor 51.0's `EditorDocument`,
+//! loading and saving (GNOME Text Editor's `EditorDocument`,
 //! `src/editor-document.c`).
 
 use std::cell::{Cell, RefCell};

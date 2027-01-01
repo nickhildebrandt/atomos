@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-settings-daemon`: `plugins/power/gsd-power-manager.c`; ported to Rust, the
+//! battery read from atomos's power service instead of `UPower`.
+//!
 //! What the settings daemon reads of the machine's power service,
 //! `de.ts13.atomos.Power` (decision 0202), and the battery's warning levels it
 //! derives (decision 0215). The reader is the daemon's own, as the product

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! When a document's text is kept (new in the port): the timer of its
 //! draft and the timer of its save by itself, both waiting the
 //! preferences' `auto-save-delay`.

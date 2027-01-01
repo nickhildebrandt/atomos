@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/closeDialog.js`; the dialog shown by the shell's component, and
+//! only once a ping went unanswered for the bound, never on a timer alone.
+//!
 //! Whether each client answers: a client whose main loop hangs is noticed,
 //! and is never left frozen on the screen with the person only guessing.
 //!

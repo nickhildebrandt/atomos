@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-window.vala`; ported to Rust, the actions following the
+//! selected tab, the tabs' own beside them.
+//!
 //! The window's actions: those of the class, installed once, and those
 //! whose state or enabled state follows the selected tab, added to each
 //! window.

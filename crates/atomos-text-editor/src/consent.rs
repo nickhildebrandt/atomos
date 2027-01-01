@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The person's consent to setting a document's changes aside: what
 //! [`crate::document::Document::reload`] takes, so that no read of a file
 //! again can discard unsaved text unasked (R23.8: a command that cannot be

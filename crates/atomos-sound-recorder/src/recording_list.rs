@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/recordingList.ts`, `src/recording.ts`; ported to Rust, durations and
+//! waveforms one at a time, the cache held to its file.
+//!
 //! The list of recordings, the view model of the window's list (upstream's
 //! `RecordingList`, `src/recordingList.ts`, and the file operations of
 //! `src/recording.ts`): a `gio::ListStore` of [`Recording`]s, newest first,

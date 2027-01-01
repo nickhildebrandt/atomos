@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-document.c`, `src/editor-buffer-monitor.c`;
+//! ported to Rust, the file's watch part of the document and drafts written by the document
+//! itself, readable by their owner alone.
+//!
 //! The document: the text of one tab, the file it is read from and saved
 //! to, and its draft, the copy of unsaved text the program keeps so that no
-//! text is lost when it quits (GNOME Text Editor 51.0's `EditorDocument`).
+//! text is lost when it quits (GNOME Text Editor's `EditorDocument`).
 //!
 //! A document is read from its draft where one exists, else from its file.
 //! Its file is read through the document's own `GtkSourceFile`, so that

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `loupe`: `src/widgets/image/zoom.rs`, `src/widgets/image/scrollable.rs`,
+//! `src/widgets/image/rotation.rs`, `src/widgets/image.rs`; the widget's GTK adjustments made one
+//! value the program asks.
+//!
 //! What part of a picture a window shows, how large and which way round:
-//! Loupe 48.1's zoom, scrolling and rotation (`src/widgets/image/zoom.rs`,
+//! Loupe's zoom, scrolling and rotation (`src/widgets/image/zoom.rs`,
 //! `scrollable.rs`, `rotation.rs` and the constants of `image.rs`), ported
 //! from its widget's GTK adjustments to one value.
 //!

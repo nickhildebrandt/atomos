@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Converted from GNOME Text Editor 51.0's src/editor-source-map.ui. The
+<!-- Converted from GNOME Text Editor's src/editor-source-map.ui. The
      space beside the map is the map's own margin, which upstream gave the
      widget as CSS padding and painted by reading it through the deprecated
      GtkStyleContext; the overview repeats the text the view holds, so it is

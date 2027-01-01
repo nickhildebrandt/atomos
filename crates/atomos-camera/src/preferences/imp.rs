@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/widgets/preferences_window.rs`; ported to Rust as a GTK 4 subclass.
+//!
 //! The preferences' subclass: its template's rows and what each list
 //! stands for.
 

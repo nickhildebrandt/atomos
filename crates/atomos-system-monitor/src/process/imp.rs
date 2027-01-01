@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/proctable.cpp`; ported to Rust as a GTK 4 subclass.
+//!
 //! The process item's subclass: the model's value, the texts its columns
 //! show and its children in the dependencies' tree.
 

@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `search-provider/search-provider.vala`; ported to Rust, its front
+//! alone, every question asked of a confined helper kept running.
+//!
 //! The search provider: `org.gnome.Shell.SearchProvider2`, which the
 //! shell's search asks for a calculation or a conversion of units typed
 //! into it (decision 0262; research central-search §4.2 and §5; GNOME
-//! Calculator 51's `search-provider/search-provider.vala`), declared by
+//! Calculator's `search-provider/search-provider.vala`), declared by
 //! the desktop entry's `Implements=` and served at the application's own
 //! path.
 //!
@@ -97,7 +100,7 @@ pub fn shown() -> Duration {
 
 /// How long an instance the bus started as a service runs after the last
 /// call: upstream's search provider's ten seconds, which each answer
-/// renews (GNOME Calculator 51.1's `search-provider/search-provider.vala`,
+/// renews (GNOME Calculator's `search-provider/search-provider.vala`,
 /// lines 98 and 269); here each call renews them.
 pub const IDLE: Duration = Duration::from_secs(10);
 
@@ -197,7 +200,7 @@ impl Answers {
     /// for off the main thread within the bounds of a call that came at
     /// `came` ([`Bounds`]); none where it is not asked: an expression that
     /// is no question, one with
-    /// `=`, as upstream's (GNOME Calculator 51.1's
+    /// `=`, as upstream's (GNOME Calculator's
     /// `search-provider/search-provider.vala`, lines 120-122), or where no
     /// thread asks.
     pub async fn asked(&self, expression: &str, came: Instant) -> Option<Result<Answer, Failure>> {

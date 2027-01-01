@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/page.vala`; ported to Rust, the scanned bytes kept as they came and
+//! decoded only where the page is shown or saved.
+//!
 //! A page of the document (upstream's `src/page.vala`): the page as the
 //! scanner handed it over, its rotation, and its crop.
 //!

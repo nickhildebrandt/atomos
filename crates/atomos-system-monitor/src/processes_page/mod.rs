@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/proctable.cpp`, `data/interface.ui`; ported to Rust,
+//! one tree list model for the flat list and the tree, changed in place.
+//!
 //! The Processes page (upstream's `src/proctable.cpp` and the Processes
 //! page of `data/interface.ui`): every process the table holds, filtered by
 //! whose they are and by the search, flat or as the tree of their parents

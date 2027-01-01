@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The program: `atomos-shell <role>`, one component per process, each
 //! started by a system unit of its own in the person's session slice
 //! (`atomos-shell-<role>.service`), never by the compositor (decision

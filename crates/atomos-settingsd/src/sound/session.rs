@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What is shown of the sound, without a socket: the sound server's word,
 //! read whole ([`atomos_pipewire::sound::session::Session`]), with the
 //! changes a person asked taken into it until a reading shows them

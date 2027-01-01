@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-source-view.c`; ported to Rust as a gtk-rs
+//! subclass.
+//!
 //! The source view's subclass.
 
 use std::cell::{Cell, RefCell};

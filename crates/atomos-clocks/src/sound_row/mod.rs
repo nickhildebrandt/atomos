@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/sound-chooser-row.vala`, `data/ui/sound-chooser-row.ui`;
+//! ported to Rust, its texts and marks bound to the sound's item.
+//!
 //! A row of the sound chooser: the sound's name, a pause mark while its
 //! preview plays and a check mark while it is chosen; silence has a bell
-//! crossed out before its name (GNOME Clocks 51.0's `SoundChooserRow`,
+//! crossed out before its name (GNOME Clocks' `SoundChooserRow`,
 //! `src/sound-chooser-row.vala`, `data/ui/sound-chooser-row.ui`).
 //!
 //! The chosen row is `selected` for assistive technologies, and `checked`

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/waveform.ts`; ported to Rust as a GTK 4 subclass.
+//!
 //! The waveform's subclass: its properties, its drawing, its drag and its
 //! keys.
 

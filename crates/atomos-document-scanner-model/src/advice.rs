@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/app-window.vala`, `src/simple-scan.vala`, `src/scanner.vala`;
+//! upstream's headings of a failure kept by msgid, the sentence under each saying what to do the
+//! port's own.
+//!
 //! Every failure of a scan or a save as a heading and a sentence saying
 //! what to do (rulebook R22.23, SC-21): never "I/O error", never a
 //! failure without a next step.

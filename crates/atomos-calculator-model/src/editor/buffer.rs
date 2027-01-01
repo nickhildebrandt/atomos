@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/math-equation.vala`; ported to Rust, the buffer's marks
+//! without GTK.
+//!
 //! The display's characters and the marks in them: the part of
 //! `GtkTextBuffer` that lib/math-equation.vala's `MathEquation` relied on.
 //!

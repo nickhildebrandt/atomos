@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The service as a `GApplication` of the session bus (decision 0138):
 //! named `de.ts13.atomos.Clocks.Alarms`, started by the bus or with the
 //! session, serving its interface ([`atomos_clocks_interface::interface`]) from the moment

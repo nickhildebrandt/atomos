@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/ui/buttons-basic.blp`, `src/ui/buttons-advanced.blp`,
+//! `src/ui/buttons-financial.blp`; ported to Rust, the grid written once where upstream wrote
+//! it three times.
+//!
 //! The keys of the basic mode -- digits, the four operations, the
 //! variables and the functions -- which the advanced and the financial
-//! panels show too (GNOME Calculator 51.1's grid `basic`, written out
+//! panels show too (GNOME Calculator's grid `basic`, written out
 //! three times in `buttons-basic.blp`, `buttons-advanced.blp` and
 //! `buttons-financial.blp`; here once, in `data/ui/keypad.ui`).
 

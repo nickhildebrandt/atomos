@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The window (GNOME Weather 50.0's `MainWindow`, `src/app/window.ts`,
+//! Follows `gnome-weather`: `src/app/window.ts`, `data/window.ui`, `src/app/city.ts`,
+//! `data/city.ui`, `data/weather-widget.ui`; ported to Rust, its forecasts asked of the forecast
+//! service, the trends, the details and the source added.
+//!
+//! The window (GNOME Weather's `MainWindow`, `src/app/window.ts`,
 //! `data/window.ui`, with the place's page of `src/app/city.ts` and
 //! `data/weather-widget.ui`): the welcome page, the spinner of a first
 //! fetch, and the place's page -- its conditions, trends, hourly and daily

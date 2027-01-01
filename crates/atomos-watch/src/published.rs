@@ -39,7 +39,7 @@ use std::fmt::Write as _;
 use atomos_tsv::{Form, Unwritable};
 use jiff::Timestamp;
 
-use super::items::{Item, Part, Reading, Told, Trigger, Urgency};
+use super::items::{Item, NONE, Part, Reading, Told, Trigger, Urgency};
 use super::lag::{Lag, Summed};
 
 /// The directory of the job's state the tables are published in.
@@ -238,7 +238,8 @@ pub fn items(items: &Items<'_>, stamp: &Stamp) -> Result<String, Unpublished> {
             item.trigger.word().to_owned(),
             item.found.to_string(),
             item.due.to_string(),
-            item.deadline.to_string(),
+            item.deadline
+                .map_or_else(|| NONE.to_owned(), |day| day.to_string()),
             item.urgency.word().to_owned(),
             state.to_owned(),
             // What an upstream wrote, quoted as every text of another is
@@ -476,7 +477,11 @@ pub fn read_items(text: &str) -> Result<Table<11>, Unreadable> {
         }
         .word(),
     ];
-    let urgencies = [Urgency::Routine.word(), Urgency::Urgent.word()];
+    let urgencies = [
+        Urgency::Upkeep.word(),
+        Urgency::Routine.word(),
+        Urgency::Urgent.word(),
+    ];
     for (line, row) in &table.rows {
         let wrong = |what| Unreadable::Value { line: *line, what };
         let [
@@ -498,9 +503,14 @@ pub fn read_items(text: &str) -> Result<Table<11>, Unreadable> {
         if !published.contains(&trigger.as_str()) {
             return Err(wrong("a published trigger"));
         }
-        if [opened, due, deadline]
+        // A deadline stands exactly where the urgency has one: upkeep's is
+        // none (roadmap M22.34).
+        let upkeep = urgency == Urgency::Upkeep.word();
+        if [opened, due]
             .iter()
             .any(|day| day.parse::<jiff::civil::Date>().is_err())
+            || (upkeep != (deadline == NONE))
+            || (!upkeep && deadline.parse::<jiff::civil::Date>().is_err())
         {
             return Err(wrong("a day"));
         }
@@ -579,7 +589,7 @@ mod tests {
             found: date(2099, 1, 2),
             due: date(2099, 1, 1),
             read_by: None,
-            deadline: date(2099, 1, 16),
+            deadline: Some(date(2099, 1, 16)),
             urgency: Urgency::Routine,
             told: Told::Opened,
             read: None,

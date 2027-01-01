@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Calculator's side of the answers helper: the helper started by the
 //! parent's side of the desktop's helpers (decisions 0139 and 0350) --
 //! the one framed channel as its descriptor 1, the Calculator's standard

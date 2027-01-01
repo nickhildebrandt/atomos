@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- File Roller 44.8's extract dialog: the folder chooser of src/dlg-extract.c and its -->
+<!-- File Roller's extract dialog: the folder chooser of src/dlg-extract.c and its -->
 <!-- options, src/ui/extract-dialog-options.ui, as a dialog of its own (the porting -->
 <!-- specification, D10). -->
 <interface domain="atomos-archive-manager">

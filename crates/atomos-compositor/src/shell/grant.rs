@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A role of the shell's granted by the unit that runs the process that
 //! connected: the one way a client of the compositor's socket is given the
 //! privileged globals of a component or of the greeter

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The look as values: libadwaita's colours, type scale, metrics, radii,
 //! shadows, light, dark and accents, and its style variants by type
 //! (decision 0393, the user interface library's design §2.1).

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The System Monitor's command line, GNOME System Monitor's
 //! (`src/application.cpp`): the page to show, declared as its tree in
 //! `atomos-arguments`' model (the owner, 2026-12-23, D-20261223-0659-4). Upstream's names, letters and meanings

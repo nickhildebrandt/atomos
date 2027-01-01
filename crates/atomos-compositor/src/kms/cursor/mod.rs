@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The pointer on each head's cursor plane (desktop-quality FL-8, roadmap
 //! M22.9): its image drawn once into a buffer of the first size the planes
 //! recommend that it fits (`SIZE_HINTS`, Linux 6.8; the device's

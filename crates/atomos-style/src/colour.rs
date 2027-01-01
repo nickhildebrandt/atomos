@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The colours of the look: [`Tone`], the token a component names, and
 //! [`Colour`], what a tone resolves to in a scheme -- sRGB's encoded red,
 //! green and blue, a byte each, and an opacity in thousandths, straight

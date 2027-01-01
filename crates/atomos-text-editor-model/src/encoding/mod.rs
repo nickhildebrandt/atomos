@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The encodings a document is read and saved in, and what the program
 //! decides about a file's bytes before a byte of them is shown: whether
 //! they are text at all, which encoding they are read in, and how many

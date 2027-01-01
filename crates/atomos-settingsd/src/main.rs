@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `atomos-settingsd`: the settings daemon of a person's session on the
 //! atomos Desktop (decision 0215), a user service started with the
 //! graphical session.

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/buttons-advanced.vala`; ported to Rust, the Vala class's
+//! template children a gtk-rs subclass.
+//!
 //! The advanced panel's subclass.
 
 use std::cell::OnceCell;

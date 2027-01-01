@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/app-window.vala`, `src/simple-scan.vala`,
+//! `data/ui/shortcuts-dialog.ui`; the messages kept by msgid with upstream's notes to translators,
+//! the port's own beside them, as the desktop's one message type.
+//!
 //! Every message the program's own code shows, untranslated, as GNOME
 //! Document Scanner wrote it (`src/app-window.vala`,
 //! `src/simple-scan.vala`, `data/ui/shortcuts-dialog.ui`) or as the port

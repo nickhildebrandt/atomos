@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The policy's own tests: its semantics by decision tables, its reader's
 //! refusals, its compiler's files and includes, its wire form, and the
 //! properties that hold of any policy.

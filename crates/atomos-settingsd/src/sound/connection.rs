@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The sound server's socket in the daemon's one wait (decision 0215):
 //! PipeWire's own, `pipewire-0` in the person's runtime directory
 //! (decision 0241, amended 2026-12-29; the Settings reach it there from

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `atomos-archive-reader`: the helper that reads an archive for the
 //! Archive Manager (decisions 0114 and 0139), installed as
 //! `/usr/libexec/atomos/atomos-archive-reader` and started by the engine

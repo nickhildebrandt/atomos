@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Converted from GNOME Text Editor 51.0's src/editor-page.ui and
+<!-- Converted from GNOME Text Editor's src/editor-page.ui and
      src/editor-info-bar.ui. The info bar is a revealed box of its own (GtkInfoBar
      is deprecated), one page of a stack for each state upstream relabels its
      bars for; its labels wrap between any characters where a word is too
