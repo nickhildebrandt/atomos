@@ -1,0 +1,65 @@
+# libadwaita 1.7.6's values that its stylesheet states in widget rules
+# rather than as custom properties, as the measurement 0425 recorded
+# base.css (the record's libadwaita-1.7.6/), each with the rule that states
+# it. Each line: what, its name, its value, and libadwaita's rule. A value
+# is written in one form: a length `<n>px`, a share `<n>%`, a colour as
+# variables.tsv writes one, a shadow its layers `<x> <y> <blur> <spread>
+# <colour>` parted by `, `, a font `<weight> <size>%` where the rule sets
+# them (`-` where it keeps what is around it). libadwaita names no
+# spacing of its own, so no spacing is here: the look's grid is its own
+# choice, held by its unit test. The classes are the 19 style classes the
+# apps use (the record's classes.tsv), each with the count of base.css's
+# rules that name it.
+# what	name	value	libadwaita's rule
+type	title-1	800 181%	.title-1 { font-weight: 800; font-size: 181%; }
+type	title-2	800 136%	.title-2 { font-weight: 800; font-size: 136%; }
+type	title-3	700 136%	.title-3 { font-weight: 700; font-size: 136%; }
+type	title-4	700 118%	.title-4 { font-weight: 700; font-size: 118%; }
+type	heading	700 -	.heading { font-weight: 700; }
+type	caption-heading	700 82%	.caption-heading { font-weight: 700; font-size: 82%; }
+type	caption	400 82%	.caption { font-weight: 400; font-size: 82%; }
+type	body	400 -	.body { font-weight: 400; }
+type	monospace	- -	.monospace { font-family: var(--monospace-font-family); font-size: var(--monospace-font-size); }
+type	numeric	- -	.numeric { font-feature-settings: "tnum"; }
+radius	small	6px	check { border-radius: 6px; }
+radius	control	9px	button { border-radius: 9px; }
+radius	card	12px	.card { border-radius: 12px; }
+radius	window	15px	popover > contents { border-radius: 15px; }
+radius	alert	18px	dialog-host > dialog.alert sheet { border-radius: 18px; }
+radius	pill	9999px	button.pill { border-radius: 9999px; }
+layer	control-hovered	7%	button.flat:hover { background: color-mix(in srgb, currentColor 7%, transparent); }
+layer	control-pressed	16%	button.flat:active { background: color-mix(in srgb, currentColor 16%, transparent); }
+layer	control-checked	10%	button.flat:checked { background: color-mix(in srgb, currentColor 10%, transparent); }
+layer	control-checked-hovered	13%	button.flat:checked:hover { background: color-mix(in srgb, currentColor 13%, transparent); }
+layer	control-checked-pressed	19%	button.flat:checked:active { background: color-mix(in srgb, currentColor 19%, transparent); }
+layer	row-hovered	4%	row.activatable:hover { background-color: color-mix(in srgb, currentColor 4%, transparent); }
+layer	row-pressed	8%	row.activatable:active { background-color: color-mix(in srgb, currentColor 8%, transparent); }
+layer	selected	25%	row:selected { background-color: color-mix(in srgb, var(--accent-bg-color) 25%, transparent); }
+layer	selected-hovered	32%	row.activatable:selected:hover { background-color: color-mix(in srgb, var(--accent-bg-color) 32%, transparent); }
+layer	selected-pressed	39%	row.activatable:selected:active { background-color: color-mix(in srgb, var(--accent-bg-color) 39%, transparent); }
+focus-ring	width	2px	button.flat:focus:focus-visible { outline-width: 2px; }
+focus-ring	offset	-2px	button.flat:focus:focus-visible { outline-offset: -2px; }
+focus-ring	colour	50%	button.flat:focus:focus-visible { outline-color: color-mix(in srgb, var(--accent-color) 50%, transparent); }
+shadow	card	0 0 0 1 #000006 3%, 0 1 3 1 #000006 7%, 0 2 6 2 #000006 3%	.card { box-shadow: 0 0 0 1px RGB(0 0 6/3%), 0 1px 3px 1px RGB(0 0 6/7%), 0 2px 6px 2px RGB(0 0 6/3%); }
+shadow	popover	0 1 5 1 #000000 9%, 0 2 14 3 #000000 5%	popover > contents { box-shadow: 0 1px 5px 1px RGB(0 0 0/9%), 0 2px 14px 3px RGB(0 0 0/5%); }
+shadow	window	0 1 3 3 #000000 0%, 0 2 8 2 #000000 13%, 0 3 20 10 #000000 9%, 0 6 32 16 #000000 4%, 0 0 0 1 #000000 0.5%	window.csd { box-shadow: 0 1px 3px 3px transparent, 0 2px 8px 2px RGB(0 0 0/13%), 0 3px 20px 10px RGB(0 0 0/9%), 0 6px 32px 16px RGB(0 0 0/4%), 0 0 0 1px RGB(0 0 0 / 0.5%); }
+shadow	toast	0 1 3 1 #000006 7%, 0 2 6 2 #000006 3%	toast { box-shadow: 0 1px 3px 1px RGB(0 0 6/7%), 0 2px 6px 2px RGB(0 0 6/3%); }
+class	accent	-	rules in classes.tsv: 1
+class	boxed-list	-	rules in classes.tsv: 11
+class	caption	-	rules in classes.tsv: 1
+class	card	-	rules in classes.tsv: 24
+class	circular	-	rules in classes.tsv: 18
+class	destructive-action	-	rules in classes.tsv: 9
+class	dim-label	-	rules in classes.tsv: 5
+class	dimmed	-	rules in classes.tsv: 5
+class	flat	-	rules in classes.tsv: 37
+class	heading	-	rules in classes.tsv: 1
+class	navigation-sidebar	-	rules in classes.tsv: 27
+class	numeric	-	rules in classes.tsv: 1
+class	osd	-	rules in classes.tsv: 43
+class	pill	-	rules in classes.tsv: 2
+class	suggested-action	-	rules in classes.tsv: 28
+class	title-1	-	rules in classes.tsv: 1
+class	title-2	-	rules in classes.tsv: 1
+class	title-3	-	rules in classes.tsv: 1
+class	title-4	-	rules in classes.tsv: 1

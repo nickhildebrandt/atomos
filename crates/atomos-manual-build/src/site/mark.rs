@@ -11,6 +11,8 @@
 
 use std::fmt::Write as _;
 
+use atomos_palette::{Accent, Swatch};
+
 use super::Error;
 use crate::pictures;
 
@@ -71,18 +73,20 @@ pub(super) struct Palette {
 }
 
 /// The mark on the pages, light or dark around it: GNOME's blue for the
-/// orbit and the nucleus, its green for the electron.
+/// orbit and the nucleus -- the default accent and the palette's blue 4 --
+/// and its green 5 for the electron.
 pub(super) const ON_PAGE: Palette = Palette {
-    orbit: [0x35, 0x84, 0xe4],
-    nucleus: [0x1c, 0x71, 0xd8],
-    electron: [0x26, 0xa2, 0x69],
+    orbit: Accent::DEFAULT.srgb(),
+    nucleus: Swatch::Blue4.srgb(),
+    electron: Swatch::Green5.srgb(),
 };
 
-/// The mark on the dark ground of the card and the icon.
+/// The mark on the dark ground of the card and the icon: the electron the
+/// palette's green 4.
 pub(super) const ON_DARK: Palette = Palette {
-    orbit: [0x35, 0x84, 0xe4],
+    orbit: Accent::DEFAULT.srgb(),
     nucleus: [0xf6, 0xf7, 0xf9],
-    electron: [0x2e, 0xc2, 0x7e],
+    electron: Swatch::Green4.srgb(),
 };
 
 /// The dark ground, at its two ends: the page's dark background, and a
