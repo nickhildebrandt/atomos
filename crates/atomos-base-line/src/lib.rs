@@ -254,8 +254,10 @@ const COMPONENT_LISTS: [(&str, &str); 1] =
 /// (D-20261227-1044). A library a module's recipe builds (the list's
 /// `module` entries: OpenZFS's, which atomos-pools links) does not count:
 /// the number is what still comes from Debian, and those are built today,
-/// from their pinned release.
-pub const UNBUILT: usize = 21;
+/// from their pinned release. One fewer since cut 7 landed: its tree's
+/// machine test counted 20 (the open red 05da82a886), and the number
+/// only falls.
+pub const UNBUILT: usize = 20;
 
 /// Every finished release's file, by its name.
 const FINISHED: [(&str, &str); 3] = [
