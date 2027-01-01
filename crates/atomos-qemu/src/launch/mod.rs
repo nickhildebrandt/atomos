@@ -105,18 +105,18 @@ pub enum Life {
 
 impl Life {
     /// The life of the TPM of `machine`: [`Life::Kept`] where what it
-    /// writes to the disk it starts from is kept -- the disk first in its
-    /// boot order, or its first where it orders none; [`Life::Fresh`]
-    /// otherwise.
+    /// writes to the disk it starts from is kept, recorded beside it or
+    /// not -- the disk first in its boot order, or its first where it
+    /// orders none; [`Life::Fresh`] otherwise.
     #[must_use]
     pub fn of(machine: &Machine) -> Self {
         let started = machine
             .disks
             .iter()
             .min_by_key(|disk| disk.boot_order.unwrap_or(u16::MAX));
-        match started {
-            Some(disk) if disk.written == Written::Kept => Self::Kept,
-            _ => Self::Fresh,
+        match started.map(|disk| &disk.written) {
+            Some(Written::Kept | Written::Recorded { .. }) => Self::Kept,
+            Some(Written::Discarded) | None => Self::Fresh,
         }
     }
 }
