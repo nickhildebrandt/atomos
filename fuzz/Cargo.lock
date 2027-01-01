@@ -872,6 +872,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-device-place"
+version = "0.1.0"
+dependencies = [
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-device-simulator"
 version = "0.1.0"
 dependencies = [
@@ -1804,6 +1811,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-catalogue",
  "atomos-cyclonedx-form",
+ "atomos-device-place",
  "atomos-error",
  "atomos-gettext",
  "atomos-hexadecimal",
@@ -1986,6 +1994,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-arguments",
  "atomos-dbus",
+ "atomos-device-place",
  "atomos-error",
  "atomos-fat",
  "atomos-hexadecimal",
@@ -3230,6 +3239,7 @@ dependencies = [
  "atomos-arguments",
  "atomos-catalogue",
  "atomos-dbus",
+ "atomos-device-place",
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",

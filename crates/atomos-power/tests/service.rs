@@ -1970,6 +1970,20 @@ fn now_line_of(supply: &str, percent: u8) -> String {
 /// online, up to its battery's percentage.
 const ON_BATTERY: &str = "on battery, the battery at";
 
+/// Nobody in front of the machine, and nobody signed in -- a server, a
+/// router, a desktop at night: logind keeps no record of the person, nor
+/// of their session.
+fn nobody_signed_in(service: &Service) {
+    let peers = written(service.root.path());
+    for record in [
+        peers.users.join(uid(service.root.path()).to_string()),
+        peers.sessions.join("c1"),
+    ] {
+        std::fs::remove_file(&record)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    }
+}
+
 /// The call the manager is made: `StartUnit` of `poweroff.target`,
 /// `replace-irreversibly`, on its object.
 fn start_of_poweroff() -> Called {
@@ -1989,16 +2003,7 @@ fn an_empty_battery_powers_the_machine_off_with_nobody_signed_in_said_before() {
         emptying(Duration::from_millis(100), Timeout::Answer.duration()),
         manager.address(),
     );
-    // Nobody in front of the machine, and nobody signed in: logind keeps no
-    // record of the person, nor of their session.
-    let peers = written(service.root.path());
-    for record in [
-        peers.users.join(uid(service.root.path()).to_string()),
-        peers.sessions.join("c1"),
-    ] {
-        std::fs::remove_file(&record)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    }
+    nobody_signed_in(&service);
     let mut subscriber = service.client();
     let first = asked(&mut subscriber, &call("Subscribe", &json!({}), true));
     assert_eq!(state(&first)["poweringOff"], false);
@@ -2444,4 +2449,155 @@ fn a_bus_that_answers_again_takes_the_power_off_asked_again() {
         &format!("<6>atomos-power: systemd took the power-off as {JOB}\n"),
     );
     assert!(unanswered < took, "{journal}");
+}
+
+/// The kernel's announcement that the 1-Wire battery was added
+/// (`common::one_wire_battery`), at the place it lays it: below a bus
+/// master of no parent, whatever USB port its adapter is plugged into.
+fn announce_one_wire(service: &mut Service) {
+    service
+        .announce
+        .write_all(
+            b"add@/devices/w1_bus_master1/30-0000000a1b2c/power_supply/ds2760-battery.0\0\
+              ACTION=add\0DEVPATH=/devices/w1_bus_master1/30-0000000a1b2c/power_supply/\
+              ds2760-battery.0\0SUBSYSTEM=power_supply\0POWER_SUPPLY_NAME=ds2760-battery.0\0\
+              SEQNUM=4212\0",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+}
+
+/// What the service says, once, of the 1-Wire battery it leaves out.
+const ONE_WIRE_LEFT_OUT: &str = "<5>atomos-power: the power supply ds2760-battery.0 is not the \
+                                 machine's and does not count: it hangs from w1_bus_master1, \
+                                 which no firmware places in the machine\n";
+
+/// A pace whose empty battery's hold lasts a tenth of a second, so that a
+/// battery wrongly counted would be held and the machine powered off within
+/// the test.
+fn short_hold() -> Pace {
+    emptying(Duration::from_millis(100), Timeout::Answer.duration())
+}
+
+/// What the journal of a service that counted only the machine's own
+/// supplies beside the 1-Wire battery says: the battery left out, said
+/// once, and no battery held empty.
+fn left_out_once(journal: &str) {
+    assert_eq!(journal.matches(ONE_WIRE_LEFT_OUT).count(), 1, "{journal}");
+    assert!(!journal.contains("the battery is empty"), "{journal}");
+}
+
+/// Verifies: REQ-POWER-26 on the running service (the finding
+/// attack-r70-1, its first probe turned positive). Technique: scenario --
+/// a machine without a battery, nobody signed in, a USB 1-Wire adapter
+/// with a battery monitor plugged in, its battery empty and discharging.
+/// Oracle: decision 0202 as amended 2027-01-01 -- the battery is no
+/// machine's, said once: the machine stays on mains with no battery and
+/// nothing is held or powered off. Breaker: the place left out of
+/// `Source::owned` (the scope alone) makes the battery the machine's, held
+/// and powered off.
+#[test]
+fn a_one_wire_battery_plugged_into_a_machine_without_one_powers_nothing_off() {
+    let mut service = paced(common::older_desktop, short_hold());
+    nobody_signed_in(&service);
+    let mut client = service.client();
+    common::one_wire_battery(&service.sysfs());
+    announce_one_wire(&mut service);
+    let read = asked(&mut client, &call("GetState", &json!({}), false));
+    assert_eq!(state(&read)["mains"], true);
+    assert_eq!(state(&read)["battery"], Value::Null);
+    assert_eq!(state(&read)["poweringOff"], false);
+    // Read again at a later announcement, it is not said again.
+    service.announce();
+    asked(&mut client, &call("GetState", &json!({}), false));
+    let (_, journal) = service.stopped();
+    left_out_once(&journal);
+}
+
+/// Verifies: REQ-POWER-27, the notice said again for a supply that comes
+/// back. Technique: scenario -- the 1-Wire adapter plugged in, pulled out
+/// and plugged in again, the service asked after each. Oracle: decision
+/// 0202 as amended 2027-01-01 -- said once while it stays, and again after
+/// it was gone; never counted. Breaker: a notice kept past the supply's
+/// going says it once in all, and one never kept says it at every reading.
+#[test]
+fn a_one_wire_battery_plugged_in_again_is_said_again() {
+    let mut service = paced(common::older_desktop, short_hold());
+    nobody_signed_in(&service);
+    let mut client = service.client();
+    let sysfs = service.sysfs();
+    common::one_wire_battery(&sysfs);
+    announce_one_wire(&mut service);
+    asked(&mut client, &call("GetState", &json!({}), false));
+    // Pulled out: its class entry and its bus master gone, as the kernel
+    // takes them away.
+    std::fs::remove_file(sysfs.join("class/power_supply/ds2760-battery.0"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    std::fs::remove_dir_all(sysfs.join("devices/w1_bus_master1"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    service.announce();
+    asked(&mut client, &call("GetState", &json!({}), false));
+    common::one_wire_battery(&sysfs);
+    announce_one_wire(&mut service);
+    let read = asked(&mut client, &call("GetState", &json!({}), false));
+    assert_eq!(state(&read)["battery"], Value::Null);
+    assert_eq!(state(&read)["poweringOff"], false);
+    let (_, journal) = service.stopped();
+    assert_eq!(journal.matches(ONE_WIRE_LEFT_OUT).count(), 2, "{journal}");
+    assert!(!journal.contains("the battery is empty"), "{journal}");
+}
+
+/// Verifies: REQ-POWER-26 at the service's start (attack-r70-1, the first
+/// probe's second case). Technique: scenario -- the adapter left plugged
+/// in when the machine starts. Oracle: as above. Breaker: as above, the
+/// machine powered off at every start.
+#[test]
+fn a_one_wire_battery_present_at_the_start_powers_nothing_off() {
+    let service = paced(
+        |sysfs: &Path| {
+            common::older_desktop(sysfs);
+            common::one_wire_battery(sysfs);
+        },
+        short_hold(),
+    );
+    nobody_signed_in(&service);
+    let mut client = service.client();
+    let read = asked(&mut client, &call("GetState", &json!({}), false));
+    assert_eq!(state(&read)["mains"], true);
+    assert_eq!(state(&read)["battery"], Value::Null);
+    assert_eq!(state(&read)["poweringOff"], false);
+    let (_, journal) = service.stopped();
+    left_out_once(&journal);
+}
+
+/// Verifies: REQ-POWER-26 and REQ-POWER-10 on a laptop (attack-r70-1, the
+/// second probe). Technique: scenario -- the Intel laptop on its adapter,
+/// its own battery charging at 3 % and then at 50 %, the 1-Wire battery
+/// plugged in beside it. Oracle: decision 0202 as amended 2027-01-01 --
+/// the machine stays on mains with its own battery's percentage, never the
+/// mean with the stranger's, and nothing is held or powered off. Breaker:
+/// the scope alone puts the laptop on battery at 2 % and powers it off on
+/// its adapter, and at 50 % says 25 %.
+#[test]
+fn a_one_wire_battery_beside_a_laptop_s_own_changes_nothing() {
+    for (energy, percent) in [(1_500_000, 3), (25_000_000, 50)] {
+        let mut service = paced(
+            |sysfs: &Path| {
+                common::intel_laptop(sysfs);
+                common::battery(sysfs, "BAT0", "Charging", energy);
+            },
+            short_hold(),
+        );
+        let mut client = service.client();
+        common::one_wire_battery(&service.sysfs());
+        announce_one_wire(&mut service);
+        let read = asked(&mut client, &call("GetState", &json!({}), false));
+        assert_eq!(state(&read)["mains"], true, "{percent} %");
+        assert_eq!(state(&read)["outside"], true, "{percent} %");
+        assert_eq!(state(&read)["battery"]["percent"], percent);
+        assert_eq!(state(&read)["battery"]["charging"], true, "{percent} %");
+        assert_eq!(state(&read)["lowBattery"], false, "{percent} %");
+        assert_eq!(state(&read)["poweringOff"], false, "{percent} %");
+        let (_, journal) = service.stopped();
+        left_out_once(&journal);
+    }
 }

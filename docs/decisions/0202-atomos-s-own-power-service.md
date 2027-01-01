@@ -7,7 +7,8 @@
 power-off over the system bus);
 [0448](0448-a-machine-whose-battery-discharges-is-on-battery.md)
 (2026-12-30: on battery whenever a battery discharges, whatever supply
-from outside is online)
+from outside is online); the finding attack-r70-1 (2027-01-01: only
+supplies the firmware places in the machine count)
 
 **Amended 2026-12-30** by [decision
 0448](0448-a-machine-whose-battery-discharges-is-on-battery.md) (the
@@ -117,7 +118,7 @@ How the rows are made:
 - `power-saver` held wins over `performance` held. `balanced` cannot be held.
 - On battery at 20 % or less, the service holds `power-saver` itself and its state says `lowBattery`. On mains the hold ends.
   - A choice made while the battery is low is obeyed. The battery's hold is not placed again until the machine has been on mains.
-  - The batteries are one: their energies summed, as UPower's composite. A device's battery (`POWER_SUPPLY_SCOPE=Device`) does not count.
+  - The batteries are one: their energies summed, as UPower's composite. A device's battery (`POWER_SUPPLY_SCOPE=Device`) does not count. *(Amended 2027-01-01, the finding attack-r70-1: a device's battery is one the kernel scopes to a device, or one whose device the firmware does not place in the machine -- see the amendment of that day below.)*
   - The machine is on battery only where a battery discharges and no supply from outside is on line, as UPower decides: a battery charging behind a charger the kernel does not list (some USB-C ones) says mains. *(Amended 2026-12-30 by [0448](0448-a-machine-whose-battery-discharges-is-on-battery.md): on battery whenever a battery discharges, whatever supply from outside is online -- a charger too weak for the load included --, but for a firmware's own discharge down to its charge limit.)*
 
 **The interface** is `de.ts13.atomos.Power` over Varlink (decision 0136), at `/run/atomos-power/de.ts13.atomos.Power`.
@@ -453,3 +454,59 @@ The line above is left as written. What the service refuses is unchanged:
 the list in `is_format` did not change, and it holds exactly the 4,208
 code points that are Cf, Zl, Zp or `Default_Ignorable_Code_Point` in those
 two files of UCD 18.0 (compared on 2026-12-30).
+
+## Amended 2027-01-01 (the finding attack-r70-1): only supplies the firmware places count
+
+A supply counts as the machine's -- a battery among its batteries, an
+adapter among its supplies from outside -- only where its device is part
+of the machine, and then only where the kernel does not scope it to a
+device. "Part of the machine" is one fact of a device's place in sysfs's
+tree, `atomos_device_place::part_of_the_machine`, which the census of
+the hardware reads too:
+
+- the top of the device's path below `/sys/devices` is what the firmware
+  describes -- a PCI root, the platform bus, the ACPI namespace or the
+  Plug and Play bus --, not `virtual` and not a device the kernel
+  registers with no parent, such as a 1-Wire bus master;
+- every USB device on the way is fixed in the machine as decision 0310
+  says -- a port the firmware calls hard-wired, the device not removable
+  there --, a root hub judged by its controller's place;
+- no Bluetooth device is on the way, and no PCI device on it says it is
+  removable (a Thunderbolt or USB4 tunnel, an ExpressCard slot).
+
+A supply with no `device` link, or whose place cannot be read, is not the
+machine's. One left out by its place alone -- that the kernel does not
+scope to a device -- is said once at `notice`, naming it and why, and
+again after it was gone; the state gains no field for it. A supply the
+kernel scopes to a device is left out by that as ever, and not said.
+
+**Why.** The scope is a property a driver may leave out, and the kernel
+calls a supply that says none the system's. A USB 1-Wire adapter
+(`ds2490`) at any port has the w1 core search its bus by itself every ten
+seconds and load the driver of each chip it finds: a DS2760 battery
+monitor brings `ds2760_battery`, which registers a `Battery` with no
+`SCOPE`, says `Discharging` whenever nothing supplies it and reads its
+charge from the chip's registers (Linux 6.12). Its master has no parent
+(`w1_master_device`), so the battery sits at
+`/sys/devices/w1_bus_master<N>/30-<id>/power_supply/<name>`, no USB device
+on its path. Counted, it had a machine without a battery held empty and
+powered off about 20 to 30 seconds after the plug, again at every start
+while it stayed, and a laptop on its adapter put on battery by the mean
+of the two percentages and powered off there at about 4 % of its own
+charge (the finding's probes, through the service's own harness).
+
+**What it takes away.** A machine's own 1-Wire gauge behind `w1-gpio` --
+an ARM board's -- is left out too, since its master has no parent;
+atomos's images are x86 today, and such a board is a case for its own
+image when one comes. A platform device the kernel makes with no
+firmware node counts: no device a person plugs in brings one. A USB
+device on a hub inside the machine whose ports the firmware does not
+describe is not fixed in it by decision 0310's fact, and a supply below
+it is left out; no machine measured has one. The fact knows a device by
+the bus it hangs from, not by a port of another kind: a device at a PS/2
+port or attached through a serial port counts, and so does a PCI device
+behind a tunnel whose port the firmware does not mark external (an older
+Thunderbolt 3 machine's) -- a USB device behind such a dock does not, its
+ports being no machine's hard-wired ones. A supply whose place cannot be
+read is said at `warning`, as a supply that cannot be read is
+(REQ-POWER-8).
