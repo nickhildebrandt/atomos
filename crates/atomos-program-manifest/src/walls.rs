@@ -751,6 +751,38 @@ pub fn run_by(program: &str) -> impl Iterator<Item = &str> {
     )
 }
 
+/// Node.js's program, as a refusal's record names it: its executable, which
+/// `/usr/bin/nodejs` links to.
+pub const NODE_PROGRAM: &str = "/usr/bin/node";
+
+/// V8 takes a memory protection key as it starts, whatever it is told, and
+/// puts it only on the pages of the code WebAssembly compiles: what a
+/// Node.js service is refused by `@system-service`, which leaves systemd's
+/// `@pkey` out, and goes on without. Borne only where the key would guard
+/// nothing: every unit whose filter refuses the call keeps
+/// `MemoryDenyWriteExecute`, under which V8 compiles nothing and runs no
+/// WebAssembly -- a case that lets its program compile grants `@pkey`
+/// ([`Exception::Browser`]) or lifts the filter with the directive
+/// ([`Exception::ContainerHost`]), and a package's daemon freed of the
+/// directive is refused by the writer of its drop-in unless it keeps the
+/// baseline's filter and is granted `@pkey` beside it.
+pub const A_NODE_SERVICE_BEARS: &[Borne] = &[Borne {
+    program: NODE_PROGRAM,
+    enforcer: "seccomp",
+    wall: "errno",
+    call: "pkey_alloc",
+    because: "V8 takes a memory protection key as it starts (v8::internal::V8::Initialize, \
+              RwxMemoryWriteScope::InitializeMemoryProtectionKey: pkey_alloc(0, \
+              PKEY_DISABLE_ACCESS)), reading no flag -- the same with --jitless and with \
+              --no-wasm-memory-protection-keys --, and puts it only on the pages of the code \
+              WebAssembly compiles (wasm::WasmCodeManager::Commit); under \
+              MemoryDenyWriteExecute V8 compiles nothing -- Node.js without --jitless ends as \
+              it starts -- and --jitless takes WebAssembly away, so the key would guard \
+              nothing. The filter refuses it with EPERM, and V8 goes on without a key. \
+              Measured by strace -k, by objdump of libnode.so.115 and by runs under the \
+              directive, of Node.js 20.19.2 (V8 11.3) on Debian 13",
+}];
+
 /// Every refusal a program bears by design, each list beside the walls that
 /// refuse it: the one declaration the test daemon's claim and the serial
 /// line's judge read alike. A refusal no list names fails them.
@@ -759,6 +791,7 @@ pub const BORNE: &[&[Borne]] = &[
     AN_EGL_PROGRAM_BEARS,
     AN_ACCOUNT_LOOK_UP_BEARS,
     AN_SSH_SERVER_BEARS,
+    A_NODE_SERVICE_BEARS,
 ];
 
 /// Every refusal of [`BORNE`]'s lists, one after the other.
@@ -874,7 +907,41 @@ pub enum Exception {
     OwnHome,
 }
 
+// The cases [`Exception::ALL`] holds stand in the enum's order, each at
+// the place this `match` without a wildcard gives it, each place once, and
+// every case of the enum has a place here. The check reaches only the cases
+// the list holds: a case added to the enum is added to `ALL` by hand, its
+// length written with it, as [`AddressFamily::ALL`]'s is.
+const _: () = {
+    let mut at = 0;
+    while at < Exception::ALL.len() {
+        let place = match Exception::ALL[at] {
+            Exception::Browser => 0,
+            Exception::PacketFilter => 1,
+            Exception::PacketFilterTable => 2,
+            Exception::RealtimeGrant => 3,
+            Exception::ContainerHost => 4,
+            Exception::ChangeFeed => 5,
+            Exception::OwnHome => 6,
+        };
+        assert!(place == at);
+        at += 1;
+    }
+};
+
 impl Exception {
+    /// Every case of the closed list, in the order the enum declares them;
+    /// a case added to the enum is added here by hand.
+    pub const ALL: [Self; 7] = [
+        Self::Browser,
+        Self::PacketFilter,
+        Self::PacketFilterTable,
+        Self::RealtimeGrant,
+        Self::ContainerHost,
+        Self::ChangeFeed,
+        Self::OwnHome,
+    ];
+
     /// Whether one baseline directive is lifted for this case.
     #[must_use]
     pub fn lifts(self, directive: &str) -> bool {
