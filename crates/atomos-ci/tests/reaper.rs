@@ -8,9 +8,10 @@
 //! process's orphans for good, and waits for any child of its process,
 //! which another test's children would be.
 
-use atomos_ci::process::{Exit, Program};
+use atomos_ci::process::Program;
 use atomos_ci::reaper::reaping;
 use atomos_output::Output;
+use atomos_syscall_process::supervision::Exit;
 use atomos_testkit::timeout::Timeout;
 
 /// The driver: `$1` looks at most, `$2` a directory of the test's own. It

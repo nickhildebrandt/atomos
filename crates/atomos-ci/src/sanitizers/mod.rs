@@ -91,9 +91,9 @@ use std::fs::File;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+use atomos_syscall_process::supervision::{self, Stop, Waited};
 use jiff::Timestamp;
 
 use self::selection::Sanitizer;
@@ -103,7 +103,7 @@ use crate::continuous::import::day_of;
 use crate::continuous::sanitizer_record::Recorded;
 use crate::continuous::tables::field;
 use crate::continuous::tables::sanitizers::{self as finds, Code, Find};
-use crate::process::{self, Program, Waited};
+use crate::process::Program;
 use crate::run::Outcome;
 
 /// The directory both targets' builds are written to, from the
@@ -302,7 +302,7 @@ pub struct Setting {
     /// along `PATH` ([`symboliser`]); none where it is not there.
     pub symboliser: Option<PathBuf>,
     /// Set once the job is asked to end.
-    pub stop: Arc<AtomicBool>,
+    pub stop: Arc<Stop>,
 }
 
 impl Setting {
@@ -318,7 +318,7 @@ impl Setting {
             cargo: Program::cargo(),
             symboliser: std::env::var_os("PATH")
                 .and_then(|path| symboliser(&std::env::split_paths(&path).collect::<Vec<_>>())),
-            stop: Arc::new(AtomicBool::new(false)),
+            stop: Arc::new(Stop::new()),
         }
     }
 
@@ -1037,7 +1037,7 @@ fn ended(
             within.as_secs()
         );
     }
-    Ok(ended.map(process::Exit::success))
+    Ok(ended.map(supervision::Exit::success))
 }
 
 /// Why what a crate's tests said could not be kept at `path`, or relayed
@@ -1071,15 +1071,20 @@ fn waited(
     setting: &Setting,
     log: &File,
     within: Duration,
-) -> Result<Option<process::Exit>, Stopped> {
+) -> Result<Option<supervision::Exit>, Stopped> {
     let waited = program
         .start(log, None)
         .map_err(std::io::Error::other)
-        .and_then(|mut started| started.wait(within, Some(&setting.stop)))
+        .and_then(|mut started| {
+            started.wait(
+                &mut atomos_syscall_process::supervision::Deadline::within(within),
+                Some(&setting.stop),
+            )
+        })
         .map_err(|error| Stopped::Failed(atomos_error::said(&error)))?;
     match waited {
         Waited::Exited(exit) => Ok(Some(exit)),
-        Waited::Overran => Ok(None),
+        Waited::Overran | Waited::Excess => Ok(None),
         Waited::Interrupted(_) | Waited::Stopped => Err(Stopped::Cancelled),
     }
 }
@@ -1089,7 +1094,7 @@ fn waited(
 pub enum Unrevised {
     /// Git could not be asked.
     #[error("git could not be asked for the revision of HEAD")]
-    Git(#[source] process::Error),
+    Git(#[source] supervision::Error),
     /// Git named none.
     #[error("git names no revision of HEAD: {said}")]
     Unnamed {
@@ -1211,9 +1216,9 @@ fn failed(log: &mut File, why: String) -> Outcome {
 mod tests {
     use std::path::Path;
     use std::sync::Arc;
-    use std::sync::atomic::AtomicBool;
     use std::time::Duration;
 
+    use atomos_syscall_process::supervision::Stop;
     use jiff::Timestamp;
 
     use super::report::{Report, Runtime};
@@ -1854,7 +1859,11 @@ fn main() {
         std::fs::remove_file(root.join(super::BUILD)).expect("removed");
         // Asked to end before it starts a program.
         let stopped = Setting {
-            stop: Arc::new(AtomicBool::new(true)),
+            stop: {
+                let stop = Stop::new();
+                stop.set();
+                Arc::new(stop)
+            },
             ..setting(Sanitizer::Address, root, results.path())
         };
         assert_eq!(ran(Sanitizer::Address, &stopped).0, Outcome::Cancelled);
