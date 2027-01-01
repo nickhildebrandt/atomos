@@ -869,12 +869,13 @@ fn labels_unread() {
     let broken = directory.path().join("src/broken.ui");
     let found = label::declared(&directory.path().join("src"));
     assert_eq!(found.len(), 1, "{found:?}");
-    assert!(
-        found[0].starts_with(&format!(
-            "{} is no XML the template is made of: ",
+    assert_eq!(
+        found[0],
+        format!(
+            "{}, a source the template is made of: line 1, column 18: the document has no \
+             root element, or leaves one open",
             broken.display()
-        )),
-        "{found:?}"
+        )
     );
 }
 

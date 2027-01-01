@@ -180,12 +180,15 @@ fn every_form_the_dtd_does_not_define_is_refused_by_its_name() {
          <action id=\"a.b\"><description>d</description><message>m</message></action>",
     );
     assert_eq!(refusal(&twice), "a.b is declared twice");
-    assert!(refusal("<policyconfig>").starts_with("it is no XML of polkit's actions: "));
+    assert_eq!(
+        refusal("<policyconfig>"),
+        "line 1, column 15: the document has no root element, or leaves one open"
+    );
     let other_type = "<!DOCTYPE busconfig PUBLIC \"a\" \"b\"><policyconfig/>";
     assert_eq!(
         refusal(other_type),
-        "it is no XML of polkit's actions: the XML document, at line 1, column 1: the \
-         document declares the document type `busconfig`, where `policyconfig` is read"
+        "line 1, column 1: the document declares the document type \"busconfig\", where \
+         \"policyconfig\" is read"
     );
 }
 

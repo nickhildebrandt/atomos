@@ -4581,6 +4581,7 @@ dependencies = [
 name = "atomos-xml"
 version = "0.1.0"
 dependencies = [
+ "atomos-terminal-text",
  "atomos-text-location",
  "memchr",
  "thiserror",
