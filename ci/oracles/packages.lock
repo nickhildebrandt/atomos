@@ -101,6 +101,8 @@ package fonts-cantarell 0.303.1-4 all 21f8160696cd2b51ac104e735fd63d0e2245cd84cf
 package fonts-dejavu-core 2.37-8 all 86635b3d25b3655fc11cb3ecc3af59f0bf19643b02b94f2de48bd10253cdba12 840460 debian/pool/main/f/fonts-dejavu/fonts-dejavu-core_2.37-8_all.deb oracles
 package fonts-dejavu-mono 2.37-8 all 3003e98a5debfdeadc7040a7f715fe9fe6fb67f68deacf6049b54e30f07fc014 488808 debian/pool/main/f/fonts-dejavu/fonts-dejavu-mono_2.37-8_all.deb oracles
 package gcc-14-base 14.2.0-19 amd64 5b6825de4263824b78c4c51f6476414f3b4e89c2ab63e81dc8b9b5501e867cf6 49432 debian/pool/main/g/gcc-14/gcc-14-base_14.2.0-19_amd64.deb oracles
+package gettext 0.23.1-2 amd64 25293e75989db79a1d4a6b942674b0e7243da54a0985f8d9df1b345d255d262b 1680396 debian/pool/main/g/gettext/gettext_0.23.1-2_amd64.deb oracles
+package gettext-base 0.23.1-2 amd64 1a3dfadd661520ff01d379fd89cd0d49972a5a775d490609f1712134ee3d62ca 243192 debian/pool/main/g/gettext/gettext-base_0.23.1-2_amd64.deb oracles
 package gnome-settings-daemon-common 48.1-1 all 7c6fa9f6f1bd3fa9d12c516255812645e17339604ae87efdd3fdbd4130ea4391 639464 debian/pool/main/g/gnome-settings-daemon/gnome-settings-daemon-common_48.1-1_all.deb oracles
 package gnupg 2.4.7-21+deb13u1 all e68f0fd24a7a62f1112ae3e442564e134f21040492f11d1aefa7b18de93ebf6e 417112 debian/pool/main/g/gnupg2/gnupg_2.4.7-21+deb13u1_all.deb oracles
 package gnupg-l10n 2.4.7-21+deb13u1 all 65c0b5b06123f81f08cfa9b0be313cbc9cf6255c550d70eabd8b175ce8928a35 748620 debian/pool/main/g/gnupg2/gnupg-l10n_2.4.7-21+deb13u1_all.deb oracles

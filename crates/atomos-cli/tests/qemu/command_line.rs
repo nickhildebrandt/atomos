@@ -148,7 +148,7 @@ fn every_command_line_session_of_a_german_machine_speaks_english() {
         let mut environment: Vec<String> = variables
             .iter()
             .map(|variable| format!("{variable}={GERMAN}"))
-            .chain([format!("LANG={}", atomos_gettext::COMMAND_LINE)])
+            .chain([format!("LANG={}", atomos_gettext::locale::COMMAND_LINE)])
             .collect();
         environment.sort_unstable();
         let environment = format!("[{}]", environment.join(" "));
