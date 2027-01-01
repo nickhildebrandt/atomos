@@ -60,6 +60,13 @@ and the kernel answers a flood of TCP connection requests with SYN cookies:
 it keeps no state for a request until the client proves, with the cookie,
 that it can receive at the address it claims.
 
+## What a person meets past a ceiling
+
+Over TCP, a connection past the ceiling is refused at once. For SSH, with
+five connections at once and one more every two seconds, `ssh` says that the
+connection was reset; it works again two seconds later. People behind one
+translated address share one ceiling.
+
 ## Why the order matters
 
 A packet socket, which a DHCP server opens to see clients that have no

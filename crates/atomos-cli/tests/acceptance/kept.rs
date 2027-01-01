@@ -144,13 +144,15 @@ pub(crate) fn host_keys_at(port: u16, kinds: &str, patience: Duration) -> Vec<St
     loop {
         // A connection of ssh-keyscan's for each kind, each taking its turn
         // in the firewall's limit.
-        for _ in kinds.split(',') {
-            let _ = super::connection::admitted_by_its_firewall(port);
-        }
+        let turns: Vec<_> = kinds
+            .split(',')
+            .map(|_| super::connection::admitted_by_its_firewall(port))
+            .collect();
         let scanned = atomos_testkit::run::command("ssh-keyscan")
             .args(["-T", "5", "-t", kinds, "-p", &port.to_string(), "127.0.0.1"])
             .output()
             .expect("ssh-keyscan runs; the effect stage checks that it is installed");
+        drop(turns);
         let said = String::from_utf8_lossy(&scanned.stdout);
         let keys: Vec<String> = said
             .lines()

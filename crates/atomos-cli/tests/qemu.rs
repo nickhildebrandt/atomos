@@ -1458,7 +1458,7 @@ fn a_person_without_a_shell_moves_files_by_sftp_and_an_rsa_key_is_refused() {
     assert!(laid, "root could not lay the key: {said}");
     // A connection of the test's own, its turn in the firewall's limit
     // taken first.
-    let _ = acceptance::connection::admitted_by_its_firewall(port);
+    let turn = acceptance::connection::admitted_by_its_firewall(port);
     let tried = atomos_testkit::run::command("ssh")
         .arg("-v")
         .arg("-i")
@@ -1468,6 +1468,7 @@ fn a_person_without_a_shell_moves_files_by_sftp_and_an_rsa_key_is_refused() {
         .stdin(std::process::Stdio::null())
         .output()
         .expect("ssh runs; the effect stage checks that it is installed");
+    drop(turn);
     let told = String::from_utf8_lossy(&tried.stderr);
     assert!(
         !tried.status.success()
