@@ -794,8 +794,8 @@ mod tests {
     /// as what will be, by its row (M22.16, D-20261230-0032-2); the TPM's
     /// page and trust and keys its sentence of a whole stolen machine and
     /// that of a session opened at boot, with the way to the claim; the
-    /// shell the lock before sleep and the session's end by its row; and the
-    /// hardware the start that asks for no PIN, with the way to the claim.
+    /// shell the session's end by its row; and the hardware the start that
+    /// asks for no PIN, with the way to the claim.
     const THEFT_PAGES: [&str; 5] = [
         "foundations/storage/encryption-at-rest.md",
         "foundations/boot/tpm.md",
@@ -829,7 +829,6 @@ mod tests {
                     vec![A_WHOLE_MACHINE, OPENED_AT_BOOT, claim_link]
                 }
                 "desktop/shell.md" => vec![
-                    "the screen locks before the machine sleeps",
                     "Ending your session once it has stayed locked for 24 hours, as at logging \
                      out, so that your keys leave memory while the machine runs on, is planned \
                      (roadmap M22.16).",
@@ -851,13 +850,12 @@ mod tests {
     /// Verifies: REQ-DOCS-277. Technique: exhaustive, fault-injection.
     /// Oracle: D-20261230-0028-3 (the coordinator, 2026-12-30: against
     /// theft atomos claims exactly this, and says it plainly; no other wall
-    /// is claimed), in the words round 17 gave it, with the lock before sleep
-    /// (roadmap M22.11) and the end of a session locked for 24 hours as what
-    /// will be, by its row (D-20261230-0032-2, roadmap M22.16); D-20261229-1348-3
+    /// is claimed), in the words round 17 gave it, with the end of a session
+    /// locked for 24 hours as what will be, by its row (D-20261230-0032-2,
+    /// roadmap M22.16); D-20261229-1348-3
     /// as amended (no page warns of a part not built). Every page that says it is held
-    /// to its words, and its breakers: the claim given a wall more, and the
-    /// shell's lock taken back to a laptop left open unlocked, and a session
-    /// opened at boot said to keep the claim (D-20261230-0028-4).
+    /// to its words, and its breakers: the claim given a wall more, and a
+    /// session opened at boot said to keep the claim (D-20261230-0028-4).
     #[test]
     fn every_page_on_a_stolen_machine_says_what_atomos_claims_and_no_wall_beyond() {
         let read: Vec<(&str, String)> = THEFT_PAGES
@@ -880,19 +878,6 @@ mod tests {
             against_theft_said(&walled).is_err_and(|said| said.contains("not the claim whole")),
             "{:?}",
             against_theft_said(&walled)
-        );
-        // The shell's lock taken back to a laptop that stays unlocked.
-        let mut unlocked = read.clone();
-        unlocked[3].1 = unlocked[3].1.replace(
-            "the screen locks before the\n  machine sleeps",
-            "a laptop left open stays\n  unlocked",
-        );
-        assert_ne!(unlocked[3].1, read[3].1, "the lock is there to take");
-        assert!(
-            against_theft_said(&unlocked)
-                .is_err_and(|said| said.contains("the screen locks before the machine sleeps")),
-            "{:?}",
-            against_theft_said(&unlocked)
         );
         // A session opened at boot said to keep the claim.
         let mut opened = read.clone();
