@@ -50,6 +50,7 @@ Commands:
   manual                      The atomos Manual, in manual/
   oracle                      The Debian programs the oracle tests ask, pinned
   protocol                    The Wayland protocols' code, checked in
+  records                     The QEMU tests' records, kept and compared
   release                     A release built once and signed as that build
   run                         A run of the CI, its record under target/ci
   rust-release                A release of Rust's, as the Rust project signs it
@@ -343,7 +344,8 @@ list.
       --ignored               the tests the program ignores, alone
       --package=CRATE         the package of the test program
       --test=TEST             the package's test target, lib for its unit tests
-      --only=TEST             run the one test named alone
+      --only=TEST             the one test named alone: run (test, build
+                              golden), or split (records show)
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
@@ -923,7 +925,8 @@ commit stage alone with the message it hands over.
                               checks, as Git names a range
       --record=RUN            run a test of this run again, as its stage ran it
                               (with --only)
-      --only=TEST             run the one test named alone
+      --only=TEST             the one test named alone: run (test, build
+                              golden), or split (records show)
       --program=KIND/NAME     the test's program, where its name is in several
       --times=COUNT           run it again COUNT times, one after the other
                               (default: 1)
@@ -1244,7 +1247,10 @@ Judges the run's results on standard input, a test or a job a line -- its name,
 its seconds, its result -- against the history --history, kept under --tier, on
 the tree --tree; with the run's records of its QEMU tests --records and the
 history of their phases --phases, the phase that grew is named, and each test's
-phases are added to that history.
+phases are added to that history; and where ATOMOS_CI_LANDED_RECORDS names the
+store of the landed run's records (cargo xtask records keep), each test it
+calls slow, high or moved is said with how its time differs from the landed
+run's, its verdict its own.
 
       --history=FILE          the machine's history of times, a file of the
                               CI's
@@ -1567,7 +1573,8 @@ crates/atomos-compliance/src/grundschutz/pin.rs.
       --commit=COMMIT         the commit meant, its full name: compliance
                               update's of the BSI's repository, forty
                               hexadecimal digits; __programs's, the one the
-                              times are kept with
+                              times are kept with; records keep's, the landed
+                              one the run's records are kept as
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
@@ -2424,6 +2431,86 @@ Exit status:
  0  if what was asked was done and holds
  1  if it failed, or what was asked does not hold
  3  if the command line is wrong; nothing was done
+
+==> cargo xtask records <==
+Usage: cargo xtask records [OPTION]... COMMAND [ARGUMENT]...
+The QEMU tests' records, kept and compared
+
+The landed run's records of the QEMU tests are kept by commit, as the base the
+next runs are compared with (roadmap M0.518): whether anything that was there
+before became slower.
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  keep                        Keep a run's records as the landed run's
+  show                        Split each test's time against the landed run's
+
+==> cargo xtask records keep <==
+Usage: cargo xtask records keep [OPTION]... FROM TO
+Keep a run's records as the landed run's
+
+Keeps the QEMU tests' records under FROM -- a run's qemu/, a gate's evidence
+brought home -- in the store TO as the landed run of --commit, the run kept
+before replaced and named in the new run's `replaced`, so that the store holds
+a landed run whole at every moment. A commit the store keeps already, a run
+that holds no record and a store inside the run are refused; of two records of
+one test of one package and program, neither is kept.
+
+      --commit=COMMIT         the commit meant, its full name: compliance
+                              update's of the BSI's repository, forty
+                              hexadecimal digits; __programs's, the one the
+                              times are kept with; records keep's, the landed
+                              one the run's records are kept as
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  FROM                        the directory of the run's records, kept from
+  TO                          the store of the landed run's records, kept to
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask records keep --commit 9cf6fc58702 target/atomos-ci/run/qemu landed
+      the run's records kept in the store landed as the landed run of
+      9cf6fc58702
+
+==> cargo xtask records show <==
+Usage: cargo xtask records show [OPTION]... FROM TO
+Split each test's time against the landed run's
+
+Says, for every test or the one --only names, how its time in the run TO
+differs from its time in the landed run FROM -- the store's directory of its
+commit -- split into what is new, slower, quicker or gone, and what no part of
+the records explains, the five adding up to the difference; beside each, where
+each run ran and the load it met. A test one run kept no record of is said, and
+not split.
+
+      --only=TEST             the one test named alone: run (test, build
+                              golden), or split (records show)
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  FROM                        the landed run's records, compared from
+  TO                          the run's records, compared to
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask records show landed/9cf6fc58702 target/atomos-ci/run/qemu
+      each test's time split against the landed run of 9cf6fc58702
 
 ==> cargo xtask release <==
 Usage: cargo xtask release [OPTION]... COMMAND [ARGUMENT]...
@@ -3961,7 +4048,8 @@ time kept in --timings and its step's files written in --results.
       --commit=COMMIT         the commit meant, its full name: compliance
                               update's of the BSI's repository, forty
                               hexadecimal digits; __programs's, the one the
-                              times are kept with
+                              times are kept with; records keep's, the landed
+                              one the run's records are kept as
       --results=DIRECTORY     write each step's files in DIRECTORY
       --machine-bound=FILE    the list of the tests that need the machine's
                               network

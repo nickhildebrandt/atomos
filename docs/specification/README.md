@@ -583,6 +583,7 @@ not the decision tables or the mutants.
 | crates/atomos-ci/src/protocol_models.rs | critical | CONTRIBUTING §7; REQ-CI-675; REQ-CI-676 | proves every formal model with its breakers; a verdict misread or a breaker not run passes a model that proves nothing |
 | crates/atomos-ci/src/reaper.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-366; REQ-CI-367 | no job outlives the run; a fault leaves processes behind, visibly |
 | crates/atomos-ci/src/recipes.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the recipes the acceptance tests' images need, built first; a fault fails the run, visibly |
+| crates/atomos-ci/src/records/ | major | M0.518; REQ-CI-6104; REQ-CI-6105 | a landed run's QEMU test records kept by commit, and a run's times split against them; a wrong split misleads the reader of a red time, visibly, and moves no verdict |
 | crates/atomos-ci/src/refusals.rs | critical | CONTRIBUTING §7a; REQ-CI-57 | the `clippy` stage's job of the owner table's refusals of a crate's product; a false pass lets a module read the build machine or configuration text unrefused |
 | crates/atomos-ci/src/release/ | critical | [0115](../decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md), amended 2026-12-24; [0438](../decisions/0438-landing-until-1-0.md); REQ-CI-6153 | signs a release only as its one build, its list checked against its statement and the commit, its version and lock list against the ones the commit makes, and never over a known red it must not ship; a false check signs what stage 3 did not test, or a landed red of security |
 | crates/atomos-ci/src/replay.rs | critical | [0059](../decisions/0059-the-test-strategy.md); CONTRIBUTING §7; REQ-CI-9; REQ-CI-10; REQ-CI-11; REQ-CI-12; REQ-CI-13 | replays every fuzz target's committed corpus; an input skipped hides a crash the stage must fail on |
@@ -605,7 +606,7 @@ not the decision tables or the mutants.
 | crates/atomos-ci/src/sweep/ | critical | CONTRIBUTING §10; REQ-CI-34; REQ-CI-36 | sweeps cargo's build directories under the run's lock; a sweep beside a running build removes what that build reads |
 | crates/atomos-ci/src/sysroot.rs | major | M24.8; [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-6186 | lays the sysroot before a job that reads it, within its check's and its laying's deadlines, and keeps their time apart from the jobs'; a sysroot not laid, or a laying past its deadline, stops the run before any job, visibly |
 | crates/atomos-ci/src/task/ | critical | [0200](../decisions/0200-the-ci-in-rust.md); Q-005; REQ-CI-352; REQ-CI-369; REQ-CI-370; REQ-CI-371; REQ-CI-394; REQ-CI-6144; REQ-CI-6186 | the cargo xtask grammar and the exit status every stage ends with; a misparsed tier or a wrong status passes a gate |
-| crates/atomos-ci/src/judging.rs | critical | Q-269; REQ-CI-392; REQ-CI-398; REQ-CI-399 | the tasks that judge a run's times against a machine's history and say its jobs' deadlines from it; a false pass lets a run whose time is not its own through the gate |
+| crates/atomos-ci/src/judging.rs | critical | Q-269; REQ-CI-392; REQ-CI-398; REQ-CI-399; REQ-CI-6106 | the tasks that judge a run's times against a machine's history and say its jobs' deadlines from it; a false pass lets a run whose time is not its own through the gate |
 | crates/atomos-ci/src/times.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §10 | keeps what each stage took of the clock and the processor; a lost line weakens the deadlines drawn from it, visibly |
 | crates/atomos-ci/src/toolchain.rs | major | CONTRIBUTING §2; REQ-CI-590 | the contract stage's job of the toolchain's currency; a stale pin judged current is seen at the next snapshot |
 | crates/atomos-ci/src/tools/ | major | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-379; REQ-CI-380; REQ-CI-381; REQ-CI-382; REQ-CI-383 | checks the host's tools before a job; a missing tool fails the job, visibly |
@@ -3298,7 +3299,7 @@ not the decision tables or the mutants.
 | crates/atomos-testkit/src/changed.rs | minor | CONTRIBUTING §5d | the change a stand-in tells, which a test's wait looks again at |
 | crates/atomos-testkit/src/claims.rs | minor | M0.268 | every answer a QEMU test's machines said, kept in its record within its bounds and redacted, passed or failed |
 | crates/atomos-testkit/src/command_line.rs | minor | CONTRIBUTING §7; D-20261223-0659-4 | a program's start lines and its answers held to its tree, for the tests alone |
-| crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d | the load a timed bound met |
+| crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d; REQ-CI-6103 | the load a timed bound met |
 | crates/atomos-testkit/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |
 | crates/atomos-testkit/src/dbus_daemon.rs | minor | CONTRIBUTING §7 | `dbus-daemon`, the reader a shipped bus policy is held on until atomos's broker reads it |
 | crates/atomos-testkit/src/decision_table.rs | critical | REQ-TEST-883; REQ-TEST-884 | the one judge of a decision table enumerated whole: a wrong comparison passes a security verdict that should fail |
@@ -3306,7 +3307,7 @@ not the decision tables or the mutants.
 | crates/atomos-testkit/src/disks.rs | minor | CONTRIBUTING §7 | a disk of the machine a test runs on, which a test is refused to write |
 | crates/atomos-testkit/src/dyndns2.rs | minor | CONTRIBUTING §7 | a dyndns2 provider a test stands up, under an authority of its own |
 | crates/atomos-testkit/src/elf.rs | minor | CONTRIBUTING §7 | a program or library the tests lay out byte by byte |
-| crates/atomos-testkit/src/evidence/ | minor | M0.268 | a QEMU test's phases and what its machines said, kept whether it passed or failed |
+| crates/atomos-testkit/src/evidence/ | minor | M0.268; M0.518; REQ-CI-6102; REQ-CI-6103 | a QEMU test's phases and what its machines said, kept whether it passed or failed |
 | crates/atomos-testkit/src/driver_run.rs | minor | CONTRIBUTING §5d; [0318](../decisions/0318-one-build-for-every-image.md) | the directory of the CI driver's run a test is part of, by the one name the driver tells it |
 | crates/atomos-testkit/src/executable.rs | minor | CONTRIBUTING §7 | an executable a test puts in place |
 | crates/atomos-testkit/src/faults.rs | minor | Q-315; roadmap M0.23 | the faults a test of an error branch puts in the world, and its three holds: the tree before or after, no secret in any file, no core |
