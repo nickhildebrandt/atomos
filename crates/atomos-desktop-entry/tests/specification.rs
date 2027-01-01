@@ -13,7 +13,7 @@ use std::path::Path;
 
 use atomos_desktop_entry::entry::{self, Error, Flag, Kind, List, Localised};
 use atomos_desktop_entry::exec::{self, Argument, Code, Command, Launch, Part, Target};
-use atomos_desktop_entry::keyfile::{self, Dialect, KeyFile, Line, Locale, Malformed, Pair, Value};
+use atomos_desktop_entry::keyfile::{self, Dialect, KeyFile, Line, Malformed, Pair, Value};
 use proptest::prelude::*;
 
 /// The specification's "Example Desktop Entry File", word for word.
@@ -88,7 +88,7 @@ fn a_string_of_the_entry_is_read_by_its_locale_and_others_are_none() {
          X-Atomos-Extra=a;b;\nNoDisplay=true\n",
     )
     .expect("an entry");
-    let german: Locale = "de_AT.UTF-8".parse().expect("a locale");
+    let german = atomos_gettext::locale::read("de_AT.UTF-8").expect("a locale");
     assert_eq!(entry.kind(), Kind::Link);
     assert_eq!(
         entry.string("Name", Some(&german)).as_deref(),
@@ -104,6 +104,41 @@ fn a_string_of_the_entry_is_read_by_its_locale_and_others_are_none() {
     assert_eq!(entry.actions(), []);
     let directory = entry::read("[Desktop Entry]\nType=Directory\nName=Games\n").expect("an entry");
     assert_eq!(directory.kind(), Kind::Directory);
+}
+
+/// Verifies: REQ-SEC-20. Technique: equivalence partitioning -- a key's
+/// locale of letters, digits and hyphens in each part, and one whose part
+/// is empty or holds another character. Oracle: specification ("Localized
+/// values for keys"), as GLib's reader and the one before this took them:
+/// KDE's test language `x-test` and a tag-like `zh-TW` are keys of the
+/// form; an empty part, or a part holding a separator, is none.
+#[test]
+fn a_key_s_locale_is_taken_as_the_specification_s_readers_take_it() {
+    for locale in ["x-test", "zh-TW", "sr_RS@latin", "ca@valencia", "\u{e9}"] {
+        let text =
+            format!("[Desktop Entry]\nType=Application\nName=Files\nName[{locale}]=F\nExec=f\n");
+        let read = entry::read(&text);
+        assert!(read.is_ok(), "{locale}: {read:?}");
+        let entry = read.expect("an entry");
+        let read = atomos_gettext::locale::read(locale).expect("a locale");
+        assert_eq!(
+            entry.string("Name", Some(&read)).as_deref(),
+            Some("F"),
+            "{locale}"
+        );
+    }
+    for locale in ["de_", "de@", "_DE", "de.", "de__DE"] {
+        let text =
+            format!("[Desktop Entry]\nType=Application\nName=Files\nName[{locale}]=F\nExec=f\n");
+        assert_eq!(
+            entry::read(&text).map(drop),
+            Err(Error::KeyName {
+                group: "Desktop Entry".to_owned(),
+                key: format!("Name[{locale}]"),
+            }),
+            "{locale}"
+        );
+    }
 }
 
 /// Verifies: REQ-SEC-20. Technique: decision-table. Oracle: specification.
