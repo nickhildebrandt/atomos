@@ -254,3 +254,23 @@ Its ticks, writing / reading back, per round:
   (D-20261230-0948). The findings above are unchanged.
 - Measured again when OpenZFS's pin moves or the list is read again: a
   test holds the release the list says it was read for to `zfs::VERSION`.
+
+## Amendment of 2026-12-31: #19235 is mended in the pinned release
+
+#19235 was not an open defect of 2.4.5 when this measurement ran: the
+release carries its mend, pull request
+[#19234](https://github.com/openzfs/zfs/pull/19234) (merged on master on
+2026-10-06 as f1f96f5e7 for #19185, in 2.4.5 as 4ce40a6df and in 2.3.10),
+which restores the check for a hole after `dnode_block_freed()` in
+`dbuf_read_hole()` that 2.3.9 and 2.4.4 lost. The study upstreamreports
+proved it on 2026-12-27 three ways: by the code and its history, by its
+own reproducer on the unmodified releases, which met the defect in each of
+three guests of 2.4.4 and in none of three of 2.4.5 or of master, over 39
+to 80 million writes each, and by 2.4.4 with #19234's one line alone, which
+met it no more. The mend was filed for #19185 and never linked to
+#19235, whose page the list was read from. Its load's 32 minutes without
+the defect (section 3) fit a release that holds the mend; the load never
+ran on a release with the defect, so it is not shown to meet one. The
+findings above are unchanged; the list "Known defects of the pinned
+release" says it is mended, the load stays the check a pin move runs, and
+the row leaves at the next pin's reading (roadmap M19.60).
