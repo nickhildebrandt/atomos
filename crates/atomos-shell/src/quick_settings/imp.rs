@@ -157,6 +157,9 @@ pub struct QuickSettings {
     /// Whether the session manager's name has an owner, which is asked
     /// whether the machine may suspend and the session end.
     pub(super) manager: Cell<bool>,
+    /// Whether the notification daemon's name has an owner, which alone is
+    /// asked the state of Do Not Disturb.
+    pub(super) notifications: Cell<bool>,
     /// The session bus, once reached.
     pub(super) session: RefCell<Option<gio::DBusConnection>>,
     /// The watches, the name owned and the signals followed.
@@ -212,6 +215,7 @@ impl Default for QuickSettings {
             output_devices: gio::ListStore::new::<glib::BoxedAnyObject>(),
             input_devices: gio::ListStore::new::<glib::BoxedAnyObject>(),
             manager: Cell::new(false),
+            notifications: Cell::new(false),
             session: RefCell::default(),
             following: RefCell::default(),
         }

@@ -26,8 +26,10 @@
 //!   (`de.ts13.atomos.Notifications1`), which answers the owner of
 //!   `de.ts13.atomos.DesktopShell` alone: the top bar owns the name -- the
 //!   component that shows the notifications' list once it is ported -- and
-//!   asks the daemon's `State` as it gets it and as the daemon comes, then
-//!   follows its `StateChanged`; the toggle asks `SetDoNotDisturb`.
+//!   asks the daemon's `State` as the daemon's name gains an owner, and as
+//!   the shell gets its own name where the daemon's has one -- never a name
+//!   nobody owns --, then follows its `StateChanged`; the toggle asks
+//!   `SetDoNotDisturb`.
 //! - **Suspend, Restart, Power Off and Log Out** are the session
 //!   manager's alone (`org.gnome.SessionManager`, roadmap M22.94), asked as
 //!   gnome-shell main asks them (`js/misc/systemActions.js`): `Suspend`,
@@ -234,9 +236,9 @@ impl QuickSettings {
 
     /// Follows the owners on `session`: the settings daemon, the
     /// notification daemon and the session manager. The notification daemon
-    /// is asked as it comes, and again as the bus hands the shell its name
-    /// ([`own_shell_name`]); the name lost, nothing is known of Do Not
-    /// Disturb.
+    /// is asked as its name gains an owner, and again as the bus hands the
+    /// shell its name ([`own_shell_name`]) while the daemon's has one; the
+    /// name lost, nothing is known of Do Not Disturb.
     pub fn follow(&self, session: &gio::DBusConnection) {
         let imp = self.imp();
         imp.session.replace(Some(session.clone()));
@@ -275,8 +277,14 @@ impl QuickSettings {
             self.watched(
                 session,
                 NOTIFICATIONS.word(),
-                Self::ask_state,
-                Self::forget_do_not_disturb,
+                |model, bus| {
+                    model.imp().notifications.set(true);
+                    model.ask_state(bus);
+                },
+                |model| {
+                    model.imp().notifications.set(false);
+                    model.forget_do_not_disturb();
+                },
             ),
             self.watched(
                 session,
@@ -304,7 +312,14 @@ impl QuickSettings {
                 ),
             )
         };
-        signals.push(named("NameAcquired", Self::ask_state));
+        // The shell's name handed over asks the daemon only where its name
+        // has an owner: the daemon's coming asks it otherwise, as the watch
+        // is told by the bus's `NameOwnerChanged`.
+        signals.push(named("NameAcquired", |model, bus| {
+            if model.imp().notifications.get() {
+                model.ask_state(bus);
+            }
+        }));
         signals.push(named("NameLost", |model, _| {
             crate::journal::name_not_owned(
                 &mut atomos_journal::Process,
