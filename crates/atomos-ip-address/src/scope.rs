@@ -11,11 +11,13 @@
 //! ([`block`]): `192.0.0.9`, the Port Control Protocol's anycast, is
 //! globally reachable inside `192.0.0.0/24`, which is not. Each block has
 //! one [`Scope`], the word every crate of atomos says what it admits in,
-//! and the registry's own verdict on whether the internet routes to it
-//! ([`Reach`]). Every set of addresses a program keeps -- the local
-//! network a browse's answers come from, the bogons a firewall drops, the
-//! answers a resolver refuses -- is the blocks of the scopes or the reach
-//! it names ([`blocks`]), never a list of its own.
+//! and the registry's own verdicts on whether the internet routes to it
+//! ([`Reach`]) and whether a router forwards it ([`Forwarding`]). Every
+//! set of addresses a program keeps -- the local network a browse's
+//! answers come from, the bogons a firewall drops, the answers a resolver
+//! refuses, what a router never forwards -- is the blocks of the scopes,
+//! the reach or the forwarding it names ([`blocks`], [`unforwarded`]),
+//! never a list of its own.
 //!
 //! The registries change once in years. The table is generated from
 //! dated copies of them (`data/`), and held to them, by `tests/registry.rs`
@@ -94,6 +96,21 @@ pub enum Reach {
     Unstated,
 }
 
+/// Whether a router may forward a datagram to or from a block between its
+/// external interfaces: the registry's *Forwardable* (RFC 6890 section
+/// 2.2.2; RFC 3927 section 7 for the link-local block).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Forwarding {
+    /// *True*: a router may forward it.
+    Forwarded,
+    /// *False*: no router forwards it.
+    Withheld,
+    /// Said by no column: a block the special-purpose registry keeps as
+    /// deprecated, with its fields empty, and every row of an address space
+    /// registry, which has no such column.
+    Unstated,
+}
+
 /// The registry a block is IANA's row of.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Registry {
@@ -120,6 +137,8 @@ pub struct Block {
     pub scope: Scope,
     /// Whether the internet routes to it.
     pub reach: Reach,
+    /// Whether a router forwards it.
+    pub forwarding: Forwarding,
 }
 
 /// IPv6's link-local unicast network, `fe80::/10` (RFC 4291 section
@@ -234,6 +253,38 @@ pub const WIDEST_LEASE_ROUTE: u8 = 8;
 /// -- in order.
 #[must_use]
 pub fn blocks(family: Family, keeps: impl Fn(Scope, Reach) -> bool) -> Vec<Prefix> {
+    covered(family, |held| {
+        held.map_or_else(
+            || keeps(Scope::Global, Reach::Global),
+            |row| keeps(row.scope, row.reach),
+        )
+    })
+}
+
+/// Whether a router forwards a datagram to or from `address` between its
+/// external interfaces: its most specific block is not
+/// [`Forwarding::Withheld`] (RFC 6890 section 2.2.2).
+#[must_use]
+pub fn forwarded(address: IpAddr) -> bool {
+    block(address).is_none_or(|block| block.forwarding != Forwarding::Withheld)
+}
+
+/// The fewest networks of `family` that hold exactly the addresses no
+/// router forwards -- whose most specific block is
+/// [`Forwarding::Withheld`] -- of a scope `keeps`, in order: what a router
+/// drops between its interfaces (RFC 3927 section 7, RFC 6890).
+#[must_use]
+pub fn unforwarded(family: Family, keeps: impl Fn(Scope) -> bool) -> Vec<Prefix> {
+    covered(family, |held| {
+        held.is_some_and(|row| row.forwarding == Forwarding::Withheld && keeps(row.scope))
+    })
+}
+
+/// The fewest networks of `family` that hold exactly the addresses whose
+/// most specific block `keeps` -- given that block, none for an address no
+/// block holds -- in order: one derivation for every set a program keeps
+/// ([`blocks`], [`unforwarded`]).
+fn covered(family: Family, keeps: impl Fn(Option<&Block>) -> bool) -> Vec<Prefix> {
     let rows: Vec<&Block> = BLOCKS
         .iter()
         .filter(|block| block.prefix.family() == family)
@@ -257,9 +308,7 @@ pub fn blocks(family: Family, keeps: impl Fn(Scope, Reach) -> bool) -> Vec<Prefi
             .iter()
             .filter(|row| row.prefix.contains(family.address(first)))
             .max_by_key(|row| row.prefix.length());
-        let (scope, reach) =
-            held.map_or((Scope::Global, Reach::Global), |row| (row.scope, row.reach));
-        keeps(scope, reach).then_some((first, last))
+        keeps(held.copied()).then_some((first, last))
     });
     cover(family, ranges)
 }
@@ -270,8 +319,8 @@ mod tests {
 
     use super::{
         BLOCKS, IPV4_MAPPED, IPV6_LINK_LOCAL, IPV6_SITE_LOCAL, LOCAL_NETWORK, Reach, Scope,
-        WIDEST_LEASE_ROUTE, assignable, block, blocks, globally_reachable, private_blocks, scope,
-        zoned,
+        WIDEST_LEASE_ROUTE, assignable, block, blocks, forwarded, globally_reachable,
+        private_blocks, scope, unforwarded, zoned,
     };
     use crate::prefix::{Family, Prefix};
 
@@ -534,5 +583,81 @@ mod tests {
             .min()
             .expect("blocks");
         assert_eq!((WIDEST_LEASE_ROUTE, widest), (8, 8));
+    }
+
+    /// Verifies: REQ-FIREWALL-232. Technique: decision table, the nested
+    /// blocks of `192.0.0.0/24` -- its `/29`, `.9` and `.10` forwardable
+    /// inside it, `.8` and `.170` not -- the link-local and reserved blocks
+    /// a router once forwarded, and a private, a shared and a public
+    /// address it forwards. Oracle: the registry's rows (a router forwards
+    /// nothing to or from a block the registry marks not forwardable, the
+    /// most specific block deciding: RFC 3927 section 7, RFC 6890 section
+    /// 2.2.2; norms-r6).
+    #[test]
+    fn the_most_specific_block_decides_what_a_router_forwards() {
+        for kept in [
+            "169.254.1.1",
+            "240.0.0.1",
+            "192.0.0.8",
+            "192.0.0.11",
+            "192.0.0.170",
+            "192.0.2.1",
+            "255.255.255.255",
+            "127.0.0.1",
+            "0.1.2.3",
+        ] {
+            assert!(!forwarded(address(kept)), "{kept}");
+        }
+        for passed in [
+            "10.9.9.9",
+            "100.64.0.1",
+            "192.0.0.1",
+            "192.0.0.9",
+            "192.0.0.10",
+            "192.88.99.1",
+            "198.18.0.1",
+            "8.8.8.8",
+            "224.0.0.1",
+        ] {
+            assert!(forwarded(address(passed)), "{passed}");
+        }
+    }
+
+    /// Verifies: REQ-FIREWALL-232. Technique: equivalence classes, the
+    /// derived cover of what no router forwards, the documentation's blocks
+    /// aside (where `atomos test` plays the internet, docs/modules/
+    /// firewall.md). Oracle: the registry, worked by hand -- its blocks
+    /// marked not forwardable less those inside marked forwardable.
+    #[test]
+    fn what_no_router_forwards_is_eleven_networks_beside_the_documentation_s() {
+        let written: Vec<String> = unforwarded(Family::Ipv4, |scope| scope != Scope::Documentation)
+            .iter()
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(
+            written,
+            [
+                "0.0.0.0/8",
+                "127.0.0.0/8",
+                "169.254.0.0/16",
+                "192.0.0.8/32",
+                "192.0.0.11/32",
+                "192.0.0.12/30",
+                "192.0.0.16/28",
+                "192.0.0.32/27",
+                "192.0.0.64/26",
+                "192.0.0.128/25",
+                "240.0.0.0/4",
+            ]
+        );
+        let documentation: Vec<String> =
+            unforwarded(Family::Ipv4, |scope| scope == Scope::Documentation)
+                .iter()
+                .map(ToString::to_string)
+                .collect();
+        assert_eq!(
+            documentation,
+            ["192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24"]
+        );
     }
 }
