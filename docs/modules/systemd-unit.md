@@ -454,6 +454,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-ingress@admin.service` | the machine's | ingress | when another unit or a program asks for it |  |
 | `atomos-ingress@lab.service` | the machine's | ingress | when another unit or a program asks for it |  |
 | `atomos-ingress@private.service` | the machine's | ingress | when another unit or a program asks for it |  |
+| `atomos-journal-back.service` | the machine's | journal | when another unit or a program asks for it |  |
 | `atomos-k3s-authorities.service` | the machine's | k3s | when another unit or a program asks for it |  |
 | `atomos-kea@lan.service` | the machine's | networks | with `atomos-ingress@lan.service` | it hands out the addresses of the network its ingress protects, while it does |
 | `atomos-kea@private.service` | the machine's | networks | with `atomos-ingress@private.service` | it hands out the addresses of the network its ingress protects, while it does |

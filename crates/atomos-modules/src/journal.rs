@@ -85,8 +85,8 @@ use std::fmt::Write as _;
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_config::schema::journal::{
-    DIRECTORY, FLUSH, IN_MEMORY, RECORD, RECORD_DAYS, RECORD_DIRECTORY, RETENTION,
-    SYNCHRONISED_STOP, VOLATILE_DIRECTORY, for_journald,
+    BACK, DIRECTORY, FLUSH, IN_MEMORY, JOURNALCTL, RECORD, RECORD_DAYS, RECORD_DIRECTORY,
+    RETENTION, SYNCHRONISED_STOP, VOLATILE_DIRECTORY, for_journald,
 };
 use atomos_config::schema::time;
 use atomos_journal::room::{FILE_MOST, FILLED_MOST};
@@ -96,7 +96,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
-use atomos_program_manifest::{ClockAccess, Kind, ProgramManifest, Restart, Root, User};
+use atomos_program_manifest::{ClockAccess, Kind, Network, ProgramManifest, Restart, Root, User};
 
 use crate::systemd::{self, First, Service, Timer};
 use crate::systemfile::{self, SystemFile};
@@ -120,6 +120,16 @@ const CATALOGUE: &str = "/usr/lib/systemd/catalog/atomos.catalog";
 /// The drop-in over [`FLUSH`], without `.conf`, that has journald
 /// synchronise before it leaves the pool.
 const SYNCHRONISED: &str = "20-atomos-synchronised";
+
+/// The drop-in over the journal's mount, without `.conf`, by which it
+/// wants [`BACK`].
+const BROUGHT_BACK: &str = "20-atomos-journal-back";
+
+/// How long [`BACK`]'s start, and each command of its stop, may take:
+/// journald answers a flush once what it keeps in memory is written, at
+/// most [`IN_MEMORY`] -- as systemd's own flush, whose 90 s bound it keeps
+/// below.
+const BACK_WITHIN: &str = "1min";
 
 /// The input saying how many days an entry is kept.
 const KEEP: &str = "keep";
@@ -224,6 +234,15 @@ impl Legacy for Journal {
                 "{}/{FLUSH}.d/{SYNCHRONISED}.conf",
                 systemd::DIRECTORY
             )));
+            for place in systemd::written_by(&back()) {
+                step = step.writes(place);
+            }
+            if let Some(mount) = kept_on_the_pool() {
+                step = step.writes(Place::path(format!(
+                    "{}/{mount}.d/{BROUGHT_BACK}.conf",
+                    systemd::DIRECTORY
+                )));
+            }
         }
         for timer in [
             format!("{RETENTION}.timer"),
@@ -320,6 +339,8 @@ impl Legacy for Journal {
         )?;
         if !pool.is_empty() {
             synchronised_before_it_leaves(build)?;
+            systemd::install(build.image, ID, &back())?;
+            wanted_by_its_mount(build)?;
         }
         systemd::timer(
             build.image,
@@ -379,6 +400,112 @@ fn synchronised_before_it_leaves(build: &mut Build<'_>) -> Result<(), Error> {
             start: &[],
             then: &[],
             stop: &SYNCHRONISED_STOP,
+            credentials: &[],
+            environment: &[],
+            groups: &[],
+            reloaded: &[],
+            reload_cleared: false,
+            logs: None,
+        },
+    )
+}
+
+/// The mount unit of the journal's dataset, [`DIRECTORY`]: what [`FLUSH`]
+/// requires (`RequiresMountsFor=`, systemd's own unit), and what wants
+/// [`BACK`].
+/// [`DIRECTORY`] is a path without a `..` part, which always has one.
+fn kept_on_the_pool() -> Option<String> {
+    atomos_config::schema::storage::mount_point::mount_unit(DIRECTORY)
+}
+
+/// [`BACK`]: journald written to the pool again once the journal's mount
+/// is back (ESC-57). A stop of anything the mount requires -- the pool's
+/// import, the barrier before the pools, the mount itself -- takes
+/// [`FLUSH`] with it (`RequiresMountsFor=`), whose stop has journald leave
+/// the pool for memory; a start of the mount pulls in nothing that
+/// requires it, so journald kept writing to memory, at most [`IN_MEMORY`],
+/// and lost its oldest entries to the next flood or power loss, unsaid.
+///
+/// The mount wants this unit ([`wanted_by_its_mount`]); it pulls nothing in
+/// itself: it is ordered after the mount, stopped with it (`PartOf=`), and
+/// skipped where the mount is not there (`ConditionPathIsMountPoint=`) --
+/// neither of which adds a job. So no job of the mount's is kept alive by
+/// one of its own: a transaction that starts an unrelated unit, and pulls
+/// in the mount of a pool that did not import through `sysinit.target`,
+/// drops both as garbage once `sysinit.target`'s job is redundant, as it
+/// does with no unit of this; a mount and a flush that each pulled in the
+/// other kept each other, and the early unit with them (ESC-57). Without a
+/// pool there is no such mount, and no unit of this.
+///
+/// It asks journald over its Varlink socket to flush (`journalctl
+/// --flush`), and its stop asks journald to synchronise and leave the pool,
+/// as [`FLUSH`]'s stop does ([`SYNCHRONISED_STOP`]), before the mount goes:
+/// root's ([`Root::JournalBack`]), its `/run` that socket alone of
+/// journald's, no capability, the local sockets alone, a minute for each.
+/// A flush that fails fails this unit and nothing else: nothing requires
+/// it, and the journal stays in memory as before, said by systemd.
+fn back() -> Service {
+    let mount = kept_on_the_pool();
+    let mut program = ProgramManifest::new(
+        BACK.trim_end_matches(".service"),
+        "Write the journal to the pool again once its mount is back",
+    )
+    .running(&[JOURNALCTL, "--flush"]);
+    program.kind = Kind::Standing;
+    program.restart = Restart::Never;
+    program.user = User::Root(Root::JournalBack);
+    program.network = Network::Unix;
+    program.private_devices = true;
+    program.stop_after = SYNCHRONISED_STOP
+        .iter()
+        .map(|command| command.iter().map(|word| (*word).to_owned()).collect())
+        .collect();
+    program.limits.time = Some(BACK_WITHIN.to_owned());
+    let mut service = Service::declared(program).in_layer(Layer::Storage);
+    service.ordering = systemd::Ordering::Early;
+    service.after = mount
+        .iter()
+        .cloned()
+        .chain(["systemd-journald.service".to_owned(), FLUSH.to_owned()])
+        .collect();
+    service.part_of = mount.into_iter().collect();
+    // Kept out of Setup as the pool's own units are: its mount, skipped
+    // there, still pulls it in (systemd.unit(5), Conditions).
+    service.conditions = vec![
+        systemd::outside_setup(),
+        ("ConditionPathIsMountPoint".to_owned(), DIRECTORY.to_owned()),
+    ];
+    service
+}
+
+/// The journal's mount wanting [`BACK`], by a drop-in over it: started
+/// with the mount, each time it is.
+fn wanted_by_its_mount(build: &mut Build<'_>) -> Result<(), Error> {
+    let Some(unit) = kept_on_the_pool() else {
+        return Ok(());
+    };
+    systemd::change(
+        build.image,
+        &systemd::Changed {
+            unit: &unit,
+            name: BROUGHT_BACK,
+            slice: None,
+            because: &[
+                "journald back on the pool as soon as its place is (ESC-57): a stop of anything",
+                "the journal's mount requires takes systemd's flush with it, whose stop has",
+                "journald leave the pool for memory, and a start pulls in nothing that requires",
+                "the started unit. The unit it wants pulls nothing in itself.",
+            ],
+            description: None,
+            requires: &[],
+            after: &[],
+            bound_to: &[],
+            wants: &[BACK],
+            part_of: &[],
+            start_before: &[],
+            start: &[],
+            then: &[],
+            stop: &[],
             credentials: &[],
             environment: &[],
             groups: &[],

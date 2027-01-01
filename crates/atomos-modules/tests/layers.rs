@@ -69,6 +69,9 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     // The barrier before the pools, which ends the moment the vault's seal
     // opens in before any pool is read (roadmap M4.60).
     ("atomos-pcrphase-pools.service", true, Layer::Storage),
+    // The journal's return to the pool once its mount is back, which the
+    // mount wants (ESC-57, Q-748).
+    ("atomos-journal-back.service", true, Layer::Storage),
     ("atomos-scrub-", false, Layer::Storage),
     // The pools' act that answers k3s what its pool records of etcd's data
     // (D-20261225-0413-3), started for the connections waiting.
