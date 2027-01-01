@@ -37,7 +37,7 @@
 //!
 //! Each of those reads the file as the loader does, through its segments,
 //! and never through a section header: the loader uses none, and a library
-//! out of a package is read as the loader reads it. Four questions only a
+//! out of a package is read as the loader reads it. Five questions only a
 //! section answers, through the section headers:
 //!
 //! - [`section()`]: the bytes of a section by its name, of a relocatable
@@ -54,6 +54,11 @@
 //! - [`relocatable`]: every section of a relocatable object for the machine
 //!   asked for, with its fields and bytes, which a loader of its own reads
 //!   whole -- the XDP ingress program's BPF object (decision 0086).
+//! - [`variadic()`]: every variadic function of a program or a library its
+//!   debugging information describes, with the compiler that made it and
+//!   whether its prologue probes its stack in a loop -- where LLVM's code
+//!   reads the function's floating-point arguments as zero (measurement
+//!   0584), which the line refuses to ship (`atomos-recipe-runner`).
 //!
 //! And [`is_elf`]: whether bytes begin as an ELF file, by [`MAGIC`] --
 //! what a reader that sorts files by their first bytes asks.
@@ -101,9 +106,12 @@
 
 pub mod baseline;
 pub mod dlopen;
+mod dwarf;
 mod dynamic;
 mod interface;
 mod note;
+mod prologue;
+mod relocated;
 mod search;
 mod section;
 mod symbols;
@@ -116,6 +124,7 @@ use dynamic::{
     u16_at, u32_at,
 };
 
+pub use dwarf::Unread;
 pub use interface::{Copied, Exported, Imported, Interface, interface};
 pub use search::{Closure, Loaded, Loader, Unmet, closure};
 pub use section::Section;
@@ -286,6 +295,25 @@ pub enum Error {
     /// A string of its `.comment` section is not UTF-8 ([`comments`]).
     #[error("its comment section holds a string that is not UTF-8")]
     CommentNotText,
+    /// Its debugging information cannot be read whole ([`variadic()`]).
+    #[error("its debugging information cannot be read")]
+    Debug(#[source] Unread),
+    /// A section of its debugging information is compressed
+    /// (`SHF_COMPRESSED`), which [`variadic()`] does not read.
+    #[error("its debugging information is compressed")]
+    DebugCompressed,
+    /// A relocation of an object's debugging information cannot be
+    /// applied ([`variadic()`]).
+    #[error("a relocation of its debugging information cannot be applied")]
+    DebugRelocation,
+    /// Two sections of one name of the debugging information
+    /// [`variadic()`] reads, one of which would stand for the other.
+    #[error("its debugging information has two sections of one name")]
+    DebugTwice,
+    /// Code that no debugging information describes, whose variadic
+    /// functions [`variadic()`] cannot tell.
+    #[error("it has code that no debugging information describes")]
+    Undescribed,
 }
 
 impl Error {
@@ -774,6 +802,171 @@ pub fn library(binary: &[u8]) -> Result<bool, Error> {
     Ok(Loadable::read(binary)?.library().is_some())
 }
 
+/// A variadic function of a program or a library, as its debugging
+/// information describes it ([`variadic()`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Variadic {
+    /// The name it is linked by, else the name it is declared by; empty
+    /// where neither is given.
+    pub name: String,
+    /// The address of its first instruction; in an object file, where its
+    /// section is laid as a linker would lay the object's sections one
+    /// after another from 0x1000.
+    pub entry: u64,
+    /// The compiler that made it, as its compile unit names it
+    /// (`DW_AT_producer`); empty where the unit names none.
+    pub producer: String,
+    /// Whether its prologue probes its stack in a loop, as LLVM's x86-64
+    /// backend writes one under `-fstack-clash-protection` for a frame of
+    /// more than eight probes or one aligned to the probe size.
+    pub probed_in_a_loop: bool,
+}
+
+impl Variadic {
+    /// Whether LLVM compiled it: its producer names Clang, as Clang
+    /// (`clang version 23.1.8 (...)`) and rustc (`clang LLVM (rustc
+    /// version ...)`) write it.
+    #[must_use]
+    pub fn by_llvm(&self) -> bool {
+        by_llvm(&self.producer)
+    }
+
+    /// Whether it reads its floating-point arguments as zero: LLVM
+    /// compiled it, and its prologue probes its stack in a loop, which
+    /// moves the saving of the vector registers the arguments came in out
+    /// of the function's first block, where LLVM's x86-64 backend alone
+    /// looks for it, so that it is never written (`X86ExpandPseudo.cpp`,
+    /// `expandPseudosWhichAffectControlFlow`; measurement 0584; Clang
+    /// 19.1.7 and 23.1.8 alike).
+    #[must_use]
+    pub fn exposed(&self) -> bool {
+        self.by_llvm() && self.probed_in_a_loop
+    }
+}
+
+/// Whether `producer`, a compile unit's `DW_AT_producer`, names Clang, as
+/// Clang and rustc write it ([`Variadic::by_llvm`]).
+pub(crate) fn by_llvm(producer: &str) -> bool {
+    producer.contains("clang")
+}
+
+/// The names of the sections of debugging information [`variadic()`]
+/// reads.
+const DEBUG_INFO: &[u8] = b".debug_info";
+const DEBUG_ABBREV: &[u8] = b".debug_abbrev";
+const DEBUG_STR: &[u8] = b".debug_str";
+const DEBUG_LINE_STR: &[u8] = b".debug_line_str";
+const DEBUG_STR_OFFSETS: &[u8] = b".debug_str_offsets";
+const DEBUG_ADDR: &[u8] = b".debug_addr";
+const DEBUG_SECTIONS: [&[u8]; 6] = [
+    DEBUG_INFO,
+    DEBUG_ABBREV,
+    DEBUG_STR,
+    DEBUG_LINE_STR,
+    DEBUG_STR_OFFSETS,
+    DEBUG_ADDR,
+];
+
+/// A section's flags: its bytes are instructions (`SHF_EXECINSTR`), and
+/// they are compressed (`SHF_COMPRESSED`), as the gABI numbers them.
+const SHF_EXECINSTR: u64 = 0x4;
+const SHF_COMPRESSED: u64 = 0x800;
+
+/// Every variadic function of `binary` -- a program or a library [`read`]
+/// reads, or an object file (`ET_REL`) for this machine, an archive's
+/// member -- that its debugging information (DWARF 2 to 5) describes with
+/// code in the file, in the order of their entries: what compiled it and
+/// whether its prologue probes its stack in a loop, read from its first
+/// instructions. An object's sections are laid out as a linker lays them,
+/// and its debugging information relocated to them, first. A function
+/// whose code the link discarded, whose entry the debugging information
+/// keeps as no address of a section of code, is none. A file with code and
+/// no debugging information -- one stripped of it, or of code compiled
+/// without `-g` -- is refused: which of its functions are variadic, it
+/// does not say.
+///
+/// # Errors
+///
+/// As [`read`] for what is no program for this machine and no object
+/// file, and as [`section()`] for section headers that cannot be read;
+/// [`Error::SectionOutside`] for a section of code or of debugging
+/// information whose bytes lie past the file, [`Error::DebugCompressed`]
+/// for compressed debugging information, [`Error::DebugRelocation`] for
+/// an object's relocation of it that cannot be applied,
+/// [`Error::DebugTwice`] for two sections of one name of it,
+/// [`Error::Undescribed`] for code and no `.debug_info`, and
+/// [`Error::Debug`] for debugging information that cannot be read whole.
+pub fn variadic(binary: &[u8]) -> Result<Vec<Variadic>, Error> {
+    let object = matches!(judged(binary)?, Judged::Relocatable);
+    if !object {
+        Loadable::read(binary)?;
+    }
+    let sections = section::sections(binary)?;
+    let addresses: Vec<u64> = if object {
+        relocated::laid(&sections)
+    } else {
+        sections.iter().map(|each| each.address).collect()
+    };
+    // An object's debugging information relocated, by each section's
+    // index; a program's is read as it is.
+    let mut moved: Vec<Option<Vec<u8>>> = Vec::new();
+    for (index, each) in sections.iter().enumerate() {
+        let debugging = DEBUG_SECTIONS.contains(&each.name);
+        if debugging && each.flags & SHF_COMPRESSED != 0 {
+            return Err(Error::DebugCompressed);
+        }
+        moved.push(if debugging && object {
+            relocated::relocated(&sections, &addresses, index)?
+        } else {
+            None
+        });
+    }
+    let mut debug = dwarf::Sections::default();
+    let mut code = Vec::new();
+    for ((each, address), moved) in sections.iter().zip(&addresses).zip(&moved) {
+        let slot = match each.name {
+            DEBUG_INFO => &mut debug.info,
+            DEBUG_ABBREV => &mut debug.abbrev,
+            DEBUG_STR => &mut debug.str,
+            DEBUG_LINE_STR => &mut debug.line_str,
+            DEBUG_STR_OFFSETS => &mut debug.str_offsets,
+            DEBUG_ADDR => &mut debug.addr,
+            _ => {
+                if each.flags & SHF_EXECINSTR != 0 && each.kind != section::SHT_NOBITS {
+                    code.push((*address, each.bytes.ok_or(Error::SectionOutside)?));
+                }
+                continue;
+            }
+        };
+        if slot.is_some() {
+            return Err(Error::DebugTwice);
+        }
+        *slot = Some(match moved {
+            Some(bytes) => bytes.as_slice(),
+            None => each.bytes.ok_or(Error::SectionOutside)?,
+        });
+    }
+    if debug.info.is_none() && code.iter().any(|(_, bytes)| !bytes.is_empty()) {
+        return Err(Error::Undescribed);
+    }
+    let described = dwarf::variadic(&debug).map_err(Error::Debug)?;
+    Ok(described
+        .into_iter()
+        .filter_map(|function| {
+            let first = code.iter().find_map(|(address, bytes)| {
+                let from = usize::try_from(function.entry.checked_sub(*address)?).ok()?;
+                bytes.get(from..).filter(|rest| !rest.is_empty())
+            })?;
+            Some(Variadic {
+                probed_in_a_loop: prologue::probes_in_a_loop(first),
+                name: function.name,
+                entry: function.entry,
+                producer: function.producer,
+            })
+        })
+        .collect())
+}
+
 /// The bytes of the section named `name` of `binary` -- a relocatable
 /// object, a program or a library for this machine --, as its section
 /// headers say them: the first section of that name that holds bytes in
@@ -978,12 +1171,13 @@ fn views_agree(binary: &[u8], headers: &[Header], dynamic: &Dynamic<'_>) -> Resu
 
 #[cfg(test)]
 mod tests {
-    use atomos_testkit::elf::Builder;
+    use atomos_testkit::elf::{Builder, described};
 
     use super::dlopen::{Dlopen, Malformed, Priority};
     use super::{
         COUNTERS, ET_DYN, ET_EXEC, ET_REL, Error, HEADER, Hardening, Loadable, Object, Symbols,
-        comments, dlopen, hardening, is_relocatable, measured, read, symbols,
+        Unread, Variadic, comments, dlopen, hardening, is_relocatable, measured, read, symbols,
+        variadic,
     };
 
     /// Where the `nth` program header of the type `kind` begins in
@@ -1959,5 +2153,354 @@ mod tests {
         past[0x28..0x30].copy_from_slice(&u64::MAX.to_le_bytes());
         assert_eq!(alignments(&past), Err(Error::SectionsOutside));
         assert_eq!(alignments(b"MZ"), read(b"MZ").map(|_| Vec::new()));
+    }
+
+    /// The prologue of a function whose frame Clang 23.1.8 probes in a
+    /// loop (measurement 0584), and of one it does not: `sub $216, %rsp`.
+    const LOOPED: [u8; 17] = [
+        0xf3, 0x0f, 0x1e, 0xfa, 0x41, 0x56, 0x53, 0x49, 0x89, 0xe3, 0x49, 0x81, 0xeb, 0x00, 0x00,
+        0x01, 0x00,
+    ];
+    const UNROLLED: [u8; 9] = [0x48, 0x81, 0xec, 0xd8, 0x00, 0x00, 0x00, 0x89, 0xfb];
+
+    /// A library whose `.text`, at 0x1000, holds `code` at its start, and
+    /// whose debugging information describes a variadic function `first`
+    /// at `entry` and a function `second` without a `...` after it.
+    fn library_with(producer: &str, code: &[u8], entry: u64) -> Builder {
+        let (info, abbrev) = described(
+            producer,
+            &[("first", entry, true), ("second", entry + 0x100, false)],
+        );
+        let mut text = code.to_vec();
+        text.resize(0x200, 0xcc);
+        let mut library = Builder::new();
+        library
+            .section_at(".text", 1, (0x6, 0x1000), &text)
+            .section(".debug_abbrev", 1, &abbrev)
+            .section(".debug_info", 1, &info);
+        library
+    }
+
+    /// Verifies: REQ-BUILD-795. Technique: decision table. Oracle:
+    /// specification -- DWARF 5's `DW_TAG_unspecified_parameters` (3.3.4),
+    /// the producer of its compile unit, and LLVM's prologue (measurement
+    /// 0584): a variadic function LLVM compiled with a looped prologue is
+    /// exposed, GCC's or an unrolled one is not, a function without a
+    /// `...` is none.
+    #[test]
+    fn a_variadic_function_is_exposed_where_llvm_compiled_it_with_its_frame_probed_in_a_loop() {
+        let clang = "clang version 23.1.8 (https://github.com/llvm/llvm-project 8bd1f7f)";
+        let looped = library_with(clang, &LOOPED, 0x1000).bytes();
+        let found = variadic(&looped);
+        assert_eq!(
+            found,
+            Ok(vec![Variadic {
+                name: "first".to_owned(),
+                entry: 0x1000,
+                producer: clang.to_owned(),
+                probed_in_a_loop: true,
+            }])
+        );
+        assert!(found.is_ok_and(|all| all.iter().all(Variadic::exposed)));
+        // GCC's loop is its own: the function is variadic and not exposed.
+        let gcc = library_with("GNU C17 14.2.0 -O2", &LOOPED, 0x1000).bytes();
+        let by_gcc = variadic(&gcc);
+        assert!(
+            by_gcc
+                .as_ref()
+                .is_ok_and(|all| all.len() == 1 && !all[0].by_llvm())
+        );
+        assert!(by_gcc.is_ok_and(|all| !all[0].exposed()));
+        // LLVM's code without a loop: variadic, by LLVM, not exposed.
+        let unrolled = library_with(clang, &UNROLLED, 0x1000).bytes();
+        assert!(variadic(&unrolled).is_ok_and(|all| all.len() == 1
+            && all[0].by_llvm()
+            && !all[0].probed_in_a_loop
+            && !all[0].exposed()));
+    }
+
+    /// Verifies: REQ-BUILD-795. Technique: boundary. Oracle: specification
+    /// -- the gABI's `sh_addr`, `SHF_EXECINSTR` and `SHF_COMPRESSED`.
+    #[test]
+    fn a_function_the_link_discarded_is_none_and_what_cannot_be_read_is_refused() {
+        let clang = "clang version 23.1.8";
+        // Its entry before `.text`, and past it: in no section of code.
+        for entry in [0, 0x1200] {
+            let binary = library_with(clang, &LOOPED, entry).bytes();
+            assert_eq!(variadic(&binary), Ok(Vec::new()), "{entry:#x}");
+        }
+        // Compressed debugging information.
+        let (info, abbrev) = described(clang, &[("first", 0x1000, true)]);
+        let mut compressed = Builder::new();
+        compressed.section(".debug_abbrev", 1, &abbrev).section_at(
+            ".debug_info",
+            1,
+            (0x800, 0),
+            &info,
+        );
+        assert_eq!(variadic(&compressed.bytes()), Err(Error::DebugCompressed));
+        // Debugging information that stops in the middle.
+        let mut cut = Builder::new();
+        cut.section(".debug_abbrev", 1, &abbrev)
+            .section(".debug_info", 1, &info[..info.len() - 3]);
+        assert_eq!(variadic(&cut.bytes()), Err(Error::Debug(Unread::Cut)));
+        // A section of code, or of debugging information, past the file.
+        for name in [".text", ".debug_info"] {
+            let mut binary = library_with(clang, &LOOPED, 0x1000).bytes();
+            let at = headers(&binary);
+            let index = [".text", ".debug_abbrev", ".debug_info"]
+                .iter()
+                .position(|each| *each == name)
+                .unwrap_or(0)
+                + 1;
+            let field = at + index * 64 + 0x18;
+            binary[field..field + 8].copy_from_slice(&u64::MAX.to_le_bytes());
+            assert_eq!(variadic(&binary), Err(Error::SectionOutside), "{name}");
+        }
+        // What is no ELF file is said as read says it.
+        assert_eq!(variadic(b"MZ"), read(b"MZ").map(|_| Vec::new()));
+    }
+
+    /// Verifies: REQ-BUILD-795. Technique: partition; breaker. Oracle:
+    /// specification -- the gABI's `SHF_EXECINSTR`, and DWARF 5's
+    /// `.debug_info` (7.5), which a type unit may have a section of its
+    /// own of in an object (`-fdebug-types-section`).
+    ///
+    /// Code that no debugging information describes -- a file stripped of
+    /// it, or compiled without `-g` -- is refused: which of its functions
+    /// are variadic, it does not say (the review of clangvariadic,
+    /// decision 2). A file without code, or whose section of code is empty,
+    /// needs none. Two sections of one name of what is read are refused,
+    /// as the second would stand for the first (finding 5).
+    #[test]
+    fn code_no_debugging_information_describes_and_a_section_twice_are_refused() {
+        let mut bare = Builder::new();
+        bare.section_at(".text", 1, (0x6, 0x1000), &LOOPED);
+        assert_eq!(variadic(&bare.bytes()), Err(Error::Undescribed));
+        let mut without_code = Builder::new();
+        without_code
+            .section_at(".text", 1, (0x6, 0x1000), &[])
+            .section(".rodata", 1, b"data");
+        assert_eq!(variadic(&without_code.bytes()), Ok(Vec::new()));
+        let clang = "clang version 23.1.8";
+        for name in [
+            ".debug_info",
+            ".debug_abbrev",
+            ".debug_str",
+            ".debug_line_str",
+            ".debug_str_offsets",
+            ".debug_addr",
+        ] {
+            let mut twice = library_with(clang, &LOOPED, 0x1000);
+            twice.section(name, 1, &[]).section(name, 1, &[]);
+            assert_eq!(variadic(&twice.bytes()), Err(Error::DebugTwice), "{name}");
+        }
+    }
+
+    /// Verifies: REQ-BUILD-795. Technique: partition. Oracle: specification
+    /// -- DWARF 5's forms by index (7.5.6) and its sections of strings and
+    /// addresses, as Clang 23 writes a unit.
+    ///
+    /// A unit of DWARF 5 naming its producer in `.debug_line_str`, its
+    /// function's name through `.debug_str_offsets` into `.debug_str` and
+    /// its entry through `.debug_addr` is read from those sections of the
+    /// file.
+    #[test]
+    fn a_unit_of_dwarf_5_is_read_through_every_section_it_names_by() {
+        // 1 the unit: its producer by `DW_FORM_line_strp`, its bases by
+        // `DW_FORM_sec_offset`; 2 a function: its entry by `DW_FORM_addrx`,
+        // its name by `DW_FORM_strx1`; 3 a `...`.
+        let abbrev = [
+            1, 0x11, 1, 0x25, 0x1f, 0x72, 0x17, 0x73, 0x17, 0, 0, //
+            2, 0x2e, 1, 0x11, 0x1b, 0x03, 0x25, 0, 0, //
+            3, 0x18, 0, 0, 0, //
+            0,
+        ];
+        let mut entries = vec![1];
+        for value in [0u32, 8, 8] {
+            entries.extend(value.to_le_bytes());
+        }
+        entries.extend([2, 0, 0, 3, 0, 0]);
+        let mut info = u32::try_from(2 + 1 + 1 + 4 + entries.len())
+            .expect("a short unit")
+            .to_le_bytes()
+            .to_vec();
+        info.extend(5u16.to_le_bytes());
+        info.extend([1, 8]);
+        info.extend(0u32.to_le_bytes());
+        info.extend(entries);
+        let offsets = [[0; 8].as_slice(), &0u32.to_le_bytes()].concat();
+        let addresses = [[0; 8].as_slice(), &0x1000u64.to_le_bytes()].concat();
+        let clang = "clang version 23.1.8";
+        let mut text = LOOPED.to_vec();
+        text.resize(0x100, 0xcc);
+        let mut library = Builder::new();
+        library
+            .section_at(".text", 1, (0x6, 0x1000), &text)
+            .section(".debug_abbrev", 1, &abbrev)
+            .section(".debug_info", 1, &info)
+            .section(".debug_str", 1, b"first\0")
+            .section(".debug_line_str", 1, format!("{clang}\0").as_bytes())
+            .section(".debug_str_offsets", 1, &offsets)
+            .section(".debug_addr", 1, &addresses);
+        assert_eq!(
+            variadic(&library.bytes()),
+            Ok(vec![Variadic {
+                name: "first".to_owned(),
+                entry: 0x1000,
+                producer: clang.to_owned(),
+                probed_in_a_loop: true,
+            }])
+        );
+    }
+
+    /// A relocation of an object's `.debug_info`: where, against which
+    /// symbol, of which type, with which addend.
+    type Relocation = (u64, u64, u32, i64);
+
+    /// An object file as Clang writes one with `-ffunction-sections`:
+    /// `first`'s code, `LOOPED`, in `.text.first`, `second`'s, `UNROLLED`,
+    /// in `.text.second`, each variadic by its debugging information, whose
+    /// entries are 0 in place and relocated by `relocations` against
+    /// `symbols` (each its section index and value; the first, as every
+    /// table's, none); `.rela.debug_info` of the type `table`, linked to the
+    /// section at `link` (`.symtab` is the fifth).
+    fn object_with(
+        relocations: &[Relocation],
+        symbols: &[(u16, u64)],
+        table: u32,
+        link: u32,
+    ) -> Vec<u8> {
+        let (info, abbrev) = described(
+            "clang version 23.1.8",
+            &[("first", 0, true), ("second", 0, true)],
+        );
+        let mut symtab = vec![0; 24];
+        for (section, value) in symbols {
+            let mut symbol = [0; 24];
+            // A section's symbol (STT_SECTION).
+            symbol[4] = 3;
+            symbol[6..8].copy_from_slice(&section.to_le_bytes());
+            symbol[8..16].copy_from_slice(&value.to_le_bytes());
+            symtab.extend(symbol);
+        }
+        let mut rela = Vec::new();
+        for (offset, symbol, kind, addend) in relocations {
+            rela.extend(offset.to_le_bytes());
+            rela.extend(((symbol << 32) | u64::from(*kind)).to_le_bytes());
+            rela.extend(addend.to_le_bytes());
+        }
+        let mut object = Builder::relocatable();
+        object
+            .section_at(".text.first", 1, (0x6, 0), &LOOPED)
+            .section_at(".text.second", 1, (0x6, 0), &UNROLLED)
+            .section(".debug_abbrev", 1, &abbrev)
+            .section(".debug_info", 1, &info)
+            .section(".symtab", 2, &symtab)
+            .section(".rela.debug_info", table, &rela);
+        let mut binary = object.bytes();
+        // `.rela.debug_info`'s link (`sh_link`) and the section it
+        // relocates (`sh_info`, `.debug_info`'s index, 4).
+        let at = headers(&binary) + 6 * 64;
+        binary[at + 0x28..at + 0x2c].copy_from_slice(&link.to_le_bytes());
+        binary[at + 0x2c..at + 0x30].copy_from_slice(&4u32.to_le_bytes());
+        binary
+    }
+
+    /// Where `described` writes the entries of its first two functions in
+    /// `.debug_info`: past the unit's header (11 bytes), its entry's code,
+    /// the producer and its NUL, and the function's code; the second after
+    /// the first's entry, name, `...` and end.
+    const FIRST_ENTRY: u64 = 11 + 1 + 20 + 1 + 1;
+    const SECOND_ENTRY: u64 = FIRST_ENTRY + 8 + 6 + 1 + 1 + 1;
+
+    /// Verifies: REQ-BUILD-795. Technique: partition. Oracle: specification
+    /// -- the x86-64 psABI's relocations (4.4) and the gABI's `sh_link`
+    /// and `sh_info`.
+    ///
+    /// An object's sections are laid one after another from 0x1000 and its
+    /// debugging information relocated to them: each function's entry is
+    /// found in its own section of code, and read as a program's is. Every
+    /// relocation debugging information holds is applied, against a
+    /// section's symbol, an absolute one and none.
+    #[test]
+    fn an_object_s_functions_are_read_where_its_sections_are_laid() {
+        let both = [(1, 0), (2, 0), (0xfff1, 0x77), (0, 0)];
+        let entries = [
+            (FIRST_ENTRY, 1, 1, 0),
+            (SECOND_ENTRY, 2, 17, 0),
+            // The unit's offset into `.debug_abbrev`, written as 0 four
+            // times over: by none, an absolute symbol, a 32-bit, a
+            // sign-extended 32-bit and a thread's offset.
+            (6, 4, 0, 0),
+            (6, 3, 10, -0x77),
+            (6, 4, 11, 0),
+            (6, 4, 21, 0),
+        ];
+        let found = variadic(&object_with(&entries, &both, 4, 5)).map(|all| {
+            all.into_iter()
+                .map(|each| {
+                    let exposed = each.exposed();
+                    (each.name, each.entry, exposed)
+                })
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(
+            found,
+            Ok(vec![
+                ("first".to_owned(), 0x1000, true),
+                // `.text.first`'s 17 bytes, the next from a multiple of 16.
+                ("second".to_owned(), 0x1020, false),
+            ])
+        );
+        // Unrelocated, both entries are 0, in no section: none.
+        assert_eq!(variadic(&object_with(&[], &both, 4, 5)), Ok(Vec::new()));
+        // A table of another type that names `.debug_info` -- a symbol
+        // table's first global, say -- relocates nothing.
+        assert_eq!(
+            variadic(&object_with(&entries, &both, 2, 5)),
+            Ok(Vec::new())
+        );
+    }
+
+    /// Verifies: REQ-BUILD-795. Technique: partition, boundary. Oracle:
+    /// specification -- the x86-64 psABI's relocations (4.4).
+    ///
+    /// A relocation that cannot be applied is refused, never passed by: a
+    /// table without addends, one linked to no symbol table, a type
+    /// debugging information does not hold, a symbol the table has not or
+    /// of a reserved section, a section past the file's, a place past its
+    /// section, a value too wide for its place, an entry cut short.
+    #[test]
+    fn a_relocation_that_cannot_be_applied_is_refused() {
+        let symbols = [(1, 0), (0xfff2, 0), (40, 0), (0xfff1, 0x1_0000_0000)];
+        let refused = [
+            (vec![(FIRST_ENTRY, 1, 1, 0)], 9, 5),
+            (vec![(FIRST_ENTRY, 1, 1, 0)], 4, 4),
+            (vec![(FIRST_ENTRY, 1, 1, 0)], 4, 99),
+            (vec![(FIRST_ENTRY, 1, 2, 0)], 4, 5),
+            (vec![(FIRST_ENTRY, 9, 1, 0)], 4, 5),
+            (vec![(FIRST_ENTRY, 2, 1, 0)], 4, 5),
+            (vec![(FIRST_ENTRY, 3, 1, 0)], 4, 5),
+            (vec![(10_000, 1, 1, 0)], 4, 5),
+            (vec![(u64::MAX, 1, 1, 0)], 4, 5),
+            (vec![(6, 4, 10, 0)], 4, 5),
+            (vec![(6, 4, 11, 0)], 4, 5),
+        ];
+        for (relocations, table, link) in refused {
+            assert_eq!(
+                variadic(&object_with(&relocations, &symbols, table, link)),
+                Err(Error::DebugRelocation),
+                "{relocations:?} {table} {link}"
+            );
+        }
+        let mut cut = object_with(&[(FIRST_ENTRY, 1, 1, 0)], &symbols, 4, 5);
+        let at = headers(&cut) + 6 * 64 + 0x20;
+        cut[at..at + 8].copy_from_slice(&20u64.to_le_bytes());
+        assert_eq!(variadic(&cut), Err(Error::DebugRelocation));
+        // An object of another machine holds no code of this backend's.
+        let mut foreign = object_with(&[], &symbols, 4, 5);
+        foreign[0x12] = 0xb7;
+        assert!(variadic(&foreign).is_err_and(Error::foreign));
     }
 }
