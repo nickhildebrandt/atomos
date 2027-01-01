@@ -13,7 +13,10 @@ fn it_links_debian_s_libraries_and_no_others() {
     assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
     // The C library, OpenSSL, the two decompressors of journald's fields,
     // and zlib, whose gzip a receiver outside the project's domain is sent:
-    // the packages the telemetry module installs.
+    // the packages the telemetry module installs; and the TPM Software
+    // Stack's ESAPI, marshalling and loader of TCTIs, through which the
+    // sites' agreement member's anchor holds its counter, which the time
+    // module installs on every machine.
     assert_eq!(
         linked.libraries,
         [
@@ -22,6 +25,9 @@ fn it_links_debian_s_libraries_and_no_others() {
             "libgcc_s.so.1",
             "liblzma.so.5",
             "libssl.so.3",
+            "libtss2-esys.so.0",
+            "libtss2-mu.so.0",
+            "libtss2-tctildr.so.0",
             "libz.so.1",
             "libzstd.so.1"
         ]

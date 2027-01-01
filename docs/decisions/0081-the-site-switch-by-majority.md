@@ -18,7 +18,69 @@ backup key); D-20261227-1930 (the owner, 2026-12-27: where a majority of
 the sites remains the system heals itself, amended by D-20261227-2253 for
 applications with data of their own); D-20261227-1912-9 (2026-12-30: a
 lost site's data opened by the administrators alone, as with backups; the
-restore key in parts struck)
+restore key in parts struck); D-20261229-2152-7 (2026-12-31: the sites'
+agreement group, below)
+
+> **Amended 2026-12-31** (roadmap M5.30, the lane sitesgroup;
+> D-20261229-2152-7, the form (B): a stand-alone etcd group;
+> D-20261230-1927-15 as amended 21:50; D-20261231-0500-3). **The sites'
+> agreement group:** one etcd group per project that has a management
+> plane, one voting member per site, never part of a k3s
+> (`atomos_config::project::sitesgroup`, `atomos_modules::sitesgroup`, a
+> step of the `k3s` module's,
+> `atomos-node sites-member`). Its member is on the site's router -- of a
+> pair, the first member, its partner the learner -- else on the machine
+> that holds the site's plane, else on the site's cluster's server or
+> machine the plane's order ranks first; its data on that machine's own
+> pool (the state place `atomos-sites-member`). A learner stands beside
+> the member wherever the site has a second router or server, and becomes
+> the member only by voter-set changes: planned, promoted then the member
+> removed; unplanned with three or more sites, the member removed then the
+> learner promoted; unplanned with one or two sites, never directly --
+> handed to the founding anew. A voter-set change is proposed only once
+> every member applied what the leader committed before it
+> (etcd-io/raft#558), and only by the proposer that holds the group's
+> claim -- a key swapped in by one compare-and-swap, holding the member
+> list it was claimed over, under a lease of a minute -- so that two
+> members proposing at once make one change, in the one place that
+> proposes them (`atomos_etcd::voters::proposed`); a member's seat, joined
+> as a learner, is promoted by a unit of its own once etcd is ready. The
+> group is founded by one call that names the machine it starts on and
+> its voter set, made on that machine and refused where any other seat
+> answers as a member of a group, with a leader or waiting for its
+> majority, or is not asked for another reason than being out of reach.
+> The member's state is held at every start of its machine to an NV
+> counter of its own (`NvIndex::MemberAnchor`, [decision 0094](0094-one-state-model.md) as
+> amended 2026-12-31) through the one holder of every anchor
+> (`atomos_tpm::anchor::Anchor`), raised once a boot after its record is
+> durable: a member whose record is behind its counter -- its state taken
+> back from before an earlier start of its machine -- does not start.
+> The counter counts starts, not the state: a state taken back to a copy
+> made after this boot's raise, or lost while etcd starts again within a
+> boot (which runs no anchor), is not caught by it. So the member's place
+> is kept out of every restore path -- a place of the machine's own state,
+> never sent to a backup hub and so never restored
+> (`Config::backed_up`, the coordinator's K7 (a)) -- and binding the
+> counter to the state's content (roadmap M4.78) closes the rest (the
+> coordinator's ruling 1 on the review of sitesgroup, decision 2 (a),
+> 2026-12-31). That counter is this part's; by the coordinator's ruling
+> of 2026-12-31 12:00 (simpler-r55 T1 (b4)) the member's anchor becomes a
+> line of the machine's one TPM list (roadmap M4.78's, 04-poolsgeneration),
+> written by the keyring alone and laid by the block that issues the
+> members' certificates (48-sitescertificates), which replaces it. A
+> member waiting for its majority says so in the record its start lays
+> for `atomos status`. Its peers
+> and clients are held to the sites' authorities at TLS 1.3, with the
+> peers' revocation list; its timings follow the round trip between the
+> sites. A project without a plane has no group. The group is a
+> stand-alone group of atomos's own records: not a k3s cluster, and not a
+> witness. It holds a closed list: the
+> register's acts, its voter set, the store writers' records (one per
+> writer group, one heartbeat per site) and the claim records -- nothing
+> of a person's, and never the configuration's history. Rules 1 to 3 (a write answered at a majority's
+> cosignatures, the override at the survivor that applied most, exchange
+> and forwarding) are the certified log's and the site declaration's;
+> rule 4 is the group's own.
 
 > **Amended 2026-12-28** by
 > [decision 0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
