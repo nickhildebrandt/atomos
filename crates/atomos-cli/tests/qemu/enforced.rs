@@ -899,8 +899,7 @@ fn added(enforced: &Moments, unenforced: &Moments) -> String {
 /// the resolver's front of DNS over TLS ([`FRONT`]), which it serves at
 /// `address`: its profile listed by the kernel in enforce mode, its unit
 /// attached to it and its process running under it, and a name asked over
-/// TLS there answered, as the claims of Unbound's port of the front ask one
-/// (`dns:answered_by_unbound_alone`).
+/// TLS there answered, as a client of the router's network asks one.
 fn the_front_answers_under_its_profile((port, root): (u16, &std::path::Path), address: &str) {
     let name = FRONT.trim_end_matches(".service");
     let shown = as_root(
