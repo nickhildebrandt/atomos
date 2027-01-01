@@ -786,6 +786,7 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
             history: std::path::PathBuf::from("/history"),
             driver: std::path::PathBuf::from("/driver"),
             base: None,
+            handed: crate::base::Handed::default(),
             cores: Some(4),
             record: None,
         }
@@ -902,6 +903,22 @@ fn the_mutation_job_told_no_cores_fails_and_counts_no_work() {
     );
 }
 
+/// The setting of a job run in `tier` below `directory`, a skip a failure
+/// where `strict`: its run, history and driver there, no base handed.
+fn within_in(directory: &std::path::Path, tier: Tier, strict: bool) -> super::Within {
+    super::Within {
+        tier,
+        strict,
+        run: directory.join("run"),
+        history: directory.join("history"),
+        driver: directory.join("driver"),
+        base: None,
+        handed: crate::base::Handed::default(),
+        cores: None,
+        record: None,
+    }
+}
+
 // Requirement: the sanitizers' targets' check is a job of the driver's
 // own (REQ-CI-6198). Technique: scenario -- a repository of no commit,
 // then a manifest cargo cannot read added. Oracle: specification --
@@ -914,14 +931,8 @@ fn the_sanitizers_targets_check_is_a_job_of_the_driver_s_own() {
     let repository = tempfile::tempdir().expect("a directory of the test's own");
     atomos_testkit::repository::made(repository.path(), &[]);
     let within = super::Within {
-        tier: Tier::Feature,
-        strict: false,
-        run: directory.path().join("run"),
-        history: directory.path().join("history"),
         driver: std::path::PathBuf::from("/driver"),
-        base: None,
-        cores: None,
-        record: None,
+        ..within_in(directory.path(), Tier::Feature, false)
     };
     let log = std::fs::File::create(directory.path().join("log")).expect("made");
     let (outcome, counted) = super::ran(
@@ -1087,16 +1098,7 @@ fn a_job_says_how_much_work_it_did_where_its_run_asks() {
 fn the_driver_s_own_program_runs_the_lists_job() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let log = std::fs::File::create(directory.path().join("log")).expect("made");
-    let within = super::Within {
-        tier: Tier::Release,
-        strict: false,
-        run: directory.path().join("run"),
-        history: directory.path().join("history"),
-        driver: directory.path().join("driver"),
-        base: None,
-        cores: None,
-        record: None,
-    };
+    let within = within_in(directory.path(), Tier::Release, false);
     let outcome = super::ran(&plan::Work::PasswordLists, directory.path(), log, &within);
     assert!(
         matches!(&outcome, (Outcome::Failed(why), None)
@@ -1113,16 +1115,7 @@ fn the_driver_s_own_program_runs_the_lists_job() {
 fn the_driver_s_own_program_runs_a_stage_s_rules() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let log = std::fs::File::create(directory.path().join("log")).expect("made");
-    let within = super::Within {
-        tier: Tier::Commit,
-        strict: true,
-        run: directory.path().join("run"),
-        history: directory.path().join("history"),
-        driver: directory.path().join("driver"),
-        base: None,
-        cores: None,
-        record: None,
-    };
+    let within = within_in(directory.path(), Tier::Commit, true);
     let outcome = super::ran(
         &plan::Work::Rules(atomos_conformance::Set::Docs),
         directory.path(),

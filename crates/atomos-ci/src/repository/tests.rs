@@ -8,8 +8,8 @@ use atomos_directories::{Base, Directories, Variable};
 use proptest::prelude::*;
 
 use super::{
-    Error, Git, Malformed, asked_of, batch, changes, entries, export, files, linked, listed,
-    renamed_read, renames, scratch, staged, staged_form, stamped, stamps, tree_of,
+    Error, Git, Malformed, asked, asked_of, batch, changes, entries, export, export_hollow, files,
+    linked, listed, renamed_read, renames, scratch, staged, staged_form, stamped, stamps, tree_of,
 };
 
 /// Verifies: REQ-CI-425. Technique: equivalence partitioning of
@@ -359,6 +359,72 @@ fn the_index_is_exported_as_it_holds_each_file_and_nothing_beside() {
     assert!(matches!(
         export(&nowhere, &["crates/"], &scratch),
         Err(Error::Asked(_) | Error::Refused { .. })
+    ));
+}
+
+/// Verifies: REQ-DEP-4 (the shipped programs' graphs over an export
+/// whose Rust is there but empty; manifestreads). Technique: equivalence
+/// partitioning over a file's states -- under the places asked whole,
+/// under the places asked hollow at any depth, an executable one, a
+/// link, untracked. Oracle: specification -- the whole files' bytes,
+/// every hollow file there and empty, nothing the index does not hold,
+/// a link refused.
+#[test]
+fn a_hollow_export_holds_every_file_asked_hollow_empty() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let root = directory.path().join("repository");
+    let write = |path: &str, text: &str| {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
+        std::fs::write(path, text).expect("written");
+    };
+    write("Cargo.toml", "[workspace]\n");
+    write("crates/a/src/main.rs", "fn main() {}\n");
+    write("crates/a/src/deep/er.rs", "pub fn f() {}\n");
+    write("crates/a/build.rs", "fn main() {}\n");
+    atomos_testkit::repository::made(&root, &[]);
+    git(&root, &["add", "."]);
+    git(&root, &["update-index", "--chmod=+x", "crates/a/build.rs"]);
+    write("crates/a/src/untracked.rs", "fn g() {}\n");
+    let scratch = directory.path().join("scratch");
+    let rust = [":(glob)**/*.rs"];
+    let hollow = export_hollow(&root, &["Cargo.toml"], &rust, &scratch).expect("exported");
+    let into = hollow.path();
+    assert_eq!(
+        std::fs::read_to_string(into.join("Cargo.toml")).expect("read"),
+        "[workspace]\n"
+    );
+    for path in [
+        "crates/a/src/main.rs",
+        "crates/a/src/deep/er.rs",
+        "crates/a/build.rs",
+    ] {
+        assert_eq!(
+            std::fs::read(into.join(path)).expect("there"),
+            b"",
+            "{path}"
+        );
+    }
+    assert!(!into.join("crates/a/src/untracked.rs").exists());
+    drop(hollow);
+    // A hollow file that cannot be written -- a name longer than a file
+    // system takes, which the index holds all the same.
+    let blob =
+        asked(&root, &["hash-object", "-w", "--stdin"], Some(Vec::new())).expect("the empty blob");
+    let long = format!("crates/{}/x.rs", "n".repeat(300));
+    let entry = format!("100644,{},{long}", String::from_utf8_lossy(&blob).trim());
+    git(&root, &["update-index", "--add", "--cacheinfo", &entry]);
+    assert!(matches!(
+        export_hollow(&root, &["Cargo.toml"], &rust, &scratch),
+        Err(Error::Scratch { .. })
+    ));
+    git(&root, &["rm", "-q", "--cached", &long]);
+    // A link among the hollow files is refused as the export refuses it.
+    std::os::unix::fs::symlink("main.rs", root.join("crates/a/src/linked.rs")).expect("linked");
+    git(&root, &["add", "."]);
+    assert!(matches!(
+        export_hollow(&root, &["Cargo.toml"], &rust, &scratch),
+        Err(Error::Linked(_))
     ));
 }
 

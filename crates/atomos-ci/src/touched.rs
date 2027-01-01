@@ -1,34 +1,48 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The packages a change touched since `develop` (the rulescost2 block;
+//! The packages a change touched since its base (the rulescost2 block;
 //! the coordinator's ruling of 2026-12-29, measurement 0220): a tool that
 //! judges each package of the workspace from that package's own files --
-//! rustfmt, cargo-machete -- judges in the commit tier only the packages
-//! the change touched, and the others stand on `develop`'s verdict.
+//! rustfmt, and cargo-machete where a run asks for its job by name (`cargo
+//! xtask __job deps/machete`; the commit tier plans it no more) -- judges
+//! in the commit tier only the packages the change touched, and the others
+//! stand on the base's verdict.
 //!
-//! The change is the tree against its base: the newest of its ancestors
-//! that is a commit of `develop` (`git merge-base HEAD develop`), for a
-//! stacked line too, so that everything between `develop` and the tree is
-//! judged and no line below it has to be known green. `develop` is green
-//! for both tools: nothing lands on it but through stage 1, which judges
-//! both. A package is touched where a file under its directory differs
-//! from the base -- added, changed, removed, or renamed, which is a
-//! removal and an addition -- or where a `#[path]` of its Rust reaches a
-//! file out of its directory that differs: rustfmt follows the attribute,
-//! and formats no file `include!` names. Only a tree with a staged or
-//! changed file is judged so -- a block's; a clean tree, HEAD as it
-//! stands, is a commit judged -- a train's, a landing's tip, a
-//! contributor's -- and judged whole, by itself, with no variable to
-//! remember. Every package is judged too where the change touches a file
-//! the job reads for every package ([`Reads`]), and where there is no such
-//! base. The job's log says first which of the two it was, and against
-//! which ancestor. Stages 2 and 3, and the feature and release tiers,
-//! judge every package.
+//! The change is the tree against its base ([`based`]): the run's own base
+//! ([`crate::base::resolved`], the one every other comparing job of the run
+//! takes) where the gate names it, in [`crate::base::GREEN`], as a commit
+//! whose own stage 1 is recorded green -- it judged every package with the
+//! same tools, so its verdict stands for them (the coordinator's ruling
+//! D-R30-1 (d) of 2026-12-30); else the newest of the tree's ancestors that
+//! is a commit of `develop` (`git merge-base HEAD develop`), which is green
+//! for the tools: nothing lands on it but through stage 1. A package is
+//! touched where a file under its directory differs from the base --
+//! added, changed, removed, or renamed, which is a removal and an addition
+//! -- or where a `#[path]` of its Rust reaches a file out of its directory
+//! that differs: rustfmt follows the attribute, and formats no file
+//! `include!` names. Only a tree with a staged or changed file is judged so
+//! -- a block's; a clean tree, HEAD as it stands, is a commit judged -- a
+//! train's, a landing's tip, a contributor's -- and judged whole, by
+//! itself, with no variable to remember. Every package is judged too where
+//! the change touches a file the job reads for every package ([`Reads`]),
+//! and where there is no such base. The workspace's manifest is read by
+//! the keys a job reads of it ([`Key`]), compared as the one reader of a
+//! manifest parses them at the base and in the tree: a package that enters
+//! the set is judged, and every other table of it moves nothing. The job's
+//! log says first which of the two it was, against which base and why that
+//! one, and what the manifest moved. Stages 2 and 3, and the feature and
+//! release tiers, judge every package.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
+use atomos_cargo_workspace::manifest::Manifest;
+
+use crate::base;
 use crate::repository;
+
+/// The workspace's manifest, from the root.
+pub const MANIFEST: &str = "Cargo.toml";
 
 /// A package of the workspace: its name, and its directory from the root.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -81,10 +95,10 @@ pub fn members(root: &Path) -> Result<Vec<Package>, Error> {
         atomos_cargo_workspace::manifest::read(&text)
             .map_err(|source| Error::Unmanifested { path, source })
     };
-    let workspace = manifest(root.join("Cargo.toml"))?;
+    let workspace = manifest(root.join(MANIFEST))?;
     let mut packages = Vec::new();
     for directory in atomos_cargo_workspace::members::found(root, &workspace)? {
-        let read = manifest(root.join(&directory).join("Cargo.toml"))?;
+        let read = manifest(root.join(&directory).join(MANIFEST))?;
         if let Some(name) = read.name {
             packages.push(Package {
                 name,
@@ -119,27 +133,120 @@ pub struct Reads {
     /// Files by their name, at any depth out of every package: a
     /// configuration a tool looks for in every directory above a file.
     pub named: &'static [&'static str],
+    /// Directories, each ending in `/`, every file beneath which the job
+    /// reads for every package: a crate of its own code, whose modules it
+    /// may gain.
+    pub directories: &'static [&'static str],
     /// Whether a package's Rust may read files out of its directory by
-    /// `#[path]`: rustfmt follows the attribute, cargo-machete reads the
-    /// files under the directory it is given alone.
+    /// `#[path]`: rustfmt follows the attribute, cargo-machete reads no
+    /// file by it.
     pub follows_paths: bool,
+    /// The keys of the workspace's manifest the job reads, where the
+    /// manifest is not among `files`: each moved judges what [`Key`] says,
+    /// and every other table of it -- `[workspace.dependencies]`,
+    /// `[profile.*]`, `[workspace.lints]`, `[workspace.metadata]` -- moves
+    /// nothing the job judges; a manifest the one reader refuses, a
+    /// `[patch.*]` among it, judges every package.
+    pub keys: &'static [Key],
 }
 
-/// What a change's tree is judged as: every package, and why, or the
+/// A key of the workspace's manifest a job reads, compared between the
+/// base and the tree as the one reader of a manifest parses it
+/// (`atomos_cargo_workspace::manifest`), never as bytes or lines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Key {
+    /// `[workspace.package]`'s `edition`, which every member that writes
+    /// `edition.workspace = true` is read in: moved, every package is
+    /// judged.
+    Edition,
+    /// The package set, `[workspace]`'s `members` and `exclude`: a package
+    /// that enters it is judged, whether or not a file of its own changed;
+    /// one that leaves it needs nothing.
+    Members,
+}
+
+impl Key {
+    /// The key as the manifest writes it.
+    #[must_use]
+    pub const fn said(self) -> &'static str {
+        match self {
+            Self::Edition => "[workspace.package].edition",
+            Self::Members => "[workspace].members and exclude",
+        }
+    }
+}
+
+/// What a run names of its base: the base the gate hands every comparing
+/// job ([`base::VARIABLE`]), and the commit the gate says is recorded green
+/// ([`base::GREEN`]); none of either is none given.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Given<'a> {
+    /// The run's base, as named.
+    pub named: Option<&'a str>,
+    /// The commit whose own stage 1 the gate found recorded green.
+    pub green: Option<&'a str>,
+    /// The commit of develop the gate found clear of an open red of
+    /// `deps/shipped` ([`base::SHIPPED_CLEAR`]).
+    pub clear: Option<&'a str>,
+}
+
+impl<'a> Given<'a> {
+    /// What the run `within` names of its base for a job that judges only
+    /// what the change touched: the commit tier's; none in the other tiers,
+    /// which judge the whole tree.
+    #[must_use]
+    pub fn of_run(within: &'a crate::task::Within) -> Option<Self> {
+        (within.tier == crate::model::Tier::Commit).then_some(Self {
+            named: within.base.as_deref(),
+            green: within.handed.green.as_deref(),
+            clear: within.handed.clear.as_deref(),
+        })
+    }
+}
+
+/// The base a change is judged against, and why that one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Against {
+    /// The commit, in full.
+    pub commit: String,
+    /// Why it is the base: the run's, recorded green, or develop's, and
+    /// why not the run's.
+    pub why: String,
+    /// Whether it is the run's base the gate named recorded green, every
+    /// job of its own stage 1 passed.
+    pub green: bool,
+}
+
+impl Against {
+    /// The base said: its commit, short, and why it is the base.
+    #[must_use]
+    pub fn said(&self) -> String {
+        format!(
+            "{}, {}",
+            self.commit.get(..12).unwrap_or(&self.commit),
+            self.why
+        )
+    }
+}
+
+/// What a job's tree is judged as: every package, and why, or the
 /// packages it touched.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Judged {
     /// Every package, for the reason said.
     Whole(String),
     /// The packages the change touched since `base`, in the order the
-    /// packages were given; `standing` the others, on `develop`'s verdict.
+    /// packages were given; `standing` the others, on the base's verdict.
     Packages {
-        /// The base, a commit of `develop`.
-        base: String,
+        /// The base, and why it is.
+        base: Against,
         /// The packages judged.
         judged: Vec<Package>,
-        /// How many stand on `develop`'s verdict.
+        /// How many stand on the base's verdict.
         standing: usize,
+        /// What the change moved of the workspace's manifest's keys the job
+        /// reads, said; none where it left the manifest as it was.
+        manifest: Option<String>,
     },
 }
 
@@ -153,12 +260,15 @@ impl Judged {
                 base,
                 judged,
                 standing,
+                manifest,
             } => format!(
                 "        {} package(s) judged: the tree has staged or changed files, judged \
-                 against its newest ancestor on develop, {}; {standing} stand on develop's \
-                 verdict",
+                 against {}; {standing} stand on its verdict{}",
                 judged.len(),
-                base.get(..12).unwrap_or(base)
+                base.said(),
+                manifest
+                    .as_ref()
+                    .map_or_else(String::new, |said| format!("; {said}"))
             ),
         }
     }
@@ -175,14 +285,17 @@ pub enum Reading {
     WorkingTree,
 }
 
-/// Why what a change touched could not be read: every package is judged.
+/// Why what a change touched could not be read, or judges every package.
 #[derive(Debug, thiserror::Error)]
-enum Unjudged {
+pub enum Unjudged {
     /// No commit of develop is an ancestor of HEAD.
     #[error(
         "the tree has no ancestor on develop -- no branch develop, no commit, or no history shared with it"
     )]
     Baseless,
+    /// The tree is a commit as it stands, judged whole.
+    #[error("the tree is clean, HEAD's commit as it stands (its newest ancestor on develop: {0})")]
+    Clean(String),
     /// Git could not say what was asked.
     #[error("{what} could not be read")]
     Unread {
@@ -192,15 +305,144 @@ enum Unjudged {
         #[source]
         source: repository::Error,
     },
+    /// The workspace's manifest of one side could not be read from Git.
+    #[error("the workspace's manifest {which} could not be read by its keys")]
+    ManifestUnread {
+        /// Which side: `at <commit>`, or `of the tree`.
+        which: String,
+        /// Why.
+        #[source]
+        source: repository::Error,
+    },
+    /// The workspace's manifest of the working tree could not be read.
+    #[error("the workspace's manifest of the tree could not be read by its keys")]
+    ManifestUnopened(#[source] std::io::Error),
+    /// The one reader of a manifest refuses one side's.
+    #[error("the workspace's manifest {which} could not be read by its keys")]
+    ManifestRefused {
+        /// Which side: `at <commit>`, or `of the tree`.
+        which: String,
+        /// Why.
+        #[source]
+        source: atomos_cargo_workspace::Error,
+    },
+    /// The manifest is a package's too, whose every key its files are
+    /// read by.
+    #[error(
+        "the change touches {MANIFEST}, the workspace's manifest and a package's, which the job \
+         reads whole"
+    )]
+    PackageManifest,
+    /// The edition the workspace gives its members moved.
+    #[error(
+        "the change moves [workspace.package].edition of {MANIFEST} ({before} to {after}), which \
+         every package that inherits it is read in"
+    )]
+    EditionMoved {
+        /// The base's, or `none`.
+        before: String,
+        /// The tree's, or `none`.
+        after: String,
+    },
+    /// The members before the change could not be found.
+    #[error("the workspace's members before the change could not be found")]
+    MembersUnfound(#[source] atomos_cargo_workspace::members::Error),
 }
 
 /// What the commit tier judges of `packages` of the repository at `root`,
-/// for a job that `reads` so, reading the change as `reading` says: every
-/// package, and why, where what the change touched could not be read.
+/// for a job that `reads` so, reading the change as `reading` says, against
+/// the base `given` leads to ([`based`]): every package, and why, where
+/// what the change touched could not be read.
 #[must_use]
-pub fn judged(root: &Path, packages: &[Package], reads: &Reads, reading: Reading) -> Judged {
-    judging(root, packages, reads, reading)
+pub fn judged(
+    root: &Path,
+    packages: &[Package],
+    reads: &Reads,
+    reading: Reading,
+    given: Given<'_>,
+) -> Judged {
+    judging(root, packages, reads, reading, given)
         .unwrap_or_else(|why| Judged::Whole(atomos_error::said(&why)))
+}
+
+/// The base the change of the tree at `root`, read as `reading` says, is
+/// judged against, where a job judges only what it touched: the run's own
+/// base ([`base::resolved`] of `given`'s name) where `given` names that
+/// very commit as recorded green, else the newest of HEAD's ancestors on
+/// develop, saying why not the run's.
+///
+/// # Errors
+///
+/// Why the tree is judged whole, said: it is clean, a commit as it stands;
+/// it has no ancestor on develop; Git could not say what was asked.
+pub fn based(root: &Path, reading: Reading, given: Given<'_>) -> Result<Against, Unjudged> {
+    basing(root, reading, given)
+}
+
+/// What [`based`] answers, or why it cannot.
+fn basing(root: &Path, reading: Reading, given: Given<'_>) -> Result<Against, Unjudged> {
+    let asked = |what: &'static str, arguments: &[&str]| {
+        repository::asked(root, arguments, None).map_err(|source| Unjudged::Unread { what, source })
+    };
+    let develop = asked("develop", &["merge-base", "HEAD", "refs/heads/develop"])
+        .map_err(|_| Unjudged::Baseless)?;
+    let develop = String::from_utf8_lossy(&develop).trim().to_owned();
+    // A clean tree -- HEAD as it stands, no tracked file staged or changed
+    // -- is a commit judged: a train's, a landing's tip, a contributor's.
+    if asked(
+        "what the tree changes against HEAD",
+        &diffed(reading == Reading::Index, "HEAD"),
+    )?
+    .is_empty()
+    {
+        return Err(Unjudged::Clean(
+            develop.get(..12).unwrap_or(&develop).to_owned(),
+        ));
+    }
+    let on_develop = |why: String| Against {
+        commit: develop.clone(),
+        why: format!("its newest ancestor on develop: {why}"),
+        green: false,
+    };
+    let Some(green) = given.green.filter(|green| !green.is_empty()) else {
+        return Ok(on_develop(format!(
+            "no base named recorded green ({})",
+            base::GREEN
+        )));
+    };
+    let commit = format!("{green}^{{commit}}");
+    let Ok(named) = asked(
+        "the commit named recorded green",
+        &["rev-parse", "--verify", "--quiet", &commit],
+    ) else {
+        return Ok(on_develop(format!(
+            "{} names {green}, no commit",
+            base::GREEN
+        )));
+    };
+    let named = String::from_utf8_lossy(&named).trim().to_owned();
+    let short = named.get(..12).unwrap_or(&named).to_owned();
+    Ok(match base::resolved(root, given.named) {
+        Ok(resolved) if resolved.commit() == Some(named.as_str()) => Against {
+            why: format!(
+                "the run's base ({}), its own stage 1 recorded green ({})",
+                base::VARIABLE,
+                base::GREEN
+            ),
+            commit: named,
+            green: true,
+        },
+        Ok(resolved) => on_develop(format!(
+            "{} names {short}, which is not the run's base ({})",
+            base::GREEN,
+            resolved.compared().get(..12).unwrap_or(resolved.compared())
+        )),
+        Err(baseless) => on_develop(format!(
+            "{} names {short}, and the run's base is none: {}",
+            base::GREEN,
+            atomos_error::said(&baseless)
+        )),
+    })
 }
 
 /// What [`judged`] judges, or why it could not.
@@ -209,31 +451,19 @@ fn judging(
     packages: &[Package],
     reads: &Reads,
     reading: Reading,
+    given: Given<'_>,
 ) -> Result<Judged, Unjudged> {
     let asked = |what: &'static str, arguments: &[&str]| {
         repository::asked(root, arguments, None).map_err(|source| Unjudged::Unread { what, source })
     };
-    let base = asked("develop", &["merge-base", "HEAD", "refs/heads/develop"])
-        .map_err(|_| Unjudged::Baseless)?;
-    let base = String::from_utf8_lossy(&base).trim().to_owned();
+    let base = basing(root, reading, given)?;
     let cached = reading == Reading::Index;
-    // A clean tree -- HEAD as it stands, no tracked file staged or changed
-    // -- is a commit judged: a train's, a landing's tip, a contributor's.
-    if asked(
-        "what the tree changes against HEAD",
-        &diffed(cached, "HEAD"),
-    )?
-    .is_empty()
-    {
-        return Ok(Judged::Whole(format!(
-            "the tree is clean, HEAD's commit as it stands (its newest ancestor on develop: {})",
-            base.get(..12).unwrap_or(&base)
-        )));
-    }
-    let mut changed: BTreeSet<String> =
-        repository::names(&asked("the change since develop", &diffed(cached, &base))?)
-            .into_iter()
-            .collect();
+    let mut changed: BTreeSet<String> = repository::names(&asked(
+        "the change since its base",
+        &diffed(cached, &base.commit),
+    )?)
+    .into_iter()
+    .collect();
     if reading == Reading::WorkingTree {
         let untracked = asked(
             "the files Git does not track",
@@ -241,6 +471,17 @@ fn judging(
         )?;
         changed.extend(repository::names(&untracked));
     }
+    let manifest = if changed.contains(MANIFEST) && !reads.files.contains(&MANIFEST) {
+        Some(manifested(
+            root,
+            reads.keys,
+            &base.commit,
+            reading,
+            packages,
+        )?)
+    } else {
+        None
+    };
     let pattern = "path[[:space:]]*=[[:space:]]*\"[^\"]*\"";
     let grep = [
         "grep",
@@ -257,7 +498,118 @@ fn judging(
     } else {
         Vec::new()
     };
-    Ok(of_change(packages, reads, &base, &changed, &reaching))
+    Ok(of_change(
+        packages,
+        reads,
+        &base,
+        &changed,
+        &reaching,
+        manifest.as_ref(),
+    ))
+}
+
+/// What a change moved of the workspace's manifest's keys a job reads.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Manifested {
+    /// The keys moved.
+    moved: Vec<Key>,
+    /// The directories of the packages that entered the set.
+    entering: BTreeSet<String>,
+}
+
+/// What the change of the repository at `root` moved of the workspace's
+/// manifest's `keys` since `base`, the tree read as `reading` says,
+/// `packages` the tree's members: or why every package is judged -- a
+/// manifest either side cannot be read, the edition moved, or the set's
+/// members before cannot be found.
+fn manifested(
+    root: &Path,
+    keys: &[Key],
+    base: &str,
+    reading: Reading,
+    packages: &[Package],
+) -> Result<Manifested, Unjudged> {
+    let at = format!("at {}", base.get(..12).unwrap_or(base));
+    let blob = |object: String, which: &str| {
+        repository::asked(root, &["cat-file", "blob", &object], None)
+            .map(|bytes| String::from_utf8_lossy(&bytes).into_owned())
+            .map_err(|source| Unjudged::ManifestUnread {
+                which: which.to_owned(),
+                source,
+            })
+    };
+    let tree = "of the tree";
+    let before = blob(format!("{base}:{MANIFEST}"), &at)?;
+    let after = match reading {
+        Reading::Index => blob(format!(":{MANIFEST}"), tree)?,
+        Reading::WorkingTree => {
+            std::fs::read_to_string(root.join(MANIFEST)).map_err(Unjudged::ManifestUnopened)?
+        }
+    };
+    let read = |text: &str, which: &str| {
+        atomos_cargo_workspace::manifest::read(text).map_err(|source| Unjudged::ManifestRefused {
+            which: which.to_owned(),
+            source,
+        })
+    };
+    let before = read(&before, &at)?;
+    let after = read(&after, tree)?;
+    let moved = moved(keys, &before, &after)?;
+    let entering = if moved.contains(&Key::Members) {
+        let found = atomos_cargo_workspace::members::found(root, &standing(root, &before))
+            .map_err(Unjudged::MembersUnfound)?;
+        let before: BTreeSet<String> = found
+            .iter()
+            .map(|directory| directory.to_string_lossy().trim_end_matches('/').to_owned())
+            .collect();
+        packages
+            .iter()
+            .filter(|package| !before.contains(&package.directory))
+            .map(|package| package.directory.clone())
+            .collect()
+    } else {
+        BTreeSet::new()
+    };
+    Ok(Manifested { moved, entering })
+}
+
+/// The keys of `keys` the manifest `before` and `after` hold apart, in
+/// their order; or why every package is judged: the edition moved, or the
+/// manifest is a package's too, whose every key its own files are read by.
+fn moved(keys: &[Key], before: &Manifest, after: &Manifest) -> Result<Vec<Key>, Unjudged> {
+    if before.name.is_some() || after.name.is_some() {
+        return Err(Unjudged::PackageManifest);
+    }
+    let mut moved = Vec::new();
+    for key in keys {
+        let apart = match key {
+            Key::Edition => before.edition != after.edition,
+            Key::Members => before.members != after.members || before.excluded != after.excluded,
+        };
+        if apart && *key == Key::Edition {
+            let said = |edition: &Option<String>| edition.as_deref().unwrap_or("none").to_owned();
+            return Err(Unjudged::EditionMoved {
+                before: said(&before.edition),
+                after: said(&after.edition),
+            });
+        }
+        if apart {
+            moved.push(*key);
+        }
+    }
+    Ok(moved)
+}
+
+/// The manifest `before`, its `members` as they may still be found in the
+/// repository at `root`: an entry that names one directory, and no
+/// pattern, whose manifest is gone from the tree is a package that left
+/// the set, which needs nothing, and Cargo would refuse to find it.
+fn standing(root: &Path, before: &Manifest) -> Manifest {
+    let mut standing = before.clone();
+    standing.members.retain(|member| {
+        member.contains(['*', '?', '[']) || root.join(member).join(MANIFEST).is_file()
+    });
+    standing
 }
 
 /// What `git grep` for the `#[path]`s said, `said`, as the files and the
@@ -287,27 +639,38 @@ fn diffed(cached: bool, against: &str) -> Vec<&str> {
 
 /// The packages `changed` since `base` touched, of `packages`, for a job
 /// that `reads` so; `reaching` each file of Rust with a `#[path]` value
-/// that climbs out of its directory, by the file's path and the value. A
-/// configuration the job reads by its name, changed inside a package,
-/// touches every package under its directory, those nested in it too, as
-/// the tool takes the nearest one above each file. A `#[path]` touches its
-/// package where a changed file is one it may name from its file's
-/// directory or its module's ([`reached`]), or from a module declared
-/// inside the file, at any depth: one whose path ends with the value's
-/// own part ([`named_by`]).
+/// that climbs out of its directory, by the file's path and the value;
+/// `manifest` what the change moved of the workspace manifest's keys the
+/// job reads, where it changed the manifest and the job reads it by its
+/// keys. A configuration the job reads by its name, changed inside a
+/// package, touches every package under its directory, those nested in it
+/// too, as the tool takes the nearest one above each file. A `#[path]`
+/// touches its package where a changed file is one it may name from its
+/// file's directory or its module's ([`reached`]), or from a module
+/// declared inside the file, at any depth: one whose path ends with the
+/// value's own part ([`named_by`]). A package that entered the set is
+/// touched.
 fn of_change(
     packages: &[Package],
     reads: &Reads,
-    base: &str,
+    base: &Against,
     changed: &BTreeSet<String>,
     reaching: &[(String, String)],
+    manifest: Option<&Manifested>,
 ) -> Judged {
     if changed.is_empty() {
-        return Judged::Whole(format!("the tree holds no change since develop's {base}"));
+        return Judged::Whole(format!(
+            "the tree holds no change since its base {}",
+            base.said()
+        ));
     }
     for path in changed {
         let name = path.rsplit('/').next().unwrap_or(path);
         let shared = reads.files.contains(&path.as_str())
+            || reads
+                .directories
+                .iter()
+                .any(|directory| path.starts_with(directory))
             || (reads.named.contains(&name) && home(packages, path).is_none());
         if shared {
             return Judged::Whole(format!(
@@ -345,16 +708,57 @@ fn of_change(
             touched.insert(&package.name);
         }
     }
+    let entering: Vec<&Package> = packages
+        .iter()
+        .filter(|package| {
+            manifest.is_some_and(|manifest| manifest.entering.contains(&package.directory))
+        })
+        .collect();
+    touched.extend(entering.iter().map(|package| package.name.as_str()));
     let judged: Vec<Package> = packages
         .iter()
         .filter(|package| touched.contains(package.name.as_str()))
         .cloned()
         .collect();
     Judged::Packages {
-        base: base.to_owned(),
+        base: base.clone(),
         standing: packages.len() - judged.len(),
         judged,
+        manifest: manifest.map(|manifest| manifest_said(reads, manifest, &entering)),
     }
+}
+
+/// What the job's log says of what a change moved of the workspace's
+/// manifest, `manifest`, for a job that `reads` so: each key it reads that
+/// moved and the packages `entering` the set it made judged, or that it
+/// moved none of them.
+fn manifest_said(reads: &Reads, manifest: &Manifested, entering: &[&Package]) -> String {
+    let read: Vec<&str> = reads.keys.iter().map(|key| key.said()).collect();
+    if manifest.moved.is_empty() {
+        return format!(
+            "{MANIFEST} changed, and none of the keys the job reads of it moved ({})",
+            if read.is_empty() {
+                "none".to_owned()
+            } else {
+                read.join(", ")
+            }
+        );
+    }
+    let moved: Vec<&str> = manifest.moved.iter().map(|key| key.said()).collect();
+    let names: Vec<&str> = entering
+        .iter()
+        .map(|package| package.name.as_str())
+        .collect();
+    format!(
+        "{MANIFEST} moved {}: {} package(s) entering the set judged{}",
+        moved.join(", "),
+        names.len(),
+        if names.is_empty() {
+            String::new()
+        } else {
+            format!(" ({})", names.join(", "))
+        }
+    )
 }
 
 /// The `#[path]` values `git grep -z -o` said, `said`, that climb out of
@@ -432,13 +836,32 @@ fn normal(from: &str, value: &str) -> Option<String> {
 pub(crate) mod tests {
     use std::collections::BTreeSet;
 
-    use super::{Judged, Package, Reading, Reads, matched, normal, of_change, reached, reaches};
+    use atomos_cargo_workspace::manifest::Manifest;
+
+    use super::{
+        Against, Given, Judged, Key, Package, Reading, Reads, matched, normal, of_change, reached,
+        reaches,
+    };
 
     const READS: Reads = Reads {
         files: &["Cargo.toml", "rust-toolchain.toml"],
         named: &["rustfmt.toml"],
+        directories: &["tools/own/"],
         follows_paths: true,
+        keys: &[],
     };
+
+    /// The keys of the workspace's manifest rustfmt reads.
+    const KEYS: &[Key] = &[Key::Edition, Key::Members];
+
+    /// A base of the tests' own, develop's.
+    fn base() -> Against {
+        Against {
+            commit: "base".to_owned(),
+            why: "its newest ancestor on develop".to_owned(),
+            green: false,
+        }
+    }
 
     fn packages() -> Vec<Package> {
         ["a", "b", "c"]
@@ -456,7 +879,7 @@ pub(crate) mod tests {
             .iter()
             .map(|(file, value)| ((*file).to_owned(), (*value).to_owned()))
             .collect();
-        of_change(&packages(), &READS, "base", &changed, &reaching)
+        of_change(&packages(), &READS, &base(), &changed, &reaching, None)
     }
 
     fn names(judged: &Judged) -> Vec<String> {
@@ -492,7 +915,12 @@ pub(crate) mod tests {
             names(&judged(&["crates/gone/src/lib.rs"], &[])),
             Vec::<String>::new()
         );
-        for shared in ["Cargo.toml", "rust-toolchain.toml", "crates/rustfmt.toml"] {
+        for shared in [
+            "Cargo.toml",
+            "rust-toolchain.toml",
+            "crates/rustfmt.toml",
+            "tools/own/src/new.rs",
+        ] {
             assert_eq!(
                 names(&judged(&[shared, "crates/atomos-a/src/lib.rs"], &[])),
                 [format!(
@@ -520,7 +948,7 @@ pub(crate) mod tests {
         );
         assert_eq!(
             names(&judged(&[], &[])),
-            ["whole: the tree holds no change since develop's base"]
+            ["whole: the tree holds no change since its base base, its newest ancestor on develop"]
         );
         assert!(matches!(
             judged(&["crates/atomos-a/src/lib.rs"], &[]),
@@ -551,7 +979,7 @@ pub(crate) mod tests {
             .collect();
         let judged = |changed: &str| {
             let changed: BTreeSet<String> = [changed.to_owned()].into();
-            names(&of_change(&packages, &READS, "base", &changed, &[]))
+            names(&of_change(&packages, &READS, &base(), &changed, &[], None))
         };
         assert_eq!(judged("crates/outer/rustfmt.toml"), ["outer", "inner"]);
         assert_eq!(judged("crates/outer/inner/rustfmt.toml"), ["inner"]);
@@ -692,7 +1120,15 @@ pub(crate) mod tests {
             std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
             std::fs::write(path, text).expect("written");
         };
-        let said = |reading| names(&super::judged(root, &packages(), &READS, reading));
+        let said = |reading| {
+            names(&super::judged(
+                root,
+                &packages(),
+                &READS,
+                reading,
+                Given::default(),
+            ))
+        };
         git(root, &["init", "-q", "-b", "main"]);
         assert!(said(Reading::Index)[0].contains("no ancestor on develop"));
         write("crates/atomos-a/src/lib.rs", "pub fn f() {}\n");
@@ -730,7 +1166,8 @@ pub(crate) mod tests {
                 root,
                 &packages(),
                 &unfollowed,
-                Reading::WorkingTree
+                Reading::WorkingTree,
+                Given::default(),
             )),
             ["atomos-b"]
         );
@@ -758,5 +1195,239 @@ pub(crate) mod tests {
             reaches(b"crates/x/src/lib.rs\0path = \"../y.rs\"\ncrates/x/src/lib.rs\0path = \"y.rs\"\nno match\n"),
             [("crates/x/src/lib.rs".to_owned(), "../y.rs".to_owned())]
         );
+    }
+
+    /// Verifies: REQ-CI-499 (manifestreads: the workspace's manifest read by
+    /// its keys). Technique: partition over the keys a job reads and the
+    /// two manifests -- neither moved, the members moved, the edition
+    /// moved, a manifest that is a package's too. Oracle: specification --
+    /// the keys moved in the job's order, or why every package is judged,
+    /// and the line that says them.
+    #[test]
+    fn the_keys_a_job_reads_are_compared_as_parsed() {
+        use atomos_cargo_workspace::manifest::read;
+        let manifest = |text: &str| read(text).expect("a manifest");
+        let before = manifest(
+            "[workspace]\nmembers = [\"crates/*\"]\n\n[workspace.package]\nedition = \"2024\"\n",
+        );
+        let keys = KEYS;
+        let moved = |keys: &[Key], before: &Manifest, after: &Manifest| {
+            super::moved(keys, before, after).map_err(|why| atomos_error::said(&why))
+        };
+        // Written otherwise, parsed alike: nothing moved.
+        let same = manifest(
+            "[workspace]\nmembers = [ \"crates/*\" ]\npackage.edition = \"2024\"\n\n[profile.dev]\nopt-level = 1\n",
+        );
+        assert_eq!(moved(keys, &before, &same), Ok(Vec::new()));
+        let members = manifest(
+            "[workspace]\nmembers = [\"crates/*\"]\nexclude = [\"x\"]\n\n[workspace.package]\nedition = \"2024\"\n",
+        );
+        assert_eq!(moved(keys, &before, &members), Ok(vec![Key::Members]));
+        assert_eq!(moved(&[Key::Edition], &before, &members), Ok(Vec::new()));
+        let edition = manifest("[workspace]\nmembers = [\"crates/*\"]\n");
+        assert_eq!(
+            moved(keys, &before, &edition),
+            Err(
+                "the change moves [workspace.package].edition of Cargo.toml (2024 to none), which \
+                 every package that inherits it is read in"
+                    .to_owned()
+            )
+        );
+        let package = manifest("[package]\nname = \"root\"\n\n[workspace]\n");
+        assert!(
+            moved(keys, &before, &package)
+                .is_err_and(|why| why.contains("the workspace's manifest and a package's"))
+        );
+        // The lines a job's log says.
+        let reads = Reads {
+            files: &["rust-toolchain.toml"],
+            keys,
+            ..READS
+        };
+        let entering = [Package {
+            name: "atomos-e".to_owned(),
+            directory: "crates/atomos-e".to_owned(),
+        }];
+        let moved = super::Manifested {
+            moved: vec![Key::Members],
+            entering: std::iter::once("crates/atomos-e".to_owned()).collect(),
+        };
+        assert_eq!(
+            super::manifest_said(&reads, &moved, &entering.iter().collect::<Vec<_>>()),
+            "Cargo.toml moved [workspace].members and exclude: 1 package(s) entering the set \
+             judged (atomos-e)"
+        );
+        assert_eq!(
+            super::manifest_said(&READS, &super::Manifested::default(), &[]),
+            "Cargo.toml changed, and none of the keys the job reads of it moved (none)"
+        );
+        let judged = of_change(
+            &packages(),
+            &reads,
+            &base(),
+            &std::iter::once("Cargo.toml".to_owned()).collect(),
+            &[],
+            Some(&super::Manifested {
+                moved: vec![Key::Members],
+                entering: std::iter::once("crates/atomos-b".to_owned()).collect(),
+            }),
+        );
+        assert_eq!(names(&judged), ["atomos-b"]);
+        assert!(judged.said().ends_with(
+            "; Cargo.toml moved [workspace].members and exclude: 1 package(s) entering the set \
+             judged (atomos-b)"
+        ));
+    }
+
+    /// Verifies: REQ-CI-499 (manifestreads: a manifest the reader cannot
+    /// read judges every package). Technique: fault injection over a
+    /// repository -- the base's manifest refused by the one reader, the
+    /// index's gone, the members before not to be found; and the index
+    /// read as the job reads it. Oracle: specification -- every package,
+    /// saying which manifest and why; a member gone from the set and from
+    /// the tree needs nothing.
+    #[test]
+    fn a_manifest_the_reader_cannot_read_judges_every_package() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        let write = |path: &str, text: &str| {
+            let path = root.join(path);
+            std::fs::create_dir_all(path.parent().expect("a parent")).expect("made");
+            std::fs::write(path, text).expect("written");
+        };
+        let reads = Reads {
+            files: &[],
+            named: &[],
+            directories: &[],
+            follows_paths: false,
+            keys: &[Key::Edition, Key::Members],
+        };
+        let manifest = "[workspace]\nmembers = [\"crates/atomos-a\", \"crates/atomos-gone\"]\n";
+        write("Cargo.toml", manifest);
+        for name in ["atomos-a", "atomos-gone"] {
+            write(
+                &format!("crates/{name}/Cargo.toml"),
+                &format!("[package]\nname = \"{name}\"\n"),
+            );
+        }
+        git(root, &["init", "-q", "-b", "develop"]);
+        git(root, &["add", "."]);
+        git(root, &["commit", "-q", "-m", "develop"]);
+        let said = |reading| {
+            let packages = super::members(root).expect("the members");
+            names(&super::judged(
+                root,
+                &packages,
+                &reads,
+                reading,
+                Given::default(),
+            ))
+        };
+        // A member gone from the set and the tree, read from the index.
+        write(
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"crates/atomos-a\"]\n",
+        );
+        git(root, &["rm", "-q", "-r", "crates/atomos-gone"]);
+        git(root, &["add", "Cargo.toml"]);
+        assert_eq!(said(Reading::Index), Vec::<String>::new());
+        // The index holds no manifest: every package.
+        git(root, &["rm", "-q", "--cached", "Cargo.toml"]);
+        assert!(
+            said(Reading::Index)[0]
+                .contains("the workspace's manifest of the tree could not be read by its keys"),
+            "{:?}",
+            said(Reading::Index)
+        );
+        git(root, &["add", "Cargo.toml"]);
+        // The members before cannot be found: a pattern Cargo reads none of.
+        git(root, &["reset", "-q", "--hard", "HEAD"]);
+        write(
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"crates/atomos-a\", \"crates/[x\"]\n",
+        );
+        git(root, &["commit", "-q", "-am", "a pattern of none"]);
+        write("Cargo.toml", manifest);
+        assert!(
+            said(Reading::WorkingTree)[0]
+                .contains("the workspace's members before the change could not be found"),
+            "{:?}",
+            said(Reading::WorkingTree)
+        );
+        // The base's manifest refused by the one reader: every package.
+        write(
+            "Cargo.toml",
+            "[workspace]\nmembers = [\"crates/atomos-a\"]\n\n[patch.crates-io]\n",
+        );
+        git(root, &["commit", "-q", "-am", "a patch"]);
+        write("Cargo.toml", manifest);
+        let whole = said(Reading::WorkingTree);
+        assert!(
+            whole[0].contains("the workspace's manifest at ")
+                && whole[0].contains("could not be read by its keys"),
+            "{whole:?}"
+        );
+        // No manifest at the base at all: every package.
+        git(root, &["rm", "-q", "-f", "Cargo.toml"]);
+        git(root, &["commit", "-q", "-m", "no manifest"]);
+        write("Cargo.toml", manifest);
+        git(root, &["add", "Cargo.toml"]);
+        let whole = said(Reading::WorkingTree);
+        assert!(
+            whole[0].contains("the workspace's manifest at ")
+                && whole[0].contains("could not be read by its keys"),
+            "{whole:?}"
+        );
+        // An entry of one directory whose manifest is gone from the tree is
+        // a member that left; a pattern is kept.
+        let standing = super::standing(
+            root,
+            &atomos_cargo_workspace::manifest::read(
+                "[workspace]\nmembers = [\"crates/atomos-a\", \"crates/none\", \"crates/*\"]\n",
+            )
+            .expect("read"),
+        );
+        assert_eq!(standing.members, ["crates/atomos-a", "crates/*"]);
+    }
+
+    /// Requirement: REQ-CI-499, REQ-CI-6271 (manifestreads): the base the
+    /// gate found recorded green and the findings of its stage 1, which the
+    /// commit tier's narrow jobs and its rules are handed. Technique:
+    /// equivalence partitions (both named, the findings named by nothing,
+    /// another tier). Oracle: the variables the gate sets
+    /// ([`crate::base`]).
+    #[test]
+    fn a_job_is_handed_the_base_recorded_green_and_its_findings_in_the_commit_tier() {
+        let green = |findings: &'static str, tier: &'static str| {
+            crate::task::Within::of(move |name| match name {
+                "ATOMOS_CI_TIER" => Some(tier.into()),
+                "ATOMOS_CI_STRICT" => Some("0".into()),
+                "ATOMOS_CI_RUN" => Some("/run/1-2".into()),
+                "ATOMOS_CI_HISTORY" => Some("/history".into()),
+                "ATOMOS_CI_DRIVER" => Some("/driver".into()),
+                crate::base::VARIABLE | crate::base::GREEN => Some("line".into()),
+                crate::base::SHIPPED_CLEAR => Some("develop".into()),
+                crate::base::FINDINGS => Some(findings.into()),
+                _ => None,
+            })
+            .expect("within a run")
+        };
+        let handed = green("/gate/findings", "commit");
+        assert_eq!(handed.handed.green.as_deref(), Some("line"));
+        assert_eq!(handed.handed.clear.as_deref(), Some("develop"));
+        assert_eq!(
+            handed.handed.findings.as_deref(),
+            Some(std::path::Path::new("/gate/findings"))
+        );
+        assert_eq!(green("", "commit").handed.findings, None);
+        assert_eq!(
+            crate::touched::Given::of_run(&handed).map(|given| (
+                given.named,
+                given.green,
+                given.clear
+            )),
+            Some((Some("line"), Some("line"), Some("develop")))
+        );
+        assert!(crate::touched::Given::of_run(&green("", "feature")).is_none());
     }
 }

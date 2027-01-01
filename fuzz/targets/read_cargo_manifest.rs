@@ -13,7 +13,8 @@
 //! - a name a crate links under resolves to a package that is non-empty
 //!   wherever the name is;
 //! - the package's name, its `[[bin]]` targets, the workspace's members,
-//!   what it excludes and its version, the program's facts of `[package.metadata.atomos]`
+//!   what it excludes, its version and the edition it gives its members
+//!   (`[workspace.package]`), the program's facts of `[package.metadata.atomos]`
 //!   (`atomos-programs`) and the Debian package's assets are read back the
 //!   same from the shape they are written in again.
 //!
@@ -102,11 +103,14 @@ fn written(read: &Manifest) -> String {
         text.push_str(&format!("    {},\n", quoted(excluded)));
     }
     text.push_str("]\n");
-    if let Some(version) = &read.version {
-        text.push_str(&format!(
-            "\n[workspace.package]\nversion = {}\n",
-            quoted(version)
-        ));
+    if read.version.is_some() || read.edition.is_some() {
+        text.push_str("\n[workspace.package]\n");
+        if let Some(edition) = &read.edition {
+            text.push_str(&format!("edition = {}\n", quoted(edition)));
+        }
+        if let Some(version) = &read.version {
+            text.push_str(&format!("version = {}\n", quoted(version)));
+        }
     }
     text.push_str("\n[dependencies]\n");
     for name in &read.linked {
