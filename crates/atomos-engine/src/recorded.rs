@@ -151,6 +151,8 @@ struct Whole {
     _outputs: IgnoredAny,
     #[serde(rename = "release")]
     _release: IgnoredAny,
+    #[serde(rename = "systemd_and_udev")]
+    _systemd_and_udev: IgnoredAny,
     #[serde(rename = "tooling")]
     _tooling: IgnoredAny,
     #[serde(rename = "laid")]

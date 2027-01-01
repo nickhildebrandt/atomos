@@ -19,9 +19,10 @@ environment PATH=/opt/llvm/bin:/usr/bin
 environment SOURCE_DATE_EPOCH=1798019235
 environment GLIBC_TUNABLES=glibc.malloc.top_pad=67108864
 environment PKG_CONFIG_LIBDIR=
+link /destination/bin -> usr/bin
+link /destination/sbin -> usr/sbin
 link /destination/lib -> usr/lib
 link /destination/lib64 -> usr/lib
-link /destination/sbin -> usr/sbin
 link /destination/usr/lib64 -> lib
 run in /source: make ARCH=x86_64 LLVM=1 headers_install INSTALL_HDR_PATH=/destination/usr
 output development directory /usr/include/asm

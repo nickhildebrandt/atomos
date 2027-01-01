@@ -263,9 +263,11 @@ fn a_deeper_mount_takes_effect_over_the_mount_it_lies_in() {
     let none = Core::default();
     // A pool's dataset at /srv and a mount at /srv/media; the kernel's
     // /tmp and a person's mount below it.
+    // `/bin` is mounted where it leads, below `/usr`.
     for (outer, inner, at, below) in [
         (Person, Person, "path:/srv/", "path:/srv/media/"),
         (Atomos, Person, "path:/tmp/", "path:/tmp/x/"),
+        (Person, Person, "path:/usr/", "path:/bin/"),
     ] {
         let mounted = claimed("outer", outer, at, AtBoot);
         let deeper = claimed("inner", inner, below, AtBoot);
@@ -280,19 +282,27 @@ fn a_deeper_mount_takes_effect_over_the_mount_it_lies_in() {
             );
         }
     }
-    // Two mounts at one path: neither is mounted over the other by any
-    // written order.
-    assert_eq!(
-        one(
-            &[
-                claimed("first", Person, "path:/srv/", AtBoot),
-                claimed("second", Person, "path:/srv/", AtBoot),
-            ],
-            &none
-        )
-        .0,
-        Outcome::Contradiction
-    );
+    // Two mounts at one place -- one path, or two links of the root that
+    // lead to one directory, in either order: neither is mounted over the
+    // other by any written order.
+    for (at, again) in [
+        ("path:/srv/", "path:/srv/"),
+        ("path:/lib64/", "path:/usr/lib64/"),
+        ("path:/usr/lib64/", "path:/lib64/"),
+    ] {
+        assert_eq!(
+            one(
+                &[
+                    claimed("first", Person, at, AtBoot),
+                    claimed("second", Person, again, AtBoot),
+                ],
+                &none
+            )
+            .0,
+            Outcome::Contradiction,
+            "{at} and {again}"
+        );
+    }
     // Two directories each held whole, one below the other: no order.
     assert_eq!(
         one(
@@ -505,11 +515,28 @@ fn claims_meet_by_their_namespace_s_rule() {
     assert!(pair("path:/srv/", "path:/srv/data/x"));
     assert!(pair("path:/srv/data/x", "path:/srv/"));
     assert!(!pair("path:/srv/", "path:/srvx"));
-    // Below a link of the merged /usr, what lies below /usr, by either
-    // spelling, both orders.
+    // Below a link of the root, what lies below the directory it leads
+    // to, by either spelling, both orders: `/lib` and `/usr/lib`, and the
+    // line's one library directory under x86-64's names, `/lib64` and
+    // `/usr/lib64` (study systemdfirst, row 16).
     assert!(pair("path:/lib/", "path:/usr/lib/x"));
     assert!(pair("path:/lib/x", "path:/lib/"));
     assert!(!pair("path:/lib/", "path:/usr/libexec/x"));
+    assert!(pair("path:/lib64/", "path:/usr/lib/ld-linux-x86-64.so.2"));
+    assert!(pair("path:/usr/lib64/", "path:/lib/ld-linux-x86-64.so.2"));
+    assert!(pair("path:/usr/lib/x", "path:/usr/lib64/"));
+    assert!(!pair("path:/lib64/", "path:/usr/lib64x/y"));
+    assert!(!pair("path:/lib64/", "path:/usr/bin/x"));
+    // Two subtrees at links to one directory are one subtree.
+    assert!(pair("path:/lib64/", "path:/usr/lib64/"));
+    assert!(pair("path:/lib/", "path:/lib64/"));
+    assert!(pair("path:/usr/lib/", "path:/lib64/"));
+    assert!(!pair("path:/bin/", "path:/lib64/"));
+    // A subtree at an ancestor of the directory a link leads to holds the
+    // link's subtree, both orders.
+    assert!(pair("path:/usr/", "path:/bin/"));
+    assert!(pair("path:/lib64/", "path:/usr/"));
+    assert!(!pair("path:/usr/share/", "path:/lib64/"));
     assert!(pair("path:/etc/os-release", "key:/etc/os-release#NAME"));
     assert!(pair(
         "sysctl:net.ipv4.conf.*.rp_filter",
@@ -832,10 +859,16 @@ const OBJECTS: &[&str] = &[
     "path:/srv/data/x",
     "path:/srvx",
     "path://",
-    // The merged /usr: below the link, what lies below /usr.
+    // The root's links: below a link, what lies below the directory it
+    // leads to; a subtree at a link, one at that directory, one at its
+    // ancestor.
     "path:/lib/",
     "path:/usr/lib/x",
     "path:/bin/x",
+    "path:/bin/",
+    "path:/lib64/",
+    "path:/usr/lib64/",
+    "path:/usr/",
     "sysctl:net.ipv4.ip_forward",
     "sysctl:net.ipv4.*",
     "sysctl:net.*.ip_forward",
@@ -953,12 +986,13 @@ fn takes_effect_first(first: &Claimed<u8>, second: &Claimed<u8>) -> Option<bool>
     let parameters = [first, second]
         .iter()
         .all(|claimed| matches!(claimed.claim.object(), Object::Sysctl(_)));
-    // Two mounts, one below the other: the deeper is mounted over it.
+    // Two mounts, one below the other where each is -- a link of the root
+    // the directory it leads to: the deeper is mounted over it.
     let mounts = match (first.claim.object(), second.claim.object()) {
         (Object::Subtree(one), Object::Subtree(other))
-            if first.liveness == Liveness::AtBoot && one != other =>
+            if first.liveness == Liveness::AtBoot && one.led_to() != other.led_to() =>
         {
-            Some(one.within(other))
+            Some(one.led_to().within(&other.led_to()))
         }
         _ => None,
     };

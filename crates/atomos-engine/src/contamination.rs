@@ -45,8 +45,8 @@ use atomos_archive_read::ar;
 use atomos_recipe::Recipe;
 use atomos_recipe::toolchain::Toolchain;
 
-/// The interpreter the x86-64 psABI names, which the line's root lays as a
-/// link to its loader ([`atomos_recipe::toolchain::DESTINATION_LINKS`]).
+/// The interpreter the x86-64 psABI names, which the line's root reaches
+/// through its link `/lib64` to its loader ([`atomos_objects::ROOT_LINKS`]).
 pub const INTERPRETER: &str = "/lib64/ld-linux-x86-64.so.2";
 
 /// The loader itself, where glibc installs it (`libc_cv_rtlddir`): the

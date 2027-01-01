@@ -1665,7 +1665,7 @@ mod tests {
         for edge in [
             format!("{systemctl} requires interface:soname:libsystemd-shared-257.so needed"),
             format!("{systemctl} requires interface:soname:libc.so.6 needed"),
-            format!("{systemctl} requires interface:path:/usr/lib64/ld-linux-x86-64.so.2 interpreter"),
+            format!("{systemctl} requires interface:path:/usr/lib/ld-linux-x86-64.so.2 interpreter"),
             // A feature of several notes requires each note's library
             // (decision 0264 as amended 2026-12-24).
             format!("{shared} wants interface:feature:systemd:tpm note-suggested: Support"),

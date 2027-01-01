@@ -21,7 +21,7 @@ use atomos_debian::status;
 use atomos_modulekit::migration::Component;
 use atomos_modulekit::migration::vector::{Unreadable, Vector};
 use atomos_modulekit::packages::Built;
-use atomos_modulekit::rootfs::Rootfs;
+use atomos_modulekit::rootfs::{Content, LastComponent, Rootfs, resolve_entries};
 use serde::{Deserialize, Serialize};
 
 use crate::miss::Outcome;
@@ -105,6 +105,15 @@ pub struct Manifest {
     pub durations: Vec<Timing>,
     /// Every package installed in it.
     pub packages: Vec<Package>,
+    /// Every file and link a package laid in systemd's and udev's
+    /// directories ([`SYSTEMD_AND_UDEV`]), with the package whose list
+    /// names it, as the packages were installed -- what the package tooling
+    /// laid there among it, which [`Self::tooling`] says the finished image
+    /// does without, as [`Self::packages`] names every package installed:
+    /// the parts of systemd and udev an image is built with, so that a
+    /// change of them is seen before a release carries it
+    /// (D-20261228-0305-2; archreview-r107 R107-5).
+    pub systemd_and_udev: Vec<Packaged>,
     /// The package tooling the finished image does without, and what of it
     /// stayed and why (Q-402, decision 0064).
     pub tooling: Tooling,
@@ -1213,6 +1222,7 @@ impl Manifest {
             epochs: Vec::new(),
             durations: Vec::new(),
             packages: Vec::new(),
+            systemd_and_udev: Vec::new(),
             tooling: Tooling::default(),
             laid: Vec::new(),
             taken: Vec::new(),
@@ -1502,6 +1512,88 @@ pub fn installed(
         .collect();
     packages.sort();
     Ok(packages)
+}
+
+/// The directories of systemd's and udev's files -- their programs,
+/// units, generators, rules and settings -- as their packages lay them
+/// below `/usr` and in `/etc`, whose files and links the record names with
+/// the package each came from ([`Manifest::systemd_and_udev`]).
+pub const SYSTEMD_AND_UDEV: [&str; 4] = [
+    "/etc/systemd",
+    "/etc/udev",
+    "/usr/lib/systemd",
+    "/usr/lib/udev",
+];
+
+/// Where dpkg keeps the list of the files each package it installed
+/// ships, as the image keys it: `<package>.list`, or
+/// `<package>:<architecture>.list` for a package of several architectures.
+const LISTS: &str = "var/lib/dpkg/info/";
+
+/// A file or a link a package laid: its path in the root's one spelling
+/// ([`atomos_objects::NormalPath`]), and the package whose list names it.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+pub struct Packaged {
+    /// Its path.
+    pub path: String,
+    /// The package, by its name.
+    pub package: String,
+}
+
+impl Packaged {
+    /// Whether `image` holds a file or a link at its path, read through the
+    /// image's links to its last component.
+    #[must_use]
+    pub fn laid_in(&self, image: &Rootfs) -> bool {
+        let entries = image.entries();
+        resolve_entries(entries, &self.path, LastComponent::Keep).is_ok_and(|reached| {
+            entries
+                .get(&reached.key)
+                .is_some_and(|entry| !matches!(entry.content, Content::Directory))
+        })
+    }
+}
+
+/// Every file and link a package dpkg installed in `image` laid in
+/// systemd's and udev's directories ([`SYSTEMD_AND_UDEV`]), with the
+/// package, by the lists dpkg keeps: each path a list names in the root's
+/// one spelling -- `/lib/systemd/x` is `/usr/lib/systemd/x` -- where the
+/// image holds a file or a link, not what dpkg's filters left out, which
+/// it lists all the same; in the order of paths, then packages. Nothing
+/// for an image with no dpkg database.
+#[must_use]
+pub fn systemd_and_udev(image: &Rootfs) -> Vec<Packaged> {
+    let mut packaged = std::collections::BTreeSet::new();
+    let lists = (image.entries().range(LISTS.to_owned()..))
+        .map_while(|(key, entry)| Some((key.strip_prefix(LISTS)?, entry)));
+    for (name, entry) in lists {
+        // A list of dpkg's own directory, none below it.
+        let stem = name
+            .strip_suffix(".list")
+            .filter(|stem| !stem.contains('/'));
+        let (Some(stem), Content::File(list)) = (stem, &entry.content) else {
+            continue;
+        };
+        let package = stem.split_once(':').map_or(stem, |(package, _)| package);
+        for line in String::from_utf8_lossy(list).lines() {
+            let Ok(path) = atomos_objects::NormalPath::read(line) else {
+                continue;
+            };
+            let within = SYSTEMD_AND_UDEV.iter().any(|directory| {
+                path.text()
+                    .strip_prefix(directory)
+                    .is_some_and(|rest| rest.starts_with('/'))
+            });
+            let each = Packaged {
+                path: path.text().to_owned(),
+                package: package.to_owned(),
+            };
+            if within && each.laid_in(image) {
+                packaged.insert(each);
+            }
+        }
+    }
+    packaged.into_iter().collect()
 }
 
 /// Every package `dpkg` keeps the files of in `image`, and its version:
@@ -1922,6 +2014,149 @@ pub(crate) mod tests {
         assert_eq!(
             [Direction::Outbound, Direction::BiDirectional].map(super::flow),
             [Flow::Outbound, Flow::BiDirectional]
+        );
+    }
+
+    /// A tree as dpkg leaves it: the lists of `systemd`, of `udev` of an
+    /// architecture, a list that is no file, one below dpkg's directory and
+    /// a file of another kind, beside what they name -- below each of the
+    /// four directories, below none, below one named like one, a line that
+    /// is no path of the tree, through the root's link `/lib`, a path the
+    /// filters left out, a directory, a link, a path two lists name.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test lays or puts back a tree as the package manager, the sandbox or the cache does, systemd's directories open to it (ci/owners.tsv)"
+    )]
+    fn a_tree_dpkg_lists() -> atomos_modulekit::rootfs::Rootfs {
+        use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
+
+        let list = |paths: &[&str]| Entry::file(paths.join("\n") + "\n", 0o644);
+        let file = || Entry::file("x", 0o644);
+        let link = |target: &str| Entry {
+            content: Content::Symlink(target.to_owned()),
+            mode: 0o777,
+            owner: Owner::ROOT,
+            xattrs: std::collections::BTreeMap::new(),
+        };
+        // Each directory a path of them is below, as a laid root has it.
+        let directories = [
+            "etc",
+            "etc/systemd",
+            "etc/udev",
+            "usr",
+            "usr/bin",
+            "usr/lib",
+            "usr/lib/systemd",
+            "usr/lib/systemd/system-generators",
+            "usr/lib/systemdx",
+            "usr/lib/udev",
+            "usr/lib/udev/rules.d",
+            "var",
+            "var/lib",
+            "var/lib/dpkg",
+            "var/lib/dpkg/info",
+            "var/lib/dpkg/info/below",
+        ]
+        .map(|directory| (directory.to_owned(), Entry::directory(0o755)));
+        Rootfs::seeded(
+            directories
+                .into_iter()
+                .chain([
+                    ("lib".to_owned(), link("usr/lib")),
+                    (
+                        "var/lib/dpkg/info/systemd.list".to_owned(),
+                        list(&[
+                            "/.",
+                            "lib/systemd/relative",
+                            "/lib/systemd/systemd",
+                            "/usr/lib/systemd/system",
+                            "/usr/lib/systemd/system/getty@.service",
+                            "/usr/lib/systemd/system-generators/systemd-fstab-generator",
+                            "/usr/share/man/man1/systemd.1.gz",
+                            "/usr/bin/systemctl",
+                            "/usr/lib/systemdx/y",
+                            "/etc/systemd/system.conf",
+                        ]),
+                    ),
+                    (
+                        "var/lib/dpkg/info/udev:amd64.list".to_owned(),
+                        list(&[
+                            "/usr/lib/udev/rules.d/60-block.rules",
+                            "/etc/udev/udev.conf",
+                            "/etc/systemd/system.conf",
+                        ]),
+                    ),
+                    (
+                        "var/lib/dpkg/info/odd.list/inside".to_owned(),
+                        list(&["/etc/udev/udev.conf"]),
+                    ),
+                    (
+                        "var/lib/dpkg/info/below/elsewhere.list".to_owned(),
+                        list(&["/etc/udev/udev.conf"]),
+                    ),
+                    (
+                        "var/lib/dpkg/info/zzz.md5sums".to_owned(),
+                        list(&["/etc/udev/udev.conf"]),
+                    ),
+                    ("usr/lib/systemd/systemd".to_owned(), file()),
+                    ("usr/lib/systemd/system".to_owned(), Entry::directory(0o755)),
+                    (
+                        "usr/lib/systemd/system-generators/systemd-fstab-generator".to_owned(),
+                        link("../systemd-fstab"),
+                    ),
+                    ("usr/lib/systemdx/y".to_owned(), file()),
+                    ("usr/bin/systemctl".to_owned(), file()),
+                    ("usr/lib/udev/rules.d/60-block.rules".to_owned(), file()),
+                    ("etc/udev/udev.conf".to_owned(), file()),
+                    ("etc/systemd/system.conf".to_owned(), file()),
+                ])
+                .collect(),
+        )
+        .expect("a tree")
+    }
+
+    /// Verifies: REQ-BUILD-808. Technique: partition. Oracle: reference.
+    /// Of dpkg's lists (`dpkg-query(1)`, `--listfiles`) read against the
+    /// tree, the record names in each class -- a path a package lists below
+    /// each of the four directories, one below none, one named like one, a
+    /// line that is no path of the tree, one under a link of the root
+    /// (`/lib`), one the filters left out, a directory, a link, a path two
+    /// packages list, a package of an architecture, a list that is no
+    /// file -- what it should.
+    #[test]
+    fn the_record_names_each_file_and_link_a_package_laid_in_systemd_s_and_udev_s_directories() {
+        use atomos_modulekit::rootfs::Rootfs;
+
+        let image = a_tree_dpkg_lists();
+        let packaged = |path: &str, package: &str| super::Packaged {
+            path: path.to_owned(),
+            package: package.to_owned(),
+        };
+        let wanted = [
+            packaged("/etc/systemd/system.conf", "systemd"),
+            packaged("/etc/systemd/system.conf", "udev"),
+            packaged("/etc/udev/udev.conf", "udev"),
+            packaged(
+                "/usr/lib/systemd/system-generators/systemd-fstab-generator",
+                "systemd",
+            ),
+            // Read through the root's link, in its one spelling.
+            packaged("/usr/lib/systemd/systemd", "systemd"),
+            packaged("/usr/lib/udev/rules.d/60-block.rules", "udev"),
+        ];
+        // `getty@.service`, which the list names and the filters left out,
+        // is none of them, nor is the directory the list names.
+        let laid = super::systemd_and_udev(&image);
+        assert_eq!(laid, wanted);
+        assert_eq!(super::systemd_and_udev(&Rootfs::new()), []);
+        let record = super::Manifest {
+            systemd_and_udev: laid,
+            ..a_record()
+        };
+        let written: atomos_json::Value = atomos_json::from_str(&record.json()).expect("JSON");
+        assert_eq!(
+            written["systemd_and_udev"][0],
+            atomos_json::json!({"path": "/etc/systemd/system.conf", "package": "systemd"})
         );
     }
 

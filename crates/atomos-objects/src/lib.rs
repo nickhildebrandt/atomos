@@ -17,7 +17,8 @@
 //!
 //! - [`Name`], [`UnitName`], [`BusName`], [`DeviceName`] and the rest: the
 //!   validated texts of the vocabulary, each refusing what it may not hold.
-//! - [`TreePath`] and [`NormalPath`]: a path in its one spelling.
+//! - [`TreePath`] and [`NormalPath`]: a path in its one spelling, through
+//!   the root's links, [`ROOT_LINKS`], the one table of them.
 //! - [`SocketKey`]: a socket keyed as the kernel decides whether two binds
 //!   overlap; [`SocketKey::overlaps`]: whether two sockets can both be
 //!   bound, by the kernel's own rule and held to it (roadmap M3.163).
@@ -75,7 +76,7 @@ pub use number::decimal;
 pub use object::{
     Aggregate, Aspect, Bus, Core, DbusName, DropInTarget, Lock, NetworkControl, Object,
 };
-pub use path::{NormalPath, TreePath, Unspelled};
+pub use path::{NormalPath, ROOT_LINKS, RootLink, TreePath, Unspelled};
 pub use socket::{
     AbstractName, Endpoint, InetSocket, NetworkNamespace, Port, Sharing, SocketKey, SocketPath,
     Transport, UnixType,

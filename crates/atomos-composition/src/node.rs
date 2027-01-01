@@ -330,7 +330,7 @@ impl ResourceKind {
 /// An interface: what a need names and providers meet (decision 0264).
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Interface {
-    /// A path, in merged `/usr`'s one spelling.
+    /// A path, in the one spelling the root's links give it.
     Path(NormalPath),
     /// A shared object by its soname.
     Soname(String),
@@ -523,8 +523,8 @@ pub struct Feature {
 pub struct File {
     /// The tree it is in.
     pub tree: Tree,
-    /// Its path there; in the system tree in the merged `/usr`'s one
-    /// spelling ([`NormalPath`]), as every path of it is claimed.
+    /// Its path there; in the system tree in the one spelling the root's
+    /// links give it ([`NormalPath`]), as every path of it is claimed.
     pub path: TreePath,
 }
 

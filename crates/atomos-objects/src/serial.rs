@@ -6,7 +6,7 @@
 //! format reading one refuses what its constructor refuses, with that
 //! refusal, and a value read is the value its text names in its one
 //! spelling -- a unit's name with its suffix, a path below a link of the
-//! merged `/usr` held below `/usr`.
+//! root held below the directory it leads to.
 
 use std::fmt;
 
@@ -166,7 +166,7 @@ mod tests {
         assert_eq!(
             through::<NormalPath>("/lib/x").1,
             "/usr/lib/x",
-            "a path below a link of the merged /usr is held below /usr"
+            "a path below a link of the root is held below the directory it leads to"
         );
         assert_eq!(through::<UnitName>("nftables").1, "nftables.service");
         let said = refused::<Name>("\"a b\"");
