@@ -251,7 +251,7 @@ pub struct Landed {
 pub enum Unlined {
     /// Git could not be asked.
     #[error("git could not be asked for the first-parent line of HEAD")]
-    Git(#[source] crate::process::Error),
+    Git(#[source] atomos_syscall_process::supervision::Error),
     /// Git refused.
     #[error("git refused to say the first-parent line of HEAD: {0}")]
     Refused(String),

@@ -117,6 +117,7 @@ use atomos_arguments::{Flag, Invocation};
 use atomos_output::{Output, Summary, Table};
 use atomos_quantity_notation::{Memory, Notation, Stored};
 use atomos_statistics::{Criterion, Level, Sample, Verdict, compared};
+use atomos_syscall_process::supervision;
 use atomos_task_grammar::bench::{
     ATOMOS, BASE, BUDGET_VERIFY, BUILD_SYNTHETIC, ROUNDS_FLAG, SCALE, SCENARIO_FLAG, SCENARIO_LIST,
     SEED_ROOM, WARM_ROUNDS,
@@ -548,7 +549,7 @@ pub enum Error {
     },
     /// A program could not be started or waited for.
     #[error(transparent)]
-    Program(#[from] process::Error),
+    Program(#[from] supervision::Error),
     /// The directory asked for holds something already.
     #[error("{} holds something already: the bench writes into a directory of its own", .0.display())]
     Occupied(PathBuf),
@@ -1491,7 +1492,10 @@ fn ran(
     }
     let before = host::now().ok_or(Error::Unaccounted)?;
     let mut started = program.start(&log, None)?;
-    let finished = started.finished(deadline, None);
+    let finished = started.finished(
+        &mut atomos_syscall_process::supervision::Deadline::within(deadline),
+        None,
+    );
     // To its end, however late the look that learnt it.
     let took = started.elapsed();
     let after = host::now().ok_or(Error::Unaccounted)?;
@@ -1499,7 +1503,7 @@ fn ran(
     // A run past its deadline is its version's failure; anything else
     // that kept it from running, the bench's.
     let exit = match finished {
-        Err(error @ process::Error::Overran { .. }) => Err(atomos_error::said(&error)),
+        Err(error @ supervision::Error::Overran { .. }) => Err(atomos_error::said(&error)),
         other => Ok(other?),
     };
     // Its own account, read before it was reaped: what it took of the
@@ -1740,9 +1744,9 @@ fn machine_said(consoles: &Path) -> Result<readings::Readings, Unsaid> {
 /// status says the claims (the manual's "How a machine is tested"), which are the effect
 /// stage's to judge. Known by its timeline: its test's route whole, and no
 /// step of it failed.
-fn completed(scenario: &Scenario, exit: process::Exit, timed: &[timeline::Timed]) -> bool {
+fn completed(scenario: &Scenario, exit: supervision::Exit, timed: &[timeline::Timed]) -> bool {
     scenario.tests()
-        && exit == process::Exit::Code(1)
+        && exit == supervision::Exit::Code(1)
         && timed
             .iter()
             .any(|event| event.phase == "route" && event.name.starts_with("Test "))

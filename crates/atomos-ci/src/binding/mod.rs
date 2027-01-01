@@ -59,9 +59,10 @@ use std::time::Duration;
 use atomos_arguments::{Choice, Invocation};
 use atomos_conformance::bindings;
 use atomos_output::Output;
+use atomos_syscall_process::supervision::Said;
 
 use crate::base;
-use crate::process::{Program, Said};
+use crate::process::Program;
 use crate::repository;
 use crate::run::Outcome;
 use crate::sysroot::{CHECKED_WITHIN, LAYING_DEADLINE, NOT_ITS_PINS};

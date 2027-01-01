@@ -16,10 +16,13 @@
 //! namespaces its thread leaves ([`thread`]), a network card's index and
 //! flags, read and set by its name ([`netdevice`]) -- the loopback of a
 //! network of its own brought up -- and the control groups its processes
-//! are measured in ([`control_group`]) (decision 0200); and the one way a
-//! file's content is replaced and a name moved ([`replacement`]), and the
-//! one handle a kept place is reached by, whose one write that is
-//! ([`kept`]), with the calls it makes in a directory and a file opened beneath one through no
+//! are measured in ([`control_group`]) (decision 0200); the one way a
+//! program is started and run to its end within a bound ([`supervision`]),
+//! with the one wrapper of `poll(2)`, which atomos-syscall's waits call
+//! down to ([`event`]); and the one way a file's content is replaced and a
+//! name moved ([`replacement`]), and the one handle a kept place is reached
+//! by, whose one write that is ([`kept`]), with the calls it makes in a
+//! directory and a file opened beneath one through no
 //! symbolic link ([`file`](mod@file)), the kernel's randomness it names its
 //! files by ([`random`]) and the temporary directory ([`temporary`]) --
 //! beneath atomos-syscall, so that the CI's driver replaces as every
@@ -62,6 +65,7 @@
 pub mod accounting;
 pub mod control_group;
 mod errno;
+pub mod event;
 pub mod file;
 pub mod jobserver;
 pub mod kept;
@@ -79,6 +83,7 @@ pub mod processor_time;
 pub mod random;
 mod raw;
 pub mod replacement;
+pub mod supervision;
 pub mod temporary;
 pub mod termios;
 pub mod thread;

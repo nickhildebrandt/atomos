@@ -171,13 +171,28 @@ impl Program {
 }
 
 /// Whether `instance` has something to read now.
+fn readable(instance: &UnixStream) -> bool {
+    readable_within(instance, Duration::ZERO)
+}
+
+/// Whether `descriptor` has something to read within `within`.
 #[expect(
     clippy::disallowed_methods,
     reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
 )]
-fn readable(instance: &UnixStream) -> bool {
-    let mut polled = [PollFd::new(instance, PollFlags::IN)];
-    event::poll(&mut polled, Some(&Timespec::from(Duration::ZERO))) == Ok(1)
+fn readable_within(descriptor: &impl AsFd, within: Duration) -> bool {
+    let mut polled = [PollFd::new(descriptor, PollFlags::IN)];
+    event::poll(&mut polled, Some(&Timespec::from(within))) == Ok(1)
+}
+
+/// The issuer's next connection, as a test's own server takes it;
+/// `what` says which, where it is not made.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test's own server accepts its own client (decision 0381)"
+)]
+fn accepted(issuer: &UnixListener, what: &str) -> UnixStream {
+    issuer.accept().expect(what).0
 }
 
 /// An issuer the test stands in for at `path`: each connection answered
@@ -417,10 +432,6 @@ fn a_silent_instance_holds_no_other_from_its_answer() {
 /// that sends nothing, and an issuer that never answers; each said with
 /// whom it waited for, and the instance's place given back.
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test's own server accepts its own client (decision 0381)"
-)]
 fn an_exchange_ends_with_its_deadline_whatever_it_waits_for() {
     let directory = atomos_testkit::shallow::directory("instance-late").expect("a directory");
     let path = directory.path().join("issuer");
@@ -442,12 +453,12 @@ fn an_exchange_ends_with_its_deadline_whatever_it_waits_for() {
     program.until(&INSTANCE_EXCHANGE_ENDED_EARLY, 1);
     assert!(closed_unanswered(silent));
     // Its issuer's connection, closed with it.
-    let (gone, _) = issuer.accept().expect("the first exchange's connection");
+    let gone = accepted(&issuer, "the first exchange's connection");
     assert!(closed_unanswered(gone));
     // The issuer reads the call and never answers.
     let mut asking = program.taken(5);
     asking.write_all(&enrolment().encoded()).expect("sent");
-    let (stream, _) = issuer.accept().expect("the listener's connection");
+    let stream = accepted(&issuer, "the listener's connection");
     program.until_readable(&stream);
     let mut reading = BufReader::new(stream);
     assert_eq!(
@@ -484,10 +495,6 @@ fn an_exchange_ends_with_its_deadline_whatever_it_waits_for() {
 /// vsock guest's close it reports as its shutdown alone, and the exchange
 /// module says what comes of that.
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test's own server accepts its own client (decision 0381)"
-)]
 fn a_side_that_hangs_up_out_of_its_turn_ends_the_exchange() {
     let directory = atomos_testkit::shallow::directory("instance-hung").expect("a directory");
     let path = directory.path().join("issuer");
@@ -495,7 +502,7 @@ fn a_side_that_hangs_up_out_of_its_turn_ends_the_exchange() {
     let mut program = Program::new(&path);
     let mut instance = program.taken(6);
     instance.write_all(&enrolment().encoded()).expect("sent");
-    let (stream, _) = issuer.accept().expect("the listener's connection");
+    let stream = accepted(&issuer, "the listener's connection");
     program.until_readable(&stream);
     let mut reading = BufReader::new(stream);
     assert!(called(&mut reading).is_some(), "the call");
@@ -507,7 +514,7 @@ fn a_side_that_hangs_up_out_of_its_turn_ends_the_exchange() {
     program.until(&INSTANCE_EXCHANGE_ENDED_EARLY, 1);
     // The issuer goes while the instance is awaited.
     let silent = program.taken(7);
-    let (stream, _) = issuer.accept().expect("the listener's connection");
+    let stream = accepted(&issuer, "the listener's connection");
     net::shutdown(&stream, net::Shutdown::Both).expect("the issuer shut");
     drop(stream);
     program.until(&INSTANCE_EXCHANGE_ENDED_EARLY, 2);
@@ -844,10 +851,6 @@ fn an_exchange_registered_again_goes_on_and_one_the_kernel_will_not_watch_is_ref
 /// whole, after what filled the connection. The breaker: while the room
 /// wants, the exchange has not ended.
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test's own server accepts its own client (decision 0381)"
-)]
 fn an_answer_the_instance_has_no_room_for_is_sent_once_it_reads() {
     let directory = atomos_testkit::shallow::directory("instance-room").expect("a directory");
     let path = directory.path().join("issuer");
@@ -859,7 +862,7 @@ fn an_answer_the_instance_has_no_room_for_is_sent_once_it_reads() {
         .listening
         .taken(OwnedFd::from(connection), vsock_peer(7, 1_024));
     instance.write_all(&enrolment().encoded()).expect("sent");
-    let (stream, _) = issuer.accept().expect("the listener's connection");
+    let stream = accepted(&issuer, "the listener's connection");
     program.until_readable(&stream);
     let mut reading = BufReader::new(stream.try_clone().expect("a second descriptor"));
     assert_eq!(
@@ -1187,10 +1190,6 @@ fn the_program_ends_where_it_cannot_listen_and_says_why() {
 /// does not load of itself: on a machine without it the connection fails,
 /// and the test says what it lacks.
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test's own wait for its peer's descriptor, granted by its file (ci/owners.tsv, decision 0149)"
-)]
 fn a_caller_of_the_node_itself_is_refused_unread() {
     let listener = net::socket(AddressFamily::VSOCK, SocketType::STREAM, None).expect("made");
     net::bind(
@@ -1229,12 +1228,7 @@ fn a_caller_of_the_node_itself_is_refused_unread() {
     // Taken as the core's listening socket takes it, with the address the
     // kernel wrote.
     let taken = Descriptor(listener);
-    let mut waited = [PollFd::new(&taken, PollFlags::IN)];
-    let ready = event::poll(
-        &mut waited,
-        Some(&Timespec::from(Timeout::Answer.duration())),
-    );
-    assert_eq!(ready, Ok(1));
+    assert!(readable_within(&taken, Timeout::Answer.duration()));
     let Ok(Some(Taken { socket, peer })) = taken.accept_stream() else {
         panic!("the caller's connection");
     };
