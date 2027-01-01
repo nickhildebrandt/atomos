@@ -561,7 +561,7 @@ pub enum Failure {
     Room(#[source] mutation::Error),
     /// The jobserver the copies' builds would draw from could not be made.
     #[error("no jobserver could be made")]
-    Jobserver(#[source] std::io::Error),
+    Jobserver(#[source] atomos_syscall_process::jobserver::Error),
 }
 
 /// The checkout a step works in, and what every program it asks is given
@@ -793,7 +793,10 @@ pub fn run_part(
         root: checkout.root.to_owned(),
         build: checkout.root.join(crate::replay::BUILD),
         environment: checkout.environment.to_vec(),
-        jobserver: Some(jobserver::Client::new(1).map_err(Failure::Jobserver)?),
+        jobserver: Some(
+            atomos_syscall_process::jobserver::Server::new_in(&kept, 1)
+                .map_err(Failure::Jobserver)?,
+        ),
         stop: Arc::new(AtomicBool::new(false)),
     };
     let scope = Scope::Part {

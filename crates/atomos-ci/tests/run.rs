@@ -179,7 +179,9 @@ fn held(
     // tests/suites.rs) -- and would race these runs' order of ending.
     plan.jobs
         .retain(|job| matches!(job.work, plan::Work::Legacy { .. }));
-    let jobserver = jobserver::Client::new(2).expect("a jobserver");
+    let jobserver_place = tempfile::tempdir().expect("a directory of the test's own");
+    let jobserver = atomos_syscall_process::jobserver::Server::new_in(jobserver_place.path(), 2)
+        .expect("a jobserver");
     execute(
         &plan,
         &Setting {

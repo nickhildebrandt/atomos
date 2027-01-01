@@ -261,13 +261,10 @@ mod tests {
     /// the environment names; any other word is refused.
     #[test]
     fn a_job_the_driver_started_refuses_to_go_without_the_run_s_jobserver() {
-        use std::os::fd::AsRawFd as _;
-
-        let (reading, writing) = std::io::pipe().expect("a pipe");
-        let named = atomos_syscall_process::jobserver::Named::Pipe {
-            read: reading.as_raw_fd(),
-            write: writing.as_raw_fd(),
-        };
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let server = atomos_syscall_process::jobserver::Server::new_in(directory.path(), 1)
+            .expect("the run's jobserver");
+        let named = atomos_syscall_process::jobserver::Named::Fifo(server.path().to_path_buf());
         let drawn = drawing_of(Some(crate::inputs::DRAWN), || {
             Ok(Some(Pool::opened(&named).expect("opened")))
         })
@@ -278,8 +275,7 @@ mod tests {
             Err(Error::Unpooled)
         ));
         let unpiped = || pool::Error::Unpiped {
-            end: "read",
-            path: "/dev/fd/3".to_owned(),
+            path: "/dev/null".to_owned(),
         };
         assert!(matches!(
             drawing_of(Some(crate::inputs::DRAWN), || Err(unpiped())),

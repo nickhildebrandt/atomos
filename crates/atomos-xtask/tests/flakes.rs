@@ -689,12 +689,9 @@ fn no_program_starts_once_the_budget_is_spent() {
 /// as it came.
 #[test]
 fn a_program_the_tokens_do_not_cover_waits_for_the_one_running() {
-    use std::io::{Read as _, Write as _};
-    use std::os::fd::AsRawFd as _;
-
     use atomos_ci::programs::pool::{self, Pool};
     use atomos_ci::programs::schedule::Pending;
-    use atomos_syscall_process::jobserver::Named;
+    use atomos_syscall_process::jobserver::{Named, Server};
 
     let root = tempfile::tempdir().expect("a directory of the test's own");
     let directory = root.path().join("programs");
@@ -728,12 +725,8 @@ fn a_program_the_tokens_do_not_cover_waits_for_the_one_running() {
         told: atomos_ci::admission::Told::new(),
         temporaries: BTreeMap::new(),
     };
-    let (mut reading, mut writing) = std::io::pipe().expect("a pipe");
-    writing.write_all(b"+").expect("one token");
-    let named = Named::Pipe {
-        read: reading.as_raw_fd(),
-        write: writing.as_raw_fd(),
-    };
+    let server = Server::new_in(root.path(), 1).expect("the run's jobserver");
+    let named = Named::Fifo(server.path().to_path_buf());
     let need = Pending {
         need: 2.0,
         measured: true,
@@ -762,10 +755,9 @@ fn a_program_the_tokens_do_not_cover_waits_for_the_one_running() {
         Some(0)
     );
     drop(admission);
-    drop(writing);
-    let mut back = Vec::new();
-    reading.read_to_end(&mut back).expect("read");
-    assert_eq!(back, b"+", "the token given back as it came");
+    // Held until counted: a token dropped at once would be read again.
+    let returned: Vec<_> = std::iter::from_fn(|| server.try_take().expect("read")).collect();
+    assert_eq!(returned.len(), 1, "the token given back");
 }
 
 /// Verifies: REQ-CI-6111. Technique: scenario -- two programs the
@@ -1095,8 +1087,8 @@ const INHERITED: &str = "#!/bin/bash\n\
     echo \"${CARGO_MAKEFLAGS--} ${MAKEFLAGS--} ${MFLAGS--} ${ATOMOS_CI_JOBSERVER--}\"\n";
 
 /// Verifies: REQ-CI-6083. Technique: scenario through the driver's own
-/// program, started holding the run's jobserver open on exec, with its
-/// variables and the driver's word that the job draws on it, as it
+/// program, started holding a descriptor open on exec and told the run's
+/// jobserver by its name, with its variables and the driver's word that the job draws on it, as it
 /// inherits them from the job that starts the rounds. Oracle:
 /// specification -- the program starts with the standard streams alone
 /// and no jobserver, nothing of the driver's beside its conditions.
@@ -1107,8 +1099,12 @@ fn a_program_starts_with_the_standard_streams_alone_and_no_jobserver() {
     atomos_testkit::executable::write(&probe, INHERITED, 0o755);
     let path = root.path().join("log");
     let log = std::fs::File::create(&path).expect("made");
-    let jobserver = jobserver::Client::new(2).expect("a jobserver");
-    let mut started = atomos_ci::process::Program::new(PROGRAM)
+    let jobserver =
+        atomos_syscall_process::jobserver::Server::new_in(root.path(), 2).expect("a jobserver");
+    // Started holding a descriptor open on exec, as a job that starts the
+    // rounds may hold one: the program it becomes holds none of it.
+    let mut started = atomos_ci::process::Program::new("/bin/sh")
+        .args(["-c", "exec 7</dev/null; exec \"$0\" \"$@\"", PROGRAM])
         .args(["__flakes", "enter", "--umask", "022", "--"])
         .arg(&probe)
         .env("ATOMOS_CI_JOBSERVER", "environment")

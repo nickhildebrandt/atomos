@@ -282,7 +282,26 @@ cores and 16 GiB and a build VM of 64 cores and 128 GiB run the same stages,
 side by side as far as each has room.
 
 **One jobserver for the whole run.** The driver creates a GNU make
-jobserver with a token per core, and every program it starts inherits it. A
+jobserver with a token per core, and every program it starts is told its
+name. It is GNU make 4.4's named form alone: a named pipe, mode `0600`, in
+a directory of the run's own, mode `0700`, in the run's directory under
+`target/ci/`, named to each program by `CARGO_MAKEFLAGS`, `MAKEFLAGS` and
+`MFLAGS` as `-j --jobserver-auth=fifo:PATH`
+(`atomos_syscall_process::jobserver::Server`). No descriptor is handed
+through an `exec`: make, ninja from 1.13, cargo and rustc open the pipe by
+its path, and a recipe's build the engine runs finds it by the one path
+its sandbox binds it at, which a pipe handed by its two descriptors does
+not have -- the engine refuses one (roadmap M15.122). A run whose
+directory's path holds a blank or is no UTF-8 is refused before any job:
+no `MAKEFLAGS` could name its pipe to every program. The directory goes
+with the pipe as the run ends, by any way the driver ends but a kill,
+the signals it notes among them; after a kill it is left in the run's
+directory, which goes with the run. A token is held by whoever read it
+until it writes it back: a program killed while it holds tokens takes
+them with it, and the run goes on with as many fewer, as under make. The
+driver waits for its own on a thread that waits in a read of the pipe, in
+turn with the cargos' waiting readers, rather than look at the pipe at its
+tick, where a waiting cargo would always have taken the token first. A
 running job holds one token, and its cargo draws more from the same pool
 for its compilers; two builds side by side therefore share the cores rather
 than each taking all of them -- the protocol make and cargo have used for

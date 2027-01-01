@@ -360,7 +360,7 @@ pub fn targets(tree: &Tree) -> (Vec<Target<'_>>, Vec<Finding>) {
 }
 
 /// Where a job of the driver's own runs, and what its programs are given.
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub struct Setting {
     /// The repository's root.
     pub root: std::path::PathBuf,
@@ -372,7 +372,7 @@ pub struct Setting {
     /// The jobserver the build draws its cores from: none where it is the
     /// one this process was handed in its environment, which every program
     /// it starts inherits -- the run's, as `cargo xtask __job replay/corpus` runs it.
-    pub jobserver: Option<jobserver::Client>,
+    pub jobserver: Option<atomos_syscall_process::jobserver::Server>,
     /// Set once the job is asked to end.
     pub stop: Arc<AtomicBool>,
 }

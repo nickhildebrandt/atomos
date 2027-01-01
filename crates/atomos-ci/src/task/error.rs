@@ -112,9 +112,9 @@ pub enum Error {
         /// What `ci/revision.py` said.
         why: String,
     },
-    /// No jobserver could be made.
+    /// No jobserver could be made in the run's directory.
     #[error("no jobserver could be made for the run")]
-    Jobserver(#[source] std::io::Error),
+    Jobserver(#[source] atomos_syscall_process::jobserver::Error),
     /// The run's jobs could not be started, followed or written down.
     #[error("the run could not go on")]
     Run(#[source] std::io::Error),
