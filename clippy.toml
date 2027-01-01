@@ -125,7 +125,7 @@ disallowed-methods = [
     # helper; Files' thumbnail model starts its helper by the launcher until
     # 24-picturehelper2 moves it; and tests that start a probe, or the broker,
     # with descriptors of their choosing, each saying why.
-    { path = "atomos_confinement::launch::Helper::start", reason = "starts a helper of a desktop program: the parent's side alone, `atomos_confinement::parent::Started::start`, with the one map of descriptors, the one wait and the one failure (decision 0350); the bus's launcher starts the broker, its supervised child and no helper; Files' thumbnail starts its helper here until 24-picturehelper2; tests that start a probe or the broker directly say why", allow-invalid = true },
+    { path = "atomos_confinement::launch::Helper::start", reason = "starts a helper of a desktop program: the parent's side alone, `atomos_confinement::parent::Started::start`, with the one map of descriptors, the one wait and the one failure (decision 0350); the bus's launcher starts the broker, its supervised child and no helper; the build engine starts the signer beside a build, its own program again and no helper; Files' thumbnail starts its helper here until 24-picturehelper2; tests that start a probe or the broker directly say why", allow-invalid = true },
     # A test's directory is a tempfile::TempDir, removed when the test ends and
     # made under CARGO_TARGET_TMPDIR in an integration test (CONTRIBUTING.md §5d
     # rule 31, decision 0052). Code outside the tests that needs the system's
@@ -675,6 +675,12 @@ disallowed-methods = [
     { path = "brotli::BrotliCompress", reason = "a stream is encoded by atomos-archive-encoder alone; its decoder's crate and every other crate name none of the library's encoders (C-TECHNOLOGIES-1, decisions 0114 and 0135 as amended 2026-12-24, roadmap M0.317)", allow-invalid = true },
     { path = "brotli::enc::BrotliCompressCustomIo", reason = "a stream is encoded by atomos-archive-encoder alone; its decoder's crate and every other crate name none of the library's encoders (C-TECHNOLOGIES-1, decisions 0114 and 0135 as amended 2026-12-24, roadmap M0.317)", allow-invalid = true },
     { path = "brotli::enc::BrotliCompressCustomIoCustomDict", reason = "a stream is encoded by atomos-archive-encoder alone; its decoder's crate and every other crate name none of the library's encoders (C-TECHNOLOGIES-1, decisions 0114 and 0135 as amended 2026-12-24, roadmap M0.317)", allow-invalid = true },
+    # The db key and the PCR policy keys are opened by the signer beside the
+    # build (atomos __sign) and by the commands that make and check them,
+    # never by `atomos build` itself (roadmap M15.155; the enginesigning
+    # review's finding 6).
+    { path = "atomos_cli::material::secure_boot", reason = "the project's db key is opened by the signer beside the build and by the key commands, never by the build's own process (decision 0056 as amended 2026-12-30, roadmap M15.155)", allow-invalid = true },
+    { path = "atomos_cli::material::pcr_policy_keys", reason = "a machine's PCR policy keys are opened by the signer beside the build and by the key commands, never by the build's own process (decision 0056 as amended 2026-12-30, roadmap M15.155)", allow-invalid = true },
 ]
 
 disallowed-types = [
@@ -729,6 +735,31 @@ disallowed-types = [
     # among them.
     { path = "std::collections::HashMap", reason = "a hash table is walked in an order that differs from run to run, and so is every output made from the walk: a table is atomos_lookup's Lookup or Members, keyed as std keys it and walked in the order of its keys alone, or a BTreeMap or BTreeSet (roadmap M0.784, REQ-BUILD-49)" },
     { path = "std::collections::HashSet", reason = "a hash table is walked in an order that differs from run to run, and so is every output made from the walk: a table is atomos_lookup's Lookup or Members, keyed as std keys it and walked in the order of its keys alone, or a BTreeMap or BTreeSet (roadmap M0.784, REQ-BUILD-49)" },
+    # A build never holds a key (decision 0056 as amended 2026-12-30, roadmap
+    # M15.155): a private key of atomos-cryptography's is named only where a key
+    # is made, read or held outside the build's own signing -- never in the
+    # engine's signing files (secure_boot.rs, pcr_policy.rs, signing.rs,
+    # facility.rs, build/, run/), whose keys are the signer's beside the build
+    # (atomos-build-signer). Four files of the engine's source stand here for
+    # good, none a key of a build: world.rs, the test world's keys, which are no
+    # secrets -- its zone's and its authority's from seeds written in the file,
+    # its clock's made for the run and handed to the prober with its certificate
+    # -- and sign nothing an image that ships trusts (Q-169); and
+    # openpgp/mod.rs, openpgp/key.rs and openpgp/signature.rs, whose names of
+    # the type are all inside their #[cfg(test)] modules, keys a test makes to
+    # sign what the OpenPGP reader is tested on. So do three of the engine's
+    # integration tests and the module every integration test shares,
+    # tests/common/signer.rs, whose keys a test makes for the signer or the
+    # fixture it stands up, never a build's: tests/facility.rs (a test project's
+    # db key, and a vendor's OpenPGP key from a fixed seed),
+    # tests/secure_boot.rs (the db keys and certificates the signer's DbKey is
+    # tested with) and tests/deliver.rs (a PCR policy signed by hand for a
+    # software TPM's oracle); the shared module's is a key made at the run,
+    # whose OpenPGP signatures stand for what no fixture can hold. Any other
+    # file of the engine's that names the type is refused at compile time (the
+    # enginesigning review's finding 5, its second review's finding 5, and the
+    # review of its third interdiff's finding 2).
+    { path = "atomos_cryptography::key::PrivateKey", reason = "a private key is made, read or held by a signer, a key command or the cryptography's own code, never by the build engine's signing, which asks the signer beside the build (decision 0056 as amended 2026-12-30, roadmap M15.155)", allow-invalid = true },
 ]
 
 disallowed-macros = [

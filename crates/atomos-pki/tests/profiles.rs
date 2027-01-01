@@ -25,6 +25,10 @@ fn domain() -> ProjectDomain {
 }
 
 /// A root of the project's, its certificate and its key.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn root() -> (Certificate, PrivateKey) {
     let key = profile::key(KeyKind::probe(
         atomos_cryptography::policy::INTERNAL_CERTIFICATES.key,
@@ -45,6 +49,10 @@ fn root() -> (Certificate, PrivateKey) {
 }
 
 /// The root's intermediate for `usage`, a year, and its key.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn intermediate(usage: Usage) -> (Certificate, PrivateKey) {
     let (root, root_key) = root();
     let key = profile::key(KeyKind::probe(
@@ -235,6 +243,10 @@ fn a_leaf_is_refused_for_an_address_a_name_outside_the_domain_a_bad_name_or_none
     );
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 #[test]
 fn each_profile_is_signed_by_its_kind_of_issuer_alone() {
     // Combinatorial: every profile against an issuer of the wrong kind.
@@ -414,6 +426,10 @@ fn an_intermediate_s_lifetime_is_held_to_the_policy_and_its_root() {
     );
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 #[test]
 fn an_admission_s_lifetime_is_what_a_receiver_takes() {
     let key = profile::key(KeyKind::probe(
@@ -477,6 +493,10 @@ fn an_admission_s_lifetime_is_what_a_receiver_takes() {
     );
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 #[test]
 fn an_admission_is_what_a_receiver_takes_and_no_more() {
     // Requirement: decision 0098 -- the profile's certificate is judged
@@ -535,6 +555,10 @@ fn an_admission_is_what_a_receiver_takes_and_no_more() {
     );
 }
 
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 #[test]
 fn the_pinned_the_signer_s_and_the_world_s_certificates_say_their_profile() {
     let key = PrivateKey::made(KeyKind::probe(Kind::EcdsaP384)).expect("a key");
@@ -919,6 +943,10 @@ fn a_machine_name_of_63_bytes_is_certified_whole() {
 /// reasons, which no test can take from a machine, so another refusal of
 /// OpenSSL's stands in for it -- is what the profile says, whole, its words
 /// and nothing of the profile's own (decision 0346).
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 #[test]
 fn a_profile_without_randomness_issues_nothing_and_says_why() {
     let refused = PrivateKey::read_pem(b"no key")

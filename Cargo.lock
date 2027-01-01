@@ -429,6 +429,24 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-build-signer"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-elf",
+ "atomos-error",
+ "atomos-image",
+ "atomos-pki",
+ "atomos-secret",
+ "atomos-signer",
+ "atomos-syscall",
+ "atomos-testkit",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-bus"
 version = "0.1.0"
 dependencies = [
@@ -801,6 +819,7 @@ dependencies = [
  "atomos-base-line",
  "atomos-bluetooth",
  "atomos-brake",
+ "atomos-build-signer",
  "atomos-cache",
  "atomos-cargo",
  "atomos-cargo-workspace",
@@ -1972,6 +1991,7 @@ dependencies = [
  "atomos-backup-moment",
  "atomos-base-line",
  "atomos-brake",
+ "atomos-build-signer",
  "atomos-bus-policy",
  "atomos-cache",
  "atomos-cargo",
@@ -2026,6 +2046,7 @@ dependencies = [
  "atomos-secret-patterns",
  "atomos-security-documents",
  "atomos-serving",
+ "atomos-signer",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",
@@ -2813,6 +2834,7 @@ dependencies = [
  "atomos-fat",
  "atomos-fnmatch",
  "atomos-hexadecimal",
+ "atomos-image-names",
  "atomos-init",
  "atomos-init-interface",
  "atomos-json",
@@ -3745,6 +3767,7 @@ dependencies = [
  "atomos-backup-moment",
  "atomos-base-line",
  "atomos-brake",
+ "atomos-build-signer",
  "atomos-bus-policy",
  "atomos-cache",
  "atomos-calculator-model",
@@ -5945,6 +5968,7 @@ name = "atomos-signer"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-error",
  "atomos-syscall",
  "atomos-testkit",
  "proptest",
@@ -6335,6 +6359,7 @@ dependencies = [
 name = "atomos-test-image"
 version = "0.1.0"
 dependencies = [
+ "atomos-build-signer",
  "atomos-config",
  "atomos-cryptography",
  "atomos-elf",
@@ -6480,6 +6505,7 @@ dependencies = [
  "atomos-archive-methods",
  "atomos-arguments",
  "atomos-attestation",
+ "atomos-build-signer",
  "atomos-bus",
  "atomos-bus-policy",
  "atomos-cargo",

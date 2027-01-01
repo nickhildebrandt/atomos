@@ -13,6 +13,11 @@
 //! same of an SSH key. Moved here from the vault (decision 0074) unchanged;
 //! roadmap M4.18 removes the map, when the wrapping no longer needs it.
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
+
 use std::cmp::Ordering;
 
 use atomos_openssl::bn::{BigNum, BigNumContext};

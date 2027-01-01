@@ -612,7 +612,7 @@ mod tests {
         let proofs = atomos_modulekit::proofs::Kept::new();
         let asked = asked_plainly(&asking, &proofs);
         let enrolled =
-            crate::testing::enrolling::enrolled(Some(&at.join("keys")), "files").expect("enrolled");
+            crate::testing::enrolling::tests::enrolled_on_a_thread(&at.join("keys"), "files");
         let stood = super::super::handing::Stood {
             provided: None,
             fed: None,
@@ -793,7 +793,7 @@ mod tests {
         let proofs = atomos_modulekit::proofs::Kept::new();
         let asked = asked_plainly(&asking, &proofs);
         let enrolled =
-            crate::testing::enrolling::enrolled(Some(&at.join("keys")), "files").expect("enrolled");
+            crate::testing::enrolling::tests::enrolled_on_a_thread(&at.join("keys"), "files");
         let stood = super::super::handing::Stood {
             provided: None,
             fed: None,
@@ -1279,6 +1279,40 @@ mod tests {
             0,
             "nothing of the run made"
         );
+    }
+
+    /// Verifies: REQ-BUILD-785. Technique: error guessing (the signer of a
+    /// run on a thread of the run's process, as `atomos test` asked it
+    /// before the coordinator's ruling 2 (a) on the enginesigning review).
+    /// Oracle: specification. A test of an image enrols its machine under
+    /// the signer it starts beside the run, `atomos __sign --test-run`:
+    /// from a unit test, whose program is no signer, the run's key is left
+    /// unasked and the run ends there -- one on a thread would have
+    /// answered it.
+    #[test]
+    fn a_test_of_an_image_asks_the_run_s_keys_of_a_signer_beside_the_run() {
+        let asking = crate::vault::Asking::new(true);
+        let proofs = atomos_modulekit::proofs::Kept::new();
+        let keys = tempfile::tempdir().expect("a keys directory");
+        crate::testing::enrolling::tests::a_db_key(keys.path());
+        let asked = super::super::Asked {
+            project_keys: Some(keys.path()),
+            ..asked_plainly(&asking, &proofs)
+        };
+        let output = Output::new(false);
+        let run = tempfile::tempdir().expect("a directory of the test's own");
+        let plain = wired("", "base:hostname\tgw\n", Vec::new());
+        let path = run.path().join("gw.efi");
+        let refused = super::tested(
+            (&path, "gw.atomos.yaml"),
+            &plain,
+            run.path(),
+            &asked,
+            &output,
+        )
+        .expect_err("no signer answers in a unit test");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(said.contains("the signer could not be asked for"), "{said}");
     }
 
     #[test]

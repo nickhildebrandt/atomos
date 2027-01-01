@@ -98,8 +98,8 @@ pub(crate) fn signing_keys(keys: &Path) {
             continue;
         }
         directory(keys);
-        let made =
-            atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the test's own");
+        let made = atomos_build_signer::pcr_policy::PolicyKey::generate()
+            .expect("a key of the test's own");
         std::fs::write(
             &policy,
             made.private_pem()
@@ -116,8 +116,8 @@ pub(crate) fn signing_keys(keys: &Path) {
     if project.join("secure-boot-db.key").exists() {
         return;
     }
-    let (private, certificate) =
-        atomos_engine::secure_boot::made_for_a_project("test").expect("a key of the test's own");
+    let (private, certificate) = atomos_build_signer::secure_boot::made_for_a_project("test")
+        .expect("a key of the test's own");
     db_pair_laid(project, (private.expose_secret(), &certificate));
 }
 

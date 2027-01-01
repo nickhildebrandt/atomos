@@ -106,8 +106,8 @@ trusts the old certificate would start nothing signed with a new key.
 In the machine's own directory are its two **PCR policy keys**,
 `pcr-policy.key` and `pcr-policy-ready.key`, the machine's own, which [The
 keys an image is signed with](trust-and-keys.md#the-keys-an-image-is-signed-with)
-describes. Every build reads both, trusted as every private key in the
-directory is.
+describes. The signer beside every build reads both, trusted as every
+private key in the directory is (see below).
 
 The build signs each unified kernel image's policy with them. The first
 key's public half goes into the image's `.pcrpkey` section, and the second
@@ -139,6 +139,55 @@ it again. Where both keys are there, it is refused. A file of either name
 that is not an RSA-2048 key with the exponent 65537, or the same key in
 both files, stops the build before it starts.
 
+## The signer beside the build
+
+The build itself never holds the db key or a PCR policy key. When
+`atomos build` starts, it starts a second process of its own program beside
+it, the signer. The signer opens the db key in the project's keys directory
+and both PCR policy keys in the machine's directory, with the same checks as
+before, and keeps them. The build asks it over a connection only the two of
+them share:
+
+- For the unified kernel image, the build hands over the image itself, in
+  a file in memory that can no longer change. The signer checks that it is
+  an image that is not signed yet, computes its Authenticode digest
+  itself, builds the signed attributes that name it, signs them and
+  returns the signature.
+- For a kernel module, the build hands over the module itself in the same
+  way. The signer checks that it is an unsigned kernel module and computes
+  its digest itself.
+- For the PCR policy, the build hands over the image itself in the same
+  way, once for each of the two keys. The signer checks that the image
+  names the key: the first key in `.pcrpkey`, the second at the end of the
+  initramfs. It measures the image as systemd's stub does to find what PCR
+  11 then holds, adds the phases the running system measures before
+  `ready` for the second key, builds the policy from that and signs it.
+  For the second key the build also says whether the machine measures its
+  pools before those phases, which it does where it keeps its device vault
+  on a pool.
+- For an account's SSH key that the configuration asks the build to make,
+  the build hands over the key's name and comment. The signer makes the
+  key, or reads the one it made before, and returns the public half.
+
+The signer signs nothing it did not build or compute itself, and the build
+never receives a private key from it. The build checks every signature
+against the certificate or public half the signer named before it lays the
+signature into the image.
+
+The build still asks for the passphrase of your administrator key itself,
+and opens your administrator key and the project's vault in its own
+process, where it derives the project's keys and makes the machine's vault
+(see below). Moving that into the signer is not done yet. The signer ends with the
+build. A key the signer cannot open stops the build before anything is
+built, and the refusal names the file and the command that makes it.
+
+`atomos build --recipes-only` and `atomos test` start a signer beside them
+in the same way, but it opens none of the project's keys. It makes keys for
+the run in its own process and keeps them in memory. Those keys are not the
+project's, and nothing but the run's own firmware and TPM trusts them.
+`atomos test` signs the images it makes for a test with them (see [How a
+machine is tested](how-a-machine-is-tested.md)).
+
 ## The version, inside the signed image
 
 A machine's version is inside its signed image: `IMAGE_VERSION` in the
@@ -158,9 +207,11 @@ assessment](updates-and-boot-assessment.md) explains.
 
 A configuration can ask the build to make a key: `generate` among an SSH
 user's `keys`, or `key: generate` for a WireGuard peer, whose device is
-then handed a file of its own. The build makes the key in the machine's
-keys directory and says so in a summary of its own, with every file it
-wrote and that this is the only copy of the private half.
+then handed a file of its own. An SSH user's key is made by the signer
+beside the build, which writes it into the machine's keys directory; the
+build itself sees only its public half. A WireGuard peer's key is made by
+the build. The build says so in a summary of its own, with every file
+written and that this is the only copy of the private half.
 
 The private half is stored with the mode 0600 in that directory and
 nowhere else: not in the image, not in the vault and not in the build's

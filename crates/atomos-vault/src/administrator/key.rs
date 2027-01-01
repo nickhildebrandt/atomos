@@ -15,6 +15,11 @@
 //! key, its signatures and the wrapping of the vault's key to it (decision
 //! 0074).
 
+#![expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
+
 use atomos_cryptography::key::{self, Kind, Unopened};
 use atomos_cryptography::policy::keys::KeyKind;
 use atomos_cryptography::ssh::wire::{self, ED25519_TEXT, KeyBlob};

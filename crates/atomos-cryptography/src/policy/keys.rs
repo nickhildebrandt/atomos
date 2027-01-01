@@ -1601,6 +1601,10 @@ mod tests {
     use super::{Algorithm, Home, KeyKind, Place};
     use crate::key::{Kind, PrivateKey, RsaBits};
 
+    #[expect(
+        clippy::disallowed_types,
+        reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+    )]
     #[test]
     fn a_probe_is_a_test_s_key_of_the_algorithm_it_names_kept_nowhere() {
         // Verifies: M4.62 (a key is made by its kind) and the review's

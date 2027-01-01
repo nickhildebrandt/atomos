@@ -280,6 +280,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-peer | yes | yes | yes | yes |
 | atomos-tpm | yes | yes | yes | yes |
 | atomos-signer | yes | no -- its client and the records it reads are held against the signer itself by atomos-device-signer's tests | yes | yes |
+| atomos-build-signer | yes | no -- it is asked by atomos-engine's and atomos-cli's integration tests, whose builds sign through it | yes | yes |
 | atomos-device-signer | yes | yes | no -- the records it reads are atomos-signer's, held by its property tests and fuzz target | no -- what a caller sends is read by atomos-signer's reader, which read_signer_request fuzzes |
 | atomos-permissions | yes | yes | yes | yes |
 | atomos-polkit-agent | yes | yes | no -- what it decides on input is the model's, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-polkit-agent-model |

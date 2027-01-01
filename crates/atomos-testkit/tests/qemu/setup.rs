@@ -172,13 +172,8 @@ fn sha256_of(bytes: &[u8]) -> String {
 
 /// The SHA-256 of the public half of the key that signs PCR 11 as the
 /// stub leaves it, which the stub hands on at either start.
-fn moment_key_s_hash(policy: &atomos_engine::pcr_policy::PolicyKeys) -> String {
-    sha256_of(
-        &policy
-            .key(atomos_image::pcr::Phase::Moment)
-            .public_pem()
-            .expect("the key's public half"),
-    )
+fn moment_key_s_hash(policy: &atomos_engine::signing::Signing) -> String {
+    sha256_of(policy.policy().expect("the key's public half").pem())
 }
 
 /// `text` as UTF-16, its nought after it: as systemd-boot and the stub
@@ -220,7 +215,7 @@ pub(super) fn every_image_s_uki(
     parts: &Parts,
     archive: &Initramfs,
     line: &str,
-    policy: &atomos_engine::pcr_policy::PolicyKeys,
+    policy: &atomos_engine::signing::Signing,
 ) -> Vec<u8> {
     let mut initrd = Vec::new();
     archive.write(&mut initrd).expect("a writable archive");
@@ -252,6 +247,19 @@ pub(super) fn every_image_s_uki(
     )
 }
 
+/// A signer of two PCR policy keys of the run's own, on a thread of its
+/// own, as a build asks its signer for a policy's signatures: the keys made
+/// now, and no db key -- [`signed`] signs for Secure Boot.
+pub(super) fn policy_of_the_run() -> atomos_engine::signing::Signing {
+    let policy =
+        atomos_build_signer::pcr_policy::PolicyKeys::generate().expect("keys of the run's own");
+    let keys = atomos_build_signer::Keys::new(
+        Err("the test's signer of a PCR policy holds no db key".to_owned()),
+        Ok(policy),
+    );
+    atomos_engine::signing::Signing::new(keys.on_a_thread().expect("a thread of its own"))
+}
+
 #[test]
 fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_system() {
     // One UKI laid out as a build lays one out and signed for Secure Boot,
@@ -272,7 +280,7 @@ fn atomos_setup_starts_as_the_uki_s_second_profile_and_measures_apart_from_the_s
     let _machines = declared(one_guest());
     let at = workspace();
     let parts = Parts::fetched();
-    let policy = atomos_engine::pcr_policy::PolicyKeys::generate().expect("keys of the run's own");
+    let policy = policy_of_the_run();
     let (archive, line, system, written) =
         the_shipped_init_starting(&parts, &root_probing_the_tpm(&parts.busybox));
     let image = every_image_s_uki(&parts, &archive, &line, &policy);

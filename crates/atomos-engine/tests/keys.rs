@@ -11,8 +11,9 @@
 //! machine.
 //!
 //! Both directions, because the operator's directory is a place a person puts
-//! things: a key this build made must be one OpenSSH reads, and a key OpenSSH
-//! made must be one this build reuses.
+//! things: a key the signer beside this build made must be one OpenSSH reads,
+//! and a key OpenSSH made must be one that signer reuses -- the build itself
+//! holds neither's private half (roadmap M15.155).
 //!
 //! Marked `#[ignore]`, and run by the `mechanism` stage, which lays out the
 //! `ssh-keygen` an image installs: Debian's, pinned, laid over the machine's
@@ -22,16 +23,23 @@ mod common;
 
 use std::path::{Path, PathBuf};
 
-use atomos_engine::material::{Given, Material, Want};
+use atomos_build_signer::ssh::{Error, Keeper, Pair};
 use atomos_secret::SecretString;
 
-/// One SSH key wanted, as a user of the configuration asks for one.
-fn an_ssh_key() -> Vec<Want> {
-    vec![Want {
-        name: "ssh-ada".to_owned(),
-        comment: "ada@gw".to_owned(),
-        kind: atomos_cryptography::policy::keys::KeyKind::AccountSsh,
-    }]
+/// A keeper that keeps the one key OpenSSH made, and keeps nothing more.
+#[derive(Debug)]
+struct Kept(String);
+
+impl Keeper for Kept {
+    fn kept(&self, _: &str) -> Result<Option<SecretString>, Error> {
+        Ok(Some(SecretString::from(self.0.as_str())))
+    }
+
+    fn keep(&self, name: &str, _: &Pair) -> Result<(), Error> {
+        Err(Error::Keeping {
+            why: format!("{name} is kept already, and never made over"),
+        })
+    }
 }
 
 /// Write a private key where OpenSSH will read it, at the mode it insists on.
@@ -70,8 +78,11 @@ fn ssh_keygen(arguments: &[&str]) -> String {
 fn openssh_reads_what_this_build_writes() {
     let temporary = common::directory("ours");
     let directory = temporary.path();
-    let material = Material::produced(&an_ssh_key(), &Given::new()).expect("a key");
-    let (_, pair) = material.pairs().next().expect("one pair");
+    let pair = atomos_build_signer::ssh::made(
+        atomos_cryptography::policy::keys::KeyKind::AccountSsh,
+        "ada@gw",
+    )
+    .expect("a key");
     let path = at(directory, pair.private());
 
     // The public half, derived by OpenSSH from our private half. If any of the
@@ -110,16 +121,12 @@ fn a_key_openssh_made_is_one_this_build_reuses() {
     let private = std::fs::read_to_string(&path).expect("the key it wrote");
     let public = std::fs::read_to_string(path.with_extension("pub")).expect("and its public half");
 
-    let mut given = Given::new();
-    given.insert("ssh-ada".to_owned(), SecretString::from(private.as_str()));
-    let material = Material::produced(&an_ssh_key(), &given).expect("their key, used again");
-    let (_, pair) = material.pairs().next().expect("one pair");
-
-    assert_eq!(pair.private(), private, "byte for byte, not re-encoded");
+    let (answered, made) = atomos_build_signer::ssh::pair(&Kept(private), "ssh-ada", "ada@gw")
+        .expect("their key, used again, never written over");
     assert_eq!(
-        pair.public(),
+        answered,
         public.trim(),
         "and the public half is the one OpenSSH derived, comment and all"
     );
-    assert!(material.fresh().is_empty(), "nothing was made");
+    assert!(!made, "nothing was made");
 }

@@ -20,6 +20,10 @@ use std::sync::OnceLock;
 use std::time::{Duration, SystemTime};
 
 use atomos_cryptography::content_signature::Root;
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 use atomos_cryptography::key::PrivateKey;
 use atomos_cryptography::tls::revocation::{Authority, Certificate, Checked, Moment, Unchecked};
 use atomos_feeds::data::catalogue::{self, Kind, Program, Row, Taken};
@@ -61,6 +65,10 @@ fn moment(seconds: u64) -> SystemTime {
 
 /// The tests' own signer: its chain, PEM as an `x5u` serves it, its key
 /// and its root.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 struct Signer {
     /// The chain.
     chain: Vec<u8>,
@@ -89,6 +97,10 @@ impl Signer {
     /// root is issued by it, the intermediate and the signer by the
     /// `openssl` command, as atomos-cryptography issues no certificate for
     /// code signing.
+    #[expect(
+        clippy::disallowed_types,
+        reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+    )]
     fn made() -> Self {
         use atomos_cryptography::key::Kind;
         use atomos_cryptography::policy::keys::KeyKind;

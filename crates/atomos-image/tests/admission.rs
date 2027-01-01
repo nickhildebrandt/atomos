@@ -290,7 +290,7 @@ fn a_module_s_signature_is_detached_and_names_its_signer_by_issuer_and_serial() 
     // RSA PKCS #1 v1.5 is deterministic: the signature over the module
     // itself, no attributes signed.
     let signature = PROJECT.key.sign(module).expect("signed");
-    let detached = signatory.detached(module, &PROJECT.key).expect("written");
+    let detached = signatory.detached_by(module, &signature).expect("written");
     assert_eq!(detached[0], 0x30, "a SEQUENCE");
     assert!(detached.ends_with(&signature));
     let issuer = PROJECT.certificate.issuer_der().expect("its issuer");
@@ -306,6 +306,37 @@ fn a_module_s_signature_is_detached_and_names_its_signer_by_issuer_and_serial() 
             .any(|window| window == certificate),
         "no certificate carried"
     );
+}
+
+#[test]
+fn a_signature_another_key_made_is_laid_neither_in_an_image_nor_after_a_module() {
+    // Requirement: REQ-BUILD-785 -- a build lays only the signature the
+    // db certificate's key made of what it lays it in. Technique:
+    // partition (an image, a module). Oracle: specification.
+    let signatory = Signatory::of(&PROJECT.certificate).expect("a db certificate");
+    let refused = |laid: Result<Vec<u8>, Error>, what: &str| {
+        matches!(
+            laid,
+            Err(Error::Unbelieved { what: named, ref signer })
+                if named == what
+                    && *signer == atomos_hexadecimal::encode(signatory.fingerprint())
+        )
+    };
+    let module = b"a module";
+    let forged = ANOTHER.key.sign(module).expect("signed");
+    assert!(refused(
+        signatory.detached_by(module, &forged),
+        "a kernel module"
+    ));
+    let (unsigned, hash) =
+        atomos_image::signed_data::authenticode_hash(uki_saying(&release(VERSION)))
+            .expect("signable");
+    let message = signatory.authenticode_message(&hash).expect("attributes");
+    let forged = ANOTHER.key.sign(&message).expect("signed");
+    assert!(refused(
+        signatory.signed_by(unsigned, &hash, &forged),
+        "a UKI"
+    ));
 }
 
 /// A running root of a test's: the certificates `named` at [`SIGNERS`].

@@ -1131,23 +1131,36 @@ pub(crate) fn signed_as_built(at: &Path, fitted: &[u8]) -> Vec<u8> {
 /// ([`project_keys`]) -- and the two PCR policy keys in `keys`, a machine's
 /// of it ([`machine_keys`]), as `atomos install` signed its disk with them.
 pub(crate) fn signed_with((project, keys): (&Path, &Path), fitted: &[u8]) -> Vec<u8> {
+    signed_by_db(project, given_its_policy(keys, fitted))
+}
+
+/// `fitted`, a test image, given the signed PCR policy of the two PCR
+/// policy keys in `keys`, a machine's: asked of a signer of the test's own
+/// on a thread, which holds those keys alone, as a build asks its signer.
+pub(crate) fn given_its_policy(keys: &Path, fitted: &[u8]) -> Vec<u8> {
     let [moment, ready] = ["pcr-policy.key", "pcr-policy-ready.key"].map(|file| {
-        atomos_engine::pcr_policy::PolicyKey::new(
+        atomos_build_signer::pcr_policy::PolicyKey::new(
             &std::fs::read_to_string(keys.join(file)).expect("a PCR policy key"),
         )
         .unwrap_or_else(|why| panic!("the test's PCR policy key {file}: {why}"))
     });
-    let policy = atomos_engine::pcr_policy::PolicyKeys::new(moment, ready)
+    let policy = atomos_build_signer::pcr_policy::PolicyKeys::new(moment, ready)
         .unwrap_or_else(|why| panic!("the test's PCR policy keys: {why}"));
-    let fitted = atomos_engine::deliver::with_policy(fitted, &policy)
-        .unwrap_or_else(|why| panic!("the test image, given its policy: {why}"));
-    signed_by_db(project, fitted)
+    let session = atomos_build_signer::Keys::new(
+        Err("the test's signer of a PCR policy holds no db key".to_owned()),
+        Ok(policy),
+    )
+    .on_a_thread()
+    .unwrap_or_else(|why| panic!("the test's signer: {why}"));
+    let signing = atomos_engine::signing::Signing::new(session);
+    atomos_engine::deliver::with_policy(fitted, &signing)
+        .unwrap_or_else(|why| panic!("the test image, given its policy: {why}"))
 }
 
 /// `image` signed as it is with the db key in `keys` -- the one way the
 /// tests sign a UKI -- which [`enrolled_firmware`] trusts.
 pub(crate) fn signed_by_db(keys: &Path, image: Vec<u8>) -> Vec<u8> {
-    let signer = atomos_engine::secure_boot::Signer::new(
+    let signer = atomos_build_signer::secure_boot::DbKey::new(
         &std::fs::read_to_string(keys.join("secure-boot-db.key")).expect("the db key"),
         &std::fs::read_to_string(keys.join("secure-boot-db.crt")).expect("its certificate"),
     )
@@ -1628,8 +1641,8 @@ fn policy_keys(keys: &Path) {
             continue;
         }
         keys_directory(keys);
-        let made =
-            atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the test's own");
+        let made = atomos_build_signer::pcr_policy::PolicyKey::generate()
+            .expect("a key of the test's own");
         std::fs::write(
             &policy,
             made.private_pem()
@@ -1648,8 +1661,8 @@ fn db_key(keys: &Path) {
     if keys.join("secure-boot-db.key").exists() {
         return;
     }
-    let (private, certificate) =
-        atomos_engine::secure_boot::made_for_a_project("test").expect("a key of the test's own");
+    let (private, certificate) = atomos_build_signer::secure_boot::made_for_a_project("test")
+        .expect("a key of the test's own");
     keys_directory(keys);
     crate::common::db_pair_laid(keys, (private.expose_secret(), &certificate));
 }

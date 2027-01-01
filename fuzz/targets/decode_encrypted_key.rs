@@ -22,6 +22,10 @@ use atomos_secret::SecretBox;
 const PASSPHRASE: &str = "fuzz";
 
 /// One run: the bytes as what was handed over.
+#[expect(
+    clippy::disallowed_types,
+    reason = "a private key made, read or held outside the build engine's signing, which asks the signer beside the build for what a key makes (decision 0056 as amended 2026-12-30, roadmap M15.155)"
+)]
 fn exercise(data: &[u8]) {
     let Ok(written) = std::str::from_utf8(data) else {
         return;

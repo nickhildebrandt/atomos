@@ -467,7 +467,7 @@ pub(crate) mod tests {
         verified(&file, &uki, &output).expect("a machine of its own");
         // Signed by the project's db key, and believed.
         a_db_key(&keys);
-        let db = atomos_engine::secure_boot::Signer::new(
+        let db = atomos_build_signer::secure_boot::DbKey::new(
             &std::fs::read_to_string(keys.join("secure-boot-db.key")).expect("the key"),
             &std::fs::read_to_string(keys.join("secure-boot-db.crt")).expect("its certificate"),
         )

@@ -841,7 +841,7 @@ fn a_build_says_the_stage_that_pins_its_downloads_and_fails_there_naming_the_dow
             &registry,
             &atomos_modulekit::sources::Sources::new("/nonexistent"),
         ),
-        (&atomos_modulekit::sandbox::Refusing, common::db_signer()),
+        (&atomos_modulekit::sandbox::Refusing, common::signing()),
         &Cache::none(),
         &atomos_engine::material::Given::new(),
         &atomos_engine::progress::Silent,

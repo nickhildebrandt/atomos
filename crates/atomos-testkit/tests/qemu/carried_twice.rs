@@ -35,7 +35,7 @@ use atomos_testkit::qemu::{
 use atomos_testkit::timeout::Timeout;
 
 use super::drivers::{FOR_THE_ESP, FOR_THE_INITRAMFS, FOR_THE_SHARE, drivers_of};
-use super::setup::every_image_s_uki;
+use super::setup::{every_image_s_uki, policy_of_the_run};
 use super::setup_entry::{ACT, ACT_VARIABLES, last_try_broken, root_probing_the_entries};
 use super::stick::stamped_at;
 use super::{
@@ -368,7 +368,7 @@ fn a_counted_start_beside_a_disk_carrying_the_esp_s_guid_is_marked_good_on_the_m
     ));
     let at = workspace();
     let parts = Parts::fetched();
-    let policy = atomos_engine::pcr_policy::PolicyKeys::generate().expect("keys of the run's own");
+    let policy = policy_of_the_run();
     let (archive, line, system, written) = the_shipped_init_starting_with(
         &root_probing_the_entries(&parts, &[last_try_broken("last-broken")]),
         initramfs_drivers(&parts),
