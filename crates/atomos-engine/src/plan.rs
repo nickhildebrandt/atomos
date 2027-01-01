@@ -50,7 +50,7 @@ use crate::keys::{AuxInput, Key};
 use crate::order::Node;
 
 /// The debug line of every module asked for its steps: how many
-/// ([`MODULES`]), for which machine ([`MACHINE`]).
+/// (`MODULES`), for which machine ([`MACHINE`]).
 pub const MODULES_ASKED: &str = "the modules asked for their steps";
 
 /// The debug line of a step planned: its position
