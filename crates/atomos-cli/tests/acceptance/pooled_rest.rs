@@ -47,7 +47,6 @@ use std::time::Duration;
 use atomos_testkit::timeout::Timeout;
 
 use super::login::output_as;
-use super::pooled::as_root;
 
 /// How long a rest is held: ten minutes, in which a pool committing a
 /// transaction group every five seconds commits some 120 -- or until the
@@ -103,16 +102,16 @@ impl PoolRest {
 }
 
 /// The pool `pool` of the machine reached through `port` as root by
-/// `root`'s key, held at rest: the test image's follower of its journal
-/// stopped, its rests held ([`rests_of_its_pool`]), and the first quiet
-/// one held to no write ([`a_quiet_rest_writes_nothing`]).
+/// `root`'s key, held at rest: its rests held ([`rests_of_its_pool`]),
+/// and the first quiet one held to no write
+/// ([`a_quiet_rest_writes_nothing`]). The test's own copier of the journal
+/// runs on: it holds no file of the pool (52b66e4c7ed).
 ///
 /// # Panics
 ///
-/// Where the follower does not stop, root's script does not run, no rest
-/// is quiet, or the quiet one's partitions took a write.
+/// Where root's script does not run, no rest is quiet, or the quiet
+/// one's partitions took a write.
 pub(crate) fn its_pool_rests_without_a_write(port: u16, root: &Path, pool: &str) {
-    as_root(port, root, "systemctl stop atomos-test-journal.service");
     let rests = rests_of_its_pool(port, root, pool);
     if let Err(why) = a_quiet_rest_writes_nothing(&rests) {
         panic!("{why}");
