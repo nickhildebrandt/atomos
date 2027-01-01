@@ -83,13 +83,27 @@ echo "{\"reason\":\"compiler-artifact\",\"target\":{\"name\":\"atomos-manual-bui
 "#;
 
 /// systemctl as the tests' own: every call noted, the enabling refused
-/// where the test asks.
+/// where the test asks, and asked to show its units, the judged budgets'
+/// service installed and its last run failed.
 const SYSTEMCTL: &str = r#"#!/bin/bash
 printf 'systemctl %s\n' "$*" >> "$FIXTURE_CALLS"
 if [ "$2" = enable ] && [ -n "$FIXTURE_REFUSE" ]; then
     echo "Failed to connect to bus: No medium found" >&2; exit 1
 fi
+if [ "$2" = show ]; then
+    printf 'Id=atomos-budgets-judged.service\nLoadState=loaded\nUnitFileState=enabled\nActiveState=inactive\nResult=exit-code\nNRestarts=0\n'
+fi
 exit 0
+"#;
+
+/// journalctl as the tests' own: every call noted, a cursor where one is
+/// asked for, else the lines of the run asked of, an earlier line first.
+const JOURNALCTL: &str = r#"#!/bin/bash
+printf 'journalctl %s\n' "$*" >> "$FIXTURE_CALLS"
+case "$*" in
+    *--show-cursor*) printf -- '-- cursor: s=5f1c;i=1a7;b=77e2\n' ;;
+    *) printf 'building\nerror: the stage ended with status 1\n' ;;
+esac
 "#;
 
 /// The pipeline of the stage job's repository: it says the stage it was
@@ -122,6 +136,7 @@ impl Home {
             ("cargo-deny", FETCH),
             ("curl", CURL),
             ("systemctl", SYSTEMCTL),
+            ("journalctl", JOURNALCTL),
             ("cargo", CARGO),
             ("atomos-manual-build", VERIFIER),
         ] {
@@ -905,8 +920,25 @@ fn the_jobs_are_installed_as_timers_of_a_copy_of_the_program() {
         "atomos-advisory-snapshot.timer",
         "atomos-toolchain-snapshot.service",
         "atomos-toolchain-snapshot.timer",
+        "atomos-jobs-read.service",
+        "atomos-jobs-read.timer",
+        // The drop-in that records each run's end, beside a service the
+        // install writes and one it does not.
+        "atomos-advisory-snapshot.service.d/ended.conf",
+        "atomos-budgets-judged.service.d/ended.conf",
     ] {
         assert!(units.join(unit).is_file(), "{unit}");
+    }
+    let ended = std::fs::read_to_string(units.join("atomos-budgets-judged.service.d/ended.conf"))
+        .expect("the drop-in");
+    for (key, command) in [("ExecCondition", "began"), ("ExecStopPost", "ended")] {
+        assert!(
+            ended.contains(&format!(
+                "\n{key}=-{} __schedule {command} budgets-judged\n",
+                copy.display()
+            )),
+            "{ended}"
+        );
     }
     let service = std::fs::read_to_string(units.join("atomos-advisory-snapshot.service"))
         .expect("the service");
@@ -920,7 +952,7 @@ fn the_jobs_are_installed_as_timers_of_a_copy_of_the_program() {
     assert_eq!(
         home.calls(),
         "cargo --locked build --quiet --message-format json-render-diagnostics --package atomos-manual-build\n\
-         systemctl --user daemon-reload\nsystemctl --user enable --now atomos-advisory-snapshot.timer atomos-toolchain-snapshot.timer\n"
+         systemctl --user daemon-reload\nsystemctl --user enable --now atomos-advisory-snapshot.timer atomos-toolchain-snapshot.timer atomos-jobs-read.timer\n"
     );
     for (asked, wanted) in [
         (
@@ -948,7 +980,7 @@ fn the_jobs_are_installed_as_timers_of_a_copy_of_the_program() {
     let said = home.install(&[("FIXTURE_REFUSE", "1")], &[]);
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(
-        said.all.contains("systemctl --user enable --now atomos-advisory-snapshot.timer atomos-toolchain-snapshot.timer failed: Failed to connect to bus: No medium found"),
+        said.all.contains("systemctl --user enable --now atomos-advisory-snapshot.timer atomos-toolchain-snapshot.timer atomos-jobs-read.timer failed: Failed to connect to bus: No medium found"),
         "{}",
         said.all
     );
@@ -997,7 +1029,7 @@ fn a_copy_is_laid_for_another_home_and_nothing_started() {
     assert!(units.join("atomos-advisory-snapshot.timer").is_file());
     assert!(
         said.all.contains(
-            "the scheduled jobs atomos-advisory-snapshot.timer, atomos-toolchain-snapshot.timer laid in "
+            "the scheduled jobs atomos-advisory-snapshot.timer, atomos-toolchain-snapshot.timer, atomos-jobs-read.timer laid in "
         ),
         "{}",
         said.all
@@ -1108,6 +1140,133 @@ fn the_router_s_units_are_laid_where_the_command_names() {
         said.all
     );
     assert!(!laid.join("atomos-advisory-snapshot.service").exists());
+}
+
+/// Verifies: REQ-CI-6241. Technique: scenario -- the drop-ins alone
+/// installed on a machine of no gate's, the router's VM. Oracle:
+/// specification -- the program copied, the drop-in beside each judged
+/// job's service of no gate machine's place, no service, timer, verifier
+/// or gate machine's drop-in written, systemd asked to reload alone.
+#[test]
+fn the_drop_ins_alone_are_installed_where_no_gate_s_job_runs() {
+    let home = Home::new();
+    let said = home.run(&["schedule", "install", "--drop-ins"], &[], &[]);
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    assert!(
+        home.path("home/.local/libexec/atomos/atomos-xtask")
+            .is_file()
+    );
+    assert!(
+        !home
+            .path("home/.local/libexec/atomos/atomos-manual-build")
+            .exists()
+    );
+    let units = home.path("home/.config/systemd/user");
+    for unit in [
+        "atomos-fuzzing.service.d/ended.conf",
+        "atomos-sanitizers.service.d/ended.conf",
+        "atomos-upstream-watch.service.d/ended.conf",
+    ] {
+        assert!(units.join(unit).is_file(), "{unit}");
+    }
+    for unit in [
+        "atomos-advisory-snapshot.service",
+        "atomos-advisory-snapshot.timer",
+        "atomos-advisory-snapshot.service.d",
+        "atomos-jobs-read.timer",
+    ] {
+        assert!(!units.join(unit).exists(), "{unit}");
+    }
+    assert_eq!(home.calls(), "systemctl --user daemon-reload\n");
+    assert!(said.all.contains("; no timer"), "{}", said.all);
+}
+
+/// Verifies: REQ-CI-6239, REQ-CI-6241. Technique: scenario through the
+/// program, end to end -- a run's start recorded as systemd hands it to
+/// the service's `ExecCondition=`, the journal's cursor taken; its end as
+/// systemd hands it to `ExecStopPost=`, its lines asked of the journal by
+/// its service after that cursor; a run outside it refused with 1; then
+/// the machine's reading of its jobs kept, that end in it. Oracle:
+/// `systemd.exec(5)`'s variables of a service's commands, decision 0256
+/// §1 and the brief jobsalive's addenda.
+#[test]
+fn a_run_s_end_is_recorded_and_the_machine_s_jobs_read() {
+    let home = Home::new();
+    let invocation = ("INVOCATION_ID", "9bc1ca59b0904f4b869efb04178b4175");
+    let said = home.run(
+        &["__schedule", "began", "budgets-judged"],
+        &[invocation],
+        &[],
+    );
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    let said = home.run(
+        &["__schedule", "ended", "budgets-judged"],
+        &[
+            ("SERVICE_RESULT", "exit-code"),
+            ("EXIT_CODE", "exited"),
+            ("EXIT_STATUS", "1"),
+            invocation,
+        ],
+        &[],
+    );
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    assert!(
+        said.all.contains(
+            "budgets-judged: its run ended with status 1, its last line \"error: the stage ended \
+             with status 1\""
+        ),
+        "{}",
+        said.all
+    );
+    assert_eq!(
+        home.calls(),
+        "journalctl --user --lines=0 --show-cursor --quiet\n\
+         journalctl --user --output=cat --no-pager --after-cursor=s=5f1c;i=1a7;b=77e2 \
+         _SYSTEMD_USER_UNIT=atomos-budgets-judged.service\n"
+    );
+    let said = home.run(
+        &["__schedule", "ended", "budgets-judged"],
+        &[],
+        &["SERVICE_RESULT"],
+    );
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains(
+            "$SERVICE_RESULT is not set as systemd sets it for a service's command: \
+             __schedule began and ended run there alone"
+        ),
+        "{}",
+        said.all
+    );
+    let said = home.run(&["schedule", "run", "jobs-read"], &[], &[]);
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    let kept = std::fs::read_to_string(home.path("home/.local/state/atomos-jobs/reading.tsv"))
+        .expect("the reading kept");
+    let reading = atomos_ci::liveness::reading::read(&kept).expect("a reading");
+    assert_eq!(reading.jobs.len(), atomos_ci::schedule::JOBS.len());
+    let judged = reading
+        .jobs
+        .iter()
+        .find(|seen| seen.job == "budgets-judged")
+        .expect("its row");
+    assert_eq!(
+        judged.ended.as_ref().map(|end| end.status.as_str()),
+        Some("1")
+    );
+    // Each job installed said, as systemd keeps it, with its last run.
+    assert!(judged.service.loaded(), "{kept}");
+    assert!(
+        said.all.contains(
+            "budgets-judged: enabled, inactive, systemd's result exit-code, restarted 0 \
+             time(s); its last run recorded at "
+        ),
+        "{}",
+        said.all
+    );
+    assert!(home.calls().contains(
+        "systemctl --user show --property=Id,LoadState,UnitFileState,ActiveState,Result,NRestarts \
+         -- atomos-fuzzing.service atomos-fuzzing.timer"
+    ));
 }
 
 /// Verifies: REQ-CI-19, REQ-CI-20. Technique: state transition testing

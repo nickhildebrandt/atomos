@@ -296,32 +296,99 @@ fn every_job_is_named_once_and_found_by_its_name() {
     let names: Vec<[&str; 1]> = JOBS.iter().map(|job| [job.name]).collect();
     assert_eq!(words, names);
     assert_eq!(<&Job as Choice>::VALUES, JOBS);
+    // A machine a place names is named once: what the place says is what
+    // the watch holds its job to.
+    assert_eq!(Place::ReleaseVm.machine(), Some("atomos-build4"));
+    assert_eq!(Place::GuardVm.machine(), Some("atomos-build22"));
+    for place in [Place::ReleaseVm, Place::GuardVm] {
+        let machine = place.machine().expect("a machine named");
+        assert!(place.said().contains(&format!("`{machine}`")), "{place:?}");
+    }
+    for place in [
+        Place::GateMachines,
+        Place::RouterVm,
+        Place::IdleBuildMachines,
+        Place::TestLaptop,
+        Place::LandingPool,
+    ] {
+        assert_eq!(place.machine(), None, "{place:?}");
+    }
 }
 
-/// Verifies: REQ-CI-16. Technique: specification walk of what the
-/// install writes and of the table. Oracle: specification -- the gate
-/// machines' jobs' units alone, each service running the copy the
-/// install lays; every job a row of the table.
+/// Verifies: REQ-CI-16, REQ-CI-6243, REQ-CI-6241. Technique:
+/// specification walk of what the install writes and of the table.
+/// Oracle: specification -- the gate machines' jobs' units alone, each
+/// service running the copy the install lays, its start limited; beside
+/// every judged job's service the drop-in that records each run's start
+/// and end, of no gate machine's job alone on the router's VM; every job a
+/// row of the table; and `systemd.unit(5)`.
 #[test]
 fn the_units_and_the_table_say_the_definition() {
+    use atomos_unit_file::UnitFile;
     let files = installed(Path::new("/l"), Path::new("/u")).expect("sayable");
     let names: Vec<String> = files
         .iter()
         .map(|(path, _)| path.display().to_string())
         .collect();
-    assert_eq!(
-        names,
-        [
-            "/u/atomos-advisory-snapshot.service",
-            "/u/atomos-advisory-snapshot.timer",
-            "/u/atomos-toolchain-snapshot.service",
-            "/u/atomos-toolchain-snapshot.timer"
-        ]
+    let mut expected: Vec<String> = [
+        "/u/atomos-advisory-snapshot.service",
+        "/u/atomos-advisory-snapshot.timer",
+        "/u/atomos-toolchain-snapshot.service",
+        "/u/atomos-toolchain-snapshot.timer",
+        "/u/atomos-jobs-read.service",
+        "/u/atomos-jobs-read.timer",
+    ]
+    .map(str::to_owned)
+    .into();
+    // Beside every job's service whose liveness the watch judges -- a
+    // job of a period, not the test laptop's nor the landing pool's --,
+    // the drop-in that records each run's end, whoever wrote the service.
+    let judged = |job: &&&Job| {
+        job.schedule.period().is_some()
+            && !matches!(job.place, Place::TestLaptop | Place::LandingPool)
+    };
+    expected.extend(
+        JOBS.iter()
+            .filter(judged)
+            .map(|job| format!("/u/atomos-{}.service.d/ended.conf", job.name)),
     );
+    assert_eq!(names, expected);
     assert!(
         files[0]
             .1
             .contains("\nExecStart=/l/atomos-xtask schedule run advisory-snapshot\n")
+    );
+    // No silent loop: a loop of starts ends, the service failed.
+    let service = UnitFile::read(&files[0].1).expect("systemd loads it");
+    assert_eq!(service.last("Unit", "StartLimitIntervalSec"), Some("1h"));
+    assert_eq!(service.last("Unit", "StartLimitBurst"), Some("3"));
+    // On the router's VM the drop-ins alone, of no gate machine's job.
+    let router: Vec<String> = crate::job_units::drop_ins(Path::new("/l"), Path::new("/u"), false)
+        .expect("sayable")
+        .iter()
+        .map(|(path, _)| path.display().to_string())
+        .collect();
+    let beside_its_own: Vec<String> = JOBS
+        .iter()
+        .filter(judged)
+        .filter(|job| job.place != Place::GateMachines)
+        .map(|job| format!("/u/atomos-{}.service.d/ended.conf", job.name))
+        .collect();
+    assert_eq!(router, beside_its_own);
+    assert!(router.contains(&"/u/atomos-fuzzing.service.d/ended.conf".to_owned()));
+    let ended = &files
+        .iter()
+        .find(|(path, _)| path.ends_with("atomos-budgets-judged.service.d/ended.conf"))
+        .expect("the judged budgets' drop-in")
+        .1;
+    let ended = UnitFile::read(ended).expect("systemd loads it");
+    assert_eq!(
+        ended.last("Service", "ExecCondition"),
+        Some("-/l/atomos-xtask __schedule began budgets-judged")
+    );
+    assert_eq!(
+        ended.last("Service", "ExecStopPost"),
+        Some("-/l/atomos-xtask __schedule ended budgets-judged")
     );
     let table = table();
     assert_eq!(table.lines().count(), 2 + JOBS.len());
@@ -407,6 +474,21 @@ fn the_command_line_is_read_as_the_tree_declares_it() {
     assert_eq!(asked("schedule list"), Ok(Asked::List));
     assert_eq!(asked("schedule show"), Ok(Asked::Code));
     assert_eq!(asked("schedule install"), Ok(Asked::Install));
+    assert_eq!(asked("schedule install --drop-ins"), Ok(Asked::DropIns));
+    // The commands of the jobs' liveness: a run's start and end of a job,
+    // and the reading run as a job.
+    assert_eq!(
+        asked("__schedule ended budgets-judged"),
+        Ok(Asked::Ended(&super::BUDGETS_JUDGED))
+    );
+    assert_eq!(
+        asked("__schedule began mutation"),
+        Ok(Asked::Began(&super::MUTATION))
+    );
+    assert_eq!(
+        asked("schedule run jobs-read"),
+        Ok(Asked::Run(&super::JOBS_READ, Given::Recorded))
+    );
     assert_eq!(
         asked("build units --into /tmp/units upstream-watch"),
         Ok(Asked::Units(&super::UPSTREAM_WATCH, "/tmp/units".into()))
@@ -516,6 +598,10 @@ fn what_the_tree_takes_and_the_command_does_not_is_said_as_a_misuse() {
             Misused::NoSnapshot("upstream-watch"),
         ),
         (
+            "validate schedule jobs-read",
+            Misused::NoSnapshot("jobs-read"),
+        ),
+        (
             "validate schedule --release 1.101.0 advisory-snapshot",
             Misused::Release,
         ),
@@ -617,6 +703,18 @@ fn a_command_line_the_tree_does_not_take_is_refused() {
         refused("schedule install --into /laid"),
         Refusal::Requires("--into".to_owned(), "--home".to_owned())
     );
+    // A run's start and end are of a job named.
+    assert_eq!(refused("__schedule ended"), Refusal::MissingOperand("JOB"));
+    assert!(matches!(
+        refused("__schedule began nothing"),
+        Refusal::InvalidArgument { of, .. } if of == "JOB"
+    ));
+    // The drop-ins alone are laid for this machine, never for another
+    // account.
+    assert_eq!(
+        refused("schedule install --drop-ins --into /laid --home /home"),
+        Refusal::Conflict("--drop-ins".to_owned(), "--into".to_owned())
+    );
     assert_eq!(refused("schedule"), Refusal::MissingCommand);
     for former in ["check", "code", "verify", "again"] {
         assert!(
@@ -657,11 +755,14 @@ fn the_budgets_judged_job_is_the_release_vm_s_daily_check_and_fails_on_each_red(
         (job.place, job.schedule),
         (Place::ReleaseVm, Schedule::Every { hours: 24 })
     );
+    // Its units the release VM's own; the drop-in beside its service the
+    // install's.
     assert!(
         installed(Path::new("/l"), Path::new("/u"))
             .expect("sayable")
             .iter()
-            .all(|(path, _)| !path.to_string_lossy().contains(job.name))
+            .all(|(path, _)| !path.to_string_lossy().contains(job.name)
+                || path.ends_with(format!("atomos-{}.service.d/ended.conf", job.name)))
     );
     let output = Output::new(false);
     let last = Last {
@@ -1079,6 +1180,19 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
         // units the schedule's code declares in their one form.
         "crates/atomos-unit-file/",
         "crates/atomos-uri/",
+        // The driver's one SHA-256, naming a reading's schedule code.
+        "crates/atomos-ci/src/digest",
+        // The continuous jobs' own records of results, read by the readers
+        // of the jobs that write them, and their judging: a record another
+        // line's reader cannot read makes no reading, said unread, and its
+        // judging is the watch's, a program built from the checkout it
+        // judges (`atomos-watch`).
+        "crates/atomos-ci/src/continuous/results",
+        "crates/atomos-ci/src/liveness/results",
+        // The one way a text another wrote is shown, by which the record
+        // of a run's end quotes the line the run said: a leaf beneath
+        // `atomos-output`.
+        "crates/atomos-terminal-text/",
     ];
     let named = |file: &str| {
         own.contains(&file)

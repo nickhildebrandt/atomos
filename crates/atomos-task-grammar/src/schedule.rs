@@ -20,7 +20,7 @@ pub static CHECKOUT: Flag = Flag::long(
 
 /// The CI's scheduled jobs, by their names, in the order of the driver's
 /// `JOBS`, each its `Job::name`, which a test of its holds.
-pub const JOB_WORDS: [&str; 12] = [
+pub const JOB_WORDS: [&str; 13] = [
     "fuzzing",
     "mutation",
     "after-landing",
@@ -31,6 +31,7 @@ pub const JOB_WORDS: [&str; 12] = [
     "advisory-snapshot",
     "toolchain-snapshot",
     "upstream-watch",
+    "jobs-read",
     "release-build",
     "release-signature",
 ];
@@ -146,32 +147,96 @@ pub static HOME: Flag = Flag::long(
 )
 .takes(Argument::new("DIRECTORY", Kind::Path));
 
+/// `--drop-ins`: the drop-ins alone that record each judged job's runs,
+/// beside services another wrote.
+pub static DROP_INS: Flag = Flag::long(
+    "drop-ins",
+    "write the drop-ins alone that record each judged job's runs beside services another wrote, \
+     the program copied and no timer started",
+);
+
 /// `schedule install`: this machine's jobs, installed.
 pub static INSTALL: Command = Command {
     description: "Copies this task program and the toolchain snapshot's verifier, built here, \
                   to ~/.local/libexec/atomos, so that no checkout need stay in place, writes \
                   each gate machine's job of times as a systemd user service and timer, and \
                   enables the timers; the schedule's code the program was built from is \
-                  recorded beside it. With --into and --home, both absolute, what the install \
-                  writes is laid beneath --into as beneath a home, its units naming the copy in \
+                  recorded beside it. Beside the service of every job whose liveness the \
+                  upstream watch judges, of this machine's place or another's, it writes the \
+                  drop-in that records each run's start and end (__schedule began, \
+                  __schedule ended). With --drop-ins it copies the program and writes the drop-ins of \
+                  the jobs of no gate machine alone, beside services another wrote, and starts \
+                  no timer: the router's VM, which holds no gate machine's job. With --into \
+                  and --home, both absolute, what the install writes is laid beneath --into as \
+                  beneath a home, its units naming the copy in \
                   --home, where it is to be moved, and no timer is started (docs/ci.md, \"A \
                   gate host's accounts\"). With -n each file it would write or remove and each \
                   command it would run is said, and nothing is done.",
-    flags: &[&DRY_RUN, &INTO, &HOME],
+    flags: &[&DRY_RUN, &INTO, &HOME, &DROP_INS],
     relations: &[
         Relation::Requires(&INTO, &HOME),
         Relation::Requires(&HOME, &INTO),
+        Relation::Conflicts(&DROP_INS, &INTO),
     ],
-    examples: &[Example {
-        line: "cargo xtask schedule install --into /tmp/laid --home /var/lib/atomos/advisories",
-        says: "what the install writes, laid in /tmp/laid for the account whose home is \
-               /var/lib/atomos/advisories, and nothing started",
-    }],
+    examples: &[
+        Example {
+            line: "cargo xtask schedule install --into /tmp/laid --home /var/lib/atomos/advisories",
+            says: "what the install writes, laid in /tmp/laid for the account whose home is \
+                   /var/lib/atomos/advisories, and nothing started",
+        },
+        Example {
+            line: "cargo xtask schedule install --drop-ins",
+            says: "the drop-ins that record each run of the jobs of no gate machine, beside \
+                   their services, and no timer",
+        },
+    ],
     exits: TASK_EXITS,
     reach: Reach::Beyond,
     ..Command::named(
         "install",
         "Install this machine's jobs as systemd user timers",
+    )
+};
+
+/// `__schedule began`: a run's start recorded, as its service's
+/// `ExecCondition=` starts it.
+pub static BEGAN: Command = Command {
+    description: "Records the start of the job's run in ~/.local/state/atomos-jobs: the run's \
+                  invocation and the journal's cursor before anything of the run, after which \
+                  its end reads the run's own lines. Run by systemd as the service's \
+                  ExecCondition=, where alone it runs; it says nothing where it records, so \
+                  that no line of its own stands among the run's. Exit 1 where it is not run \
+                  there or the record cannot be written.",
+    operands: &[Operand::new(JOB, Arity::One, "the job, by its name")],
+    examples: &[Example {
+        line: "cargo xtask __schedule began mutation",
+        says: "the start of the mutation job's run recorded, as its service starts it",
+    }],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "began",
+        "Record the start of a job's run, as systemd starts it",
+    )
+};
+
+/// `__schedule ended`: a run's end recorded, as its service's
+/// `ExecStopPost=` starts it.
+pub static ENDED: Command = Command {
+    description: "Records the end of the job's run in ~/.local/state/atomos-jobs, as systemd \
+                  says it to the service's ExecStopPost=, where alone it runs -- after a clean \
+                  end, a failure and a stop at the machine's shutdown alike: its result, how \
+                  its main process ended, and where it did not end well the last line the run \
+                  said after its start's cursor, never another run's. Exit 1 where it is not \
+                  run there or the record cannot be written.",
+    operands: &[Operand::new(JOB, Arity::One, "the job, by its name")],
+    examples: &[Example {
+        line: "cargo xtask __schedule ended mutation",
+        says: "the end of the mutation job's run recorded, as its service stops",
+    }],
+    exits: TASK_EXITS,
+    ..Command::named(
+        "ended",
+        "Record the end of a job's run, as systemd stops it",
     )
 };
 
@@ -201,6 +266,17 @@ pub static SCHEDULE: Command = Command {
                   and timer to what they must be.",
     commands: &[&LIST, &SHOW, &RUN, &INSTALL],
     ..Command::named("schedule", "The CI's scheduled jobs, each defined once")
+};
+
+/// `__schedule`: what the drop-in beside a judged job's service starts,
+/// systemd's alone, no person's.
+pub static RUNS_RECORDED: Command = Command {
+    shown: false,
+    commands: &[&BEGAN, &ENDED],
+    ..Command::named(
+        "__schedule",
+        "Record a scheduled job's runs, as systemd starts and stops them",
+    )
 };
 
 /// `component confirm`: an item of the upstream watch said read.

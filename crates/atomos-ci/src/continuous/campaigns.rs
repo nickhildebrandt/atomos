@@ -14,6 +14,9 @@
 use super::tables::Second;
 use super::{is_name, is_revision};
 
+/// The record's file in the results directory.
+pub const RECORD: &str = "fuzzing.tsv";
+
 /// How a campaign ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Ended {
