@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Why a line of a table is no row, and where: the crate's one refusal of a
 //! row, whichever reader refused it -- a [`crate::Form`]'s, a
