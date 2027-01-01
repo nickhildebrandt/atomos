@@ -227,6 +227,24 @@ fn activated(machine: &Machine) -> usize {
     plain(&machine.said()).matches(ACTIVATED).count()
 }
 
+/// `machine`'s session up as NetworkManager says it too ([`ACTIVATED`]),
+/// after the keyring said `came_up`: counted before its line, the
+/// activation up after the dead line would be this one, and the restart
+/// would meet the next one under way, whose cut the keyring waits out as a
+/// refusal's.
+fn up_as_network_manager_says(machine: &Machine, came_up: &str) {
+    let up = machine.waiting_for(
+        "the session's activation up",
+        Timeout::Scenario.duration(),
+        |said| {
+            let said = plain(said);
+            said.find(came_up)
+                .is_some_and(|at| said[at..].contains(ACTIVATED))
+        },
+    );
+    assert!(plain(&up).contains(ACTIVATED));
+}
+
 /// Verifies: REQ-VAULT-354, REQ-PPPOE-12. Technique: scenario. Oracle:
 /// specification. A session the provider refuses is dialled again only
 /// after the one rule's waits, half a minute and then a minute, while its
@@ -293,6 +311,7 @@ fn refused_cut_and_restarted(at: &Path, provider: &Concentrator, machine: &Machi
     let said = plain(&machine.until(&[came_up], Timeout::Scenario.duration()));
     assert_eq!(said.matches(came_up).count(), 1, "said once");
 
+    up_as_network_manager_says(machine, came_up);
     // The line dead, and the session hung up: the machine's dials reach no
     // password, and none is waited out as a refusal's.
     let activations = activated(machine);
