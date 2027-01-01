@@ -6,7 +6,7 @@
 //! the `json!` macro over expressions of every shape; `Debug` showing
 //! each kind as its variant; and a map kept in the order of its keys.
 //!
-//! Ported from `serde_json` 1.0.157's `tests/test.rs`, `tests/map.rs` and
+//! Ported from `serde_json` 1.0.158's `tests/test.rs`, `tests/map.rs` and
 //! `tests/debug.rs`, each upstream test one test here named for what it
 //! holds; `ATTRIBUTION.md` lists which. Upstream's indented `Debug` text,
 //! written with `indoc`, is written out here. Technique: example-based

@@ -612,8 +612,18 @@ impl OutputStyle {
                     value,
                     sorted: self.sorted,
                 };
-                atomos_json::to_writer_styled(&mut *output, &written, &style)
-                    .map_err(|_| Ended::Output)?;
+                // An output not written ends the run with the status 2;
+                // the writer's refusal of a value nested past the depth its
+                // reader reads is said, a failed output not.
+                atomos_json::to_writer_styled(&mut *output, &written, &style).map_err(
+                    |error| match error.classify() {
+                        atomos_json::Category::Io => Ended::Output,
+                        _ => Ended::Usage(format!(
+                            "error: cannot write the value: {}",
+                            atomos_error::said(&error)
+                        )),
+                    },
+                )?;
             }
         }
         let after: &[u8] = match self.raw {
@@ -1752,6 +1762,23 @@ mod tests {
             assert_eq!((refused.status, refused.output.as_str()), (2, ""));
         }
 
+        /// Verifies: REQ-JQ-2. Technique: boundary. Oracle: specification
+        /// (an output not written ends the run with the status 2; atomos-json
+        /// writes no deeper than it reads, 127 nested arrays and objects, and
+        /// refuses a value made deeper, which is said).
+        #[test]
+        fn a_value_made_past_the_writer_s_depth_is_refused_in_words() {
+            let nested = |depth: usize| format!("{}{}", "[".repeat(depth), "]".repeat(depth));
+            let written = ran(&["-c", "[.]"], &nested(126));
+            assert_eq!((written.status, written.output), (0, format!("{}\n", nested(127))));
+            let refused = ran(&["-c", "[.]"], &nested(127));
+            assert_eq!(refused.status, 2, "{refused:?}");
+            assert!(
+                refused.error.starts_with("jq: error: cannot write the value: "),
+                "{refused:?}"
+            );
+        }
+
         /// Verifies: REQ-JQ-6. Technique: boundary. Oracle: specification
         /// (C-DEPTH-1: the filter's reader counts its nesting against
         /// `MOST_DEPTH`, 128, each operator of a chain but `,` one level,
@@ -1773,7 +1800,10 @@ mod tests {
                 |depth| format!(".a{}", ".a".repeat(depth)),
                 |depth| format!("{}1", "-".repeat(depth)),
                 |depth| format!("{}1{}", "\"\\(".repeat(depth), ")\"".repeat(depth)),
-                |depth| format!("{}1{}", "[".repeat(depth), "]".repeat(depth)),
+                // An array one level shallower, its element in parentheses:
+                // the filter nests to the bound, the value it makes stays
+                // within the writer's depth, 127 levels.
+                |depth| format!("{}(1){}", "[".repeat(depth - 1), "]".repeat(depth - 1)),
                 |depth| format!("{}1", "try ".repeat(depth)),
                 |depth| {
                     format!(
