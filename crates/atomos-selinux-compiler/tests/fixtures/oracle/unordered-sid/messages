@@ -1,0 +1,3 @@
+SID init not in sidorder statement at /cases/unordered-sid/policy.cil:5
+Failed to resolve AST
+Failed to compile cildb: -1
