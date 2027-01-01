@@ -970,8 +970,31 @@ pub(crate) fn resolution(project: &Path) -> Result<Arc<Resolution>, Error> {
 ///
 /// As [`resolution`].
 fn resolution_with(project: &Path, commands: Commands) -> Result<Arc<Resolution>, Error> {
+    resolution_of_with(project, hand_written(project)?, commands)
+}
+
+/// [`resolution`], of the project's file as `source` says it rather than as
+/// it is written: what a command reads of the file it is about to write,
+/// its machines' files as they are.
+///
+/// # Errors
+///
+/// As [`resolution`]'s.
+pub(crate) fn resolution_of(project: &Path, source: String) -> Result<Arc<Resolution>, Error> {
+    resolution_of_with(project, source, NOT_RUNNING)
+}
+
+/// [`resolution_of`], every file of the project resolved as `commands` says.
+///
+/// # Errors
+///
+/// As [`resolution`]'s.
+fn resolution_of_with(
+    project: &Path,
+    source: String,
+    commands: Commands,
+) -> Result<Arc<Resolution>, Error> {
     let display = project.display().to_string();
-    let source = hand_written(project)?;
     let (mut read, variables, standing) = project_read_with(project, &display, &source, commands)?;
     // The generation of each secret its workloads project, as the vault
     // beside it says it in the clear (roadmap M5.37). A vault that does

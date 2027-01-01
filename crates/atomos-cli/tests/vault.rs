@@ -1232,7 +1232,19 @@ fn lost_with_its_copies(at: &Path) {
 
 /// A vault with the configuration's one entry in it, `pppoe-isp`.
 fn filled(name: &str) -> Workspace {
-    let at = project_of_gw(name);
+    filled_in(project_of_gw(name))
+}
+
+/// [`filled`], of a project that writes its plane on gw: one that admits a
+/// second administrator, as a project without a plane has one
+/// (D-20261229-2152-16).
+fn filled_with_a_plane(name: &str) -> Workspace {
+    filled_in(common::vault::project_of_gw_with_a_plane(name))
+}
+
+/// The vault of the project in `at` made by ada, with its one entry in it,
+/// `pppoe-isp`.
+fn filled_in(at: Workspace) -> Workspace {
     let (ok, said) = run(&at, &ADA, &[PHRASE, PHRASE]);
     assert!(ok, "{said}");
     let (ok, said) = stored(
@@ -1536,7 +1548,7 @@ fn an_entry_renamed_keeps_its_secret_and_its_references_are_named() {
 }
 
 fn an_administrator_admitted_opens_every_entry_and_one_removed_nothing_new() {
-    let at = filled("admitted");
+    let at = filled_with_a_plane("admitted");
     let anna = at.join("anna/id_atomos");
     let as_anna = |arguments: &[&str], typed: &[&str]| common::run_as(&at, &anna, arguments, typed);
 
@@ -1644,7 +1656,7 @@ fn an_administrator_admitted_opens_every_entry_and_one_removed_nothing_new() {
 }
 
 fn the_first_administrator_removed_leaves_the_remover_first() {
-    let at = filled("founder");
+    let at = filled_with_a_plane("founder");
     let anna = at.join("anna/id_atomos");
     common::asks(&at, &anna, "anna", PHRASE);
     let (ok, said) = run(
@@ -2154,7 +2166,7 @@ fn a_vault_of_another_form_beside_a_project_is_refused_and_never_taken() {
 }
 
 fn an_admission_that_would_lose_its_admitter_is_refused_and_one_removed_is_admitted_again() {
-    let at = filled("orphaned");
+    let at = filled_with_a_plane("orphaned");
     let anna = at.join("anna/id_atomos");
     let bert = at.join("bert/id_atomos");
     common::asks(&at, &anna, "anna", PHRASE);
@@ -2231,7 +2243,7 @@ fn a_vault_encrypted_to_keys_nobody_lists_is_not_taken_by_a_new_first_administra
 }
 
 fn a_vault_made_for_the_listed_administrators_holds_what_is_put_in_and_taken_out() {
-    let at = project_of_gw("made-for-the-list");
+    let at = common::vault::project_of_gw_with_a_plane("made-for-the-list");
     let (ok, said) = run(
         &at,
         &["admin", "init", "ada", "--mail", "ada@example.org"],
@@ -2360,7 +2372,7 @@ fn two_commands_that_write_the_vault_at_once_each_keep_what_the_other_wrote() {
 }
 
 fn a_key_swapped_into_a_pending_entry_is_refused_and_the_one_vouched_for_admitted() {
-    let at = filled("swapped-key");
+    let at = filled_with_a_plane("swapped-key");
     let anna = at.join("anna/id_atomos");
     let eve = at.join("eve/id_atomos");
     common::asks(&at, &anna, "anna", PHRASE);
@@ -2438,7 +2450,7 @@ fn a_key_swapped_into_a_pending_entry_is_refused_and_the_one_vouched_for_admitte
 }
 
 fn a_list_changed_behind_the_vault_s_back_is_refused_naming_the_difference() {
-    let at = filled("swapped-list");
+    let at = filled_with_a_plane("swapped-list");
     let anna = at.join("anna/id_atomos");
     common::asks(&at, &anna, "anna", PHRASE);
     let anna_s = fingerprint_of(&anna);
@@ -2658,6 +2670,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "rotation_makes_a_derived_key_anew_and_says_what_is_to_be_built_again",
         body: rotation::rotation_makes_a_derived_key_anew_and_says_what_is_to_be_built_again,
+    },
+    Test {
+        name: "a_successor_removing_the_one_gone_is_told_how_each_derived_key_is_made_anew",
+        body: rotation::a_successor_removing_the_one_gone_is_told_how_each_derived_key_is_made_anew,
     },
     Test {
         name: "the_root_made_anew_makes_each_machine_s_telemetry_certificate_anew_under_it",

@@ -168,7 +168,9 @@ const WRITES: &[(&str, &[Shared])] = &[
 ];
 
 /// The project of three machines SSH answers on, `gw` its network's
-/// provider.
+/// provider, and its plane on `nas`, off the perimeter: it has two
+/// administrators, whom only a project with a plane admits
+/// (D-20261229-2152-16).
 const PROJECT: &str = "name: office
 domain: office.example.com
 sites:
@@ -186,6 +188,7 @@ machines:
     instances: one
   - name: fw
     instances: one
+plane: nas
 ";
 
 /// A machine of [`PROJECT`]'s, its network's provider where `provides`:

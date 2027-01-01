@@ -201,6 +201,9 @@ Four words of the owner came after the study and change it:
   administrators follow groups, from Identity or without it from the
   project's file, several either way (D-20261227-1526-31), and a new one
   is in force once an existing one has signed (D-20261228-0305-4).
+  *Changed 2026-12-30* (planelessone; the owner, D-20261229-2152-16):
+  "several either way" holds with a plane alone; without one a project has
+  one administrator again.
 
 The study's acts that took effect before any log held them (its "pending"
 acts, carried from device to device while the plane was unreachable) are
@@ -268,7 +271,17 @@ list's grants (Q-491); Identity shows it.
 > own computers keep one log only while they write it one after the other:
 > two appends made at once fork its hash chain, which the next read
 > refuses rather than merges, until the project's store keeps one register
-> for all of them (roadmap M9.38).
+> for all of them (roadmap M9.38). *Changed 2026-12-30* (planelessone;
+> the owner, D-20261229-2152-16): the change of 2026-12-28 is taken back
+> for its count -- a project without a plane has one administrator again,
+> and an owner's grant of a second person is refused before the register
+> is asked (`atomos_config::project::administration::beyond_the_one`); the
+> recovery key's grant of a successor where the administrator is gone
+> (D-20261229-2152-17) is judged by the register's rule and logged, and
+> `atomos validate` refuses the project until it names one administrator,
+> or sets up a plane; the register's rule refuses the successor's removal
+> of the one gone, which the key it removes or four eyes holding `full`
+> sign. One administrator writes the register, so its log does not fork.
 
 > **Amended 2026-12-31** (the coordinator's L2 on simpler-r30, 2026-12-30, and his r29 L4 (b):
 > "a lock is an entry of the one list of locked keys, by the key's digest"; written by the block
@@ -552,8 +565,9 @@ and reads it before every push and every `ssh`; "majority" does not apply,
 and a project without the plane has exactly one administrator
 (D-20261225-0852), who acts alone -- *changed 2026-12-28* (adminidentity):
 as many as its owners admit, each acting alone on their own permission
-(D-20261227-1526-31, D-20261227-1912). The devices' `sshd` table is compiled
-from the image's administrator list; a change of that list reaches the
+(D-20261227-1526-31, D-20261227-1912) -- *changed 2026-12-30*
+(planelessone): one again, as first decided (D-20261229-2152-16). The
+devices' `sshd` table is compiled from the image's administrator list; a change of that list reaches the
 devices with the next image, [0078](0078-the-tpm-anchored-minimum-version.md)'s
 minimum version holding older images. *Changed 2026-12-31*
 (registerbegunsealed; the coordinator's cut of 2026-12-29 and rule on

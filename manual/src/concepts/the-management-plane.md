@@ -48,11 +48,14 @@ version may arrive on (`updates.reachable_from`), so that the receiver is
 opened on no network the internet reaches into.
 
 Administrators are no reason for a plane either. A project without a
-plane has one administrator, with an entry and a key of their own in the
-project's file (the owner, D-20261229-2152-16; [administrators and their
-rights](administrators-and-rights.md)). Where the plane runs atomos
-Identity, who is an administrator follows the project's groups there
-(D-20261227-1526-31).
+plane has one administrator, who may do everything, with an entry and a
+key of their own in the project's file (the owner, 2026-12-25,
+D-20261225-0852, and again 2026-12-29, D-20261229-2152-16): `atomos
+validate` refuses a file that admits a second person, and `atomos admin
+add` refuses to admit one, before anything is written. Several
+administrators are a plane's, whose atomos Identity admits them; a
+project that wants them writes its `plane` ([administrators and their
+rights](administrators-and-rights.md)).
 
 A machine's file read with no project beside it -- `atomos validate` given
 one file, atomos's own prober among them -- is always an image project's

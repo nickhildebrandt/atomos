@@ -6,7 +6,10 @@
 //! large project (`sole-owner-at-organisation-scale`, D-20261227-1912
 //! as drafted), too many at any scale (`too-many-owners`,
 //! D-20261225-0852), and an entry no administrator has admitted
-//! (`administrator-not-admitted`, D-20261228-0305-4).
+//! (`administrator-not-admitted`, D-20261228-0305-4) -- and the one count
+//! beneath them all: a project without a plane has one administrator
+//! (D-20261225-0852, D-20261229-2152-16), a second refused at its
+//! admission, so that several owners are a plane's.
 
 mod common;
 
@@ -37,6 +40,13 @@ fn gateway_of(blocks: &str, serving: bool) -> Result<Config, Error> {
 /// `gw` read and assembled, or why not, said.
 fn read_gw(blocks: &str, serving: bool) -> Config {
     gateway_of(blocks, serving).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// `blocks` with the project's plane written on `gw`: a project with a
+/// Management Plane, whose atomos Identity admits several administrators
+/// -- one without has one (D-20261225-0852, D-20261229-2152-16).
+fn with_a_plane(blocks: &str) -> String {
+    format!("{blocks}plane: gw\n")
 }
 
 /// The field a finding that holds a configuration was raised at.
@@ -147,10 +157,15 @@ fn one_owner_of_a_large_project_is_one_finding_of_the_project_until_acknowledged
         sole_owner(&read_gw(&grown, true)).and_then(|raised| raised.digest()),
         warning.digest()
     );
-    // Two owners: somebody who sees and can act, and nothing to say.
+    // Two owners, a plane's (D-20261229-2152-16): somebody who sees and can
+    // act, and nothing to say.
     assert_eq!(
         sole_owner(&read_gw(
-            &format!("{}{}", site_of(300), administrators(&["ada", "bert"])),
+            &with_a_plane(&format!(
+                "{}{}",
+                site_of(300),
+                administrators(&["ada", "bert"])
+            )),
             true
         )),
         None
@@ -158,7 +173,13 @@ fn one_owner_of_a_large_project_is_one_finding_of_the_project_until_acknowledged
     // A second administrator who holds no `full` is no second owner
     // (decision 0096): still one, still said.
     let scoped = appointed(&[("ada", Right::Full), ("bert", Right::Diagnostics)]);
-    assert!(sole_owner(&read_gw(&format!("{}{scoped}", site_of(300)), true)).is_some());
+    assert!(
+        sole_owner(&read_gw(
+            &with_a_plane(&format!("{}{scoped}", site_of(300))),
+            true
+        ))
+        .is_some()
+    );
     // No administrator at all: nothing of this.
     assert_eq!(sole_owner(&read_gw(&site_of(300), true)), None);
 }
@@ -167,11 +188,12 @@ fn one_owner_of_a_large_project_is_one_finding_of_the_project_until_acknowledged
 ///
 /// Metamorphic (Q-617, the owner's 02:48 words): what one machine serves or
 /// keeps never changes the project's finding -- the same text and severity
-/// on a machine that serves a network and on one that serves nothing.
+/// on a machine that serves a network and on one that serves nothing, the
+/// project's plane written on it either way.
 #[test]
 fn one_machine_s_exposure_neither_raises_nor_changes_the_project_s_finding() {
     let one = administrators(&["ada"]);
-    let blocks = format!("{}{one}", site_of(300));
+    let blocks = with_a_plane(&format!("{}{one}", site_of(300)));
     let serving = sole_owner(&read_gw(&blocks, true)).expect("raised");
     let quiet = sole_owner(&read_gw(&blocks, false)).expect("raised");
     assert_eq!(serving.text, quiet.text);
@@ -263,7 +285,8 @@ fn waiting_alone() -> String {
 /// (D-20261227-1912; D-20261225-0852; CIS Microsoft 365 Foundations
 /// 1.1.3, "between two and four global admins"). Oracle: the decisions'
 /// thresholds and the risk matrix of NIST SP 800-30 Rev. 1 as atomos
-/// draws it.
+/// draws it. Every project here writes its plane, as one without has one
+/// administrator (D-20261229-2152-16).
 #[test]
 fn too_few_and_too_many_owners_partition_persons_by_tier() {
     let tiers = [
@@ -275,7 +298,10 @@ fn too_few_and_too_many_owners_partition_persons_by_tier() {
     for persons in [0, 1, 2, 4, 5, 6] {
         let listed = owners(persons);
         for (people, tier) in tiers {
-            let config = read_gw(&format!("{}{listed}", site_of(people)), false);
+            let config = read_gw(
+                &with_a_plane(&format!("{}{listed}", site_of(people))),
+                false,
+            );
             assert_eq!(config.scale.tier(), tier);
             let counted = config.administration.as_ref().expect("a list").persons();
             assert_eq!(counted, persons, "{persons} at {tier:?}");
@@ -329,7 +355,7 @@ fn only_admitted_holders_of_full_count_as_owners() {
             .replace("    rights:\n      - right: full\n", "")
             .as_str(),
     );
-    let config = read_gw(&format!("{}{listed}", site_of(300)), false);
+    let config = read_gw(&with_a_plane(&format!("{}{listed}", site_of(300))), false);
     let administration = config.administration.as_ref().expect("a list");
     let names: Vec<&str> = administration
         .owners
@@ -378,7 +404,7 @@ fn a_team_of_three_or_more_owners_only_is_hinted_at_single_rights() {
             if persons > 0 {
                 listed.push_str(waiting_alone().trim_start_matches("administrators:\n"));
             }
-            let config = read_gw(&format!("{}{listed}", site_of(10)), false);
+            let config = read_gw(&with_a_plane(&format!("{}{listed}", site_of(10))), false);
             let label = format!("{persons} owners, narrower {narrower}");
             let administration = config.administration.as_ref().expect("a list");
             assert_eq!(administration.persons(), persons, "{label}");
@@ -434,7 +460,7 @@ fn a_team_of_three_or_more_owners_only_is_hinted_at_single_rights() {
 #[test]
 fn too_many_owners_hold_until_acknowledged_and_another_owner_lapses_it() {
     let five = administrators(&["ada", "bert", "carl", "dora", "erin"]);
-    let config = read_gw(&format!("{}{five}", site_of(20)), false);
+    let config = read_gw(&with_a_plane(&format!("{}{five}", site_of(20))), false);
     let refused = held_by(&config, MANY).expect("held");
     assert_eq!(stopped_field(&refused), "administrators");
     assert!(refused.in_the_project, "acknowledged in the project's file");
@@ -461,10 +487,16 @@ fn too_many_owners_hold_until_acknowledged_and_another_owner_lapses_it() {
         "acknowledge:\n{}",
         common::acknowledging(&config, MANY, None, "five owners share the night watch")
     );
-    let acknowledged = read_gw(&format!("{}{five}{acknowledgement}", site_of(20)), false);
+    let acknowledged = read_gw(
+        &with_a_plane(&format!("{}{five}{acknowledgement}", site_of(20))),
+        false,
+    );
     assert!(held_by(&acknowledged, MANY).is_none());
     let six = administrators(&["ada", "bert", "carl", "dora", "erin", "fynn"]);
-    let grown = read_gw(&format!("{}{six}{acknowledgement}", site_of(20)), false);
+    let grown = read_gw(
+        &with_a_plane(&format!("{}{six}{acknowledgement}", site_of(20))),
+        false,
+    );
     assert!(held_by(&grown, MANY).is_some());
 }
 
@@ -509,9 +541,13 @@ fn an_entry_no_administrator_admitted_is_said_not_in_force() {
     assert!(
         atomos_config::warnings::acknowledged("gw.atomos.yaml", &config.clone().into()).is_ok()
     );
-    // Admitted, nothing is said of anyone.
+    // Admitted, nothing is said of anyone: two, in a project with a plane.
     let two = read_gw(
-        &format!("{}{}", site_of(4), administrators(&["ada", "bert"])),
+        &with_a_plane(&format!(
+            "{}{}",
+            site_of(4),
+            administrators(&["ada", "bert"])
+        )),
         false,
     );
     assert!(
@@ -521,22 +557,23 @@ fn an_entry_no_administrator_admitted_is_said_not_in_force() {
     );
 }
 
-/// Verifies: REQ-PLANE-10. Technique: state-transition. Oracle: specification.
+/// Verifies: REQ-PLANE-10, REQ-IDENTITY-324. Technique: state-transition. Oracle: specification.
 ///
-/// State transition from one administrator to several and through a plane
-/// and back (D-20261227-1526-31, D-20261228-0305-4): one owner; a second
-/// owner admitted by the first, the project still an image project, the
-/// machine serving a network or not (D-20261229-2348-3); its plane written
-/// on that machine, which makes it managed; and the plane taken away, an
-/// image project again.
-/// At every step the owners are the same persons with the same keys -- the
-/// first never loses hers, and no step asks anyone to leave -- and every
-/// machine takes a version signed by any of them.
+/// State transition from one administrator to two and through a plane and
+/// back (D-20261225-0852, D-20261229-2152-16; D-20261228-0305-4): one
+/// owner, an image project; a second owner admitted by the first, refused
+/// while the project writes no plane; the plane written on a machine that
+/// serves nothing, which makes it managed and takes both; the machine
+/// serving a network, still managed by the same plane; the plane taken
+/// away, refused again; and the second removed, an image project of one
+/// again. At every step it reads, the owners are the same persons with the
+/// same keys -- the first never loses hers -- and every machine takes a
+/// version signed by any of them.
 #[test]
-fn administrators_stay_whole_from_one_to_several_through_a_plane_and_back() {
+fn administrators_go_from_one_to_several_only_through_a_plane_and_back() {
     let two = administrators(&["ada", "bert"]);
     let (one, _) = two.split_once("  - name: bert").expect("bert's entry");
-    let read = |listed: &str, serving: bool| read_gw(&format!("{}{listed}", site_of(4)), serving);
+    let blocks = |listed: &str| format!("{}{listed}", site_of(4));
     let image = plane::Management::Image(plane::Unmanaged::Untriggered);
     let owners_of = |config: &Config| -> Vec<(String, String)> {
         let published = config.published.as_ref().expect("signed versions");
@@ -546,30 +583,228 @@ fn administrators_stay_whole_from_one_to_several_through_a_plane_and_back() {
             .map(|owner| (owner.name.clone(), owner.key.fingerprint()))
             .collect()
     };
-    let alone = read(one, false);
+    let alone = read_gw(&blocks(one), false);
     assert_eq!(alone.management, image);
     let ada = owners_of(&alone);
     assert_eq!(ada.len(), 1);
-    let several = read(&two, true);
-    assert_eq!(several.management, image);
+    let refused = |text: &str, serving: bool| match gateway_of(text, serving) {
+        Err(Error::Contradiction(contradiction)) => contradiction.primary.field,
+        other => panic!("refused: {other:?}"),
+    };
+    assert_eq!(refused(&blocks(&two), false), "administrators.admitted");
+    let several = read_gw(&with_a_plane(&blocks(&two)), false);
+    assert!(
+        matches!(several.management, plane::Management::Plane { .. }),
+        "{:?}",
+        several.management
+    );
     let both = owners_of(&several);
     assert_eq!(both[0], ada[0], "ada keeps her key");
     assert_eq!(both.len(), 2);
-    let managed = read(&format!("{two}plane: gw\n"), true);
-    assert!(
-        matches!(managed.management, plane::Management::Plane { .. }),
-        "{:?}",
-        managed.management
-    );
-    assert_eq!(owners_of(&managed), both);
-    let back = read(&two, true);
+    let serving = read_gw(&with_a_plane(&blocks(&two)), true);
+    assert!(matches!(
+        serving.management,
+        plane::Management::Plane { .. }
+    ));
+    assert_eq!(owners_of(&serving), both);
+    assert_eq!(refused(&blocks(&two), false), "administrators.admitted");
+    let back = read_gw(&blocks(one), false);
     assert_eq!(back.management, image);
-    assert_eq!(owners_of(&back), both);
-    for config in [&alone, &several, &managed, &back] {
+    assert_eq!(owners_of(&back), ada);
+    for config in [&alone, &several, &serving, &back] {
         assert!(
             atomos_config::warnings::of_the_configuration(&config.clone().into())
                 .iter()
                 .all(|warning| warning.id() != "administrator-not-admitted")
         );
     }
+}
+
+/// The line of `blocks`, a project file's opening, at which the entry of
+/// `name` writes who admitted them.
+fn admission_line(blocks: &str, name: &str) -> u64 {
+    let entry = blocks
+        .lines()
+        .position(|line| line == format!("  - name: {name}"))
+        .expect("the entry");
+    let by = blocks
+        .lines()
+        .skip(entry)
+        .position(|line| line.starts_with("      by: "))
+        .expect("its admission");
+    u64::try_from(entry + by + 1).expect("a line")
+}
+
+/// Verifies: REQ-IDENTITY-324. Technique: decision-table. Oracle: specification.
+///
+/// One administrator without a plane (the owner, D-20261225-0852 and
+/// D-20261229-2152-16): a decision table over the persons in force -- one,
+/// one beside a person who asked, two of `full`, a second of a narrower
+/// right, three -- and the plane, written or not. Without a plane a second
+/// person in force is refused at their admission, the first's beside it,
+/// with the sentence that names the decision and the way to several; the
+/// third is not said, as the second already is. With a plane every row
+/// reads.
+#[test]
+fn a_project_without_a_plane_has_one_administrator_and_a_second_is_refused_at_its_admission() {
+    let asked = {
+        let bert = administrators(&["bert"]);
+        let (entry, _) = bert.split_once("    admitted:").expect("its admission");
+        entry
+            .trim_start_matches("administrators:\n")
+            .replace("    rights:\n      - right: full\n", "")
+    };
+    let rows: [(String, Option<&str>); 5] = [
+        (administrators(&["ada"]), None),
+        (format!("{}{asked}", administrators(&["ada"])), None),
+        (administrators(&["ada", "bert"]), Some("bert")),
+        (
+            appointed(&[("ada", Right::Full), ("bert", Right::Lock)]),
+            Some("bert"),
+        ),
+        (administrators(&["ada", "bert", "carl"]), Some("bert")),
+    ];
+    for (listed, second) in rows {
+        let blocks = format!("{}{listed}", site_of(4));
+        let label = format!("second: {second:?}");
+        assert!(gateway_of(&with_a_plane(&blocks), false).is_ok(), "{label}");
+        let read = gateway_of(&blocks, false);
+        let Some(second) = second else {
+            assert!(read.is_ok(), "{label}");
+            continue;
+        };
+        let Err(Error::Contradiction(refused)) = read else {
+            panic!("{label}: {read:?}");
+        };
+        assert_eq!(refused.primary.field, "administrators.admitted", "{label}");
+        assert_eq!(
+            refused.primary.location.line,
+            admission_line(&blocks, second),
+            "{label}"
+        );
+        assert_eq!(refused.related.len(), 1, "{label}");
+        assert_eq!(
+            refused.related[0].location.line,
+            admission_line(&blocks, "ada"),
+            "{label}"
+        );
+        assert_eq!(
+            refused.problem,
+            format!("gw admits {second} beside ada, and writes no `plane`"),
+            "{label}"
+        );
+        assert!(
+            refused.remedy.starts_with(&format!(
+                "gw has no Management Plane, and a project without one has one \
+                 administrator (D-20261229-2152-16), ada, where {second} is a second: several \
+                 administrators are a plane's, whose atomos Identity admits them"
+            )) && refused
+                .remedy
+                .contains("name one administrator, or set up a plane"),
+            "{label}: {}",
+            refused.remedy
+        );
+    }
+}
+
+/// Verifies: REQ-IDENTITY-324. Technique: partition. Oracle: specification.
+///
+/// The one function both callers ask (D-20261229-2152-16), read of a
+/// project as `atomos admin add` reads it: a person admitted now is a
+/// second beside the one in force, and said so; the one in force admitted
+/// again is none; the project's first admission, with nobody in force,
+/// is none; with a plane, nobody is. A key renewed is the same person's:
+/// an owner with two keys in her history is one, and reads.
+#[test]
+fn the_one_count_counts_a_person_admitted_now_and_never_a_key_of_one_s_own() {
+    let read = |blocks: &str| {
+        atomos_config::project::read("atomos.project.yaml", &common::projects::project_of(blocks))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
+    let one = read(&administrators(&["ada"]));
+    let second = administration::beyond_the_one(&one, Some("bert")).expect("a second");
+    assert_eq!(
+        (second.one.as_str(), second.second.as_str()),
+        ("ada", "bert")
+    );
+    assert_eq!(second.second_at, None);
+    assert!(
+        second
+            .to_string()
+            .contains("ada, where bert would be a second"),
+        "{second}"
+    );
+    assert_eq!(administration::beyond_the_one(&one, Some("ada")), None);
+    assert_eq!(administration::beyond_the_one(&one, None), None);
+    // Two in force already: the person admitted now is the one named, and
+    // one of the two is named at their admission.
+    let two = read(&administrators(&["ada", "bert"]));
+    let now = administration::beyond_the_one(&two, Some("carl")).expect("a third");
+    assert_eq!((now.second.as_str(), now.second_at), ("carl", None));
+    let written = administration::beyond_the_one(&two, Some("bert")).expect("a second");
+    assert_eq!(written.second, "bert");
+    assert!(written.second_at.is_some());
+    let asked = {
+        let listed = administrators(&["ada"]);
+        let (entry, _) = listed.split_once("    admitted:").expect("its admission");
+        entry.replace("    rights:\n      - right: full\n", "")
+    };
+    assert_eq!(
+        administration::beyond_the_one(&read(&asked), Some("ada")),
+        None
+    );
+    let planed = read(&with_a_plane(&administrators(&["ada"])));
+    assert_eq!(administration::beyond_the_one(&planed, Some("bert")), None);
+    // Her own renewed key: one person, and a project that reads.
+    let renewed = common::administrators::renewed_owner("ada");
+    assert_eq!(administration::beyond_the_one(&read(&renewed), None), None);
+    let config = read_gw(&format!("{}{renewed}", site_of(4)), false);
+    assert_eq!(config.administration.as_ref().expect("a list").persons(), 1);
+}
+
+/// Verifies: REQ-IDENTITY-104. Technique: decision-table. Oracle: specification.
+///
+/// Decision table over the owners -- none, one -- and the plane: a large
+/// project with too few owners is said either way (D-20261227-1912), and
+/// the way to a second names what the project allows -- without a plane,
+/// which has one administrator (D-20261229-2152-16), the plane; with one,
+/// `atomos admin add`.
+#[test]
+fn too_few_owners_name_the_plane_as_the_way_to_a_second_where_there_is_none() {
+    let large = |listed: &str, planed: bool| {
+        let blocks = format!("{}{listed}", site_of(300));
+        let blocks = if planed {
+            with_a_plane(&blocks)
+        } else {
+            blocks
+        };
+        sole_owner(&read_gw(&blocks, false)).expect("raised").text
+    };
+    let one = administrators(&["ada"]);
+    let without = large(&one, false);
+    assert!(
+        without.contains(
+            "a project without a Management Plane has one administrator (D-20261229-2152-16)"
+        ) && without.contains("`plane`")
+            && !without.contains("atomos admin add"),
+        "{without}"
+    );
+    let with = large(&one, true);
+    assert!(
+        with.contains("`atomos admin add --right full` by ada") && !with.contains("2152-16"),
+        "{with}"
+    );
+    let none = waiting_alone();
+    let without = large(&none, false);
+    assert!(
+        without.starts_with("no administrator the project admits holds `full`")
+            && without.contains("D-20261229-2152-16")
+            && without.contains("--recovery --right full`, who then removes any other"),
+        "{without}"
+    );
+    let with = large(&none, true);
+    assert!(
+        with.contains("two persons who hold `full`") && !with.contains("2152-16"),
+        "{with}"
+    );
 }

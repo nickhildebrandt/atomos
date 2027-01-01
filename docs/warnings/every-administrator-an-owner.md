@@ -21,7 +21,8 @@ note[every-administrator-an-owner]: all 3 administrators of the project hold `fu
 
 Where there are more than four owners,
 [`too-many-owners`](too-many-owners.md) is said instead, as it asks the
-same.
+same. A team is a plane's: a project without a Management Plane has one
+administrator (the owner, D-20261225-0852 and D-20261229-2152-16).
 
 ## Why it is a hint
 
