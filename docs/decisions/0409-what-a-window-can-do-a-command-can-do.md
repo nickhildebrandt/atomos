@@ -1,12 +1,15 @@
 # 0409 -- What a window can do, a command can do: one function, two faces; one command-line standard for every program
 
-**Date:** 2026-12-28 · **Status:** accepted: points 1, 3, 5 and 7's
-choice -- a command for what a window does and makes sense on a command
-line, on the same library, the app bringing it, app and command chosen
-apart, the commands on a standard that follows the industry's -- the
-owner's (2026-12-27 15:26, D-20261227-1526-25), and the Fonts and
-Characters apps dropped with their commands (D-20261227-1526-29); point 2's
-terminal and point 4's command shown, the coordinator's on the owner's
+**Date:** 2026-12-28 · **Status:** amended 2026-12-31 by 0457 (point 4: an
+action declares its parameter, result and effect, and every interactive
+handler is bound to a declared action; point 2's screen capture and
+clipboard for AI clients, each by a grant of its own); accepted: points 1,
+3, 5 and 7's choice -- a command for what a window does and makes sense on
+a command line, on the same library, the app bringing it, app and command
+chosen apart, the commands on a standard that follows the industry's --
+the owner's (2026-12-27 15:26, D-20261227-1526-25), and the Fonts and
+Characters apps dropped with their commands (D-20261227-1526-29); point
+2's terminal and point 4's command shown, the coordinator's on the owner's
 earlier words (2026-12-27 16:27, D-20261227-1627 and -1627-2, the study's
 questions F1 and F2); point 11 the owner's (2026-12-27 19:36,
 D-20261227-1936-3), its compatible programs' locale the coordinator's
@@ -44,7 +47,11 @@ D-20261223-0828, D-20261223-0852-2, D-20261224-0145-2, D-20261224-0145-4,
 D-20261226-1736, D-20261226-1701, D-20261227-1526-3, D-20261227-1526-24,
 D-20261227-1912-7, D-20261227-2310, decisions 0071, 0216, 0264, 0298,
 0318 and 0399; the record 0299 of the commands domain, not in this tree
-yet, and the record 0335 of the operations service (their notes below)
+yet, and the record 0335 of the operations service (their notes below) ·
+**Amended by:** [0457](0457-one-optional-ai-interface-over-the-model-context-protocol.md)
+(2026-12-31, D-20261231-1818 and the coordinator's rulings Q2 and N4:
+point 4's declaration holds parameter, result and effect; point 2's
+capture and clipboard for AI clients)
 
 ## Context
 
@@ -250,3 +257,30 @@ construction.
 - To reverse it is to drop the parity field and its table, and to scope
   the standard back to `atomos`; nothing shipped depends on it before the
   commands are built.
+
+## Amended 2026-12-31: an action's parameter, result and effect
+
+[0457](0457-one-optional-ai-interface-over-the-model-context-protocol.md)
+(the owner's D-20261231-1818: "Every action is declared once and serves
+menu, shortcut, command and tool alike"; the coordinator's rulings Q2 and
+N4 of 2026-12-31 on the study 00-aiinterface):
+
+- **Point 4:** the declaration of every action of a window on atomos's own
+  UI library holds, beside the command that does the same or its reason,
+  the types of its parameter and its result and its effect, one of
+  `reads`, `changes`, `destroys`, `sends`, `grants` or `pays`. The
+  declared effect is the floor; the app's runtime computes each call's
+  effect from its arguments by the commands' tables (0285 as amended by
+  0457). Where the action names its command, its effect is the effect of
+  the command line the action runs, flags included, as the commands' model
+  gives it -- not its verb's alone. Every interactive handler of a window
+  is bound to a declared action, so that a handler bound to none does not
+  compile; a menu entry, a shortcut, a command and a tool of the AI
+  interface are faces of the one declaration (05-actionparity,
+  00-aideclarations).
+- **Point 2:** "Camera, microphone, screen capture and reading the
+  clipboard stay the windows'" holds for commands typed in a terminal; for
+  an AI client through the AI interface, a picture of an own library's
+  window comes under its `read` grant with secrets masked, and a foreign
+  window's picture and reading the clipboard each by a grant of its own
+  (N4; 0457 point 8). Camera and microphone stay the windows'.
