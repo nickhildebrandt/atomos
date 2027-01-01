@@ -34,29 +34,31 @@ use atomos_syscall_process::process::Signal;
 /// install the machine.
 pub const STATUS: i32 = 1;
 
-/// Why the stop cannot be heard.
-#[derive(Debug, thiserror::Error)]
-pub enum Unheard {
-    /// It cannot be blocked, or its descriptor made.
-    #[error(
-        "systemd's stop, SIGTERM, could not be made one the installation hears (signalfd(2)), \
-         and nothing has been written"
-    )]
-    Signals(#[from] atomos_event_loop::Error),
-    /// The thread the installation runs on while the stop is waited for
-    /// cannot be made.
-    #[error(
-        "the installation has no thread to run on while systemd's stop, SIGTERM, is waited for, \
-         and nothing has been written"
-    )]
-    Thread(#[from] std::io::Error),
-    /// The wait for it failed, after the installation may have begun to
-    /// write.
-    #[error(
-        "systemd's stop, SIGTERM, could not be waited for: the installation goes on, and a stop \
-         ends it as SIGKILL would"
-    )]
-    Unread(#[source] atomos_event_loop::Error),
+atomos_error::error! {
+    /// Why the stop cannot be heard.
+    #[derive(Debug)]
+    pub enum Unheard {
+        /// It cannot be blocked, or its descriptor made.
+        #[error(
+            "systemd's stop, SIGTERM, could not be made one the installation hears (signalfd(2)), \
+             and nothing has been written"
+        )]
+        Signals(#[from] atomos_event_loop::Error),
+        /// The thread the installation runs on while the stop is waited for
+        /// cannot be made.
+        #[error(
+            "the installation has no thread to run on while systemd's stop, SIGTERM, is waited for, \
+             and nothing has been written"
+        )]
+        Thread(#[from] std::io::Error),
+        /// The wait for it failed, after the installation may have begun to
+        /// write.
+        #[error(
+            "systemd's stop, SIGTERM, could not be waited for: the installation goes on, and a stop \
+             ends it as SIGKILL would"
+        )]
+        Unread(#[source] atomos_event_loop::Error),
+    }
 }
 
 /// What an installation says as it is stopped -- how far it came -- kept

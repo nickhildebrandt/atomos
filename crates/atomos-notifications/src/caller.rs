@@ -54,48 +54,50 @@ pub enum Caller {
     Host,
 }
 
-/// Why a sender could not be told.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus did not say who the sender is: gone, or a bus that hands no
-    /// pidfd.
-    #[error("the bus did not say who {sender} is")]
-    Untold {
-        /// The sender's unique name.
-        sender: String,
-        /// Why.
-        #[source]
-        source: connection::Error,
-    },
-    /// The sender is not admitted: of another user than the daemon's
-    /// person ([`CALLERS`]).
-    #[error("{sender} may not notify")]
-    Unadmitted {
-        /// The sender's unique name.
-        sender: String,
-        /// Why.
-        #[source]
-        source: Refusal,
-    },
-    /// Where the sender's process runs could not be read, or it ended
-    /// while it was read.
-    #[error("where {sender} runs could not be read")]
-    Unplaced {
-        /// The sender's unique name.
-        sender: String,
-        /// Why.
-        #[source]
-        source: atomos_peer::Refusal,
-    },
-    /// The sender runs where apps run, and as no app.
-    #[error("{sender} runs as no app where apps run")]
-    Unrecognised {
-        /// The sender's unique name.
-        sender: String,
-        /// Where.
-        #[source]
-        source: unit::Error,
-    },
+atomos_error::error! {
+    /// Why a sender could not be told.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus did not say who the sender is: gone, or a bus that hands no
+        /// pidfd.
+        #[error("the bus did not say who {sender} is")]
+        Untold {
+            /// The sender's unique name.
+            sender: String,
+            /// Why.
+            #[source]
+            source: connection::Error,
+        },
+        /// The sender is not admitted: of another user than the daemon's
+        /// person ([`CALLERS`]).
+        #[error("{sender} may not notify")]
+        Unadmitted {
+            /// The sender's unique name.
+            sender: String,
+            /// Why.
+            #[source]
+            source: Refusal,
+        },
+        /// Where the sender's process runs could not be read, or it ended
+        /// while it was read.
+        #[error("where {sender} runs could not be read")]
+        Unplaced {
+            /// The sender's unique name.
+            sender: String,
+            /// Why.
+            #[source]
+            source: atomos_peer::Refusal,
+        },
+        /// The sender runs where apps run, and as no app.
+        #[error("{sender} runs as no app where apps run")]
+        Unrecognised {
+            /// The sender's unique name.
+            sender: String,
+            /// Where.
+            #[source]
+            source: unit::Error,
+        },
+    }
 }
 
 /// Who `sender` is, as the bus `bus` says within `within`: a process of

@@ -5,12 +5,14 @@
 
 use std::any::Any;
 
-/// A task on another thread that panicked: its panic, as an error.
-#[derive(Debug, Clone, thiserror::Error)]
-#[error("a task panicked: {said}")]
-pub(crate) struct Panicked {
-    /// What the panic said, where it said a text.
-    pub(crate) said: String,
+atomos_error::error! {
+    /// A task on another thread that panicked: its panic, as an error.
+    #[error("a task panicked: {said}")]
+    #[derive(Debug, Clone)]
+    pub(crate) struct Panicked {
+        /// What the panic said, where it said a text.
+        pub(crate) said: String,
+    }
 }
 
 impl From<Box<dyn Any + Send>> for Panicked {

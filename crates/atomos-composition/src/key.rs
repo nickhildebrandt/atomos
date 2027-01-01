@@ -103,46 +103,48 @@ impl fmt::Display for Key {
 /// with its value, or none where the build holds none.
 pub type FactsRead = BTreeMap<String, Option<Vec<u8>>>;
 
-/// Why a resource has no content key.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unkeyed {
-    /// No realiser makes the kind yet, so it has no realiser's epoch.
-    #[error("no realiser makes a resource of the kind {}, so it has no epoch", .0.word())]
-    Unrealised(ResourceKind),
-    /// A kind no computed realiser makes: a command is keyed by
-    /// [`command`], and a download is kept by its pin.
-    #[error("a resource of the kind {} is realised {}, not computed", kind.word(), place.word())]
-    NotComputed {
-        /// Its kind.
-        kind: ResourceKind,
-        /// Where it is realised.
-        place: Place,
-    },
-    /// A read no answer of a view is, whose content therefore cannot be in
-    /// a key: the closure of a recipe's output, which a recipe's own key
-    /// holds (`atomos_recipe::key`).
-    #[error("what {} reads is no answer a key can hold", term::text(read))]
-    Unanswered {
-        /// The read.
-        read: Read,
-    },
-    /// A secret a command is granted with no version to key it by.
-    #[error("the command is granted the secret {0}, and no version of it is known")]
-    Unversioned(Name),
-    /// A set of one kind holding a resource of another, which its kind's
-    /// realiser does not make.
-    #[error(
-        "a resource of the kind {} is no resource of the kind {}, the set's",
-        found.word(),
-        kind.word()
-    )]
-    Mixed {
-        /// The set's kind.
-        kind: ResourceKind,
-        /// The kind of the resource of another, said in place of the
-        /// resource, whose parameters may hold a secret (C-SECRET-1).
-        found: ResourceKind,
-    },
+atomos_error::error! {
+    /// Why a resource has no content key.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unkeyed {
+        /// No realiser makes the kind yet, so it has no realiser's epoch.
+        #[error("no realiser makes a resource of the kind {}, so it has no epoch", .0.word())]
+        Unrealised(ResourceKind),
+        /// A kind no computed realiser makes: a command is keyed by
+        /// [`command`], and a download is kept by its pin.
+        #[error("a resource of the kind {} is realised {}, not computed", kind.word(), place.word())]
+        NotComputed {
+            /// Its kind.
+            kind: ResourceKind,
+            /// Where it is realised.
+            place: Place,
+        },
+        /// A read no answer of a view is, whose content therefore cannot be in
+        /// a key: the closure of a recipe's output, which a recipe's own key
+        /// holds (`atomos_recipe::key`).
+        #[error("what {} reads is no answer a key can hold", term::text(read))]
+        Unanswered {
+            /// The read.
+            read: Read,
+        },
+        /// A secret a command is granted with no version to key it by.
+        #[error("the command is granted the secret {0}, and no version of it is known")]
+        Unversioned(Name),
+        /// A set of one kind holding a resource of another, which its kind's
+        /// realiser does not make.
+        #[error(
+            "a resource of the kind {} is no resource of the kind {}, the set's",
+            found.word(),
+            kind.word()
+        )]
+        Mixed {
+            /// The set's kind.
+            kind: ResourceKind,
+            /// The kind of the resource of another, said in place of the
+            /// resource, whose parameters may hold a secret (C-SECRET-1).
+            found: ResourceKind,
+        },
+    }
 }
 
 /// The content key of `resource`, a kind realised by computation: its

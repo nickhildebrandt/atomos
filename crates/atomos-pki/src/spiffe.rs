@@ -32,60 +32,62 @@ const TRUST_DOMAIN: usize = 255;
 /// The longest an ID is, written as a URI (SPIFFE ID, 2.3).
 const LONGEST: usize = 2048;
 
-/// Why a text is no SPIFFE ID.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unidentified {
-    /// It does not begin `spiffe://`, in lower case.
-    #[error("a SPIFFE ID begins \"spiffe://\", in lower case (SPIFFE ID, 2)")]
-    Scheme,
-    /// The trust domain is empty, longer than 255 bytes, or holds a byte
-    /// that is no lower-case letter, digit, dot, hyphen or underscore -- a
-    /// port's colon and a user's at sign among them.
-    #[error(
-        "{domain:?} is no trust domain: one to 255 lower-case letters, digits, dots, hyphens \
-         and underscores (SPIFFE ID, 2.1)"
-    )]
-    TrustDomain {
-        /// The trust domain, as written.
-        domain: String,
-    },
-    /// A segment of the path is empty, `.` or `..`, or holds a byte that
-    /// is no letter, digit, dot, hyphen or underscore -- a query's question
-    /// mark and a fragment's hash among them.
-    #[error(
-        "{segment:?} is no segment of a SPIFFE ID's path: letters, digits, dots, hyphens and \
-         underscores, never empty, `.` or `..` (SPIFFE ID, 2.2)"
-    )]
-    Segment {
-        /// The segment, as written.
-        segment: String,
-    },
-    /// It is longer than 2048 bytes.
-    #[error("the ID is {length} bytes long, and a SPIFFE ID is 2048 at the most (SPIFFE ID, 2.3)")]
-    Long {
-        /// Its length.
-        length: usize,
-    },
-    /// It names a trust domain alone, where a workload's SVID names a
-    /// workload in it.
-    #[error(
-        "{id} names its trust domain alone, where a workload's SVID names a path in it \
-         (X.509-SVID, 2)"
-    )]
-    Pathless {
-        /// The ID.
-        id: String,
-    },
-    /// Its trust domain is not the project's.
-    #[error("{id} is of the trust domain {domain:?}, and the project's is {project:?} (Q-365)")]
-    Foreign {
-        /// The ID.
-        id: String,
-        /// Its trust domain.
-        domain: String,
-        /// The project's domain.
-        project: String,
-    },
+atomos_error::error! {
+    /// Why a text is no SPIFFE ID.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unidentified {
+        /// It does not begin `spiffe://`, in lower case.
+        #[error("a SPIFFE ID begins \"spiffe://\", in lower case (SPIFFE ID, 2)")]
+        Scheme,
+        /// The trust domain is empty, longer than 255 bytes, or holds a byte
+        /// that is no lower-case letter, digit, dot, hyphen or underscore -- a
+        /// port's colon and a user's at sign among them.
+        #[error(
+            "{domain:?} is no trust domain: one to 255 lower-case letters, digits, dots, hyphens \
+             and underscores (SPIFFE ID, 2.1)"
+        )]
+        TrustDomain {
+            /// The trust domain, as written.
+            domain: String,
+        },
+        /// A segment of the path is empty, `.` or `..`, or holds a byte that
+        /// is no letter, digit, dot, hyphen or underscore -- a query's question
+        /// mark and a fragment's hash among them.
+        #[error(
+            "{segment:?} is no segment of a SPIFFE ID's path: letters, digits, dots, hyphens and \
+             underscores, never empty, `.` or `..` (SPIFFE ID, 2.2)"
+        )]
+        Segment {
+            /// The segment, as written.
+            segment: String,
+        },
+        /// It is longer than 2048 bytes.
+        #[error("the ID is {length} bytes long, and a SPIFFE ID is 2048 at the most (SPIFFE ID, 2.3)")]
+        Long {
+            /// Its length.
+            length: usize,
+        },
+        /// It names a trust domain alone, where a workload's SVID names a
+        /// workload in it.
+        #[error(
+            "{id} names its trust domain alone, where a workload's SVID names a path in it \
+             (X.509-SVID, 2)"
+        )]
+        Pathless {
+            /// The ID.
+            id: String,
+        },
+        /// Its trust domain is not the project's.
+        #[error("{id} is of the trust domain {domain:?}, and the project's is {project:?} (Q-365)")]
+        Foreign {
+            /// The ID.
+            id: String,
+            /// Its trust domain.
+            domain: String,
+            /// The project's domain.
+            project: String,
+        },
+    }
 }
 
 /// A SPIFFE ID, held to the standard's grammar.

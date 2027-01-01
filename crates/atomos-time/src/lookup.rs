@@ -71,16 +71,18 @@ impl Family {
     }
 }
 
-/// Why a name could not be asked, or an answer gives no address.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// A name DNS cannot carry, or none a host is named by.
-    #[error("{0:?} is no name DNS carries")]
-    Name(String),
-    /// The resolver's refusal, its whole response code (RFC 6891 section
-    /// 6.1.3).
-    #[error("the resolver answered with response code {0}")]
-    Refused(u16),
+atomos_error::error! {
+    /// Why a name could not be asked, or an answer gives no address.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// A name DNS cannot carry, or none a host is named by.
+        #[error("{0:?} is no name DNS carries")]
+        Name(String),
+        /// The resolver's refusal, its whole response code (RFC 6891 section
+        /// 6.1.3).
+        #[error("the resolver answered with response code {0}")]
+        Refused(u16),
+    }
 }
 
 /// A query: the addresses it asks for, and its bytes as they are sent.
@@ -157,51 +159,55 @@ pub fn read(answer: &Message, asked: &Query) -> Result<Vec<IpAddr>, Malformed> {
         .collect())
 }
 
-/// Why no address was found.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// No resolver is named.
-    #[error("no resolver is named in {RESOLV_CONF}")]
-    Unnamed,
-    /// The name is none DNS carries, or every resolver's answer was none.
-    #[error(transparent)]
-    Malformed(#[from] Malformed),
-    /// A resolver could not be asked, did not answer in time, or gave an
-    /// answer that does not read.
-    #[error("the resolver gave no answer")]
-    Unanswered(#[from] atomos_dns_exchange::Unanswered),
-    /// Every resolver answered, and none with an address.
-    #[error("{name} has no address")]
-    Addressless {
-        /// The name asked.
-        name: String,
-    },
-    /// No identifier could be drawn for a query (RFC 5452): nothing is
-    /// asked with one foretold, and the next round asks again.
-    #[error("no query was asked")]
-    Unrandom(#[from] atomos_cryptography::random::Unavailable),
-    /// A resolver over TLS took no connection, or did not answer in time.
-    #[error("the resolver {name} at {address} did not answer over TLS")]
-    Unreached {
-        /// The name it proves.
-        name: String,
-        /// Where it was asked.
-        address: SocketAddr,
-        /// What the system said.
-        source: std::io::Error,
-    },
-    /// A resolver over TLS was refused: its chain -- by its root, its name
-    /// or its dates -- or its handshake.
-    #[error("the resolver {name} at {address} was refused over TLS")]
-    Unproven {
-        /// The name it was to prove.
-        name: String,
-        /// Where it was asked.
-        address: SocketAddr,
-        /// Why, boxed: a TLS refusal is many times the size of every other
-        /// way a name goes unanswered.
-        source: Box<tls::Error>,
-    },
+atomos_error::error! {
+    /// Why no address was found.
+    #[derive(Debug)]
+    pub enum Error {
+        /// No resolver is named.
+        #[error("no resolver is named in {RESOLV_CONF}")]
+        Unnamed,
+        /// The name is none DNS carries, or every resolver's answer was none.
+        #[error(transparent)]
+        Malformed(#[from] Malformed),
+        /// A resolver could not be asked, did not answer in time, or gave an
+        /// answer that does not read.
+        #[error("the resolver gave no answer")]
+        Unanswered(#[from] atomos_dns_exchange::Unanswered),
+        /// Every resolver answered, and none with an address.
+        #[error("{name} has no address")]
+        Addressless {
+            /// The name asked.
+            name: String,
+        },
+        /// No identifier could be drawn for a query (RFC 5452): nothing is
+        /// asked with one foretold, and the next round asks again.
+        #[error("no query was asked")]
+        Unrandom(#[from] atomos_cryptography::random::Unavailable),
+        /// A resolver over TLS took no connection, or did not answer in time.
+        #[error("the resolver {name} at {address} did not answer over TLS")]
+        Unreached {
+            /// The name it proves.
+            name: String,
+            /// Where it was asked.
+            address: SocketAddr,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// A resolver over TLS was refused: its chain -- by its root, its name
+        /// or its dates -- or its handshake.
+        #[error("the resolver {name} at {address} was refused over TLS")]
+        Unproven {
+            /// The name it was to prove.
+            name: String,
+            /// Where it was asked.
+            address: SocketAddr,
+            /// Why, boxed: a TLS refusal is many times the size of every other
+            /// way a name goes unanswered.
+            #[source]
+            source: Box<tls::Error>,
+        },
+    }
 }
 
 impl Error {

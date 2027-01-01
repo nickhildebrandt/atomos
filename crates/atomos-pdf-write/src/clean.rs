@@ -23,36 +23,38 @@ use crate::overlay::{Exhausted, Numbers};
 use crate::reopen::{Reopen, Unopened};
 use crate::whole::whole;
 
-/// Why no clean copy was made.
-#[derive(Debug, thiserror::Error)]
-pub enum Uncopied {
-    /// The document is signed: a clean copy would break every signature.
-    #[error("the document is signed; a clean copy would break its signatures")]
-    Signed,
-    /// What the session changed and has not saved breaks the Arlington
-    /// model, or cannot be read: the copy would write it.
-    #[error(transparent)]
-    Unsaved(#[from] crate::draft::Refused),
-    /// The document reaches more objects than a file may number.
-    #[error(transparent)]
-    Exhausted(#[from] Exhausted),
-    /// The copy's streams could not be compressed.
-    #[error("the copy could not be compressed")]
-    Compressed(#[source] std::io::Error),
-    /// The fresh read could not open the copy.
-    #[error(transparent)]
-    Unopened(#[from] Unopened),
-    /// The fresh read could open the copy only by rebuilding its cross
-    /// references: the copy's own do not hold.
-    #[error("the copy's cross references do not hold; the fresh read rebuilt them")]
-    Repaired,
-    /// The fresh read holds an object otherwise than it was written.
-    #[error("object {0} of the copy reads otherwise than it was written")]
-    Otherwise(u32),
-    /// An object of a document made from nothing breaks the Arlington
-    /// model.
-    #[error(transparent)]
-    Broken(#[from] crate::model::Broken),
+atomos_error::error! {
+    /// Why no clean copy was made.
+    #[derive(Debug)]
+    pub enum Uncopied {
+        /// The document is signed: a clean copy would break every signature.
+        #[error("the document is signed; a clean copy would break its signatures")]
+        Signed,
+        /// What the session changed and has not saved breaks the Arlington
+        /// model, or cannot be read: the copy would write it.
+        #[error(transparent)]
+        Unsaved(#[from] crate::draft::Refused),
+        /// The document reaches more objects than a file may number.
+        #[error(transparent)]
+        Exhausted(#[from] Exhausted),
+        /// The copy's streams could not be compressed.
+        #[error("the copy could not be compressed")]
+        Compressed(#[source] std::io::Error),
+        /// The fresh read could not open the copy.
+        #[error(transparent)]
+        Unopened(#[from] Unopened),
+        /// The fresh read could open the copy only by rebuilding its cross
+        /// references: the copy's own do not hold.
+        #[error("the copy's cross references do not hold; the fresh read rebuilt them")]
+        Repaired,
+        /// The fresh read holds an object otherwise than it was written.
+        #[error("object {0} of the copy reads otherwise than it was written")]
+        Otherwise(u32),
+        /// An object of a document made from nothing breaks the Arlington
+        /// model.
+        #[error(transparent)]
+        Broken(#[from] crate::model::Broken),
+    }
 }
 
 /// A whole file made and proven.

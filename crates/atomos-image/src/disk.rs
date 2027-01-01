@@ -153,27 +153,29 @@ pub fn version_of(name: &str) -> Option<&str> {
         .filter(|version| atomos_init::esp::is_version(version))
 }
 
-/// A disk too small to be a boot disk with a pool on it (Q-070): what it
-/// holds, and what it would have to -- each in bytes.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "it holds {} MiB, and a boot disk holds its partition table, an ESP of {} MiB, two slots \
-     of {} MiB for the system with {} MiB of verity each, and at least {} MiB for the pool: \
-     {} MiB in all",
-    .holds / (1 << 20),
-    ESP / (1 << 20),
-    SYSTEM / (1 << 20),
-    VERITY / (1 << 20),
-    .pool.div_ceil(1 << 20),
-    .needs.div_ceil(1 << 20)
-)]
-pub struct TooSmall {
-    /// What it holds.
-    pub holds: u64,
-    /// The least the pool's partition on it is.
-    pub pool: u64,
-    /// All it would have to hold, each part where it is placed.
-    pub needs: u64,
+atomos_error::error! {
+    /// A disk too small to be a boot disk with a pool on it (Q-070): what it
+    /// holds, and what it would have to -- each in bytes.
+    #[error(
+        "it holds {} MiB, and a boot disk holds its partition table, an ESP of {} MiB, two slots \
+         of {} MiB for the system with {} MiB of verity each, and at least {} MiB for the pool: \
+         {} MiB in all",
+        holds / (1 << 20),
+        ESP / (1 << 20),
+        SYSTEM / (1 << 20),
+        VERITY / (1 << 20),
+        pool.div_ceil(1 << 20),
+        needs.div_ceil(1 << 20)
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct TooSmall {
+        /// What it holds.
+        pub holds: u64,
+        /// The least the pool's partition on it is.
+        pub pool: u64,
+        /// All it would have to hold, each part where it is placed.
+        pub needs: u64,
+    }
 }
 
 /// Whether a disk of `bytes`, of `sector`-byte sectors, holds what every
@@ -444,53 +446,55 @@ pub struct Layout<'a> {
     pub whole: Option<u64>,
 }
 
-/// Why a disk could not be written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The disk is smaller than what is laid out on it.
-    #[error("the disk is {whole} sectors, and what is laid out on it {laid}")]
-    Smaller {
-        /// The disk's sectors.
-        whole: u64,
-        /// The layout's.
-        laid: u64,
-    },
+atomos_error::error! {
+    /// Why a disk could not be written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The disk is smaller than what is laid out on it.
+        #[error("the disk is {whole} sectors, and what is laid out on it {laid}")]
+        Smaller {
+            /// The disk's sectors.
+            whole: u64,
+            /// The layout's.
+            laid: u64,
+        },
 
-    /// A system image or its verity partition larger than its slot.
-    #[error(
-        "the {what} is {} MiB ({bytes} bytes), and its slot holds {} MiB ({room} bytes): the \
-         slots are the same on every disk (decision 0061), so a system this large is one no \
-         machine of atomos's can carry -- make it smaller: fewer packages, the large data on a \
-         pool",
-        .bytes.div_ceil(1 << 20),
-        .room / (1 << 20)
-    )]
-    Oversized {
-        /// What is too large: the system image, or its verity partition.
-        what: &'static str,
-        /// How large it is.
-        bytes: u64,
-        /// What its slot holds.
-        room: u64,
-    },
+        /// A system image or its verity partition larger than its slot.
+        #[error(
+            "the {what} is {} MiB ({bytes} bytes), and its slot holds {} MiB ({room} bytes): the \
+             slots are the same on every disk (decision 0061), so a system this large is one no \
+             machine of atomos's can carry -- make it smaller: fewer packages, the large data on a \
+             pool",
+            bytes.div_ceil(1 << 20),
+            room / (1 << 20)
+        )]
+        Oversized {
+            /// What is too large: the system image, or its verity partition.
+            what: &'static str,
+            /// How large it is.
+            bytes: u64,
+            /// What its slot holds.
+            room: u64,
+        },
 
-    /// An installer medium of no machine ([`crate::installer`]).
-    #[error("an installer medium carries at least one machine, and this none")]
-    Unmachined,
+        /// An installer medium of no machine ([`crate::installer`]).
+        #[error("an installer medium carries at least one machine, and this none")]
+        Unmachined,
 
-    /// The ESP could not be written: a name that does not fit FAT, or a UKI
-    /// it cannot hold.
-    #[error("the EFI System Partition")]
-    Esp(#[from] fat::Error),
-    /// A version that names no entry.
-    #[error(transparent)]
-    Unversioned(#[from] crate::entries::Unversioned),
-    /// The partition table refused the layout.
-    #[error("the partition table")]
-    Table(#[from] gpt::Error),
-    /// The disk image could not be written.
-    #[error("the disk image")]
-    Image(#[from] qcow2::Error),
+        /// The ESP could not be written: a name that does not fit FAT, or a UKI
+        /// it cannot hold.
+        #[error("the EFI System Partition")]
+        Esp(#[from] fat::Error),
+        /// A version that names no entry.
+        #[error(transparent)]
+        Unversioned(#[from] crate::entries::Unversioned),
+        /// The partition table refused the layout.
+        #[error("the partition table")]
+        Table(#[from] gpt::Error),
+        /// The disk image could not be written.
+        #[error("the disk image")]
+        Image(#[from] qcow2::Error),
+    }
 }
 
 /// Whether a system image and its verity partition fit their slots.
@@ -872,31 +876,33 @@ pub struct Beside {
     pub slots: [(u64, u64); 4],
 }
 
-/// Why the slots have no place on a disk that holds other things.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum NoRoom {
-    /// No ESP, or none that holds two UKIs and atomos's files.
-    #[error(
-        "the disk has no EFI System Partition of {} MiB or more: atomos shares one, writing \
-         only its own files on it, and never makes one where it would have to move another \
-         system's partitions",
-        ESP / (1 << 20)
-    )]
-    Esp,
-    /// Neither free space nor a partition of atomos's own that can spare it.
-    #[error(
-        "the slots need {} MiB in one piece, and the disk's largest free stretch is {} MiB, \
-         with no partition of atomos's own that can give the room up at its end and keep what \
-         it holds and a margin: a partition of another system is never shrunk",
-        .needs.div_ceil(1 << 20),
-        .free / (1 << 20)
-    )]
-    Slots {
-        /// What the slots need, in bytes.
-        needs: u64,
-        /// The largest free stretch the disk has, on a mebibyte, in bytes.
-        free: u64,
-    },
+atomos_error::error! {
+    /// Why the slots have no place on a disk that holds other things.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum NoRoom {
+        /// No ESP, or none that holds two UKIs and atomos's files.
+        #[error(
+            "the disk has no EFI System Partition of {} MiB or more: atomos shares one, writing \
+             only its own files on it, and never makes one where it would have to move another \
+             system's partitions",
+            ESP / (1 << 20)
+        )]
+        Esp,
+        /// Neither free space nor a partition of atomos's own that can spare it.
+        #[error(
+            "the slots need {} MiB in one piece, and the disk's largest free stretch is {} MiB, \
+             with no partition of atomos's own that can give the room up at its end and keep what \
+             it holds and a margin: a partition of another system is never shrunk",
+            needs.div_ceil(1 << 20),
+            free / (1 << 20)
+        )]
+        Slots {
+            /// What the slots need, in bytes.
+            needs: u64,
+            /// The largest free stretch the disk has, on a mebibyte, in bytes.
+            free: u64,
+        },
+    }
 }
 
 /// The margin a partition of atomos's own keeps beyond what it holds when

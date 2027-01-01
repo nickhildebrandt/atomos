@@ -90,120 +90,124 @@ pub struct Trust {
     pub held: String,
 }
 
-/// A replica's head that is not a checkpoint of the log its trust names,
-/// by a key its trust holds, and what differs.
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "{path} holds a head signed by {signed}, and the project's vault trusts the log {origin} \
-     signed by {trusted}: the replica's directory was rewritten or is another ledger's, and \
-     nothing of it is taken"
-)]
-pub struct Untrusted {
-    /// The log's store.
-    pub path: PathBuf,
-    /// The keys that signed its head, by name and id.
-    pub signed: String,
-    /// The origin the trust names.
-    pub origin: String,
-    /// The keys the trust holds, by name and id.
-    pub trusted: String,
-    /// Why it is not taken.
-    #[source]
-    pub why: checkpoint::Error,
+atomos_error::error! {
+    /// A replica's head that is not a checkpoint of the log its trust names,
+    /// by a key its trust holds, and what differs.
+    #[error(
+        "{path} holds a head signed by {signed}, and the project's vault trusts the log {origin} \
+         signed by {trusted}: the replica's directory was rewritten or is another ledger's, and \
+         nothing of it is taken", path = path.display()
+    )]
+    #[derive(Debug)]
+    pub struct Untrusted {
+        /// The log's store.
+        pub path: PathBuf,
+        /// The keys that signed its head, by name and id.
+        pub signed: String,
+        /// The origin the trust names.
+        pub origin: String,
+        /// The keys the trust holds, by name and id.
+        pub trusted: String,
+        /// Why it is not taken.
+        #[source]
+        pub why: checkpoint::Error,
+    }
 }
 
-/// Why a replica cannot be made, opened, appended to or shown another's
-/// ledger.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file of the replica could not be read or written.
-    #[error("{path} could not be read or written")]
-    File {
-        /// The file.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        why: io::Error,
-    },
-    /// The replica is there already.
-    #[error("{path} is a replica already")]
-    Made {
-        /// The replica's directory.
-        path: PathBuf,
-    },
-    /// No log where a ledger that was begun is opened -- its store or its
-    /// head is not there: none is begun in its place.
-    #[error("{path} holds no ledger, and none is begun in place of one that was begun")]
-    Absent {
-        /// The log's store.
-        path: PathBuf,
-    },
-    /// The replica's head is not a checkpoint of the log its trust names,
-    /// by a key its trust holds: the directory was rewritten, or is another
-    /// ledger's.
-    #[error(transparent)]
-    Untrusted(Box<Untrusted>),
-    /// The log does not open or append.
-    #[error("the ledger's log does not hold")]
-    Log(#[source] log::Error),
-    /// The highest checkpoint the trust holds is no checkpoint of its log
-    /// by a key it holds.
-    #[error(
-        "the highest checkpoint the project's vault keeps of the ledger is no checkpoint of {origin} \
-         by a key it trusts"
-    )]
-    Held {
-        /// The origin the trust names.
-        origin: String,
-        /// Why.
-        #[source]
-        why: checkpoint::Error,
-    },
-    /// A ledger shorter than the highest checkpoint held.
-    #[error(
-        "the ledger shown holds {found} entries, and the highest checkpoint held of it {kept}: a \
-         ledger put back is refused"
-    )]
-    Rollback {
-        /// How many entries the highest checkpoint held counts.
-        kept: u64,
-        /// How many the ledger shown holds.
-        found: u64,
-    },
-    /// A ledger that does not extend the one held.
-    #[error(
-        "the ledger shown does not extend the {kept} entries of the highest checkpoint held: \
-         another ledger was appended to after the same checkpoint, a fork"
-    )]
-    Fork {
-        /// How many entries the highest checkpoint held counts.
-        kept: u64,
-    },
-    /// An entry that does not hold.
-    #[error("the ledger holds an entry that does not hold")]
-    Refused(#[source] Refused),
-    /// An entry judged against another register head than the newest its
-    /// writer holds: an entry is judged where its writer stands (decision
-    /// 0349 as amended on 2026-12-27).
-    #[error(
-        "the entry was judged against the register at {named} acts, and the register here holds \
-         {held}: it is signed again against the register's newest head"
-    )]
-    Stale {
-        /// The register's size it names.
-        named: u64,
-        /// The size of the register its writer holds.
-        held: u64,
-    },
-    /// An entry dated after tomorrow by this machine's clock: every entry
-    /// after it would have to be dated as late (decision 0349).
-    #[error("the entry is dated {day}, after tomorrow ({today} here): it is not appended")]
-    Ahead {
-        /// The entry's day.
-        day: Day,
-        /// The day here.
-        today: Day,
-    },
+atomos_error::error! {
+    /// Why a replica cannot be made, opened, appended to or shown another's
+    /// ledger.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file of the replica could not be read or written.
+        #[error("{path} could not be read or written", path = path.display())]
+        File {
+            /// The file.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            why: io::Error,
+        },
+        /// The replica is there already.
+        #[error("{path} is a replica already", path = path.display())]
+        Made {
+            /// The replica's directory.
+            path: PathBuf,
+        },
+        /// No log where a ledger that was begun is opened -- its store or its
+        /// head is not there: none is begun in its place.
+        #[error("{path} holds no ledger, and none is begun in place of one that was begun", path = path.display())]
+        Absent {
+            /// The log's store.
+            path: PathBuf,
+        },
+        /// The replica's head is not a checkpoint of the log its trust names,
+        /// by a key its trust holds: the directory was rewritten, or is another
+        /// ledger's.
+        #[error(transparent)]
+        Untrusted(Box<Untrusted>),
+        /// The log does not open or append.
+        #[error("the ledger's log does not hold")]
+        Log(#[source] log::Error),
+        /// The highest checkpoint the trust holds is no checkpoint of its log
+        /// by a key it holds.
+        #[error(
+            "the highest checkpoint the project's vault keeps of the ledger is no checkpoint of {origin} \
+             by a key it trusts"
+        )]
+        Held {
+            /// The origin the trust names.
+            origin: String,
+            /// Why.
+            #[source]
+            why: checkpoint::Error,
+        },
+        /// A ledger shorter than the highest checkpoint held.
+        #[error(
+            "the ledger shown holds {found} entries, and the highest checkpoint held of it {kept}: a \
+             ledger put back is refused"
+        )]
+        Rollback {
+            /// How many entries the highest checkpoint held counts.
+            kept: u64,
+            /// How many the ledger shown holds.
+            found: u64,
+        },
+        /// A ledger that does not extend the one held.
+        #[error(
+            "the ledger shown does not extend the {kept} entries of the highest checkpoint held: \
+             another ledger was appended to after the same checkpoint, a fork"
+        )]
+        Fork {
+            /// How many entries the highest checkpoint held counts.
+            kept: u64,
+        },
+        /// An entry that does not hold.
+        #[error("the ledger holds an entry that does not hold")]
+        Refused(#[source] Refused),
+        /// An entry judged against another register head than the newest its
+        /// writer holds: an entry is judged where its writer stands (decision
+        /// 0349 as amended on 2026-12-27).
+        #[error(
+            "the entry was judged against the register at {named} acts, and the register here holds \
+             {held}: it is signed again against the register's newest head"
+        )]
+        Stale {
+            /// The register's size it names.
+            named: u64,
+            /// The size of the register its writer holds.
+            held: u64,
+        },
+        /// An entry dated after tomorrow by this machine's clock: every entry
+        /// after it would have to be dated as late (decision 0349).
+        #[error("the entry is dated {day}, after tomorrow ({today} here): it is not appended")]
+        Ahead {
+            /// The entry's day.
+            day: Day,
+            /// The day here.
+            today: Day,
+        },
+    }
 }
 
 /// The keys `verifiers` hold, by name and id, as a refusal says them.

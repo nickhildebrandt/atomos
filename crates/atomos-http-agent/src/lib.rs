@@ -8,8 +8,8 @@
 //! its own: `atomos-https` connects over TCP and TLS and hands this driver
 //! the stream, and a program with no network that relays HTTP over a
 //! device's links -- IPP over USB -- asks through it alone and links no
-//! OpenSSL. It depends on `atomos-http`, `atomos-secret`, `atomos-uri` and
-//! `thiserror` alone (section 5). There is no HTTP library under it but
+//! OpenSSL. It depends on `atomos-error`, `atomos-http`, `atomos-secret` and
+//! `atomos-uri` alone (section 5). There is no HTTP library under it but
 //! atomos's own (D-20261225-0902): one reader of a head and one machine of
 //! an exchange for every client, server and proxy of atomos.
 //!

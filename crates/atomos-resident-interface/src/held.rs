@@ -23,52 +23,54 @@ struct Kept {
     _locked: Option<Mapping>,
 }
 
-/// Why one file of the list is not held.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Unheld {
-    /// It could not be opened, or its kind and size were not read from
-    /// the descriptor opened -- one step, as nothing of the file is held
-    /// before both.
-    #[error("{path} was not opened")]
-    Opened {
-        /// The file.
-        path: String,
-        /// The kernel's answer.
-        #[source]
-        errno: Errno,
-    },
-    /// It is no regular file.
-    #[error("{path} is no regular file")]
-    Irregular {
-        /// The file.
-        path: String,
-    },
-    /// It is larger than memory can be addressed by.
-    #[error("{path} is larger than this machine maps")]
-    Unaddressable {
-        /// The file.
-        path: String,
-    },
-    /// The files the process maps could not be read from `/proc/self/maps`.
-    #[error("the files this process maps were not read from {MAPS}")]
-    Unlisted {
-        /// The kernel's answer.
-        #[source]
-        errno: Errno,
-    },
-    /// Its pages could not be mapped and locked -- one step, as a mapping
-    /// unlocked holds nothing: past the bound the kernel holds the program
-    /// to, where memory was short, or on a file system that maps no file.
-    #[error("{path}'s {bytes} bytes were not locked into memory")]
-    Locked {
-        /// The file.
-        path: String,
-        /// Its size.
-        bytes: u64,
-        /// The kernel's answer.
-        #[source]
-        errno: Errno,
-    },
+atomos_error::error! {
+    /// Why one file of the list is not held.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Unheld {
+        /// It could not be opened, or its kind and size were not read from
+        /// the descriptor opened -- one step, as nothing of the file is held
+        /// before both.
+        #[error("{path} was not opened")]
+        Opened {
+            /// The file.
+            path: String,
+            /// The kernel's answer.
+            #[source]
+            errno: Errno,
+        },
+        /// It is no regular file.
+        #[error("{path} is no regular file")]
+        Irregular {
+            /// The file.
+            path: String,
+        },
+        /// It is larger than memory can be addressed by.
+        #[error("{path} is larger than this machine maps")]
+        Unaddressable {
+            /// The file.
+            path: String,
+        },
+        /// The files the process maps could not be read from `/proc/self/maps`.
+        #[error("the files this process maps were not read from {MAPS}")]
+        Unlisted {
+            /// The kernel's answer.
+            #[source]
+            errno: Errno,
+        },
+        /// Its pages could not be mapped and locked -- one step, as a mapping
+        /// unlocked holds nothing: past the bound the kernel holds the program
+        /// to, where memory was short, or on a file system that maps no file.
+        #[error("{path}'s {bytes} bytes were not locked into memory")]
+        Locked {
+            /// The file.
+            path: String,
+            /// Its size.
+            bytes: u64,
+            /// The kernel's answer.
+            #[source]
+            errno: Errno,
+        },
+    }
 }
 
 /// Where a process's own mappings are named, one file each (`proc(5)`).

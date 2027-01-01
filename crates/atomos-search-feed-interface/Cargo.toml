@@ -32,7 +32,6 @@ atomos-syscall-process = { workspace = true }
 # The protocol: the call, its descriptor beside it, the reply, the
 # connection upgraded to the feed and its one bounded wait (decision 0136).
 atomos-varlink = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A test's timeouts, and systemd's varlinkctl run as the interface's oracle.

@@ -16,29 +16,31 @@
 
 use crate::plan::Linked;
 
-/// Why the flags GN gives a target's link do not hold.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// GN printed no flag at all for the target.
-    #[error(
-        "gn gives {label}'s link no flag at all: gn desc names a target it does not know, or one \
-         with no link, by printing nothing"
-    )]
-    Nothing {
-        /// The target, by its GN label.
-        label: String,
-    },
-    /// A flag the recipe names is not among those GN gives the link.
-    #[error(
-        "gn gives {label}'s link no {flag}: the build files no longer give the target the flag \
-         the recipe holds it to"
-    )]
-    Missing {
-        /// The target, by its GN label.
-        label: String,
-        /// The flag.
-        flag: String,
-    },
+atomos_error::error! {
+    /// Why the flags GN gives a target's link do not hold.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// GN printed no flag at all for the target.
+        #[error(
+            "gn gives {label}'s link no flag at all: gn desc names a target it does not know, or one \
+             with no link, by printing nothing"
+        )]
+        Nothing {
+            /// The target, by its GN label.
+            label: String,
+        },
+        /// A flag the recipe names is not among those GN gives the link.
+        #[error(
+            "gn gives {label}'s link no {flag}: the build files no longer give the target the flag \
+             the recipe holds it to"
+        )]
+        Missing {
+            /// The target, by its GN label.
+            label: String,
+            /// The flag.
+            flag: String,
+        },
+    }
 }
 
 /// Whether `printed`, what `gn desc` printed of `linked`'s target's link

@@ -7,10 +7,12 @@ use atomos_access::presence::{Channel, Facts, Focus, Requester, Screen, Session,
 use atomos_access::verdict::{Answer, Grade, Unknown, Verdict};
 use proptest::prelude::*;
 
-/// A failure with a cause, as a decision meets one.
-#[derive(Debug, thiserror::Error)]
-#[error("the caller's process ended")]
-struct Ended(#[source] std::io::Error);
+atomos_error::error! {
+    /// A failure with a cause, as a decision meets one.
+    #[error("the caller's process ended")]
+    #[derive(Debug)]
+    struct Ended(#[source] std::io::Error);
+}
 
 /// The proof of presence, from facts where every clause holds.
 fn proof() -> atomos_access::presence::Present {

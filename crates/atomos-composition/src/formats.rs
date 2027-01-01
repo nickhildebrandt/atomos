@@ -25,25 +25,27 @@ use std::fmt::Write as _;
 
 use crate::resource::{Form, Format, Structured};
 
-/// Why a value is no text of its format.
-#[derive(Debug, thiserror::Error)]
-pub(crate) enum Unwritten {
-    /// JSON's canonical form cannot hold it: an integer past I-JSON's
-    /// exact range.
-    #[error("JSON cannot hold it")]
-    Json(#[source] atomos_json::canonical::Error),
-    /// Key-value lines are a map's members.
-    #[error("key-value lines are a map's members, and it is no map")]
-    NoMap,
-    /// A key no shell variable could be named.
-    #[error("{0:?} is no key of a key-value line: a letter or _, then letters, digits and _")]
-    NoKey(String),
-    /// A member a line cannot say.
-    #[error(
-        "{0} holds what a key-value line cannot say: text or an integer alone, a truth value as \
-         the text its reader takes"
-    )]
-    Unsayable(String),
+atomos_error::error! {
+    /// Why a value is no text of its format.
+    #[derive(Debug)]
+    pub(crate) enum Unwritten {
+        /// JSON's canonical form cannot hold it: an integer past I-JSON's
+        /// exact range.
+        #[error("JSON cannot hold it")]
+        Json(#[source] atomos_json::canonical::Error),
+        /// Key-value lines are a map's members.
+        #[error("key-value lines are a map's members, and it is no map")]
+        NoMap,
+        /// A key no shell variable could be named.
+        #[error("{0:?} is no key of a key-value line: a letter or _, then letters, digits and _")]
+        NoKey(String),
+        /// A member a line cannot say.
+        #[error(
+            "{0} holds what a key-value line cannot say: text or an integer alone, a truth value as \
+             the text its reader takes"
+        )]
+        Unsayable(String),
+    }
 }
 
 /// The bytes `value` is in `format`.

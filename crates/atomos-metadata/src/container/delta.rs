@@ -10,13 +10,15 @@
 
 use std::ops::Range;
 
-/// Why a delta could not be applied.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A copy from bytes the written file does not hold: the delta is
-    /// applied to another file than the one it was made for.
-    #[error("the delta copies bytes {0:?}, which the file does not hold")]
-    Copy(Range<usize>),
+atomos_error::error! {
+    /// Why a delta could not be applied.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A copy from bytes the written file does not hold: the delta is
+        /// applied to another file than the one it was made for.
+        #[error("the delta copies bytes {0:?}, which the file does not hold")]
+        Copy(Range<usize>),
+    }
 }
 
 /// A piece of a delta.

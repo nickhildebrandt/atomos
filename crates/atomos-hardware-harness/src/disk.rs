@@ -41,24 +41,26 @@ impl Reads {
     }
 }
 
-/// Why the system disk's reads were not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Unread {
-    /// The link to the system's partition could not be read.
-    #[error("{VOLATILE_ROOT} could not be read")]
-    Linked(#[source] std::io::Error),
-    /// The link names no device by its file name.
-    #[error("{VOLATILE_ROOT} names no device: {0:?}")]
-    Unnamed(String),
-    /// The device is not in sysfs.
-    #[error("{0} is not in sysfs's block devices")]
-    Unknown(String),
-    /// The disk's statistics could not be read.
-    #[error(transparent)]
-    Machine(#[from] crate::machine::Error),
-    /// They hold fewer fields than the kernel writes.
-    #[error("/sys/block/{0}/stat holds no reads and read time")]
-    Short(String),
+atomos_error::error! {
+    /// Why the system disk's reads were not read.
+    #[derive(Debug)]
+    pub enum Unread {
+        /// The link to the system's partition could not be read.
+        #[error("{VOLATILE_ROOT} could not be read")]
+        Linked(#[source] std::io::Error),
+        /// The link names no device by its file name.
+        #[error("{VOLATILE_ROOT} names no device: {0:?}")]
+        Unnamed(String),
+        /// The device is not in sysfs.
+        #[error("{0} is not in sysfs's block devices")]
+        Unknown(String),
+        /// The disk's statistics could not be read.
+        #[error(transparent)]
+        Machine(#[from] crate::machine::Error),
+        /// They hold fewer fields than the kernel writes.
+        #[error("/sys/block/{0}/stat holds no reads and read time")]
+        Short(String),
+    }
 }
 
 /// The name of the disk `machine`'s system was read from: `sda` for

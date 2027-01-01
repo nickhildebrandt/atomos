@@ -61,45 +61,47 @@ pub struct Checked {
     pub y_inverted: bool,
 }
 
-/// Why a buffer was refused, and how its client is told.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// A side is not positive (`invalid_dimensions`).
-    #[error("a buffer of {width}x{height} has no pixel")]
-    Dimensions {
-        /// The width named.
-        width: i32,
-        /// The height named.
-        height: i32,
-    },
-    /// A plane is missing before one added, or none was added
-    /// (`incomplete`).
-    #[error("plane {0} was never added")]
-    Incomplete(usize),
-    /// The planes name different modifiers, which a client of version 5
-    /// cannot add (`failed`).
-    #[error("the planes name different modifiers")]
-    Mixed,
-    /// The format and modifier are no row of the table (`invalid_format`).
-    #[error("the format {fourcc:#010x} with the modifier {modifier:#x} is not served", fourcc = .0.fourcc, modifier = .0.modifier)]
-    Unadvertised(Format),
-    /// A plane's descriptor is no DMA-BUF (`failed`).
-    #[error("plane {0}'s descriptor is no DMA-BUF")]
-    NotDmabuf(usize),
-    /// A plane reaches past its DMA-BUF (`out_of_bounds`).
-    #[error("plane {plane} ends at byte {end}, past its DMA-BUF's {length}")]
-    Outside {
-        /// The plane.
-        plane: usize,
-        /// Where it ends.
-        end: u64,
-        /// Its DMA-BUF's length.
-        length: u64,
-    },
-    /// The flags ask for an interlaced buffer, which is not imported, or
-    /// name a flag the protocol does not have (`failed`).
-    #[error("the flags {0:#x} ask for an interlaced buffer or one unknown, which is not imported")]
-    Flags(u32),
+atomos_error::error! {
+    /// Why a buffer was refused, and how its client is told.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refused {
+        /// A side is not positive (`invalid_dimensions`).
+        #[error("a buffer of {width}x{height} has no pixel")]
+        Dimensions {
+            /// The width named.
+            width: i32,
+            /// The height named.
+            height: i32,
+        },
+        /// A plane is missing before one added, or none was added
+        /// (`incomplete`).
+        #[error("plane {0} was never added")]
+        Incomplete(usize),
+        /// The planes name different modifiers, which a client of version 5
+        /// cannot add (`failed`).
+        #[error("the planes name different modifiers")]
+        Mixed,
+        /// The format and modifier are no row of the table (`invalid_format`).
+        #[error("the format {fourcc:#010x} with the modifier {modifier:#x} is not served", fourcc = .0.fourcc, modifier = .0.modifier)]
+        Unadvertised(Format),
+        /// A plane's descriptor is no DMA-BUF (`failed`).
+        #[error("plane {0}'s descriptor is no DMA-BUF")]
+        NotDmabuf(usize),
+        /// A plane reaches past its DMA-BUF (`out_of_bounds`).
+        #[error("plane {plane} ends at byte {end}, past its DMA-BUF's {length}")]
+        Outside {
+            /// The plane.
+            plane: usize,
+            /// Where it ends.
+            end: u64,
+            /// Its DMA-BUF's length.
+            length: u64,
+        },
+        /// The flags ask for an interlaced buffer, which is not imported, or
+        /// name a flag the protocol does not have (`failed`).
+        #[error("the flags {0:#x} ask for an interlaced buffer or one unknown, which is not imported")]
+        Flags(u32),
+    }
 }
 
 impl Refused {

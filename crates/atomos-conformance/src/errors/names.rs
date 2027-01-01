@@ -53,7 +53,7 @@ pub(crate) const NAMES: Rule = Rule {
             name: "a struct named with an Error suffix",
             files: &[(
                 "crates/atomos-config/src/lib.rs",
-                "#[derive(Debug, thiserror::Error)]\n#[error(\"x\")]\npub struct ConfigError;\n",
+                "atomos_error::error! {\n#[error(\"x\")]\n#[derive(Debug)]\npub struct ConfigError;\n}\n",
             )],
             links: &[],
         },
@@ -180,7 +180,7 @@ mod tests {
         assert_eq!(
             said(0),
             [
-                "crates/atomos-config/src/lib.rs:3:12: names a type ConfigError: name the \
+                "crates/atomos-config/src/lib.rs:4:12: names a type ConfigError: name the \
                  module's main error Error, and one beside it for its condition -- Unresolved, \
                  Malformed -- never with an Error suffix (C-ERROR-3, \u{a7}5d rule 16)"
             ]

@@ -135,15 +135,17 @@ pub struct Place {
     pub coordinates: Option<Coordinates>,
 }
 
-/// A place's zone that the system's tz database does not hold.
-#[derive(Debug, Clone, thiserror::Error)]
-#[error("the time zone {zone} is not in the system's tz database")]
-pub struct UnknownZone {
-    /// The zone's name.
-    pub zone: &'static str,
-    /// Why jiff could not read it.
-    #[source]
-    pub source: jiff::Error,
+atomos_error::error! {
+    /// A place's zone that the system's tz database does not hold.
+    #[error("the time zone {zone} is not in the system's tz database")]
+    #[derive(Debug, Clone)]
+    pub struct UnknownZone {
+        /// The zone's name.
+        pub zone: &'static str,
+        /// Why jiff could not read it.
+        #[source]
+        pub source: jiff::Error,
+    }
 }
 
 impl Place {
@@ -160,71 +162,73 @@ impl Place {
     }
 }
 
-/// A table that does not read, the line it fails on named.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No line but comments.
-    #[error("the table of places has no header")]
-    NoHeader,
-    /// The header names other columns.
-    #[error("line {line}: the header does not name the table's twelve columns")]
-    Header {
-        /// The line, from 1.
-        line: usize,
-    },
-    /// A row of another number of fields.
-    #[error("line {line}: {found} fields where a place has twelve")]
-    Fields {
-        /// The line, from 1.
-        line: usize,
-        /// The fields the row has.
-        found: usize,
-    },
-    /// A kind the table does not know.
-    #[error("line {line}: no place is of the kind {kind:?}")]
-    Kind {
-        /// The line, from 1.
-        line: usize,
-        /// The kind, its first characters.
-        kind: String,
-    },
-    /// A field a place needs, empty.
-    #[error("line {line}: the {column} is missing")]
-    Missing {
-        /// The line, from 1.
-        line: usize,
-        /// The column.
-        column: &'static str,
-    },
-    /// A context, or a country's code, without the name it belongs to.
-    #[error("line {line}: the {column} belongs to no name")]
-    Orphan {
-        /// The line, from 1.
-        line: usize,
-        /// The column.
-        column: &'static str,
-    },
-    /// A latitude or longitude that is no number of degrees in its range,
-    /// or one without the other.
-    #[error("line {line}: the {column} {value:?} is no number of degrees in its range")]
-    Coordinate {
-        /// The line, from 1.
-        line: usize,
-        /// The column.
-        column: &'static str,
-        /// The field, its first characters.
-        value: String,
-    },
-    /// An identifier a line before holds.
-    #[error("line {line}: the identifier {identifier:?} is line {first}'s")]
-    Duplicate {
-        /// The line, from 1.
-        line: usize,
-        /// The identifier, its first characters.
-        identifier: String,
-        /// The line that holds it first.
-        first: usize,
-    },
+atomos_error::error! {
+    /// A table that does not read, the line it fails on named.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No line but comments.
+        #[error("the table of places has no header")]
+        NoHeader,
+        /// The header names other columns.
+        #[error("line {line}: the header does not name the table's twelve columns")]
+        Header {
+            /// The line, from 1.
+            line: usize,
+        },
+        /// A row of another number of fields.
+        #[error("line {line}: {found} fields where a place has twelve")]
+        Fields {
+            /// The line, from 1.
+            line: usize,
+            /// The fields the row has.
+            found: usize,
+        },
+        /// A kind the table does not know.
+        #[error("line {line}: no place is of the kind {kind:?}")]
+        Kind {
+            /// The line, from 1.
+            line: usize,
+            /// The kind, its first characters.
+            kind: String,
+        },
+        /// A field a place needs, empty.
+        #[error("line {line}: the {column} is missing")]
+        Missing {
+            /// The line, from 1.
+            line: usize,
+            /// The column.
+            column: &'static str,
+        },
+        /// A context, or a country's code, without the name it belongs to.
+        #[error("line {line}: the {column} belongs to no name")]
+        Orphan {
+            /// The line, from 1.
+            line: usize,
+            /// The column.
+            column: &'static str,
+        },
+        /// A latitude or longitude that is no number of degrees in its range,
+        /// or one without the other.
+        #[error("line {line}: the {column} {value:?} is no number of degrees in its range")]
+        Coordinate {
+            /// The line, from 1.
+            line: usize,
+            /// The column.
+            column: &'static str,
+            /// The field, its first characters.
+            value: String,
+        },
+        /// An identifier a line before holds.
+        #[error("line {line}: the identifier {identifier:?} is line {first}'s")]
+        Duplicate {
+            /// The line, from 1.
+            line: usize,
+            /// The identifier, its first characters.
+            identifier: String,
+            /// The line that holds it first.
+            first: usize,
+        },
+    }
 }
 
 /// The places, and an index of them by identifier.

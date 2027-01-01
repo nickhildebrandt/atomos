@@ -36,27 +36,29 @@ pub struct Read {
     pub checkpoint: Checkpoint,
 }
 
-/// Why a register's checkpoint does not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Longer than a register's checkpoint is.
-    #[error("the checkpoint is {size} bytes, and a register's is at most {LARGEST}")]
-    Large {
-        /// Its size.
-        size: usize,
-    },
-    /// Not a signed note.
-    #[error("the checkpoint is not a signed note")]
-    Note(#[source] note::Error),
-    /// Not a checkpoint.
-    #[error("the note is not a checkpoint")]
-    Checkpoint(#[source] checkpoint::Error),
-    /// Another log's.
-    #[error("the checkpoint is of {origin:?}, which is no project's register")]
-    Origin {
-        /// Its origin.
-        origin: String,
-    },
+atomos_error::error! {
+    /// Why a register's checkpoint does not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Longer than a register's checkpoint is.
+        #[error("the checkpoint is {size} bytes, and a register's is at most {LARGEST}")]
+        Large {
+            /// Its size.
+            size: usize,
+        },
+        /// Not a signed note.
+        #[error("the checkpoint is not a signed note")]
+        Note(#[source] note::Error),
+        /// Not a checkpoint.
+        #[error("the note is not a checkpoint")]
+        Checkpoint(#[source] checkpoint::Error),
+        /// Another log's.
+        #[error("the checkpoint is of {origin:?}, which is no project's register")]
+        Origin {
+            /// Its origin.
+            origin: String,
+        },
+    }
 }
 
 /// The register's checkpoint `text` is, unverified.

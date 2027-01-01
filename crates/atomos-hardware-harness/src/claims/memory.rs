@@ -71,17 +71,19 @@ pub const HUGE_PAGES: &str = "/sys/kernel/mm/transparent_hugepage/enabled";
 /// architecture atomos runs on, whatever its own tick.
 const TICKS: u64 = 100;
 
-/// Why a process's `smaps_rollup` did not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line of a field the claim reads holds no size in kibibytes.
-    #[error("line {line}: {field} holds no size in kB")]
-    Malformed {
-        /// The line, counting from one.
-        line: usize,
-        /// Its field.
-        field: String,
-    },
+atomos_error::error! {
+    /// Why a process's `smaps_rollup` did not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line of a field the claim reads holds no size in kibibytes.
+        #[error("line {line}: {field} holds no size in kB")]
+        Malformed {
+            /// The line, counting from one.
+            line: usize,
+            /// Its field.
+            field: String,
+        },
+    }
 }
 
 /// What a process holds, in KiB, as its `smaps_rollup` says.

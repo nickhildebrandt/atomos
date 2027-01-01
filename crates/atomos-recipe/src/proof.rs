@@ -131,25 +131,27 @@ pub struct Given<'a> {
     pub laid: &'a BTreeMap<String, Digest>,
 }
 
-/// Why a proof cannot be keyed.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unkeyed {
-    /// A recipe it lays was not given.
-    #[error("the proof of {proof} lays {recipe}, which it was not given")]
-    Unlaid {
-        /// The proof.
-        proof: String,
-        /// The recipe.
-        recipe: String,
-    },
-    /// A recipe given that it does not lay.
-    #[error("the proof of {proof} was given {recipe}, which it does not lay")]
-    Unasked {
-        /// The proof.
-        proof: String,
-        /// The recipe.
-        recipe: String,
-    },
+atomos_error::error! {
+    /// Why a proof cannot be keyed.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unkeyed {
+        /// A recipe it lays was not given.
+        #[error("the proof of {proof} lays {recipe}, which it was not given")]
+        Unlaid {
+            /// The proof.
+            proof: String,
+            /// The recipe.
+            recipe: String,
+        },
+        /// A recipe given that it does not lay.
+        #[error("the proof of {proof} was given {recipe}, which it does not lay")]
+        Unasked {
+            /// The proof.
+            proof: String,
+            /// The recipe.
+            recipe: String,
+        },
+    }
 }
 
 impl Proof {

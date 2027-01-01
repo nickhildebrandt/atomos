@@ -51,19 +51,21 @@ impl<S: Deadlined> Deadlined for Stream<S> {
     }
 }
 
-/// Why a connection ended before its client closed it.
-#[derive(Debug, thiserror::Error)]
-pub enum Unrelayed {
-    /// The client's side failed: it cut a message short, or went silent
-    /// past the stream's bound, or cut the connection.
-    #[error("from the client")]
-    Client(#[source] std::io::Error),
-    /// Unbound's side failed.
-    #[error("to Unbound")]
-    Unbound(#[source] std::io::Error),
-    /// Unbound closed the connection with a query unanswered.
-    #[error("Unbound closed the connection without an answer")]
-    Unanswered,
+atomos_error::error! {
+    /// Why a connection ended before its client closed it.
+    #[derive(Debug)]
+    pub enum Unrelayed {
+        /// The client's side failed: it cut a message short, or went silent
+        /// past the stream's bound, or cut the connection.
+        #[error("from the client")]
+        Client(#[source] std::io::Error),
+        /// Unbound's side failed.
+        #[error("to Unbound")]
+        Unbound(#[source] std::io::Error),
+        /// Unbound closed the connection with a query unanswered.
+        #[error("Unbound closed the connection without an answer")]
+        Unanswered,
+    }
 }
 
 impl Unrelayed {

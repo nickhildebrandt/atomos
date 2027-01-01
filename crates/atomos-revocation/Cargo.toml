@@ -34,8 +34,6 @@ atomos-journal = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number those calls answer.
 atomos-syscall-process = { workspace = true }
-# Its error type (CONTRIBUTING.md 5d, rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # A test's key of an algorithm it names, KeyKind::probe (C-CRYPTO-3: a

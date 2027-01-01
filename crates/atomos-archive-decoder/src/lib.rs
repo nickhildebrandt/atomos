@@ -226,77 +226,79 @@ pub struct Bounds {
     pub memory_bytes: u64,
 }
 
-/// Why a stream was refused.
-#[derive(Debug, Clone, thiserror::Error)]
-pub enum Error {
-    /// The stream decodes to more than it may.
-    #[error("the {encoding} stream decodes to more than the {limit} bytes it may")]
-    Expanded {
-        /// How it is compressed.
-        encoding: Encoding,
-        /// The bound it went past.
-        limit: u64,
-    },
-    /// The stream asks its decoder for more memory than it may take.
-    #[error(
-        "the {encoding} stream needs more than the {limit} bytes of memory its decoder may take"
-    )]
-    Memory {
-        /// How it is compressed.
-        encoding: Encoding,
-        /// The bound it asked past.
-        limit: u64,
-    },
-    /// The stream is not one of its format: its library refuses it, or for
-    /// Zstandard the crate's reading of its frames.
-    #[error("the {encoding} stream does not decode")]
-    Damaged {
-        /// How it is compressed.
-        encoding: Encoding,
-        /// What the library, or the reading of the frames, said.
-        #[source]
-        why: Arc<io::Error>,
-    },
-    /// Bytes follow the end of a stream that ends by itself, read whole.
-    #[error("the {encoding} stream is followed by bytes that are none of it")]
-    Trailing {
-        /// How it is compressed.
-        encoding: Encoding,
-    },
-    /// The stream is in a format of its kind from before the format's
-    /// standard, which is not read: a Zstandard frame of versions 0.1 to
-    /// 0.7, from before RFC 8878.
-    #[error("the {encoding} stream is in a format older than its standard")]
-    Predating {
-        /// How it is compressed.
-        encoding: Encoding,
-    },
-    /// The decoder's library could not take the memory it needed.
-    #[error("the {encoding} decoder could not take the memory it needs")]
-    Allocation {
-        /// How it is compressed.
-        encoding: Encoding,
-    },
-    /// The input the stream is read from failed.
-    #[error("the {encoding} stream could not be read")]
-    Unread {
-        /// How it is compressed.
-        encoding: Encoding,
-        /// What the input said.
-        #[source]
-        why: Arc<io::Error>,
-    },
-    /// The stream's format is one this build of the crate does not decode:
-    /// its feature is off.
-    #[error(
-        "the {encoding} stream is not decoded by this build: atomos-archive-decoder's feature `{feature}` is off"
-    )]
-    Unbuilt {
-        /// How it is compressed.
-        encoding: Encoding,
-        /// The feature that decodes it.
-        feature: &'static str,
-    },
+atomos_error::error! {
+    /// Why a stream was refused.
+    #[derive(Debug, Clone)]
+    pub enum Error {
+        /// The stream decodes to more than it may.
+        #[error("the {encoding} stream decodes to more than the {limit} bytes it may")]
+        Expanded {
+            /// How it is compressed.
+            encoding: Encoding,
+            /// The bound it went past.
+            limit: u64,
+        },
+        /// The stream asks its decoder for more memory than it may take.
+        #[error(
+            "the {encoding} stream needs more than the {limit} bytes of memory its decoder may take"
+        )]
+        Memory {
+            /// How it is compressed.
+            encoding: Encoding,
+            /// The bound it asked past.
+            limit: u64,
+        },
+        /// The stream is not one of its format: its library refuses it, or for
+        /// Zstandard the crate's reading of its frames.
+        #[error("the {encoding} stream does not decode")]
+        Damaged {
+            /// How it is compressed.
+            encoding: Encoding,
+            /// What the library, or the reading of the frames, said.
+            #[source]
+            why: Arc<io::Error>,
+        },
+        /// Bytes follow the end of a stream that ends by itself, read whole.
+        #[error("the {encoding} stream is followed by bytes that are none of it")]
+        Trailing {
+            /// How it is compressed.
+            encoding: Encoding,
+        },
+        /// The stream is in a format of its kind from before the format's
+        /// standard, which is not read: a Zstandard frame of versions 0.1 to
+        /// 0.7, from before RFC 8878.
+        #[error("the {encoding} stream is in a format older than its standard")]
+        Predating {
+            /// How it is compressed.
+            encoding: Encoding,
+        },
+        /// The decoder's library could not take the memory it needed.
+        #[error("the {encoding} decoder could not take the memory it needs")]
+        Allocation {
+            /// How it is compressed.
+            encoding: Encoding,
+        },
+        /// The input the stream is read from failed.
+        #[error("the {encoding} stream could not be read")]
+        Unread {
+            /// How it is compressed.
+            encoding: Encoding,
+            /// What the input said.
+            #[source]
+            why: Arc<io::Error>,
+        },
+        /// The stream's format is one this build of the crate does not decode:
+        /// its feature is off.
+        #[error(
+            "the {encoding} stream is not decoded by this build: atomos-archive-decoder's feature `{feature}` is off"
+        )]
+        Unbuilt {
+            /// How it is compressed.
+            encoding: Encoding,
+            /// The feature that decodes it.
+            feature: &'static str,
+        },
+    }
 }
 
 impl Error {

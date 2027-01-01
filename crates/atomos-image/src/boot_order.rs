@@ -13,15 +13,17 @@
 //! 0061): taken again where an entry already names atomos's loader, else
 //! the first number no entry has.
 
-/// Why bytes are no boot order.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A byte left over after the last whole number.
-    #[error("the boot order is {length} bytes long, and a boot order is two bytes a number")]
-    Odd {
-        /// How long it is.
-        length: usize,
-    },
+atomos_error::error! {
+    /// Why bytes are no boot order.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A byte left over after the last whole number.
+        #[error("the boot order is {length} bytes long, and a boot order is two bytes a number")]
+        Odd {
+            /// How long it is.
+            length: usize,
+        },
+    }
 }
 
 /// The boot order `input` holds: the numbers of the entries, first to last.

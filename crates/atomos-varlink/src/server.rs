@@ -175,28 +175,30 @@ pub trait Handler<S> {
     fn ended(&mut self, end: End<S>);
 }
 
-/// Why a connection could not be admitted, or was ended.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// Its descriptor could not be duplicated for its source.
-    #[error("a connection could not be waited for")]
-    Watched(#[source] std::io::Error),
-    /// The loop refused its source.
-    #[error("a connection could not be waited for")]
-    Loop(#[from] atomos_event_loop::Error),
-    /// The kernel could not say who connected.
-    #[error(transparent)]
-    Caller(#[from] atomos_peer::Refusal),
-    /// The connection failed: its socket, or what its peer sent.
-    #[error(transparent)]
-    Connection(#[from] connection::Error),
-    /// Its peer sent a reply where calls are answered.
-    #[error("it sent a reply where calls are answered")]
-    Reply,
-    /// A reply published would have put its subscriber past the queue's
-    /// bytes.
-    #[error("its subscriber was more than {0} bytes behind")]
-    Behind(usize),
+atomos_error::error! {
+    /// Why a connection could not be admitted, or was ended.
+    #[derive(Debug)]
+    pub enum Error {
+        /// Its descriptor could not be duplicated for its source.
+        #[error("a connection could not be waited for")]
+        Watched(#[source] std::io::Error),
+        /// The loop refused its source.
+        #[error("a connection could not be waited for")]
+        Loop(#[from] atomos_event_loop::Error),
+        /// The kernel could not say who connected.
+        #[error(transparent)]
+        Caller(#[from] atomos_peer::Refusal),
+        /// The connection failed: its socket, or what its peer sent.
+        #[error(transparent)]
+        Connection(#[from] connection::Error),
+        /// Its peer sent a reply where calls are answered.
+        #[error("it sent a reply where calls are answered")]
+        Reply,
+        /// A reply published would have put its subscriber past the queue's
+        /// bytes.
+        #[error("its subscriber was more than {0} bytes behind")]
+        Behind(usize),
+    }
 }
 
 /// A call held open.

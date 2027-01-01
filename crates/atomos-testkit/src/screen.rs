@@ -21,72 +21,74 @@ use atomos_qemu::monitor::{self, Qmp};
 
 use crate::golden::{self, Judged};
 
-/// Why a screen could not be read, or keys not pressed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// QEMU could not be asked.
-    #[error(transparent)]
-    Monitor(#[from] monitor::Error),
-    /// The picture QEMU wrote could not be read.
-    #[error("{}: {why}", file.display())]
-    Unread {
-        /// Where it was written.
-        file: PathBuf,
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// The header ends before its four fields.
-    #[error("the header ends before its four fields")]
-    Headless,
-    /// A field of the header that is no number.
-    #[error("{field:?} is not a number")]
-    Unnumbered {
-        /// The field.
-        field: String,
-    },
-    /// Another kind of picture than a binary PPM.
-    #[error("{magic:?} is not a binary PPM")]
-    NotPpm {
-        /// What it begins with.
-        magic: String,
-    },
-    /// A largest value other than 255.
-    #[error("a largest value of {largest}, not 255")]
-    Depth {
-        /// What the header says.
-        largest: String,
-    },
-    /// Other than three bytes for each pixel.
-    #[error("{bytes} bytes of pixels for {width} by {height}")]
-    Pixels {
-        /// How many bytes there are.
-        bytes: usize,
-        /// The width the header says.
-        width: usize,
-        /// The height.
-        height: usize,
-    },
-    /// A reference picture a test writes is not there, or could not be read
-    /// or written ([`held_to`]).
-    #[error(transparent)]
-    Golden(#[from] golden::Error),
-    /// A reference picture could not be read, or is no gzip.
-    #[error("the reference picture {}: {why}; {remedy}", file.display())]
-    Reference {
-        /// The picture.
-        file: PathBuf,
-        /// What the system said.
-        why: std::io::Error,
-        /// How the reference is made: [`BLESS`] for one a test writes, or
-        /// what the caller of [`reference()`] names.
-        remedy: &'static str,
-    },
-    /// A key that is no name, which would be read as more JSON.
-    #[error("{key:?} is not a key QEMU names")]
-    Unnamed {
-        /// What was given.
-        key: String,
-    },
+atomos_error::error! {
+    /// Why a screen could not be read, or keys not pressed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// QEMU could not be asked.
+        #[error(transparent)]
+        Monitor(#[from] monitor::Error),
+        /// The picture QEMU wrote could not be read.
+        #[error("{}: {why}", file.display())]
+        Unread {
+            /// Where it was written.
+            file: PathBuf,
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// The header ends before its four fields.
+        #[error("the header ends before its four fields")]
+        Headless,
+        /// A field of the header that is no number.
+        #[error("{field:?} is not a number")]
+        Unnumbered {
+            /// The field.
+            field: String,
+        },
+        /// Another kind of picture than a binary PPM.
+        #[error("{magic:?} is not a binary PPM")]
+        NotPpm {
+            /// What it begins with.
+            magic: String,
+        },
+        /// A largest value other than 255.
+        #[error("a largest value of {largest}, not 255")]
+        Depth {
+            /// What the header says.
+            largest: String,
+        },
+        /// Other than three bytes for each pixel.
+        #[error("{bytes} bytes of pixels for {width} by {height}")]
+        Pixels {
+            /// How many bytes there are.
+            bytes: usize,
+            /// The width the header says.
+            width: usize,
+            /// The height.
+            height: usize,
+        },
+        /// A reference picture a test writes is not there, or could not be read
+        /// or written ([`held_to`]).
+        #[error(transparent)]
+        Golden(#[from] golden::Error),
+        /// A reference picture could not be read, or is no gzip.
+        #[error("the reference picture {}: {why}; {remedy}", file.display())]
+        Reference {
+            /// The picture.
+            file: PathBuf,
+            /// What the system said.
+            why: std::io::Error,
+            /// How the reference is made: [`BLESS`] for one a test writes, or
+            /// what the caller of [`reference()`] names.
+            remedy: &'static str,
+        },
+        /// A key that is no name, which would be read as more JSON.
+        #[error("{key:?} is not a key QEMU names")]
+        Unnamed {
+            /// What was given.
+            key: String,
+        },
+    }
 }
 
 /// What a screen showed: its size, and every pixel, red, green and blue.

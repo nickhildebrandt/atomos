@@ -82,103 +82,105 @@ pub const MOST_ENTRIES: usize = 1_000_000;
 /// found ([`Error::NoFreeName`]).
 pub const ATTEMPTS: u64 = 10_000;
 
-/// Why the trash could not do what it was asked. What it says names the
-/// step and never a path: a path is a person's file, and the journal a
-/// caller says an error in keeps no person's file name (§12d); a caller
-/// that needs the path has it as the variant's field.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A path that is not absolute: where it was could not be said.
-    #[error("a path that is not absolute")]
-    Relative {
-        /// The path.
-        path: PathBuf,
-    },
-    /// A path that names no file in a folder.
-    #[error("a path that names no file in a folder")]
-    Unnamed {
-        /// The path.
-        path: PathBuf,
-    },
-    /// The file's file system keeps no trash: one of the system's own, or
-    /// one whose top directory has no trash the person may have.
-    #[error("the file's file system keeps no trash")]
-    NoTrash {
-        /// The file.
-        path: PathBuf,
-    },
-    /// The file is on another file system than the trash it was to go in.
-    #[error("the file is on another file system than the trash")]
-    OtherFileSystem {
-        /// The file.
-        path: PathBuf,
-    },
-    /// A trash directory that fails the specification's checks: a link, no
-    /// directory, a shared `.Trash` without its sticky bit, or a top
-    /// directory's trash of another's; or a folder on a top directory's
-    /// way to a place restored that is a link or no folder.
-    #[error(
-        "could not {step}: a folder on its way is a link, no folder, or no trash the person may use"
-    )]
-    Unusable {
-        /// What the trash was to do.
-        step: Step,
-        /// The directory.
-        path: PathBuf,
-    },
-    /// Something is at the place a file would be restored to.
-    #[error("something is at the place a file is restored to, and nothing is restored over it")]
-    Occupied {
-        /// The place.
-        path: PathBuf,
-    },
-    /// A name that is no name in the trash.
-    #[error("a name that is not in the trash")]
-    NotInTrash {
-        /// The path.
-        path: PathBuf,
-    },
-    /// An entry whose information does not say where it was.
-    #[error("an entry of the trash has no information that says where it was")]
-    NoInfo {
-        /// The entry's path in the trash.
-        path: PathBuf,
-    },
-    /// What is in the trash under a record's name is no longer what the
-    /// record put there: its information is gone, does not read, or says
-    /// another place or deletion date.
-    #[error(
-        "an entry of the trash is no longer what was put there: its information is gone or says another place or time"
-    )]
-    Replaced {
-        /// The entry's path in the trash.
-        path: PathBuf,
-    },
-    /// No free name was found in the trash.
-    #[error("no free name was found in the trash")]
-    NoFreeName {
-        /// The file.
-        path: PathBuf,
-    },
-    /// A trash's `files` holds more than [`MOST_ENTRIES`] names.
-    #[error("a trash holds more than {MOST_ENTRIES} names")]
-    TooMany {
-        /// What the trash was to do.
-        step: Step,
-        /// The trash's `files`.
-        path: PathBuf,
-    },
-    /// The system refused what the trash did.
-    #[error("could not {step}")]
-    Io {
-        /// What the trash did.
-        step: Step,
-        /// Where.
-        path: PathBuf,
-        /// What the system said.
-        #[source]
-        source: std::io::Error,
-    },
+atomos_error::error! {
+    /// Why the trash could not do what it was asked. What it says names the
+    /// step and never a path: a path is a person's file, and the journal a
+    /// caller says an error in keeps no person's file name (§12d); a caller
+    /// that needs the path has it as the variant's field.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A path that is not absolute: where it was could not be said.
+        #[error("a path that is not absolute")]
+        Relative {
+            /// The path.
+            path: PathBuf,
+        },
+        /// A path that names no file in a folder.
+        #[error("a path that names no file in a folder")]
+        Unnamed {
+            /// The path.
+            path: PathBuf,
+        },
+        /// The file's file system keeps no trash: one of the system's own, or
+        /// one whose top directory has no trash the person may have.
+        #[error("the file's file system keeps no trash")]
+        NoTrash {
+            /// The file.
+            path: PathBuf,
+        },
+        /// The file is on another file system than the trash it was to go in.
+        #[error("the file is on another file system than the trash")]
+        OtherFileSystem {
+            /// The file.
+            path: PathBuf,
+        },
+        /// A trash directory that fails the specification's checks: a link, no
+        /// directory, a shared `.Trash` without its sticky bit, or a top
+        /// directory's trash of another's; or a folder on a top directory's
+        /// way to a place restored that is a link or no folder.
+        #[error(
+            "could not {step}: a folder on its way is a link, no folder, or no trash the person may use"
+        )]
+        Unusable {
+            /// What the trash was to do.
+            step: Step,
+            /// The directory.
+            path: PathBuf,
+        },
+        /// Something is at the place a file would be restored to.
+        #[error("something is at the place a file is restored to, and nothing is restored over it")]
+        Occupied {
+            /// The place.
+            path: PathBuf,
+        },
+        /// A name that is no name in the trash.
+        #[error("a name that is not in the trash")]
+        NotInTrash {
+            /// The path.
+            path: PathBuf,
+        },
+        /// An entry whose information does not say where it was.
+        #[error("an entry of the trash has no information that says where it was")]
+        NoInfo {
+            /// The entry's path in the trash.
+            path: PathBuf,
+        },
+        /// What is in the trash under a record's name is no longer what the
+        /// record put there: its information is gone, does not read, or says
+        /// another place or deletion date.
+        #[error(
+            "an entry of the trash is no longer what was put there: its information is gone or says another place or time"
+        )]
+        Replaced {
+            /// The entry's path in the trash.
+            path: PathBuf,
+        },
+        /// No free name was found in the trash.
+        #[error("no free name was found in the trash")]
+        NoFreeName {
+            /// The file.
+            path: PathBuf,
+        },
+        /// A trash's `files` holds more than [`MOST_ENTRIES`] names.
+        #[error("a trash holds more than {MOST_ENTRIES} names")]
+        TooMany {
+            /// What the trash was to do.
+            step: Step,
+            /// The trash's `files`.
+            path: PathBuf,
+        },
+        /// The system refused what the trash did.
+        #[error("could not {step}")]
+        Io {
+            /// What the trash did.
+            step: Step,
+            /// Where.
+            path: PathBuf,
+            /// What the system said.
+            #[source]
+            source: std::io::Error,
+        },
+    }
 }
 
 /// What the trash did when it failed.

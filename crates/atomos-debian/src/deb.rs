@@ -24,26 +24,28 @@
 /// written here.
 pub const FORMAT: &[u8] = b"2.0\n";
 
-/// Why an archive's members are not a binary package's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The first member is not `debian-binary`.
-    #[error("the first member is not debian-binary")]
-    NoFormat,
-    /// `debian-binary` names a version of the format other than 2.
-    #[error("debian-binary says {0:?}, where a package of format 2 says 2.x")]
-    Format(String),
-    /// A member that is not the next one the layout has.
-    #[error("{found:?} where {expected} comes")]
-    Member {
-        /// What the layout has next.
-        expected: &'static str,
-        /// The member's name, as the archive gives it.
-        found: String,
-    },
-    /// A member the layout has, which is not there.
-    #[error("there is no {0}")]
-    Missing(&'static str),
+atomos_error::error! {
+    /// Why an archive's members are not a binary package's.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The first member is not `debian-binary`.
+        #[error("the first member is not debian-binary")]
+        NoFormat,
+        /// `debian-binary` names a version of the format other than 2.
+        #[error("debian-binary says {0:?}, where a package of format 2 says 2.x")]
+        Format(String),
+        /// A member that is not the next one the layout has.
+        #[error("{found:?} where {expected} comes")]
+        Member {
+            /// What the layout has next.
+            expected: &'static str,
+            /// The member's name, as the archive gives it.
+            found: String,
+        },
+        /// A member the layout has, which is not there.
+        #[error("there is no {0}")]
+        Missing(&'static str),
+    }
 }
 
 /// How a tar member of a package is compressed: its name's suffix.

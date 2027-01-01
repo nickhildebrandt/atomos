@@ -24,7 +24,6 @@ atomos-error = { workspace = true }
 # JSON through serde's visitor, so that an object keeps its keys' order.
 atomos-json = { workspace = true }
 serde = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

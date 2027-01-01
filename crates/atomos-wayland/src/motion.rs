@@ -85,20 +85,22 @@ pub struct Request {
     pub offset: Point<Logical>,
 }
 
-/// Why a run's numbers were refused, as the protocol names it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// No motion of the table has the number (`invalid_motion`).
-    #[error("the motion's number is none of the table's")]
-    Motion,
-    /// An offset of a motion that moves nothing, none of a move, or one
-    /// past [`OFFSET_BOUND`] (`invalid_offset`).
-    #[error("the offset is not the motion's: none but a move's, within 8192 logical pixels")]
-    Offset,
-    /// Nanoseconds of a second or more, or a time past the clock's
-    /// microseconds in 64 bits (`invalid_time`).
-    #[error("the start is no time of the clock")]
-    Time,
+atomos_error::error! {
+    /// Why a run's numbers were refused, as the protocol names it.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// No motion of the table has the number (`invalid_motion`).
+        #[error("the motion's number is none of the table's")]
+        Motion,
+        /// An offset of a motion that moves nothing, none of a move, or one
+        /// past [`OFFSET_BOUND`] (`invalid_offset`).
+        #[error("the offset is not the motion's: none but a move's, within 8192 logical pixels")]
+        Offset,
+        /// Nanoseconds of a second or more, or a time past the clock's
+        /// microseconds in 64 bits (`invalid_time`).
+        #[error("the start is no time of the clock")]
+        Time,
+    }
 }
 
 impl From<Refusal> for atomos_motion_manager_v1::Error {

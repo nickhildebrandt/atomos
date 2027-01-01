@@ -15,10 +15,10 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # Where a refusal is: the line and the column of the one place type every
 # reader of a text format names (C-REFUSALS-1): a leaf.
 atomos-text-location = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

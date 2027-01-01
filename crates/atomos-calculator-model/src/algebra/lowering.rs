@@ -31,45 +31,47 @@ use crate::lexer::{self, Names, TokenKind};
 use crate::number::{AngleUnit, literal};
 use crate::parser::{self, Argument, NodeId, NodeKind, Tree};
 
-/// Why an expression has no algebraic meaning.
-#[derive(Debug, Clone, PartialEq, thiserror::Error)]
-pub enum Error {
-    /// It is not of the Calculator's language, or the budget ran out while
-    /// it was read.
-    #[error("{}", .0.text)]
-    Language(crate::error::Error),
-    /// It uses what the algebra has no meaning for.
-    #[error("{what} has no meaning in the algebra")]
-    Unsupported {
-        /// What it uses.
-        what: String,
-    },
-    /// A name stands for a value that is rounded, not exact.
-    #[error("{name} holds a rounded value, which the algebra does not take")]
-    Inexact {
-        /// The name.
-        name: String,
-    },
-    /// A function is called with a number of arguments other than its own.
-    #[error("{function} takes {expected} argument(s), not {given}")]
-    Arguments {
-        /// The function's name.
-        function: String,
-        /// How many it takes.
-        expected: usize,
-        /// How many it was given.
-        given: usize,
-    },
-    /// The angles are gradians, which Giac does not know.
-    #[error("the algebra computes with angles in radians or degrees, not gradians")]
-    Gradians,
-    /// Functions the person defined call one another deeper than the
-    /// budget allows.
-    #[error("{function} calls functions deeper than the budget allows")]
-    Depth {
-        /// The function called too deep.
-        function: String,
-    },
+atomos_error::error! {
+    /// Why an expression has no algebraic meaning.
+    #[derive(Debug, Clone, PartialEq)]
+    pub enum Error {
+        /// It is not of the Calculator's language, or the budget ran out while
+        /// it was read.
+        #[error("{}", .0.text)]
+        Language(crate::error::Error),
+        /// It uses what the algebra has no meaning for.
+        #[error("{what} has no meaning in the algebra")]
+        Unsupported {
+            /// What it uses.
+            what: String,
+        },
+        /// A name stands for a value that is rounded, not exact.
+        #[error("{name} holds a rounded value, which the algebra does not take")]
+        Inexact {
+            /// The name.
+            name: String,
+        },
+        /// A function is called with a number of arguments other than its own.
+        #[error("{function} takes {expected} argument(s), not {given}")]
+        Arguments {
+            /// The function's name.
+            function: String,
+            /// How many it takes.
+            expected: usize,
+            /// How many it was given.
+            given: usize,
+        },
+        /// The angles are gradians, which Giac does not know.
+        #[error("the algebra computes with angles in radians or degrees, not gradians")]
+        Gradians,
+        /// Functions the person defined call one another deeper than the
+        /// budget allows.
+        #[error("{function} calls functions deeper than the budget allows")]
+        Depth {
+            /// The function called too deep.
+            function: String,
+        },
+    }
 }
 
 impl From<crate::error::Error> for Error {

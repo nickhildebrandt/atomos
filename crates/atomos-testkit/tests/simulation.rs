@@ -16,10 +16,12 @@ use atomos_testkit::timeout::Timeout;
 /// runs fail, separated by commas, a seed after `p` panicking.
 const CHILD: &str = "ATOMOS_TESTKIT_SIMULATION_CHILD";
 
-/// Why a planted seed's run fails.
-#[derive(Debug, thiserror::Error)]
-#[error("seed {0} was planted to fail")]
-struct Planted(Seed);
+atomos_error::error! {
+    /// Why a planted seed's run fails.
+    #[error("seed {0} was planted to fail")]
+    #[derive(Debug)]
+    struct Planted(Seed);
+}
 
 /// The test running, as the harness names it.
 fn this_test() -> String {

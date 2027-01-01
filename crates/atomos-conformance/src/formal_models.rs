@@ -254,31 +254,33 @@ fn named(name: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
-/// How a query's announcement is out of its form.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unannounced {
-    /// It is not `<name>: <verdict>[; broken by <guard>, ...]`.
-    #[error("a query's announcement is \"<name>: <verdict>[; broken by <guard>, ...]\"")]
-    Form,
-    /// Its name is no name.
-    #[error("\"{0}\" is no query's name: lower-case letters and digits, words joined by hyphens")]
-    Name(String),
-    /// Its verdict is none of the three.
-    #[error("query {query} expects \"{verdict}\": a query expects true, false or reached")]
-    Verdict {
-        /// The query.
-        query: String,
-        /// What it expects.
-        verdict: String,
-    },
-    /// A guard it names is no name.
-    #[error("query {query} is broken by \"{guard}\", which is no guard's name")]
-    Guard {
-        /// The query.
-        query: String,
-        /// The guard named.
-        guard: String,
-    },
+atomos_error::error! {
+    /// How a query's announcement is out of its form.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unannounced {
+        /// It is not `<name>: <verdict>[; broken by <guard>, ...]`.
+        #[error("a query's announcement is \"<name>: <verdict>[; broken by <guard>, ...]\"")]
+        Form,
+        /// Its name is no name.
+        #[error("\"{0}\" is no query's name: lower-case letters and digits, words joined by hyphens")]
+        Name(String),
+        /// Its verdict is none of the three.
+        #[error("query {query} expects \"{verdict}\": a query expects true, false or reached")]
+        Verdict {
+            /// The query.
+            query: String,
+            /// What it expects.
+            verdict: String,
+        },
+        /// A guard it names is no name.
+        #[error("query {query} is broken by \"{guard}\", which is no guard's name")]
+        Guard {
+            /// The query.
+            query: String,
+            /// The guard named.
+            guard: String,
+        },
+    }
 }
 
 /// A query's announcement, the text between `(* query ` and ` *)`.

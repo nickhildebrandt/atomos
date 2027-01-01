@@ -23,13 +23,13 @@ source = "crates.io"
 version = "0.43.0"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The place a refusal names, its line and column, in the one place type of
 # every text format atomos reads (C-REFUSALS-1).
 atomos-text-location = { workspace = true }
 # The bytes that end a construct found in a document's text, as the
 # tokeniser adopted from quick-xml finds them.
 memchr = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The XML conformance suite's release read from its tarball as published:
@@ -42,8 +42,6 @@ atomos-archive-methods = { workspace = true }
 atomos-archive-read = { workspace = true }
 # The SHA-256 the suite's tarball is held to its release by.
 atomos-cryptography = { workspace = true }
-# An error said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

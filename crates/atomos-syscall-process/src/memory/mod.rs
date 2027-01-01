@@ -89,35 +89,37 @@ pub const REGION: usize = 4 * 1024;
 /// up to 16 bytes lies aligned.
 pub const ALIGNMENT: usize = 16;
 
-/// Why secret memory could not be had.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The kernel offers no secret memory: a kernel before Linux 5.14, one
-    /// started with `secretmem.enable=0` (the default before 6.5), or a
-    /// system call filter without `memfd_secret`.
-    #[error(
-        "the kernel offers this program no secret memory (memfd_secret(2): Linux 5.14 or newer, secretmem.enable=1, and the call allowed by the program's system call filter)"
-    )]
-    Unoffered(#[source] Errno),
-    /// The memory-lock limit (`RLIMIT_MEMLOCK`) leaves no room for another
-    /// region of the length: the program's, or, where the kernel counts
-    /// secret memory by its user, its user's.
-    #[error(
-        "the memory-lock limit (RLIMIT_MEMLOCK) of the program or its user leaves no room for {length} more bytes of secret memory"
-    )]
-    Unlocked {
-        /// The bytes of the region that did not fit.
-        length: usize,
-    },
-    /// The kernel had no memory, or no descriptor, for it.
-    #[error("the kernel could not make {length} bytes of secret memory")]
-    Unmade {
-        /// The bytes of the region asked for.
-        length: usize,
-        /// What the kernel answered.
-        #[source]
-        source: Errno,
-    },
+atomos_error::error! {
+    /// Why secret memory could not be had.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The kernel offers no secret memory: a kernel before Linux 5.14, one
+        /// started with `secretmem.enable=0` (the default before 6.5), or a
+        /// system call filter without `memfd_secret`.
+        #[error(
+            "the kernel offers this program no secret memory (memfd_secret(2): Linux 5.14 or newer, secretmem.enable=1, and the call allowed by the program's system call filter)"
+        )]
+        Unoffered(#[source] Errno),
+        /// The memory-lock limit (`RLIMIT_MEMLOCK`) leaves no room for another
+        /// region of the length: the program's, or, where the kernel counts
+        /// secret memory by its user, its user's.
+        #[error(
+            "the memory-lock limit (RLIMIT_MEMLOCK) of the program or its user leaves no room for {length} more bytes of secret memory"
+        )]
+        Unlocked {
+            /// The bytes of the region that did not fit.
+            length: usize,
+        },
+        /// The kernel had no memory, or no descriptor, for it.
+        #[error("the kernel could not make {length} bytes of secret memory")]
+        Unmade {
+            /// The bytes of the region asked for.
+            length: usize,
+            /// What the kernel answered.
+            #[source]
+            source: Errno,
+        },
+    }
 }
 
 /// The shared region secrets are cut of now: none until the first secret.
@@ -432,45 +434,47 @@ impl Handed {
     }
 }
 
-/// Why a file handed over was not taken.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unhanded {
-    /// The file is on another file system than secret memory's: an
-    /// ordinary or a shared memory file, which the kernel maps and may
-    /// swap.
-    #[error(
-        "the file handed over is no secret memory: it is on a file system of the magic number {0:#x}, where memfd_secret(2)'s is 0x5345434d"
-    )]
-    Ordinary(i64),
-    /// The file is not as long as one a secret of the length is handed in.
-    #[error(
-        "the file handed over is {found} bytes long, where one that holds a secret of {length} bytes is {expected}"
-    )]
-    Length {
-        /// Its length.
-        found: u64,
-        /// The length a secret of `length` bytes is handed in.
-        expected: u64,
-        /// The secret's length.
-        length: usize,
-    },
-    /// The file says it holds a secret of another length: none where it
-    /// was taken before, as taking wipes it.
-    #[error(
-        "the file handed over says it holds a secret of {said} bytes, where one of {length} is taken: none is a file taken before"
-    )]
-    Said {
-        /// What the file says.
-        said: u64,
-        /// The secret's length.
-        length: usize,
-    },
-    /// The kernel did not say what the file is, or would not map it.
-    #[error("the file handed over could not be read")]
-    Unread(#[source] Errno),
-    /// This process could have no secret memory to read it into.
-    #[error(transparent)]
-    Unkept(#[from] Error),
+atomos_error::error! {
+    /// Why a file handed over was not taken.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unhanded {
+        /// The file is on another file system than secret memory's: an
+        /// ordinary or a shared memory file, which the kernel maps and may
+        /// swap.
+        #[error(
+            "the file handed over is no secret memory: it is on a file system of the magic number {0:#x}, where memfd_secret(2)'s is 0x5345434d"
+        )]
+        Ordinary(i64),
+        /// The file is not as long as one a secret of the length is handed in.
+        #[error(
+            "the file handed over is {found} bytes long, where one that holds a secret of {length} bytes is {expected}"
+        )]
+        Length {
+            /// Its length.
+            found: u64,
+            /// The length a secret of `length` bytes is handed in.
+            expected: u64,
+            /// The secret's length.
+            length: usize,
+        },
+        /// The file says it holds a secret of another length: none where it
+        /// was taken before, as taking wipes it.
+        #[error(
+            "the file handed over says it holds a secret of {said} bytes, where one of {length} is taken: none is a file taken before"
+        )]
+        Said {
+            /// What the file says.
+            said: u64,
+            /// The secret's length.
+            length: usize,
+        },
+        /// The kernel did not say what the file is, or would not map it.
+        #[error("the file handed over could not be read")]
+        Unread(#[source] Errno),
+        /// This process could have no secret memory to read it into.
+        #[error(transparent)]
+        Unkept(#[from] Error),
+    }
 }
 
 /// What a handed file's part says, its first [`SAID`] bytes, and the

@@ -73,7 +73,6 @@ atomos-syscall-process = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # The crashes of a power cut, injected at each step of the writers' one

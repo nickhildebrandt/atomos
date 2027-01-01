@@ -118,39 +118,41 @@ impl Counters {
     }
 }
 
-/// Why a file is not a raw profile this reader can read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// Shorter than its header, or than what the header says follows it.
-    #[error("it ends at byte {length}, where its header has it hold {wanted}")]
-    Short {
-        /// How long it is.
-        length: usize,
-        /// How long its header says it is, at least.
-        wanted: u128,
-    },
-    /// No raw profile of a 64-bit process.
-    #[error("its magic number is {0:#018x}, not a 64-bit raw profile's")]
-    Magic(u64),
-    /// Of a version this reader does not know.
-    #[error("it is of the raw format's version {0}, where this reader knows version {VERSION}")]
-    Version(u64),
-    /// Of a variant this reader does not read.
-    #[error("its version word {0:#018x} names a variant other than -C instrument-coverage's")]
-    Variant(u64),
-    /// Of another number of value profile kinds than version 11 has.
-    #[error("it keeps {0} kinds of value profile, where version {VERSION} keeps {VALUE_KINDS}")]
-    ValueKinds(u128),
-    /// Binary IDs LLVM's reader refuses: their section not of whole words,
-    /// an ID empty, or one running past the section.
-    #[error("its binary IDs are none LLVM reads in the {0} bytes their section holds")]
-    BinaryIds(usize),
-    /// A function's counters outside the counters' section.
-    #[error("function {index}'s counters lie outside the counters written")]
-    Counters {
-        /// The function's place among the records.
-        index: usize,
-    },
+atomos_error::error! {
+    /// Why a file is not a raw profile this reader can read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// Shorter than its header, or than what the header says follows it.
+        #[error("it ends at byte {length}, where its header has it hold {wanted}")]
+        Short {
+            /// How long it is.
+            length: usize,
+            /// How long its header says it is, at least.
+            wanted: u128,
+        },
+        /// No raw profile of a 64-bit process.
+        #[error("its magic number is {0:#018x}, not a 64-bit raw profile's")]
+        Magic(u64),
+        /// Of a version this reader does not know.
+        #[error("it is of the raw format's version {0}, where this reader knows version {VERSION}")]
+        Version(u64),
+        /// Of a variant this reader does not read.
+        #[error("its version word {0:#018x} names a variant other than -C instrument-coverage's")]
+        Variant(u64),
+        /// Of another number of value profile kinds than version 11 has.
+        #[error("it keeps {0} kinds of value profile, where version {VERSION} keeps {VALUE_KINDS}")]
+        ValueKinds(u128),
+        /// Binary IDs LLVM's reader refuses: their section not of whole words,
+        /// an ID empty, or one running past the section.
+        #[error("its binary IDs are none LLVM reads in the {0} bytes their section holds")]
+        BinaryIds(usize),
+        /// A function's counters outside the counters' section.
+        #[error("function {index}'s counters lie outside the counters written")]
+        Counters {
+            /// The function's place among the records.
+            index: usize,
+        },
+    }
 }
 
 /// The little-endian word at `at` in `bytes`, or none past their end.

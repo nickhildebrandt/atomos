@@ -197,18 +197,20 @@ pub fn inhibitor_introspection() -> String {
     format!("<node>\n{INHIBITOR_INTERFACE}{STANDARD}</node>\n")
 }
 
-/// Why an answer could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A message that breaks the protocol.
-    #[error("the answer breaks the protocol")]
-    Message(#[from] message::Error),
-    /// A value that breaks its type.
-    #[error("a value of the answer breaks its type")]
-    Value(#[from] value::Error),
-    /// A name that breaks its grammar.
-    #[error("a name of the answer breaks its grammar")]
-    Name(#[from] names::Error),
+atomos_error::error! {
+    /// Why an answer could not be made.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A message that breaks the protocol.
+        #[error("the answer breaks the protocol")]
+        Message(#[from] message::Error),
+        /// A value that breaks its type.
+        #[error("a value of the answer breaks its type")]
+        Value(#[from] value::Error),
+        /// A name that breaks its grammar.
+        #[error("a name of the answer breaks its grammar")]
+        Name(#[from] names::Error),
+    }
 }
 
 /// What a call asks.

@@ -78,92 +78,94 @@ pub struct Pixels {
     pub rgba: Vec<u8>,
 }
 
-/// Why a picture was not read or not written.
-#[derive(Debug, Clone, thiserror::Error)]
-pub enum Error {
-    /// Its framing, which [`crate::read`] refused.
-    #[error(transparent)]
-    Framing(#[from] crate::Error),
-    /// No header of thirteen bytes as its first chunk.
-    #[error("has no header of 13 bytes as its first chunk")]
-    Header,
-    /// A compression or filter method PNG has not.
-    #[error(
-        "names the compression method {compression} and the filter method {filter}, \
-         where PNG has method 0 of each alone"
-    )]
-    Methods {
-        /// The compression method it names.
-        compression: u8,
-        /// The filter method it names.
-        filter: u8,
-    },
-    /// A depth, colour type or interlacing not read here.
-    #[error(
-        "is {depth} bits a sample of the colour type {colour}, interlaced by the method \
-         {interlace}: only eight bits of RGB or RGB with opacity, not interlaced, are read"
-    )]
-    Unread {
-        /// Its bits a sample.
-        depth: u8,
-        /// Its colour type.
-        colour: u8,
-        /// Its interlace method.
-        interlace: u8,
-    },
-    /// A size of no pixel, or past the bound.
-    #[error("is {width} by {height} pixels, where a picture is 1 to {largest} each way")]
-    Size {
-        /// Its width.
-        width: u32,
-        /// Its height.
-        height: u32,
-        /// The widest and tallest taken.
-        largest: u32,
-    },
-    /// A critical chunk a picture of eight-bit RGB has not.
-    #[error(
-        "has a critical chunk `{}` at byte {at}, which a picture read here has not",
-        .kind.escape_ascii()
-    )]
-    Critical {
-        /// The chunk's type.
-        kind: [u8; 4],
-        /// Where the chunk begins.
-        at: usize,
-    },
-    /// Rows that do not inflate, or inflate past what the header says.
-    #[error("has pixels that do not inflate")]
-    Inflated(#[source] atomos_archive_decoder::Error),
-    /// Rows that inflate short of what the header says.
-    #[error("has {found} bytes of rows once inflated, where its header says {expected}")]
-    Rows {
-        /// The bytes inflated.
-        found: u64,
-        /// The bytes the header says: each row's filter and its pixels.
-        expected: u64,
-    },
-    /// A row's filter that PNG has not.
-    #[error("names the filter {filter} for its row {row}, which PNG has not")]
-    Filter {
-        /// The row, counted from 0.
-        row: u32,
-        /// The filter's byte.
-        filter: u8,
-    },
-    /// Pixels to write fewer or more than the picture's size says.
-    #[error("is {found} bytes of pixels, where {width} by {height} pixels are four bytes each")]
-    Unmatched {
-        /// The bytes given.
-        found: usize,
-        /// Its width.
-        width: u32,
-        /// Its height.
-        height: u32,
-    },
-    /// The rows could not be deflated.
-    #[error("could not be deflated")]
-    Deflated(#[source] Arc<std::io::Error>),
+atomos_error::error! {
+    /// Why a picture was not read or not written.
+    #[derive(Debug, Clone)]
+    pub enum Error {
+        /// Its framing, which [`crate::read`] refused.
+        #[error(transparent)]
+        Framing(#[from] crate::Error),
+        /// No header of thirteen bytes as its first chunk.
+        #[error("has no header of 13 bytes as its first chunk")]
+        Header,
+        /// A compression or filter method PNG has not.
+        #[error(
+            "names the compression method {compression} and the filter method {filter}, \
+             where PNG has method 0 of each alone"
+        )]
+        Methods {
+            /// The compression method it names.
+            compression: u8,
+            /// The filter method it names.
+            filter: u8,
+        },
+        /// A depth, colour type or interlacing not read here.
+        #[error(
+            "is {depth} bits a sample of the colour type {colour}, interlaced by the method \
+             {interlace}: only eight bits of RGB or RGB with opacity, not interlaced, are read"
+        )]
+        Unread {
+            /// Its bits a sample.
+            depth: u8,
+            /// Its colour type.
+            colour: u8,
+            /// Its interlace method.
+            interlace: u8,
+        },
+        /// A size of no pixel, or past the bound.
+        #[error("is {width} by {height} pixels, where a picture is 1 to {largest} each way")]
+        Size {
+            /// Its width.
+            width: u32,
+            /// Its height.
+            height: u32,
+            /// The widest and tallest taken.
+            largest: u32,
+        },
+        /// A critical chunk a picture of eight-bit RGB has not.
+        #[error(
+            "has a critical chunk `{}` at byte {at}, which a picture read here has not",
+            kind.escape_ascii()
+        )]
+        Critical {
+            /// The chunk's type.
+            kind: [u8; 4],
+            /// Where the chunk begins.
+            at: usize,
+        },
+        /// Rows that do not inflate, or inflate past what the header says.
+        #[error("has pixels that do not inflate")]
+        Inflated(#[source] atomos_archive_decoder::Error),
+        /// Rows that inflate short of what the header says.
+        #[error("has {found} bytes of rows once inflated, where its header says {expected}")]
+        Rows {
+            /// The bytes inflated.
+            found: u64,
+            /// The bytes the header says: each row's filter and its pixels.
+            expected: u64,
+        },
+        /// A row's filter that PNG has not.
+        #[error("names the filter {filter} for its row {row}, which PNG has not")]
+        Filter {
+            /// The row, counted from 0.
+            row: u32,
+            /// The filter's byte.
+            filter: u8,
+        },
+        /// Pixels to write fewer or more than the picture's size says.
+        #[error("is {found} bytes of pixels, where {width} by {height} pixels are four bytes each")]
+        Unmatched {
+            /// The bytes given.
+            found: usize,
+            /// Its width.
+            width: u32,
+            /// Its height.
+            height: u32,
+        },
+        /// The rows could not be deflated.
+        #[error("could not be deflated")]
+        Deflated(#[source] Arc<std::io::Error>),
+    }
 }
 
 /// The picture of the PNG `png`, at most `largest` pixels each way.

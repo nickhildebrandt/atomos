@@ -131,66 +131,68 @@ fn is_unread_tag(tag: u16, first: bool) -> bool {
     tag > 32_767 && !read
 }
 
-/// Why a file could not be read into a record, or a record changed or
-/// written.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The container: no JPEG, PNG or TIFF, or broken framing.
-    #[error("the file's container")]
-    Container(#[source] container::Error),
-    /// An EXIF block that cannot be written: a maker note that cannot
-    /// keep its place; or a TIFF's own structure that does not read.
-    #[error("the file's EXIF")]
-    Exif(#[source] exif::Error),
-    /// An XMP packet that cannot be split for its container.
-    #[error("the file's XMP")]
-    Xmp(#[source] xmp::Error),
-    /// An IPTC value past its dataset's bounds, or a digest the
-    /// cryptography library refuses.
-    #[error("the file's IPTC")]
-    Iptc(#[source] iptc::Error),
-    /// A value of another shape than its property's.
-    #[error("the value given is no {0}'s value")]
-    Shape(&'static str),
-    /// A text given with a character XML 1.0 does not hold -- a C0 control
-    /// character but a tab, a line feed and a carriage return, or U+FFFE or
-    /// U+FFFF -- which no value read holds: the semantic view reads such a
-    /// character as U+FFFD, and an XMP form could not hold it.
-    #[error("the {0} given holds a character no XMP packet holds")]
-    Character(&'static str),
-    /// A property a person does not edit: corrected by a transform, or
-    /// stripped.
-    #[error("the {0} is not edited, only corrected or stripped")]
-    Fixed(&'static str),
-    /// No random bytes for a new identifier.
-    #[error("no random bytes for a new identifier")]
-    Random(#[source] atomos_cryptography::random::Unavailable),
-    /// A further image the Multi-Picture index names, at this offset of
-    /// the file, that does not read, or lies deeper within further images
-    /// than eight images: no strip can take a class out of it.
-    #[error("the further image at {0} does not read, so no strip can take a class out of it")]
-    Picture(usize),
-    /// A TIFF's piece -- a strip, a tile, a thumbnail -- named by the tag of
-    /// its offsets, that lies over the file's metadata: copied as it is, it
-    /// would carry what a strip takes out.
-    #[error("the piece of tag {0:#06x} lies over the file's metadata, so no strip can take it out")]
-    Overlaid(u16),
-    /// A TIFF's first image, named by the tag of its piece's offsets, that
-    /// is a JPEG holding metadata of its own -- a strip or a tile holding
-    /// EXIF, XMP, an application segment, or a JPEG of
-    /// `JPEGInterchangeFormat` that does not read or whose strip is refused:
-    /// a strip cannot leave the image out, nor keep what it holds.
-    #[error(
-        "the TIFF's first image, piece of tag {0:#06x}, is a JPEG holding metadata of its own, so no strip can take it out"
-    )]
-    Embedded(u16),
-    /// An EXIF block that does not read, whose IFD0 table is cut short
-    /// before an orientation: the orientation the file asks for cannot be
-    /// told, and a strip, leaving the block out, could turn the picture.
-    #[error(
-        "the EXIF block does not read and the orientation it asks for cannot be told, so no strip can leave it out"
-    )]
-    Unoriented,
+atomos_error::error! {
+    /// Why a file could not be read into a record, or a record changed or
+    /// written.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The container: no JPEG, PNG or TIFF, or broken framing.
+        #[error("the file's container")]
+        Container(#[source] container::Error),
+        /// An EXIF block that cannot be written: a maker note that cannot
+        /// keep its place; or a TIFF's own structure that does not read.
+        #[error("the file's EXIF")]
+        Exif(#[source] exif::Error),
+        /// An XMP packet that cannot be split for its container.
+        #[error("the file's XMP")]
+        Xmp(#[source] xmp::Error),
+        /// An IPTC value past its dataset's bounds, or a digest the
+        /// cryptography library refuses.
+        #[error("the file's IPTC")]
+        Iptc(#[source] iptc::Error),
+        /// A value of another shape than its property's.
+        #[error("the value given is no {0}'s value")]
+        Shape(&'static str),
+        /// A text given with a character XML 1.0 does not hold -- a C0 control
+        /// character but a tab, a line feed and a carriage return, or U+FFFE or
+        /// U+FFFF -- which no value read holds: the semantic view reads such a
+        /// character as U+FFFD, and an XMP form could not hold it.
+        #[error("the {0} given holds a character no XMP packet holds")]
+        Character(&'static str),
+        /// A property a person does not edit: corrected by a transform, or
+        /// stripped.
+        #[error("the {0} is not edited, only corrected or stripped")]
+        Fixed(&'static str),
+        /// No random bytes for a new identifier.
+        #[error("no random bytes for a new identifier")]
+        Random(#[source] atomos_cryptography::random::Unavailable),
+        /// A further image the Multi-Picture index names, at this offset of
+        /// the file, that does not read, or lies deeper within further images
+        /// than eight images: no strip can take a class out of it.
+        #[error("the further image at {0} does not read, so no strip can take a class out of it")]
+        Picture(usize),
+        /// A TIFF's piece -- a strip, a tile, a thumbnail -- named by the tag of
+        /// its offsets, that lies over the file's metadata: copied as it is, it
+        /// would carry what a strip takes out.
+        #[error("the piece of tag {0:#06x} lies over the file's metadata, so no strip can take it out")]
+        Overlaid(u16),
+        /// A TIFF's first image, named by the tag of its piece's offsets, that
+        /// is a JPEG holding metadata of its own -- a strip or a tile holding
+        /// EXIF, XMP, an application segment, or a JPEG of
+        /// `JPEGInterchangeFormat` that does not read or whose strip is refused:
+        /// a strip cannot leave the image out, nor keep what it holds.
+        #[error(
+            "the TIFF's first image, piece of tag {0:#06x}, is a JPEG holding metadata of its own, so no strip can take it out"
+        )]
+        Embedded(u16),
+        /// An EXIF block that does not read, whose IFD0 table is cut short
+        /// before an orientation: the orientation the file asks for cannot be
+        /// told, and a strip, leaving the block out, could turn the picture.
+        #[error(
+            "the EXIF block does not read and the orientation it asks for cannot be told, so no strip can leave it out"
+        )]
+        Unoriented,
+    }
 }
 
 /// What a record holds of some classes ([`Record::held`]): each property's
@@ -369,18 +371,6 @@ pub(crate) fn is_text_form(keyword: &str) -> bool {
     })
 }
 
-/// `error` said with every cause under it.
-fn said(error: &dyn std::error::Error) -> String {
-    let mut text = error.to_string();
-    let mut cause = error.source();
-    while let Some(next) = cause {
-        text.push_str(": ");
-        text.push_str(&next.to_string());
-        cause = next.source();
-    }
-    text
-}
-
 impl Record {
     /// The record of `input`.
     ///
@@ -465,7 +455,7 @@ impl Record {
         self.unreadable.push(Unreadable {
             part,
             length,
-            reason: said(error),
+            reason: atomos_error::said(error),
         });
         self.unreadable_regions.extend(region);
     }
@@ -2517,5 +2507,37 @@ mod tests {
             ]
         );
         assert_eq!(again.value(Property::Description), Some(text("A harbour")));
+    }
+
+    atomos_error::error! {
+        /// A block's refusal whose message already says its cause's.
+        #[error("the packet does not read: the limit is reached")]
+        #[derive(Debug)]
+        struct Unread(#[source] Limited);
+    }
+
+    atomos_error::error! {
+        /// The cause the refusal above repeats.
+        #[error("the limit is reached")]
+        #[derive(Debug)]
+        struct Limited;
+    }
+
+    /// Verifies: REQ-METADATA-19. Technique: example (clarity round 44,
+    /// A44-3). Oracle: specification -- a block's reason is said as
+    /// `atomos_error::said` says every error, a cause its message already
+    /// says said once.
+    #[test]
+    fn a_block_s_reason_says_a_cause_its_message_repeats_once() {
+        let mut record = Record::read(&jpeg_file(&[], b"")).expect("a record");
+        record.unread(Part::Xmp, 4, &Unread(Limited), None);
+        assert_eq!(
+            record.unreadable(),
+            [named(
+                Part::Xmp,
+                4,
+                "the packet does not read: the limit is reached"
+            )]
+        );
     }
 }

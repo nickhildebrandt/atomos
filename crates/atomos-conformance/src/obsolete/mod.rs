@@ -213,50 +213,52 @@ pub struct Entry {
     pub why: String,
 }
 
-/// Why a list or a row of it does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// The header is not the list's.
-    #[error(
-        "declares otherwise than the list: its header is `# kind: exceptions` and `# columns:` \
-         kind, name, decision and why, a tab before each ({0})"
-    )]
-    Declaration(String),
-    /// A row the lists' grammar refuses.
-    #[error("{0}")]
-    Row(String),
-    /// A kind that is none of the three.
-    #[error("says the kind `{0}`: a row leaves out a test, a program or a claim")]
-    Kind(String),
-    /// A name not of its kind's form.
-    #[error(
-        "names `{name}`, which is no {kind}'s exact name: a test is \
-         <crate>/<lib|bin|test>/<target>/<its full name>, a program <crate>/<lib|bin|test>/<target>, \
-         a claim <area>:<facet> -- one each, never a pattern"
-    )]
-    Name {
-        /// The kind.
-        kind: String,
-        /// The name.
-        name: String,
-    },
-    /// A decision that is no id of one.
-    #[error(
-        "cites the decision `{0}`: the owner's decision is a settled question, Q-<n>, or one the \
-         coordinator registered, D-<YYYYMMDD>-<HHMM>"
-    )]
-    Decision(String),
-    /// No debt.
-    #[error(
-        "is no debt: a row ends -- until: <YYYY-MM-DD> and row: M<milestone>.<item> before its why"
-    )]
-    Debtless,
-    /// A grant of its own, which the owner's rule makes needless.
-    #[error(
-        "cites a grant of its own: the owner's rule grants every row that meets it, and the \
-         decision the row names stands for the grant (Q-657, D-20261224-1413-4) -- take granted: off"
-    )]
-    Granted,
+atomos_error::error! {
+    /// Why a list or a row of it does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// The header is not the list's.
+        #[error(
+            "declares otherwise than the list: its header is `# kind: exceptions` and `# columns:` \
+             kind, name, decision and why, a tab before each ({0})"
+        )]
+        Declaration(String),
+        /// A row the lists' grammar refuses.
+        #[error("{0}")]
+        Row(String),
+        /// A kind that is none of the three.
+        #[error("says the kind `{0}`: a row leaves out a test, a program or a claim")]
+        Kind(String),
+        /// A name not of its kind's form.
+        #[error(
+            "names `{name}`, which is no {kind}'s exact name: a test is \
+             <crate>/<lib|bin|test>/<target>/<its full name>, a program <crate>/<lib|bin|test>/<target>, \
+             a claim <area>:<facet> -- one each, never a pattern"
+        )]
+        Name {
+            /// The kind.
+            kind: String,
+            /// The name.
+            name: String,
+        },
+        /// A decision that is no id of one.
+        #[error(
+            "cites the decision `{0}`: the owner's decision is a settled question, Q-<n>, or one the \
+             coordinator registered, D-<YYYYMMDD>-<HHMM>"
+        )]
+        Decision(String),
+        /// No debt.
+        #[error(
+            "is no debt: a row ends -- until: <YYYY-MM-DD> and row: M<milestone>.<item> before its why"
+        )]
+        Debtless,
+        /// A grant of its own, which the owner's rule makes needless.
+        #[error(
+            "cites a grant of its own: the owner's rule grants every row that meets it, and the \
+             decision the row names stands for the grant (Q-657, D-20261224-1413-4) -- take granted: off"
+        )]
+        Granted,
+    }
 }
 
 /// The rows of the list `text` holds.
@@ -425,163 +427,165 @@ pub struct Facts<'a> {
     pub records: &'a Records,
 }
 
-/// Why the rule refuses a row, each condition a variant.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The same name stands on an earlier line.
-    #[error("names {name} as line {first} does: one row a name")]
-    Twice {
-        /// The name.
-        name: String,
-        /// The earlier line.
-        first: usize,
-    },
-    /// Its last day has passed.
-    #[error(
-        "ended on {until}: the test runs again and fails as it fails -- remove it, as {row} does, \
-         or take the row off; no lane moves the day"
-    )]
-    Past {
-        /// Its last day.
-        until: Day,
-        /// The row that removes it.
-        row: String,
-    },
-    /// Its last day is too far from its first commit.
-    #[error(
-        "stands until {until}, more than {HORIZON_DAYS} days after {entered}, when its first commit \
-         wrote it: set until: no later than {latest}"
-    )]
-    TooLong {
-        /// Its first commit's day.
-        entered: Day,
-        /// Its last day.
-        until: Day,
-        /// The latest it may be.
-        latest: Day,
-    },
-    /// A decision no record of the base holds.
-    #[error(
-        "cites {0}, which no record of the base holds -- docs/decisions/, docs/QUESTIONS.md, \
-         docs/planning/decided.md: obsolete is a fact on paper, the owner's decision recorded first"
-    )]
-    Unrecorded(String),
-    /// A question still open.
-    #[error("cites {0}, which is open: only a settled question is the owner's decision")]
-    Open(String),
-    /// A decision whose record names neither the row that removes the
-    /// thing nor the thing.
-    #[error(
-        "cites {decision}, whose record names neither {row} nor {thing}: obsolete is a fact on \
-         paper -- the owner's recorded decision and the roadmap row that removes the thing, both \
-         named (Q-657) --, so the question's answer or the register's entry names the row or what \
-         it removes"
-    )]
-    Unrelated {
-        /// The decision.
-        decision: String,
-        /// The row that removes the thing.
-        row: String,
-        /// The thing, by its name.
-        thing: String,
-    },
-    /// A roadmap row the base has not.
-    #[error("names {0} as the row that removes it, which the base's roadmap does not hold")]
-    Rowless(String),
-    /// A roadmap row the base shows built, or with no share.
-    #[error(
-        "names {row} as the row that removes it, which the base's roadmap shows built or with no \
-         share (Done: {done}): a row built removes nothing more, and what it removed leaves the \
-         list with it"
-    )]
-    Built {
-        /// The row.
-        row: String,
-        /// Its Done column.
-        done: String,
-    },
-    /// No such test or program in the tree.
-    #[error(
-        "names {0}, which is no test or program of the tree: name it exactly, as libtest lists it"
-    )]
-    Unfound(String),
-    /// A test or program the base has not.
-    #[error(
-        "names {0}, which the base does not have: a test of the change's own is the new path's, \
-         never left out"
-    )]
-    New(String),
-    /// A name libtest would match other tests by.
-    #[error(
-        "names {name}, whose full name libtest's --skip would match in {others} too: it leaves out \
-         one test or none -- rename a test, or wait for the runner that leaves out by program"
-    )]
-    Inexact {
-        /// The test's full name.
-        name: String,
-        /// The others it holds, said.
-        others: String,
-    },
-    /// A test `#[ignore]`d.
-    #[error(
-        "names {0}, which is #[ignore]d: an oracle's or a network's test, run by a step that must \
-         run one -- left out, it could empty that step and fail it"
-    )]
-    Ignored(String),
-    /// A name a program whose tests the source does not name might hold.
-    #[error(
-        "names {name}, whose last segment the source of {programs} holds, whose tests no #[test] \
-         names: libtest's --skip might leave one of them out too -- rename the test, or wait for \
-         the runner that leaves out by program"
-    )]
-    Unseen {
-        /// The test's full name.
-        name: String,
-        /// The programs, said.
-        programs: String,
-    },
-    /// A test its class protects.
-    #[error(
-        "names {test}, which verifies {id}, a requirement {protection}: a test of security, data, \
-         updates, rollback, backup or the installer is never left out (D-20261224-0210, point 4)"
-    )]
-    Protected {
-        /// The test.
-        test: String,
-        /// The requirement.
-        id: String,
-        /// Its protection, said.
-        protection: String,
-    },
-    /// A test whose class is not known.
-    #[error(
-        "names {test}, whose class is not known: {why} -- a test of no known class is never left out"
-    )]
-    Unclassed {
-        /// The test.
-        test: String,
-        /// Why, said.
-        why: String,
-    },
-    /// A test once proven flaky.
-    #[error(
-        "names {0}, which the quarantine's ledger holds: a flaky test is a defect, never obsolete \
-         (Q-643) -- mend it at its cause, or remove it with what it tests"
-    )]
-    Flaky(String),
-    /// A test of a base whose quarantine's ledger does not read.
-    #[error(
-        "names {0}, of which the base's quarantine's ledger, ci/quarantine-entries.tsv, does not \
-         say whether it was proven flaky, as the ledger does not read: a flaky test is never \
-         obsolete (Q-643), so no test is left out until it reads"
-    )]
-    Unledgered(String),
-    /// A claim, which carries no class of its own.
-    #[error(
-        "names the claim {0}: a claim carries no class of its own yet, so whether it is one of \
-         security or traffic is not known, and no claim is left out"
-    )]
-    Claim(String),
+atomos_error::error! {
+    /// Why the rule refuses a row, each condition a variant.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The same name stands on an earlier line.
+        #[error("names {name} as line {first} does: one row a name")]
+        Twice {
+            /// The name.
+            name: String,
+            /// The earlier line.
+            first: usize,
+        },
+        /// Its last day has passed.
+        #[error(
+            "ended on {until}: the test runs again and fails as it fails -- remove it, as {row} does, \
+             or take the row off; no lane moves the day"
+        )]
+        Past {
+            /// Its last day.
+            until: Day,
+            /// The row that removes it.
+            row: String,
+        },
+        /// Its last day is too far from its first commit.
+        #[error(
+            "stands until {until}, more than {HORIZON_DAYS} days after {entered}, when its first commit \
+             wrote it: set until: no later than {latest}"
+        )]
+        TooLong {
+            /// Its first commit's day.
+            entered: Day,
+            /// Its last day.
+            until: Day,
+            /// The latest it may be.
+            latest: Day,
+        },
+        /// A decision no record of the base holds.
+        #[error(
+            "cites {0}, which no record of the base holds -- docs/decisions/, docs/QUESTIONS.md, \
+             docs/planning/decided.md: obsolete is a fact on paper, the owner's decision recorded first"
+        )]
+        Unrecorded(String),
+        /// A question still open.
+        #[error("cites {0}, which is open: only a settled question is the owner's decision")]
+        Open(String),
+        /// A decision whose record names neither the row that removes the
+        /// thing nor the thing.
+        #[error(
+            "cites {decision}, whose record names neither {row} nor {thing}: obsolete is a fact on \
+             paper -- the owner's recorded decision and the roadmap row that removes the thing, both \
+             named (Q-657) --, so the question's answer or the register's entry names the row or what \
+             it removes"
+        )]
+        Unrelated {
+            /// The decision.
+            decision: String,
+            /// The row that removes the thing.
+            row: String,
+            /// The thing, by its name.
+            thing: String,
+        },
+        /// A roadmap row the base has not.
+        #[error("names {0} as the row that removes it, which the base's roadmap does not hold")]
+        Rowless(String),
+        /// A roadmap row the base shows built, or with no share.
+        #[error(
+            "names {row} as the row that removes it, which the base's roadmap shows built or with no \
+             share (Done: {done}): a row built removes nothing more, and what it removed leaves the \
+             list with it"
+        )]
+        Built {
+            /// The row.
+            row: String,
+            /// Its Done column.
+            done: String,
+        },
+        /// No such test or program in the tree.
+        #[error(
+            "names {0}, which is no test or program of the tree: name it exactly, as libtest lists it"
+        )]
+        Unfound(String),
+        /// A test or program the base has not.
+        #[error(
+            "names {0}, which the base does not have: a test of the change's own is the new path's, \
+             never left out"
+        )]
+        New(String),
+        /// A name libtest would match other tests by.
+        #[error(
+            "names {name}, whose full name libtest's --skip would match in {others} too: it leaves out \
+             one test or none -- rename a test, or wait for the runner that leaves out by program"
+        )]
+        Inexact {
+            /// The test's full name.
+            name: String,
+            /// The others it holds, said.
+            others: String,
+        },
+        /// A test `#[ignore]`d.
+        #[error(
+            "names {0}, which is #[ignore]d: an oracle's or a network's test, run by a step that must \
+             run one -- left out, it could empty that step and fail it"
+        )]
+        Ignored(String),
+        /// A name a program whose tests the source does not name might hold.
+        #[error(
+            "names {name}, whose last segment the source of {programs} holds, whose tests no #[test] \
+             names: libtest's --skip might leave one of them out too -- rename the test, or wait for \
+             the runner that leaves out by program"
+        )]
+        Unseen {
+            /// The test's full name.
+            name: String,
+            /// The programs, said.
+            programs: String,
+        },
+        /// A test its class protects.
+        #[error(
+            "names {test}, which verifies {id}, a requirement {protection}: a test of security, data, \
+             updates, rollback, backup or the installer is never left out (D-20261224-0210, point 4)"
+        )]
+        Protected {
+            /// The test.
+            test: String,
+            /// The requirement.
+            id: String,
+            /// Its protection, said.
+            protection: String,
+        },
+        /// A test whose class is not known.
+        #[error(
+            "names {test}, whose class is not known: {why} -- a test of no known class is never left out"
+        )]
+        Unclassed {
+            /// The test.
+            test: String,
+            /// Why, said.
+            why: String,
+        },
+        /// A test once proven flaky.
+        #[error(
+            "names {0}, which the quarantine's ledger holds: a flaky test is a defect, never obsolete \
+             (Q-643) -- mend it at its cause, or remove it with what it tests"
+        )]
+        Flaky(String),
+        /// A test of a base whose quarantine's ledger does not read.
+        #[error(
+            "names {0}, of which the base's quarantine's ledger, ci/quarantine-entries.tsv, does not \
+             say whether it was proven flaky, as the ledger does not read: a flaky test is never \
+             obsolete (Q-643), so no test is left out until it reads"
+        )]
+        Unledgered(String),
+        /// A claim, which carries no class of its own.
+        #[error(
+            "names the claim {0}: a claim carries no class of its own yet, so whether it is one of \
+             security or traffic is not known, and no claim is left out"
+        )]
+        Claim(String),
+    }
 }
 
 /// What the rule refuses of `entries`, each by its row's line, in the

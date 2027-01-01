@@ -15,6 +15,7 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # How the links stand on each other: their cycles and the order they are
 # made in, on the one dependency model's engine (decision 0159).
 atomos-graph = { workspace = true }
@@ -26,12 +27,8 @@ atomos-hexadecimal = { workspace = true }
 atomos-ip-address = { workspace = true }
 atomos-json = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# A refusal of a session's methods said with every cause under it, as a
-# reader of the plan says it (§5d rule 39).
-atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }

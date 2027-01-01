@@ -190,17 +190,19 @@ impl Measured {
     }
 }
 
-/// Why a history could not be read or written.
-#[derive(Debug, thiserror::Error)]
-#[error("{} could not be {what}", path.display())]
-pub struct Error {
-    /// The history, or its lock.
-    pub path: PathBuf,
-    /// Read, locked or written.
-    pub what: &'static str,
-    /// Why.
-    #[source]
-    pub source: std::io::Error,
+atomos_error::error! {
+    /// Why a history could not be read or written.
+    #[error("{} could not be {what}", path.display())]
+    #[derive(Debug)]
+    pub struct Error {
+        /// The history, or its lock.
+        pub path: PathBuf,
+        /// Read, locked or written.
+        pub what: &'static str,
+        /// Why.
+        #[source]
+        pub source: std::io::Error,
+    }
 }
 
 /// Of each program, what its runs in `tier` say in the history `text`.

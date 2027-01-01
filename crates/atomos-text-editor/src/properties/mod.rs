@@ -63,15 +63,17 @@ const FEWEST_COLUMNS: f64 = 1.0;
 /// The most columns a tab or an indentation spans.
 const MOST_COLUMNS: f64 = 32.0;
 
-/// A failure of the panel's command.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The document has no file, so no folder to open.
-    #[error("the document has no file")]
-    NoFile,
-    /// The app that opens folders could not open the file's folder.
-    #[error("the folder could not be opened")]
-    Open(#[source] atomos_desktop_kit::file_manager::Error),
+atomos_error::error! {
+    /// A failure of the panel's command.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The document has no file, so no folder to open.
+        #[error("the document has no file")]
+        NoFile,
+        /// The app that opens folders could not open the file's folder.
+        #[error("the folder could not be opened")]
+        Open(#[source] atomos_desktop_kit::file_manager::Error),
+    }
 }
 
 /// A property a document or the page's settings tell, and the property of

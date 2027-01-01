@@ -113,50 +113,52 @@ pub struct Subject {
     remembered: bool,
 }
 
-/// A subject that cannot be.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No `<kind>:` before the name, or a kind of none of them.
-    #[error(
-        "{0:?} names no subject: app:, service:, unit:, transient:, session: or terminal: and a \
-         name"
-    )]
-    Kind(String),
-    /// A unit a service is told by that the image installed for a
-    /// person's own manager, not the system's: never a service of the
-    /// image (R22.35, whole).
-    #[error("{0:?} is installed as a user manager's unit, no system unit of the image's")]
-    NotSystem(String),
-    /// An app's id that is no D-Bus name.
-    #[error(
-        "{0:?} is no app's id: two or more elements of letters, digits, `_` and `-`, joined by \
-         dots, none beginning with a digit, and every name of its unit 255 bytes at most"
-    )]
-    App(String),
-    /// A unit's name that is no service's.
-    #[error(
-        "{0:?} is no service unit's name: letters, digits and `:_.@-\\`, ending in `.service`, \
-         255 bytes at most"
-    )]
-    Unit(String),
-    /// A unit an app is told by that `atomos_peer::unit` reads as no app's
-    /// (decision 0227).
-    #[error("{0:?} is named as no app's unit by systemd's convention")]
-    NoAppUnit(String),
-    /// A unit of the person's that `atomos_peer::unit` reads as an app's
-    /// or a terminal's shell's (decision 0227): an app is told by its
-    /// sandbox and a terminal's command by its tab, never as a unit.
-    #[error("{0:?} is named as an app's or a terminal's unit, never as a unit of the person's")]
-    AppUnit(String),
-    /// A session's ID that is none of logind's.
-    #[error("{0:?} is no session's ID: letters and digits, {most} bytes at most", most = SESSION)]
-    Session(String),
-    /// A tab's ID that is not the 128 bits its shell's unit is named by.
-    #[error("{0:?} is no tab's ID: 32 lowercase hexadecimal digits")]
-    Terminal(String),
-    /// A unit a terminal is told by that is no terminal's shell's.
-    #[error("{0:?} is no unit of a shell a terminal started")]
-    NoTerminalUnit(String),
+atomos_error::error! {
+    /// A subject that cannot be.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No `<kind>:` before the name, or a kind of none of them.
+        #[error(
+            "{0:?} names no subject: app:, service:, unit:, transient:, session: or terminal: and a \
+             name"
+        )]
+        Kind(String),
+        /// A unit a service is told by that the image installed for a
+        /// person's own manager, not the system's: never a service of the
+        /// image (R22.35, whole).
+        #[error("{0:?} is installed as a user manager's unit, no system unit of the image's")]
+        NotSystem(String),
+        /// An app's id that is no D-Bus name.
+        #[error(
+            "{0:?} is no app's id: two or more elements of letters, digits, `_` and `-`, joined by \
+             dots, none beginning with a digit, and every name of its unit 255 bytes at most"
+        )]
+        App(String),
+        /// A unit's name that is no service's.
+        #[error(
+            "{0:?} is no service unit's name: letters, digits and `:_.@-\\`, ending in `.service`, \
+             255 bytes at most"
+        )]
+        Unit(String),
+        /// A unit an app is told by that `atomos_peer::unit` reads as no app's
+        /// (decision 0227).
+        #[error("{0:?} is named as no app's unit by systemd's convention")]
+        NoAppUnit(String),
+        /// A unit of the person's that `atomos_peer::unit` reads as an app's
+        /// or a terminal's shell's (decision 0227): an app is told by its
+        /// sandbox and a terminal's command by its tab, never as a unit.
+        #[error("{0:?} is named as an app's or a terminal's unit, never as a unit of the person's")]
+        AppUnit(String),
+        /// A session's ID that is none of logind's.
+        #[error("{0:?} is no session's ID: letters and digits, {most} bytes at most", .0, most = SESSION)]
+        Session(String),
+        /// A tab's ID that is not the 128 bits its shell's unit is named by.
+        #[error("{0:?} is no tab's ID: 32 lowercase hexadecimal digits")]
+        Terminal(String),
+        /// A unit a terminal is told by that is no terminal's shell's.
+        #[error("{0:?} is no unit of a shell a terminal started")]
+        NoTerminalUnit(String),
+    }
 }
 
 impl Kind {

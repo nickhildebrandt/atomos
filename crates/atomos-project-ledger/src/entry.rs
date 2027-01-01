@@ -134,64 +134,66 @@ pub struct Entry {
     pub body: Body,
 }
 
-/// Why a statement is no entry of the project ledger.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A statement of another ledger.
-    #[error("the statement is of the ledger {ledger:?}, not the project's ({LEDGER:?})")]
-    Ledger {
-        /// The ledger its namespace names.
-        ledger: String,
-    },
-    /// A kind the catalogue does not hold.
-    #[error("{word:?} is no kind of act the project ledger records")]
-    Kind {
-        /// The kind its namespace names.
-        word: String,
-    },
-    /// A field that is not the one its kind writes there.
-    #[error("field {place} of the entry is {found}, where its kind writes `{expected}`")]
-    Order {
-        /// Its place among the fields, from one.
-        place: usize,
-        /// What the kind writes there.
-        expected: &'static str,
-        /// What is there: a key, or nothing.
-        found: String,
-    },
-    /// A value its field does not hold.
-    #[error("the entry's `{key}` is {value:?}, and holds {holds}")]
-    Value {
-        /// The field.
-        key: &'static str,
-        /// What it says.
-        value: String,
-        /// What it holds.
-        holds: &'static str,
-    },
-    /// A value longer than a field of the project ledger holds.
-    #[error(
-        "the entry's `{key}` is {length} bytes, and a field of the ledger holds at most \
-         {LONGEST_VALUE}"
-    )]
-    Long {
-        /// The field.
-        key: String,
-        /// How long its value is.
-        length: usize,
-    },
-    /// A value no statement of the form holds.
-    #[error("the entry is no statement of the one form")]
-    Form(#[source] Malformed),
-    /// A statement that reads, and is not written in the one way its
-    /// entry is.
-    #[error("the entry is not written in its one way: `{key}` is written {written:?}")]
-    Spelling {
-        /// The first field that differs.
-        key: String,
-        /// How it is written.
-        written: String,
-    },
+atomos_error::error! {
+    /// Why a statement is no entry of the project ledger.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A statement of another ledger.
+        #[error("the statement is of the ledger {ledger:?}, not the project's ({LEDGER:?})")]
+        Ledger {
+            /// The ledger its namespace names.
+            ledger: String,
+        },
+        /// A kind the catalogue does not hold.
+        #[error("{word:?} is no kind of act the project ledger records")]
+        Kind {
+            /// The kind its namespace names.
+            word: String,
+        },
+        /// A field that is not the one its kind writes there.
+        #[error("field {place} of the entry is {found}, where its kind writes `{expected}`")]
+        Order {
+            /// Its place among the fields, from one.
+            place: usize,
+            /// What the kind writes there.
+            expected: &'static str,
+            /// What is there: a key, or nothing.
+            found: String,
+        },
+        /// A value its field does not hold.
+        #[error("the entry's `{key}` is {value:?}, and holds {holds}")]
+        Value {
+            /// The field.
+            key: &'static str,
+            /// What it says.
+            value: String,
+            /// What it holds.
+            holds: &'static str,
+        },
+        /// A value longer than a field of the project ledger holds.
+        #[error(
+            "the entry's `{key}` is {length} bytes, and a field of the ledger holds at most \
+             {LONGEST_VALUE}"
+        )]
+        Long {
+            /// The field.
+            key: String,
+            /// How long its value is.
+            length: usize,
+        },
+        /// A value no statement of the form holds.
+        #[error("the entry is no statement of the one form")]
+        Form(#[source] Malformed),
+        /// A statement that reads, and is not written in the one way its
+        /// entry is.
+        #[error("the entry is not written in its one way: `{key}` is written {written:?}")]
+        Spelling {
+            /// The first field that differs.
+            key: String,
+            /// How it is written.
+            written: String,
+        },
+    }
 }
 
 /// The fields of a statement, read one after another in the order a kind

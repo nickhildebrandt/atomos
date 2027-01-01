@@ -15,25 +15,27 @@ use crate::nvlist::{NvList, Value};
 /// in the list ZFS answers for it.
 pub const VALUE: &str = "value";
 
-/// Why an answer of ZFS's was not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// It lacks what an answer of its kind holds.
-    #[error("{what} lacks {name}")]
-    Missing {
-        /// What was read.
-        what: &'static str,
-        /// What it lacks.
-        name: String,
-    },
-    /// It holds a pair of another kind than ZFS answers it as.
-    #[error("{what} holds {name} as another kind than ZFS answers it")]
-    Kind {
-        /// What was read.
-        what: &'static str,
-        /// The pair.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why an answer of ZFS's was not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unread {
+        /// It lacks what an answer of its kind holds.
+        #[error("{what} lacks {name}")]
+        Missing {
+            /// What was read.
+            what: &'static str,
+            /// What it lacks.
+            name: String,
+        },
+        /// It holds a pair of another kind than ZFS answers it as.
+        #[error("{what} holds {name} as another kind than ZFS answers it")]
+        Kind {
+            /// What was read.
+            what: &'static str,
+            /// The pair.
+            name: String,
+        },
+    }
 }
 
 /// The number under `name` in `list`, of `what`, where ZFS answers a

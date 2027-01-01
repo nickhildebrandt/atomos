@@ -36,15 +36,17 @@ use crate::interface::{self, DEFINITION, LONGEST, Request};
 /// and goes.
 pub const PATIENCE: Duration = Duration::from_secs(10);
 
-/// Why a connection ended otherwise than by its caller.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The connection broke the protocol, or its socket failed.
-    #[error("the connection was ended")]
-    Varlink(#[from] connection::Error),
-    /// A wait on the socket failed.
-    #[error("the connection could not be waited on")]
-    Waited(#[source] Errno),
+atomos_error::error! {
+    /// Why a connection ended otherwise than by its caller.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The connection broke the protocol, or its socket failed.
+        #[error("the connection was ended")]
+        Varlink(#[from] connection::Error),
+        /// A wait on the socket failed.
+        #[error("the connection could not be waited on")]
+        Waited(#[source] Errno),
+    }
 }
 
 impl atomos_error::Sided for Error {

@@ -134,88 +134,90 @@ pub struct Target<'a> {
     pub path: Option<&'a Path>,
 }
 
-/// Why a text is no command line the specification allows, or a launch
-/// cannot fill one in: where, counted in characters from one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// No argument at all.
-    #[error("the command line names no program")]
-    Empty,
-    /// A reserved character outside a quote.
-    #[error("character {at}: {character:?} is reserved, and stands outside a quote")]
-    Reserved {
-        /// The character.
-        character: char,
-        /// Where.
-        at: usize,
-    },
-    /// A control character but a tab or a line feed inside a quote.
-    #[error("character {at}: the control character {character:?}")]
-    Control {
-        /// The character.
-        character: char,
-        /// Where.
-        at: usize,
-    },
-    /// A quote never closed.
-    #[error("a quote is never closed")]
-    Unclosed,
-    /// A backslash inside a quote before a character it does not escape.
-    #[error(
-        "character {at}: a backslash inside a quote escapes `\"`, the backtick, `$` and `\\` \
-         alone, and stands before {character:?}"
-    )]
-    Escape {
-        /// The character after the backslash.
-        character: char,
-        /// Where the backslash is.
-        at: usize,
-    },
-    /// A backtick or `$` inside a quote without its backslash.
-    #[error("character {at}: {character:?} inside a quote is written with a backslash before it")]
-    Unescaped {
-        /// The character.
-        character: char,
-        /// Where.
-        at: usize,
-    },
-    /// `%` and a letter no field code is.
-    #[error("character {at}: %{letter} is no field code of the specification")]
-    UnknownCode {
-        /// The letter.
-        letter: char,
-        /// Where the `%` is.
-        at: usize,
-    },
-    /// `%` before no letter: a literal one is `%%`.
-    #[error("character {at}: a `%` begins no field code, and a `%` of its own is written `%%`")]
-    Percent {
-        /// Where.
-        at: usize,
-    },
-    /// A field code inside a quote, which the specification leaves
-    /// undefined.
-    #[error("character {at}: a field code inside a quote")]
-    QuotedCode {
-        /// Where the `%` is.
-        at: usize,
-    },
-    /// `%F`, `%U` or `%i` inside an argument.
-    #[error("{0} stands inside an argument, and is an argument of its own")]
-    Embedded(Code),
-    /// More than one of `%f`, `%F`, `%u` and `%U`.
-    #[error("the command line has more than one of %f, %F, %u and %U")]
-    Targets,
-    /// The program is empty, holds `=` or a field code.
-    #[error("the program {0:?} is empty, holds `=` or a field code")]
-    Program(String),
-    /// A launch handed URLs to a command that takes none.
-    #[error("{0} files or URLs, and the command line takes none")]
-    Untaken(usize),
-    /// A launch handed a URL that is no file of the machine's to a command
-    /// that takes paths.
-    #[error("{0} is no file of the machine's, and the command line takes paths")]
-    NotLocal(String),
+atomos_error::error! {
+    /// Why a text is no command line the specification allows, or a launch
+    /// cannot fill one in: where, counted in characters from one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// No argument at all.
+        #[error("the command line names no program")]
+        Empty,
+        /// A reserved character outside a quote.
+        #[error("character {at}: {character:?} is reserved, and stands outside a quote")]
+        Reserved {
+            /// The character.
+            character: char,
+            /// Where.
+            at: usize,
+        },
+        /// A control character but a tab or a line feed inside a quote.
+        #[error("character {at}: the control character {character:?}")]
+        Control {
+            /// The character.
+            character: char,
+            /// Where.
+            at: usize,
+        },
+        /// A quote never closed.
+        #[error("a quote is never closed")]
+        Unclosed,
+        /// A backslash inside a quote before a character it does not escape.
+        #[error(
+            "character {at}: a backslash inside a quote escapes `\"`, the backtick, `$` and `\\` \
+             alone, and stands before {character:?}"
+        )]
+        Escape {
+            /// The character after the backslash.
+            character: char,
+            /// Where the backslash is.
+            at: usize,
+        },
+        /// A backtick or `$` inside a quote without its backslash.
+        #[error("character {at}: {character:?} inside a quote is written with a backslash before it")]
+        Unescaped {
+            /// The character.
+            character: char,
+            /// Where.
+            at: usize,
+        },
+        /// `%` and a letter no field code is.
+        #[error("character {at}: %{letter} is no field code of the specification")]
+        UnknownCode {
+            /// The letter.
+            letter: char,
+            /// Where the `%` is.
+            at: usize,
+        },
+        /// `%` before no letter: a literal one is `%%`.
+        #[error("character {at}: a `%` begins no field code, and a `%` of its own is written `%%`")]
+        Percent {
+            /// Where.
+            at: usize,
+        },
+        /// A field code inside a quote, which the specification leaves
+        /// undefined.
+        #[error("character {at}: a field code inside a quote")]
+        QuotedCode {
+            /// Where the `%` is.
+            at: usize,
+        },
+        /// `%F`, `%U` or `%i` inside an argument.
+        #[error("{0} stands inside an argument, and is an argument of its own")]
+        Embedded(Code),
+        /// More than one of `%f`, `%F`, `%u` and `%U`.
+        #[error("the command line has more than one of %f, %F, %u and %U")]
+        Targets,
+        /// The program is empty, holds `=` or a field code.
+        #[error("the program {0:?} is empty, holds `=` or a field code")]
+        Program(String),
+        /// A launch handed URLs to a command that takes none.
+        #[error("{0} files or URLs, and the command line takes none")]
+        Untaken(usize),
+        /// A launch handed a URL that is no file of the machine's to a command
+        /// that takes paths.
+        #[error("{0} is no file of the machine's, and the command line takes paths")]
+        NotLocal(String),
+    }
 }
 
 /// The command line `command`, the `Exec` key's value as a string.

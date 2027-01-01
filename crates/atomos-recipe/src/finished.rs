@@ -192,23 +192,25 @@ struct RawLeaving {
     verified_in: Citations,
 }
 
-/// Why a finished release as written is not one.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unfinished {
-    /// No licence, or two.
-    #[error(
-        "a finished release's licence is one expression with where it is said (expression, \
-         verified_in), or its catalogue's (whence) -- exactly one"
-    )]
-    Licence,
-    /// Nothing laid, or two ways.
-    #[error(
-        "a finished release lays its catalogue's files (whence) or directories -- exactly one, and some"
-    )]
-    Lays,
-    /// What is left out is not one thing, or has no reason.
-    #[error("what a directory leaves is one thing, named or ending, and says why")]
-    Leaving,
+atomos_error::error! {
+    /// Why a finished release as written is not one.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unfinished {
+        /// No licence, or two.
+        #[error(
+            "a finished release's licence is one expression with where it is said (expression, \
+             verified_in), or its catalogue's (whence) -- exactly one"
+        )]
+        Licence,
+        /// Nothing laid, or two ways.
+        #[error(
+            "a finished release lays its catalogue's files (whence) or directories -- exactly one, and some"
+        )]
+        Lays,
+        /// What is left out is not one thing, or has no reason.
+        #[error("what a directory leaves is one thing, named or ending, and says why")]
+        Leaving,
+    }
 }
 
 impl Licensing {

@@ -57,81 +57,83 @@ const RETRY: Duration = Duration::from_secs(60);
 /// many.
 const SPACING: Duration = Duration::from_secs(update::TTL as u64);
 
-/// Why the service stops, or the address could not be learned or kept.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    /// The settings could not be read.
-    #[error("reading {}: {why}", settings::FILE)]
-    Unread {
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// The settings do not read.
-    #[error(transparent)]
-    Settings(#[from] settings::Error),
-    /// systemd handed the service no credentials.
-    #[error(
-        "systemd handed the service no credentials; its unit loads the secret from the keyring"
-    )]
-    Uncredentialed,
-    /// The credential could not be read.
-    #[error("reading the secret the keyring gave the unit")]
-    Credential(#[source] credential::Error),
-    /// The kernel's announcements could not be listened for.
-    #[error("listening for the kernel's addresses: {why}")]
-    Unwatched {
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// The kernel's announcements could not be waited for.
-    #[error("waiting for the kernel's addresses: {why}")]
-    Unwaited {
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// The kernel could not be asked for an interface's addresses.
-    #[error("asking the kernel for {name}'s addresses: {why}")]
-    Interface {
-        /// The interface.
-        name: String,
-        /// What the system said.
-        why: std::io::Error,
-    },
-    /// The address could not be had from where it is asked.
-    #[error(transparent)]
-    Asked(#[from] service::Error),
-    /// A server that is none.
-    #[error("{server:?} is no server")]
-    Serverless {
-        /// What the settings say.
-        server: String,
-    },
-    /// A key in the vault that is not base64.
-    #[error("the key in the vault is not base64, as tsig-keygen prints a key's secret")]
-    NotBase64,
-    /// A secret that could not be held as a key.
-    #[error(transparent)]
-    Unkeyed(#[from] tsig::Unkeyed),
-    /// The dyndns2 provider could not be asked.
-    #[error(transparent)]
-    Dyndns2(#[from] dyndns2::Error),
-    /// An update that failed, said with every cause under it.
-    #[error("{}", atomos_error::said(why))]
-    Unkept {
-        /// What the update said.
-        why: update::Error,
-    },
-    /// No randomness for a message's id.
-    #[error("the machine's randomness could not be had")]
-    Unrandom,
-    /// No TLS client over the machine's trust store, which the zone's
-    /// primary is checked against.
-    #[error("making a TLS client over the machine's trust store")]
-    Untrusting(#[source] atomos_cryptography::tls::Error),
-    /// No revocation source of the machine's, which every TLS client of
-    /// the program judges its server's chain by.
-    #[error("making the machine's revocation source")]
-    Unopened(#[source] Unopened),
+atomos_error::error! {
+    /// Why the service stops, or the address could not be learned or kept.
+    #[derive(Debug)]
+    enum Error {
+        /// The settings could not be read.
+        #[error("reading {}: {why}", settings::FILE)]
+        Unread {
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// The settings do not read.
+        #[error(transparent)]
+        Settings(#[from] settings::Error),
+        /// systemd handed the service no credentials.
+        #[error(
+            "systemd handed the service no credentials; its unit loads the secret from the keyring"
+        )]
+        Uncredentialed,
+        /// The credential could not be read.
+        #[error("reading the secret the keyring gave the unit")]
+        Credential(#[source] credential::Error),
+        /// The kernel's announcements could not be listened for.
+        #[error("listening for the kernel's addresses: {why}")]
+        Unwatched {
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// The kernel's announcements could not be waited for.
+        #[error("waiting for the kernel's addresses: {why}")]
+        Unwaited {
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// The kernel could not be asked for an interface's addresses.
+        #[error("asking the kernel for {name}'s addresses: {why}")]
+        Interface {
+            /// The interface.
+            name: String,
+            /// What the system said.
+            why: std::io::Error,
+        },
+        /// The address could not be had from where it is asked.
+        #[error(transparent)]
+        Asked(#[from] service::Error),
+        /// A server that is none.
+        #[error("{server:?} is no server")]
+        Serverless {
+            /// What the settings say.
+            server: String,
+        },
+        /// A key in the vault that is not base64.
+        #[error("the key in the vault is not base64, as tsig-keygen prints a key's secret")]
+        NotBase64,
+        /// A secret that could not be held as a key.
+        #[error(transparent)]
+        Unkeyed(#[from] tsig::Unkeyed),
+        /// The dyndns2 provider could not be asked.
+        #[error(transparent)]
+        Dyndns2(#[from] dyndns2::Error),
+        /// An update that failed, said with every cause under it.
+        #[error("{}", atomos_error::said(why))]
+        Unkept {
+            /// What the update said.
+            why: update::Error,
+        },
+        /// No randomness for a message's id.
+        #[error("the machine's randomness could not be had")]
+        Unrandom,
+        /// No TLS client over the machine's trust store, which the zone's
+        /// primary is checked against.
+        #[error("making a TLS client over the machine's trust store")]
+        Untrusting(#[source] atomos_cryptography::tls::Error),
+        /// No revocation source of the machine's, which every TLS client of
+        /// the program judges its server's chain by.
+        #[error("making the machine's revocation source")]
+        Unopened(#[source] Unopened),
+    }
 }
 
 /// Says `text` to the journal at `priority`, through the process's

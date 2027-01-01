@@ -77,21 +77,23 @@ use atomos_objects::{Aspect, Invalid, KernelDirectory, ModuleName, Object, Sysct
 use crate::footprint::Claim;
 use crate::judgement::{Claimed, Liveness, Party};
 
-/// A line a reader would not read, or atomos cannot spell: its number in
-/// its file -- of a line `\` joins, the first -- the line, why, and the
-/// name or key atomos cannot spell when that is why.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("line {number}, {line:?}: {why}")]
-pub struct Unread {
-    /// Its number, from 1.
-    pub number: usize,
-    /// The line, as written.
-    pub line: String,
-    /// Why it is not read.
-    pub why: &'static str,
-    /// The name or key in it atomos cannot spell, if that is why.
-    #[source]
-    pub spelling: Option<Invalid>,
+atomos_error::error! {
+    /// A line a reader would not read, or atomos cannot spell: its number in
+    /// its file -- of a line `\` joins, the first -- the line, why, and the
+    /// name or key atomos cannot spell when that is why.
+    #[error("line {number}, {line:?}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unread {
+        /// Its number, from 1.
+        pub number: usize,
+        /// The line, as written.
+        pub line: String,
+        /// Why it is not read.
+        pub why: &'static str,
+        /// The name or key in it atomos cannot spell, if that is why.
+        #[source]
+        pub spelling: Option<Invalid>,
+    }
 }
 
 /// One assignment of `sysctl.d`.

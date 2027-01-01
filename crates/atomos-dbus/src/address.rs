@@ -73,65 +73,69 @@ impl Bus {
     }
 }
 
-/// Why the environment names no address of a bus.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unnamed {
-    /// The session bus's variable is not set, and no runtime directory --
-    /// an absolute path -- is named either.
-    #[error("neither DBUS_SESSION_BUS_ADDRESS nor XDG_RUNTIME_DIR names the session bus")]
-    Session,
-    /// The bus's variable holds what is no UTF-8 text, as an address is.
-    #[error("{variable} holds no UTF-8 text")]
-    Text {
-        /// The variable.
-        variable: &'static str,
-        /// Where its value stops being UTF-8.
-        #[source]
-        source: FromUtf8Error,
-    },
+atomos_error::error! {
+    /// Why the environment names no address of a bus.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unnamed {
+        /// The session bus's variable is not set, and no runtime directory --
+        /// an absolute path -- is named either.
+        #[error("neither DBUS_SESSION_BUS_ADDRESS nor XDG_RUNTIME_DIR names the session bus")]
+        Session,
+        /// The bus's variable holds what is no UTF-8 text, as an address is.
+        #[error("{variable} holds no UTF-8 text")]
+        Text {
+            /// The variable.
+            variable: &'static str,
+            /// Where its value stops being UTF-8.
+            #[source]
+            source: FromUtf8Error,
+        },
+    }
 }
 
-/// Why an address could not be read or connected to.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It names no address.
-    #[error("an empty address names no bus")]
-    Empty,
-    /// It breaks the grammar.
-    #[error("{text:?} is no D-Bus address: {why}")]
-    Malformed {
-        /// The address.
-        text: String,
-        /// What of the grammar it breaks.
-        why: &'static str,
-    },
-    /// A value holds a byte unescaped that the specification has written
-    /// `%` and two hexadecimal digits: one outside
-    /// `[-0-9A-Za-z_/.\*]` and no `%` of an escape.
-    #[error(
-        "{text:?} is no D-Bus address: a value holds the byte {byte:#04x} unescaped at offset \
-         {at}, where it is written `%{byte:02X}`"
-    )]
-    Unescaped {
-        /// The address, the whole list read.
-        text: String,
-        /// The byte.
-        byte: u8,
-        /// Where it stands: its offset in `text`, counted in bytes from 0.
-        at: usize,
-    },
-    /// A transport atomos does not connect over.
-    #[error("the transport {transport:?} is not one atomos connects over: only unix is")]
-    Transport {
-        /// The transport.
-        transport: String,
-    },
-    /// A `unix` address without exactly one place to connect to.
-    #[error("a unix address to connect to names one path or one abstract socket: {why}")]
-    Place {
-        /// What it names instead.
-        why: &'static str,
-    },
+atomos_error::error! {
+    /// Why an address could not be read or connected to.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// It names no address.
+        #[error("an empty address names no bus")]
+        Empty,
+        /// It breaks the grammar.
+        #[error("{text:?} is no D-Bus address: {why}")]
+        Malformed {
+            /// The address.
+            text: String,
+            /// What of the grammar it breaks.
+            why: &'static str,
+        },
+        /// A value holds a byte unescaped that the specification has written
+        /// `%` and two hexadecimal digits: one outside
+        /// `[-0-9A-Za-z_/.\*]` and no `%` of an escape.
+        #[error(
+            "{text:?} is no D-Bus address: a value holds the byte {byte:#04x} unescaped at offset \
+             {at}, where it is written `%{byte:02X}`"
+        )]
+        Unescaped {
+            /// The address, the whole list read.
+            text: String,
+            /// The byte.
+            byte: u8,
+            /// Where it stands: its offset in `text`, counted in bytes from 0.
+            at: usize,
+        },
+        /// A transport atomos does not connect over.
+        #[error("the transport {transport:?} is not one atomos connects over: only unix is")]
+        Transport {
+            /// The transport.
+            transport: String,
+        },
+        /// A `unix` address without exactly one place to connect to.
+        #[error("a unix address to connect to names one path or one abstract socket: {why}")]
+        Place {
+            /// What it names instead.
+            why: &'static str,
+        },
+    }
 }
 
 /// One address: a transport and its keys' values.

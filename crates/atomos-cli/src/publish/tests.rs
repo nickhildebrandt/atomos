@@ -12,9 +12,9 @@ use std::io::Read as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use anyhow::Error;
 use atomos_brake::class::Class;
 use atomos_brake::ledger::Outcome;
+use atomos_error::Error;
 use atomos_monotonic::Moved;
 use atomos_output::Output;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
@@ -219,10 +219,12 @@ impl Machine {
 impl Link for Machine {
     fn report(&self) -> Result<Vec<u8>, Error> {
         let mut state = self.state.borrow_mut();
-        anyhow::ensure!(!state.unreachable, "no route to the machine");
+        if state.unreachable {
+            return Err(Error::message("no route to the machine"));
+        }
         if state.missed > 0 {
             state.missed -= 1;
-            anyhow::bail!("no route to the machine for a moment");
+            return Err(Error::message("no route to the machine for a moment"));
         }
         if let Some(before) = state.before.clone().filter(|_| state.lingers > 0) {
             state.lingers -= 1;
@@ -243,7 +245,7 @@ impl Link for Machine {
         }
         if state.away > 0 {
             state.away -= 1;
-            anyhow::bail!("the machine is starting again");
+            return Err(Error::message("the machine is starting again"));
         }
         // Its rejoin, once it runs what was pushed marked good: each in
         // turn, the last said again.
@@ -252,7 +254,7 @@ impl Link for Machine {
                 state.rejoins.pop_front()
             } else if state.lost > 0 && !state.rejoins.is_empty() {
                 state.lost -= 1;
-                anyhow::bail!("no route to the machine for a moment");
+                return Err(Error::message("no route to the machine for a moment"));
             } else {
                 state.rejoins.front().cloned()
             }
@@ -2480,10 +2482,9 @@ struct Away<'a> {
 impl Link for Away<'_> {
     fn report(&self) -> Result<Vec<u8>, Error> {
         let reached = self.machine.state.borrow().written.len();
-        anyhow::ensure!(
-            u32::try_from(reached).unwrap_or(u32::MAX) < self.after,
-            "no route to the machine"
-        );
+        if u32::try_from(reached).unwrap_or(u32::MAX) >= self.after {
+            return Err(Error::message("no route to the machine"));
+        }
         self.machine.report()
     }
 

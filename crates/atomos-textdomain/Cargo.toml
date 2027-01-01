@@ -15,16 +15,14 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
+atomos-error = { workspace = true }
 # The one value of a locale's numbers, its radix and digit group
 # separator, which the conventions hold (§5d rule 55).
 atomos-quantity-notation = { workspace = true }
 # The weekday a locale's week starts on, counted from its origin date.
 jiff = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The test run again in a locale of its own, and glibc's localedef, the
 # oracle's compiler, each within its bound (§5d rule 35).
 atomos-testkit = { workspace = true }

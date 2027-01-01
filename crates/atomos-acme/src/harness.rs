@@ -182,15 +182,17 @@ impl std::fmt::Debug for Software {
     }
 }
 
-/// Why no software key was made.
-#[derive(Debug, thiserror::Error)]
-pub enum Unmade {
-    /// OpenSSL did not make it.
-    #[error("OpenSSL made no key")]
-    Key(#[source] Refused),
-    /// Its public half is no account key.
-    #[error("the key's public half is no account key")]
-    Public(#[source] Unusable),
+atomos_error::error! {
+    /// Why no software key was made.
+    #[derive(Debug)]
+    pub enum Unmade {
+        /// OpenSSL did not make it.
+        #[error("OpenSSL made no key")]
+        Key(#[source] Refused),
+        /// Its public half is no account key.
+        #[error("the key's public half is no account key")]
+        Public(#[source] Unusable),
+    }
 }
 
 impl Software {

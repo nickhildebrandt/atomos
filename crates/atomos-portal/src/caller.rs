@@ -50,47 +50,49 @@ use atomos_peer::{PersonService, Refusal, Roots, Rule};
 /// ([`PersonService`]), told then as an app or the host.
 pub const CALLERS: [Rule<'static>; 1] = [Rule::AnyUser];
 
-/// Why a caller could not be told.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus did not say who the sender is: it refused -- as for a
-    /// sender gone --, or named no pidfd of its process.
-    #[error("the bus did not say who {sender} is")]
-    Unanswered {
-        /// The sender's unique name.
-        sender: String,
-        /// Why.
-        #[source]
-        source: atomos_dbus::connection::Error,
-    },
-    /// The sender is not admitted: of another user than the portal's
-    /// person ([`CALLERS`]).
-    #[error("{sender} may not ask the portal")]
-    Unadmitted {
-        /// The sender's unique name.
-        sender: String,
-        /// Why.
-        #[source]
-        source: Refusal,
-    },
-    /// Where the process runs could not be read.
-    #[error("where {sender} runs could not be read")]
-    Unplaced {
-        /// The sender's unique name.
-        sender: String,
-        /// Why.
-        #[source]
-        source: Refusal,
-    },
-    /// The process runs where an app runs, and as no app.
-    #[error("{sender} runs as no app where apps run")]
-    Unrecognised {
-        /// The sender's unique name.
-        sender: String,
-        /// Where.
-        #[source]
-        source: unit::Error,
-    },
+atomos_error::error! {
+    /// Why a caller could not be told.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus did not say who the sender is: it refused -- as for a
+        /// sender gone --, or named no pidfd of its process.
+        #[error("the bus did not say who {sender} is")]
+        Unanswered {
+            /// The sender's unique name.
+            sender: String,
+            /// Why.
+            #[source]
+            source: atomos_dbus::connection::Error,
+        },
+        /// The sender is not admitted: of another user than the portal's
+        /// person ([`CALLERS`]).
+        #[error("{sender} may not ask the portal")]
+        Unadmitted {
+            /// The sender's unique name.
+            sender: String,
+            /// Why.
+            #[source]
+            source: Refusal,
+        },
+        /// Where the process runs could not be read.
+        #[error("where {sender} runs could not be read")]
+        Unplaced {
+            /// The sender's unique name.
+            sender: String,
+            /// Why.
+            #[source]
+            source: Refusal,
+        },
+        /// The process runs where an app runs, and as no app.
+        #[error("{sender} runs as no app where apps run")]
+        Unrecognised {
+            /// The sender's unique name.
+            sender: String,
+            /// Where.
+            #[source]
+            source: unit::Error,
+        },
+    }
 }
 
 /// What a caller is.

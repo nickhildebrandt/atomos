@@ -81,14 +81,16 @@ impl Steps for u64 {
     }
 }
 
-/// Why a pattern was refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{what} at character {at}")]
-pub struct Error {
-    /// What was found, said for a person.
-    pub what: &'static str,
-    /// The character, counted from 0, where it was found.
-    pub at: usize,
+atomos_error::error! {
+    /// Why a pattern was refused.
+    #[error("{what} at character {at}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// What was found, said for a person.
+        pub what: &'static str,
+        /// The character, counted from 0, where it was found.
+        pub at: usize,
+    }
 }
 
 /// A set of characters, as inclusive ranges in ascending order, none

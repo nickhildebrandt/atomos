@@ -16,15 +16,17 @@
 
 use super::inode::EntryType;
 
-/// A name a directory listing cannot hold.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "a directory entry name of {length} bytes; the kernel reads at most 256, and an empty name \
-     is not a name"
-)]
-pub struct Unnameable {
-    /// How long the name is.
-    pub length: usize,
+atomos_error::error! {
+    /// A name a directory listing cannot hold.
+    #[error(
+        "a directory entry name of {length} bytes; the kernel reads at most 256, and an empty name \
+         is not a name"
+    )]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Unnameable {
+        /// How long the name is.
+        pub length: usize,
+    }
 }
 
 /// The most entries one header may describe. The count field stores one less

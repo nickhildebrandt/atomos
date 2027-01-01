@@ -203,25 +203,27 @@ pub fn copy_file_range(
 /// cannot copy: its buffer, whatever chunk it is given.
 const BUFFER: usize = 8 << 20;
 
-/// What stopped [`copy_whole`].
-#[derive(Debug, thiserror::Error)]
-pub enum Copying {
-    /// The kernel refused a copy: of the first chunk, for a reason other
-    /// than that it cannot copy between the two; of any later one.
-    #[error("the kernel could not copy it")]
-    Copy(#[source] Errno),
-    /// The source could not be read, where the kernel cannot copy it.
-    #[error("it could not be read")]
-    Read(#[source] std::io::Error),
-    /// The target could not be written, where the kernel cannot copy.
-    #[error("it could not be written")]
-    Write(#[source] std::io::Error),
-    /// `copied` said to stop, after `bytes` were copied.
-    #[error("it was stopped after {bytes} bytes")]
-    Stopped {
-        /// How many bytes were copied when it stopped.
-        bytes: u64,
-    },
+atomos_error::error! {
+    /// What stopped [`copy_whole`].
+    #[derive(Debug)]
+    pub enum Copying {
+        /// The kernel refused a copy: of the first chunk, for a reason other
+        /// than that it cannot copy between the two; of any later one.
+        #[error("the kernel could not copy it")]
+        Copy(#[source] Errno),
+        /// The source could not be read, where the kernel cannot copy it.
+        #[error("it could not be read")]
+        Read(#[source] std::io::Error),
+        /// The target could not be written, where the kernel cannot copy.
+        #[error("it could not be written")]
+        Write(#[source] std::io::Error),
+        /// `copied` said to stop, after `bytes` were copied.
+        #[error("it was stopped after {bytes} bytes")]
+        Stopped {
+            /// How many bytes were copied when it stopped.
+            bytes: u64,
+        },
+    }
 }
 
 /// `from` copied whole into `to` from `at` on, the one loop over

@@ -64,17 +64,19 @@ const GROUPS: &str = "sys/fs/cgroup";
 /// Where the kernel counts the time every processor spent in each state.
 const STAT: &str = "proc/stat";
 
-/// Why the memory a machine has free was not read.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// `/proc/meminfo` could not be read, is not the kernel's account of
-    /// the memory as its one parser reads it, or says no `MemAvailable`.
-    #[error(transparent)]
-    Machine(#[from] Unread),
-    /// A bound of a group the process is in, or what a bounded group
-    /// holds, is there and could not be read.
-    #[error(transparent)]
-    Group(#[from] control_group::Error),
+atomos_error::error! {
+    /// Why the memory a machine has free was not read.
+    #[derive(Debug)]
+    pub enum Error {
+        /// `/proc/meminfo` could not be read, is not the kernel's account of
+        /// the memory as its one parser reads it, or says no `MemAvailable`.
+        #[error(transparent)]
+        Machine(#[from] Unread),
+        /// A bound of a group the process is in, or what a bounded group
+        /// holds, is there and could not be read.
+        #[error(transparent)]
+        Group(#[from] control_group::Error),
+    }
 }
 
 /// The memory free under `root` -- the machine's or the room of the

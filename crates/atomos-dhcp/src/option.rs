@@ -88,14 +88,16 @@ pub const WEB_PROXY_AUTO_DISCOVERY: u8 = 252;
 /// The end of the options (section 3.2).
 pub const END: u8 = 255;
 
-/// Why an option's bytes do not say what its code does.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("option {code} is malformed: {reason}")]
-pub struct Error {
-    /// The option's code; nought where the reader was not told it.
-    pub code: u8,
-    /// What its bytes are not.
-    pub reason: &'static str,
+atomos_error::error! {
+    /// Why an option's bytes do not say what its code does.
+    #[error("option {code} is malformed: {reason}")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Error {
+        /// The option's code; nought where the reader was not told it.
+        pub code: u8,
+        /// What its bytes are not.
+        pub reason: &'static str,
+    }
 }
 
 /// A malformation of an option whose code its reader is not told.

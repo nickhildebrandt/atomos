@@ -38,15 +38,17 @@ pub struct Card {
     pub long_name: String,
 }
 
-/// Why `/proc/asound/cards` does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A card's line is not `N [id]: driver - name`.
-    #[error("line {0} is no card's")]
-    Card(usize),
-    /// A card's line has no long name under it.
-    #[error("the card of line {0} has no long name under it")]
-    LongName(usize),
+atomos_error::error! {
+    /// Why `/proc/asound/cards` does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A card's line is not `N [id]: driver - name`.
+        #[error("line {0} is no card's")]
+        Card(usize),
+        /// A card's line has no long name under it.
+        #[error("the card of line {0} has no long name under it")]
+        LongName(usize),
+    }
 }
 
 /// `text`, the whole of `/proc/asound/cards`, read: each card's line,

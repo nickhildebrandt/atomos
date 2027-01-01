@@ -183,26 +183,28 @@ pub fn minute_of_day(time: &str) -> Option<u16> {
     (hours <= 23 && minutes <= 59).then_some(hours * 60 + minutes)
 }
 
-/// Why a word says no renewal: each what was expected and what to write
-/// instead, as the configuration's reading of `networks[].pppoe.renewal`
-/// says it at the field's line.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unrenewable {
-    /// Neither `never` nor a span of the day: not repeated, as it may be
-    /// anything a person typed (decision 0126).
-    #[error(
-        "expected `never` or a span of the day here -- two times of day on 24 hours, each two \
-         digits for the hour and two for the minute, joined by `-` alone: 03:00-05:00, or \
-         23:00-01:00 across midnight -- and found another word: leave `renewal` out to renew \
-         the session in the span of the day the machine learns to be its quietest"
-    )]
-    Unspanned,
-    /// A span that begins where it ends.
-    #[error(
-        "a span of the day that begins where it ends, which would hold no minute, or every one: \
-         end it at another time of day than it begins"
-    )]
-    Empty,
+atomos_error::error! {
+    /// Why a word says no renewal: each what was expected and what to write
+    /// instead, as the configuration's reading of `networks[].pppoe.renewal`
+    /// says it at the field's line.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unrenewable {
+        /// Neither `never` nor a span of the day: not repeated, as it may be
+        /// anything a person typed (decision 0126).
+        #[error(
+            "expected `never` or a span of the day here -- two times of day on 24 hours, each two \
+             digits for the hour and two for the minute, joined by `-` alone: 03:00-05:00, or \
+             23:00-01:00 across midnight -- and found another word: leave `renewal` out to renew \
+             the session in the span of the day the machine learns to be its quietest"
+        )]
+        Unspanned,
+        /// A span that begins where it ends.
+        #[error(
+            "a span of the day that begins where it ends, which would hold no minute, or every one: \
+             end it at another time of day than it begins"
+        )]
+        Empty,
+    }
 }
 
 /// What a renewal waits for while it runs or is due: a unit of the

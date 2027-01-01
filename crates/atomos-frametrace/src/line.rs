@@ -97,16 +97,18 @@ pub struct Stamped<'a> {
     pub text: &'a str,
 }
 
-/// Why a line is none of a trace's.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// It has no task, pid, CPU and time before its event, or a time
-    /// beyond [`LATEST_NS`].
-    #[error("no task, pid, CPU and time to the microsecond, up to 2^59 ns, before its event")]
-    Context,
-    /// The header's account of the events does not read.
-    #[error("the account of events written and kept is not \"<kept>/<written>   #P:<CPUs>\"")]
-    Account,
+atomos_error::error! {
+    /// Why a line is none of a trace's.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// It has no task, pid, CPU and time before its event, or a time
+        /// beyond [`LATEST_NS`].
+        #[error("no task, pid, CPU and time to the microsecond, up to 2^59 ns, before its event")]
+        Context,
+        /// The header's account of the events does not read.
+        #[error("the account of events written and kept is not \"<kept>/<written>   #P:<CPUs>\"")]
+        Account,
+    }
 }
 
 /// Read one line of a trace.

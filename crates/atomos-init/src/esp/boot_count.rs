@@ -210,16 +210,18 @@ impl fmt::Display for Named {
     }
 }
 
-/// Why a file name is no entry's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A name that does not end in `.conf`, in any case: systemd-boot takes
-    /// no other file under `loader/entries/` for an entry.
-    #[error("{name:?} does not end in .conf, as an entry's name does")]
-    NotAnEntry {
-        /// The name.
-        name: String,
-    },
+atomos_error::error! {
+    /// Why a file name is no entry's.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A name that does not end in `.conf`, in any case: systemd-boot takes
+        /// no other file under `loader/entries/` for an entry.
+        #[error("{name:?} does not end in .conf, as an entry's name does")]
+        NotAnEntry {
+            /// The name.
+            name: String,
+        },
+    }
 }
 
 /// The file name `name` of an entry, its count read as systemd-boot 257

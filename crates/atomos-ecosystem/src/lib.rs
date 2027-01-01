@@ -272,114 +272,116 @@ fn host_name(host: &str) -> String {
     host.strip_suffix('.').unwrap_or(host).to_ascii_lowercase()
 }
 
-/// Why an entry of a lock is not pinned.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A path outside the project's tree -- `file:`, `link:`, a directory,
-    /// a place npm would install at -- which atomos's fetcher, or the
-    /// command, would follow on the builder's own disk.
-    #[error(
-        "it names the path {0:?}, which atomos's fetcher would follow on the builder's own disk"
-    )]
-    Path(String),
-    /// Version control, which pins no file by a hash -- npm's `git+`, a
-    /// Cargo git dependency, whose entry carries no checksum.
-    #[error(
-        "it names version control, {0:?}, which pins no file by a hash: vendor it into the \
-         project's tree, or fetch it as a download a recipe pins"
-    )]
-    VersionControl(String),
-    /// A registry other than the ecosystem's own, whose files atomos has no
-    /// address for without asking the registry where they are, which pins
-    /// nothing.
-    #[error(
-        "it comes from {0:?}, a registry other than the ecosystem's own, whose files atomos \
-         has no pinned address for: vendor it into the project's tree"
-    )]
-    OtherRegistry(String),
-    /// A name or a version its registry would never publish, which would
-    /// name a file outside the place atomos lays it.
-    #[error("its name or version, {0:?}, is none its registry publishes")]
-    Misnamed(String),
-    /// The same file pinned twice by different hashes, of which the
-    /// ecosystem's tool would take either.
-    #[error("it is pinned twice, by {0} and by {1}, of which only one can be the file")]
-    Contradictory(String, String),
-    /// An address over plain HTTP, which anybody on the way may change.
-    #[error("it is fetched over plain HTTP, {0:?}, which anybody on the way may change")]
-    PlainHttp(String),
-    /// An address that carries a credential, which no download atomos
-    /// fetches for a command carries (decision 0326 point 9).
-    #[error(
-        "its address carries a credential, which never enters a command's download (decision \
-         0326 point 9)"
-    )]
-    Credential,
-    /// A host neither the registry nor declared by the project.
-    #[error(
-        "it is fetched from {0}, which is not the registry and which the project does not declare"
-    )]
-    UndeclaredHost(String),
-    /// An address atomos fetches nothing from: another scheme, no host, or
-    /// a host that is an IPv6 address.
-    #[error("its address {0:?} is no HTTPS address atomos fetches from")]
-    Unaddressable(String),
-    /// An address that does not read as a URI reference (RFC 3986), said
-    /// by why alone: it may carry a credential that was not read as one.
-    #[error("its address is no URI reference")]
-    Unread(#[source] atomos_uri::Error),
-    /// No address at all.
-    #[error(
-        "it names no address to fetch it from (npm writes none under its setting \
-         `omit-lockfile-registry-resolved`)"
-    )]
-    NoAddress,
-    /// Hashes, none of them SHA-512 or SHA-256, all weaker -- npm's
-    /// `sha1-` of old packages, which npm keeps on every refresh of the
-    /// lock and writes anew only for an entry it resolves afresh (tried
-    /// with npm 11.21.3, 2026-12-26).
-    #[error(
-        "it is pinned by {0}, weaker than the SHA-512 or SHA-256 atomos holds a download to: \
-         take the entry out of package-lock.json and run `npm install --package-lock-only`, \
-         and npm resolves it afresh with the SHA-512 the registry publishes"
-    )]
-    WeakHash(String),
-    /// Hashes only of algorithms neither npm's reader of hashes nor atomos
-    /// knows -- a name in capitals, an algorithm of another standard --,
-    /// which pin nothing either can hold a file to.
-    #[error(
-        "it is pinned by {0}, which names no hash algorithm npm or atomos knows: npm writes \
-         sha512- in lower case"
-    )]
-    UnknownHash(String),
-    /// A hash of another algorithm than SHA-512 or SHA-256 stronger than
-    /// any it names of those two, which the ecosystem's tool would look the
-    /// file up by.
-    #[error(
-        "it is pinned by {0}, which atomos holds no download to: SHA-512 or SHA-256, the \
-         strongest the entry names"
-    )]
-    UnsupportedHash(String),
-    /// No hash.
-    #[error("it names no hash, so nothing pins what is fetched")]
-    NoHash,
-    /// A line of `go.sum` of a hash other than `h1:`, the one `go` writes
-    /// and holds a module to.
-    #[error(
-        "it is pinned by {0}, not by h1:, the one hash go writes and holds a module to: \
-         `go mod tidy` writes go.sum's lines anew"
-    )]
-    NotH1(String),
-    /// A module `go.mod` requires whose own `go.mod` no line of `go.sum`
-    /// pins, which `go` would fetch unpinned.
-    #[error(
-        "go.sum pins no go.mod of it, which go would fetch unpinned: `go mod tidy` writes the \
-         lines go.sum lacks"
-    )]
-    Unsummed,
-    /// A hash that is not written as its algorithm's.
-    #[error("its hash {0:?} is not written as a hash of its algorithm")]
-    MalformedHash(String),
+atomos_error::error! {
+    /// Why an entry of a lock is not pinned.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A path outside the project's tree -- `file:`, `link:`, a directory,
+        /// a place npm would install at -- which atomos's fetcher, or the
+        /// command, would follow on the builder's own disk.
+        #[error(
+            "it names the path {0:?}, which atomos's fetcher would follow on the builder's own disk"
+        )]
+        Path(String),
+        /// Version control, which pins no file by a hash -- npm's `git+`, a
+        /// Cargo git dependency, whose entry carries no checksum.
+        #[error(
+            "it names version control, {0:?}, which pins no file by a hash: vendor it into the \
+             project's tree, or fetch it as a download a recipe pins"
+        )]
+        VersionControl(String),
+        /// A registry other than the ecosystem's own, whose files atomos has no
+        /// address for without asking the registry where they are, which pins
+        /// nothing.
+        #[error(
+            "it comes from {0:?}, a registry other than the ecosystem's own, whose files atomos \
+             has no pinned address for: vendor it into the project's tree"
+        )]
+        OtherRegistry(String),
+        /// A name or a version its registry would never publish, which would
+        /// name a file outside the place atomos lays it.
+        #[error("its name or version, {0:?}, is none its registry publishes")]
+        Misnamed(String),
+        /// The same file pinned twice by different hashes, of which the
+        /// ecosystem's tool would take either.
+        #[error("it is pinned twice, by {0} and by {1}, of which only one can be the file")]
+        Contradictory(String, String),
+        /// An address over plain HTTP, which anybody on the way may change.
+        #[error("it is fetched over plain HTTP, {0:?}, which anybody on the way may change")]
+        PlainHttp(String),
+        /// An address that carries a credential, which no download atomos
+        /// fetches for a command carries (decision 0326 point 9).
+        #[error(
+            "its address carries a credential, which never enters a command's download (decision \
+             0326 point 9)"
+        )]
+        Credential,
+        /// A host neither the registry nor declared by the project.
+        #[error(
+            "it is fetched from {0}, which is not the registry and which the project does not declare"
+        )]
+        UndeclaredHost(String),
+        /// An address atomos fetches nothing from: another scheme, no host, or
+        /// a host that is an IPv6 address.
+        #[error("its address {0:?} is no HTTPS address atomos fetches from")]
+        Unaddressable(String),
+        /// An address that does not read as a URI reference (RFC 3986), said
+        /// by why alone: it may carry a credential that was not read as one.
+        #[error("its address is no URI reference")]
+        Unread(#[source] atomos_uri::Error),
+        /// No address at all.
+        #[error(
+            "it names no address to fetch it from (npm writes none under its setting \
+             `omit-lockfile-registry-resolved`)"
+        )]
+        NoAddress,
+        /// Hashes, none of them SHA-512 or SHA-256, all weaker -- npm's
+        /// `sha1-` of old packages, which npm keeps on every refresh of the
+        /// lock and writes anew only for an entry it resolves afresh (tried
+        /// with npm 11.21.3, 2026-12-26).
+        #[error(
+            "it is pinned by {0}, weaker than the SHA-512 or SHA-256 atomos holds a download to: \
+             take the entry out of package-lock.json and run `npm install --package-lock-only`, \
+             and npm resolves it afresh with the SHA-512 the registry publishes"
+        )]
+        WeakHash(String),
+        /// Hashes only of algorithms neither npm's reader of hashes nor atomos
+        /// knows -- a name in capitals, an algorithm of another standard --,
+        /// which pin nothing either can hold a file to.
+        #[error(
+            "it is pinned by {0}, which names no hash algorithm npm or atomos knows: npm writes \
+             sha512- in lower case"
+        )]
+        UnknownHash(String),
+        /// A hash of another algorithm than SHA-512 or SHA-256 stronger than
+        /// any it names of those two, which the ecosystem's tool would look the
+        /// file up by.
+        #[error(
+            "it is pinned by {0}, which atomos holds no download to: SHA-512 or SHA-256, the \
+             strongest the entry names"
+        )]
+        UnsupportedHash(String),
+        /// No hash.
+        #[error("it names no hash, so nothing pins what is fetched")]
+        NoHash,
+        /// A line of `go.sum` of a hash other than `h1:`, the one `go` writes
+        /// and holds a module to.
+        #[error(
+            "it is pinned by {0}, not by h1:, the one hash go writes and holds a module to: \
+             `go mod tidy` writes go.sum's lines anew"
+        )]
+        NotH1(String),
+        /// A module `go.mod` requires whose own `go.mod` no line of `go.sum`
+        /// pins, which `go` would fetch unpinned.
+        #[error(
+            "go.sum pins no go.mod of it, which go would fetch unpinned: `go mod tidy` writes the \
+             lines go.sum lacks"
+        )]
+        Unsummed,
+        /// A hash that is not written as its algorithm's.
+        #[error("its hash {0:?} is not written as a hash of its algorithm")]
+        MalformedHash(String),
+    }
 }
 
 /// One entry a lock holds and atomos does not pin.
@@ -391,11 +393,13 @@ pub struct Refused {
     pub refusal: Refusal,
 }
 
-/// Every entry of a lock that is refused, at least one, in the order of the
-/// places the lock names them by: the lock is refused whole, so that one
-/// run says all there is to mend.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub struct Refusals(Vec<Refused>);
+atomos_error::error! {
+    /// Every entry of a lock that is refused, at least one, in the order of the
+    /// places the lock names them by: the lock is refused whole, so that one
+    /// run says all there is to mend.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Refusals(Vec<Refused>);
+}
 
 impl Refusals {
     /// `refused`, where it holds one refusal or more.

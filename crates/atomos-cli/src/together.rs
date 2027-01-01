@@ -13,8 +13,8 @@
 
 use std::path::Path;
 
-use anyhow::Error;
 use atomos_engine::actions::Seat;
+use atomos_error::Error;
 use atomos_output::Output;
 
 use crate::assignment::Assigned;
@@ -154,7 +154,7 @@ mod tests {
         let made = super::at_once(&machines, &|machine, _| Ok(name(machine)), &output);
         assert_eq!(made.expect("every one made"), ["a", "b", "c"]);
         let stopped = || {
-            anyhow::Error::new(atomos_engine::build::Error::Run(Box::new(
+            atomos_error::Error::new(atomos_engine::build::Error::Run(Box::new(
                 atomos_engine::run::Error::Stopped {
                     position: 1,
                     total: 2,
@@ -167,7 +167,7 @@ mod tests {
             &machines,
             &|machine, _| match name(machine).as_str() {
                 "a" => Err(stopped()),
-                "b" => Err(anyhow::anyhow!("b: its own failure")),
+                "b" => Err(atomos_error::Error::message("b: its own failure")),
                 _ => Ok(name(machine)),
             },
             &output,
@@ -176,7 +176,7 @@ mod tests {
         assert_eq!(failed.to_string(), "b: its own failure");
         assert!(!super::stopped_for_another(&failed));
         assert!(super::stopped_for_another(&stopped()));
-        let others = anyhow::Error::new(atomos_engine::build::Error::Unversioned);
+        let others = atomos_error::Error::new(atomos_engine::build::Error::Unversioned);
         assert!(
             !super::stopped_for_another(&others),
             "another of the engine's"

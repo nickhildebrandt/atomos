@@ -40,26 +40,28 @@ pub const BUDGET: u64 = 4096;
 /// The most descriptors one test that passes many holds at once.
 pub const PER_TEST: usize = 1024;
 
-/// Why a test's room for its descriptors cannot be kept.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum NoRoom {
-    /// The test holds more at once than its share of the budget.
-    #[error(
-        "a test holds {need} descriptors at once, more than the {PER_TEST} the budget gives one"
-    )]
-    OverItsShare {
-        /// The descriptors the test holds at once.
-        need: usize,
-    },
-    /// The hard limit leaves no room for the tests side by side.
-    #[error(
-        "the hard limit of open descriptors is {hard}, below the {BUDGET} the descriptor tests \
-         need side by side: raise it (ulimit -Hn)"
-    )]
-    HardLimit {
-        /// The process's hard limit of open descriptors.
-        hard: u64,
-    },
+atomos_error::error! {
+    /// Why a test's room for its descriptors cannot be kept.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum NoRoom {
+        /// The test holds more at once than its share of the budget.
+        #[error(
+            "a test holds {need} descriptors at once, more than the {PER_TEST} the budget gives one"
+        )]
+        OverItsShare {
+            /// The descriptors the test holds at once.
+            need: usize,
+        },
+        /// The hard limit leaves no room for the tests side by side.
+        #[error(
+            "the hard limit of open descriptors is {hard}, below the {BUDGET} the descriptor tests \
+             need side by side: raise it (ulimit -Hn)"
+        )]
+        HardLimit {
+            /// The process's hard limit of open descriptors.
+            hard: u64,
+        },
+    }
 }
 
 /// `limit` with its soft limit raised to its hard one, for a test that

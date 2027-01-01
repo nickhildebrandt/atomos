@@ -199,16 +199,18 @@ pub enum Progress {
     Complete,
 }
 
-/// A handshake OpenSSL ended: the alert it sent the peer, if it sent one,
-/// and what it said.
-#[derive(Debug, thiserror::Error)]
-#[error("the QUIC handshake failed{}: {errors}", .alert.map_or_default(|alert| format!(" with the alert {alert}")))]
-pub struct HandshakeFailed {
-    /// The TLS alert (RFC 9846 section 6), which QUIC sends as the error
-    /// code 0x0100 plus it (RFC 9001 section 4.8).
-    pub alert: Option<u8>,
-    /// OpenSSL's errors.
-    pub errors: ErrorStack,
+atomos_error::error! {
+    /// A handshake OpenSSL ended: the alert it sent the peer, if it sent one,
+    /// and what it said.
+    #[error("the QUIC handshake failed{}: {errors}", alert.map_or_default(|alert| format!(" with the alert {alert}")))]
+    #[derive(Debug)]
+    pub struct HandshakeFailed {
+        /// The TLS alert (RFC 9846 section 6), which QUIC sends as the error
+        /// code 0x0100 plus it (RFC 9001 section 4.8).
+        pub alert: Option<u8>,
+        /// OpenSSL's errors.
+        pub errors: ErrorStack,
+    }
 }
 
 /// What every session of a [`QuicContext`] is: what its callbacks read.

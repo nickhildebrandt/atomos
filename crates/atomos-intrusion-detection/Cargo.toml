@@ -67,8 +67,6 @@ atomos-syscall-process = { workspace = true }
 # The connection the sockets are handed on, descriptors beside the call
 # (`SCM_RIGHTS`).
 atomos-varlink = { workspace = true }
-# Every refusal an error of the one form (section 5d rule 22).
-thiserror = { workspace = true }
 
 [dev-dependencies]
 # What the engine says, read back field by field from the datagrams its

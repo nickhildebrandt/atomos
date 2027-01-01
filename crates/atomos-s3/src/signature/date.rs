@@ -24,10 +24,12 @@ pub struct AmzDate {
     instant: Timestamp,
 }
 
-/// The text is no `YYYYMMDDTHHMMSSZ`, or names no instant of the calendar.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a date is written YYYYMMDDTHHMMSSZ in UTC, an instant of the calendar")]
-pub struct Malformed;
+atomos_error::error! {
+    /// The text is no `YYYYMMDDTHHMMSSZ`, or names no instant of the calendar.
+    #[error("a date is written YYYYMMDDTHHMMSSZ in UTC, an instant of the calendar")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Malformed;
+}
 
 impl AmzDate {
     /// The date `text` writes.

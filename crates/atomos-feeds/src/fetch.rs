@@ -71,34 +71,38 @@ pub enum Answer {
     Waiting(u64),
 }
 
-/// Why a version could not be fetched.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("fetching {address}: {why}")]
-pub struct Error {
-    /// The address, its key replaced by `<key>`.
-    pub address: String,
-    /// What the client said, the key taken out of it.
-    pub why: String,
-    /// Whether the publisher's server answered at all: not where its name
-    /// did not resolve, it could not be connected to or did not answer in
-    /// time -- the state of the way to it, which a retry may outlast
-    /// ([`crate::program::RETRY`]). A retry costs the publisher nothing
-    /// where nothing reached it.
-    pub reached: bool,
+atomos_error::error! {
+    /// Why a version could not be fetched.
+    #[error("fetching {address}: {why}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error {
+        /// The address, its key replaced by `<key>`.
+        pub address: String,
+        /// What the client said, the key taken out of it.
+        pub why: String,
+        /// Whether the publisher's server answered at all: not where its name
+        /// did not resolve, it could not be connected to or did not answer in
+        /// time -- the state of the way to it, which a retry may outlast
+        /// ([`crate::program::RETRY`]). A retry costs the publisher nothing
+        /// where nothing reached it.
+        pub reached: bool,
+    }
 }
 
-/// Why what was sent packed is no text: DB-IP's database, unpacked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unpacking {
-    /// It is no gzip stream, or a broken one.
-    #[error("what was sent is no file packed with gzip")]
-    NoGzip,
-    /// It unpacks to more than [`UNPACKED`].
-    #[error("what was sent unpacks to more than 128 MiB")]
-    TooLarge,
-    /// It unpacks to bytes that are not UTF-8.
-    #[error("what was sent unpacks to no text")]
-    NoText,
+atomos_error::error! {
+    /// Why what was sent packed is no text: DB-IP's database, unpacked.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unpacking {
+        /// It is no gzip stream, or a broken one.
+        #[error("what was sent is no file packed with gzip")]
+        NoGzip,
+        /// It unpacks to more than [`UNPACKED`].
+        #[error("what was sent unpacks to more than 128 MiB")]
+        TooLarge,
+        /// It unpacks to bytes that are not UTF-8.
+        #[error("what was sent unpacks to no text")]
+        NoText,
+    }
 }
 
 /// What `feed`'s publisher answers at `url` -- its address with `key` in

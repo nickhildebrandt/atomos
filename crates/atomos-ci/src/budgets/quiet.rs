@@ -121,50 +121,52 @@ impl fmt::Display for Window {
 /// Where the kernel says the machine's processes and times.
 pub const PROC: &str = "/proc";
 
-/// Why the machine's time could not be measured, or why the wait for it to
-/// be quiet ended.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// A file of the kernel's could not be read.
-    #[error("{} could not be read", path.display())]
-    Unread {
-        /// The file.
-        path: PathBuf,
-        /// What reading it met.
-        #[source]
-        source: std::io::Error,
-    },
-    /// `/proc/stat`'s first line is not of its form.
-    #[error("{}'s first line is not of its form", path.display())]
-    Unformed {
-        /// The file.
-        path: PathBuf,
-    },
-    /// The processes could not be listed.
-    #[error("{} could not be listed", path.display())]
-    Unlisted {
-        /// The directory.
-        path: PathBuf,
-        /// What listing it met.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The wait was ended by a signal to the process before a window was
-    /// quiet.
-    #[error("the wait for a quiet machine was ended by a signal")]
-    Ended,
-    /// No window before the wait's end was quiet.
-    #[error(
-        "the machine was not quiet within {} s: in the last {} s, {last}",
-        waited.as_secs(),
-        WINDOW.as_secs()
-    )]
-    Busy {
-        /// How long it waited.
-        waited: Duration,
-        /// The last window measured.
-        last: Window,
-    },
+atomos_error::error! {
+    /// Why the machine's time could not be measured, or why the wait for it to
+    /// be quiet ended.
+    #[derive(Debug)]
+    pub enum Error {
+        /// A file of the kernel's could not be read.
+        #[error("{} could not be read", path.display())]
+        Unread {
+            /// The file.
+            path: PathBuf,
+            /// What reading it met.
+            #[source]
+            source: std::io::Error,
+        },
+        /// `/proc/stat`'s first line is not of its form.
+        #[error("{}'s first line is not of its form", path.display())]
+        Unformed {
+            /// The file.
+            path: PathBuf,
+        },
+        /// The processes could not be listed.
+        #[error("{} could not be listed", path.display())]
+        Unlisted {
+            /// The directory.
+            path: PathBuf,
+            /// What listing it met.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The wait was ended by a signal to the process before a window was
+        /// quiet.
+        #[error("the wait for a quiet machine was ended by a signal")]
+        Ended,
+        /// No window before the wait's end was quiet.
+        #[error(
+            "the machine was not quiet within {} s: in the last {} s, {last}",
+            waited.as_secs(),
+            WINDOW.as_secs()
+        )]
+        Busy {
+            /// How long it waited.
+            waited: Duration,
+            /// The last window measured.
+            last: Window,
+        },
+    }
 }
 
 /// The machine's ticks now, as `proc`'s `stat` says them.

@@ -103,86 +103,88 @@ pub const QUEUED_BYTES: usize = 16 << 20;
 /// The most descriptors those messages may carry, beyond the first's.
 pub const QUEUED_FDS: usize = 256;
 
-/// Why the connection could not be opened, or failed.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The address could not be read, or names nothing to connect to.
-    #[error("the bus's address names nothing to connect to")]
-    Address(#[source] address::Error),
-    /// No address could be connected to.
-    #[error("the bus at {address} could not be connected to")]
-    Connect {
-        /// The address, as written.
-        address: String,
-        /// What the kernel said of the last place tried.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The path of the bus's socket could not be watched for it to listen
-    /// ([`Connection::open_when_listening`]).
-    #[error("the way to the bus's socket at {path} could not be watched")]
-    Unwatched {
-        /// The socket's path, as the address names it.
-        path: PathBuf,
-        /// What the kernel said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The socket failed.
-    #[error("the bus's socket failed")]
-    Socket(#[from] Errno),
-    /// The kernel could not say who is at the other end of a connection
-    /// a server accepted (atomos-peer's one reading of it, decision 0216).
-    #[error("the kernel could not say who connected")]
-    Unnamed(#[source] atomos_peer::Refusal),
-    /// The bus did not authenticate the connection.
-    #[error("the bus did not authenticate the connection")]
-    Authentication(#[source] authentication::Error),
-    /// A message that breaks the protocol, sent or received, or one made
-    /// of names that break their grammar.
-    #[error("a message broke the protocol")]
-    Message(#[from] message::Error),
-    /// A match rule made of names that break their grammar.
-    #[error("a match rule broke its grammar")]
-    Rule(#[from] matching::Error),
-    /// The bus closed the connection between two whole messages: its end
-    /// of file read, or the reset or the broken pipe a peer that went away
-    /// leaves (`peer_closed`). An end, in order.
-    #[error("the bus closed the connection")]
-    Closed,
-    /// The bus closed the connection within a message: part of one read,
-    /// and the rest never to come. A fault, where [`Self::Closed`] is an end.
-    #[error("the bus closed the connection within a message")]
-    Cut,
-    /// What was waited for did not come in time.
-    #[error("the bus did not answer within {0:?}")]
-    TimedOut(Duration),
-    /// The method's answer is an error.
-    #[error("the call was refused as {name}: {text}")]
-    Refused {
-        /// The error's name.
-        name: String,
-        /// What it says.
-        text: String,
-    },
-    /// An answer of another shape than its method's.
-    #[error("the answer to {method} is not of its method's shape")]
-    Unexpected {
-        /// The method.
-        method: &'static str,
-    },
-    /// Descriptors on a connection that does not pass them.
-    #[error("the connection does not pass descriptors, and the message carries some")]
-    NoUnixFds,
-    /// The bus said who a connection is and handed no pidfd of its process
-    /// (`ProcessFD`): a bus older than `dbus-daemon` 1.15.6.
-    #[error("the bus handed no pidfd of the connection's process")]
-    NoProcessFd,
-    /// The stream lost its framing before -- a header that broke the
-    /// protocol, descriptors that did not come, half a message written --
-    /// and the connection is used no more.
-    #[error("the connection lost the framing of its stream before, and is used no more")]
-    Broken,
+atomos_error::error! {
+    /// Why the connection could not be opened, or failed.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The address could not be read, or names nothing to connect to.
+        #[error("the bus's address names nothing to connect to")]
+        Address(#[source] address::Error),
+        /// No address could be connected to.
+        #[error("the bus at {address} could not be connected to")]
+        Connect {
+            /// The address, as written.
+            address: String,
+            /// What the kernel said of the last place tried.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The path of the bus's socket could not be watched for it to listen
+        /// ([`Connection::open_when_listening`]).
+        #[error("the way to the bus's socket at {path} could not be watched", path = path.display())]
+        Unwatched {
+            /// The socket's path, as the address names it.
+            path: PathBuf,
+            /// What the kernel said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The socket failed.
+        #[error("the bus's socket failed")]
+        Socket(#[from] Errno),
+        /// The kernel could not say who is at the other end of a connection
+        /// a server accepted (atomos-peer's one reading of it, decision 0216).
+        #[error("the kernel could not say who connected")]
+        Unnamed(#[source] atomos_peer::Refusal),
+        /// The bus did not authenticate the connection.
+        #[error("the bus did not authenticate the connection")]
+        Authentication(#[source] authentication::Error),
+        /// A message that breaks the protocol, sent or received, or one made
+        /// of names that break their grammar.
+        #[error("a message broke the protocol")]
+        Message(#[from] message::Error),
+        /// A match rule made of names that break their grammar.
+        #[error("a match rule broke its grammar")]
+        Rule(#[from] matching::Error),
+        /// The bus closed the connection between two whole messages: its end
+        /// of file read, or the reset or the broken pipe a peer that went away
+        /// leaves (`peer_closed`). An end, in order.
+        #[error("the bus closed the connection")]
+        Closed,
+        /// The bus closed the connection within a message: part of one read,
+        /// and the rest never to come. A fault, where [`Self::Closed`] is an end.
+        #[error("the bus closed the connection within a message")]
+        Cut,
+        /// What was waited for did not come in time.
+        #[error("the bus did not answer within {0:?}")]
+        TimedOut(Duration),
+        /// The method's answer is an error.
+        #[error("the call was refused as {name}: {text}")]
+        Refused {
+            /// The error's name.
+            name: String,
+            /// What it says.
+            text: String,
+        },
+        /// An answer of another shape than its method's.
+        #[error("the answer to {method} is not of its method's shape")]
+        Unexpected {
+            /// The method.
+            method: &'static str,
+        },
+        /// Descriptors on a connection that does not pass them.
+        #[error("the connection does not pass descriptors, and the message carries some")]
+        NoUnixFds,
+        /// The bus said who a connection is and handed no pidfd of its process
+        /// (`ProcessFD`): a bus older than `dbus-daemon` 1.15.6.
+        #[error("the bus handed no pidfd of the connection's process")]
+        NoProcessFd,
+        /// The stream lost its framing before -- a header that broke the
+        /// protocol, descriptors that did not come, half a message written --
+        /// and the connection is used no more.
+        #[error("the connection lost the framing of its stream before, and is used no more")]
+        Broken,
+    }
 }
 
 /// Who a connection is, as the bus says (`GetConnectionCredentials`, the

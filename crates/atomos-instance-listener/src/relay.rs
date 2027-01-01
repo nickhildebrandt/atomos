@@ -98,31 +98,33 @@ pub enum Turn {
     Ended(Ended),
 }
 
-/// Why an exchange ended early.
-#[derive(Debug, thiserror::Error)]
-pub enum Fault {
-    /// The instance sent bytes that are no request of the channel.
-    #[error("the instance sent no request of the instance channel")]
-    Request(#[source] atomos_instance_channel::Error),
-    /// The issuer's reply is no answer of the channel.
-    #[error("the issuer's reply is no answer of the instance channel")]
-    Answer(#[source] Unanswered),
-    /// The instance's connection failed, or ended within a request.
-    #[error("the instance's connection failed")]
-    Instance(#[source] io::Error),
-    /// The issuer's connection failed or ended.
-    #[error("the issuer's connection failed")]
-    Issuer(#[source] connection::Error),
-    /// The exchange's deadline passed while it waited for `0`.
-    #[error("its deadline passed while it waited for {0}")]
-    Late(Party),
-    /// `0` hung up, or its connection failed, while the other was waited
-    /// for.
-    #[error("{0} hung up before its turn")]
-    HungUp(Party),
-    /// The loop could not wait on the exchange's connections.
-    #[error("the loop could not wait on its connections")]
-    Unwatched(#[source] atomos_event_loop::Error),
+atomos_error::error! {
+    /// Why an exchange ended early.
+    #[derive(Debug)]
+    pub enum Fault {
+        /// The instance sent bytes that are no request of the channel.
+        #[error("the instance sent no request of the instance channel")]
+        Request(#[source] atomos_instance_channel::Error),
+        /// The issuer's reply is no answer of the channel.
+        #[error("the issuer's reply is no answer of the instance channel")]
+        Answer(#[source] Unanswered),
+        /// The instance's connection failed, or ended within a request.
+        #[error("the instance's connection failed")]
+        Instance(#[source] io::Error),
+        /// The issuer's connection failed or ended.
+        #[error("the issuer's connection failed")]
+        Issuer(#[source] connection::Error),
+        /// The exchange's deadline passed while it waited for `0`.
+        #[error("its deadline passed while it waited for {0}")]
+        Late(Party),
+        /// `0` hung up, or its connection failed, while the other was waited
+        /// for.
+        #[error("{0} hung up before its turn")]
+        HungUp(Party),
+        /// The loop could not wait on the exchange's connections.
+        #[error("the loop could not wait on its connections")]
+        Unwatched(#[source] atomos_event_loop::Error),
+    }
 }
 
 /// One exchange's state: where it stands, and how many requests it

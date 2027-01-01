@@ -27,23 +27,25 @@ use atomos_desktop_entry::entry;
 use atomos_desktop_entry::keyfile::{Pair, Unwritable};
 use atomos_gettext::Catalogue;
 
-/// Why a template could not be merged.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum Error {
-    /// The template is no desktop entry the specification allows.
-    #[error("the template is no desktop entry")]
-    Template(#[source] entry::Error),
-    /// A translation that cannot be written as a value of its key.
-    #[error("the {language} translation of {key} cannot be written")]
-    Translation {
-        /// The language.
-        language: String,
-        /// The key.
-        key: &'static str,
-        /// Why.
-        #[source]
-        source: Unwritable,
-    },
+atomos_error::error! {
+    /// Why a template could not be merged.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(crate) enum Error {
+        /// The template is no desktop entry the specification allows.
+        #[error("the template is no desktop entry")]
+        Template(#[source] entry::Error),
+        /// A translation that cannot be written as a value of its key.
+        #[error("the {language} translation of {key} cannot be written")]
+        Translation {
+            /// The language.
+            language: String,
+            /// The key.
+            key: &'static str,
+            /// Why.
+            #[source]
+            source: Unwritable,
+        },
+    }
 }
 
 /// The entry `template` with every translation of `languages` merged in:

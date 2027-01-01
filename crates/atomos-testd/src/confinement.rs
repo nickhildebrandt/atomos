@@ -70,49 +70,51 @@ fn unlaid() -> i32 {
     i32::from(layers::UNCONFINED.status)
 }
 
-/// What kept a refusal from being seen.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    #[error("the kernel speaks no Landlock")]
-    Unspoken(#[source] Errno),
-    #[error("the kernel speaks Landlock ABI {0}, and a helper needs {LANDLOCK_ABI}")]
-    Older(u32),
-    #[error("the process's capabilities could not be read")]
-    Unread(#[source] Errno),
-    #[error(
-        "the process holds the capabilities {0:?}, and what is refused to it says nothing of one \
-         that holds none"
-    )]
-    Privileged(atomos_syscall::thread::CapabilitySet),
-    #[error("where this program lies could not be read")]
-    Unplaced(#[source] std::io::Error),
-    #[error("the child asked {1} under {0} could not be started")]
-    Unstarted(&'static str, &'static str, #[source] launch::Error),
-    #[error("the child asked {attack} under {layer} could not be handed its channel")]
-    Unhanded {
-        layer: &'static str,
-        attack: &'static str,
-    },
-    #[error("the child asked {1} under {0} could not be waited for")]
-    Unwaited(&'static str, &'static str, #[source] Errno),
-    #[error("the child asked {1} under {0} could not be ended")]
-    Unreaped(&'static str, &'static str, #[source] launch::Error),
-    #[error("the child asked {attack} under {layer} did not end within {PATIENCE:?}")]
-    Unended {
-        layer: &'static str,
-        attack: &'static str,
-    },
-    #[error(
-        "the child asked {attack} under {layer} ended as {ended:?}, and the kernel must end it as {wanted:?}"
-    )]
-    Unrefused {
-        layer: &'static str,
-        attack: &'static str,
-        ended: ChildStatus,
-        wanted: ChildStatus,
-    },
-    #[error("what was found could not be written")]
-    Unwritten(#[source] std::io::Error),
+atomos_error::error! {
+    /// What kept a refusal from being seen.
+    #[derive(Debug)]
+    enum Error {
+        #[error("the kernel speaks no Landlock")]
+        Unspoken(#[source] Errno),
+        #[error("the kernel speaks Landlock ABI {0}, and a helper needs {LANDLOCK_ABI}")]
+        Older(u32),
+        #[error("the process's capabilities could not be read")]
+        Unread(#[source] Errno),
+        #[error(
+            "the process holds the capabilities {0:?}, and what is refused to it says nothing of one \
+             that holds none"
+        )]
+        Privileged(atomos_syscall::thread::CapabilitySet),
+        #[error("where this program lies could not be read")]
+        Unplaced(#[source] std::io::Error),
+        #[error("the child asked {1} under {0} could not be started")]
+        Unstarted(&'static str, &'static str, #[source] launch::Error),
+        #[error("the child asked {attack} under {layer} could not be handed its channel")]
+        Unhanded {
+            layer: &'static str,
+            attack: &'static str,
+        },
+        #[error("the child asked {1} under {0} could not be waited for")]
+        Unwaited(&'static str, &'static str, #[source] Errno),
+        #[error("the child asked {1} under {0} could not be ended")]
+        Unreaped(&'static str, &'static str, #[source] launch::Error),
+        #[error("the child asked {attack} under {layer} did not end within {PATIENCE:?}")]
+        Unended {
+            layer: &'static str,
+            attack: &'static str,
+        },
+        #[error(
+            "the child asked {attack} under {layer} ended as {ended:?}, and the kernel must end it as {wanted:?}"
+        )]
+        Unrefused {
+            layer: &'static str,
+            attack: &'static str,
+            ended: ChildStatus,
+            wanted: ChildStatus,
+        },
+        #[error("what was found could not be written")]
+        Unwritten(#[source] std::io::Error),
+    }
 }
 
 /// One question to a child: the layer it lays, the attack it makes under

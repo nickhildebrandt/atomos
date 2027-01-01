@@ -389,27 +389,29 @@ pub struct Listed {
     pub path: String,
 }
 
-/// What an entry cannot be, in a phrase.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unlistable {
-    /// No scheme before the host.
-    #[error("not an http or https address")]
-    Unaddressed,
-    /// A query or a fragment.
-    #[error("a query or a fragment, which no entry can say")]
-    Queried,
-    /// Who logs in.
-    #[error("who logs in, which is not where a page goes")]
-    LoggingIn,
-    /// A port that is not a number.
-    #[error("not a port")]
-    Unported,
-    /// A wildcard anywhere but before the host.
-    #[error("a wildcard anywhere but before the host")]
-    Wildcard,
-    /// A wildcard before a single name or an address.
-    #[error("a wildcard before a single name or an address")]
-    WildcardTooWide,
+atomos_error::error! {
+    /// What an entry cannot be, in a phrase.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unlistable {
+        /// No scheme before the host.
+        #[error("not an http or https address")]
+        Unaddressed,
+        /// A query or a fragment.
+        #[error("a query or a fragment, which no entry can say")]
+        Queried,
+        /// Who logs in.
+        #[error("who logs in, which is not where a page goes")]
+        LoggingIn,
+        /// A port that is not a number.
+        #[error("not a port")]
+        Unported,
+        /// A wildcard anywhere but before the host.
+        #[error("a wildcard anywhere but before the host")]
+        Wildcard,
+        /// A wildcard before a single name or an address.
+        #[error("a wildcard before a single name or an address")]
+        WildcardTooWide,
+    }
 }
 
 impl Listed {

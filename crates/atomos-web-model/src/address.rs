@@ -33,30 +33,32 @@ pub const LONGEST_ADDRESS: usize = 2 * 1024 * 1024;
 /// address in brackets, with a margin.
 pub const LONGEST_HOST: usize = 255;
 
-/// Why text is no address, origin or host the model keeps.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Nothing at all.
-    #[error("the {0} is empty")]
-    Empty(&'static str),
-    /// Longer than the model keeps.
-    #[error("the {what} is {length} bytes long, more than the {most} kept")]
-    TooLong {
-        /// What was too long.
-        what: &'static str,
-        /// Its length.
-        length: usize,
-        /// The most kept.
-        most: usize,
-    },
-    /// A character the engine's canonical form never holds there.
-    #[error("the {what} holds {character:?}, which the engine's canonical form never holds there")]
-    Character {
-        /// Where it stood.
-        what: &'static str,
-        /// The character.
-        character: char,
-    },
+atomos_error::error! {
+    /// Why text is no address, origin or host the model keeps.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Nothing at all.
+        #[error("the {0} is empty")]
+        Empty(&'static str),
+        /// Longer than the model keeps.
+        #[error("the {what} is {length} bytes long, more than the {most} kept")]
+        TooLong {
+            /// What was too long.
+            what: &'static str,
+            /// Its length.
+            length: usize,
+            /// The most kept.
+            most: usize,
+        },
+        /// A character the engine's canonical form never holds there.
+        #[error("the {what} holds {character:?}, which the engine's canonical form never holds there")]
+        Character {
+            /// Where it stood.
+            what: &'static str,
+            /// The character.
+            character: char,
+        },
+    }
 }
 
 /// A scheme as the engine writes it: a lower-case letter, then lower-case

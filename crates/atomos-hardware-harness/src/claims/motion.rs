@@ -234,18 +234,20 @@ pub struct App {
     pub steps: &'static [Step],
 }
 
-/// Why a step's runs were not weighed.
-#[derive(Debug, thiserror::Error)]
-enum Error {
-    /// A run's trace does not read.
-    #[error("run {index}'s trace does not read")]
-    Unread {
-        /// The run, from 1.
-        index: usize,
-        /// Why.
-        #[source]
-        source: trace::Error,
-    },
+atomos_error::error! {
+    /// Why a step's runs were not weighed.
+    #[derive(Debug)]
+    enum Error {
+        /// A run's trace does not read.
+        #[error("run {index}'s trace does not read")]
+        Unread {
+            /// The run, from 1.
+            index: usize,
+            /// Why.
+            #[source]
+            source: trace::Error,
+        },
+    }
 }
 
 /// Escape.

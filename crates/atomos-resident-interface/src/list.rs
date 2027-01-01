@@ -53,38 +53,40 @@ pub const DELAYING: [Delaying; 1] = [Delaying {
     plugins: &["/usr/lib/x86_64-linux-gnu/NetworkManager"],
 }];
 
-/// Why a list was not read.
-#[derive(Debug, PartialEq, Eq, thiserror::Error)]
-pub enum Unread {
-    /// A line is no absolute path.
-    #[error("line {line}: {said:?} is no absolute path")]
-    Relative {
-        /// The line's number, from one.
-        line: usize,
-        /// What it says.
-        said: String,
-    },
-    /// A path is not after the one before it in byte order, or repeats it.
-    #[error("line {line}: {said:?} does not follow the path before it")]
-    Unordered {
-        /// The line's number, from one.
-        line: usize,
-        /// What it says.
-        said: String,
-    },
-    /// A path names no file by a normal form: `.` or `..` in it, a slash
-    /// doubled or at its end, or a control character -- a carriage return
-    /// a line's end would take for its own among them.
-    #[error("line {line}: {said:?} is not a path in its normal form")]
-    Unnormal {
-        /// The line's number, from one.
-        line: usize,
-        /// What it says.
-        said: String,
-    },
-    /// The list names no file at all.
-    #[error("the list names no file")]
-    Empty,
+atomos_error::error! {
+    /// Why a list was not read.
+    #[derive(Debug, PartialEq, Eq)]
+    pub enum Unread {
+        /// A line is no absolute path.
+        #[error("line {line}: {said:?} is no absolute path")]
+        Relative {
+            /// The line's number, from one.
+            line: usize,
+            /// What it says.
+            said: String,
+        },
+        /// A path is not after the one before it in byte order, or repeats it.
+        #[error("line {line}: {said:?} does not follow the path before it")]
+        Unordered {
+            /// The line's number, from one.
+            line: usize,
+            /// What it says.
+            said: String,
+        },
+        /// A path names no file by a normal form: `.` or `..` in it, a slash
+        /// doubled or at its end, or a control character -- a carriage return
+        /// a line's end would take for its own among them.
+        #[error("line {line}: {said:?} is not a path in its normal form")]
+        Unnormal {
+            /// The line's number, from one.
+            line: usize,
+            /// What it says.
+            said: String,
+        },
+        /// The list names no file at all.
+        #[error("the list names no file")]
+        Empty,
+    }
 }
 
 /// The list's text: `header` as comment lines, then `paths`, which are

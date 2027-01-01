@@ -152,31 +152,35 @@ pub trait Item: Sized {
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed>;
 }
 
-/// A value that cannot be written: the member, and what it breaks.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{at}: {what}")]
-pub struct Unwritable {
-    /// The member, as the schema names it: `rule.member`.
-    pub at: &'static str,
-    /// What it breaks.
-    pub what: Breach,
+atomos_error::error! {
+    /// A value that cannot be written: the member, and what it breaks.
+    #[error("{at}: {what}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unwritable {
+        /// The member, as the schema names it: `rule.member`.
+        pub at: &'static str,
+        /// What it breaks.
+        pub what: Breach,
+    }
 }
 
-/// Bytes that are no message of the protocol, and why.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// No CBOR item `atomos-cbor` admits: too long, nested too deep, not
-    /// in the deterministic form, a float or a tag, or no CBOR at all.
-    #[error("the bytes are no CBOR the protocol admits")]
-    Cbor(#[source] atomos_cbor::Error),
-    /// A value that breaks the schema at a member.
-    #[error("{at}: {what}")]
-    Shape {
-        /// The member or the rule, as the schema names it.
-        at: &'static str,
-        /// What it breaks.
-        what: Breach,
-    },
+atomos_error::error! {
+    /// Bytes that are no message of the protocol, and why.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Malformed {
+        /// No CBOR item `atomos-cbor` admits: too long, nested too deep, not
+        /// in the deterministic form, a float or a tag, or no CBOR at all.
+        #[error("the bytes are no CBOR the protocol admits")]
+        Cbor(#[source] atomos_cbor::Error),
+        /// A value that breaks the schema at a member.
+        #[error("{at}: {what}")]
+        Shape {
+            /// The member or the rule, as the schema names it.
+            at: &'static str,
+            /// What it breaks.
+            what: Breach,
+        },
+    }
 }
 
 impl Malformed {
@@ -204,35 +208,37 @@ impl Malformed {
     }
 }
 
-/// What a value breaks of the schema.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Breach {
-    /// Another type of CBOR value than the member's.
-    #[error("a value of another type")]
-    Type,
-    /// An array of another count of members than the record's.
-    #[error("{found} members where the record has {count}")]
-    Members {
-        /// The record's.
-        count: usize,
-        /// The array's.
-        found: usize,
-    },
-    /// A kind its choice has no record of, or another than the record's.
-    #[error("the kind {0}, which is no record's here")]
-    Kind(u64),
-    /// A number its enumeration names no value by.
-    #[error("the number {0}, which names no value")]
-    Value(u64),
-    /// An integer outside its range.
-    #[error("an integer outside its range")]
-    Range,
-    /// A string or a list of a length outside its bounds.
-    #[error("a length outside its bounds")]
-    Length,
-    /// A descriptor's index other than the next one of the message.
-    #[error("a descriptor out of its turn")]
-    Descriptor,
+atomos_error::error! {
+    /// What a value breaks of the schema.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Breach {
+        /// Another type of CBOR value than the member's.
+        #[error("a value of another type")]
+        Type,
+        /// An array of another count of members than the record's.
+        #[error("{found} members where the record has {count}")]
+        Members {
+            /// The record's.
+            count: usize,
+            /// The array's.
+            found: usize,
+        },
+        /// A kind its choice has no record of, or another than the record's.
+        #[error("the kind {0}, which is no record's here")]
+        Kind(u64),
+        /// A number its enumeration names no value by.
+        #[error("the number {0}, which names no value")]
+        Value(u64),
+        /// An integer outside its range.
+        #[error("an integer outside its range")]
+        Range,
+        /// A string or a list of a length outside its bounds.
+        #[error("a length outside its bounds")]
+        Length,
+        /// A descriptor's index other than the next one of the message.
+        #[error("a descriptor out of its turn")]
+        Descriptor,
+    }
 }
 
 /// The descriptors of a message being written, each one's kind in the

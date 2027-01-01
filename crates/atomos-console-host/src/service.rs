@@ -61,22 +61,24 @@ const DO_NOT_QUEUE: u32 = 4;
 /// `RequestName`'s answer of the primary owner.
 const PRIMARY_OWNER: u32 = 1;
 
-/// Why the service ended otherwise than idle.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The bus failed.
-    #[error("the session bus failed")]
-    Bus(#[from] connection::Error),
-    /// Another process owns the service's name.
-    #[error("{} is owned by another process", interface::NAME)]
-    Taken,
-    /// The service manager could not be followed: subscribed to, its
-    /// shells listed or watched.
-    #[error("the service manager could not be followed")]
-    Manager(#[from] manager::Error),
-    /// An answer could not be made.
-    #[error("an answer could not be made")]
-    Message(#[from] atomos_dbus::message::Error),
+atomos_error::error! {
+    /// Why the service ended otherwise than idle.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The bus failed.
+        #[error("the session bus failed")]
+        Bus(#[from] connection::Error),
+        /// Another process owns the service's name.
+        #[error("{} is owned by another process", interface::NAME)]
+        Taken,
+        /// The service manager could not be followed: subscribed to, its
+        /// shells listed or watched.
+        #[error("the service manager could not be followed")]
+        Manager(#[from] manager::Error),
+        /// An answer could not be made.
+        #[error("an answer could not be made")]
+        Message(#[from] atomos_dbus::message::Error),
+    }
 }
 
 /// What the service needs besides its connection.

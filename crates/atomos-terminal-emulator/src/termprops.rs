@@ -205,25 +205,27 @@ impl Info {
     }
 }
 
-/// Why the registry refused to install a property or an alias.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// A property or alias of the name is installed already.
-    #[error("a terminal property of the name is installed already")]
-    Installed,
-    /// The name does not start with [`EXTENSION_PREFIX`], or is no valid
-    /// name of four components ([`validate_name`]).
-    #[error("the name is not one of vte.ext. and four components")]
-    Name,
-    /// The flags are other than [`Flags::NONE`] and [`Flags::EPHEMERAL`].
-    #[error("a terminal property is installed as ephemeral or not at all")]
-    Flags,
-    /// The registry holds [`MAX_PROPERTIES`] already.
-    #[error("the registry holds as many terminal properties as it may")]
-    Full,
-    /// The property an alias would name is not installed.
-    #[error("the terminal property the alias names is not installed")]
-    Target,
+atomos_error::error! {
+    /// Why the registry refused to install a property or an alias.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Refusal {
+        /// A property or alias of the name is installed already.
+        #[error("a terminal property of the name is installed already")]
+        Installed,
+        /// The name does not start with [`EXTENSION_PREFIX`], or is no valid
+        /// name of four components ([`validate_name`]).
+        #[error("the name is not one of vte.ext. and four components")]
+        Name,
+        /// The flags are other than [`Flags::NONE`] and [`Flags::EPHEMERAL`].
+        #[error("a terminal property is installed as ephemeral or not at all")]
+        Flags,
+        /// The registry holds [`MAX_PROPERTIES`] already.
+        #[error("the registry holds as many terminal properties as it may")]
+        Full,
+        /// The property an alias would name is not installed.
+        #[error("the terminal property the alias names is not installed")]
+        Target,
+    }
 }
 
 /// The properties a terminal knows: the built-in ones and those installed

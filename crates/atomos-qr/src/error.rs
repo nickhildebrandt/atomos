@@ -77,124 +77,128 @@ impl fmt::Display for Mode {
     }
 }
 
-/// Why an image was refused before it was read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum Refused {
-    /// The image has no pixel: a side of it is nought.
-    #[error("an image of {width} by {height} pixels has no pixel")]
-    Empty {
-        /// Its width, in pixels.
-        width: usize,
-        /// Its height, in pixels.
-        height: usize,
-    },
-    /// A side of the image is longer than the reader takes, or it has
-    /// more pixels than it takes.
-    #[error(
-        "an image of {width} by {height} pixels is larger than the {longest_side} pixels a side and {most_pixels} pixels read"
-    )]
-    TooLarge {
-        /// Its width, in pixels.
-        width: usize,
-        /// Its height, in pixels.
-        height: usize,
-        /// The longest side read.
-        longest_side: usize,
-        /// The most pixels read.
-        most_pixels: usize,
-    },
-    /// A row's pixels do not fit between the starts of two rows.
-    #[error("a row of {width} pixels does not fit a stride of {stride} bytes")]
-    StrideShorterThanRow {
-        /// The bytes from one row's start to the next's.
-        stride: usize,
-        /// The pixels of a row.
-        width: usize,
-    },
-    /// The pixels given end before the image's last row does.
-    #[error(
-        "{height} rows of {width} pixels at a stride of {stride} bytes need {needed} bytes, and {given} were given"
-    )]
-    ShortPixels {
-        /// The pixels of a row.
-        width: usize,
-        /// The rows.
-        height: usize,
-        /// The bytes from one row's start to the next's.
-        stride: usize,
-        /// The bytes the image needs: every row but the last at its
-        /// stride, and the last row's pixels.
-        needed: usize,
-        /// The bytes given.
-        given: usize,
-    },
+atomos_error::error! {
+    /// Why an image was refused before it was read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum Refused {
+        /// The image has no pixel: a side of it is nought.
+        #[error("an image of {width} by {height} pixels has no pixel")]
+        Empty {
+            /// Its width, in pixels.
+            width: usize,
+            /// Its height, in pixels.
+            height: usize,
+        },
+        /// A side of the image is longer than the reader takes, or it has
+        /// more pixels than it takes.
+        #[error(
+            "an image of {width} by {height} pixels is larger than the {longest_side} pixels a side and {most_pixels} pixels read"
+        )]
+        TooLarge {
+            /// Its width, in pixels.
+            width: usize,
+            /// Its height, in pixels.
+            height: usize,
+            /// The longest side read.
+            longest_side: usize,
+            /// The most pixels read.
+            most_pixels: usize,
+        },
+        /// A row's pixels do not fit between the starts of two rows.
+        #[error("a row of {width} pixels does not fit a stride of {stride} bytes")]
+        StrideShorterThanRow {
+            /// The bytes from one row's start to the next's.
+            stride: usize,
+            /// The pixels of a row.
+            width: usize,
+        },
+        /// The pixels given end before the image's last row does.
+        #[error(
+            "{height} rows of {width} pixels at a stride of {stride} bytes need {needed} bytes, and {given} were given"
+        )]
+        ShortPixels {
+            /// The pixels of a row.
+            width: usize,
+            /// The rows.
+            height: usize,
+            /// The bytes from one row's start to the next's.
+            stride: usize,
+            /// The bytes the image needs: every row but the last at its
+            /// stride, and the last row's pixels.
+            needed: usize,
+            /// The bytes given.
+            given: usize,
+        },
+    }
 }
 
-/// Why a symbol found in an image was not read.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, thiserror::Error)]
-pub enum Error {
-    /// Neither copy of the format information is a codeword within the
-    /// three errors its BCH code corrects (section 7.9).
-    #[error("neither copy of the format information is readable")]
-    Format,
-    /// The symbol's version information names another version than the
-    /// one its grid measured, and the data read for the measured one
-    /// failed (section 7.10).
-    #[error(
-        "the symbol's grid measured version {measured}, and its version information says {encoded}"
-    )]
-    VersionMismatch {
-        /// The version the timing patterns measured.
-        measured: u8,
-        /// The version the version information names.
-        encoded: u8,
-    },
-    /// A block of codewords holds more errors than its error correction
-    /// codewords correct (section 7.5).
-    #[error("a block of codewords holds more errors than its error correction corrects")]
-    Uncorrectable,
-    /// The data names a mode indicator that is no mode atomos reads
-    /// (section 7.4.2): FNC1 in either position, or none of the
-    /// standard's.
-    #[error("the data names the mode indicator {indicator:#06b}, which is no mode read")]
-    UnknownMode {
-        /// The four bits of the indicator.
-        indicator: u8,
-    },
-    /// A segment's characters run past the end of the data.
-    #[error("a {mode} segment runs past the end of the data")]
-    SegmentTruncated {
-        /// The segment's mode.
-        mode: Mode,
-    },
-    /// A segment holds a value its mode's grammar does not allow: a
-    /// numeric group beyond its digits, an alphanumeric pair beyond the 45
-    /// characters, an ECI designator of no defined length, beyond 999 999
-    /// or not in its shortest form, a structured append header after the
-    /// data's start.
-    #[error("{mode} data holds the value {value}, which its grammar does not allow")]
-    Malformed {
-        /// The segment's mode.
-        mode: Mode,
-        /// The value read.
-        value: u32,
-    },
-    /// The data designates a character set by an ECI no assignment this
-    /// reader knows names (section 7.4.3).
-    #[error("the data designates the ECI {designator}, which names no character set read")]
-    UnknownCharacterSet {
-        /// The designator.
-        designator: u32,
-    },
-    /// The data designates a second character set after a first: a
-    /// payload is read in one.
-    #[error("the data designates the ECI {second} after the ECI {first}")]
-    SecondCharacterSet {
-        /// The designator of the first.
-        first: u32,
-        /// The designator of the second.
-        second: u32,
-    },
+atomos_error::error! {
+    /// Why a symbol found in an image was not read.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+    pub enum Error {
+        /// Neither copy of the format information is a codeword within the
+        /// three errors its BCH code corrects (section 7.9).
+        #[error("neither copy of the format information is readable")]
+        Format,
+        /// The symbol's version information names another version than the
+        /// one its grid measured, and the data read for the measured one
+        /// failed (section 7.10).
+        #[error(
+            "the symbol's grid measured version {measured}, and its version information says {encoded}"
+        )]
+        VersionMismatch {
+            /// The version the timing patterns measured.
+            measured: u8,
+            /// The version the version information names.
+            encoded: u8,
+        },
+        /// A block of codewords holds more errors than its error correction
+        /// codewords correct (section 7.5).
+        #[error("a block of codewords holds more errors than its error correction corrects")]
+        Uncorrectable,
+        /// The data names a mode indicator that is no mode atomos reads
+        /// (section 7.4.2): FNC1 in either position, or none of the
+        /// standard's.
+        #[error("the data names the mode indicator {indicator:#06b}, which is no mode read")]
+        UnknownMode {
+            /// The four bits of the indicator.
+            indicator: u8,
+        },
+        /// A segment's characters run past the end of the data.
+        #[error("a {mode} segment runs past the end of the data")]
+        SegmentTruncated {
+            /// The segment's mode.
+            mode: Mode,
+        },
+        /// A segment holds a value its mode's grammar does not allow: a
+        /// numeric group beyond its digits, an alphanumeric pair beyond the 45
+        /// characters, an ECI designator of no defined length, beyond 999 999
+        /// or not in its shortest form, a structured append header after the
+        /// data's start.
+        #[error("{mode} data holds the value {value}, which its grammar does not allow")]
+        Malformed {
+            /// The segment's mode.
+            mode: Mode,
+            /// The value read.
+            value: u32,
+        },
+        /// The data designates a character set by an ECI no assignment this
+        /// reader knows names (section 7.4.3).
+        #[error("the data designates the ECI {designator}, which names no character set read")]
+        UnknownCharacterSet {
+            /// The designator.
+            designator: u32,
+        },
+        /// The data designates a second character set after a first: a
+        /// payload is read in one.
+        #[error("the data designates the ECI {second} after the ECI {first}")]
+        SecondCharacterSet {
+            /// The designator of the first.
+            first: u32,
+            /// The designator of the second.
+            second: u32,
+        },
+    }
 }
 
 #[cfg(test)]

@@ -116,44 +116,48 @@ pub const IDENTIFIERS: usize = RESULTS;
 /// for: a path of 4096 bytes, each written in three, and the URI's start.
 pub const IDENTIFIER_BYTES: usize = 3 * 4096 + 64;
 
-/// Why an answer or a message could not be made.
-#[derive(Debug, thiserror::Error)]
-pub enum Unmade {
-    /// The message broke the protocol: the call was none an answer can
-    /// be made to.
-    #[error(transparent)]
-    Message(#[from] message::Error),
-    /// A value broke its type.
-    #[error(transparent)]
-    Value(#[from] value::Error),
+atomos_error::error! {
+    /// Why an answer or a message could not be made.
+    #[derive(Debug)]
+    pub enum Unmade {
+        /// The message broke the protocol: the call was none an answer can
+        /// be made to.
+        #[error(transparent)]
+        Message(#[from] message::Error),
+        /// A value broke its type.
+        #[error(transparent)]
+        Value(#[from] value::Error),
+    }
 }
 
-/// Why a call is not one the service answers.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refused {
-    /// The interface has no such method.
-    #[error("{INTERFACE} has no method {0}")]
-    UnknownMethod(String),
-    /// The method takes other arguments.
-    #[error("{method} takes ({expected}), not ({given})")]
-    Arguments {
-        /// The method.
-        method: &'static str,
-        /// The signature it takes.
-        expected: &'static str,
-        /// The signature it was given.
-        given: String,
-    },
-    /// More terms or identifiers, or longer ones, than a call holds.
-    #[error("{method} was given {what} past its bound of {bound}")]
-    Bound {
-        /// The method.
-        method: &'static str,
-        /// What was too many or too long.
-        what: &'static str,
-        /// The bound.
-        bound: usize,
-    },
+atomos_error::error! {
+    /// Why a call is not one the service answers.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refused {
+        /// The interface has no such method.
+        #[error("{INTERFACE} has no method {0}")]
+        UnknownMethod(String),
+        /// The method takes other arguments.
+        #[error("{method} takes ({expected}), not ({given})")]
+        Arguments {
+            /// The method.
+            method: &'static str,
+            /// The signature it takes.
+            expected: &'static str,
+            /// The signature it was given.
+            given: String,
+        },
+        /// More terms or identifiers, or longer ones, than a call holds.
+        #[error("{method} was given {what} past its bound of {bound}")]
+        Bound {
+            /// The method.
+            method: &'static str,
+            /// What was too many or too long.
+            what: &'static str,
+            /// The bound.
+            bound: usize,
+        },
+    }
 }
 
 impl Refused {

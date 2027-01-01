@@ -17,33 +17,35 @@
 //! language whose rule is another, which is why it is refused here, not
 //! taken over.
 
-/// Why a `Plural-Forms` field does not read as a rule.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The field has no `nplurals=` followed by a decimal number, or the
-    /// number is nought.
-    #[error("the plural rule names no number of forms (nplurals=N, N at least one)")]
-    Forms,
-    /// The field has no `plural=`.
-    #[error("the plural rule has no expression (plural=)")]
-    Missing,
-    /// The expression is not one the C library reads; `at` is the offset in
-    /// the expression where reading failed, counted from nought in bytes.
-    #[error("the plural rule's expression does not read at byte {at}")]
-    Syntax {
-        /// Where the expression stops reading.
-        at: usize,
-    },
-    /// The expression nests deeper than [`DEEPEST`] levels or holds more
-    /// than [`LONGEST`] operands and operations: no language's rule comes
-    /// near either, and the C library's parser, whose stack is bounded too,
-    /// refuses an expression nested deep enough; `at` is where the bound
-    /// was passed.
-    #[error("the plural rule's expression nests or runs beyond what is read, at byte {at}")]
-    Unbounded {
-        /// Where the bound was passed.
-        at: usize,
-    },
+atomos_error::error! {
+    /// Why a `Plural-Forms` field does not read as a rule.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// The field has no `nplurals=` followed by a decimal number, or the
+        /// number is nought.
+        #[error("the plural rule names no number of forms (nplurals=N, N at least one)")]
+        Forms,
+        /// The field has no `plural=`.
+        #[error("the plural rule has no expression (plural=)")]
+        Missing,
+        /// The expression is not one the C library reads; `at` is the offset in
+        /// the expression where reading failed, counted from nought in bytes.
+        #[error("the plural rule's expression does not read at byte {at}")]
+        Syntax {
+            /// Where the expression stops reading.
+            at: usize,
+        },
+        /// The expression nests deeper than [`DEEPEST`] levels or holds more
+        /// than [`LONGEST`] operands and operations: no language's rule comes
+        /// near either, and the C library's parser, whose stack is bounded too,
+        /// refuses an expression nested deep enough; `at` is where the bound
+        /// was passed.
+        #[error("the plural rule's expression nests or runs beyond what is read, at byte {at}")]
+        Unbounded {
+            /// Where the bound was passed.
+            at: usize,
+        },
+    }
 }
 
 /// How deep an expression may nest -- parentheses, `?:` and `!` -- before

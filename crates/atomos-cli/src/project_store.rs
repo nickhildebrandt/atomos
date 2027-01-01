@@ -16,7 +16,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use anyhow::Error;
+use atomos_error::Error;
 use atomos_output::Output;
 use atomos_project_store::snapshot::{Reading, Selection};
 

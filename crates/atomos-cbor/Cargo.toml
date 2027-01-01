@@ -15,11 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-thiserror = { workspace = true }
+atomos-error = { workspace = true }
 
 [dev-dependencies]
-# An error said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # The test vectors of RFC 8949, CTAP 2.1 and WebAuthn, written in
 # hexadecimal as the specifications write them.
 atomos-hexadecimal = { workspace = true }

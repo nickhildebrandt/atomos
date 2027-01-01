@@ -6,13 +6,15 @@
 //! Read for how many processors it names, which is how many the scheduler
 //! runs on.
 
-/// Why the text is no list of processors.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Not numbers and ranges, a comma between, each named once and in
-    /// order -- what the kernel writes.
-    #[error("{0:?} is no list of processors as the kernel writes one, `0-3,8`")]
-    Malformed(String),
+atomos_error::error! {
+    /// Why the text is no list of processors.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Not numbers and ranges, a comma between, each named once and in
+        /// order -- what the kernel writes.
+        #[error("{0:?} is no list of processors as the kernel writes one, `0-3,8`")]
+        Malformed(String),
+    }
 }
 
 /// How many processors `text` names.

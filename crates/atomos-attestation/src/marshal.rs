@@ -4,17 +4,19 @@
 //! `TPM2B` its two-byte size and as many bytes. A [`Reader`] believes no
 //! size it reads beyond the bytes it holds, and says where it stopped.
 
-/// What can be wrong with bytes read as one of TPM 2.0's structures: what,
-/// and the byte it was found at, from the structure's start.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("not a {structure}: at byte {at}, {fault}")]
-pub struct Malformed {
-    /// The structure read, by its name in TPM 2.0 Part 2.
-    pub structure: &'static str,
-    /// Where.
-    pub at: usize,
-    /// What.
-    pub fault: String,
+atomos_error::error! {
+    /// What can be wrong with bytes read as one of TPM 2.0's structures: what,
+    /// and the byte it was found at, from the structure's start.
+    #[error("not a {structure}: at byte {at}, {fault}")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Malformed {
+        /// The structure read, by its name in TPM 2.0 Part 2.
+        pub structure: &'static str,
+        /// Where.
+        pub at: usize,
+        /// What.
+        pub fault: String,
+    }
 }
 
 /// Bytes read as one structure, front to back.

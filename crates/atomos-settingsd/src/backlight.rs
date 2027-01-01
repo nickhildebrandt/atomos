@@ -35,18 +35,20 @@ pub const BACKLIGHTS: &str = "/sys/class/backlight";
 /// How many steps the brightness moves in, at most.
 pub const STEPS: u32 = 20;
 
-/// Why a backlight's file could not be read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A level that is no number.
-    #[error("the level {0:?} is no whole number")]
-    Level(String),
-    /// A type the kernel does not name.
-    #[error("the type {0:?} is none of firmware, platform and raw")]
-    Kind(String),
-    /// A scale the kernel does not name.
-    #[error("the scale {0:?} is none of linear, non-linear and unknown")]
-    Scale(String),
+atomos_error::error! {
+    /// Why a backlight's file could not be read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A level that is no number.
+        #[error("the level {0:?} is no whole number")]
+        Level(String),
+        /// A type the kernel does not name.
+        #[error("the type {0:?} is none of firmware, platform and raw")]
+        Kind(String),
+        /// A scale the kernel does not name.
+        #[error("the scale {0:?} is none of linear, non-linear and unknown")]
+        Scale(String),
+    }
 }
 
 /// Who drives a backlight, as its `type` says: the order of preference.

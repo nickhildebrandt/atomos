@@ -161,22 +161,24 @@ pub struct Subjects {
     pub unassessed: Vec<Unassessed>,
 }
 
-/// Why a bill's packages cannot be matched.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// Its packages are of a Debian release the scan does not know.
-    #[error(
-        "its packages are of Debian `{0}`, and a scan knows trixie alone, the Debian atomos \
-         builds on (decision 0044)"
-    )]
-    Release(String),
-    /// Its packages name no Debian release (purl's `distro`): which one's
-    /// assessments hold is not guessed.
-    #[error("its Debian packages name no release (a package URL's `distro`)")]
-    Unreleased,
-    /// Its packages are of two releases.
-    #[error("its packages are of two Debian releases, `{0}` and `{1}`: one image is of one")]
-    Releases(String, String),
+atomos_error::error! {
+    /// Why a bill's packages cannot be matched.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// Its packages are of a Debian release the scan does not know.
+        #[error(
+            "its packages are of Debian `{0}`, and a scan knows trixie alone, the Debian atomos \
+             builds on (decision 0044)"
+        )]
+        Release(String),
+        /// Its packages name no Debian release (purl's `distro`): which one's
+        /// assessments hold is not guessed.
+        #[error("its Debian packages name no release (a package URL's `distro`)")]
+        Unreleased,
+        /// Its packages are of two releases.
+        #[error("its packages are of two Debian releases, `{0}` and `{1}`: one image is of one")]
+        Releases(String, String),
+    }
 }
 
 /// The source packages `bill` holds, by its packages' ancestors.

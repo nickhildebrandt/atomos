@@ -132,56 +132,60 @@ pub enum Kind {
     ForeignMarker(String),
 }
 
-/// Why a trace does not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A line is not one of the trace's.
-    #[error("line {line} of the trace: {fault}")]
-    Malformed {
-        /// The line, counting from one.
-        line: usize,
-        /// What is wrong with it.
-        fault: Fault,
-    },
-    /// The header does not say how many events were written and kept, so
-    /// that a loss could not be seen.
-    #[error(
-        "the trace says nowhere how many events were written and kept \
-         (\"# entries-in-buffer/entries-written:\"), so a loss could not be seen"
-    )]
-    Unaccounted,
-    /// The events are not in the order of their times.
-    #[error("line {line} of the trace is earlier than the line before it")]
-    Disordered {
-        /// The line, counting from one.
-        line: usize,
-    },
+atomos_error::error! {
+    /// Why a trace does not read.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A line is not one of the trace's.
+        #[error("line {line} of the trace: {fault}")]
+        Malformed {
+            /// The line, counting from one.
+            line: usize,
+            /// What is wrong with it.
+            fault: Fault,
+        },
+        /// The header does not say how many events were written and kept, so
+        /// that a loss could not be seen.
+        #[error(
+            "the trace says nowhere how many events were written and kept \
+             (\"# entries-in-buffer/entries-written:\"), so a loss could not be seen"
+        )]
+        Unaccounted,
+        /// The events are not in the order of their times.
+        #[error("line {line} of the trace is earlier than the line before it")]
+        Disordered {
+            /// The line, counting from one.
+            line: usize,
+        },
+    }
 }
 
-/// What is wrong with a line ([`Error::Malformed`]).
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Fault {
-    /// It has no task, pid, CPU and time before its event, or a time
-    /// beyond [`LATEST_NS`].
-    #[error("no task, pid, CPU and time to the microsecond, up to 2^59 ns, before its event")]
-    Context,
-    /// Its event is not one the recorder enables.
-    #[error("the event {0} is none the recorder enables")]
-    Event(String),
-    /// Its event's text is not what the kernel writes for it.
-    #[error("the {event} event's text is not \"{expected}\"")]
-    Fields {
-        /// The event's name.
-        event: &'static str,
-        /// What the kernel writes for it.
-        expected: &'static str,
-    },
-    /// The header's account of the events does not read.
-    #[error("the account of events written and kept is not \"<kept>/<written>   #P:<CPUs>\"")]
-    Account,
-    /// A mark begins as the harness's and says nothing it writes.
-    #[error("{0}")]
-    Marker(marker::Error),
+atomos_error::error! {
+    /// What is wrong with a line ([`Error::Malformed`]).
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Fault {
+        /// It has no task, pid, CPU and time before its event, or a time
+        /// beyond [`LATEST_NS`].
+        #[error("no task, pid, CPU and time to the microsecond, up to 2^59 ns, before its event")]
+        Context,
+        /// Its event is not one the recorder enables.
+        #[error("the event {0} is none the recorder enables")]
+        Event(String),
+        /// Its event's text is not what the kernel writes for it.
+        #[error("the {event} event's text is not \"{expected}\"")]
+        Fields {
+            /// The event's name.
+            event: &'static str,
+            /// What the kernel writes for it.
+            expected: &'static str,
+        },
+        /// The header's account of the events does not read.
+        #[error("the account of events written and kept is not \"<kept>/<written>   #P:<CPUs>\"")]
+        Account,
+        /// A mark begins as the harness's and says nothing it writes.
+        #[error("{0}")]
+        Marker(marker::Error),
+    }
 }
 
 /// Read a trace.

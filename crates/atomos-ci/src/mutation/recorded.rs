@@ -95,13 +95,15 @@ pub struct Recorded {
     pub run: String,
 }
 
-/// A line of the record that is no verdict.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "the line {0:?} is no verdict: a key of 40 or 64 hexadecimal digits, then `<n> caught, <n> \
-     timed out, <n> unviable, cargo-mutants <version>, run <id>`"
-)]
-pub struct Misread(pub String);
+atomos_error::error! {
+    /// A line of the record that is no verdict.
+    #[error(
+        "the line {0:?} is no verdict: a key of 40 or 64 hexadecimal digits, then `<n> caught, <n> \
+         timed out, <n> unviable, cargo-mutants <version>, run <id>`"
+    )]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Misread(pub String);
+}
 
 impl Recorded {
     /// The verdict `text` -- a line of the record -- holds.

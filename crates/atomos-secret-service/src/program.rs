@@ -131,101 +131,103 @@ pub struct Places {
     pub bus: String,
 }
 
-/// Why the provider did not start, or stopped serving.
-#[derive(Debug, thiserror::Error)]
-pub enum Error {
-    /// The process could not be made undumpable.
-    #[error("the provider could not be made undumpable")]
-    Undumpable(#[source] std::io::Error),
-    /// A directory of the provider's is not the person's alone, or could
-    /// not be made so ([`atomos_syscall::fs::alone`]). Named by its role,
-    /// never by its path: the data directory is below the person's home,
-    /// which the journal does not hold (CONTRIBUTING §12d).
-    #[error("the provider's {role} directory could not be taken as the person's alone")]
-    Directory {
-        /// Which: `data` or `runtime`.
-        role: &'static str,
-        /// Why.
-        #[source]
-        source: atomos_syscall::fs::NotAlone,
-    },
-    /// A directory of the provider's, the person's alone, could not be
-    /// opened as its kept place ([`atomos_syscall_process::kept`]); named
-    /// by its role, as [`Error::Directory`] is.
-    #[error("the provider's {role} directory could not be opened as its kept place")]
-    Kept {
-        /// Which: `data` or `runtime`.
-        role: &'static str,
-        /// What the kernel said.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The store's key could not be had.
-    #[error("the store's key could not be had")]
-    Key(#[from] unlock::Error),
-    /// The store could not be opened.
-    #[error("the secrets' store could not be opened")]
-    Store(#[from] store::Error),
-    /// The session bus could not be reached.
-    #[error("the session bus {address} could not be reached")]
-    Unreached {
-        /// Its address.
-        address: String,
-        /// Why.
-        #[source]
-        source: connection::Error,
-    },
-    /// The name could not be asked for.
-    #[error("{NAME} could not be asked for")]
-    Unasked(#[source] connection::Error),
-    /// Another program holds the name.
-    #[error(
-        "another program holds {NAME} on the session bus: one provider of a person's secrets at a \
-         time"
-    )]
-    Taken,
-    /// The rule the bus's signals are asked for by is none.
-    #[error("the rule of the bus's signals is none")]
-    Rule(#[source] matching::Error),
-    /// The bus's signals could not be asked for.
-    #[error("the bus's signals could not be asked for")]
-    Unmatched(#[source] connection::Error),
-    /// A socket left by an earlier start could not be taken away.
-    #[error("the old socket {} could not be taken away", path.display())]
-    OldSocket {
-        /// The socket.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The socket could not be bound.
-    #[error("the socket {} could not be bound", path.display())]
-    Unbound {
-        /// The socket.
-        path: PathBuf,
-        /// Why.
-        #[source]
-        source: std::io::Error,
-    },
-    /// The socket could not be made not to block.
-    #[error("the socket could not be made not to block")]
-    Blocking(#[source] std::io::Error),
-    /// No identity of the socket's server could be made.
-    #[error("no identity of the socket could be made")]
-    Unrandom(#[from] random::Unavailable),
-    /// A descriptor could not be duplicated for the loop.
-    #[error("a connection could not be waited for")]
-    Unwaited(#[source] std::io::Error),
-    /// The serving loop failed.
-    #[error(transparent)]
-    Loop(#[from] atomos_serving::Error),
-    /// The loop ended with nothing failed, which no stop asks of it.
-    #[error("the provider's loop ended")]
-    Ended,
-    /// The session bus went away: the session's end.
-    #[error("the session bus went away")]
-    Gone(#[source] connection::Error),
+atomos_error::error! {
+    /// Why the provider did not start, or stopped serving.
+    #[derive(Debug)]
+    pub enum Error {
+        /// The process could not be made undumpable.
+        #[error("the provider could not be made undumpable")]
+        Undumpable(#[source] std::io::Error),
+        /// A directory of the provider's is not the person's alone, or could
+        /// not be made so ([`atomos_syscall::fs::alone`]). Named by its role,
+        /// never by its path: the data directory is below the person's home,
+        /// which the journal does not hold (CONTRIBUTING §12d).
+        #[error("the provider's {role} directory could not be taken as the person's alone")]
+        Directory {
+            /// Which: `data` or `runtime`.
+            role: &'static str,
+            /// Why.
+            #[source]
+            source: atomos_syscall::fs::NotAlone,
+        },
+        /// A directory of the provider's, the person's alone, could not be
+        /// opened as its kept place ([`atomos_syscall_process::kept`]); named
+        /// by its role, as [`Error::Directory`] is.
+        #[error("the provider's {role} directory could not be opened as its kept place")]
+        Kept {
+            /// Which: `data` or `runtime`.
+            role: &'static str,
+            /// What the kernel said.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The store's key could not be had.
+        #[error("the store's key could not be had")]
+        Key(#[from] unlock::Error),
+        /// The store could not be opened.
+        #[error("the secrets' store could not be opened")]
+        Store(#[from] store::Error),
+        /// The session bus could not be reached.
+        #[error("the session bus {address} could not be reached")]
+        Unreached {
+            /// Its address.
+            address: String,
+            /// Why.
+            #[source]
+            source: connection::Error,
+        },
+        /// The name could not be asked for.
+        #[error("{NAME} could not be asked for")]
+        Unasked(#[source] connection::Error),
+        /// Another program holds the name.
+        #[error(
+            "another program holds {NAME} on the session bus: one provider of a person's secrets at a \
+             time"
+        )]
+        Taken,
+        /// The rule the bus's signals are asked for by is none.
+        #[error("the rule of the bus's signals is none")]
+        Rule(#[source] matching::Error),
+        /// The bus's signals could not be asked for.
+        #[error("the bus's signals could not be asked for")]
+        Unmatched(#[source] connection::Error),
+        /// A socket left by an earlier start could not be taken away.
+        #[error("the old socket {} could not be taken away", path.display())]
+        OldSocket {
+            /// The socket.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The socket could not be bound.
+        #[error("the socket {} could not be bound", path.display())]
+        Unbound {
+            /// The socket.
+            path: PathBuf,
+            /// Why.
+            #[source]
+            source: std::io::Error,
+        },
+        /// The socket could not be made not to block.
+        #[error("the socket could not be made not to block")]
+        Blocking(#[source] std::io::Error),
+        /// No identity of the socket's server could be made.
+        #[error("no identity of the socket could be made")]
+        Unrandom(#[from] random::Unavailable),
+        /// A descriptor could not be duplicated for the loop.
+        #[error("a connection could not be waited for")]
+        Unwaited(#[source] std::io::Error),
+        /// The serving loop failed.
+        #[error(transparent)]
+        Loop(#[from] atomos_serving::Error),
+        /// The loop ended with nothing failed, which no stop asks of it.
+        #[error("the provider's loop ended")]
+        Ended,
+        /// The session bus went away: the session's end.
+        #[error("the session bus went away")]
+        Gone(#[source] connection::Error),
+    }
 }
 
 impl Error {
@@ -240,34 +242,38 @@ impl Error {
     }
 }
 
-/// Why a caller's program could not be told.
-#[derive(Debug, thiserror::Error)]
-pub enum Unidentified {
-    /// The bus did not say who it is: it was not asked, did not answer,
-    /// refused, or handed over no pidfd of it.
-    #[error("the bus did not say who it is")]
-    Unasked(#[source] connection::Error),
-    /// It is not admitted: of another user than the person
-    /// ([`CALLERS`]).
-    #[error("it may not call")]
-    Unadmitted(#[source] atomos_peer::Refusal),
-    /// The kernel named nobody at the socket's other end.
-    #[error("the kernel named no process at the socket's other end")]
-    Untold(#[source] atomos_peer::Refusal),
-    /// Where its process runs could not be read.
-    #[error("where its process runs could not be read")]
-    Unplaced(#[source] atomos_peer::Refusal),
+atomos_error::error! {
+    /// Why a caller's program could not be told.
+    #[derive(Debug)]
+    pub enum Unidentified {
+        /// The bus did not say who it is: it was not asked, did not answer,
+        /// refused, or handed over no pidfd of it.
+        #[error("the bus did not say who it is")]
+        Unasked(#[source] connection::Error),
+        /// It is not admitted: of another user than the person
+        /// ([`CALLERS`]).
+        #[error("it may not call")]
+        Unadmitted(#[source] atomos_peer::Refusal),
+        /// The kernel named nobody at the socket's other end.
+        #[error("the kernel named no process at the socket's other end")]
+        Untold(#[source] atomos_peer::Refusal),
+        /// Where its process runs could not be read.
+        #[error("where its process runs could not be read")]
+        Unplaced(#[source] atomos_peer::Refusal),
+    }
 }
 
-/// Why the program could not find its places.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unplaced {
-    /// The session names no directory of these.
-    #[error("the session names no {0}: the provider runs in a person's session")]
-    Directory(&'static str),
-    /// The session bus's variable holds what is no text.
-    #[error(transparent)]
-    Bus(#[from] address::Unnamed),
+atomos_error::error! {
+    /// Why the program could not find its places.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unplaced {
+        /// The session names no directory of these.
+        #[error("the session names no {0}: the provider runs in a person's session")]
+        Directory(&'static str),
+        /// The session bus's variable holds what is no text.
+        #[error(transparent)]
+        Bus(#[from] address::Unnamed),
+    }
 }
 
 impl Places {

@@ -115,15 +115,17 @@ pub enum Checker<I> {
     Itself,
 }
 
-/// Why a caller may not ask a check.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Unentitled {
-    /// It checks for another process.
-    #[error("only root and the action's owners check for another process")]
-    Another,
-    /// It passes details.
-    #[error("only root and the action's owners pass details")]
-    Details,
+atomos_error::error! {
+    /// Why a caller may not ask a check.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Unentitled {
+        /// It checks for another process.
+        #[error("only root and the action's owners check for another process")]
+        Another,
+        /// It passes details.
+        #[error("only root and the action's owners pass details")]
+        Details,
+    }
 }
 
 /// Who `caller` is in checking `action` for `subject` with `details`.
@@ -177,21 +179,23 @@ pub struct Challenge {
     pub keep: bool,
 }
 
-/// Why a check is refused.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Refusal {
-    /// The image has no such action.
-    #[error("the action {0} is not registered")]
-    Unregistered(String),
-    /// The action grants root, and the subject is no administrator.
-    #[error("the action grants root, which only the project's administrators holding full become")]
-    Root,
-    /// The action's implicit authorisation, or a rule's, is `no`.
-    #[error("the action is not authorised for a subject standing so")]
-    Implicit,
-    /// The action needs an administrator, and the subject is none.
-    #[error("the action needs one of the project's administrators, and the subject is none")]
-    Administrator,
+atomos_error::error! {
+    /// Why a check is refused.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Refusal {
+        /// The image has no such action.
+        #[error("the action {0} is not registered")]
+        Unregistered(String),
+        /// The action grants root, and the subject is no administrator.
+        #[error("the action grants root, which only the project's administrators holding full become")]
+        Root,
+        /// The action's implicit authorisation, or a rule's, is `no`.
+        #[error("the action is not authorised for a subject standing so")]
+        Implicit,
+        /// The action needs an administrator, and the subject is none.
+        #[error("the action needs one of the project's administrators, and the subject is none")]
+        Administrator,
+    }
 }
 
 /// What a check answers.
@@ -397,20 +401,29 @@ pub fn verdict(outcome: Outcome, presence: Result<Present, Absence>) -> Verdict<
     }
 }
 
-/// Why a check failed before it was decided: each is a refusal
-/// ([`check`]).
-#[derive(Debug, thiserror::Error)]
-pub enum Failure<E> {
-    /// The subject did not resolve: the kernel's or the bus's word on it
-    /// was not had.
-    #[error("the subject did not resolve")]
-    Subject(#[source] E),
-    /// The details did not read.
-    #[error("the details did not read")]
-    Details(#[source] crate::subject::Error),
-    /// The caller may not ask this check.
-    #[error("the caller may not ask this check")]
-    Unentitled(#[source] Unentitled),
+atomos_error::error! {
+    /// Why a check failed before it was decided: each is a refusal
+    /// ([`check`]).
+    #[derive(Debug)]
+    pub enum Failure<E> {
+        /// The subject did not resolve: the kernel's or the bus's word on it
+        /// was not had.
+        Subject(#[source] E),
+        /// The details did not read.
+        Details(#[source] crate::subject::Error),
+        /// The caller may not ask this check.
+        Unentitled(#[source] Unentitled),
+    }
+}
+
+impl<E> std::fmt::Display for Failure<E> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Subject(..) => formatter.write_str("the subject did not resolve"),
+            Self::Details(..) => formatter.write_str("the details did not read"),
+            Self::Unentitled(..) => formatter.write_str("the caller may not ask this check"),
+        }
+    }
 }
 
 /// A check's verdict, and the mechanism's proof to keep its answer by

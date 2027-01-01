@@ -9,11 +9,13 @@
 //! a line of its own. The kernel's
 //! `Documentation/admin-guide/cgroup-v2.rst`, "memory.peak".
 
-/// Why a text is no `memory.peak` this reader can take: the kernel never
-/// writes it so, and a test or a fuzzer may.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("`{}` is no count of bytes on a line of its own", .0.escape_debug())]
-pub struct Error(String);
+atomos_error::error! {
+    /// Why a text is no `memory.peak` this reader can take: the kernel never
+    /// writes it so, and a test or a fuzzer may.
+    #[error("`{}` is no count of bytes on a line of its own", .0.escape_debug())]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Error(String);
+}
 
 /// The bytes `text` says.
 ///

@@ -186,10 +186,12 @@ pub struct Grant {
     permissions: Permissions,
 }
 
-/// A grant of no permission, which ZFS refuses (`zfs_deleg_verify_nvlist()`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a grant of no permission")]
-pub struct Empty;
+atomos_error::error! {
+    /// A grant of no permission, which ZFS refuses (`zfs_deleg_verify_nvlist()`).
+    #[error("a grant of no permission")]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Empty;
+}
 
 impl Grant {
     /// `permissions` granted to the user of the ID `user`, where `scope`
@@ -304,12 +306,14 @@ pub struct Granted {
     pub foreign: Vec<String>,
 }
 
-/// Why `zfs_get_fsacl()`'s answer was not read.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the permissions ZFS answered hold {name} as no list")]
-pub struct Unlisted {
-    /// The pair that is no list.
-    pub name: String,
+atomos_error::error! {
+    /// Why `zfs_get_fsacl()`'s answer was not read.
+    #[error("the permissions ZFS answered hold {name} as no list")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unlisted {
+        /// The pair that is no list.
+        pub name: String,
+    }
 }
 
 /// The grants `answer`, what `zfs_get_fsacl()` answers -- by each dataset

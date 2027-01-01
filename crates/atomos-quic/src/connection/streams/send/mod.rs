@@ -9,7 +9,6 @@
 //! 3.1).
 
 use bytes::Bytes;
-use thiserror::Error;
 
 use crate::connection::send_buffer::SendBuffer;
 use crate::{VarInt, frame};
@@ -164,24 +163,26 @@ impl Send {
     }
 }
 
-/// Why a write to a stream took nothing.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Error)]
-pub enum Unwritten {
-    /// The peer takes no more data now, or the connection is congested.
-    ///
-    /// Where the peer grants more credit, a
-    /// [`StreamEvent::Writable`](crate::StreamEvent::Writable) says so, and
-    /// the write may be tried again.
-    #[error("the stream takes no more data until the peer grants more credit")]
-    Blocked,
-    /// The peer no longer takes data on the stream, which was reset by that;
-    /// it can be neither written to nor finished. Carries the application's
-    /// error code.
-    #[error("the peer stopped the stream with application error code {0}")]
-    Stopped(VarInt),
-    /// The stream has not been opened, or was finished or reset already.
-    #[error("the stream is not open: never opened, or finished or reset already")]
-    ClosedStream,
+atomos_error::error! {
+    /// Why a write to a stream took nothing.
+    #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub enum Unwritten {
+        /// The peer takes no more data now, or the connection is congested.
+        ///
+        /// Where the peer grants more credit, a
+        /// [`StreamEvent::Writable`](crate::StreamEvent::Writable) says so, and
+        /// the write may be tried again.
+        #[error("the stream takes no more data until the peer grants more credit")]
+        Blocked,
+        /// The peer no longer takes data on the stream, which was reset by that;
+        /// it can be neither written to nor finished. Carries the application's
+        /// error code.
+        #[error("the peer stopped the stream with application error code {0}")]
+        Stopped(VarInt),
+        /// The stream has not been opened, or was finished or reset already.
+        #[error("the stream is not open: never opened, or finished or reset already")]
+        ClosedStream,
+    }
 }
 
 /// Where a send half stands.
@@ -198,17 +199,19 @@ pub(super) enum SendState {
     ResetSent,
 }
 
-/// Why finishing a stream failed.
-#[derive(Debug, Clone, PartialEq, Eq, Error)]
-pub enum Unfinished {
-    /// The peer no longer takes data on the stream; no
-    /// [`StreamEvent::Finished`](crate::StreamEvent::Finished) follows.
-    /// Carries the application's error code.
-    #[error("the peer stopped the stream with application error code {0}")]
-    Stopped(VarInt),
-    /// The stream has not been opened, or was finished or reset already.
-    #[error("the stream is not open: never opened, or finished or reset already")]
-    ClosedStream,
+atomos_error::error! {
+    /// Why finishing a stream failed.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Unfinished {
+        /// The peer no longer takes data on the stream; no
+        /// [`StreamEvent::Finished`](crate::StreamEvent::Finished) follows.
+        /// Carries the application's error code.
+        #[error("the peer stopped the stream with application error code {0}")]
+        Stopped(VarInt),
+        /// The stream has not been opened, or was finished or reset already.
+        #[error("the stream is not open: never opened, or finished or reset already")]
+        ClosedStream,
+    }
 }
 
 #[cfg(test)]

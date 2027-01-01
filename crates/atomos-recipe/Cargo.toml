@@ -31,6 +31,7 @@ atomos-debian = { workspace = true }
 # interface digest, which keys the recipes that link against it; and what
 # the recipes' plans made, read back (roadmap M24.2).
 atomos-elf = { workspace = true }
+atomos-error = { workspace = true }
 # A line whose inputs cannot be built each after what it is built from,
 # refused with the one dependency model's engine's own error (decision
 # 0159), which atomos-base-line orders the line's recipes by.
@@ -64,11 +65,8 @@ atomos-yaml = { workspace = true }
 # one reader of time.
 jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # Whether a run writes the fuzz seeds and the recipes' goldens, read as
 # every golden test reads it (§5d rule 32); and pkg-config asked, as the
 # one way to start a program, where a plan's search finds libraries (an

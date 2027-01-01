@@ -69,14 +69,16 @@ impl fmt::Display for Reason {
     }
 }
 
-/// Why a keyword's value is none the rule language or the carried set
-/// has: what each keyword's reader returns, the text saying how, and what
-/// a refusal says as its [`Reason::Malformed`].
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub(crate) enum Error {
-    /// The value is of no form its keyword has; the text says which.
-    #[error("{0}")]
-    Malformed(String),
+atomos_error::error! {
+    /// Why a keyword's value is none the rule language or the carried set
+    /// has: what each keyword's reader returns, the text saying how, and what
+    /// a refusal says as its [`Reason::Malformed`].
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub(crate) enum Error {
+        /// The value is of no form its keyword has; the text says which.
+        #[error("{0}")]
+        Malformed(String),
+    }
 }
 
 #[cfg(test)]
@@ -103,19 +105,21 @@ impl From<Error> for Reason {
     }
 }
 
-/// A rule refused whole: its sid where the text gave one, the place of
-/// the part that refuses it, and why.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("the rule{} at {at}: {subject}: {reason}", sid.map_or_else(String::new, |sid| format!(" with sid {sid}")))]
-pub struct Refusal {
-    /// The rule's sid, where its text holds one that reads.
-    pub sid: Option<u32>,
-    /// Where the refusing part begins, in the text read.
-    pub at: Location,
-    /// The keyword or part refused.
-    pub subject: Subject,
-    /// Why.
-    pub reason: Reason,
+atomos_error::error! {
+    /// A rule refused whole: its sid where the text gave one, the place of
+    /// the part that refuses it, and why.
+    #[error("the rule{} at {at}: {subject}: {reason}", sid.map_or_else(String::new, |sid| format!(" with sid {sid}")))]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Refusal {
+        /// The rule's sid, where its text holds one that reads.
+        pub sid: Option<u32>,
+        /// Where the refusing part begins, in the text read.
+        pub at: Location,
+        /// The keyword or part refused.
+        pub subject: Subject,
+        /// Why.
+        pub reason: Reason,
+    }
 }
 
 /// A refusal of the part at a byte of the text read, before the rule's

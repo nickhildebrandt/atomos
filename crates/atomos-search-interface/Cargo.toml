@@ -18,14 +18,12 @@ kind = "own"
 # The session bus the service is asked on, through atomos's own client
 # (decision 0150): its messages, values and standard errors.
 atomos-dbus = { workspace = true }
+atomos-error = { workspace = true }
 # Its name on the session bus and the interfaces it serves, and Files'
 # name, built from atomos's namespace (decision 0319).
 atomos-namespace = { workspace = true }
-thiserror = { workspace = true }
 
 [dev-dependencies]
-# An error a test reports, said with every cause under it (§5d rule 39).
-atomos-error = { workspace = true }
 # A session bus of the test's own -- atomos's own broker, as the images
 # run it -- and a test's timeouts.
 atomos-testkit = { workspace = true }

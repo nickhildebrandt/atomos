@@ -35,19 +35,21 @@ pub struct EntityTag {
     weak: bool,
 }
 
-/// Why a value is no entity tag, or no list of them.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// A character an opaque tag cannot hold: a quote, a space, a control
-    /// character or one past ASCII.
-    #[error("an entity tag holds a character RFC 9110 does not allow in one")]
-    Character,
-    /// Not a quoted tag, a weak one, or S3's unquoted form.
-    #[error("the value is no entity tag as RFC 9110 writes one")]
-    Malformed,
-    /// A condition of no tag at all.
-    #[error("the condition names no entity tag")]
-    Empty,
+atomos_error::error! {
+    /// Why a value is no entity tag, or no list of them.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub enum Error {
+        /// A character an opaque tag cannot hold: a quote, a space, a control
+        /// character or one past ASCII.
+        #[error("an entity tag holds a character RFC 9110 does not allow in one")]
+        Character,
+        /// Not a quoted tag, a weak one, or S3's unquoted form.
+        #[error("the value is no entity tag as RFC 9110 writes one")]
+        Malformed,
+        /// A condition of no tag at all.
+        #[error("the condition names no entity tag")]
+        Empty,
+    }
 }
 
 impl EntityTag {

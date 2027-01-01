@@ -236,34 +236,36 @@ pub struct Made {
     pub loses: Vec<Loses>,
 }
 
-/// Why a page operation was not performed; the draft is as it was.
-#[derive(Debug, thiserror::Error)]
-pub enum Unperformed {
-    /// The catalogue names no page tree whose root is a `/Pages` node.
-    #[error("the document has no page tree")]
-    NoPageTree,
-    /// No page has this index, from 0.
-    #[error("the document has no page at index {0}")]
-    NoPage(usize),
-    /// A page is named twice.
-    #[error("the page at index {0} is named twice")]
-    Repeated(usize),
-    /// An order names fewer or more pages than the document has.
-    #[error("the order does not name every page of the document once")]
-    Unpermuted,
-    /// The result would have no page.
-    #[error("the result would have no page")]
-    Pageless,
-    /// The page tree nests deeper than the walk reads, 64 levels; its
-    /// deepest pages would be lost.
-    #[error("the page tree nests deeper than 64 levels")]
-    Overdeep,
-    /// No number is left for an object.
-    #[error(transparent)]
-    Exhausted(#[from] Exhausted),
-    /// The new document could not be written or proven.
-    #[error(transparent)]
-    Unproven(#[from] Uncopied),
+atomos_error::error! {
+    /// Why a page operation was not performed; the draft is as it was.
+    #[derive(Debug)]
+    pub enum Unperformed {
+        /// The catalogue names no page tree whose root is a `/Pages` node.
+        #[error("the document has no page tree")]
+        NoPageTree,
+        /// No page has this index, from 0.
+        #[error("the document has no page at index {0}")]
+        NoPage(usize),
+        /// A page is named twice.
+        #[error("the page at index {0} is named twice")]
+        Repeated(usize),
+        /// An order names fewer or more pages than the document has.
+        #[error("the order does not name every page of the document once")]
+        Unpermuted,
+        /// The result would have no page.
+        #[error("the result would have no page")]
+        Pageless,
+        /// The page tree nests deeper than the walk reads, 64 levels; its
+        /// deepest pages would be lost.
+        #[error("the page tree nests deeper than 64 levels")]
+        Overdeep,
+        /// No number is left for an object.
+        #[error(transparent)]
+        Exhausted(#[from] Exhausted),
+        /// The new document could not be written or proven.
+        #[error(transparent)]
+        Unproven(#[from] Uncopied),
+    }
 }
 
 /// The pages `pages` (indexes from 0) turned by `quarter_turns` quarter

@@ -7,20 +7,22 @@
 
 use atomos_budget::Stop;
 
-/// Why a decode stopped before the image's end. The rows given to the
-/// sink before it stand.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-pub enum Error {
-    /// The data end inside a code, where no end of the image may be.
-    Truncated,
-    /// The data holds a bit pattern that is no code of T.4 or T.6 where
-    /// it stands.
-    InvalidCode,
-    /// More damaged rows followed one another than
-    /// `/DamagedRowsBeforeError` tolerates (ISO 32000-2 table 11).
-    DamagedRows,
-    /// The budget or the request stopped the decode.
-    Stopped(#[from] Stop),
+atomos_error::error! {
+    /// Why a decode stopped before the image's end. The rows given to the
+    /// sink before it stand.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub enum Error {
+        /// The data end inside a code, where no end of the image may be.
+        Truncated,
+        /// The data holds a bit pattern that is no code of T.4 or T.6 where
+        /// it stands.
+        InvalidCode,
+        /// More damaged rows followed one another than
+        /// `/DamagedRowsBeforeError` tolerates (ISO 32000-2 table 11).
+        DamagedRows,
+        /// The budget or the request stopped the decode.
+        Stopped(#[from] Stop),
+    }
 }
 
 impl Error {

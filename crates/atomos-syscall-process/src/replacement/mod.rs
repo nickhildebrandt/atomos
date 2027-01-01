@@ -171,37 +171,41 @@ impl Attributes {
     }
 }
 
-/// The owner [`Owner::Of`] named could not be given to the new content:
-/// the writer lacks the privilege to give a file away.
-#[derive(Debug, thiserror::Error)]
-#[error("the new content could not be given to user {user} and group {group}")]
-pub struct Unowned {
-    /// The user.
-    pub user: u32,
-    /// The group.
-    pub group: u32,
-    /// What the kernel answered.
-    #[source]
-    pub source: io::Error,
+atomos_error::error! {
+    /// The owner [`Owner::Of`] named could not be given to the new content:
+    /// the writer lacks the privilege to give a file away.
+    #[error("the new content could not be given to user {user} and group {group}")]
+    #[derive(Debug)]
+    pub struct Unowned {
+        /// The user.
+        pub user: u32,
+        /// The group.
+        pub group: u32,
+        /// What the kernel answered.
+        #[source]
+        pub source: io::Error,
+    }
 }
 
-/// The new content in place under its name, and the sync of its directory
-/// failed after -- or, on FAT, the file's own sync under its name, which
-/// writes the name's directory entry whole: every reader meets the new
-/// content, but a power cut before the system syncs it may undo the name,
-/// or on FAT leave it on no content. What a commit answers then, inside its
-/// [`io::Error`] ([`Unflushed::is`]), so that a caller whose state follows
-/// the file -- the keyring's device vault -- holds the new content as
-/// written; a caller that does not ask takes it as the failure it was.
-#[derive(Debug, thiserror::Error)]
-#[error(
-    "the new content is in place, and its directory could not be synced: a power cut before the \
-     system syncs it may undo that"
-)]
-pub struct Unflushed {
-    /// What the directory's sync answered.
-    #[source]
-    pub source: io::Error,
+atomos_error::error! {
+    /// The new content in place under its name, and the sync of its directory
+    /// failed after -- or, on FAT, the file's own sync under its name, which
+    /// writes the name's directory entry whole: every reader meets the new
+    /// content, but a power cut before the system syncs it may undo the name,
+    /// or on FAT leave it on no content. What a commit answers then, inside its
+    /// [`io::Error`] ([`Unflushed::is`]), so that a caller whose state follows
+    /// the file -- the keyring's device vault -- holds the new content as
+    /// written; a caller that does not ask takes it as the failure it was.
+    #[error(
+        "the new content is in place, and its directory could not be synced: a power cut before the \
+         system syncs it may undo that"
+    )]
+    #[derive(Debug)]
+    pub struct Unflushed {
+        /// What the directory's sync answered.
+        #[source]
+        pub source: io::Error,
+    }
 }
 
 impl Unflushed {

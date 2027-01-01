@@ -137,12 +137,14 @@ pub fn name_of(architecture: u32, number: u32) -> Option<&'static str> {
         .map(SystemCall::word)
 }
 
-/// A name no system call of x86-64 that Linux 6.12 knows has.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error("{name:?} is no system call that Linux 6.12 knows on x86-64")]
-pub struct Unknown {
-    /// The name.
-    pub name: String,
+atomos_error::error! {
+    /// A name no system call of x86-64 that Linux 6.12 knows has.
+    #[error("{name:?} is no system call that Linux 6.12 knows on x86-64")]
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Unknown {
+        /// The name.
+        pub name: String,
+    }
 }
 
 impl FromStr for SystemCall {
