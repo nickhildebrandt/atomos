@@ -23,8 +23,6 @@ pub struct VarInt(pub(crate) u64);
 impl VarInt {
     /// The largest value, 2^62 - 1.
     pub const MAX: Self = Self((1 << 62) - 1);
-    /// The most bytes a value's encoding takes.
-    pub const MAX_SIZE: usize = 8;
 
     /// The value `x`, which every `u32` can be.
     #[must_use]

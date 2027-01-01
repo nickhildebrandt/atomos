@@ -11,13 +11,13 @@ mod common;
 
 use std::os::fd::AsFd;
 
-use atomos_wayland::descriptors::EXHAUSTED;
 use atomos_wayland::linux_dmabuf::DMABUF_VERSION;
 use atomos_wayland::quota;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1::{
     Flags, ZwpLinuxBufferParamsV1,
 };
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_dmabuf_v1::ZwpLinuxDmabufV1;
+use atomos_wayland_server::bounds::EXHAUSTED;
 use wayland_client::protocol::wl_shm;
 use wayland_client::protocol::wl_shm_pool::WlShmPool;
 

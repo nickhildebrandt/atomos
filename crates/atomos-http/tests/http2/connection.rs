@@ -716,10 +716,10 @@ fn going_away_with_an_error_names_the_last_stream_and_leaves_it_to_finish() {
         &[opening(), headers(1, &request_fields("POST", "/"), false)].concat(),
     );
     assert_eq!(events.len(), 1);
-    server.go_away(ErrorCode::INTERNAL_ERROR);
+    server.go_away(ErrorCode::PROTOCOL_ERROR);
     let away = of(&written_by(&mut server), GOAWAY);
     assert_eq!(away.len(), 1);
-    assert_eq!((last_stream(&away[0]), away[0].code()), (1, 2));
+    assert_eq!((last_stream(&away[0]), away[0].code()), (1, 1));
     assert!(!server.ended());
     server
         .respond(stream, &response_of(200), Content::Empty)
@@ -942,7 +942,7 @@ fn going_away_is_said_once_and_never_after_the_end() {
     );
     assert_eq!(events.len(), 1);
     server.go_away(ErrorCode::NO_ERROR);
-    server.go_away(ErrorCode::INTERNAL_ERROR);
+    server.go_away(ErrorCode::PROTOCOL_ERROR);
     let away = of(&written_by(&mut server), GOAWAY);
     assert_eq!(away.len(), 1);
     assert_eq!((last_stream(&away[0]), away[0].code()), (1, 0));

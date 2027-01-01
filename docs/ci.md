@@ -600,7 +600,7 @@ unit (decision 0227) refuses a process in `app.slice` that runs as no
 app's -- and a terminal's shell, and so a run started in it, lies there.
 Where the reaper finds its own group among the apps, it starts the driver
 in a transient scope of the person's service manager in a slice of the
-run's own, `systemd-run --user --scope --slice=atomos-ci.slice`, which
+run's own, `systemd-run --user --scope --slice atomos-ci.slice`, which
 becomes the driver; every job's scope lies in the slice the driver runs in
 (`--slice-inherit`). A gate or the release lane, started elsewhere, starts
 its driver as it is. With the soft limit above and the temporary directory

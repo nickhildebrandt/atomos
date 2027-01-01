@@ -108,8 +108,6 @@ impl ErrorCode {
     pub const NO_ERROR: Self = Self(0);
     /// A protocol error, of no more specific kind.
     pub const PROTOCOL_ERROR: Self = Self(1);
-    /// An error of the endpoint's own.
-    pub const INTERNAL_ERROR: Self = Self(2);
     /// Flow control was broken.
     pub const FLOW_CONTROL_ERROR: Self = Self(3);
     /// SETTINGS were not acknowledged in time.
@@ -752,7 +750,7 @@ mod tests {
         for (value, code) in [
             ErrorCode::NO_ERROR,
             ErrorCode::PROTOCOL_ERROR,
-            ErrorCode::INTERNAL_ERROR,
+            ErrorCode::of(2),
             ErrorCode::FLOW_CONTROL_ERROR,
             ErrorCode::SETTINGS_TIMEOUT,
             ErrorCode::STREAM_CLOSED,

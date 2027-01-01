@@ -102,10 +102,9 @@
 //! - **OS-11** A key's type parameter says what it holds: a key is typed
 //!   `Private` only by a function that made or read its private part, and
 //!   `Public` only by one that made or read its public part, so a key whose
-//!   parameter implements `HasPrivate`, `HasPublic` or `HasParams` holds
-//!   that part, and a function that reads a part (signing, writing a PKCS 8
-//!   structure) is a method only of a key whose parameter says it holds
-//!   it.
+//!   parameter implements `HasPrivate` or `HasPublic` holds that part, and
+//!   a function that reads a part (signing, writing a PKCS 8 structure) is
+//!   a method only of a key whose parameter says it holds it.
 //! - **OS-12** A computation OpenSSL runs on threads of its own pool ends
 //!   them within the call that started them: Argon2's lanes, the pool's one
 //!   user in OpenSSL 3.5, are computed by threads started for each slice of

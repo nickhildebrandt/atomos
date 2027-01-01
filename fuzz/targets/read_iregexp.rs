@@ -3,12 +3,15 @@
 //! An RFC 9485 I-Regexp as `atomos-jsonpath` reads it, for the `match`
 //! and `search` functions of a `JSONPath` filter: the input up to its first
 //! NUL byte is the regexp, each part after a further NUL a text to match.
-//! Any text ends in a regexp or a refusal, never in a panic; matching and
-//! searching any text end, never in a panic; and a text the regexp matches
-//! whole, it also finds within that text and within any text around it.
+//! Any text ends in a regexp or a refusal, never in a panic; matching --
+//! by a filter's `match` of the regexp the document holds -- and searching
+//! any text end, never in a panic; and a text the regexp matches whole, it
+//! also finds within that text and within any text around it.
 //!
 //! Checksums: none.
 
+use atomos_json::json;
+use atomos_jsonpath::Query;
 use atomos_jsonpath::iregexp::Regexp;
 
 /// The characters of a text matched: few enough that a run stays far below
@@ -20,12 +23,17 @@ const LONGEST_TEXT: usize = 256;
 fn exercise(data: &[u8]) {
     let input = String::from_utf8_lossy(data);
     let mut parts = input.split('\0');
-    let Ok(regexp) = Regexp::read(parts.next().unwrap_or_default()) else {
+    let pattern = parts.next().unwrap_or_default();
+    let Ok(regexp) = Regexp::read(pattern) else {
         return;
     };
+    let matching = Query::read("$.texts[?match(@, $.regexp)]").expect("RFC 9535's query");
     for text in parts.chain([""]) {
         let text: String = text.chars().take(LONGEST_TEXT).collect();
-        let whole = regexp.is_match(&text);
+        let document = json!({"regexp": pattern, "texts": [text]});
+        let whole = matching
+            .select_within(&document, u64::MAX)
+            .is_ok_and(|nodes| !nodes.is_empty());
         let within = regexp.search(&text);
         if whole {
             assert!(within, "a text matched whole is found in itself");

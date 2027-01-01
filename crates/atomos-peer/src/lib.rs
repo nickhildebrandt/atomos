@@ -239,17 +239,6 @@ impl<'a> SystemUnit<'a> {
             Self::Slice(slice, name, _) => unit::slice_group(slice, name),
         }
     }
-
-    /// Whether a process of user `uid` runs as the account it must: in a
-    /// session slice the slice's own user, which [`SystemUnit::group`] names
-    /// by `uid`; in the system's slice its [`Account`].
-    #[must_use]
-    pub const fn runs_as(&self, uid: u32) -> bool {
-        match self {
-            Self::Own(_) | Self::Person(_) => true,
-            Self::System(_, account) | Self::Slice(_, _, account) => account.is(uid),
-        }
-    }
 }
 
 /// The account a [`SystemUnit::System`]'s or a [`SystemUnit::Slice`]'s
@@ -320,12 +309,12 @@ pub enum Rule<'a> {
     /// A process of an open logind session of this kind, in this role.
     Session(SessionKind<'a>, Role),
     /// A process of this unit of the system's manager, listed in the unit's
-    /// own group ([`SystemUnit::group`]) and run as the account it must
-    /// ([`SystemUnit::runs_as`]): a part of a session the image runs as a
-    /// unit of its own in its user's session slice -- the login screen --,
-    /// the person's instance of a session service there -- the sound
-    /// server --, or a system service in the system's slice -- a person's
-    /// credential store.
+    /// own group ([`SystemUnit::group`]) and, where it names an
+    /// [`Account`], run as it ([`Account::is`]): a part of a session the
+    /// image runs as a unit of its own in its user's session slice -- the
+    /// login screen --, the person's instance of a session service there --
+    /// the sound server --, or a system service in the system's slice -- a
+    /// person's credential store.
     SystemUnit(SystemUnit<'a>),
     /// A process of the person in front of the machine: its session in
     /// the foreground of a seat, opened at the machine.

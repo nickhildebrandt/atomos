@@ -196,10 +196,3 @@ fn began(group: &Group) -> Result<Option<bool>, Unusable> {
         }),
     }
 }
-
-/// What an answer that creates no job -- Validate-Job's, Cancel-Job's --
-/// says: the attributes the printer could not honour.
-pub(crate) fn acknowledged(message: &Message) -> Result<Vec<String>, Unusable> {
-    attributes::done(message)?;
-    Ok(attributes::ignored(message))
-}

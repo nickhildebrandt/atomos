@@ -20,7 +20,7 @@ use std::thread::JoinHandle;
 use atomos_error::{Side, Sided as _};
 use atomos_search_feed_interface::client::{Feed, requested};
 use atomos_search_feed_interface::refusal::Refusal;
-use atomos_search_feed_interface::{BATCH, DESCRIPTION, Error, GRANT, INTERFACE, frame};
+use atomos_search_feed_interface::{BATCH, DEFINITION, Error, GRANT, INTERFACE, frame};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::run::Run;
@@ -100,7 +100,8 @@ fn refusals() -> [Refusal; 12] {
 /// The errors the description declares, each with its parameters' names
 /// in their order: `error Name (a: int, b: string)`.
 fn declared_errors() -> Vec<(String, Vec<String>)> {
-    DESCRIPTION
+    DEFINITION
+        .description()
         .lines()
         .filter_map(|line| line.strip_prefix("error "))
         .map(|declaration| {
@@ -131,8 +132,9 @@ fn declared_errors() -> Vec<(String, Vec<String>)> {
 fn the_refusals_written_are_the_errors_the_description_declares_and_read_back() {
     assert_eq!(INTERFACE, "de.ts13.atomos.SearchFeed");
     assert_eq!(GRANT, format!("{INTERFACE}.Grant"));
-    assert!(DESCRIPTION.contains("interface de.ts13.atomos.SearchFeed\n"));
-    assert!(DESCRIPTION.contains("method Grant() -> (datasets: []string)\n"));
+    let description = DEFINITION.description();
+    assert!(description.contains("interface de.ts13.atomos.SearchFeed\n"));
+    assert!(description.contains("method Grant() -> (datasets: []string)\n"));
     let written: Vec<(String, Vec<String>)> = refusals()
         .iter()
         .map(|refusal| {

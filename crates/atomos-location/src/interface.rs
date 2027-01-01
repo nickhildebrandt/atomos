@@ -41,9 +41,6 @@ pub const DEFINITION: Interface = Interface::new(
 /// The interface's name.
 pub const INTERFACE: &str = DEFINITION.name().word();
 
-/// Its description.
-pub const DESCRIPTION: &str = DEFINITION.description();
-
 /// The longest message the service reads, NUL not counted.
 pub const LONGEST: usize = 4 * 1024;
 
@@ -228,7 +225,7 @@ mod tests {
     use atomos_varlink::service::Failure;
 
     use super::{
-        APPLICATION, DESCRIPTION, Error, INTERFACE, Request, Watch, called, fix, read, uses,
+        APPLICATION, DEFINITION, Error, INTERFACE, Request, Watch, called, fix, read, uses,
     };
     use crate::accuracy::{Accuracy, Grant};
     use crate::position::Position;
@@ -411,14 +408,15 @@ mod tests {
 
     #[test]
     fn the_description_is_the_interface_s() {
-        assert!(DESCRIPTION.contains(&format!("interface {INTERFACE}\n")));
+        let description = DEFINITION.description();
+        assert!(description.contains(&format!("interface {INTERFACE}\n")));
         for member in [
             "method Watch(",
             "method Uses()",
             "error TooMany ()",
             "type Fix (",
         ] {
-            assert!(DESCRIPTION.contains(member), "{member}");
+            assert!(description.contains(member), "{member}");
         }
         // The sources it names are the ranking's, and no other.
         let words: Vec<&str> = [Source::Wireless, Source::Address]
@@ -426,8 +424,8 @@ mod tests {
             .map(Source::word)
             .collect();
         assert!(
-            DESCRIPTION.contains(&format!("type Source ({})\n", words.join(", "))),
-            "{DESCRIPTION}"
+            description.contains(&format!("type Source ({})\n", words.join(", "))),
+            "{description}"
         );
     }
 

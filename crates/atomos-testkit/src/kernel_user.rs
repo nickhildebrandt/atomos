@@ -222,12 +222,6 @@ impl InFlight {
     pub const fn held(&self) -> u64 {
         self.held
     }
-
-    /// How many pairs of sockets they wait in.
-    #[must_use]
-    pub fn pairs(&self) -> usize {
-        self.pairs.len()
-    }
 }
 
 /// More than `past` descriptors in flight, sent by this process as many as
@@ -428,7 +422,7 @@ mod tests {
         .expect("limited");
         let held = in_flight(131_072).expect("in flight");
         assert_eq!(held.held(), 519 * 253);
-        assert!(held.pairs() >= 2, "{held:?}");
+        assert!(held.pairs.len() >= 2, "{held:?}");
         let refused = in_flight(262_144 + 253).expect_err("past the hard limit");
         let said = atomos_error::said(&refused);
         assert!(said.contains("then the kernel refused another"), "{said}");

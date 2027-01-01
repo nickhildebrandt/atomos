@@ -263,8 +263,8 @@ impl Operator {
             .map_or(Self::Unknown, |(_, operator)| *operator)
     }
 
-    /// The operator's keyword; `None` for [`Operator::Unknown`], whose
-    /// keyword is the operation's own.
+    /// The operator's keyword; `None` for [`Operator::Unknown`], which
+    /// stands for any keyword Annex A does not define.
     #[must_use]
     pub fn keyword(self) -> Option<&'static [u8]> {
         Self::ALL

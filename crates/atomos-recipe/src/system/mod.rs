@@ -181,13 +181,6 @@ impl Switch {
         self.held.as_ref()
     }
 
-    /// Whether it turns something on -- `enable`, `with` -- rather than
-    /// off: what a symbol it decides is then (true, defined).
-    #[must_use]
-    pub fn turns_on(&self) -> bool {
-        self.toggle.turns_on()
-    }
-
     /// What of the release its value is, where it takes it from there
     /// rather than writing it. A build read alone, outside its recipe,
     /// holds the part's word as the value until the recipe gives it.

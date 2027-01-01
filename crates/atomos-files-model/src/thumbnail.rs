@@ -20,16 +20,15 @@
 //!
 //! As upstream's `nautilus_file_should_show_thumbnail` has it: a file of a
 //! content type the helper decodes ([`decodes`], [`CONTENT_TYPES`]: PNG
-//! and JPEG), at most the size of the `thumbnail-limit` setting
-//! ([`LIMIT`], 50 megabytes, upstream's default) -- and never more than
-//! the helper reads, `MAXIMUM_IMAGE_BYTES` of the protocol
-//! ([`thumbnailed`]). A thumbnail is shown in place of an icon of at least
-//! [`MINIMUM_ICON_SIZE`] pixels ([`shown_at`]). Its size is upstream's
-//! `get_thumbnail_scale`: the freedesktop thumbnail specification's
-//! *large* (256 pixels), *x-large* (512) or *xx-large* (1024) for the
-//! largest scale factor of the monitors, never the zoom level, which shows
-//! the one thumbnail at each of its icon sizes ([`size_for_scale`]); the
-//! specification's *normal*, 128, is no size Files asks for.
+//! and JPEG), at most the size of the `thumbnail-limit` setting (50
+//! megabytes, upstream's default) -- and never more than the helper reads,
+//! `MAXIMUM_IMAGE_BYTES` of the protocol ([`thumbnailed`]). Its size is
+//! upstream's `get_thumbnail_scale`: the freedesktop thumbnail
+//! specification's *large* (256 pixels), *x-large* (512) or *xx-large*
+//! (1024) for the largest scale factor of the monitors, never the zoom
+//! level, which shows the one thumbnail at each of its icon sizes
+//! ([`size_for_scale`]); the specification's *normal*, 128, is no size
+//! Files asks for.
 //!
 //! # The thumbnail
 //!
@@ -76,15 +75,6 @@ pub const MOST_MEBIBYTES: NonZeroU16 = NonZeroU16::MIN.saturating_add(511);
 /// The content types the helper decodes: PNG and JPEG (decision 0247).
 pub const CONTENT_TYPES: [&str; 2] = ["image/png", "image/jpeg"];
 
-/// The bytes of the largest file thumbnailed: upstream's `thumbnail-limit`
-/// setting's default, 50 megabytes of 1,000,000 bytes each
-/// (`nautilus-file.c`'s `MEGA_TO_BASE_RATE`).
-pub const LIMIT: u64 = 50 * 1_000_000;
-
-/// The smallest icon a thumbnail is shown in place of, in pixels
-/// (`NAUTILUS_THUMBNAIL_MINIMUM_ICON_SIZE`).
-pub const MINIMUM_ICON_SIZE: u32 = 32;
-
 /// Whether a file of `content_type`, `bytes` long, is thumbnailed under a
 /// `limit` of bytes: a type the helper decodes, and no longer than the
 /// limit or than the helper reads.
@@ -98,12 +88,6 @@ pub fn thumbnailed(content_type: &str, bytes: u64, limit: u64) -> bool {
 #[must_use]
 pub fn decodes(content_type: &str) -> bool {
     CONTENT_TYPES.contains(&content_type)
-}
-
-/// Whether an icon of `icon_size` pixels is shown as the file's thumbnail.
-#[must_use]
-pub fn shown_at(icon_size: u32) -> bool {
-    icon_size >= MINIMUM_ICON_SIZE
 }
 
 /// The size thumbnails are made at for monitors whose largest scale factor

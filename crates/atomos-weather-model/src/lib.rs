@@ -31,12 +31,13 @@
 //! - [`command_line`] is what the program is started with, and how.
 //!
 //! Everything takes the time and the place's zone as values: no clock, no
-//! environment, no thread; every computation is bounded by the forecast's
-//! [`forecast::STEPS`] and the kept places' [`kept::LIMIT`] (rules R4.6).
-//! Upstream has no tests of its engine; every test of this crate is the
-//! port's own, its rows naming the upstream line they derive from. The
-//! upstream files each module ports are named in its documentation and in
-//! `ATTRIBUTION.md` beside the manifest.
+//! environment, no thread; every computation is bounded by the steps a
+//! forecast holds at most, the interface's
+//! [`STEPS`](atomos_forecasts_interface::forecast::STEPS), and the kept
+//! places' [`kept::LIMIT`] (rules R4.6). Upstream has no tests of its
+//! engine; every test of this crate is the port's own, its rows naming the
+//! upstream line they derive from. The upstream files each module ports are
+//! named in its documentation and in `ATTRIBUTION.md` beside the manifest.
 
 #![forbid(unsafe_code)]
 

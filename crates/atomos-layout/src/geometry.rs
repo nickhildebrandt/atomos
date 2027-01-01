@@ -101,17 +101,6 @@ pub struct Insets {
 }
 
 impl Insets {
-    /// The same space on every edge.
-    #[must_use]
-    pub fn uniform(length: i32) -> Self {
-        Self {
-            top: length,
-            end: length,
-            bottom: length,
-            start: length,
-        }
-    }
-
     /// The space across a line: its start and its end together, which no
     /// direction changes. It saturates at `i32::MAX`.
     #[must_use]
@@ -267,12 +256,6 @@ impl Constraints {
             height: Bounds::unbounded(),
         }
     }
-
-    /// Whether `size` is allowed.
-    #[must_use]
-    pub fn allow(self, size: Size) -> bool {
-        self.width.allows(size.width) && self.height.allows(size.height)
-    }
 }
 
 #[cfg(test)]
@@ -352,15 +335,18 @@ mod tests {
 
     #[test]
     fn constraints_allow_the_sizes_both_bounds_allow() {
+        let allowed = |constraints: Constraints, size: Size| {
+            constraints.width.allows(size.width) && constraints.height.allows(size.height)
+        };
         let exactly = Constraints::exactly(Size::new(40, 30));
-        assert!(exactly.allow(Size::new(40, 30)));
-        assert!(!exactly.allow(Size::new(39, 30)));
+        assert!(allowed(exactly, Size::new(40, 30)));
+        assert!(!allowed(exactly, Size::new(39, 30)));
         let up_to = Constraints::up_to(Size::new(40, 30));
-        assert!(up_to.allow(Size::new(0, 30)));
-        assert!(!up_to.allow(Size::new(0, 31)));
+        assert!(allowed(up_to, Size::new(0, 30)));
+        assert!(!allowed(up_to, Size::new(0, 31)));
         let scrolled = Constraints::width(40);
-        assert!(scrolled.allow(Size::new(40, 100_000)));
-        assert!(!scrolled.allow(Size::new(41, 1)));
+        assert!(allowed(scrolled, Size::new(40, 100_000)));
+        assert!(!allowed(scrolled, Size::new(41, 1)));
     }
 
     #[test]
@@ -372,8 +358,13 @@ mod tests {
             start: 4,
         };
         assert_eq!((insets.across(), insets.down()), (6, 4));
-        assert_eq!(Insets::uniform(i32::MAX).across(), i32::MAX);
-        assert_eq!(Insets::uniform(i32::MAX).down(), i32::MAX);
+        let widest = Insets {
+            top: i32::MAX,
+            end: i32::MAX,
+            bottom: i32::MAX,
+            start: i32::MAX,
+        };
+        assert_eq!((widest.across(), widest.down()), (i32::MAX, i32::MAX));
     }
 
     #[test]

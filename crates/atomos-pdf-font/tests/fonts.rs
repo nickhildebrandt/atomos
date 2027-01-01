@@ -21,7 +21,7 @@ use atomos_pdf_font::substitute::{EMBOLDENING_PER_300, OBLIQUE_SHEAR, Script, Sy
 use atomos_pdf_font::{Font, FontGlyph, Fonts, GlyphId, StandardFont};
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::document::Document;
-use atomos_pdf_syntax::object::{Dictionary, FromBytes, ObjectIdentifier, Stream};
+use atomos_pdf_syntax::object::{self, Dictionary, ObjectIdentifier, Stream};
 use proptest::prelude::*;
 
 use common::cff::{self, type1_program};
@@ -1764,7 +1764,10 @@ fn a_font_s_diagnostic_names_its_object_where_it_has_one() {
     let document = Pdf::with_font(font).open();
     let fonts = fonts_of(&document, SystemFonts::empty());
     assert!(fonts.read(&font_dict(&document, "F1")).is_none());
-    let detached = Dictionary::from_bytes(font.as_bytes()).unwrap();
+    let detached = object::read(font.as_bytes())
+        .unwrap()
+        .cast::<Dictionary>()
+        .unwrap();
     assert!(fonts.read(&detached).is_none());
     let said: Vec<_> = document
         .context()

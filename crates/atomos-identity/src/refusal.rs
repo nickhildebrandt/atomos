@@ -44,23 +44,6 @@ pub enum Rule {
 }
 
 impl Rule {
-    /// Every rule, in the order above.
-    pub const ALL: [Self; 13] = [
-        Self::IdentifierUsed,
-        Self::NameHeld,
-        Self::SystemAccount,
-        Self::SystemAccountHeld,
-        Self::WithdrawalUnconfirmed,
-        Self::MailHeld,
-        Self::DeviceNameHeld,
-        Self::NoSuchPerson,
-        Self::NoSuchGroup,
-        Self::NoSuchDevice,
-        Self::RoleNotInCatalogue,
-        Self::StillActive,
-        Self::Unchanged,
-    ];
-
     /// Its word, as a refusal names it.
     #[must_use]
     pub const fn word(self) -> &'static str {
@@ -158,75 +141,77 @@ mod tests {
     /// Verifies: REQ-IDENTITY-319. Technique: exhaustive. Oracle: specification.
     #[test]
     fn every_rule_is_named_by_its_word_and_said_as_what_breaks_it() {
-        let said: Vec<(&str, String)> = Rule::ALL
-            .iter()
-            .map(|rule| (rule.word(), rule.to_string()))
-            .collect();
-        assert_eq!(
-            said,
-            [
-                (
-                    "identifier-used",
-                    "a record of the directory is or was kept under that identifier, which is \
-                     never given again"
-                        .to_owned()
-                ),
-                (
-                    "name-held",
-                    "a person or a group of the directory holds that name".to_owned()
-                ),
-                (
-                    "system-account",
-                    "an image of the project uses that name for an account or a group, which no \
-                     person or group of the directory takes"
-                        .to_owned()
-                ),
-                (
-                    "system-account-held",
-                    "an image of the published configuration uses for an account or a group a \
-                     name a person or a group of the directory holds: remove that person, once \
-                     disabled, or that group, or the package that makes the account"
-                        .to_owned()
-                ),
-                (
-                    "withdrawal-unconfirmed",
-                    "the published configuration withdraws a role still assigned, and ends its \
-                     assignments only when the publish is confirmed"
-                        .to_owned()
-                ),
-                (
-                    "mail-held",
-                    "another person of the directory has that mail address".to_owned()
-                ),
-                (
-                    "device-name-held",
-                    "another device of the directory holds that name".to_owned()
-                ),
-                (
-                    "no-such-person",
-                    "the directory has no such person".to_owned()
-                ),
-                (
-                    "no-such-group",
-                    "the directory has no such group".to_owned()
-                ),
-                (
-                    "no-such-device",
-                    "the directory has no such device".to_owned()
-                ),
-                (
-                    "role-not-in-catalogue",
-                    "the published configuration defines no such role, and rights arise only \
-                     there"
-                        .to_owned()
-                ),
-                (
-                    "still-active",
-                    "a person is removed only once disabled".to_owned()
-                ),
-                ("unchanged", "the act would change nothing".to_owned()),
-            ]
-        );
+        let rows = [
+            (
+                Rule::IdentifierUsed,
+                "identifier-used",
+                "a record of the directory is or was kept under that identifier, which is never \
+                 given again",
+            ),
+            (
+                Rule::NameHeld,
+                "name-held",
+                "a person or a group of the directory holds that name",
+            ),
+            (
+                Rule::SystemAccount,
+                "system-account",
+                "an image of the project uses that name for an account or a group, which no \
+                 person or group of the directory takes",
+            ),
+            (
+                Rule::SystemAccountHeld,
+                "system-account-held",
+                "an image of the published configuration uses for an account or a group a name a \
+                 person or a group of the directory holds: remove that person, once disabled, or \
+                 that group, or the package that makes the account",
+            ),
+            (
+                Rule::WithdrawalUnconfirmed,
+                "withdrawal-unconfirmed",
+                "the published configuration withdraws a role still assigned, and ends its \
+                 assignments only when the publish is confirmed",
+            ),
+            (
+                Rule::MailHeld,
+                "mail-held",
+                "another person of the directory has that mail address",
+            ),
+            (
+                Rule::DeviceNameHeld,
+                "device-name-held",
+                "another device of the directory holds that name",
+            ),
+            (
+                Rule::NoSuchPerson,
+                "no-such-person",
+                "the directory has no such person",
+            ),
+            (
+                Rule::NoSuchGroup,
+                "no-such-group",
+                "the directory has no such group",
+            ),
+            (
+                Rule::NoSuchDevice,
+                "no-such-device",
+                "the directory has no such device",
+            ),
+            (
+                Rule::RoleNotInCatalogue,
+                "role-not-in-catalogue",
+                "the published configuration defines no such role, and rights arise only there",
+            ),
+            (
+                Rule::StillActive,
+                "still-active",
+                "a person is removed only once disabled",
+            ),
+            (Rule::Unchanged, "unchanged", "the act would change nothing"),
+        ];
+        for (rule, word, sentence) in rows {
+            assert_eq!((rule.word(), rule.to_string().as_str()), (word, sentence));
+        }
         let refusal = Refusal {
             rule: Rule::StillActive,
             subject: "the person ada".to_owned(),

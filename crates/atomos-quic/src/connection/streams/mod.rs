@@ -57,7 +57,6 @@ impl Streams<'_> {
         self.state.next[dir as usize] += 1;
         let id = StreamId::new(self.state.side, dir, self.state.next[dir as usize] - 1);
         self.state.insert(false, id);
-        self.state.send_streams += 1;
         Some(id)
     }
 
@@ -73,17 +72,8 @@ impl Streams<'_> {
 
         let index = self.state.next_reported_remote[dir as usize];
         self.state.next_reported_remote[dir as usize] = index + 1;
-        if dir == Dir::Bi {
-            self.state.send_streams += 1;
-        }
 
         Some(StreamId::new(!self.state.side, dir, index))
-    }
-
-    /// The number of streams that may have unacknowledged data.
-    #[must_use]
-    pub fn send_streams(&self) -> usize {
-        self.state.send_streams
     }
 }
 
@@ -234,7 +224,7 @@ impl SendStream<'_> {
         self.state.data_sent += written as u64;
         self.state.buffered_data += written as u64;
         if !was_pending {
-            self.state.pending.push_pending(self.id, stream.priority);
+            self.state.pending.push_pending(self.id);
         }
         Ok(written)
     }
@@ -260,7 +250,7 @@ impl SendStream<'_> {
         let was_pending = stream.is_pending();
         stream.finish()?;
         if !was_pending {
-            self.state.pending.push_pending(self.id, stream.priority);
+            self.state.pending.push_pending(self.id);
         }
 
         Ok(())
@@ -295,38 +285,20 @@ impl SendStream<'_> {
         // A stream closed but not yet forgotten is not opened again.
         Ok(())
     }
-
-    /// Sets the stream's priority: a stream of a higher one sends first.
-    ///
-    /// # Errors
-    ///
-    /// [`ClosedStream`] where the stream is not open for writing.
-    pub fn set_priority(&mut self, priority: i32) -> Result<(), ClosedStream> {
-        let max_send_data = self.state.max_send_data(self.id);
-        let stream = self
-            .state
-            .send
-            .get_mut(&self.id)
-            .map(get_or_insert_send(max_send_data))
-            .ok_or(ClosedStream { _private: () })?;
-
-        stream.priority = priority;
-        Ok(())
-    }
 }
 
-/// The streams with data to send, by priority.
+/// The streams with data to send, in turn.
 #[derive(Debug)]
 struct PendingStreamsQueue {
-    /// The streams, the highest priority first.
+    /// The streams, the one queued first at the top.
     streams: BinaryHeap<PendingStream>,
     /// The stream to write next, where `TransportConfig::send_fairness` is
     /// off and a stream's write stopped with data left
     /// (`reinsert_pending`).
     next: Option<PendingStream>,
-    /// A counter that only falls, by which streams of one priority take turns.
-    /// It starts at `u64::MAX` and falls by one a push, which never reaches
-    /// zero in practice.
+    /// A counter that only falls, by which the streams take turns. It starts
+    /// at `u64::MAX` and falls by one a push, which never reaches zero in
+    /// practice.
     recency: u64,
 }
 
@@ -341,33 +313,29 @@ impl PendingStreamsQueue {
     }
 
     /// Puts back a stream with data left, to be written next.
-    fn reinsert_pending(&mut self, id: StreamId, priority: i32) {
+    fn reinsert_pending(&mut self, id: StreamId) {
         debug_assert!(
             self.next.is_none(),
             "the stream put back was popped before, which emptied the slot"
         );
 
         self.next = Some(PendingStream {
-            priority,
             // Its value does not matter here.
             recency: self.recency,
             id,
         });
     }
 
-    /// Queues stream `id` with `priority`, after the streams of that priority
-    /// queued already.
-    fn push_pending(&mut self, id: StreamId, priority: i32) {
-        // Without fairness a stream put back is not passed even by a higher
-        // priority: a stream begun is finished first, which keeps its data
-        // together.
+    /// Queues stream `id` after the streams queued already.
+    fn push_pending(&mut self, id: StreamId) {
+        // Without fairness a stream put back is not passed by any other: a
+        // stream begun is finished first, which keeps its data together.
 
         // The counter only falls, so a stream queued now goes after every one
-        // queued before at its priority: streams that still have data after
-        // a write go round in turn.
+        // queued before: streams that still have data after a write go round
+        // in turn.
         self.recency -= 1;
         self.streams.push(PendingStream {
-            priority,
             recency: self.recency,
             id,
         });
@@ -390,16 +358,13 @@ impl PendingStreamsQueue {
     }
 }
 
-/// A stream with data to send, ordered by its priority and then its recency.
+/// A stream with data to send, ordered by its recency.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 struct PendingStream {
-    /// The stream's priority.
-    // Above `recency`, so that the derived order compares it first.
-    priority: i32,
-    /// Among streams of one priority, which goes first: the larger. It starts
-    /// at `u64::MAX`, and a stream that writes data gets one less than the
-    /// lowest so far, so that every other stream of its priority goes once
-    /// before it again.
+    /// Which stream goes first: the larger. It starts at `u64::MAX`, and a
+    /// stream that writes data gets one less than the lowest so far, so that
+    /// every other stream goes once before it again.
+    // Above `id`, so that the derived order compares it first.
     recency: u64,
     /// The stream.
     // Each queued stream's `recency` differs, so the ID, last, never decides

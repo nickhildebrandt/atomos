@@ -1,10 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A printer asked over IPPS through a client of the one HTTPS client's
-//! (decision 0249): described, a job validated, printed with its document
-//! streamed -- in one request, Print-Job, or created first and its
-//! document sent after, Create-Job and Send-Document -- followed, listed
-//! and cancelled.
+//! (decision 0249): described, a job printed with its document streamed
+//! -- in one request, Print-Job, or created first and its document sent
+//! after, Create-Job and Send-Document -- followed, listed and cancelled.
 //!
 //! **IPPS alone** (roadmap M12.2): a printer is named by an `ipps` URI,
 //! which RFC 7472 maps to `https` at port 631 where it names none; an
@@ -47,6 +46,7 @@ use atomos_http_agent::{Bound, Unread};
 use atomos_uri::Reference;
 
 use crate::Unusable;
+use crate::attributes;
 use crate::job::{self, Job};
 use crate::message::{self, Attribute, Group, Message, Tag, Value};
 use crate::operation::Operation;
@@ -246,23 +246,6 @@ impl Printer {
         Ok(printer::described(&answer)?)
     }
 
-    /// Whether it would take `ticket`'s job: Validate-Job. The attributes
-    /// it would not honour, where it took it all the same.
-    ///
-    /// # Errors
-    ///
-    /// [`Error`] where it could not be reached, refused the job, or its
-    /// answer could not be used.
-    pub fn validate(&self, ticket: &Ticket) -> Result<Vec<String>, Error> {
-        let answer = self.asked(
-            Operation::ValidateJob,
-            self.ticketed(ticket),
-            ticket.job_attributes(),
-            None,
-        )?;
-        Ok(job::acknowledged(&answer)?)
-    }
-
     /// `ticket`'s job printed: Print-Job, `document` copied into the
     /// request as it is read. The job, as the printer says it took it.
     ///
@@ -382,7 +365,7 @@ impl Printer {
     pub fn cancel(&self, id: i32, user: &str) -> Result<(), Error> {
         let operation = self.addressed(Some(id), user);
         let answer = self.asked(Operation::CancelJob, operation, Vec::new(), None)?;
-        job::acknowledged(&answer)?;
+        attributes::done(&answer)?;
         Ok(())
     }
 

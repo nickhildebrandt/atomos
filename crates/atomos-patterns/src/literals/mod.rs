@@ -353,12 +353,6 @@ impl Scan {
     pub fn consumed(&self) -> usize {
         self.consumed
     }
-
-    /// Whether the scan was broken off, and so ended.
-    #[must_use]
-    pub fn is_ended(&self) -> bool {
-        self.ended
-    }
 }
 
 #[cfg(test)]
@@ -606,7 +600,6 @@ mod tests {
         let mut scan = set.scan();
         let flow = set.resume(&mut scan, b"xab", |_| ControlFlow::Break(()));
         assert!(flow.is_break());
-        assert!(scan.is_ended());
         assert_eq!(scan.consumed(), 2);
         let mut later = Vec::new();
         let flow = set.resume(&mut scan, b"bc", |occurrence| {

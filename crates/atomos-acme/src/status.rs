@@ -182,23 +182,6 @@ impl AuthorizationStatus {
             }),
         }
     }
-
-    /// Revoked by the server: only a pending or a valid one. The CA's own
-    /// transition of RFC 8555 section 7.1.6's diagram, which no request
-    /// draws: the CA (M18.7) takes it when it withdraws what it granted.
-    ///
-    /// # Errors
-    ///
-    /// [`Undrawn`] from any other state.
-    pub const fn revoked(self) -> Result<Self, Undrawn> {
-        match self {
-            Self::Pending | Self::Valid => Ok(Self::Revoked),
-            Self::Invalid | Self::Deactivated | Self::Expired | Self::Revoked => Err(Undrawn {
-                from: self.word(),
-                event: "revocation",
-            }),
-        }
-    }
 }
 
 /// An order's state (the order's diagram).
@@ -344,11 +327,9 @@ mod tests {
             assert_eq!(last.derived(&one_valid, false), last);
             assert_eq!(last.derived(&one_valid, true), last);
             assert!(last.deactivated().is_err());
-            assert!(last.revoked().is_err());
         }
         for live in [Pending, Valid] {
             assert_eq!(live.deactivated(), Ok(Deactivated));
-            assert_eq!(live.revoked(), Ok(Revoked));
         }
         let words: Vec<_> = [Pending, Valid, Invalid, Deactivated, Expired, Revoked]
             .map(AuthorizationStatus::word)

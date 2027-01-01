@@ -359,8 +359,9 @@ fn the_daemon_asks_where_and_what_the_service_serves() {
         atomos_settingsd::power::SUBSCRIBE,
         format!("{}.Subscribe", atomos_power::interface::INTERFACE)
     );
+    let description = atomos_power::interface::DEFINITION.description();
     assert!(
-        atomos_power::interface::DESCRIPTION.contains("method Subscribe() -> (state: State)"),
+        description.contains("method Subscribe() -> (state: State)"),
         "the service's interface names Subscribe"
     );
 }

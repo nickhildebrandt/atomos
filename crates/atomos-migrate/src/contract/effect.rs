@@ -166,18 +166,6 @@ impl Action {
             Self::Release { .. } | Self::Halt { .. } => None,
         }
     }
-
-    /// Whether the world does the effect again, applied a second time.
-    /// Every action but [`Action::Run`] leaves the world as one did: a
-    /// second admission of a unit admitted, an isolation of a unit
-    /// isolated, a hop to the generation a unit runs, a finalisation to
-    /// the generation a group has, a halt of a halted rollout. A
-    /// migration's operations rewrite stored state, and only its mark makes
-    /// a run safe to resume (rule 2): run twice, it rewrites twice.
-    #[must_use]
-    pub fn idempotent(self) -> bool {
-        !matches!(self, Self::Run { .. })
-    }
 }
 
 impl fmt::Display for Action {
@@ -407,19 +395,6 @@ mod tests {
                 precondition,
             },
         ]
-    }
-
-    /// Verifies: REQ-MIGRATIONS-32. Technique: partition. Oracle: specification.
-    #[test]
-    fn a_migration_s_run_alone_is_done_again_when_applied_twice() {
-        let idempotent: Vec<bool> = every_action()
-            .iter()
-            .map(|action| action.idempotent())
-            .collect();
-        assert_eq!(
-            idempotent,
-            [true, true, true, true, true, true, true, false]
-        );
     }
 
     /// Verifies: REQ-MIGRATIONS-33. Technique: partition. Oracle: specification.

@@ -11,8 +11,8 @@
 //! a domain's parameters alone), [`Public`] (the public part) or [`Private`]
 //! (the private part, and the public part with it). A function that needs a
 //! part is reached only through the trait that says it is there
-//! ([`HasParams`], [`HasPublic`], [`HasPrivate`]), so that a public key is
-//! never asked for its private part.
+//! ([`HasPublic`], [`HasPrivate`]), so that a public key is never asked for
+//! its private part.
 //!
 //! # Example
 //!
@@ -134,20 +134,6 @@ impl KeyType {
         self.0
     }
 }
-
-/// A key's tag that says the key holds parameters.
-///
-/// # Safety
-///
-/// A key whose tag implements the trait holds its parameters: the safe layer
-/// hands such a key to OpenSSL functions that read them.
-// SAFETY: OS-11: the trait is the promise a tag makes about a key's parts,
-// so an implementation must be one that holds.
-pub unsafe trait HasParams {}
-
-// SAFETY: OS-11: a key that holds its public part holds the parameters it
-// is a key of.
-unsafe impl<T> HasParams for T where T: HasPublic {}
 
 /// A key's tag that says the key holds its public part.
 ///
