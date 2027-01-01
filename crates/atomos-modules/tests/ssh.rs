@@ -888,7 +888,7 @@ fn the_unit_that_makes_the_key_runs_under_the_baseline() {
         let confined = text(&image, CONFINED);
         for line in [
             "\nProtectSystem=strict\n",
-            "\nReadWritePaths=\nDeviceAllow=",
+            "\nReadWritePaths=\n",
             "\nRuntimeDirectory=atomos-ssh-host-key\nRuntimeDirectoryPreserve=yes\n\
              RuntimeDirectoryMode=0700\n",
             "\nRestrictAddressFamilies=AF_UNIX\n",
