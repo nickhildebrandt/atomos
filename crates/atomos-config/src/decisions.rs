@@ -152,11 +152,19 @@ fn applications(config: &Config) -> Option<Decision> {
     })
 }
 
-/// Where the XDP ingress program is attached and what it does there
-/// ([`crate::ingress`], decision 0086), on a machine with a network.
+/// Where the XDP ingress program is attached and what it does there, and
+/// each network of Ethernet's frames it is not attached for
+/// ([`crate::ingress::rule`], decision 0086), on a machine with such a
+/// network.
 fn ingress(config: &Config) -> Option<Decision> {
     let attachments = crate::ingress::attachments(config);
-    if attachments.is_empty() {
+    let left: Vec<&str> = config
+        .networks
+        .iter()
+        .filter(|network| crate::ingress::rule(config, network) == crate::ingress::Rule::Unguarded)
+        .map(|network| network.name.value.as_str())
+        .collect();
+    if attachments.is_empty() && left.is_empty() {
         return None;
     }
     let each: Vec<String> = attachments
@@ -170,13 +178,27 @@ fn ingress(config: &Config) -> Option<Decision> {
             format!("{} ({})", attachment.interface, words.join(", "))
         })
         .collect();
+    let on = if each.is_empty() {
+        "XDP on no network".to_owned()
+    } else {
+        format!("XDP on {}", each.join(", "))
+    };
+    let decided = if left.is_empty() {
+        on
+    } else {
+        format!("{on}; none on {}", left.join(", "))
+    };
     Some(Decision {
         about: "ingress",
-        decided: format!("XDP on {}", each.join(", ")),
-        because: "what the ruleset drops anyway is dropped before the stack, DHCP is limited \
-                  per client where Kea's packet socket sees a frame before the ruleset, and \
-                  broadcast and multicast where this machine provides the network (decision \
-                  0086)"
+        decided,
+        because: "the program runs only where it guards what the ruleset cannot, since \
+                  attaching it takes a virtual card's receive offloads: on a network this \
+                  machine provides, DHCP limited per client before Kea's packet socket sees a \
+                  frame, and broadcast and multicast; on one its DHCP client listens on \
+                  untagged, a DHCP message tagged for a VLAN the machine does not carry dropped \
+                  before the client's packet socket reads it; and on a VLAN of a port it runs \
+                  on. Where it runs, what the ruleset drops anyway is dropped before the stack \
+                  (decision 0086)"
             .to_owned(),
     })
 }
