@@ -259,9 +259,14 @@ pub enum Root {
     /// [`Root::DiskHealth`], an account of its own is measured first.
     PoolEvents,
     /// sshd-keygen, OpenSSH's unit (§12a), which makes the machine's host
-    /// key in `/etc/ssh` on a boot that has none: the key is root's, as
-    /// sshd, which reads it, is, and the keyring is handed it over its
-    /// socket. No capability.
+    /// key in a directory of root's alone under `/run` on a boot that has
+    /// none: the key is root's, as sshd, which reads it, is, and the
+    /// keyring is handed it over its socket. No capability: the key's
+    /// directory is root's own, which root writes in a user namespace of
+    /// its own as well, mapped to itself. It runs to its end, each process
+    /// the first of a PID namespace of its own, and sees a `/run` of its own
+    /// with that directory and the keyring's one socket it hands the key
+    /// to.
     HostKeyMaking,
     /// What loads the enforced system services' `AppArmor` profiles into
     /// the kernel before any of them starts (roadmap M4.9): `AppArmor`'s
@@ -302,13 +307,13 @@ impl Root {
                  process its unit's stop ends: never one of a PID namespace's that systemd's \
                  process outside it would lead. It reads no process but its own",
             ),
-            Self::NetworkManager | Self::DiskHealth | Self::PoolEvents | Self::HostKeyMaking => {
-                Some(
-                    "a package's daemon, which runs among the machine's processes as its \
-                     package's unit runs it",
-                )
-            }
-            Self::Storage
+            Self::NetworkManager | Self::DiskHealth | Self::PoolEvents => Some(
+                "a package's daemon, which runs among the machine's processes as its package's \
+                 unit runs it",
+            ),
+            // It runs to its end, and no process of it reads another.
+            Self::HostKeyMaking
+            | Self::Storage
             | Self::PoolUpkeep
             | Self::JournalRetention
             | Self::HostKey
@@ -327,8 +332,10 @@ impl Root {
     }
 
     /// Whether it is the case of a daemon a package ships, run as root by
-    /// its package's unit and hardened by a drop-in of atomos's over it
-    /// (`systemd::harden` of the unit module): never one a unit atomos
+    /// its package's unit and hardened by a drop-in of atomos's over it --
+    /// written from its manifest (`systemd::packaged` of the unit module),
+    /// or, for a daemon on its way out of atomos, from the unit module's
+    /// older description of it (`systemd::harden`): never one a unit atomos
     /// writes runs as, which the unit writer refuses, and the only cases
     /// such a drop-in leaves root to.
     #[must_use]
@@ -352,7 +359,8 @@ impl Root {
     /// that answers or asks over one, argued above. Never the network.
     ///
     /// Such a case sees a `/run` of its own whatever its caller says
-    /// ([`crate::ProgramManifest::own_run`]): systemd takes any process of
+    /// ([`crate::ProgramManifest::own_run`]), but where its case says why it
+    /// sees the machine's ([`Root::machine_run`]): systemd takes any process of
     /// root's that reaches `/run/systemd/private` for an administrator and
     /// starts what it asks outside every confinement, and so it does over
     /// each of its Varlink services that acts. What it is shown of the
@@ -402,17 +410,44 @@ impl Root {
 
     /// Why it runs in the machine's user namespace though it may open a
     /// local socket, which every other such case runs in one of its own
-    /// (decision 0327, point 4): `None` for every case but one. ZFS answers
-    /// a process in the machine's user namespace alone -- in one of its own
-    /// it shows no pool -- and the device vault's record is a property of
-    /// its pool's root (decision 0327 as amended 2026-12-29). Its PID
+    /// (decision 0327, point 4): `None` for every case but two, each of which
+    /// ZFS answers. ZFS answers a process in the machine's user namespace
+    /// alone -- in one of its own it shows no pool, and the capability its
+    /// ioctls ask is none there. The device vault's record is a property of
+    /// its pool's root (decision 0327 as amended 2026-12-29): its PID
     /// namespace is its own and its `/run` shows the keyring's one socket,
     /// so no other process's root, nor the manager's socket, opens to it.
+    /// zed reads the pools' events from `/dev/zfs` with `CAP_SYS_ADMIN`, and
+    /// its agents ask ZFS of the pool an event is of.
     #[must_use]
     pub fn machine_users(self) -> Option<&'static str> {
-        (self == Self::DeviceVaultRecord).then_some(
-            "it reads and writes its pool's record of what was made, which ZFS answers in the \
-             machine's user namespace alone",
+        match self {
+            Self::DeviceVaultRecord => Some(
+                "it reads and writes its pool's record of what was made, which ZFS answers in \
+                 the machine's user namespace alone",
+            ),
+            Self::PoolEvents => Some(
+                "it reads the pools' events from /dev/zfs, and its agents ask ZFS of the pool each \
+                 is of, which ZFS answers in the machine's user namespace alone",
+            ),
+            _ => None,
+        }
+    }
+
+    /// Why it sees the machine's `/run` though it may open a local socket,
+    /// where every other such case sees one of its own
+    /// ([`crate::ProgramManifest::own_run`]): `None` for every case but
+    /// zed's. zed and its agents say what they hear through syslog's
+    /// socket, which is journald's under `/run/systemd`, and read udev's
+    /// records of the disks under `/run/udev`: no caller may show a part of
+    /// `/run/systemd` (decision 0327), so zed's `/run` stays the machine's,
+    /// as that decision's table records for a package's daemon of root's,
+    /// until the row that takes it off root ends it.
+    #[must_use]
+    pub fn machine_run(self) -> Option<&'static str> {
+        (self == Self::PoolEvents).then_some(
+            "zed and its agents say what they hear through syslog's socket, journald's under \
+             /run/systemd, which no caller may show, and read udev's records under /run/udev",
         )
     }
 
@@ -627,8 +662,8 @@ impl Root {
                  of its own is measured to do the same"
             }
             Self::HostKeyMaking => {
-                "makes the machine's SSH host key in /etc/ssh, which is root's, as sshd, which \
-                 reads it, is"
+                "makes the machine's SSH host key in a directory of root's alone under /run, \
+                 which is root's, as sshd, which reads it, is"
             }
             Self::Policy => {
                 "loads the enforced services' AppArmor profiles into the kernel's policy, \

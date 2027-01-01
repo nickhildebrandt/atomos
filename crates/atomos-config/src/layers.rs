@@ -87,6 +87,19 @@ impl Layer {
         }
     }
 
+    /// Its slice's control group, below the root of the hierarchy, where
+    /// systemd places it: the base's and the workload's at the root, a
+    /// base layer's below the base's -- `/base.slice/base-storage.slice`.
+    #[must_use]
+    pub fn group(self) -> String {
+        match self {
+            Self::Clock | Self::Workload => format!("/{}", self.slice()),
+            Self::Storage | Self::Network | Self::Trust | Self::Agent => {
+                format!("/{BASE}/{}", self.slice())
+            }
+        }
+    }
+
     /// The word the layer is written with.
     #[must_use]
     pub fn word(self) -> &'static str {
@@ -340,6 +353,28 @@ mod tests {
             words,
             ["clock", "storage", "network", "trust", "agent", "workload"]
         );
+    }
+
+    /// Verifies: M4.318. Technique: exhaustive over [`Layer::ALL`]. Each
+    /// layer's units run in its slice's control group (decision 0152,
+    /// section 1). Oracle: systemd.slice(5) -- a slice's group is a step
+    /// down its tree for each dash of its name, `a-b.slice` below
+    /// `a.slice` -- and the groups systemd 257 made on a built image
+    /// (`/base.slice/base-agent.slice/atomos-update-raise.service`).
+    #[test]
+    fn each_layer_s_group_is_a_step_down_for_each_dash_of_its_slice() {
+        for layer in Layer::ALL {
+            let slice = layer.slice();
+            let stem = slice.strip_suffix(".slice").expect("a slice");
+            let steps: Vec<String> = stem
+                .match_indices('-')
+                .map(|(at, _)| format!("{}.slice", stem.get(..at).expect("a prefix")))
+                .chain([slice.to_owned()])
+                .collect();
+            assert_eq!(layer.group(), format!("/{}", steps.join("/")), "{layer:?}");
+        }
+        assert_eq!(Layer::Agent.group(), "/base.slice/base-agent.slice");
+        assert_eq!(Layer::Workload.group(), "/workload.slice");
     }
 
     /// Requirement: decision 0152 as amended 2026-12-26 -- what the

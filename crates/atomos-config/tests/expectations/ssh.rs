@@ -1404,6 +1404,63 @@ fn the_withheld_claim_is_broken_by_giving_sshd_a_credential_until_the_boot_ends(
     );
 }
 
+#[test]
+fn the_host_key_s_maker_is_claimed_apart_and_shown_the_keep_socket_alone() {
+    // sshd-keygen's two walls of its own, as systemd took them in -- which
+    // it says of a unit that ran and ended as of one running: its own PID
+    // namespace, and a /run of its own that shows nothing of the machine's
+    // but the keyring's socket it hands the key to. Each broken by a
+    // drop-in under /run that lifts it.
+    let drop_in = "'/run/systemd/system/sshd-keygen.service.d/atomos-broken.conf'";
+    let broken = |lines: &str| Breaker::Commands {
+        breaks: format!(
+            "mkdir -p '/run/systemd/system/sshd-keygen.service.d' && \
+             printf %s '[Service]\n{lines}' > {drop_in} && systemctl daemon-reload"
+        ),
+        mends: format!("rm {drop_in} && systemctl daemon-reload"),
+    };
+    // The keep socket shown where the machine keeps its key, and nothing
+    // where it does not.
+    for (machine, kept) in [(letting_ada_in(""), false), (letting_ada_in(KEEPING), true)] {
+        let expectations = derive(&machine);
+        let apart = claim(&expectations, "ssh:host_key_made_apart");
+        assert_eq!(apart.level, Level::Three);
+        assert_eq!(
+            apart.check,
+            Check::CommandOutputContains {
+                argv: [
+                    "systemctl",
+                    "show",
+                    "--property=PrivatePIDs",
+                    "sshd-keygen.service"
+                ]
+                .map(str::to_owned)
+                .to_vec(),
+                needle: "PrivatePIDs=yes".to_owned(),
+            }
+        );
+        assert_eq!(apart.breaker, broken("PrivatePIDs=no\n"));
+        let run = claim(&expectations, "ssh:host_key_maker_run");
+        assert_eq!(run.level, Level::Three);
+        assert_eq!(run.breaker, broken("TemporaryFileSystem=\n"));
+        // Asked of the manager by the test daemon itself: its /run of its
+        // own, the keep socket alone shown read-only where the machine keeps
+        // its key, nothing where it does not.
+        assert_eq!(
+            run.check,
+            Check::SeesOnly {
+                unit: "sshd-keygen.service".to_owned(),
+                place: "/run".to_owned(),
+                shown: if kept {
+                    vec!["/run/atomos-keyring/keep".to_owned()]
+                } else {
+                    Vec::new()
+                },
+            }
+        );
+    }
+}
+
 /// The authority's public half, and a key the project revoked: each a real
 /// Ed25519 public key.
 const AUTHORITY: &str =

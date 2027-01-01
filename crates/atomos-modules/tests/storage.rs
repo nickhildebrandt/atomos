@@ -1101,9 +1101,14 @@ fn zed_is_started_confined_with_its_state_where_it_may_write() {
         "DeviceAllow=/dev/zfs rw\n",
         "RuntimeDirectory=zfs-zed\n",
         "ProtectSystem=strict\n",
+        "SystemCallFilter=@system-service memfd_secret\nSystemCallFilter=~@resources\n",
+        "MemoryMax=64M\n",
     ] {
         assert!(hardened.contains(line), "{line:?} in:\n{hardened}");
     }
+    // Refused by name only what the baseline's call set lets through: the
+    // mounts `@system-service` leaves out are refused already.
+    assert!(!hardened.contains("~@mount"), "{hardened}");
     // Enabled by the image's preset, as the units' own [Install] sections
     // say: zed for zfs.target, zfs.target for multi-user.target, zed by its
     // alias as well. OpenZFS's own preset sorts after the image's.

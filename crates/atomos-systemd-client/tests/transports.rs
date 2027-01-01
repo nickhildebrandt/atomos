@@ -374,6 +374,151 @@ fn the_properties_of_a_service_are_asked_of_its_unit_and_read_typed() {
     );
 }
 
+/// `(ss)`: an empty file system's place and options, as systemd says it.
+fn laid(place: &str, options: &str) -> Value {
+    Value::Struct(vec![place.into(), options.into()])
+}
+
+/// `(ssbt)`: a bind's source, place, whether it is left out where its
+/// source is missing, and its mount flags, as systemd says it.
+fn bind(source: &str, place: &str, if_present: bool, flags: u64) -> Value {
+    Value::Struct(vec![
+        source.into(),
+        place.into(),
+        Value::Boolean(if_present),
+        Value::Uint64(flags),
+    ])
+}
+
+/// Verifies: M4.318. Technique: partition. Oracle:
+/// org.freedesktop.systemd1(5), `TemporaryFileSystem` an `a(ss)`,
+/// `BindPaths` and `BindReadOnlyPaths` each an `a(ssbt)`, as systemd 257
+/// said them of `sshd-keygen.service` over the bus in QEMU (2026-12-30).
+///
+/// Each list is asked of the service by its name and read entry by entry,
+/// an empty one as none.
+#[test]
+fn the_mounts_of_a_service_s_namespace_are_read_entry_by_entry() {
+    let path = UnitPath::of("sshd-keygen.service");
+    let laid_type = Type::Struct(vec![Type::String, Type::String]);
+    let bind_type = Type::Struct(vec![
+        Type::String,
+        Type::String,
+        Type::Boolean,
+        Type::Uint64,
+    ]);
+    let temporary = service::TEMPORARY_FILE_SYSTEMS.of(&path).expect("a call");
+    assert_eq!(
+        temporary.message().body().map_or_default(<[Value]>::to_vec),
+        vec![
+            "org.freedesktop.systemd1.Service".into(),
+            "TemporaryFileSystem".into()
+        ]
+    );
+    let two = Array::new(
+        laid_type,
+        vec![laid("/run", ""), laid("/dev/shm", "mode=1777")],
+    )
+    .expect("an a(ss)");
+    assert_eq!(
+        read_as(temporary, variant(Value::Array(two))),
+        Ok(vec![
+            service::Laid {
+                place: "/run".to_owned(),
+                options: String::new(),
+            },
+            service::Laid {
+                place: "/dev/shm".to_owned(),
+                options: "mode=1777".to_owned(),
+            },
+        ])
+    );
+    let keep = "/run/atomos-keyring/keep";
+    for (property, name) in [
+        (&service::BIND_PATHS, "BindPaths"),
+        (&service::BIND_READ_ONLY_PATHS, "BindReadOnlyPaths"),
+    ] {
+        let call = property.of(&path).expect("a call");
+        assert_eq!(
+            call.message().body().map_or_default(<[Value]>::to_vec),
+            vec!["org.freedesktop.systemd1.Service".into(), name.into()]
+        );
+        let one = Array::new(bind_type.clone(), vec![bind(keep, keep, false, 16_384)])
+            .expect("an a(ssbt)");
+        assert_eq!(
+            read_as(call, variant(Value::Array(one))),
+            Ok(vec![service::Bound {
+                source: keep.to_owned(),
+                place: keep.to_owned(),
+                if_present: false,
+                mount_flags: 16_384,
+            }])
+        );
+        let none = Array::new(bind_type.clone(), Vec::new()).expect("an a(ssbt)");
+        assert_eq!(
+            read_as(
+                property.of(&path).expect("a call"),
+                variant(Value::Array(none))
+            ),
+            Ok(Vec::new())
+        );
+    }
+}
+
+/// Verifies: M4.318. Technique: partition. Oracle:
+/// org.freedesktop.systemd1(5), the three lists' types as
+/// [`the_mounts_of_a_service_s_namespace_are_read_entry_by_entry`] has them.
+///
+/// An entry of another shape, a field of another type, and a value that
+/// is no list make the list no answer.
+#[test]
+fn a_list_of_a_service_s_namespace_of_another_shape_is_no_answer() {
+    let path = UnitPath::of("sshd-keygen.service");
+    let keep = "/run/atomos-keyring/keep";
+    // A list of one entry of `fields`, typed as they are.
+    let listed = |fields: Vec<Value>| {
+        Value::Array(
+            Array::new(
+                Type::Struct(fields.iter().map(Value::type_of).collect()),
+                vec![Value::Struct(fields)],
+            )
+            .expect("a list"),
+        )
+    };
+    let number = || Value::Uint32(1);
+    // An empty file system said with a third field, or a place or options
+    // as a number; and a text where the list is: no answer.
+    for fields in [
+        vec!["/run".into(), "".into(), "".into()],
+        vec![number(), "".into()],
+        vec!["/run".into(), number()],
+    ] {
+        let list = variant(listed(fields));
+        let call = service::TEMPORARY_FILE_SYSTEMS.of(&path).expect("a call");
+        assert!(read_as(call, list).is_err());
+    }
+    let call = service::TEMPORARY_FILE_SYSTEMS.of(&path).expect("a call");
+    assert!(read_as(call, variant("/run".into())).is_err());
+    // A bind said as an empty file system is; a source or a place as a
+    // number, whether it is left out as a text, its flags as a `u`; and a
+    // text where the list is: no answer of either list.
+    let no = || Value::Boolean(false);
+    for property in [&service::BIND_PATHS, &service::BIND_READ_ONLY_PATHS] {
+        for fields in [
+            vec![keep.into(), keep.into()],
+            vec![number(), keep.into(), no(), Value::Uint64(0)],
+            vec![keep.into(), number(), no(), Value::Uint64(0)],
+            vec![keep.into(), keep.into(), "no".into(), Value::Uint64(0)],
+            vec![keep.into(), keep.into(), no(), Value::Uint32(16_384)],
+        ] {
+            let call = property.of(&path).expect("a call");
+            assert!(read_as(call, variant(listed(fields))).is_err());
+        }
+        let call = property.of(&path).expect("a call");
+        assert!(read_as(call, variant(keep.into())).is_err());
+    }
+}
+
 #[test]
 fn the_properties_of_a_timer_and_a_unit_are_read_typed_and_another_type_is_none() {
     let path = UnitPath::of("a.timer");

@@ -92,6 +92,10 @@ pub const PROGRAM: &str = atomos_programs::KEYRING.path;
 /// `atomos-keyring keep <entry> <file>` (decision 0033).
 pub const KEEP: &str = "keep";
 
+/// Where [`KEEP`] hands the keyring what it keeps: the keyring's one socket
+/// a unit that sees a `/run` of its own and hands it something is shown.
+pub const KEEP_SOCKET: &str = "/run/atomos-keyring/keep";
+
 /// The keyring's unit, which runs [`PROGRAM`] (Q-115): what a unit that
 /// asks it for a secret is ordered after.
 pub const KEYRING_UNIT: &str = "atomos-keyring.service";
