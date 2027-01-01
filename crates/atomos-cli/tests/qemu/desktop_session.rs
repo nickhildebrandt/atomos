@@ -807,8 +807,8 @@ fn chromium_copies_cuts_and_drags_nothing_out_of_a_password_field() {
     // password in a page of Chromium's is neither copied, cut nor dragged
     // out; shown in the clear, it is ordinary text. Chromium starts once
     // the image's claims are answered -- one of them starts the person's
-    // session again -- and the session's own apps run, whose windows take
-    // the keyboard as they come.
+    // session again -- and the session's own apps run; its window gains
+    // the focus by the person's act alone (R22.88), a click in the page.
     let at = workspace();
     let desktop = a_desktop_machine(&at).session();
     let _ =

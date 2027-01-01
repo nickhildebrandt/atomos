@@ -325,6 +325,14 @@ Every package a build installs is fetched by the invocation's one fetch
 scheduler (`atomos_oci::fetch::Fetcher`, PF-3), which every source goes
 through; the manual explains it for a reader
 ([how a build fetches](../../manual/src/concepts/how-a-build-fetches.md)).
+A build's summary counts what came for its own fetcher and its siblings
+(`Fetcher::totals`): each file it was given, fetched once however many
+builds asked for it while it was under way and counted for each of them,
+with the bytes that arrived for it -- a file another build had fetched
+already is at hand, and counts for none. The time the line was busy and
+its most connections at once are the scheduler's, every build's, and the
+summary says them apart:
+`3 files, 225.8 KiB; the shared line busy 2 min 10 s, at most 4 connections at once`.
 
 1. **Asked for ahead.** Once the indexes are read and the catalogue made,
    the build works out the first step the cache will not serve

@@ -1955,16 +1955,17 @@ fn load<'a>(loading: &Loading<'a>) -> Vec<&'a str> {
 /// health and of its room.
 const LOOKED_AFTER: [&str; 4] = ["scrub", "trim", "device-errors", "pool-room"];
 
-/// How full a pool may get before it is said, in per cent: the fault of
-/// the runtime catalogue's row of the quantity the room watch reads,
-/// `pool-room-used`, nine tenths of the room its datasets may fill (Q-296;
-/// roadmap M7.18; measurement 0203), the one place the number is written.
-/// A bound between two whole per cent is taken at the lower, so that the
-/// watch, which counts whole per cent, says a pool early rather than late.
-fn full() -> i64 {
+/// How full a pool may get before it is said, in whole per cent: the
+/// fault of the runtime catalogue's row of the quantity the room watch
+/// reads, `pool-room-used`, nine tenths of the room its datasets may fill
+/// (Q-296; roadmap M7.18; measurement 0203), the one place the number is
+/// written, taken at the lower whole per cent
+/// ([`atomos_catalogue::runtime::Threshold::fault_in_whole_per_cent`]); a
+/// hundred, never said, were the row without one.
+fn full() -> u64 {
     atomos_catalogue::runtime::rows::POOL_ROOM_USED
-        .fault
-        .map_or(100, |bound| bound.at.hundredths())
+        .fault_in_whole_per_cent()
+        .unwrap_or(100)
 }
 
 /// A pool looked after: scrubbed every month and trimmed every week, its
@@ -2175,7 +2176,10 @@ mod tests {
         let rows = |name| atomos_catalogue::runtime::rows::row(name).expect("a row");
         let fault = |name| rows(name).fault.map(|bound| bound.at.hundredths());
         assert_eq!(super::full(), 90);
-        assert_eq!(Some(super::full()), fault("pool-room-used"));
+        assert_eq!(
+            Some(i64::try_from(super::full()).expect("a share")),
+            fault("pool-room-used")
+        );
         assert_eq!(
             rows("pool-room-used"),
             &atomos_catalogue::runtime::rows::POOL_ROOM_USED
@@ -2200,11 +2204,8 @@ mod tests {
         headroom: u64,
     ) -> (bool, atomos_catalogue::status::Verdict) {
         let room = atomos_zfs_model::state::Room { used, available };
-        let watched = atomos_pools_model::acts::upkeep::watched(
-            "data",
-            (room, headroom),
-            super::full().unsigned_abs(),
-        );
+        let watched =
+            atomos_pools_model::acts::upkeep::watched("data", (room, headroom), super::full());
         let beside = room.beside(headroom);
         let judged = atomos_catalogue::runtime::evaluate::pool_room(
             "data",

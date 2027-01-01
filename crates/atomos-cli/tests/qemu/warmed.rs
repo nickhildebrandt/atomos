@@ -587,7 +587,8 @@ fn a_warm_build_that_fetched_more_than_the_archive_s_indexes_fails_the_gate() {
     fetched_within_the_bound(
         "office",
         "\u{2502} Fetched          nothing, every file at hand                \u{2502}\n\
-         \u{2502} Fetched          4 files, 151.2 KiB in 0.3 s, at most 3 connections at once \u{2502}\n",
+         \u{2502} Fetched          4 files, 151.2 KiB; the shared line busy 0.3 s, at most 3 \
+         connections at once \u{2502}\n",
     );
 }
 

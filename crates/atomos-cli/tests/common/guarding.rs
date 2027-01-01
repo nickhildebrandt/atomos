@@ -323,5 +323,9 @@ fn collection_tests() -> String {
 
 /// The guarding gateway's pool: its first and only, with no dataset of its
 /// own, on which each place its services keep state in is a dataset of
-/// its own (decision 0094) -- one virtual disk, which the hypervisor keeps.
-pub(crate) const POOL: &str = "pools:\n  - name: state\n    capacity: 1GiB\n    disks: 1\n";
+/// its own (decision 0094) -- one virtual disk, which the hypervisor keeps,
+/// as large as the least the gateway's places, its journal and its
+/// headroom are kept in below the room watch's bound
+/// (`atomos_config::schema::Config::least_member`) and the next whole
+/// gibibyte above it.
+pub(crate) const POOL: &str = "pools:\n  - name: state\n    capacity: 2GiB\n    disks: 1\n";

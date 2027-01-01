@@ -120,6 +120,18 @@ fn a_pool_s_size_is_held_to_its_bounds_and_the_refusal_names_them() {
             invalid.expected
         );
         assert!(invalid.remedy.contains(bound), "{}", invalid.remedy);
+        // The floor of every pool alone: what the pool that keeps the
+        // journal needs beside it is the least its own refusal names
+        // (a_virtual_machine_s_state_pool_holds_what_it_keeps_below_its_room_watch_s_bound),
+        // never a second figure here.
+        if problem.starts_with("smaller") {
+            assert!(
+                invalid.remedy.contains("refused naming its own least")
+                    && !invalid.remedy.contains("device vault"),
+                "{}",
+                invalid.remedy
+            );
+        }
     }
 }
 
@@ -181,4 +193,54 @@ fn the_smallest_pool_holds_what_the_first_pool_keeps() {
 #[test]
 fn the_least_partition_keeps_the_journal_s_tenth() {
     alone(&VM.replace("capacity: 8GiB", "capacity: 640MiB")).expect("a tenth fits the least");
+}
+
+/// Verifies: REQ-STORAGE-102, REQ-STORAGE-119. Technique: boundary value
+/// analysis. Oracle: specification.
+///
+/// A virtual machine's state pool is held to the least its member is
+/// (`Config::least_member`): what it reserves -- the journal's room, the
+/// device vault's and the services' places -- beside its headroom, below
+/// its room watch's bound at its first start (Q-287, Q-296, Q-509).
+/// Boundary-value analysis: the least accepted, a mebibyte under it
+/// refused, and the refusal names the least as the field writes it.
+#[test]
+fn a_virtual_machine_s_state_pool_holds_what_it_keeps_below_its_room_watch_s_bound() {
+    use atomos_config::error::Error;
+    use atomos_config::schema::vm::MINIMUM_POOL;
+
+    const MIB: u64 = 1 << 20;
+    let vaulted = |capacity: &str| {
+        format!(
+            "{}vault:\n  unlock: hypervisor\n",
+            VM.replace("disks: 1", "disks: 1\n    encrypted: true")
+                .replace("capacity: 8GiB", &format!("capacity: {capacity}"))
+        )
+    };
+    let least = alone(&vaulted("8GiB"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .least_member("data");
+    // A device vault beside the journal takes the least past the floor of
+    // every pool: the bound below is this rule's, not the floor's.
+    assert!(least > MINIMUM_POOL, "{least}");
+    assert!(least.is_multiple_of(MIB));
+    let written = format!("{}MiB", least / MIB);
+    alone(&vaulted(&written)).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let under = vaulted(&format!("{}MiB", least / MIB - 1));
+    let Err(Error::Contradiction(refused)) = alone(&under) else {
+        panic!("should be refused:\n{under}");
+    };
+    assert_eq!(refused.primary.field, "pools.capacity");
+    assert!(
+        refused
+            .problem
+            .contains("smaller than what the machine keeps on it"),
+        "{}",
+        refused.problem
+    );
+    assert!(
+        refused.remedy.contains(&format!("`capacity: {written}`")),
+        "{}",
+        refused.remedy
+    );
 }

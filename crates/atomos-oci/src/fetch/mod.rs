@@ -427,14 +427,17 @@ pub struct PassedOver {
     pub why: String,
 }
 
-/// What a scheduler did, for a build's summary.
+/// What a scheduler did, for a build's summary: of all its fetchers
+/// ([`Scheduler::totals`]), or what came for one ([`Fetcher::totals`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Totals {
     /// How many files it fetched: each file asked for, and each answer
     /// read whole.
     pub files: usize,
     /// How many bytes arrived, every range and every resumed transfer
-    /// counted.
+    /// counted. For one fetcher, a file read whole ([`Fetcher::bytes`])
+    /// counts as the body it came to: an attempt of it cut short and asked
+    /// again counts in the scheduler's bytes alone.
     pub bytes: u64,
     /// How many of those were a transfer going on from where an earlier
     /// one stopped.
@@ -501,17 +504,7 @@ impl Scheduler {
     /// with it.
     #[must_use]
     pub fn fetcher(&self) -> Fetcher {
-        let mut state = self.inner.lock();
-        state.sequence += 1;
-        let asker = state.sequence;
-        state.askers.insert(asker, None);
-        let begun = state.totals;
-        drop(state);
-        Fetcher {
-            inner: Arc::clone(&self.inner),
-            asker,
-            begun,
-        }
+        Inner::fetcher(&self.inner, None)
     }
 
     /// What it was made with: the proxies the build's summary names.
@@ -556,6 +549,9 @@ impl Scheduler {
 pub struct Fetcher {
     inner: Arc<Inner>,
     asker: u64,
+    /// The fetcher what comes for this one is counted for: itself, or the
+    /// one it is a [`Fetcher::sibling`] of.
+    counted_for: u64,
     /// The scheduler's totals when it was made.
     begun: Totals,
 }
@@ -573,6 +569,10 @@ impl Drop for Fetcher {
         self.inner.withdraw(&mut state, self.asker);
         state.askers.remove(&self.asker);
         state.waits.remove(&self.asker);
+        state.counted_for.remove(&self.asker);
+        if self.counted_for == self.asker {
+            state.own.remove(&self.asker);
+        }
         drop(state);
         self.inner.changed.notify_all();
     }
@@ -582,13 +582,11 @@ impl Fetcher {
     /// Another fetcher of the same scheduler, of its own: what a thread that
     /// may outlive its asker fetches with -- a race's candidate, which
     /// nobody waits for once another has won -- counted on the same
-    /// connections per host and the same totals.
+    /// connections per host, and what comes for it counted for this one's
+    /// build ([`Fetcher::totals`]).
     #[must_use]
     pub fn sibling(&self) -> Self {
-        Scheduler {
-            inner: Arc::clone(&self.inner),
-        }
-        .fetcher()
+        Inner::fetcher(&self.inner, Some(self.counted_for))
     }
 
     /// Start fetching `wanted` -- each that is not in its place at its size
@@ -765,17 +763,42 @@ impl Fetcher {
                     });
                 }
                 Err(transfer::Again::Final(error)) => return Err(error),
-                Ok(bytes) => return Ok(bytes),
+                Ok(bytes) => {
+                    let came = Came {
+                        files: 1,
+                        bytes: bytes.len() as u64,
+                        resumed: false,
+                    };
+                    Inner::credit(&mut self.inner.lock(), [self.asker], came);
+                    return Ok(bytes);
+                }
             }
         }
     }
 
-    /// What the scheduler did since this fetcher was made: for a build's
-    /// summary, the files and bytes of every build of the invocation that
-    /// fetched meanwhile among them.
+    /// What came for this fetcher -- for a build's summary, its own
+    /// fetches and its siblings' ([`Fetcher::sibling`]): the files it was
+    /// given, each fetched once however many fetchers asked for it and
+    /// counted for each of them, the bytes that arrived for them, and how
+    /// many went on from an earlier transfer; and how long the shared line
+    /// was busy since it was made, and its most connections at once, which
+    /// no one build owns.
     #[must_use]
     pub fn totals(&self) -> Totals {
-        self.inner.totals().since(self.begun)
+        let line = self.inner.totals().since(self.begun);
+        let own = self
+            .inner
+            .lock()
+            .own
+            .get(&self.counted_for)
+            .copied()
+            .unwrap_or_default();
+        Totals {
+            files: own.files,
+            bytes: own.bytes,
+            resumed: own.resumed,
+            ..line
+        }
     }
 
     /// Every place a file this fetcher asked for was passed over at, in
@@ -833,6 +856,13 @@ struct State {
     /// transfer of a cut superseded included, until it ends.
     writing: BTreeSet<PathBuf>,
     totals: Totals,
+    /// What came for each fetcher a build's summary counts, by that
+    /// fetcher ([`Fetcher::totals`]): its files, their bytes and its
+    /// resumed transfers; its busy time and peak unused.
+    own: BTreeMap<u64, Totals>,
+    /// The fetcher each fetcher's files are counted for, by fetcher: itself,
+    /// or the one it is a sibling of.
+    counted_for: BTreeMap<u64, u64>,
     in_flight: usize,
     /// Since when some transfer has been in flight.
     busy_since: Option<Instant>,
@@ -889,6 +919,9 @@ struct Entry {
     status: Status,
     /// Whether some of its bytes came from an earlier transfer.
     resumed: bool,
+    /// The bytes that arrived for it, every range and every transfer of
+    /// it counted: what its askers are credited once it is kept.
+    came: u64,
     /// Whether it was fetched from its first byte again already, after a
     /// resumed transfer came out wrong.
     refetched: bool,
@@ -901,6 +934,15 @@ struct Entry {
     /// Where another build holds its lock: how much that one had written,
     /// and since when no more.
     foreign: Option<(u64, Instant)>,
+}
+
+/// What came for the fetchers of one file: credited to each
+/// ([`Inner::credit`]).
+#[derive(Debug, Clone, Copy)]
+struct Came {
+    files: usize,
+    bytes: u64,
+    resumed: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -1031,6 +1073,43 @@ impl Inner {
         state.in_flight == 0
     }
 
+    /// A fetcher of `inner`'s, its files counted for the fetcher
+    /// `counted_for` names, or for itself where none is named.
+    fn fetcher(inner: &Arc<Self>, counted_for: Option<u64>) -> Fetcher {
+        let mut state = inner.lock();
+        state.sequence += 1;
+        let asker = state.sequence;
+        state.askers.insert(asker, None);
+        let counted_for = counted_for.unwrap_or(asker);
+        state.counted_for.insert(asker, counted_for);
+        let begun = state.totals;
+        drop(state);
+        Fetcher {
+            inner: Arc::clone(inner),
+            asker,
+            counted_for,
+            begun,
+        }
+    }
+
+    /// What `came` credited to each fetcher `askers` are counted for, once
+    /// however many of them it is counted for: a file two builds asked for
+    /// counts for each, a file two siblings of one build asked for counts
+    /// for that build once. Nothing for a fetcher dropped already.
+    fn credit(state: &mut State, askers: impl IntoIterator<Item = u64>, came: Came) {
+        let counted: BTreeSet<u64> = askers
+            .into_iter()
+            .map(|asker| state.counted_for.get(&asker).copied().unwrap_or(asker))
+            .filter(|counted| state.askers.contains_key(counted))
+            .collect();
+        for counted in counted {
+            let own = state.own.entry(counted).or_default();
+            own.files += came.files;
+            own.bytes += came.bytes;
+            own.resumed += usize::from(came.resumed);
+        }
+    }
+
     fn totals(&self) -> Totals {
         let state = self.lock();
         let mut totals = state.totals;
@@ -1121,6 +1200,7 @@ impl Inner {
                 superseded: Arc::default(),
                 status: Status::Pending,
                 resumed: false,
+                came: 0,
                 refetched: false,
                 tried: Vec::new(),
                 lock: None,
@@ -1626,6 +1706,13 @@ impl Inner {
                 if entry.resumed {
                     state.totals.resumed += 1;
                 }
+                let came = Came {
+                    files: 1,
+                    bytes: entry.came,
+                    resumed: entry.resumed,
+                };
+                let askers: Vec<u64> = entry.askers.keys().copied().collect();
+                Self::credit(state, askers, came);
                 self.changed.notify_all();
                 return;
             }
@@ -1941,6 +2028,7 @@ impl Inner {
         state.totals.bytes += bytes;
         if let Some(entry) = sha256.and_then(|sha256| state.files.get_mut(sha256)) {
             entry.moved = now;
+            entry.came += bytes;
         }
         Self::heard(&mut state, (Some(host), sha256), bytes, now);
         self.lane(&mut state.lanes, host).moved = now;

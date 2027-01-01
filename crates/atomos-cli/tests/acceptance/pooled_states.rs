@@ -47,7 +47,9 @@ const OWN_MOUNTS: &str = "set -u; \
 /// no snapshot holds. Then whether 8 MiB
 /// are written, before and after the command the warning `pool-full`
 /// names -- the pool's room watch run between, and what it said of that
-/// command; the dataset destroyed and the headroom given back as it was.
+/// command, read once journald has written what it was handed before
+/// (`journalctl --sync`), as it reads a unit's output after the unit has
+/// ended; the dataset destroyed and the headroom given back as it was.
 /// Each said on a line of its own.
 const FILLED_WITH_SNAPSHOTS: &str = "set -u; \
     d=data/atomos-measured-full; at=/run/atomos-measured-full; h=data/atomos-headroom; \
@@ -65,6 +67,7 @@ const FILLED_WITH_SNAPSHOTS: &str = "set -u; \
     then echo 'BEFORE written'; else echo 'BEFORE refused'; fi; \
     rm -f $at/before; \
     systemctl start atomos-pool-room-data.service; \
+    journalctl --sync; \
     journalctl -q -o cat -u atomos-pool-room-data.service | \
     grep -F 'zfs set refreservation=none data/atomos-headroom' | sed 's/^/WARNED /'; \
     zfs set refreservation=none $h || exit 1; \

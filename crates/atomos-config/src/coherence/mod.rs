@@ -1298,6 +1298,55 @@ fn a_pool_is_sized_on_a_vm_alone(path: &str, config: &Config) -> Result<(), Erro
     Ok(())
 }
 
+/// A virtual machine's pool whose partition, `capacity`, is at least the
+/// least its member is ([`Config::least_member`]): the state pool keeps
+/// the journal's room, the device vault's and the services' places beside
+/// its headroom there, and its room watch does not say it full at its
+/// first start (Q-287, Q-296, Q-509) -- which no file a person deletes
+/// mends.
+fn a_vm_pool_holds_what_it_keeps(
+    path: &str,
+    config: &Config,
+    pool: &crate::schema::storage::Pool,
+    capacity: &atomos_yaml::Spanned<crate::schema::units::Size>,
+) -> Result<(), Error> {
+    let least = config.least_member(&pool.name.value);
+    if capacity.value.bytes() >= least {
+        return Ok(());
+    }
+    // Above the capacity, so never nought.
+    let needed = crate::schema::units::Size::of_bytes(
+        std::num::NonZeroU64::new(least).unwrap_or(std::num::NonZeroU64::MIN),
+    );
+    Err(Contradiction {
+        path: path.to_owned(),
+        problem: "a pool on a virtual machine smaller than what the machine keeps on it".to_owned(),
+        primary: Anchor {
+            file: None,
+            location: location(capacity),
+            field: "pools.capacity".to_owned(),
+            note: format!("a partition of {}", capacity.value),
+        },
+        related: vec![Anchor {
+            file: None,
+            location: location(&pool.name),
+            field: "pools.name".to_owned(),
+            note: format!(
+                "pool {:?} keeps the journal and what the services keep, beside its headroom, \
+                 and its room watch says it full from {} % of the room the headroom leaves: \
+                 {needed} at least, to start below it",
+                pool.name.value,
+                crate::schema::storage::room_full()
+            ),
+        }],
+        remedy: format!(
+            "write `capacity: {needed}` or more: the room a pool's datasets reserve is taken \
+             from its first start, and a pool said full there is one nothing deleted mends"
+        ),
+    }
+    .at())
+}
+
 /// One partition per pool, each with a capacity, and no capacity without a pool.
 fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(), Error> {
     for pool in &config.pools {
@@ -1339,7 +1388,8 @@ fn every_vm_pool_is_one_sized_partition(path: &str, config: &Config) -> Result<(
             }
             .at());
         }
-        if pool.capacity.is_some() {
+        if let Some(capacity) = &pool.capacity {
+            a_vm_pool_holds_what_it_keeps(path, config, pool, capacity)?;
             continue;
         }
         return Err(Contradiction {

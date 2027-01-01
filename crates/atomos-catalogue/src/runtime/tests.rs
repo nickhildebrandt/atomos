@@ -445,16 +445,39 @@ fn a_pool_s_room_is_one_row_the_status_judges_by_and_the_watch_reads() {
     assert_eq!(room.judge(Exact::decimal(9, 1)), Verdict::Fault);
     assert_eq!(room.judge(Exact::whole(1)), Verdict::Fault);
     assert!(room.source.contains("measurement 0203"), "{}", room.source);
+    // The fault in whole per cent, as the watch's unit is given it and a
+    // new pool is sized to start below it: ninety.
+    assert_eq!(room.fault_in_whole_per_cent(), Some(90));
+    // Of a share worse the lower it is, the lower whole per cent would be
+    // the later: no figure of it (nor of any row but a share worse the
+    // higher it is).
+    let available = row("file-system-available").expect("the file system's row");
+    assert_eq!(
+        (available.measure, available.worse),
+        (Measure::Ratio, Worse::Lower)
+    );
+    assert!(available.fault.is_some());
+    assert_eq!(available.fault_in_whole_per_cent(), None);
+    let certificate = row("certificate-left").expect("the certificate's row");
+    assert_eq!(certificate.fault_in_whole_per_cent(), None);
     let check = super::entries::POOL_ROOM.check.expect("a check");
     assert!(matches!(check.rule, Rule::Bounds(by) if std::ptr::eq(by, room)));
     assert_eq!(check.evaluator, "pool_room");
     assert_eq!(
         room.readers,
-        [Reader {
-            name: "atomos-modules",
-            reads: "the storage module's room watch, `atomos-pool-room-<pool>`, fails at its \
-                    fault, said at the journal's warning priority",
-        }]
+        [
+            Reader {
+                name: "atomos-modules",
+                reads: "the storage module's room watch, `atomos-pool-room-<pool>`, fails at its \
+                        fault, said at the journal's warning priority",
+            },
+            Reader {
+                name: "atomos-config",
+                reads: "a new state pool's least member is the least partition that starts \
+                        below its fault, and `validate` refuses a virtual machine's pool below \
+                        that least",
+            }
+        ]
     );
     assert_eq!(
         THRESHOLDS

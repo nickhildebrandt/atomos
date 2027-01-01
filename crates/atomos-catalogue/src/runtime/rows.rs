@@ -58,11 +58,18 @@ pub static POOL_ROOM_USED: Threshold = Threshold {
         (Exact::decimal(9, 1), Fault),
         (Exact::whole(1), Fault),
     ],
-    readers: &[Reader {
-        name: "atomos-modules",
-        reads: "the storage module's room watch, `atomos-pool-room-<pool>`, fails at its fault, \
-                said at the journal's warning priority",
-    }],
+    readers: &[
+        Reader {
+            name: "atomos-modules",
+            reads: "the storage module's room watch, `atomos-pool-room-<pool>`, fails at its \
+                    fault, said at the journal's warning priority",
+        },
+        Reader {
+            name: "atomos-config",
+            reads: "a new state pool's least member is the least partition that starts below its \
+                    fault, and `validate` refuses a virtual machine's pool below that least",
+        },
+    ],
 };
 
 /// How much of a file system is still available.

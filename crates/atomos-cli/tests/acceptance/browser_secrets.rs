@@ -190,6 +190,72 @@ fn until_the_page_says(port: u16, key: &Path, seen: usize, events: &[&str]) -> (
     (line.clone(), index + 1)
 }
 
+/// The count of the page's lines `all` up to the last of, for each of
+/// `events`, the first line after the first `seen` whose event begins with
+/// it -- in whichever order the page said them; none while one is unsaid.
+fn each_said(all: &[PageLine], seen: usize, events: &[&str]) -> Option<usize> {
+    events
+        .iter()
+        .map(|event| {
+            all.iter()
+                .enumerate()
+                .skip(seen)
+                .find(|(_, line)| line.event.starts_with(event))
+                .map(|(index, _)| index + 1)
+        })
+        .try_fold(seen, |last, at| at.map(|at| last.max(at)))
+}
+
+/// Waits until the page says, after the first `seen` of its lines, a line
+/// of each of `events`, in whichever order, and returns the count of lines
+/// up to the last of them.
+fn until_the_page_says_each(port: u16, key: &Path, seen: usize, events: &[&str]) -> usize {
+    let lines = as_ada_until(
+        port,
+        key,
+        &format!("grep -a 'COPIEDSECRETS' {SAID} || true"),
+        &format!("the page said each of {events:?}"),
+        |lines| {
+            let all: Vec<PageLine> = lines.lines().filter_map(said_line).collect();
+            each_said(&all, seen, events).is_some()
+        },
+    );
+    let all: Vec<PageLine> = lines.lines().filter_map(said_line).collect();
+    each_said(&all, seen, events).unwrap_or_else(|| panic!("{events:?}: {all:?}"))
+}
+
+/// Verifies: R22.88. Technique: equivalence classes -- the window's focus
+/// said before the click's release, after it, and one of the two unsaid.
+/// Oracle: the page's own order of its lines.
+#[test]
+fn the_window_s_focus_and_the_click_are_awaited_in_either_order() {
+    // Nothing promises that the compositor's focus reaches the page before
+    // the click's release does: either order is the click's, and the wait
+    // ends at the later of the two.
+    let line = |event: &str| PageLine {
+        event: event.to_owned(),
+        password: String::new(),
+        selected: String::new(),
+        into: String::new(),
+    };
+    let events = ["focus@window", "mouseup:0@plain"];
+    let focused_first = [
+        line("ready@unfocused"),
+        line("focus@window"),
+        line("mouseup:0@plain"),
+    ];
+    let released_first = [
+        line("ready@unfocused"),
+        line("mouseup:0@plain"),
+        line("focus@window"),
+    ];
+    assert_eq!(each_said(&focused_first, 1, &events), Some(3));
+    assert_eq!(each_said(&released_first, 1, &events), Some(3));
+    assert_eq!(each_said(&released_first[..2], 1, &events), None);
+    // A line up to `seen` is no answer to the click.
+    assert_eq!(each_said(&released_first, 2, &events), None);
+}
+
 /// `keys` pressed together.
 fn keys_together(machine: &Machine, keys: &[&str]) {
     machine
@@ -204,20 +270,23 @@ fn qmp_of(machine: &Machine) -> atomos_qemu::monitor::Qmp {
         .unwrap_or_else(|error| panic!("QMP: {}", atomos_error::said(&error)))
 }
 
-/// Chromium's window given the keyboard as a person gives it, by a click
-/// in the ordinary field the page says back, and the keyboard shown to
-/// reach the page by a Shift it says back too; the count of the page's
-/// lines up to the Shift's. The page has the focus within Chromium as soon
-/// as it is drawn, but a key pressed before the compositor hands its window
-/// the keyboard is lost, and a window the session draws later takes the
-/// keyboard as it comes (runs of 2026-12-26 on atomos-build12 and
+/// Chromium's window given the focus and the keyboard as a person gives
+/// them, by a click in the ordinary field -- the person's act on the
+/// window, which gives it the focus (R22.88) -- the page saying its window
+/// focused and the click back, in whichever order, and the keyboard shown
+/// to reach the page by a Shift it says back too; the count of the page's
+/// lines up to the Shift's. The field lies left of every window the session
+/// floats, which opens centred, and Chromium's window is the topmost of the
+/// maximised ones, shown last. The page has the focus within Chromium as
+/// soon as it is drawn, but a key pressed before the compositor hands its
+/// window the keyboard is lost (runs of 2026-12-26 on atomos-build12 and
 /// atomos-build16, Chromium started beside the session's apps: the page
 /// ready, focused once at its start and again at a click, and no key
 /// reached it).
 fn keyboard_given(machine: &Machine, port: u16, key: &Path, seen: usize) -> usize {
     click(&mut qmp_of(machine), IN_PLAIN, SCREEN, Button::Left, 1)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let (_, seen) = until_the_page_says(port, key, seen, &["mouseup:0@plain"]);
+    let seen = until_the_page_says_each(port, key, seen, &["focus@window", "mouseup:0@plain"]);
     keys_together(machine, &["shift"]);
     let (_, seen) = until_the_page_says(port, key, seen, &["keyup:Shift@plain"]);
     seen
@@ -259,7 +328,16 @@ pub(crate) fn nothing_is_copied_out_of_a_password_field(machine: &Machine, port:
         ),
         "Chromium could not be started",
     );
-    let (ready, mut seen) = until_the_page_says(port, key, 0, &["ready@focused", "focus@window"]);
+    // Shown by a program, with no activation token and no act of the
+    // person's, Chromium's window gains no focus for showing (R22.88): the
+    // page is ready unfocused, its window beneath the focused app's and
+    // listed among the least recent; the person's click in it gives it the
+    // focus ([`keyboard_given`]).
+    let (ready, mut seen) = until_the_page_says(port, key, 0, &["ready@"]);
+    assert_eq!(
+        ready.event, "ready@unfocused",
+        "a window shown by a program took the focus: {ready:?}"
+    );
     println!(
         "Chromium's page is ready: {ready:?}\n{}",
         as_ada(

@@ -65,8 +65,11 @@ impl super::Config {
 /// most (Q-509, [`atomos_hardware::headroom`]). They fit in what is left of
 /// 613 MiB, [`super::storage::reservable`], so the machine that creates the
 /// pool at its first start (Q-370) can keep it; the floor is the next 64 MiB
-/// above. What the services keep may need more:
-/// [`super::Config::least_member`].
+/// above. What the services keep, and a pool that is to start below its
+/// room watch's bound with a device vault besides (Q-296,
+/// [`super::storage::starts_below_full`]), may need more:
+/// [`super::Config::least_member`], which `validate` holds a virtual
+/// machine's pool to.
 pub const MINIMUM_POOL: u64 = 640 * 1024 * 1024;
 
 /// The most the pools of one virtual machine may come to together: a
@@ -106,8 +109,9 @@ pub(super) fn validate(path: &str, pools: &[super::storage::Pool]) -> Result<(),
             (
                 "smaller than a pool can be",
                 format!(
-                    "ZFS keeps back up to half of a small pool, and the state pool keeps room \
-                     for the journal and the device vault: give it {least} at least"
+                    "ZFS keeps back up to half of a small pool: give it {least} at least -- a \
+                     pool that keeps the journal may need more, and is then refused naming its \
+                     own least"
                 ),
             )
         } else {

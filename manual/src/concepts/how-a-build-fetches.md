@@ -358,8 +358,11 @@ connections, within the number the host is given. A recipe's build
 environment, the packages it compiles with, is fetched when the recipe
 runs. Fetching these ahead too is planned.
 
-The build's summary says what was fetched: how many files, how many bytes,
-in how long and over how many connections at most.
+The build's summary says what was fetched for that machine: how many files
+and how many bytes, a file two machines asked for at once counted for each
+though it was fetched once, one already at hand for neither. Then, apart
+from them, how long the line the whole build shares was busy and over how
+many connections at most, which no one machine's bytes took alone.
 
 ## Related
 

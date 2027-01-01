@@ -273,13 +273,18 @@ and a RAIDZ's every member, parity among them, and a mirror's one; the
 datasets have a stripe's every member, a mirror's one and a RAIDZ's all but
 its parity -- a member's room times those, a model of a RAIDZ's room that
 leaves its padding out -- so each member keeps its share. `Config::least_member` gives the least partition
-each member is, in whole mebibytes, that keeps what the state pool reserves:
-640 MiB, the least a pool is -- the journal's tenth and its room, the
-device vault's 64 MiB, the services' 128 MiB and the most headroom a medium
-asks of it, a tenth of its room ([Q-509](../QUESTIONS.md#settled)), always
-fit there. `atomos install` refuses a
+each member is, in whole mebibytes, that keeps what the state pool reserves
+beside the most headroom a medium asks of it, a tenth of its room
+([Q-509](../QUESTIONS.md#settled)), and on which the pool's room watch,
+which counts every reservation whole and its metadata with them, reads it
+below its nine tenths at its first start (`starts_below_full`): a pool
+said full there is one no file a person deletes mends. 640 MiB, the least
+a pool is, keeps the journal's tenth and its room and the services' 128
+MiB so; a device vault's 64 MiB beside them, or the places a router's
+services keep, ask more. `atomos install` refuses a
 disk whose pool
-would be smaller before it writes anything; and `atomos test` stands in a
+would be smaller before it writes anything; `validate` refuses a virtual
+machine's `capacity` under it, naming the least; and `atomos test` stands in a
 member's disk at least that large ([the world's disks](../boot/testd.md#the-worlds-disks)).
 So the reservation holds on every disk a machine is built or installed on,
 and `storage:reserved` holds the machine to the rule whole: `atomos-pools

@@ -1053,18 +1053,50 @@ pub fn reservable(partition: u64, devices: u64) -> u64 {
     pool_room(partition, devices).saturating_sub(POOL_METADATA)
 }
 
+/// Whether a new pool whose datasets have `room` bytes between them --
+/// `headroom` of them its headroom's -- reads below its room watch's bound
+/// (the fault of [`atomos_catalogue::runtime::rows::POOL_ROOM_USED`], in
+/// whole per cent), every one of the `reserved` bytes its datasets reserve
+/// counted whole and its metadata ([`POOL_METADATA`]) with them, as the
+/// watch counts them of its root dataset
+/// ([`atomos_zfs_model::state::Room::beside`]): a pool that holds what it
+/// reserves and is not said full at its first start, where nothing a
+/// person can delete fills it.
+#[must_use]
+pub fn starts_below_full(room: u64, headroom: u64, reserved: u64) -> bool {
+    let used = reserved
+        .saturating_add(POOL_METADATA)
+        .saturating_add(headroom);
+    used <= room
+        && atomos_zfs_model::state::Room {
+            used,
+            available: room - used,
+        }
+        .beside(headroom)
+        .percent()
+        .is_some_and(|percent| percent < room_full())
+}
+
+/// The room watch's bound in whole per cent: the fault of
+/// [`atomos_catalogue::runtime::rows::POOL_ROOM_USED`], nine tenths
+/// (Q-296), taken at the lower whole per cent; a hundred, never said, were
+/// the row without one.
+#[must_use]
+pub(crate) fn room_full() -> u64 {
+    atomos_catalogue::runtime::rows::POOL_ROOM_USED
+        .fault_in_whole_per_cent()
+        .unwrap_or(100)
+}
+
 /// The least whole number of mebibytes a partition is, from
-/// [`super::vm::MINIMUM_POOL`] up, on which a pool of `devices` top-level
-/// devices, each on such a partition, holds what `reserved` says its
-/// datasets reserve there. Where none does, the most whole mebibytes a
-/// `u64` says, which no disk is.
-fn least_holding(devices: u64, reserved: impl Fn(u64) -> u64) -> u64 {
+/// [`super::vm::MINIMUM_POOL`] up, of which `holds` says that a pool of
+/// members each on such a partition holds what its datasets are to keep
+/// there. Where none does, the most whole mebibytes a `u64` says,
+/// which no disk is.
+fn least_holding(holds: impl Fn(u64) -> bool) -> u64 {
     const MEBIBYTE: u64 = 1 << 20;
     const MOST: u64 = u64::MAX / MEBIBYTE;
-    let holds = |mebibytes: u64| {
-        let partition = mebibytes * MEBIBYTE;
-        reservable(partition, devices) >= reserved(partition)
-    };
+    let holds = |mebibytes: u64| holds(mebibytes * MEBIBYTE);
     let mut low = super::vm::MINIMUM_POOL / MEBIBYTE;
     if holds(low) {
         return low * MEBIBYTE;
@@ -1731,12 +1763,13 @@ impl super::Config {
 
     /// The least partition each member of the pool `pool` is, in bytes, so
     /// that the machine can create it and keep what it reserves there
-    /// (Q-287) beside its headroom (Q-509): [`super::vm::MINIMUM_POOL`] --
-    /// and of the state pool, the least whole mebibytes on which its
-    /// [`reservable`] room, every member that size, holds
-    /// [`Self::reserved_on`] it and the most headroom its members' medium
-    /// may ask of its room ([`Pool::headroom_most`]): a mirror's room is a
-    /// member's, a stripe's the room of all its devices, each member held
+    /// (Q-287) beside its headroom (Q-509), and its room watch does not say
+    /// it full at its first start (Q-296): [`super::vm::MINIMUM_POOL`] --
+    /// and of the state pool, the least whole mebibytes on which its room,
+    /// every member that size, with the most headroom its members' medium
+    /// may ask of it ([`Pool::headroom_most`]) and [`Self::reserved_on`]
+    /// it, [`starts_below_full`], which holds them both: a mirror's room is
+    /// a member's, a stripe's the room of all its devices, each member held
     /// to its share; where no partition does, one no disk is. What a virtual
     /// machine's partition is held to by `validate`, what `atomos install`
     /// holds every disk of the pool to, and what each disk `atomos test`
@@ -1746,12 +1779,10 @@ impl super::Config {
         match self.journal_pool() {
             Some(first) if first.name.value == pool => {
                 let devices = u64::from(first.layout().data_members());
-                least_holding(devices, |partition| {
-                    let headroom = atomos_hardware::headroom::bytes(
-                        pool_room(partition, devices),
-                        first.headroom_most(),
-                    );
-                    self.reserved_on(partition).saturating_add(headroom)
+                least_holding(|partition| {
+                    let room = pool_room(partition, devices);
+                    let headroom = atomos_hardware::headroom::bytes(room, first.headroom_most());
+                    starts_below_full(room, headroom, self.reserved_on(partition))
                 })
             }
             _ => super::vm::MINIMUM_POOL,
@@ -2272,13 +2303,60 @@ mod tests {
     use proptest::prelude::{prop_assert, proptest};
 
     use super::{
-        KEYRING_RESERVATION, MODELLED_OPENZFS, hides_the_system, least_holding, pool_size,
-        reservable,
+        KEYRING_RESERVATION, MODELLED_OPENZFS, POOL_METADATA, hides_the_system, least_holding,
+        pool_room, pool_size, reservable, room_full, starts_below_full,
     };
     use crate::state::LEAST_ROOM;
 
     const MIB: u64 = 1 << 20;
     const GIB: u64 = 1 << 30;
+
+    /// Whether the state pool of `config`, each of its `devices` on a
+    /// partition of `partition` bytes, starts below its room watch's bound
+    /// with the most headroom its medium asks and what it reserves there.
+    fn starts_watched_below(config: &crate::schema::Config, partition: u64, devices: u64) -> bool {
+        let pool = config.journal_pool().expect("a state pool");
+        let room = pool_room(partition, devices);
+        let headroom = atomos_hardware::headroom::bytes(room, pool.headroom_most());
+        starts_below_full(room, headroom, config.reserved_on(partition))
+    }
+
+    /// Verifies: REQ-STORAGE-102, REQ-STORAGE-119. Technique: boundary
+    /// value analysis -- a pool whose datasets have a thousand mebibytes
+    /// beside a headroom of a hundred. Oracle: the watch's own reckoning,
+    /// `Room::beside` and `Room::percent`, its metadata and what is
+    /// reserved counted whole, full from nine tenths.
+    ///
+    /// A new pool holds what it reserves beside its headroom, below its
+    /// room watch's bound (Q-287, Q-296, Q-509), the fault of a row that
+    /// names this crate its reader.
+    #[test]
+    fn a_new_pool_starts_below_full_up_to_the_watch_s_bound_and_holds_what_it_reserves() {
+        let (room, headroom) = (1100 * MIB, 100 * MIB);
+        // Nine tenths of a thousand mebibytes, its metadata in it.
+        let bound = 900 * MIB - POOL_METADATA;
+        assert!(starts_below_full(room, headroom, bound - 1));
+        assert!(!starts_below_full(room, headroom, bound));
+        // Nothing reserved starts below it; more than the room holds never.
+        assert!(starts_below_full(room, headroom, 0));
+        assert!(!starts_below_full(room, headroom, room));
+        assert!(!starts_below_full(room, headroom, u64::MAX));
+        // A pool without a headroom: the bound is of all of its room.
+        assert!(starts_below_full(1000 * MIB, 0, bound - 1));
+        assert!(!starts_below_full(1000 * MIB, 0, bound));
+        // No room at all is no pool to start.
+        assert!(!starts_below_full(0, 0, 0));
+        // The row whose fault this is -- nine tenths -- names this crate as
+        // its reader, which the catalogue's page of the table says
+        // (REQ-OBSERVE-390).
+        assert_eq!(room_full(), 90);
+        assert!(
+            atomos_catalogue::runtime::rows::POOL_ROOM_USED
+                .readers
+                .iter()
+                .any(|reader| reader.name == env!("CARGO_PKG_NAME"))
+        );
+    }
 
     #[test]
     fn no_dataset_is_mounted_over_a_place_the_services_keep_state_in() {
@@ -2404,12 +2482,20 @@ mod tests {
             );
         }
         // The journal's tenth and the device vault's 64 MiB: whatever the
-        // layout, the least partition a pool is keeps them.
+        // layout, the least partition a pool is keeps them, and its room
+        // watch does not say it full at its first start; a mebibyte less
+        // would, where the least is above the floor of every pool.
         for (layout, devices) in [((2, None), 1), ((2, Some(0)), 2), ((4, None), 2)] {
             let kept = pooled(layout, true);
-            let least = crate::schema::vm::MINIMUM_POOL;
-            assert_eq!(kept.least_member("data"), least, "{layout:?}");
+            let least = kept.least_member("data");
+            assert!(least >= crate::schema::vm::MINIMUM_POOL, "{layout:?}");
             assert!(reservable(least, devices) >= kept.reserved_on(least));
+            assert!(starts_watched_below(&kept, least, devices), "{layout:?}");
+            assert!(
+                least == crate::schema::vm::MINIMUM_POOL
+                    || !starts_watched_below(&kept, least - MIB, devices),
+                "{layout:?}"
+            );
         }
         // The size `zpool` says is every device's: the journal's with it,
         // and the least room each of the clock's saved time and the timers'
@@ -2431,9 +2517,15 @@ mod tests {
         // most 4 GiB, and the room of its writes above it -- fits in the
         // least partition a pool is, and with it the device vault's, and
         // the least room each of the clock's saved time and the timers'
-        // records keeps, which every machine keeps.
+        // records keeps, which every machine keeps. To start below its room
+        // watch's bound as well, that pool is more than the floor: the least
+        // partition that does (Q-296).
         let tenth = config(true);
-        assert_eq!(tenth.least_member("data"), crate::schema::vm::MINIMUM_POOL);
+        let floor = crate::schema::vm::MINIMUM_POOL;
+        assert!(reservable(floor, 1) >= tenth.reserved_on(floor));
+        let least = tenth.least_member("data");
+        assert!(least > floor && starts_watched_below(&tenth, least, 1));
+        assert!(!starts_watched_below(&tenth, least - MIB, 1));
         assert_eq!(
             tenth.reserved_on(512 * MIB),
             reservation(496 * MIB, TESTED_JOURNALS) + KEYRING_RESERVATION + 2 * LEAST_ROOM
@@ -2451,11 +2543,11 @@ mod tests {
         assert_eq!(none.reserved_on(GIB), 0);
         assert_eq!(none.least_member("data"), crate::schema::vm::MINIMUM_POOL);
         // And a reservation no partition holds is said as one no disk is.
-        assert_eq!(least_holding(1, |_| u64::MAX), u64::MAX / MIB * MIB);
+        assert_eq!(least_holding(|_| false), u64::MAX / MIB * MIB);
         // A reservation the least partition does not hold is searched for:
         // the partition found holds it, and one mebibyte less does not.
         let reserved = |_| 3 * GIB;
-        let least = least_holding(1, reserved);
+        let least = least_holding(|partition| reservable(partition, 1) >= reserved(partition));
         assert!(least > crate::schema::vm::MINIMUM_POOL);
         assert!(least.is_multiple_of(MIB));
         assert!(reservable(least, 1) >= reserved(least));
@@ -2534,7 +2626,9 @@ mod tests {
                 (pool_size(partition, devices) / 10).min(FILLED_MOST)
                     + mebibytes * MIB
             };
-            let least = least_holding(devices, reserved);
+            let least = least_holding(|partition| {
+                reservable(partition, devices) >= reserved(partition)
+            });
             prop_assert!(least.is_multiple_of(MIB));
             prop_assert!(reservable(least, devices) >= reserved(least));
             prop_assert!(
@@ -2560,6 +2654,11 @@ mod tests {
             let devices = u64::from(kept.journal_pool().expect("a pool").layout().data_members());
             let least = kept.least_member("data");
             prop_assert!(reservable(least, devices) >= kept.reserved_on(least));
+            prop_assert!(starts_watched_below(&kept, least, devices));
+            prop_assert!(
+                least == crate::schema::vm::MINIMUM_POOL
+                    || !starts_watched_below(&kept, least - MIB, devices)
+            );
         }
     }
 }

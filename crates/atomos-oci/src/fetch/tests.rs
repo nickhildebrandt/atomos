@@ -1006,6 +1006,79 @@ fn a_fetch_with_no_time_left_once_it_has_its_connection_asks_nothing_and_gives_i
     );
 }
 
+/// Verifies: REQ-BUILD-14. Technique: scenario -- two builds of one
+/// invocation and a race's sibling. Oracle: specification.
+///
+/// A build's summary counts the files fetched for it --
+/// the release files it read, and every file it asked for, fetched once
+/// however many builds asked and counted for each of them; what a sibling
+/// of it fetched among its own -- and the shared line's figures for all:
+/// each build's count of what it asked, the scheduler's of everything, and
+/// the requests the host heard.
+#[test]
+fn each_build_counts_the_files_that_came_for_it_and_the_scheduler_every_one() {
+    let hosted = Hosted::start();
+    hosted.host("/InRelease", b"release".to_vec(), Fault::default());
+    let url = hosted.url("/InRelease");
+    let invocation = Scheduler::new(Settings::default());
+    let first = invocation.fetcher();
+    let second = invocation.fetcher();
+    assert_eq!(first.bytes(&url, 64).expect("had"), b"release");
+    assert_eq!(second.bytes(&url, 64).expect("had"), b"release");
+    for one in [&first, &second] {
+        let own = one.totals();
+        assert_eq!((own.files, own.bytes, own.resumed), (1, 7, 0), "{own:?}");
+    }
+    assert_eq!(invocation.totals().files, 2);
+    assert_eq!(hosted.heard().len(), 2, "each read its own");
+    // A race's sibling fetches for the build it is of.
+    let racing = first.sibling();
+    assert_eq!(racing.bytes(&url, 64).expect("had"), b"release");
+    assert_eq!(first.totals().files, 2);
+    let counted = |fetcher: &Fetcher| {
+        let totals = fetcher.totals();
+        (totals.files, totals.bytes, totals.resumed)
+    };
+    assert_eq!(counted(&racing), counted(&first));
+    assert_eq!(second.totals().files, 1);
+    drop(racing);
+    assert_eq!(first.totals().files, 2, "what it fetched stays counted");
+
+    // One file two builds and the sibling of one asked for: fetched once,
+    // counted once for each build, its bytes with it.
+    let directory = scratch();
+    let inner = scheduler(Settings::default());
+    let one = Inner::fetcher(&inner, None);
+    let other = Inner::fetcher(&inner, None);
+    let sibling = one.sibling();
+    let content = b"shared by two builds";
+    let wanted = wanted_in(directory.path(), content);
+    let mut state = inner.lock();
+    asked(&inner, &mut state, &wanted, (one.asker, true));
+    inner.enqueue(&mut state, wanted.clone(), (other.asker, false));
+    inner.enqueue(&mut state, wanted.clone(), (sibling.asker, true));
+    drop(state);
+    inner.arrived(HOST, Some(&wanted.sha256), 12);
+    inner.arrived(HOST, Some(&wanted.sha256), 8);
+    let identity = kept(directory.path(), &wanted, content);
+    let mut state = inner.lock();
+    inner.verified(
+        &mut state,
+        &wanted.sha256,
+        Hashed::Kept(identity),
+        &wanted.sources[0],
+    );
+    assert_eq!(state.totals.files, 1, "fetched once");
+    drop(state);
+    for build in [&one, &other] {
+        let own = build.totals();
+        assert_eq!((own.files, own.bytes), (1, 20), "{own:?}");
+    }
+    assert_eq!(counted(&sibling), counted(&one));
+    // A fetcher that asked nothing was given nothing.
+    assert_eq!(Inner::fetcher(&inner, None).totals().files, 0);
+}
+
 #[test]
 fn a_body_is_given_its_share_of_the_slowest_line_and_a_fetch_its_longest_silence() {
     let settings = Settings::default();

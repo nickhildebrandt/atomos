@@ -115,6 +115,23 @@ impl Threshold {
             .filter_map(|verdict| self.bound(verdict).map(|bound| (verdict, bound)))
             .collect()
     }
+
+    /// Its fault in whole per cent, as a program that counts whole per cent
+    /// judges a share by it -- a pool's room watch, and a new pool sized to
+    /// start below it: a bound between two whole per cent taken at the
+    /// lower, so that such a program says it early rather than late; nought
+    /// where its fault is below nought. Only of a ratio worse the higher it
+    /// is, where the lower whole per cent is the earlier: none of any other
+    /// row, and none of a row without a fault.
+    #[must_use]
+    pub fn fault_in_whole_per_cent(&self) -> Option<u64> {
+        if (self.measure, self.worse) != (Measure::Ratio, Worse::Higher) {
+            return None;
+        }
+        self.fault
+            .as_ref()
+            .map(|bound| u64::try_from(bound.at.hundredths()).unwrap_or_default())
+    }
 }
 
 /// One state of a source, and its verdict.

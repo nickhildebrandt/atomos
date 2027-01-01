@@ -19,7 +19,10 @@
 //! recorded over: a second GUID for it is refused. The record is written
 //! whole again with each pool's line, by the one replacement, and synced
 //! before the pool is imported: a cut power leaves the record before or
-//! after, never a line cut short. A last line without its end, which no
+//! after, never a line cut short. A record the writer may not write --
+//! marked read-only, the writer holding no right to override that -- is
+//! refused, never replaced beside it: the pool is not made the machine's,
+//! and is let go. A last line without its end, which no
 //! writer of atomos leaves, is read as never written. Any other line is
 //! refused, and with it every pool: a record that cannot be read binds
 //! nothing.
@@ -235,18 +238,25 @@ pub fn recorded(esp: &Directory, pool: &str) -> Result<Option<u64>, Unrecorded> 
 /// line of its own after the others, by the place's one write, the one
 /// replacement (CONTRIBUTING.md §5d rule 52), synced with its directory --
 /// a cut power leaves the record before or the record after, never a line
-/// cut short -- and nothing where it is recorded with that GUID already.
+/// cut short -- and nothing where it is recorded with that GUID already --
+/// where this process may write the record: one it may not is refused
+/// first, never replaced, whatever it holds.
 ///
 /// # Errors
 ///
-/// [`Unrecorded`]: the record cannot be read or written, a line of it is
-/// no pool's, or the pool is recorded with another GUID.
+/// [`Unrecorded`]: the record cannot be read or written -- one this
+/// process may not write among them --, a line of it is no pool's, or the
+/// pool is recorded with another GUID.
 pub fn record(esp: &Directory, pool: &str, guid: u64) -> Result<(), Unrecorded> {
     // Two pools created at one start write here at once: each holds the
     // record it read until its own is named -- or, for the first, refuses
     // to name it over one another named meanwhile, and reads that one.
     loop {
-        let (held, text) = match esp.open(OsStr::new(FILE)) {
+        // Opened to be written, though the replacement writes beside it: a
+        // record this process may not write -- marked read-only, and no
+        // right to override that -- is refused here, never renamed over,
+        // which its directory's right alone would let.
+        let (held, text) = match esp.open_to_replace(OsStr::new(FILE)) {
             Ok(file) => {
                 let Some(mut held) = current(esp, file)? else {
                     continue;
@@ -255,7 +265,7 @@ pub fn record(esp: &Directory, pool: &str, guid: u64) -> Result<(), Unrecorded> 
                 (Some(held), text)
             }
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => (None, String::new()),
-            Err(error) => return Err(unread(esp)(error)),
+            Err(error) => return Err(unwritten(esp, own_mounts)(error)),
         };
         let lines = lines(esp, &text)?;
         if let Some((_, recorded)) = lines.iter().find(|(one, _)| *one == pool) {
@@ -476,6 +486,38 @@ mod tests {
                 atomos_error::said(&error)
             );
         }
+    }
+
+    /// Verifies: REQ-STORAGE-23. Technique: example-based -- the record at
+    /// mode 0400, the writer holding no right to override it, as the tests
+    /// run. Oracle: specification.
+    ///
+    /// A record the writer may not write is refused naming it, and kept as
+    /// it is -- never replaced beside it, which its directory's right alone
+    /// would let -- so that the pool it was to keep is let go, as the QEMU
+    /// test of a pool whose GUID cannot be kept asks.
+    #[test]
+    fn a_record_the_writer_may_not_write_is_refused_and_kept_as_it_is() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let directory = tempfile::tempdir().expect("a directory");
+        let place = esp(directory.path());
+        let file = directory.path().join(FILE);
+        record(&place, "data", 17).expect("recorded");
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o400))
+            .expect("made read-only");
+        let refused = record(&place, "system", 18).expect_err("a record it may not write");
+        let shown = place.shown(OsStr::new(FILE)).to_string();
+        assert!(
+            matches!(
+                &refused,
+                Unrecorded::Unread { path, source }
+                    if *path == shown && source.kind() == std::io::ErrorKind::PermissionDenied
+            ),
+            "{refused:?}"
+        );
+        assert_eq!(std::fs::read_to_string(&file).expect("read"), "data 17\n");
+        assert_eq!(recorded(&place, "data").expect("read"), Some(17));
     }
 
     /// Verifies: REQ-FILE-1. Technique: fault injection -- a crash before

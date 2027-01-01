@@ -98,6 +98,12 @@ const BENEATH: libc::c_int = HANDED | libc::O_NOFOLLOW;
 /// never through a symbolic link, never waiting at a pipe.
 const READ: libc::c_int = libc::O_RDONLY | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC;
 
+/// The flags a kept file is opened with where it is to be replaced: as
+/// [`READ`], but asking the right to write it as well, so that the kernel
+/// refuses a file this process may not write at the open -- never written
+/// through this handle, which reads alone.
+const REPLACING: libc::c_int = libc::O_RDWR | libc::O_NOFOLLOW | libc::O_NONBLOCK | libc::O_CLOEXEC;
+
 /// A kept place: an open directory whose files outlive a start, read and
 /// given new content through this handle alone (the module's words).
 ///
@@ -280,6 +286,30 @@ impl Directory {
     pub fn open(&self, name: &OsStr) -> Result<Reader, io::Error> {
         Ok(Reader {
             file: Opened::Free(File::from(openat(self.at(), &c(name)?, flags(READ), 0)?)),
+        })
+    }
+
+    /// The file `name` in it, opened to be read as [`open`](Self::open)
+    /// opens it, where this process may write it: what is read before it is
+    /// replaced ([`replace`](Self::replace)), so that a file this process
+    /// may not write -- marked read-only, and no right to override that --
+    /// is refused, never renamed over, which the directory's right alone
+    /// would let. The reader reads it alone.
+    ///
+    /// # Errors
+    ///
+    /// Those of [`open`](Self::open); [`io::ErrorKind::PermissionDenied`]
+    /// where this process may not write it, and
+    /// [`io::ErrorKind::ReadOnlyFilesystem`] on a file system mounted
+    /// read-only.
+    pub fn open_to_replace(&self, name: &OsStr) -> Result<Reader, io::Error> {
+        Ok(Reader {
+            file: Opened::Free(File::from(openat(
+                self.at(),
+                &c(name)?,
+                flags(REPLACING),
+                0,
+            )?)),
         })
     }
 
@@ -520,7 +550,7 @@ impl Directory {
 /// ```
 #[derive(Debug)]
 pub struct Reader {
-    /// The file, open for reading alone.
+    /// The file, read alone through this handle.
     file: Opened,
 }
 
