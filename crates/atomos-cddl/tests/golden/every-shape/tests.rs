@@ -9,7 +9,7 @@
 //! are made of.
 
 use crate::wire::Source;
-use super::{Message, Ping, Every, Inner, Part, Whole, Half, Void, Colour, Big, Login};
+use super::{Message, Ping, Every, Inner, Part, Whole, Half, Void, Colour, Big, Login, Keep, Stored, Printed};
 
 /// A value drawn within its bounds.
 pub(crate) trait Drawn: Sized {
@@ -26,12 +26,14 @@ pub(crate) trait Each: Sized {
 
 impl Drawn for Message {
     fn drawn(source: &mut Source) -> Self {
-        match source.below(5) {
+        match source.below(7) {
             0 => Self::Ping(Ping::drawn(source)),
             1 => Self::Every(Box::new(Every::drawn(source))),
             2 => Self::Big(Box::new(Big::drawn(source))),
             3 => Self::Whole(Whole::drawn(source)),
-            _ => Self::Login(Login::drawn(source)),
+            4 => Self::Login(Box::new(Login::drawn(source))),
+            5 => Self::Keep(Keep::drawn(source)),
+            _ => Self::Printed(Printed::drawn(source)),
         }
     }
 }
@@ -43,7 +45,9 @@ impl Each for Message {
             { source.begin_message(); Self::Every(Box::new(Every::drawn(source))) },
             { source.begin_message(); Self::Big(Box::new(Big::drawn(source))) },
             { source.begin_message(); Self::Whole(Whole::drawn(source)) },
-            { source.begin_message(); Self::Login(Login::drawn(source)) },
+            { source.begin_message(); Self::Login(Box::new(Login::drawn(source))) },
+            { source.begin_message(); Self::Keep(Keep::drawn(source)) },
+            { source.begin_message(); Self::Printed(Printed::drawn(source)) },
         ]
     }
 }
@@ -65,14 +69,14 @@ impl Drawn for Every {
             wide: source.integer(-9_223_372_036_854_775_808, 9_223_372_036_854_775_807),
             negative: source.integer(-100, -1),
             flag: source.below(2) == 1,
-            name: source.text(1, 10),
-            blob: source.bytes(0, 10),
+            name: crate::wire::Personal::new(source.text(1, 10)),
+            blob: crate::wire::Personal::new(source.bytes(0, 10)),
             file: source.descriptor(),
             files: source.list(0, 2, |source| source.descriptor()),
             maybe_file: (source.below(2) == 1).then(|| source.descriptor()),
             connection: source.descriptor(),
-            names: source.list(1, 3, |source| source.text(0, 4)),
-            maybe_name: (source.below(2) == 1).then(|| source.text(0, 4)),
+            names: source.list(1, 3, |source| crate::wire::Personal::new(source.text(0, 4))),
+            maybe_name: (source.below(2) == 1).then(|| crate::wire::Personal::new(source.text(0, 4))),
             colour: Colour::drawn(source),
             maybe_colour: (source.below(2) == 1).then(|| Colour::drawn(source)),
             colours: source.list(0, 2, Colour::drawn),
@@ -148,11 +152,11 @@ impl Drawn for Colour {
 impl Drawn for Big {
     fn drawn(source: &mut Source) -> Self {
         Self {
-            a: source.text(0, 10),
-            b: source.text(0, 10),
-            c: source.text(0, 10),
-            d: source.text(0, 10),
-            fifth: source.text(0, 10),
+            a: crate::wire::Personal::new(source.text(0, 10)),
+            b: crate::wire::Personal::new(source.text(0, 10)),
+            c: crate::wire::Personal::new(source.text(0, 10)),
+            d: crate::wire::Personal::new(source.text(0, 10)),
+            fifth: crate::wire::Personal::new(source.text(0, 10)),
         }
     }
 }
@@ -160,8 +164,36 @@ impl Drawn for Big {
 impl Drawn for Login {
     fn drawn(source: &mut Source) -> Self {
         Self {
-            user: source.text(0, 8),
-            password: source.text(0, 8),
+            user: crate::wire::Personal::new(source.text(0, 8)),
+            password: atomos_secret::SecretString::from(source.text(1, 8)),
+            maybe_password: (source.below(2) == 1).then(|| atomos_secret::SecretString::from(source.text(1, 8))),
+            passwords: source.list(0, 2, |source| atomos_secret::SecretString::from(source.text(1, 8))),
+        }
+    }
+}
+
+impl Drawn for Keep {
+    fn drawn(source: &mut Source) -> Self {
+        Self {
+            login: Stored::drawn(source),
+        }
+    }
+}
+
+impl Drawn for Stored {
+    fn drawn(source: &mut Source) -> Self {
+        Self {
+            password: atomos_secret::SecretString::from(source.text(1, 8)),
+        }
+    }
+}
+
+impl Drawn for Printed {
+    fn drawn(source: &mut Source) -> Self {
+        Self {
+            version: source.text(1, 9),
+            digest: source.bytes(2, 2),
+            versions: source.list(0, 2, |source| source.text(1, 9)),
         }
     }
 }

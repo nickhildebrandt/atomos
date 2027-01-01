@@ -22,16 +22,23 @@
 //!   of the differential test are made of.
 //!
 //! A schema's integer range takes the narrowest of `u8`, `u16`, `u32`,
-//! `u64` or `i64` that holds it; a text `String`, bytes `Vec<u8>`, a list
-//! `Vec`, an optional `Option`, a descriptor `wire::Descriptor`.
+//! `u64` or `i64` that holds it; a secret `atomos_secret::SecretString`; a
+//! person's text `wire::Personal<String>` and bytes
+//! `wire::Personal<Vec<u8>>`, whose `Debug` says their length alone; a
+//! public text `String` and bytes `Vec<u8>`; a list `Vec`, an optional
+//! `Option`, a descriptor `wire::Descriptor`. A record, and a choice of
+//! records, that holds a secret -- itself, or through a member's record or
+//! choice -- derives `Debug` alone: no `Clone`, so that no copy of the
+//! secret is made by a clone of its message, and no `PartialEq`, which a
+//! secret has none of.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use atomos_secret_patterns::names::{Naming, naming};
 
 use crate::Generated;
-use crate::model::{Definition, Field, Kind, Model, Shape, Value};
+use crate::model::{Definition, Field, Holding, Kind, Model, Shape, Value};
 use crate::naming::{grouped, snake, upper_camel};
 
 /// The estimated bytes past which a record is boxed in its choice's enum,
@@ -41,6 +48,14 @@ const BOXED_PAST: usize = 96;
 
 /// The part of the codecs no message of a side holds.
 const OTHERS: &str = "others";
+
+/// The type a secret is held in: atomos-secret's, in secret memory, wiped
+/// when it goes and never printed (decision 0156).
+const SECRET: &str = "atomos_secret::SecretString";
+
+/// The type a person's text or bytes are held in, whose `Debug` says their
+/// length alone: the crate's own, beside its codec.
+const PERSONAL: &str = "crate::wire::Personal";
 
 /// The names no message's part of the codecs takes: `codec/mod.rs` and
 /// the part no message holds are files of their own.
@@ -59,7 +74,10 @@ pub fn generated(
     most_message: u64,
     roots: &[&str],
 ) -> Generated {
-    let generator = Generator { model };
+    let generator = Generator {
+        model,
+        secret: secret_holders(model),
+    };
     let parts = generator.parts(roots);
     let mut files = vec![
         (
@@ -78,54 +96,85 @@ pub fn generated(
     files
 }
 
-/// Whether the generated `Debug` withholds `field`'s value, by the words of
-/// its name, split at `-`, as CONTRIBUTING §5d rule 48 reads a field's
-/// (the one list of `atomos_secret_patterns::names`): a secret's word where
-/// its value holds text or bytes, key material's where it holds bytes --
-/// alone, in a list or as an optional.
-pub(crate) fn withheld(field: &Field) -> bool {
+/// Whether `field` is named as a secret by the words of its name, split at
+/// `-`, as CONTRIBUTING §5d rule 48 reads a field's (the one list of
+/// `atomos_secret_patterns::names`), and holds its value as plain text or
+/// bytes -- a secret's word where it holds text or bytes, key material's
+/// where it holds bytes, alone, in a list or as an optional --: its rule
+/// is none of the secrets, and the generator refuses it.
+pub(crate) fn unsecret(field: &Field) -> bool {
     let words: Vec<&str> = field.name.split('-').collect();
     match naming(&words) {
-        Naming::Secret => holds(&field.shape, true),
-        Naming::Material => holds(&field.shape, false),
+        Naming::Secret => plain(&field.shape, true),
+        Naming::Material => plain(&field.shape, false),
         Naming::Neither => false,
     }
 }
 
-/// Whether a value of `shape` holds text or bytes.
-pub(crate) fn holds_data(shape: &Shape) -> bool {
-    holds(shape, true)
-}
-
-/// Whether a value of `shape` holds bytes, or text where `text` is.
-fn holds(shape: &Shape, text: bool) -> bool {
+/// Whether a value of `shape` holds bytes, or text where `text` is, as no
+/// secret.
+fn plain(shape: &Shape, text: bool) -> bool {
     match shape {
         Shape::Bytes { .. } => true,
         Shape::Text { .. } => text,
-        Shape::List { item, .. } => holds(item, text),
-        Shape::Optional(inner) => holds(inner, text),
-        Shape::Integer { .. } | Shape::Bool | Shape::Descriptor(_) | Shape::Named(_) => false,
+        Shape::List { item, .. } => plain(item, text),
+        Shape::Optional(inner) => plain(inner, text),
+        Shape::Secret { .. }
+        | Shape::Integer { .. }
+        | Shape::Bool
+        | Shape::Descriptor(_)
+        | Shape::Named(_) => false,
     }
 }
 
-/// A record's `Debug` written by hand, where a member of it may hold a
-/// secret: each member's value, but a secret's withheld (§5d.48).
-fn withholding_debug(out: &mut String, name: &str, fields: &[Field]) {
-    let _ = writeln!(
-        out,
-        "impl std::fmt::Debug for {name} {{\n    \
-         fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {{\n        \
-         formatter\n            .debug_struct(\"{name}\")"
-    );
-    for field in fields {
-        let member = snake(&field.name);
-        if withheld(field) {
-            let _ = writeln!(out, "            .field(\"{member}\", &\"<withheld>\")");
-        } else {
-            let _ = writeln!(out, "            .field(\"{member}\", &self.{member})");
-        }
+/// The records and choices of `model` that hold a secret: a member of a
+/// secret's shape, or of a record or a choice that holds one, alone, in a
+/// list or as an optional. Each definition is judged once, by its name.
+fn secret_holders(model: &Model) -> BTreeSet<String> {
+    let mut judged = BTreeMap::new();
+    for definition in &model.definitions {
+        holds_secret(model, &definition.name, &mut judged);
     }
-    out.push_str("            .finish()\n    }\n}\n\n");
+    judged
+        .into_iter()
+        .filter_map(|(name, holds)| holds.then_some(name))
+        .collect()
+}
+
+/// Whether the definition `name` holds a secret, each name judged once
+/// into `judged`. The model has refused a definition that names itself
+/// and a descent deeper than its bound, so the descent ends.
+fn holds_secret(model: &Model, name: &str, judged: &mut BTreeMap<String, bool>) -> bool {
+    if let Some(holds) = judged.get(name) {
+        return *holds;
+    }
+    let holds = match model.definition(name).map(|definition| &definition.kind) {
+        Some(Kind::Record(record)) => record
+            .fields
+            .iter()
+            .any(|field| shape_holds_secret(model, &field.shape, judged)),
+        Some(Kind::Choice(records)) => records
+            .iter()
+            .any(|record| holds_secret(model, record, judged)),
+        Some(Kind::Enumeration(_)) | None => false,
+    };
+    judged.insert(name.to_owned(), holds);
+    holds
+}
+
+/// Whether a value of `shape` holds a secret.
+fn shape_holds_secret(model: &Model, shape: &Shape, judged: &mut BTreeMap<String, bool>) -> bool {
+    match shape {
+        Shape::Secret { .. } => true,
+        Shape::Named(name) => holds_secret(model, name, judged),
+        Shape::List { item, .. } => shape_holds_secret(model, item, judged),
+        Shape::Optional(inner) => shape_holds_secret(model, inner, judged),
+        Shape::Integer { .. }
+        | Shape::Bool
+        | Shape::Text { .. }
+        | Shape::Bytes { .. }
+        | Shape::Descriptor(_) => false,
+    }
 }
 
 /// `codec/mod.rs`: the parts of the codecs.
@@ -147,6 +196,8 @@ fn codec_module(schema: &str, parts: &[(String, Vec<&Definition>)]) -> String {
 struct Generator<'a> {
     /// The model.
     model: &'a Model,
+    /// The records and choices that hold a secret, by name.
+    secret: BTreeSet<String>,
 }
 
 /// The head every file begins with.
@@ -200,8 +251,23 @@ fn rust_type(shape: &Shape) -> String {
     match shape {
         Shape::Integer { low, high } => integer_type(*low, *high).to_owned(),
         Shape::Bool => "bool".to_owned(),
-        Shape::Text { .. } => "String".to_owned(),
-        Shape::Bytes { .. } => "Vec<u8>".to_owned(),
+        Shape::Text {
+            holding: Holding::Public,
+            ..
+        } => "String".to_owned(),
+        Shape::Text {
+            holding: Holding::Personal,
+            ..
+        } => format!("{PERSONAL}<String>"),
+        Shape::Bytes {
+            holding: Holding::Public,
+            ..
+        } => "Vec<u8>".to_owned(),
+        Shape::Bytes {
+            holding: Holding::Personal,
+            ..
+        } => format!("{PERSONAL}<Vec<u8>>"),
+        Shape::Secret { .. } => SECRET.to_owned(),
         Shape::Descriptor(kind) => format!("crate::wire::{}", upper_camel(kind)),
         Shape::List { item, .. } => format!("Vec<{}>", rust_type(item)),
         Shape::Optional(inner) => format!("Option<{}>", rust_type(inner)),
@@ -220,13 +286,24 @@ fn estimated(shape: &Shape) -> usize {
             _ => 8,
         },
         Shape::Bool | Shape::Descriptor(_) => 1,
-        Shape::Text { .. } | Shape::Bytes { .. } | Shape::List { .. } => 24,
+        Shape::Text { .. } | Shape::Bytes { .. } | Shape::Secret { .. } | Shape::List { .. } => 24,
         Shape::Optional(inner) => estimated(inner) + 8,
         Shape::Named(_) => 16,
     }
 }
 
 impl<'a> Generator<'a> {
+    /// The derives of the record or choice `name`: `Debug` alone where it
+    /// holds a secret, which has no `PartialEq` and is never cloned with
+    /// its message.
+    fn derived(&self, name: &str) -> &'static str {
+        if self.secret.contains(name) {
+            "#[derive(Debug)]\n"
+        } else {
+            "#[derive(Debug, Clone, PartialEq, Eq)]\n"
+        }
+    }
+
     /// Whether the record `name` is boxed in a choice's enum.
     fn boxed(&self, name: &str) -> bool {
         self.model.record(name).is_some_and(|record| {
@@ -277,12 +354,7 @@ impl<'a> Generator<'a> {
             out.push_str(&documented(&definition.documentation, "", &otherwise));
             match &definition.kind {
                 Kind::Record(record) => {
-                    let withholding = record.fields.iter().any(withheld);
-                    if withholding {
-                        out.push_str("#[derive(Clone, PartialEq, Eq)]\n");
-                    } else {
-                        out.push_str("#[derive(Debug, Clone, PartialEq, Eq)]\n");
-                    }
+                    out.push_str(self.derived(&definition.name));
                     if record.fields.is_empty() {
                         let _ = writeln!(out, "pub struct {name};\n");
                         continue;
@@ -299,12 +371,10 @@ impl<'a> Generator<'a> {
                         );
                     }
                     out.push_str("}\n\n");
-                    if withholding {
-                        withholding_debug(&mut out, &name, &record.fields);
-                    }
                 }
                 Kind::Choice(records) => {
-                    out.push_str("#[derive(Debug, Clone, PartialEq, Eq)]\npub enum ");
+                    out.push_str(self.derived(&definition.name));
+                    out.push_str("pub enum ");
                     let _ = writeln!(out, "{name} {{");
                     for record in records {
                         let variant = upper_camel(record);
@@ -423,24 +493,11 @@ impl<'a> Generator<'a> {
         if !carried {
             out.push_str("        let _ = writing;\n");
         }
-        out.push_str("        Ok(Value::Array(vec![\n");
-        if let Some(kind) = kind {
-            let _ = writeln!(
-                out,
-                "            Value::from({}_u64),",
-                literal(i128::from(kind))
-            );
+        if count == 0 {
+            out.push_str("        Ok(Value::Array(Vec::new()))\n    }\n\n");
+        } else {
+            Self::members_written(out, rule, kind, fields, count);
         }
-        for field in fields {
-            let path = format!("{rule}.{}", field.name);
-            let access = format!("self.{}", snake(&field.name));
-            let _ = writeln!(
-                out,
-                "            {}?,",
-                write_expression(&field.shape, &access, false, &path)
-            );
-        }
-        out.push_str("        ]))\n    }\n\n");
         let _ = writeln!(
             out,
             "    fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {{"
@@ -480,6 +537,39 @@ impl<'a> Generator<'a> {
             );
         }
         out.push_str("        })\n    }\n");
+    }
+
+    /// The members of a record of `count` written, its `kind` first where
+    /// it has one, gathered where a refusal of a later one wipes the ones
+    /// written before it, and the record's value made of them.
+    fn members_written(
+        out: &mut String,
+        rule: &str,
+        kind: Option<u64>,
+        fields: &[Field],
+        count: usize,
+    ) {
+        let _ = writeln!(
+            out,
+            "        let mut members = wire::Members::with_capacity({count});"
+        );
+        if let Some(kind) = kind {
+            let _ = writeln!(
+                out,
+                "        members.push(Value::from({}_u64));",
+                literal(i128::from(kind))
+            );
+        }
+        for field in fields {
+            let path = format!("{rule}.{}", field.name);
+            let access = format!("self.{}", snake(&field.name));
+            let _ = writeln!(
+                out,
+                "        members.push({}?);",
+                write_expression(&field.shape, &access, false, &path)
+            );
+        }
+        out.push_str("        Ok(members.into_value())\n    }\n\n");
     }
 
     /// A choice's `write` and `read`: by the record's kind.
@@ -664,6 +754,7 @@ fn named_in(shape: &Shape, names: &mut BTreeSet<String>) {
         | Shape::Bool
         | Shape::Text { .. }
         | Shape::Bytes { .. }
+        | Shape::Secret { .. }
         | Shape::Descriptor(_) => {}
     }
 }
@@ -676,7 +767,11 @@ fn carries(shape: &Shape) -> bool {
         Shape::Descriptor(_) | Shape::Named(_) => true,
         Shape::List { item, .. } => carries(item),
         Shape::Optional(inner) => carries(inner),
-        Shape::Integer { .. } | Shape::Bool | Shape::Text { .. } | Shape::Bytes { .. } => false,
+        Shape::Integer { .. }
+        | Shape::Bool
+        | Shape::Text { .. }
+        | Shape::Bytes { .. }
+        | Shape::Secret { .. } => false,
     }
 }
 
@@ -701,13 +796,28 @@ fn write_expression(shape: &Shape, access: &str, borrowed: bool, path: &str) -> 
             literal(i128::from(*high))
         ),
         Shape::Bool => format!("Ok::<_, Unwritable>(Value::Bool({copied}))"),
-        Shape::Text { least, most } => format!(
-            "wire::write_text({referred}, {}, {}, \"{path}\")",
+        Shape::Text {
+            least,
+            most,
+            holding,
+        } => format!(
+            "wire::write_text({}, {}, {}, \"{path}\")",
+            held(*holding, &referred, access),
             literal(i128::from(*least)),
             literal(i128::from(*most))
         ),
-        Shape::Bytes { least, most } => format!(
-            "wire::write_bytes({referred}, {}, {}, \"{path}\")",
+        Shape::Bytes {
+            least,
+            most,
+            holding,
+        } => format!(
+            "wire::write_bytes({}, {}, {}, \"{path}\")",
+            held(*holding, &referred, access),
+            literal(i128::from(*least)),
+            literal(i128::from(*most))
+        ),
+        Shape::Secret { least, most } => format!(
+            "wire::write_secret({referred}, {}, {}, \"{path}\")",
             literal(i128::from(*least)),
             literal(i128::from(*most))
         ),
@@ -736,13 +846,28 @@ fn read_expression(shape: &Shape, value: &str, path: &str) -> String {
             literal(i128::from(*high))
         ),
         Shape::Bool => format!("wire::read_bool({value}, \"{path}\")"),
-        Shape::Text { least, most } => format!(
-            "wire::read_text({value}, {}, {}, \"{path}\")",
+        Shape::Text {
+            least,
+            most,
+            holding,
+        } => format!(
+            "wire::read_text({value}, {}, {}, \"{path}\"){}",
             literal(i128::from(*least)),
-            literal(i128::from(*most))
+            literal(i128::from(*most)),
+            personally(*holding)
         ),
-        Shape::Bytes { least, most } => format!(
-            "wire::read_bytes({value}, {}, {}, \"{path}\")",
+        Shape::Bytes {
+            least,
+            most,
+            holding,
+        } => format!(
+            "wire::read_bytes({value}, {}, {}, \"{path}\"){}",
+            literal(i128::from(*least)),
+            literal(i128::from(*most)),
+            personally(*holding)
+        ),
+        Shape::Secret { least, most } => format!(
+            "wire::read_secret({value}, {}, {}, \"{path}\")",
             literal(i128::from(*least)),
             literal(i128::from(*most))
         ),
@@ -770,13 +895,32 @@ fn drawn_expression(shape: &Shape) -> String {
             literal(i128::from(*high))
         ),
         Shape::Bool => "source.below(2) == 1".to_owned(),
-        Shape::Text { least, most } => format!(
-            "source.text({}, {})",
-            literal(i128::from(*least)),
-            literal(i128::from(*most))
+        Shape::Text {
+            least,
+            most,
+            holding,
+        } => personal(
+            *holding,
+            format!(
+                "source.text({}, {})",
+                literal(i128::from(*least)),
+                literal(i128::from(*most))
+            ),
         ),
-        Shape::Bytes { least, most } => format!(
-            "source.bytes({}, {})",
+        Shape::Bytes {
+            least,
+            most,
+            holding,
+        } => personal(
+            *holding,
+            format!(
+                "source.bytes({}, {})",
+                literal(i128::from(*least)),
+                literal(i128::from(*most))
+            ),
+        ),
+        Shape::Secret { least, most } => format!(
+            "{SECRET}::from(source.text({}, {}))",
             literal(i128::from(*least)),
             literal(i128::from(*most))
         ),
@@ -799,6 +943,34 @@ fn drawn_expression(shape: &Shape) -> String {
             drawn_expression(inner)
         ),
         Shape::Named(name) => format!("{}::drawn(source)", upper_camel(name)),
+    }
+}
+
+/// How a text or bytes of `holding` is handed to the writer: `referred`,
+/// a reference to it, where it is public, and a person's through `access`
+/// as its type lends it.
+fn held(holding: Holding, referred: &str, access: &str) -> String {
+    match holding {
+        Holding::Public => referred.to_owned(),
+        Holding::Personal => format!("{access}.get()"),
+    }
+}
+
+/// What the reading of a text or bytes of `holding` is followed by: a
+/// person's made [`PERSONAL`], a public one taken as it is read.
+fn personally(holding: Holding) -> String {
+    match holding {
+        Holding::Public => String::new(),
+        Holding::Personal => format!(".map({PERSONAL}::new)"),
+    }
+}
+
+/// `drawn`, an expression of a text or bytes of `holding`: a person's made
+/// [`PERSONAL`], a public one as it is.
+fn personal(holding: Holding, drawn: String) -> String {
+    match holding {
+        Holding::Public => drawn,
+        Holding::Personal => format!("{PERSONAL}::new({drawn})"),
     }
 }
 

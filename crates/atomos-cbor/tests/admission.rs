@@ -7,7 +7,9 @@
 
 mod common;
 
-use atomos_cbor::{Admission, Departure, Error, Fault, Form, Value, read, read_first, write};
+use atomos_cbor::{
+    Admission, Departure, Error, Fault, Form, Value, read, read_discarding, read_first, write,
+};
 
 use common::{ADMIT_ALL, array, bytes, integer, map, not_in, tag, text};
 
@@ -463,5 +465,77 @@ fn every_fault_says_what_it_is_and_where() {
     ];
     for (fault, said) in cases {
         assert_eq!(refused(3, fault).to_string(), said);
+    }
+}
+
+/// Each value read and let go of where an input is refused is handed to
+/// the caller's discarding before it is dropped -- an array's items read
+/// before the fault, nested or not, a map's pairs and the key read before
+/// a fault of its value or of its order, the pairs of a key twice, the
+/// whole item before trailing bytes -- and nothing where nothing was read;
+/// the refusal is [`read`]'s.
+///
+/// Verifies: REQ-CBOR-12. Technique: partition. Oracle: specification.
+#[test]
+fn every_value_let_go_of_on_a_refusal_is_handed_to_the_caller_first() {
+    let deterministic = Admission {
+        form: Some(Form::Deterministic),
+        ..ADMIT_ALL
+    };
+    let (a, b, c) = (text("a"), text("b"), text("c"));
+    let cases = [
+        (
+            "82 6161 ff",
+            ADMIT_ALL,
+            refused(3, Fault::StrayBreak),
+            vec![a.clone()],
+        ),
+        (
+            "82 81 6161 ff",
+            ADMIT_ALL,
+            refused(4, Fault::StrayBreak),
+            vec![array(vec![a.clone()])],
+        ),
+        (
+            "a2 6161 6162 ff",
+            ADMIT_ALL,
+            refused(5, Fault::StrayBreak),
+            vec![a.clone(), b.clone()],
+        ),
+        (
+            "a2 6161 6162 6163 ff",
+            ADMIT_ALL,
+            refused(7, Fault::StrayBreak),
+            vec![a.clone(), b.clone(), c],
+        ),
+        (
+            "a2 6162 01 6161 02",
+            deterministic,
+            refused(4, not_in(Form::Deterministic, Departure::KeyOutOfOrder)),
+            vec![b, integer(1), a.clone()],
+        ),
+        (
+            "a2 6161 01 6161 02",
+            ADMIT_ALL,
+            refused(4, Fault::DuplicateKey),
+            vec![a.clone(), integer(1), a.clone(), integer(2)],
+        ),
+        (
+            "6161 00",
+            ADMIT_ALL,
+            refused(2, Fault::TrailingBytes),
+            vec![a],
+        ),
+        ("ff", ADMIT_ALL, refused(0, Fault::StrayBreak), Vec::new()),
+    ];
+    for (input, admission, error, held) in cases {
+        let input = bytes(input);
+        let mut discarded = Vec::new();
+        let refusal = read_discarding(&input, &admission, &mut |value| {
+            discarded.push(std::mem::replace(value, Value::Null));
+        });
+        assert_eq!(refusal, Err(error), "{input:02x?}");
+        assert_eq!(read(&input, &admission), Err(error), "{input:02x?}");
+        assert_eq!(discarded, held, "{input:02x?}");
     }
 }

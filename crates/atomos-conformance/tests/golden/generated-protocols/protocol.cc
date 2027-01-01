@@ -219,8 +219,8 @@ std::optional<cbor::Value> Write(const Farewell& item, Writing& writing);
 bool Read(const cbor::Value& value, Reading& reading, Farewell& out);
 std::optional<cbor::Value> Write(const Event& item, Writing& writing);
 bool Read(const cbor::Value& value, Reading& reading, Event& out);
-std::optional<cbor::Value> Write(const WebauthnPin& item, Writing& writing);
-bool Read(const cbor::Value& value, Reading& reading, WebauthnPin& out);
+std::optional<cbor::Value> Write(const Login& item, Writing& writing);
+bool Read(const cbor::Value& value, Reading& reading, Login& out);
 std::optional<cbor::Value> Write(const FieldValue& item, Writing& writing);
 bool Read(const cbor::Value& value, Reading& reading, FieldValue& out);
 
@@ -373,21 +373,27 @@ bool Read(const cbor::Value& value, Reading& reading, Event& out) {
   }
 }
 
-std::optional<cbor::Value> Write(const WebauthnPin& item, Writing& writing) {
+std::optional<cbor::Value> Write(const Login& item, Writing& writing) {
   cbor::Value::ArrayValue array;
-  array.reserve(1);
-  if (!WriteText(array, item.secret, 4u, 63u)) {
+  array.reserve(2);
+  if (!WriteText(array, item.password, 0u, 9u)) {
+    return std::nullopt;
+  }
+  if (!WriteText(array, item.pin, 4u, 63u)) {
     return std::nullopt;
   }
   return cbor::Value(std::move(array));
 }
 
-bool Read(const cbor::Value& value, Reading& reading, WebauthnPin& out) {
-  const cbor::Value::ArrayValue* items = Record(value, 1, std::nullopt);
+bool Read(const cbor::Value& value, Reading& reading, Login& out) {
+  const cbor::Value::ArrayValue* items = Record(value, 2, std::nullopt);
   if (!items) {
     return false;
   }
-  if (!ReadText((*items)[0], 4u, 63u, out.secret)) {
+  if (!ReadText((*items)[0], 0u, 9u, out.password)) {
+    return false;
+  }
+  if (!ReadText((*items)[1], 4u, 63u, out.pin)) {
     return false;
   }
   return true;
@@ -399,7 +405,7 @@ std::optional<cbor::Value> Write(const FieldValue& item, Writing& writing) {
   if (!WriteInteger(array, item.field, int64_t{0}, int64_t{9})) {
     return std::nullopt;
   }
-  if (!WriteText(array, item.secret, 0u, 9u)) {
+  if (!WriteText(array, item.value, 0u, 9u)) {
     return std::nullopt;
   }
   return cbor::Value(std::move(array));
@@ -413,7 +419,7 @@ bool Read(const cbor::Value& value, Reading& reading, FieldValue& out) {
   if (!ReadInteger((*items)[0], int64_t{0}, int64_t{9}, out.field)) {
     return false;
   }
-  if (!ReadText((*items)[1], 0u, 9u, out.secret)) {
+  if (!ReadText((*items)[1], 0u, 9u, out.value)) {
     return false;
   }
   return true;
@@ -519,16 +525,16 @@ bool Decode(base::span<const uint8_t> bytes,
   return true;
 }
 
-std::optional<std::vector<uint8_t>> Encode(const WebauthnPin& item) {
+std::optional<std::vector<uint8_t>> Encode(const Login& item) {
   Writing writing;
-  return Encoded(Write(item, writing), 66);
+  return Encoded(Write(item, writing), 76);
 }
 
 bool Decode(base::span<const uint8_t> bytes,
-            WebauthnPin& out,
+            Login& out,
             uint32_t& descriptors) {
   Reading reading;
-  std::optional<cbor::Value> value = Decoded(bytes, 66);
+  std::optional<cbor::Value> value = Decoded(bytes, 76);
   if (!value || !Read(*value, reading, out)) {
     return false;
   }

@@ -12,8 +12,8 @@ mod codec;
 /// the first message each side sends, and the only one it reads before
 /// it has compared it with its own.
 pub const SCHEMA_DIGEST: [u8; 16] = [
-    0x95, 0xc3, 0x15, 0x7f, 0x87, 0x79, 0xbd, 0xe8,
-    0xb4, 0x51, 0x19, 0x59, 0xf8, 0x7c, 0xdd, 0x4e,
+    0xce, 0x1d, 0xa3, 0x8b, 0xf6, 0x02, 0x39, 0x7b,
+    0x19, 0xb7, 0x54, 0xba, 0xb4, 0xcb, 0x2a, 0x06,
 ];
 
 /// The most bytes one message takes, encoded: one record of the seam's
@@ -54,39 +54,25 @@ pub struct Hi;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Farewell;
 
-/// A PIN.
-#[derive(Clone, PartialEq, Eq)]
-pub struct WebauthnPin {
-    /// Its `secret`.
-    pub secret: String,
-}
-
-impl std::fmt::Debug for WebauthnPin {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("WebauthnPin")
-            .field("secret", &"<withheld>")
-            .finish()
-    }
+/// A login.
+#[derive(Debug)]
+pub struct Login {
+    /// Its `password`.
+    /// A secret: wipe it when it goes; never print or log it.
+    pub password: atomos_secret::SecretString,
+    /// Its `pin`.
+    /// A secret: wipe it when it goes; never print or log it.
+    pub pin: atomos_secret::SecretString,
 }
 
 /// A field's value.
-#[derive(Clone, PartialEq, Eq)]
+#[derive(Debug)]
 pub struct FieldValue {
     /// Its `field`.
     pub field: u8,
-    /// Its `secret`.
-    pub secret: String,
-}
-
-impl std::fmt::Debug for FieldValue {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        formatter
-            .debug_struct("FieldValue")
-            .field("field", &self.field)
-            .field("secret", &"<withheld>")
-            .finish()
-    }
+    /// Its `value`.
+    /// A secret: wipe it when it goes; never print or log it.
+    pub value: atomos_secret::SecretString,
 }
 
 #[cfg(test)]

@@ -130,11 +130,11 @@ impl Item for HelloEngine {
     const DEPTH: u8 = 1;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
-        Ok(Value::Array(vec![
-            Value::from(0_u64),
-            wire::write_bytes(&self.schema, 16, 16, "hello-engine.schema")?,
-            wire::write_optional(self.display.as_ref(), |inner| writing.descriptor(*inner, "hello-engine.display"))?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(0_u64));
+        members.push(wire::write_bytes(&self.schema, 16, 16, "hello-engine.schema")?);
+        members.push(wire::write_optional(self.display.as_ref(), |inner| writing.descriptor(*inner, "hello-engine.display"))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -151,11 +151,11 @@ impl Item for OpenProfile {
     const DEPTH: u8 = 2;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
-        Ok(Value::Array(vec![
-            Value::from(1_u64),
-            wire::write_integer(i128::from(self.profile), 1, 65_535, "open-profile.profile")?,
-            self.storage.write(writing)?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(1_u64));
+        members.push(wire::write_integer(i128::from(self.profile), 1, 65_535, "open-profile.profile")?);
+        members.push(self.storage.write(writing)?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -173,9 +173,9 @@ impl Item for Quit {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(2_u64),
-        ]))
+        let mut members = wire::Members::with_capacity(1);
+        members.push(Value::from(2_u64));
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -191,11 +191,11 @@ impl Item for CreateWindow {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(3_u64),
-            wire::write_integer(i128::from(self.window), 1, 4_294_967_295, "create-window.window")?,
-            wire::write_integer(i128::from(self.profile), 1, 65_535, "create-window.profile")?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(3_u64));
+        members.push(wire::write_integer(i128::from(self.window), 1, 4_294_967_295, "create-window.window")?);
+        members.push(wire::write_integer(i128::from(self.profile), 1, 65_535, "create-window.profile")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -213,13 +213,13 @@ impl Item for CreateTab {
     const DEPTH: u8 = 2;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
-        Ok(Value::Array(vec![
-            Value::from(4_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "create-tab.tab")?,
-            wire::write_integer(i128::from(self.window), 1, 4_294_967_295, "create-tab.window")?,
-            wire::write_integer(i128::from(self.profile), 1, 65_535, "create-tab.profile")?,
-            self.start.write(writing)?,
-        ]))
+        let mut members = wire::Members::with_capacity(5);
+        members.push(Value::from(4_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "create-tab.tab")?);
+        members.push(wire::write_integer(i128::from(self.window), 1, 4_294_967_295, "create-tab.window")?);
+        members.push(wire::write_integer(i128::from(self.profile), 1, 65_535, "create-tab.profile")?);
+        members.push(self.start.write(writing)?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -239,10 +239,10 @@ impl Item for CloseTab {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(5_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "close-tab.tab")?,
-        ]))
+        let mut members = wire::Members::with_capacity(2);
+        members.push(Value::from(5_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "close-tab.tab")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -260,11 +260,11 @@ impl Item for ShowTabInWindow {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(6_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "show-tab-in-window.tab")?,
-            wire::write_integer(i128::from(self.window), 1, 4_294_967_295, "show-tab-in-window.window")?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(6_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "show-tab-in-window.tab")?);
+        members.push(wire::write_integer(i128::from(self.window), 1, 4_294_967_295, "show-tab-in-window.window")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -283,11 +283,11 @@ impl Item for SetVisibility {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(7_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "set-visibility.tab")?,
-            Ok::<_, Unwritable>(Value::Bool(self.visible))?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(7_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "set-visibility.tab")?);
+        members.push(Ok::<_, Unwritable>(Value::Bool(self.visible))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -306,11 +306,11 @@ impl Item for Freeze {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(8_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "freeze.tab")?,
-            Ok::<_, Unwritable>(Value::Bool(self.frozen))?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(8_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "freeze.tab")?);
+        members.push(Ok::<_, Unwritable>(Value::Bool(self.frozen))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -329,10 +329,10 @@ impl Item for Discard {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(9_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "discard.tab")?,
-        ]))
+        let mut members = wire::Members::with_capacity(2);
+        members.push(Value::from(9_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "discard.tab")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -349,19 +349,19 @@ impl Item for Load {
     const DEPTH: u8 = 1;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
-        Ok(Value::Array(vec![
-            Value::from(10_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "load.tab")?,
-            wire::write_text(&self.url, 0, 16_384, "load.url")?,
-            self.transition.write(writing)?,
-        ]))
+        let mut members = wire::Members::with_capacity(4);
+        members.push(Value::from(10_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "load.tab")?);
+        members.push(wire::write_text(self.url.get(), 0, 16_384, "load.url")?);
+        members.push(self.transition.write(writing)?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
         let [_, tab, url, transition] = wire::record::<4>(value, Some(10), "load")?;
         Ok(Self {
             tab: wire::read_integer(tab, 1, 4_294_967_295, "load.tab")?,
-            url: wire::read_text(url, 0, 16_384, "load.url")?,
+            url: wire::read_text(url, 0, 16_384, "load.url").map(crate::wire::Personal::new)?,
             transition: Transition::read(transition, reading)?,
         })
     }
@@ -373,10 +373,10 @@ impl Item for Back {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(11_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "back.tab")?,
-        ]))
+        let mut members = wire::Members::with_capacity(2);
+        members.push(Value::from(11_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "back.tab")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -394,10 +394,10 @@ impl Item for Forward {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(12_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "forward.tab")?,
-        ]))
+        let mut members = wire::Members::with_capacity(2);
+        members.push(Value::from(12_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "forward.tab")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -415,11 +415,11 @@ impl Item for GoToEntry {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(13_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "go-to-entry.tab")?,
-            wire::write_integer(i128::from(self.entry), 0, 255, "go-to-entry.entry")?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(13_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "go-to-entry.tab")?);
+        members.push(wire::write_integer(i128::from(self.entry), 0, 255, "go-to-entry.entry")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -438,11 +438,11 @@ impl Item for Reload {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(14_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "reload.tab")?,
-            Ok::<_, Unwritable>(Value::Bool(self.bypass_cache))?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(14_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "reload.tab")?);
+        members.push(Ok::<_, Unwritable>(Value::Bool(self.bypass_cache))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -461,10 +461,10 @@ impl Item for Stop {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(15_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "stop.tab")?,
-        ]))
+        let mut members = wire::Members::with_capacity(2);
+        members.push(Value::from(15_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "stop.tab")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -482,11 +482,11 @@ impl Item for Prerender {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(16_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "prerender.tab")?,
-            wire::write_text(&self.url, 0, 16_384, "prerender.url")?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(16_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "prerender.tab")?);
+        members.push(wire::write_text(self.url.get(), 0, 16_384, "prerender.url")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -494,7 +494,7 @@ impl Item for Prerender {
         let [_, tab, url] = wire::record::<3>(value, Some(16), "prerender")?;
         Ok(Self {
             tab: wire::read_integer(tab, 1, 4_294_967_295, "prerender.tab")?,
-            url: wire::read_text(url, 0, 16_384, "prerender.url")?,
+            url: wire::read_text(url, 0, 16_384, "prerender.url").map(crate::wire::Personal::new)?,
         })
     }
 }
@@ -505,11 +505,11 @@ impl Item for Preconnect {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(17_u64),
-            wire::write_integer(i128::from(self.profile), 1, 65_535, "preconnect.profile")?,
-            wire::write_text(&self.origin, 1, 2048, "preconnect.origin")?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(17_u64));
+        members.push(wire::write_integer(i128::from(self.profile), 1, 65_535, "preconnect.profile")?);
+        members.push(wire::write_text(self.origin.get(), 1, 2048, "preconnect.origin")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -517,7 +517,7 @@ impl Item for Preconnect {
         let [_, profile, origin] = wire::record::<3>(value, Some(17), "preconnect")?;
         Ok(Self {
             profile: wire::read_integer(profile, 1, 65_535, "preconnect.profile")?,
-            origin: wire::read_text(origin, 1, 2048, "preconnect.origin")?,
+            origin: wire::read_text(origin, 1, 2048, "preconnect.origin").map(crate::wire::Personal::new)?,
         })
     }
 }
@@ -528,11 +528,11 @@ impl Item for ClassifyInput {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(18_u64),
-            wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "classify-input.request")?,
-            wire::write_text(&self.text, 0, 4096, "classify-input.text")?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(18_u64));
+        members.push(wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "classify-input.request")?);
+        members.push(wire::write_text(self.text.get(), 0, 4096, "classify-input.text")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -540,7 +540,7 @@ impl Item for ClassifyInput {
         let [_, request, text] = wire::record::<3>(value, Some(18), "classify-input")?;
         Ok(Self {
             request: wire::read_integer(request, 0, 9_223_372_036_854_775_807, "classify-input.request")?,
-            text: wire::read_text(text, 0, 4096, "classify-input.text")?,
+            text: wire::read_text(text, 0, 4096, "classify-input.text").map(crate::wire::Personal::new)?,
         })
     }
 }
@@ -551,11 +551,11 @@ impl Item for FormatUrl {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(19_u64),
-            wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "format-url.request")?,
-            wire::write_text(&self.url, 0, 16_384, "format-url.url")?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(19_u64));
+        members.push(wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "format-url.request")?);
+        members.push(wire::write_text(self.url.get(), 0, 16_384, "format-url.url")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -563,7 +563,7 @@ impl Item for FormatUrl {
         let [_, request, url] = wire::record::<3>(value, Some(19), "format-url")?;
         Ok(Self {
             request: wire::read_integer(request, 0, 9_223_372_036_854_775_807, "format-url.request")?,
-            url: wire::read_text(url, 0, 16_384, "format-url.url")?,
+            url: wire::read_text(url, 0, 16_384, "format-url.url").map(crate::wire::Personal::new)?,
         })
     }
 }
@@ -574,15 +574,15 @@ impl Item for Find {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(20_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "find.tab")?,
-            wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "find.request")?,
-            wire::write_text(&self.text, 1, 1024, "find.text")?,
-            Ok::<_, Unwritable>(Value::Bool(self.forward))?,
-            Ok::<_, Unwritable>(Value::Bool(self.match_case))?,
-            Ok::<_, Unwritable>(Value::Bool(self.new_session))?,
-        ]))
+        let mut members = wire::Members::with_capacity(7);
+        members.push(Value::from(20_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "find.tab")?);
+        members.push(wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "find.request")?);
+        members.push(wire::write_text(self.text.get(), 1, 1024, "find.text")?);
+        members.push(Ok::<_, Unwritable>(Value::Bool(self.forward))?);
+        members.push(Ok::<_, Unwritable>(Value::Bool(self.match_case))?);
+        members.push(Ok::<_, Unwritable>(Value::Bool(self.new_session))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -591,7 +591,7 @@ impl Item for Find {
         Ok(Self {
             tab: wire::read_integer(tab, 1, 4_294_967_295, "find.tab")?,
             request: wire::read_integer(request, 0, 9_223_372_036_854_775_807, "find.request")?,
-            text: wire::read_text(text, 1, 1024, "find.text")?,
+            text: wire::read_text(text, 1, 1024, "find.text").map(crate::wire::Personal::new)?,
             forward: wire::read_bool(forward, "find.forward")?,
             match_case: wire::read_bool(match_case, "find.match-case")?,
             new_session: wire::read_bool(new_session, "find.new-session")?,
@@ -604,11 +604,11 @@ impl Item for FindStop {
     const DEPTH: u8 = 1;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
-        Ok(Value::Array(vec![
-            Value::from(21_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "find-stop.tab")?,
-            self.selection.write(writing)?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(21_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "find-stop.tab")?);
+        members.push(self.selection.write(writing)?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -626,11 +626,11 @@ impl Item for Zoom {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(22_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "zoom.tab")?,
-            wire::write_integer(i128::from(self.percent), 25, 500, "zoom.percent")?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(22_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "zoom.tab")?);
+        members.push(wire::write_integer(i128::from(self.percent), 25, 500, "zoom.percent")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -649,11 +649,11 @@ impl Item for PrintToPdf {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(23_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "print-to-pdf.tab")?,
-            wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "print-to-pdf.request")?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(23_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "print-to-pdf.tab")?);
+        members.push(wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "print-to-pdf.request")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -672,11 +672,11 @@ impl Item for SavePage {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(24_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "save-page.tab")?,
-            wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "save-page.request")?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(24_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "save-page.tab")?);
+        members.push(wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "save-page.request")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -694,11 +694,11 @@ impl Item for Edit {
     const DEPTH: u8 = 1;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
-        Ok(Value::Array(vec![
-            Value::from(25_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "edit.tab")?,
-            self.action.write(writing)?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(25_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "edit.tab")?);
+        members.push(self.action.write(writing)?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -716,13 +716,13 @@ impl Item for Thumbnail {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(26_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "thumbnail.tab")?,
-            wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "thumbnail.request")?,
-            wire::write_integer(i128::from(self.width), 1, 16_384, "thumbnail.width")?,
-            wire::write_integer(i128::from(self.height), 1, 16_384, "thumbnail.height")?,
-        ]))
+        let mut members = wire::Members::with_capacity(5);
+        members.push(Value::from(26_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "thumbnail.tab")?);
+        members.push(wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "thumbnail.request")?);
+        members.push(wire::write_integer(i128::from(self.width), 1, 16_384, "thumbnail.width")?);
+        members.push(wire::write_integer(i128::from(self.height), 1, 16_384, "thumbnail.height")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -743,10 +743,10 @@ impl Item for OpenDevtools {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(27_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "open-devtools.tab")?,
-        ]))
+        let mut members = wire::Members::with_capacity(2);
+        members.push(Value::from(27_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "open-devtools.tab")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -764,10 +764,10 @@ impl Item for ExitFullscreen {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(28_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "exit-fullscreen.tab")?,
-        ]))
+        let mut members = wire::Members::with_capacity(2);
+        members.push(Value::from(28_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "exit-fullscreen.tab")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -784,11 +784,11 @@ impl Item for MediaControl {
     const DEPTH: u8 = 1;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
-        Ok(Value::Array(vec![
-            Value::from(29_u64),
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "media-control.tab")?,
-            self.action.write(writing)?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(29_u64));
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "media-control.tab")?);
+        members.push(self.action.write(writing)?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -805,11 +805,11 @@ impl Item for PermissionAnswer {
     const DEPTH: u8 = 1;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
-        Ok(Value::Array(vec![
-            Value::from(30_u64),
-            wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "permission-answer.request")?,
-            self.decision.write(writing)?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(30_u64));
+        members.push(wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "permission-answer.request")?);
+        members.push(self.decision.write(writing)?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -827,12 +827,12 @@ impl Item for DialogAnswer {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(31_u64),
-            wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "dialog-answer.request")?,
-            Ok::<_, Unwritable>(Value::Bool(self.accepted))?,
-            wire::write_optional(self.text.as_ref(), |inner| wire::write_text(inner, 0, 16_384, "dialog-answer.text"))?,
-        ]))
+        let mut members = wire::Members::with_capacity(4);
+        members.push(Value::from(31_u64));
+        members.push(wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "dialog-answer.request")?);
+        members.push(Ok::<_, Unwritable>(Value::Bool(self.accepted))?);
+        members.push(wire::write_optional(self.text.as_ref(), |inner| wire::write_text(inner.get(), 0, 16_384, "dialog-answer.text"))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -841,7 +841,7 @@ impl Item for DialogAnswer {
         Ok(Self {
             request: wire::read_integer(request, 0, 9_223_372_036_854_775_807, "dialog-answer.request")?,
             accepted: wire::read_bool(accepted, "dialog-answer.accepted")?,
-            text: wire::read_optional(text, |inner| wire::read_text(inner, 0, 16_384, "dialog-answer.text"))?,
+            text: wire::read_optional(text, |inner| wire::read_text(inner, 0, 16_384, "dialog-answer.text").map(crate::wire::Personal::new))?,
         })
     }
 }
@@ -851,11 +851,11 @@ impl Item for AuthAnswer {
     const DEPTH: u8 = 2;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
-        Ok(Value::Array(vec![
-            Value::from(32_u64),
-            wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "auth-answer.request")?,
-            wire::write_optional(self.credentials.as_ref(), |inner| inner.write(writing))?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(32_u64));
+        members.push(wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "auth-answer.request")?);
+        members.push(wire::write_optional(self.credentials.as_ref(), |inner| inner.write(writing))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -873,11 +873,11 @@ impl Item for CertificateProblemAnswer {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(33_u64),
-            wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "certificate-problem-answer.request")?,
-            Ok::<_, Unwritable>(Value::Bool(self.proceed))?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(33_u64));
+        members.push(wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "certificate-problem-answer.request")?);
+        members.push(Ok::<_, Unwritable>(Value::Bool(self.proceed))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -896,11 +896,11 @@ impl Item for FileChoice {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(34_u64),
-            wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "file-choice.request")?,
-            wire::write_list(&self.files, 0, 48, "file-choice.files", |item| wire::write_text(item, 1, 1024, "file-choice.files"))?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(34_u64));
+        members.push(wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "file-choice.request")?);
+        members.push(wire::write_list(&self.files, 0, 48, "file-choice.files", |item| wire::write_text(item.get(), 1, 1024, "file-choice.files"))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -908,7 +908,7 @@ impl Item for FileChoice {
         let [_, request, files] = wire::record::<3>(value, Some(34), "file-choice")?;
         Ok(Self {
             request: wire::read_integer(request, 0, 9_223_372_036_854_775_807, "file-choice.request")?,
-            files: wire::read_list(files, 0, 48, "file-choice.files", |item| wire::read_text(item, 1, 1024, "file-choice.files"))?,
+            files: wire::read_list(files, 0, 48, "file-choice.files", |item| wire::read_text(item, 1, 1024, "file-choice.files").map(crate::wire::Personal::new))?,
         })
     }
 }
@@ -919,11 +919,11 @@ impl Item for DownloadTarget {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(35_u64),
-            wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "download-target.request")?,
-            wire::write_optional(self.path.as_ref(), |inner| wire::write_text(inner, 1, 1024, "download-target.path"))?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(35_u64));
+        members.push(wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "download-target.request")?);
+        members.push(wire::write_optional(self.path.as_ref(), |inner| wire::write_text(inner.get(), 1, 1024, "download-target.path"))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -931,7 +931,7 @@ impl Item for DownloadTarget {
         let [_, request, path] = wire::record::<3>(value, Some(35), "download-target")?;
         Ok(Self {
             request: wire::read_integer(request, 0, 9_223_372_036_854_775_807, "download-target.request")?,
-            path: wire::read_optional(path, |inner| wire::read_text(inner, 1, 1024, "download-target.path"))?,
+            path: wire::read_optional(path, |inner| wire::read_text(inner, 1, 1024, "download-target.path").map(crate::wire::Personal::new))?,
         })
     }
 }
@@ -941,11 +941,11 @@ impl Item for WebauthnAnswer {
     const DEPTH: u8 = 2;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
-        Ok(Value::Array(vec![
-            Value::from(36_u64),
-            wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "webauthn-answer.request")?,
-            self.reply.write(writing)?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(36_u64));
+        members.push(wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "webauthn-answer.request")?);
+        members.push(self.reply.write(writing)?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -962,11 +962,11 @@ impl Item for NewWindowAnswer {
     const DEPTH: u8 = 2;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
-        Ok(Value::Array(vec![
-            Value::from(37_u64),
-            wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "new-window-answer.request")?,
-            wire::write_optional(self.placement.as_ref(), |inner| inner.write(writing))?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(37_u64));
+        members.push(wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "new-window-answer.request")?);
+        members.push(wire::write_optional(self.placement.as_ref(), |inner| inner.write(writing))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -984,11 +984,11 @@ impl Item for NotificationClicked {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(38_u64),
-            wire::write_integer(i128::from(self.notification), 1, 9_223_372_036_854_775_807, "notification-clicked.notification")?,
-            wire::write_optional(self.action.as_ref(), |inner| wire::write_integer(i128::from(*inner), 0, 3, "notification-clicked.action"))?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(38_u64));
+        members.push(wire::write_integer(i128::from(self.notification), 1, 9_223_372_036_854_775_807, "notification-clicked.notification")?);
+        members.push(wire::write_optional(self.action.as_ref(), |inner| wire::write_integer(i128::from(*inner), 0, 3, "notification-clicked.action"))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -1007,11 +1007,11 @@ impl Item for NotificationClosed {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(39_u64),
-            wire::write_integer(i128::from(self.notification), 1, 9_223_372_036_854_775_807, "notification-closed.notification")?,
-            Ok::<_, Unwritable>(Value::Bool(self.by_person))?,
-        ]))
+        let mut members = wire::Members::with_capacity(3);
+        members.push(Value::from(39_u64));
+        members.push(wire::write_integer(i128::from(self.notification), 1, 9_223_372_036_854_775_807, "notification-closed.notification")?);
+        members.push(Ok::<_, Unwritable>(Value::Bool(self.by_person))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -1029,19 +1029,19 @@ impl Item for SiteSettings {
     const DEPTH: u8 = 3;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
-        Ok(Value::Array(vec![
-            Value::from(40_u64),
-            wire::write_integer(i128::from(self.profile), 1, 65_535, "site-settings.profile")?,
-            wire::write_text(&self.origin, 1, 2048, "site-settings.origin")?,
-            wire::write_list(&self.permissions, 0, 24, "site-settings.permissions", |item| item.write(writing))?,
-        ]))
+        let mut members = wire::Members::with_capacity(4);
+        members.push(Value::from(40_u64));
+        members.push(wire::write_integer(i128::from(self.profile), 1, 65_535, "site-settings.profile")?);
+        members.push(wire::write_text(self.origin.get(), 1, 2048, "site-settings.origin")?);
+        members.push(wire::write_list(&self.permissions, 0, 24, "site-settings.permissions", |item| item.write(writing))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
         let [_, profile, origin, permissions] = wire::record::<4>(value, Some(40), "site-settings")?;
         Ok(Self {
             profile: wire::read_integer(profile, 1, 65_535, "site-settings.profile")?,
-            origin: wire::read_text(origin, 1, 2048, "site-settings.origin")?,
+            origin: wire::read_text(origin, 1, 2048, "site-settings.origin").map(crate::wire::Personal::new)?,
             permissions: wire::read_list(permissions, 0, 24, "site-settings.permissions", |item| PermissionSetting::read(item, reading))?,
         })
     }
@@ -1052,10 +1052,10 @@ impl Item for FilterEngine {
     const DEPTH: u8 = 1;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
-        Ok(Value::Array(vec![
-            Value::from(41_u64),
-            wire::write_optional(self.engine.as_ref(), |inner| writing.descriptor(*inner, "filter-engine.engine"))?,
-        ]))
+        let mut members = wire::Members::with_capacity(2);
+        members.push(Value::from(41_u64));
+        members.push(wire::write_optional(self.engine.as_ref(), |inner| writing.descriptor(*inner, "filter-engine.engine"))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -1072,12 +1072,12 @@ impl Item for FilterSiteSwitch {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(42_u64),
-            wire::write_integer(i128::from(self.profile), 1, 65_535, "filter-site-switch.profile")?,
-            wire::write_text(&self.origin, 1, 2048, "filter-site-switch.origin")?,
-            Ok::<_, Unwritable>(Value::Bool(self.filtering))?,
-        ]))
+        let mut members = wire::Members::with_capacity(4);
+        members.push(Value::from(42_u64));
+        members.push(wire::write_integer(i128::from(self.profile), 1, 65_535, "filter-site-switch.profile")?);
+        members.push(wire::write_text(self.origin.get(), 1, 2048, "filter-site-switch.origin")?);
+        members.push(Ok::<_, Unwritable>(Value::Bool(self.filtering))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -1085,7 +1085,7 @@ impl Item for FilterSiteSwitch {
         let [_, profile, origin, filtering] = wire::record::<4>(value, Some(42), "filter-site-switch")?;
         Ok(Self {
             profile: wire::read_integer(profile, 1, 65_535, "filter-site-switch.profile")?,
-            origin: wire::read_text(origin, 1, 2048, "filter-site-switch.origin")?,
+            origin: wire::read_text(origin, 1, 2048, "filter-site-switch.origin").map(crate::wire::Personal::new)?,
             filtering: wire::read_bool(filtering, "filter-site-switch.filtering")?,
         })
     }
@@ -1096,10 +1096,10 @@ impl Item for SafetyList {
     const DEPTH: u8 = 1;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
-        Ok(Value::Array(vec![
-            Value::from(43_u64),
-            writing.descriptor(self.list, "safety-list.list")?,
-        ]))
+        let mut members = wire::Members::with_capacity(2);
+        members.push(Value::from(43_u64));
+        members.push(writing.descriptor(self.list, "safety-list.list")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -1116,12 +1116,12 @@ impl Item for HttpsException {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(44_u64),
-            wire::write_integer(i128::from(self.profile), 1, 65_535, "https-exception.profile")?,
-            wire::write_text(&self.origin, 1, 2048, "https-exception.origin")?,
-            Ok::<_, Unwritable>(Value::Bool(self.excepted))?,
-        ]))
+        let mut members = wire::Members::with_capacity(4);
+        members.push(Value::from(44_u64));
+        members.push(wire::write_integer(i128::from(self.profile), 1, 65_535, "https-exception.profile")?);
+        members.push(wire::write_text(self.origin.get(), 1, 2048, "https-exception.origin")?);
+        members.push(Ok::<_, Unwritable>(Value::Bool(self.excepted))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -1129,7 +1129,7 @@ impl Item for HttpsException {
         let [_, profile, origin, excepted] = wire::record::<4>(value, Some(44), "https-exception")?;
         Ok(Self {
             profile: wire::read_integer(profile, 1, 65_535, "https-exception.profile")?,
-            origin: wire::read_text(origin, 1, 2048, "https-exception.origin")?,
+            origin: wire::read_text(origin, 1, 2048, "https-exception.origin").map(crate::wire::Personal::new)?,
             excepted: wire::read_bool(excepted, "https-exception.excepted")?,
         })
     }
@@ -1140,19 +1140,19 @@ impl Item for NetworkSettings {
     const DEPTH: u8 = 1;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
-        Ok(Value::Array(vec![
-            Value::from(45_u64),
-            wire::write_optional(self.proxy.as_ref(), |inner| wire::write_text(inner, 0, 1024, "network-settings.proxy"))?,
-            wire::write_optional(self.resolver.as_ref(), |inner| wire::write_text(inner, 0, 1024, "network-settings.resolver"))?,
-            wire::write_optional(self.anchors.as_ref(), |inner| writing.descriptor(*inner, "network-settings.anchors"))?,
-        ]))
+        let mut members = wire::Members::with_capacity(4);
+        members.push(Value::from(45_u64));
+        members.push(wire::write_optional(self.proxy.as_ref(), |inner| wire::write_text(inner.get(), 0, 1024, "network-settings.proxy"))?);
+        members.push(wire::write_optional(self.resolver.as_ref(), |inner| wire::write_text(inner.get(), 0, 1024, "network-settings.resolver"))?);
+        members.push(wire::write_optional(self.anchors.as_ref(), |inner| writing.descriptor(*inner, "network-settings.anchors"))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
         let [_, proxy, resolver, anchors] = wire::record::<4>(value, Some(45), "network-settings")?;
         Ok(Self {
-            proxy: wire::read_optional(proxy, |inner| wire::read_text(inner, 0, 1024, "network-settings.proxy"))?,
-            resolver: wire::read_optional(resolver, |inner| wire::read_text(inner, 0, 1024, "network-settings.resolver"))?,
+            proxy: wire::read_optional(proxy, |inner| wire::read_text(inner, 0, 1024, "network-settings.proxy").map(crate::wire::Personal::new))?,
+            resolver: wire::read_optional(resolver, |inner| wire::read_text(inner, 0, 1024, "network-settings.resolver").map(crate::wire::Personal::new))?,
             anchors: wire::read_optional(anchors, |inner| reading.descriptor(inner, "network-settings.anchors"))?,
         })
     }
@@ -1163,10 +1163,10 @@ impl Item for PkiMetadata {
     const DEPTH: u8 = 1;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
-        Ok(Value::Array(vec![
-            Value::from(46_u64),
-            writing.descriptor(self.metadata, "pki-metadata.metadata")?,
-        ]))
+        let mut members = wire::Members::with_capacity(2);
+        members.push(Value::from(46_u64));
+        members.push(writing.descriptor(self.metadata, "pki-metadata.metadata")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -1182,14 +1182,14 @@ impl Item for Fill {
     const DEPTH: u8 = 3;
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
-        Ok(Value::Array(vec![
-            Value::from(47_u64),
-            wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "fill.request")?,
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "fill.tab")?,
-            wire::write_integer(i128::from(self.frame), 1, 9_223_372_036_854_775_807, "fill.frame")?,
-            wire::write_text(&self.origin, 1, 2048, "fill.origin")?,
-            wire::write_list(&self.fields, 0, 12, "fill.fields", |item| item.write(writing))?,
-        ]))
+        let mut members = wire::Members::with_capacity(6);
+        members.push(Value::from(47_u64));
+        members.push(wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "fill.request")?);
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "fill.tab")?);
+        members.push(wire::write_integer(i128::from(self.frame), 1, 9_223_372_036_854_775_807, "fill.frame")?);
+        members.push(wire::write_text(self.origin.get(), 1, 2048, "fill.origin")?);
+        members.push(wire::write_list(&self.fields, 0, 12, "fill.fields", |item| item.write(writing))?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {
@@ -1198,7 +1198,7 @@ impl Item for Fill {
             request: wire::read_integer(request, 0, 9_223_372_036_854_775_807, "fill.request")?,
             tab: wire::read_integer(tab, 1, 4_294_967_295, "fill.tab")?,
             frame: wire::read_integer(frame, 1, 9_223_372_036_854_775_807, "fill.frame")?,
-            origin: wire::read_text(origin, 1, 2048, "fill.origin")?,
+            origin: wire::read_text(origin, 1, 2048, "fill.origin").map(crate::wire::Personal::new)?,
             fields: wire::read_list(fields, 0, 12, "fill.fields", |item| FieldValue::read(item, reading))?,
         })
     }
@@ -1210,12 +1210,12 @@ impl Item for ReaderExtract {
 
     fn write(&self, writing: &mut Writing) -> Result<Value, Unwritable> {
         let _ = writing;
-        Ok(Value::Array(vec![
-            Value::from(48_u64),
-            wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "reader-extract.request")?,
-            wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "reader-extract.tab")?,
-            wire::write_integer(i128::from(self.frame), 1, 9_223_372_036_854_775_807, "reader-extract.frame")?,
-        ]))
+        let mut members = wire::Members::with_capacity(4);
+        members.push(Value::from(48_u64));
+        members.push(wire::write_integer(i128::from(self.request), 0, 9_223_372_036_854_775_807, "reader-extract.request")?);
+        members.push(wire::write_integer(i128::from(self.tab), 1, 4_294_967_295, "reader-extract.tab")?);
+        members.push(wire::write_integer(i128::from(self.frame), 1, 9_223_372_036_854_775_807, "reader-extract.frame")?);
+        Ok(members.into_value())
     }
 
     fn read(value: &Value, reading: &mut Reading) -> Result<Self, Malformed> {

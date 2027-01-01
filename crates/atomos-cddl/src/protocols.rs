@@ -28,9 +28,10 @@ pub const WEB: Protocol = Protocol {
     options: Options {
         schema: "crates/atomos-web-protocol/protocol.cddl",
         descriptors: &["sealed-file", "socket"],
+        confidential: &["password", "pin", "filled-value"],
+        public: &["digest", "engine-version"],
         most_message: 65_536,
         roots: &["command", "event"],
-        withheld: &["webauthn-pin", "field-value"],
     },
 };
 
