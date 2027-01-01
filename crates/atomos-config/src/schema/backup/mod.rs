@@ -1933,7 +1933,7 @@ pub fn invalid(
 
 #[cfg(test)]
 mod tests {
-    use atomos_replication::copies::{self, Refusal};
+    use atomos_replication::copies::Refusal;
     use atomos_replication::generation;
     use atomos_replication::interval;
 
@@ -2939,7 +2939,6 @@ mod tests {
                 .collect::<Vec<_>>(),
             [(1, 11), (2, 20)]
         );
-        assert_eq!(copies::held_generation(&chain).to_string(), "0.2");
         assert_eq!(list.bookmarks(), [10]);
         assert_eq!(
             list.snapshots(),

@@ -8,15 +8,17 @@
 //! (`smallapp/unbound-control.c`, `send_eof`).
 //!
 //! Unbound reads a command line of at most [`LONGEST_LINE`] bytes and a
-//! record's line of at most [`LONGEST_RECORD_LINE`], and takes them apart
-//! at spaces; a name is read by its text reader (`sldns_str2wire_dname_buf`
-//! and its reader of a record), which reads `\DDD` as the byte of that
-//! decimal value. So every byte of a name's labels that is no ASCII letter,
-//! digit, `-` or `_` is written as `\DDD` -- a dot within a label, a space,
-//! a line's end and every byte past ASCII alike, as
-//! [`atomos_dns::presentation`] writes every name and record -- and a line
-//! holds nothing that ends an argument, a field or the line early: one name
-//! is one argument, one record one line, whatever their labels hold.
+//! record's line of at most 2,047 -- its 2,048 bytes for one
+//! (`MAX_STDIN_STRLINE`), less the one its end takes --, and takes them
+//! apart at spaces; a name is read by its text reader
+//! (`sldns_str2wire_dname_buf` and its reader of a record), which reads
+//! `\DDD` as the byte of that decimal value. So every byte of a name's
+//! labels that is no ASCII letter, digit, `-` or `_` is written as `\DDD`
+//! -- a dot within a label, a space, a line's end and every byte past ASCII
+//! alike, as [`atomos_dns::presentation`] writes every name and record --
+//! and a line holds nothing that ends an argument, a field or the line
+//! early: one name is one argument, one record one line, whatever their
+//! labels hold.
 //!
 //! No line atomos writes is longer than Unbound reads, by construction: a
 //! name is at most 255 bytes on the wire (RFC 1035 section 2.3.4), so its
@@ -24,13 +26,13 @@
 //! characters at the most, every byte escaped, and 1,004 with its final
 //! dot. `auth_zone_reload ` and such a name are 1,020 bytes, within
 //! [`LONGEST_LINE`]; the longest record, a pointer from such a name to
-//! another, `<name>. 4294967295 IN PTR <name>.`, is 2,027, within
-//! [`LONGEST_RECORD_LINE`]. A view's zone and the view's name together
-//! could be longer, so a zone in a view is made ([`InView::new`]) only
-//! where its longest line is within [`LONGEST_LINE`], and so is a record
-//! in a view ([`RecordInView::new`]), which Unbound reads on the command's
-//! own line; and a view's name, which Unbound reads with no escapes, holds
-//! nothing that could end it ([`View`]).
+//! another, `<name>. 4294967295 IN PTR <name>.`, is 2,027, within 2,047. A
+//! view's zone and the view's name together could be longer, so a zone in a
+//! view is made ([`InView::new`]) only where its longest line is within
+//! [`LONGEST_LINE`], and so is a record in a view ([`RecordInView::new`]),
+//! which Unbound reads on the command's own line; and a view's name, which
+//! Unbound reads with no escapes, holds nothing that could end it
+//! ([`View`]).
 //!
 //! A reload is two exchanges for whoever must know it is done: Unbound
 //! answers [`Command::Reload`] with `ok` before it reads anything, then
@@ -61,10 +63,6 @@ pub const MAGIC: &[u8; 6] = b"UBCT1 ";
 /// Unbound closes the connection on a longer one without an answer; no
 /// command written here is one (the module's paragraph says why).
 pub const LONGEST_LINE: usize = 1023;
-
-/// The longest line of a record Unbound reads, without its line's end: its
-/// 2,048 bytes for one (`MAX_STDIN_STRLINE`), less the one its end takes.
-pub const LONGEST_RECORD_LINE: usize = 2047;
 
 /// The line that ends the records of a command: the byte 0x04, the end of
 /// a transmission, and the line's end.
@@ -592,11 +590,15 @@ mod tests {
     use atomos_dns::name::Name;
 
     use super::{
-        Command, Data, InView, LONGEST_LINE, LONGEST_RECORD_LINE, LocalZoneType, MAGIC, NotAView,
-        Record, RecordInView, Servers, View, answers_nothing_where_none, carried, judged, line,
-        record_line, request,
+        Command, Data, InView, LONGEST_LINE, LocalZoneType, MAGIC, NotAView, Record, RecordInView,
+        Servers, View, answers_nothing_where_none, carried, judged, line, record_line, request,
     };
     use crate::reply::Reply;
+
+    /// The longest line of a record Unbound reads, without its line's end:
+    /// its 2,048 bytes for one (`MAX_STDIN_STRLINE`), less the one its end
+    /// takes.
+    const LONGEST_RECORD_LINE: usize = 2047;
 
     fn named(text: &str) -> Name {
         text.parse().expect("a name")
@@ -1152,9 +1154,10 @@ mod tests {
         use proptest::prelude::*;
 
         use super::super::{
-            Command, Data, InView, LONGEST_LINE, LONGEST_RECORD_LINE, LocalZoneType, MAGIC, Record,
-            RecordInView, Servers, View, carried, line, record_line, request,
+            Command, Data, InView, LONGEST_LINE, LocalZoneType, MAGIC, Record, RecordInView,
+            Servers, View, carried, line, record_line, request,
         };
+        use super::LONGEST_RECORD_LINE;
 
         fn labels() -> impl Strategy<Value = Vec<Vec<u8>>> {
             proptest::collection::vec(proptest::collection::vec(any::<u8>(), 1..=20), 0..=8)

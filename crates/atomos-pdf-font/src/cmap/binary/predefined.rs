@@ -13,11 +13,11 @@
 //! The stream decodes to the two Huffman tables every entry shares -- four
 //! bytes of their length, then the tables -- followed by the entries, each
 //! a binary `CMap` whose header gives its own length, in the order of the
-//! predefined names ([`CMapName::PREDEFINED`](crate::cmap::CMapName::PREDEFINED)).
-//! It is decoded once a process, when a predefined `CMap` is first asked
-//! for, by `atomos-archive-decoder`'s Brotli, the decoder the
-//! `BrotliDecode` filter takes too (decision 0254 section 5); it is the
-//! crate's own data, so no document's budget pays.
+//! predefined names' spellings (`SPELLINGS` in `crate::cmap`). It is
+//! decoded once a process, when a predefined `CMap` is first asked for, by
+//! `atomos-archive-decoder`'s Brotli, the decoder the `BrotliDecode` filter
+//! takes too (decision 0254 section 5); it is the crate's own data, so no
+//! document's budget pays.
 
 use std::ops::Range;
 use std::sync::LazyLock;
@@ -102,7 +102,7 @@ impl Set {
 
 #[cfg(test)]
 mod tests {
-    use crate::cmap::CMapName;
+    use crate::cmap::PREDEFINED_COUNT;
     use crate::cmap::binary::predefined::Set;
 
     /// Verifies: REQ-PDF-36. Technique: equivalence
@@ -112,7 +112,7 @@ mod tests {
     #[test]
     fn the_compiled_in_set_decodes_whole_with_an_entry_for_every_predefined_name() {
         let set = Set::get().expect("the compiled-in set decodes");
-        let count = CMapName::PREDEFINED.len();
+        let count = PREDEFINED_COUNT;
         for index in 0..count {
             let entry = set.entry(index).expect("every entry is within the data");
             assert!(

@@ -38,7 +38,7 @@ fn exercise(data: &[u8]) {
                 condition.matches_weakly(tag),
                 "a condition matches its own tags weakly"
             );
-            if !tag.is_weak() {
+            if !tag.to_string().starts_with("W/") {
                 assert!(
                     condition.matches_strongly(tag),
                     "a condition matches its own strong tags strongly"

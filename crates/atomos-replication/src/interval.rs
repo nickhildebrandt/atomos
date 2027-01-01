@@ -17,7 +17,7 @@
 //! which keeps its default unless overridden itself.
 //!
 //! A copy that keeps up is never more than an interval and a transfer
-//! behind its home, so a server lost costs at most [`worst_loss`] --
+//! behind its home, so a server lost costs at most the two together --
 //! where the copies keep up. A lost server's volume is started from a copy
 //! only by one administrator's declaration, never by itself
 //! (D-20261226-1644, D-20261227-2253): the preview shows each copy's age
@@ -129,21 +129,13 @@ fn spoken(span: Duration) -> String {
     }
 }
 
-/// The most a server's loss costs a volume copied every `interval` with a
-/// send that takes `transfer`, where the lost server does not answer and
-/// the copy kept up: its changes since the last copy that arrived.
-#[must_use]
-pub fn worst_loss(interval: Duration, transfer: Duration) -> Duration {
-    interval.saturating_add(transfer)
-}
-
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
     use proptest::prelude::{prop_assert, proptest};
 
-    use super::{FLOOR, NotMet, Scope, interval, spoken, worst_loss};
+    use super::{FLOOR, NotMet, Scope, interval, spoken};
 
     /// Verifies: REQ-REPLICATION-13. Technique: partition. Oracle: specification.
     #[test]
@@ -217,18 +209,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn the_worst_loss_is_an_interval_and_a_transfer() {
-        assert_eq!(
-            worst_loss(Duration::from_secs(300), Duration::from_secs(27)),
-            Duration::from_secs(327)
-        );
-        assert_eq!(
-            worst_loss(Duration::MAX, Duration::from_secs(27)),
-            Duration::MAX
-        );
-    }
-
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-REPLICATION-13. Technique: property. Oracle: invariant.
@@ -242,7 +222,9 @@ mod tests {
             match interval(Scope::Site, Some(point), transfer) {
                 Ok(every) => {
                     prop_assert!(every >= FLOOR);
-                    prop_assert!(worst_loss(every, transfer) <= point);
+                    // A copy that keeps up loses at most an interval and a
+                    // transfer.
+                    prop_assert!(every.saturating_add(transfer) <= point);
                     prop_assert!(every.as_secs() % 60 == 0);
                 }
                 Err(refused) => prop_assert!(refused.achievable > point),

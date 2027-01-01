@@ -1473,7 +1473,7 @@ mod keys {
         let (mut pair, client, _) = connected_between_key_updates();
         let now = pair.time;
         let connection = pair.client_connection(client);
-        connection.path_changed(now);
+        connection.path.reset(now, &connection.config);
         connection.next_crypto = None;
         connection.key_phase_size = 0;
         let mut buffer = Vec::new();
@@ -1541,7 +1541,7 @@ mod keys {
         let (mut pair, client, _) = connected();
         let now = pair.time;
         let connection = pair.client_connection(client);
-        connection.path_changed(now);
+        connection.path.reset(now, &connection.config);
         let before = connection.stats();
         let mut buffer = Vec::new();
         let transmit = connection
@@ -2110,16 +2110,27 @@ mod state {
 
     /// Verifies: REQ-QUIC-3. Technique: boundary. Oracle: specification.
     ///
-    /// RFC 9000 section 4.6: a limit of the peer's streams raised is told
-    /// to the peer by `MAX_STREAMS`, after which it opens as many more.
+    /// RFC 9000 section 4.6: as the peer's streams end and are read whole,
+    /// the limit of its streams rises and is told to it by `MAX_STREAMS`,
+    /// after which it opens as many more as ended.
     #[test]
-    fn a_raised_stream_limit_is_told_to_the_peer_who_opens_that_many() {
+    fn a_stream_limit_raised_as_streams_end_is_told_to_the_peer_who_opens_that_many() {
         let (mut pair, client, server) = connected();
-        let connection = pair.server_connection(server);
-        // Raised by more than an eighth, which is announced at once.
-        let limit = connection.max_concurrent_streams(Dir::Uni) + 100;
-        connection.set_max_concurrent_streams(Dir::Uni, var(limit));
-        assert_eq!(connection.max_concurrent_streams(Dir::Uni), limit);
+        let opened: Vec<_> = iter::from_fn(|| pair.client_streams(client).open(Dir::Uni)).collect();
+        assert_ne!(opened.len(), 0, "the peer opens streams up to its limit");
+        for &stream in &opened {
+            pair.client_send(client, stream)
+                .finish()
+                .expect("the stream finishes");
+        }
+        pair.drive();
+        for &stream in &opened {
+            assert_eq!(pair.server_streams(server).accept(Dir::Uni), Some(stream));
+            assert_eq!(
+                stream_chunks(&mut pair.server_receive(server, stream)),
+                Vec::<u8>::new()
+            );
+        }
         pair.drive();
         assert!(
             pair.client_connection(client)
@@ -2128,8 +2139,8 @@ mod state {
                 .max_streams_uni
                 >= 1
         );
-        let opened = iter::from_fn(|| pair.client_streams(client).open(Dir::Uni)).count();
-        assert_eq!(opened as u64, limit);
+        let more = iter::from_fn(|| pair.client_streams(client).open(Dir::Uni)).count();
+        assert_eq!(more, opened.len());
     }
 
     /// Verifies: REQ-QUIC-3. Technique: boundary. Oracle: specification.

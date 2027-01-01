@@ -275,8 +275,7 @@ pub fn socketpair_waiting(
 ///
 /// # Errors
 ///
-/// What the kernel answered: [`Errno::ADDRINUSE`]
-/// for one taken.
+/// What the kernel answered: `EADDRINUSE` for one taken.
 pub fn bind(socket: impl AsFd, address: &impl SocketAddress) -> Result<(), Errno> {
     raw::net::bind(socket.as_fd(), address.encoded().bytes())
 }
@@ -779,14 +778,14 @@ mod tests {
         let chosen = super::socket(AddressFamily::VSOCK, SocketType::STREAM, None).expect("made");
         super::bind(
             &chosen,
-            &SocketAddrVsock::new(SocketAddrVsock::ANY_CID, SocketAddrVsock::ANY_PORT),
+            &SocketAddrVsock::new(libc::VMADDR_CID_ANY, libc::VMADDR_PORT_ANY),
         )
         .expect("bound");
         let bound = SocketAddrVsock::try_from(super::getsockname(&chosen).expect("its address"))
             .expect("a vsock address");
-        assert_eq!(bound.cid(), SocketAddrVsock::ANY_CID);
+        assert_eq!(bound.cid(), libc::VMADDR_CID_ANY);
         assert!(
-            (1024..SocketAddrVsock::ANY_PORT).contains(&bound.port()),
+            (1024..libc::VMADDR_PORT_ANY).contains(&bound.port()),
             "{bound:?}"
         );
     }
@@ -1141,8 +1140,9 @@ mod tests {
             super::bind(
                 &again,
                 &SocketAddrUnix::new_abstract_name(name.as_bytes()).expect("short")
-            ),
-            Err(Errno::ADDRINUSE)
+            )
+            .map_err(Errno::raw_os_error),
+            Err(libc::EADDRINUSE)
         );
         assert_eq!(
             super::getsockname(&named).expect("its address").family(),

@@ -507,7 +507,8 @@ pub(crate) const RULE: Rule = Rule {
             files: &[(
                 "crates/atomos-alpha/tests/golden.rs",
                 "fn held(path: &Path, made: &str) {\n    \
-                 if atomos_testkit::golden::Mode::asked().blesses() {\n        \
+                 if atomos_testkit::golden::Mode::asked()\n        \
+                 == Mode::of(Some(\"1\".as_ref()))\n    {\n        \
                  std::fs::write(path, made).expect(\"written\");\n    }\n}",
             )],
             links: &[],

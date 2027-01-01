@@ -548,10 +548,12 @@ mod tests {
         ] {
             assert_eq!(Outcome::of(Err(status)), Outcome::Refused(status));
         }
+        // PAM_AUTHINFO_UNAVAIL (9), PAM_CONV_ERR (19) and PAM_SYSTEM_ERR
+        // (4), as Linux-PAM answers.
         for status in [
-            Status::AUTHINFO_UNAVAIL,
-            Status::CONV_ERR,
-            Status::SYSTEM_ERR,
+            Status::from_raw(9),
+            Status::from_raw(19),
+            Status::from_raw(4),
         ] {
             assert_eq!(Outcome::of(Err(status)), Outcome::Unavailable(status));
         }
@@ -565,7 +567,7 @@ mod tests {
             "refused (PAM_ACCT_EXPIRED)"
         );
         assert_eq!(
-            said(Outcome::Unavailable(Status::CONV_ERR)),
+            said(Outcome::Unavailable(Status::from_raw(19))),
             "failed closed (PAM_CONV_ERR)"
         );
         assert_eq!(

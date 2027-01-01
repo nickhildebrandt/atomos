@@ -1741,11 +1741,11 @@ mod tests {
             Err(Error::Missing { .. })
         ));
         assert!(matches!(
-            vault.activate("absent", &crate::generation::Delivered::to_no_holder(), 1),
+            vault.activate("absent", &crate::generation::Delivered::of([]), 1),
             Err(Error::Missing { .. })
         ));
         assert!(matches!(
-            vault.retire("absent", &crate::generation::Delivered::to_no_holder()),
+            vault.retire("absent", &crate::generation::Delivered::of([])),
             Err(Error::Missing { .. })
         ));
         vault.put_made("made", &secret("one"), 1).expect("made");

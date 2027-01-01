@@ -703,7 +703,7 @@ fn what_the_kernel_holds_follows_the_plan_and_the_facts() {
             // The LAN's address taken out of the plan: another's secondary
             // address of its subnet stays.
             ip(&["address", "add", "192.168.10.2/24", "dev", "lan"]);
-            let mut plan = gateway().into_plan();
+            let mut plan = (*gateway()).clone();
             plan.addresses
                 .retain(|address| address.link.word() != "lan");
             let plan = plan.ordered().expect("an order");

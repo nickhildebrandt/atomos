@@ -45,12 +45,6 @@ impl Number {
     /// The integer one.
     pub const ONE: Self = Self(Value::Integer(1));
 
-    /// The integer `value`.
-    #[must_use]
-    pub fn from_i32(value: i32) -> Self {
-        Self(Value::Integer(i64::from(value)))
-    }
-
     /// The real `value`.
     #[must_use]
     pub fn from_f32(value: f32) -> Self {

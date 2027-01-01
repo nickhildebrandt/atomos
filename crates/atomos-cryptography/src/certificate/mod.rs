@@ -1959,16 +1959,17 @@ pub(crate) mod tests {
             assert_eq!(issued.serial().expect("the serial"), contents, "{number}");
         }
         // A negative serial, which RFC 5280 forbids and a certificate
-        // made elsewhere may still carry: two's complement, minimal.
+        // made elsewhere may still carry: two's complement, minimal. The
+        // numbers in hexadecimal: -1, -128, -129, -256 and -255.
         for (number, contents) in [
             ("-1", vec![0xff]),
-            ("-128", vec![0x80]),
-            ("-129", vec![0xff, 0x7f]),
-            ("-256", vec![0xff, 0x00]),
-            ("-255", vec![0xff, 0x01]),
+            ("-80", vec![0x80]),
+            ("-81", vec![0xff, 0x7f]),
+            ("-100", vec![0xff, 0x00]),
+            ("-FF", vec![0xff, 0x01]),
         ] {
             let mut builder = atomos_openssl::x509::X509Builder::new().expect("a builder");
-            let serial = atomos_openssl::bn::BigNum::from_dec_str(number).expect("a number");
+            let serial = atomos_openssl::bn::BigNum::from_hex_str(number).expect("a number");
             builder
                 .set_serial_number(&serial.to_asn1_integer().expect("an INTEGER"))
                 .expect("set");

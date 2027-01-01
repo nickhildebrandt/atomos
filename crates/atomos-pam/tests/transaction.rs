@@ -124,7 +124,8 @@ fn what_the_modules_answer_is_handed_back_whole() {
         ("auth required pam_deny.so\n", Status::AUTH_ERR),
         (
             "auth required pam_debug.so auth=authinfo_unavail\n",
-            Status::AUTHINFO_UNAVAIL,
+            // PAM_AUTHINFO_UNAVAIL, as Linux-PAM numbers it.
+            Status::from_raw(9),
         ),
         (
             "auth required pam_debug.so auth=user_unknown\n",

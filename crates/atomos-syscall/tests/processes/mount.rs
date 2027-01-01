@@ -14,7 +14,7 @@ use atomos_syscall::io::take_inherited;
 use atomos_syscall::mount::{
     MountAttributes, MountFlags, MountPropagationFlags, UnmountFlags, fsconfig_create,
     fsconfig_set_flag, fsconfig_set_string, fsmount, fsopen, mount, mount_bind, mount_change,
-    mount_move, mount_remount, mount_remount_bind, move_mount_attach, unmount,
+    mount_move, mount_remount_bind, move_mount_attach, unmount,
 };
 use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
 use atomos_syscall_process::Errno;
@@ -28,10 +28,6 @@ pub(crate) const TESTS: &[Test] = &[
     Test {
         name: "a_file_system_is_mounted_bound_moved_and_unmounted_in_a_namespace",
         body: a_file_system_is_mounted_bound_moved_and_unmounted_in_a_namespace,
-    },
-    Test {
-        name: "a_tmpfs_remounted_holds_what_its_new_options_say",
-        body: a_tmpfs_remounted_holds_what_its_new_options_say,
     },
     Test {
         name: "mounting_without_the_right_to_is_refused",
@@ -64,10 +60,6 @@ pub(crate) const PARTS: &[Part] = &[
     Part {
         name: "mounted_in_namespace",
         run: mounted_in_namespace,
-    },
-    Part {
-        name: "remounted_with_options",
-        run: remounted_with_options,
     },
     Part {
         name: "mounting_refused",
@@ -180,46 +172,6 @@ fn mounted_in_namespace() -> Result<(), String> {
     })
 }
 
-/// Verifies: Q-308. Technique: boundary (its files, one more; less than it
-/// holds); oracle: specification (tmpfs(5), `nr_inodes=`) -- a tmpfs holds
-/// the files it was given and no more, its root one of them, and a remount
-/// gives it more, never less than it holds.
-fn a_tmpfs_remounted_holds_what_its_new_options_say() -> Result<(), Failed> {
-    let directory = tempfile::tempdir().map_err(|error| said(&error))?;
-    std::fs::create_dir(directory.path().join("room")).map_err(|error| said(&error))?;
-    let start = Start::bare().set(DIRECTORY, directory.path().to_string_lossy());
-    ran("remounted_with_options", start)?.passed()
-}
-
-fn remounted_with_options() -> Result<(), String> {
-    let place = the_test_s_directory()?.join("room");
-    let made = |name: &str| std::fs::write(place.join(name), b"").is_ok();
-    in_namespaces()?;
-    done(
-        "/ made private",
-        mount_change(
-            "/",
-            MountPropagationFlags::PRIVATE | MountPropagationFlags::REC,
-        ),
-    )?;
-    done(
-        "a tmpfs of two files mounted",
-        mount("tmpfs", &place, "tmpfs", MountFlags::empty(), "nr_inodes=2"),
-    )?;
-    check(made("one") && !made("two"), || {
-        "not two files, its root one of them".to_owned()
-    })?;
-    done("remounted to three", mount_remount(&place, "nr_inodes=3"))?;
-    check(made("two") && !made("three"), || {
-        "not three files after the remount".to_owned()
-    })?;
-    let less = mount_remount(&place, "nr_inodes=2");
-    check(less == Err(Errno::INVAL), || {
-        format!("remounted to less than it holds: {less:?}")
-    })?;
-    done("unmounted", unmount(&place, UnmountFlags::empty()))
-}
-
 /// Technique: partition (each call, without `CAP_SYS_ADMIN`; a path with a
 /// NUL); oracle: mount(2) and umount2(2) -- `EPERM` without the capability
 /// -- and the path's contract that a NUL inside is `EINVAL` before the
@@ -251,7 +203,6 @@ fn mounting_refused() -> Result<(), String> {
             "mount_change",
             mount_change(&place, MountPropagationFlags::PRIVATE),
         ),
-        ("mount_remount", mount_remount(&place, "")),
         ("unmount", unmount(&place, UnmountFlags::empty())),
     ] {
         check(answered == Err(Errno::PERM), || {

@@ -64,10 +64,10 @@
 //! asked: it goes by unicast to each host its pair reaches, from the
 //! machine's own address with the unicast-response bit set (section 5.4),
 //! and what is kept of their answers, which come back to that address
-//! ([`Reflector::heard_directly`]), goes by unicast to the asker alone -- a
-//! legacy one as section 6.7 asks, another as a unicast response (section
-//! 6) -- and is remembered nowhere, so that no goodbye says it to the
-//! others either.
+//! ([`Reflector::heard_directly_within`]), goes by unicast to the asker
+//! alone -- a legacy one as section 6.7 asks, another as a unicast response
+//! (section 6) -- and is remembered nowhere, so that no goodbye says it to
+//! the others either.
 //!
 //! **Within the link's zones:** a record or a question whose name lies
 //! beyond them ([`atomos_mdns::link::Link::holds`]: `local.`, the
@@ -724,31 +724,16 @@ impl Reflector {
         }
     }
 
-    /// What a datagram heard at the machine's own address on `network`,
-    /// from `from` at `now`, comes to: a host's answer to the questions
-    /// asked within the network. Where it answers a question a host of the
-    /// network asked to be answered by multicast -- from port 5353, its
-    /// unicast-response bit clear (RFC 6762 sections 5.4 and 6) -- what is
-    /// kept of it is multicast into the network and remembered as the pair
-    /// passed it, as an announcement heard there is; to every other asker
-    /// it answers, a legacy one or one that asked for a unicast answer, it
-    /// goes by unicast, and is remembered nowhere.
-    ///
-    /// # Errors
-    ///
-    /// [`Ignored`]: why nothing of it is reflected.
-    pub fn heard_directly(
-        &mut self,
-        network: &str,
-        from: SocketAddrV4,
-        datagram: &[u8],
-        now: Instant,
-    ) -> Result<Outcome, Ignored> {
-        self.heard_directly_within(network, from, datagram, usize::MAX, now)
-    }
-
-    /// [`Reflector::heard_directly`], sending for `datagram` at most `most`
-    /// bytes in all, as [`Reflector::heard_within`] does.
+    /// What a datagram heard at the machine's own address on `network`, from
+    /// `from` at `now`, comes to, sending for it at most `most` bytes in
+    /// all, as [`Reflector::heard_within`] does: a host's answer to the
+    /// questions asked within the network. Where it answers a question a
+    /// host of the network asked to be answered by multicast -- from port
+    /// 5353, its unicast-response bit clear (RFC 6762 sections 5.4 and 6) --
+    /// what is kept of it is multicast into the network and remembered as
+    /// the pair passed it, as an announcement heard there is; to every other
+    /// asker it answers, a legacy one or one that asked for a unicast
+    /// answer, it goes by unicast, and is remembered nowhere.
     ///
     /// # Errors
     ///

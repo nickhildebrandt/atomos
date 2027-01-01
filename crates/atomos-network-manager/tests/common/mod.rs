@@ -50,6 +50,7 @@ use atomos_network_manager::model::{Kind, Model};
 use atomos_network_manager::netlink::devices::DeviceFamilies;
 use atomos_network_manager::netlink::netfilter::protection;
 use atomos_network_manager::netlink::{DEVICES, Error, Rtnetlink, Socket, Waited};
+use atomos_network_manager::profile::Profile;
 use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::profile::store::Profiles;
 use atomos_network_manager::program::{FIELDS, Keeper, Surroundings, Waiting, run};
@@ -1256,6 +1257,15 @@ pub(crate) fn catalogued(recording: &Recording) {
 /// A link's name.
 pub(crate) fn name(text: &str) -> InterfaceName {
     InterfaceName::try_from(text.to_owned()).expect("a link's name")
+}
+
+/// The profile `layer` has joined on `link`, where one is: its profile of
+/// the key joined there.
+pub(crate) fn joined_on<'a>(layer: &'a Layer, link: &InterfaceName) -> Option<&'a Profile> {
+    layer
+        .joined()
+        .get(link)
+        .and_then(|key| layer.profiles().get(key))
 }
 
 /// A prefix.

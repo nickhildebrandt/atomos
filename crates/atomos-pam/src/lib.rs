@@ -86,24 +86,12 @@ pub type Answer = atomos_secret::Bytes;
 pub struct Status(i32);
 
 impl Status {
-    /// `PAM_OPEN_ERR`: a module of the stack could not be loaded.
-    pub const OPEN_ERR: Self = Self(ffi::PAM_OPEN_ERR);
-    /// `PAM_SERVICE_ERR`: the service's stack is wrong.
-    pub const SERVICE_ERR: Self = Self(ffi::PAM_SERVICE_ERR);
-    /// `PAM_SYSTEM_ERR`: a module failed for a reason of the system's.
-    pub const SYSTEM_ERR: Self = Self(ffi::PAM_SYSTEM_ERR);
-    /// `PAM_BUF_ERR`: the memory ran out, or an answer could not be handed
-    /// to PAM.
-    pub const BUF_ERR: Self = Self(ffi::PAM_BUF_ERR);
     /// `PAM_PERM_DENIED`: refused.
     pub const PERM_DENIED: Self = Self(ffi::PAM_PERM_DENIED);
     /// `PAM_AUTH_ERR`: the authentication failed -- a wrong password.
     pub const AUTH_ERR: Self = Self(ffi::PAM_AUTH_ERR);
     /// `PAM_CRED_INSUFFICIENT`: the credentials do not suffice.
     pub const CRED_INSUFFICIENT: Self = Self(ffi::PAM_CRED_INSUFFICIENT);
-    /// `PAM_AUTHINFO_UNAVAIL`: what the authentication needs could not be
-    /// reached; it fails closed (desktop-quality SE-24).
-    pub const AUTHINFO_UNAVAIL: Self = Self(ffi::PAM_AUTHINFO_UNAVAIL);
     /// `PAM_USER_UNKNOWN`: no such account.
     pub const USER_UNKNOWN: Self = Self(ffi::PAM_USER_UNKNOWN);
     /// `PAM_MAXTRIES`: a module's own limit of attempts is reached.
@@ -113,12 +101,8 @@ impl Status {
     pub const NEW_AUTHTOK_REQD: Self = Self(ffi::PAM_NEW_AUTHTOK_REQD);
     /// `PAM_ACCT_EXPIRED`: the account has expired.
     pub const ACCT_EXPIRED: Self = Self(ffi::PAM_ACCT_EXPIRED);
-    /// `PAM_CONV_ERR`: the conversation failed.
-    pub const CONV_ERR: Self = Self(ffi::PAM_CONV_ERR);
     /// `PAM_AUTHTOK_ERR`: a new password could not be had.
     pub const AUTHTOK_ERR: Self = Self(ffi::PAM_AUTHTOK_ERR);
-    /// `PAM_ABORT`: the transaction must end now.
-    pub const ABORT: Self = Self(ffi::PAM_ABORT);
     /// `PAM_BAD_ITEM`: an item the call does not take, or a string with a
     /// NUL inside, which no C string can carry.
     pub const BAD_ITEM: Self = Self(ffi::PAM_BAD_ITEM);
@@ -252,9 +236,9 @@ pub struct Message {
 pub trait Conversation {
     /// The answers to `messages`, one for each in order -- `None` for a
     /// message that is not a prompt -- or `None` to fail the conversation,
-    /// which fails the call that led to it with [`Status::CONV_ERR`]. An
-    /// answer with a NUL in it, or longer than the 512 bytes Linux-PAM's
-    /// modules take, fails it with [`Status::BUF_ERR`].
+    /// which fails the call that led to it with `PAM_CONV_ERR`. An answer
+    /// with a NUL in it, or longer than the 512 bytes Linux-PAM's modules
+    /// take, fails it with `PAM_BUF_ERR`.
     fn converse(&mut self, messages: &[Message]) -> Option<Vec<Option<Answer>>>;
 }
 
@@ -316,9 +300,8 @@ impl Pam {
     ///
     /// # Errors
     ///
-    /// What PAM answered -- [`Status::SYSTEM_ERR`] where the service has no
-    /// stack and no `other` -- or [`Status::BAD_ITEM`] where a string holds
-    /// a NUL.
+    /// What PAM answered -- `PAM_SYSTEM_ERR` where the service has no stack
+    /// and no `other` -- or [`Status::BAD_ITEM`] where a string holds a NUL.
     pub fn start(
         service: &str,
         user: Option<&str>,
@@ -345,8 +328,8 @@ impl Pam {
     /// # Errors
     ///
     /// What PAM answered: [`Status::AUTH_ERR`] for a wrong password,
-    /// [`Status::USER_UNKNOWN`], [`Status::AUTHINFO_UNAVAIL`],
-    /// [`Status::MAXTRIES`], [`Status::CONV_ERR`] and the rest.
+    /// [`Status::USER_UNKNOWN`], `PAM_AUTHINFO_UNAVAIL`,
+    /// [`Status::MAXTRIES`], `PAM_CONV_ERR` and the rest.
     pub fn authenticate(&mut self, flags: Flags) -> Result<(), Status> {
         checked(self.0.authenticate(flags.bits()))
     }
@@ -389,7 +372,7 @@ impl Pam {
 
 #[cfg(test)]
 mod tests {
-    use super::{Status, Style};
+    use super::{Status, Style, ffi};
 
     #[test]
     fn a_status_is_named_as_linux_pam_names_it() {
@@ -398,20 +381,20 @@ mod tests {
         assert_eq!(Status::from_raw(31).name(), "PAM_INCOMPLETE");
         assert_eq!(Status::from_raw(32).name(), "status 32");
         assert_eq!(Status::from_raw(-1).name(), "status -1");
-        assert_eq!(Status::CONV_ERR.as_raw(), 19);
+        assert_eq!(Status::from_raw(ffi::PAM_CONV_ERR).as_raw(), 19);
         assert_eq!(
-            Status::AUTHINFO_UNAVAIL.to_string(),
+            Status::from_raw(ffi::PAM_AUTHINFO_UNAVAIL).to_string(),
             "PAM answered PAM_AUTHINFO_UNAVAIL"
         );
         for (status, name) in [
-            (Status::OPEN_ERR, "PAM_OPEN_ERR"),
-            (Status::SERVICE_ERR, "PAM_SERVICE_ERR"),
-            (Status::SYSTEM_ERR, "PAM_SYSTEM_ERR"),
-            (Status::BUF_ERR, "PAM_BUF_ERR"),
+            (Status::from_raw(ffi::PAM_OPEN_ERR), "PAM_OPEN_ERR"),
+            (Status::from_raw(ffi::PAM_SERVICE_ERR), "PAM_SERVICE_ERR"),
+            (Status::from_raw(ffi::PAM_SYSTEM_ERR), "PAM_SYSTEM_ERR"),
+            (Status::from_raw(ffi::PAM_BUF_ERR), "PAM_BUF_ERR"),
             (Status::PERM_DENIED, "PAM_PERM_DENIED"),
             (Status::CRED_INSUFFICIENT, "PAM_CRED_INSUFFICIENT"),
             (Status::ACCT_EXPIRED, "PAM_ACCT_EXPIRED"),
-            (Status::ABORT, "PAM_ABORT"),
+            (Status::from_raw(ffi::PAM_ABORT), "PAM_ABORT"),
         ] {
             assert_eq!(status.name(), name);
         }

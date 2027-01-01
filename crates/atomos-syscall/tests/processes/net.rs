@@ -815,10 +815,7 @@ fn vsock_reserved_refused() -> Result<(), String> {
     without_capabilities()?;
     let reserved = socket(AddressFamily::VSOCK, SocketType::STREAM, None)
         .map_err(|error| format!("a socket: {}", said(&error)))?;
-    let bound = bind(
-        &reserved,
-        &SocketAddrVsock::new(SocketAddrVsock::ANY_CID, 1023),
-    );
+    let bound = bind(&reserved, &SocketAddrVsock::new(libc::VMADDR_CID_ANY, 1023));
     check(bound == Err(Errno::ACCESS), || {
         format!("port 1023: {bound:?}")
     })

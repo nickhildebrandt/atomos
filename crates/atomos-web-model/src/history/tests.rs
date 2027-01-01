@@ -144,18 +144,6 @@ fn clearing_a_span_or_a_site_takes_their_visits_and_their_pages_away() {
     assert!(cleared.page("https://www.c.org/x").is_none());
     assert_eq!(cleared.visits().len(), 3);
     assert_eq!(index.cleared(Span::ALL).pages(), []);
-    let recent: Vec<&str> = index
-        .visited_within(Span {
-            start: at(15),
-            end: at(31),
-        })
-        .iter()
-        .map(|page| page.address().text())
-        .collect();
-    assert_eq!(
-        recent,
-        ["https://www.c.org/x", "https://a.org/", "https://b.org/"]
-    );
 }
 
 #[test]
