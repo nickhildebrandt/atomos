@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A query of names and values (RFC 3986 section 3.4 as HTML's forms and
 //! every web service write one): pairs apart by `&`, each a name and,

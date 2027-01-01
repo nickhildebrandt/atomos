@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! GNU gettext's message catalogues: a PO file read, held complete against
 //! its template and written, and the MO file the C library looks a

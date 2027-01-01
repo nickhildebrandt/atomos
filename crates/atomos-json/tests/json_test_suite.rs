@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The reader held to `JSONTestSuite`'s verdicts on RFC 8259: every text the
 //! suite says a parser must accept (`y_`) reads as a `Value` -- from bytes,

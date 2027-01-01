@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The evaluators of the runtime entries: one function a check, which
 //! takes what the check's inputs are -- as its readers give them, in their

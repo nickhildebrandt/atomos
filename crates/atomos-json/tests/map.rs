@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `Map` of a JSON object as a program uses it: each method's effect on
 //! the members, each iterator front to back and back to front with its

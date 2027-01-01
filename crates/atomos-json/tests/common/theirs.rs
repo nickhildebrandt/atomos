@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The unchanged `serde_json` 1.0.157's reading, as the differential tests
 //! compare atomos-json's with it: the value read, as text, or [`REFUSED`] --

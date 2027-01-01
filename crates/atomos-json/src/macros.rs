@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Follows `serde_json`: `src/macros.rs`; changed for atomos, its values handed
 //! to `json_value`.

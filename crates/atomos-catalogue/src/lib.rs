@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The shape of the catalogue of findings (CONTRIBUTING §6a,
 //! [decision 0154](../../../docs/decisions/0154-one-taxonomy-of-findings.md),

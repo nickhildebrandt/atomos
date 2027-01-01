@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The one reader of URI references (RFC 3986) with their resolution
 //! against a base (decision 0405 point 7) and their normal form, the one

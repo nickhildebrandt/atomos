@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A `file` URI (RFC 8089): `file:`, an authority after `//` or none, and
 //! an absolute path, percent-encoded (RFC 3986 section 2.1, [`percent`]).

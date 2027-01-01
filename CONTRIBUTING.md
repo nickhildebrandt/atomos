@@ -15957,8 +15957,9 @@ commit**, as its manifest's `license` says, and **the rest of atomos stays
 Apache-2.0**. What atomos writes for the desktop without deriving from
 GNOME -- the kit every app is built on (`atomos-desktop-kit`), its test
 harness (`atomos-desktop-testkit`) and the message catalogues
-(`atomos-gettext`) -- stays Apache-2.0, so that the boundary is no wider
-than the port.
+(`atomos-gettext`) -- stays outside the GPL's boundary, so that the boundary
+is no wider than the port: the kit and the harness are Apache-2.0, and the
+catalogues, a shared part, `MIT OR Apache-2.0`.
 
 - **What links a port is conveyed under the GPL.** A GPL crate may depend
   on atomos's Apache crates -- Apache-2.0 code may be combined into a GPLv3

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The `Value`, its `Map` and its `Number` as a program holds them: a JSON
 //! Pointer (RFC 6901) resolved, shared and mutable; a value compared with

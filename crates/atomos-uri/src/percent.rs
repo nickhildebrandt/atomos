@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! Percent-encoding, RFC 3986 section 2.1: a byte written as `%` and the
 //! two hexadecimal digits of its value.

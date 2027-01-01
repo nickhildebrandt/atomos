@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! How a reading is judged: a row of the one table of thresholds, a list
 //! of a source's states, or the marks a source states itself.

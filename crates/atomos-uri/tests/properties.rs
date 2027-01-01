@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The reader and the codecs over generated input. A reference that reads
 //! is written back as itself and reads as the same reference again, and

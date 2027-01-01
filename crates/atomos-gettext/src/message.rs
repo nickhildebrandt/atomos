@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! A message as the code names it: the `msgid` a program hands
 //! `gettext(3)`, with its `msgctxt` and its plural form where it has them.

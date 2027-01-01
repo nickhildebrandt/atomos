@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
 //! The list of messages a desktop app's catalogues do not translate yet,
 //! `po/untranslated.tsv` (the desktop's rulebook, R9.5), read here for the
