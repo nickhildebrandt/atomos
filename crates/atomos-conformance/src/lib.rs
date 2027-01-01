@@ -122,6 +122,7 @@ mod panics;
 pub mod pathspec;
 mod pauses;
 mod pictures;
+pub mod pins;
 mod places;
 mod preconditions;
 mod processor;
@@ -154,6 +155,7 @@ pub mod technology_register;
 pub mod terminal_tables;
 mod test_code;
 mod testing;
+pub mod tools;
 mod transient;
 mod unsafety;
 mod upstreams;
@@ -762,6 +764,7 @@ pub const RULES: &[Rule] = &[
     testing::GATES,
     oracles::PINS,
     oracles::ASKED,
+    pins::RULE,
     testing::BUDGETS,
     licence_headers::RULE,
     processor::RULE,
@@ -1311,6 +1314,7 @@ mod tests {
         "C-TESTCODE-4",
         "C-ORACLES-1",
         "C-ORACLES-2",
+        "C-PINS-1",
         "C-BUDGETS-3",
         "C-LICENCE-2",
         "C-PROCESSOR-1",

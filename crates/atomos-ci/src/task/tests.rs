@@ -1875,7 +1875,7 @@ fn a_setup_fails_by_name_and_for_the_drivers_only_without_a_scope() {
     let lacked = crate::tools::Left {
         lacking: vec![crate::tools::Missing {
             tool: crate::tools::Tool {
-                kind: crate::tools::Kind::Cargo,
+                kind: atomos_conformance::tools::Kind::Cargo,
                 name: "cargo-deny".to_owned(),
                 version: Some("0.20.2".to_owned()),
                 stages: vec![Stage::Deps],
@@ -1971,7 +1971,7 @@ fn a_failed_installer_fails_the_setup_whatever_a_second_look_finds() {
     let lacked = crate::tools::Left {
         lacking: vec![crate::tools::Missing {
             tool: crate::tools::Tool {
-                kind: crate::tools::Kind::Cargo,
+                kind: atomos_conformance::tools::Kind::Cargo,
                 name: "cargo-deny".to_owned(),
                 version: Some("0.20.2".to_owned()),
                 stages: vec![Stage::Deps],
