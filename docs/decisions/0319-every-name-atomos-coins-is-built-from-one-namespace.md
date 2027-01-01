@@ -86,7 +86,11 @@ QEMU's `org.qemu` (added by foldtrainf: the D-Bus display's
 monitors by, and the name the display owns on its bus) and the MPRIS
 specification's `org.mpris` (added by foldtrainf: the media players'
 `org.mpris.MediaPlayer2.Player`, which `bluetoothd` calls and the drivers'
-bus policy is tested against)
+bus policy is tested against) and AT-SPI's `org.a11y` (added 2027-01-01
+by accessbusclosed: the accessibility bus's launcher's `org.a11y.Bus`,
+which nothing of atomos serves (D-20261226-1638) and which a test's
+stand-in owns, to show that no program of a session asks it,
+attack-r62-1; its names are listed as GNOME's are, `org.a11y.Bus` alone)
 -- each a standard or the project that
 defines an interface atomos implements or speaks to, added when atomos
 first serves or asks for one of its names. Both check the name as it is

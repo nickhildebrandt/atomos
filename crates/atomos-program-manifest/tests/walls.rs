@@ -329,12 +329,16 @@ fn a_program_of_a_person_s_session_opens_a_local_socket_beside_its_network_s() {
     assert_eq!(kernel.walls().families(), [AddressFamily::Netlink]);
 }
 
-/// Requirement (01-sessionunits item 4): the session's environment is one
-/// typed list, each variable once, in a fixed order. Technique: one list
-/// read back whole. Oracle: the variables' own documents --
-/// `WAYLAND_DISPLAY` (wayland-client), `XDG_SESSION_TYPE` (`pam_systemd(8)`),
-/// `GSETTINGS_SCHEMA_DIR` (GIO's `GSettingsSchemaSource`) and
-/// `GST_PLUGIN_FEATURE_RANK` (GStreamer's running guide).
+/// Requirement (01-sessionunits item 4; accessbusclosed item 1): the
+/// session's environment is one typed list, each variable once, in a fixed
+/// order, GTK's and Chromium's accessibility among it as off. Technique:
+/// one list read back whole. Oracle: the variables' own documents --
+/// `WAYLAND_DISPLAY` (wayland-client), `XDG_SESSION_TYPE`
+/// (`pam_systemd(8)`), `GSETTINGS_SCHEMA_DIR` (GIO's
+/// `GSettingsSchemaSource`), `GST_PLUGIN_FEATURE_RANK` (GStreamer's running
+/// guide), `GTK_A11Y` (GTK's "Running and debugging GTK applications":
+/// `none`) -- and Chromium's `ACCESSIBILITY_ENABLED` as the desktop image
+/// measured it (`0`: nothing asked of `org.a11y.Bus`).
 #[test]
 fn the_session_s_environment_says_each_variable_once_in_its_order() {
     let session = SessionEnvironment {
@@ -355,6 +359,8 @@ fn the_session_s_environment_says_each_variable_once_in_its_order() {
             ("XDG_SESSION_TYPE", "wayland"),
             ("GSETTINGS_SCHEMA_DIR", "/usr/share/schemas"),
             ("GST_PLUGIN_FEATURE_RANK", "vp8dec:NONE"),
+            ("GTK_A11Y", "none"),
+            ("ACCESSIBILITY_ENABLED", "0"),
         ]
         .map(|(name, value)| (name.to_owned(), value.to_owned()))
     );
@@ -429,6 +435,50 @@ fn each_kind_says_whether_it_tells_its_manager_starts_as_it_runs_and_ends() {
         assert_eq!(kind.tells_its_manager(), tells, "{kind:?}");
         assert_eq!(kind.starts_as_it_runs(), starts_as_it_runs, "{kind:?}");
         assert_eq!(kind.ends(), ends, "{kind:?}");
+    }
+}
+
+proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: REQ-BUS-176. Technique: property, over the values a
+    /// session's list is made of, read back by the variables' own names.
+    /// Oracle: GTK's documented switch (`GTK_A11Y`, `none`) and Chromium's
+    /// as measured.
+    ///
+    /// Whatever the session's display, schemas and ranks say, its list
+    /// tells every program of the session `GTK_A11Y=none` and
+    /// `ACCESSIBILITY_ENABLED=0`, each once -- so that neither a GTK
+    /// program nor Chromium asks whoever owns `org.a11y.Bus` (accessbusclosed
+    /// items 1 and 2, attack-r62-1) --, and each of its words names one
+    /// variable once.
+    #[test]
+    fn every_session_s_list_says_accessibility_off_once(
+        display in "[ -~]{0,40}",
+        schemas in "[ -~]{0,40}",
+        decoder_ranks in "[ -~]{0,40}",
+    ) {
+        let said: Vec<(String, String)> = SessionEnvironment {
+            display,
+            schemas,
+            decoder_ranks,
+        }
+        .variables()
+        .into_iter()
+        .map(|(variable, value)| (variable.to_string(), value))
+        .collect();
+        for (switch, off) in [("GTK_A11Y", "none"), ("ACCESSIBILITY_ENABLED", "0")] {
+            let said_of: Vec<&str> = said
+                .iter()
+                .filter(|(name, _)| name == switch)
+                .map(|(_, value)| value.as_str())
+                .collect();
+            proptest::prop_assert_eq!(said_of, [off]);
+        }
+        let mut names: Vec<&str> = said.iter().map(|(name, _)| name.as_str()).collect();
+        names.sort_unstable();
+        names.dedup();
+        proptest::prop_assert_eq!(names.len(), said.len());
     }
 }
 
