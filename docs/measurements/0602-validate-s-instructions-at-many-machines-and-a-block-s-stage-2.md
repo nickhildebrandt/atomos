@@ -262,6 +262,34 @@ cut 8's front, +87.05 M at the reference (f3b605cf63a 1,010.1 M to
 31653bb2a31 1,097.1 M), that the speed line places (R184-2 (a)); the
 rows are set anew from the count in each cut's closing commit.
 
+## What validate holds at once (2027-01-01, linejoin; archreview-r181 R181-6 (a))
+
+needsonce keeps every machine's derived claims and proofs for the
+command, so the heap `atomos validate` holds grows with a project's
+machines where its instructions fell (archreview-r181: 0.772 MB a
+machine on lj-cut8, 59.88 MB at 71 against develop's 10.3 MB). The
+bench now asks Valgrind's DHAT for the most bytes of the heap held at
+once, its `At t-gmax` line, over the grown reference, and holds it to
+its own row, `validate-peak-many`. Measured on atomos-build20 over one
+release build of cut 10's first group with R181-6 (d) (11aadaa1448),
+the project made by the count itself
+(`~/tcc/offload-logs/linejoin-c10-r181a-dhat.log`):
+
+| Run | At 71 machines | At the reference (7) |
+| --- | ---: | ---: |
+| DHAT, first | 61,191,710 | -- |
+| DHAT, second | 61,191,514 | -- |
+| DHAT, third | 61,191,514 | 11,318,170 |
+| DHAT without the allocator's synonyms | 61,191,514 | -- |
+
+The peak is a count as the instructions are: the same in every run of
+a build to within 196 bytes in 61 million, so it is held as a count
+gate, its bound the bench's margin above the most,
+`validate-peak-many <= 61497669`, and set anew with the instruction
+rows in each cut's closing commit. DHAT counts jemalloc's allocations
+as the C library's without being told its name, so the bench asks it
+plainly. (61,191,710 - 11,318,170) / 64 = 779 KB a machine added.
+
 ## Conclusion
 
 The two rows stand on cut 8's closed tree with the bounds of the

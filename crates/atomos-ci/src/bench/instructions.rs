@@ -46,6 +46,14 @@
 //! machines' grows. Its own part is information, as the reference's is;
 //! a grown count not made fails, as a reference's does ([`judged`]).
 //!
+//! Over the grown reference the bench also asks Valgrind's DHAT for the
+//! most bytes of the heap `atomos validate` held at once, its `At t-gmax`
+//! line, and says it in one fixed line of its own, [`Many::peak_said`],
+//! held by [`PEAK_ROW`]: what validate keeps grows with a project's
+//! machines, 0.78 MB a machine, where its instructions fell, and no row
+//! saw it (archreview-r181 R181-6 (a)). A count too, the same in every run
+//! of a build to within hundreds of bytes in sixty-one million.
+//!
 //! [`read`] is the one reader of callgrind's file, in the form the bench
 //! asks callgrind for -- its default event `Ir` alone, by `line` --,
 //! compressed names (`ob=(3) /usr/lib/...`, later `ob=(3)`) and all.
@@ -99,6 +107,11 @@ pub const MANY_ROW: &str = "validate-instructions-many";
 /// The row of `ci/budgets.tsv` what a machine added to the reference costs
 /// ([`Many::a_machine`]) is held to.
 pub const MACHINE_ROW: &str = "validate-instructions-a-machine";
+
+/// The row of `ci/budgets.tsv` the bytes `atomos validate` holds at once
+/// over the grown reference ([`Many::peak`]) are held to (archreview-r181
+/// R181-6 (a)).
+pub const PEAK_ROW: &str = "validate-peak-many";
 
 /// The command that counts a checkout again, as a verdict beyond a bound
 /// names it.
@@ -303,14 +316,25 @@ fn summary(text: &str) -> Option<u64> {
 /// [`Error::Prepared`]: the table unread, or `row` not there or not of
 /// that form.
 pub fn bound(table: &Path, row: &str) -> Result<u64, Error> {
+    bound_of(table, row, Unit::Instructions)
+}
+
+/// The bound of the row `row` in the table at `table`: a count gate of
+/// `unit`, held at most to a whole number.
+///
+/// # Errors
+///
+/// [`Error::Prepared`]: the table unread, or `row` not there or not of
+/// that form.
+fn bound_of(table: &Path, row: &str, unit: Unit) -> Result<u64, Error> {
     let text = std::fs::read_to_string(table).map_err(file(table, "read"))?;
     budgets::read(&text)
         .into_iter()
         .flatten()
         .find(|budget| budget.id == row)
-        .and_then(|budget| match (budget.gate, budget.unit, budget.bound) {
-            (Gate::Count, Unit::Instructions, Bound::AtMost(most))
-                if most.thousandths() % 1000 == 0 =>
+        .and_then(|budget| match (budget.gate, budget.bound) {
+            (Gate::Count, Bound::AtMost(most))
+                if budget.unit == unit && most.thousandths() % 1000 == 0 =>
             {
                 Some(most.thousandths() / 1000)
             }
@@ -319,7 +343,8 @@ pub fn bound(table: &Path, row: &str) -> Result<u64, Error> {
         .ok_or_else(|| Error::Prepared {
             said: format!("reading {}", table.display()),
             why: format!(
-                "it holds no row {row} of a count gate of instructions, `<= <n>` a whole number"
+                "it holds no row {row} of a count gate of {}, `<= <n>` a whole number",
+                unit.word()
             ),
         })
 }
@@ -416,6 +441,11 @@ pub struct Many {
     pub bound: u64,
     /// The most its row, [`MACHINE_ROW`], allows a machine added to cost.
     pub machine_bound: u64,
+    /// The most bytes of the heap the grown project's `atomos validate`
+    /// held at once, as Valgrind's DHAT counts them (`At t-gmax`).
+    pub peak: u64,
+    /// The most its row, [`PEAK_ROW`], allows the peak.
+    pub peak_bound: u64,
 }
 
 impl Many {
@@ -432,7 +462,20 @@ impl Many {
     /// each within its bound and followed by it.
     #[must_use]
     pub fn held(self) -> bool {
-        holds(i128::from(self.count), self.bound) && holds(self.a_machine(), self.machine_bound)
+        holds(i128::from(self.count), self.bound)
+            && holds(self.a_machine(), self.machine_bound)
+            && holds(i128::from(self.peak), self.peak_bound)
+    }
+
+    /// The peak with its verdict, in its one fixed line after the count's.
+    #[must_use]
+    pub fn peak_said(self) -> String {
+        format!(
+            "peak: {} bytes held at once at {} machines, {} (ci/budgets.tsv, {PEAK_ROW})\n",
+            self.peak,
+            self.machines,
+            verdict(i128::from(self.peak), self.peak_bound)
+        )
     }
 
     /// The count and what a machine costs, each with its verdict, in its
@@ -467,6 +510,7 @@ impl Many {
 pub fn many(valgrind: &Path, checkout: &Path, into: &Path, reference: u64) -> Result<Many, Error> {
     let table = checkout.join(budgets::LIST);
     let (most, most_a_machine) = (bound(&table, MANY_ROW)?, bound(&table, MACHINE_ROW)?);
+    let most_held = bound_of(&table, PEAK_ROW, Unit::Bytes)?;
     let project = into.join(MANY);
     copied(&checkout.join(PROJECT), &project, |_| true)?;
     let listing = project.join(LISTING);
@@ -485,6 +529,7 @@ pub fn many(valgrind: &Path, checkout: &Path, into: &Path, reference: u64) -> Re
         &project,
         &into.join(MANY_FILE),
     )?;
+    let peak = peak(valgrind, &program(checkout), &project)?;
     Ok(Many {
         count,
         machines: grown.machines,
@@ -492,7 +537,49 @@ pub fn many(valgrind: &Path, checkout: &Path, into: &Path, reference: u64) -> Re
         added: atomos_synthetic::DESKS,
         bound: most,
         machine_bound: most_a_machine,
+        peak,
+        peak_bound: most_held,
     })
+}
+
+/// The most bytes of the heap `atomos` held at once validating `project`,
+/// run under `valgrind`'s DHAT in the project's directory: its `At t-gmax`
+/// line, the same in every run of a build (archreview-r181 R181-6 (a)).
+/// DHAT's own file is not kept.
+///
+/// # Errors
+///
+/// [`Error`]: the run failed, or said no peak.
+fn peak(valgrind: &Path, atomos: &Path, project: &Path) -> Result<u64, Error> {
+    let program = Program::new(valgrind)
+        .arg("--tool=dhat")
+        .arg("--dhat-out-file=/dev/null")
+        .arg(atomos)
+        .arg("validate")
+        .arg(project)
+        .current_dir(project);
+    let said = program.output(std::time::Duration::from_secs(600))?;
+    let errors = String::from_utf8_lossy(&said.errors);
+    if !said.exit.success() {
+        return Err(Error::Prepared {
+            said: program.said(),
+            why: errors.trim().to_owned(),
+        });
+    }
+    held_at_most(&errors).ok_or_else(|| Error::Prepared {
+        said: program.said(),
+        why: "it said no `At t-gmax:` line of the bytes held at once".to_owned(),
+    })
+}
+
+/// The bytes DHAT's summary `text` says were held at once at the most:
+/// `==<pid>== At t-gmax: 61,191,514 bytes in 304,497 blocks`, its commas
+/// between the thousands taken out.
+fn held_at_most(text: &str) -> Option<u64> {
+    text.lines()
+        .find_map(|line| line.split_once("At t-gmax:"))
+        .and_then(|(_, rest)| rest.split_whitespace().next())
+        .and_then(|bytes| bytes.replace(',', "").parse().ok())
 }
 
 /// What both counts of a checkout come to against their rows ([`judged`]).
@@ -540,7 +627,7 @@ pub fn judged(valgrind: &Path, checkout: &Path, into: &Path) -> Result<Judged, E
     let counted = counted(valgrind, checkout, into)?;
     let many = many(valgrind, checkout, into, counted.count);
     let many_said = match &many {
-        Ok(many) => many.said() + &own_said(checkout, &into.join(MANY_FILE)),
+        Ok(many) => many.said() + &own_said(checkout, &into.join(MANY_FILE)) + &many.peak_said(),
         Err(error) => format!("many: not counted: {}\n", atomos_error::said(error)),
     };
     let verdict = match many {
@@ -986,8 +1073,8 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Counted, Error, FILE, MACHINE_ROW, MANY, MANY_FILE, MANY_ROW, Many, Own, PROJECT, Profile,
-        ROW, Refused, Unread, Why, bound, counted, followed, read, report, summary,
+        Counted, Error, FILE, MACHINE_ROW, MANY, MANY_FILE, MANY_ROW, Many, Own, PEAK_ROW, PROJECT,
+        Profile, ROW, Refused, Unread, Why, bound, counted, followed, read, report, summary,
     };
     use crate::bench::tests as bench;
 
@@ -999,13 +1086,30 @@ mod tests {
     }
 
     /// [`valgrind`], writing `reference` into a count of the reference
-    /// and `many` into one of the reference grown by desks, in [`MANY`].
-    fn valgrind_of_two(root: &Path, (reference, many): (&str, &str), status: u8) -> PathBuf {
+    /// and `many` into one of the reference grown by desks, in [`MANY`],
+    /// its peak under DHAT 1,000 bytes.
+    fn valgrind_of_two(root: &Path, counts: (&str, &str), status: u8) -> PathBuf {
+        valgrind_of_three(root, counts, "1,000", status)
+    }
+
+    /// [`valgrind_of_two`], DHAT saying `peak` bytes held at once -- on
+    /// its standard error, as DHAT says its summary -- and recording
+    /// nothing of its run.
+    fn valgrind_of_three(
+        root: &Path,
+        (reference, many): (&str, &str),
+        peak: &str,
+        status: u8,
+    ) -> PathBuf {
         let path = root.join(format!("valgrind-{status}"));
         atomos_testkit::executable::write(
             &path,
             format!(
                 "#!/bin/sh\n\
+                 if [ \"$1\" = --tool=dhat ]; then\n\
+                 printf '==1== At t-gmax: {peak} bytes in 3 blocks\\n' >&2\n\
+                 exit {status}\n\
+                 fi\n\
                  out=${{2#--callgrind-out-file=}}\n\
                  printf '%s\\n' \"$1 $3 $4 $5\" \"$(pwd)\" > {asked}\n\
                  case \"$5\" in\n\
@@ -1069,7 +1173,81 @@ mod tests {
             row(reference),
             row_of(MANY_ROW, many),
             row_of(MACHINE_ROW, machine),
+            peak_row("<= 1000"),
         ]
+    }
+
+    /// The row of the peak, [`PEAK_ROW`], with the bound `bound`.
+    fn peak_row(bound: &str) -> String {
+        format!(
+            "{PEAK_ROW}\tbytes\tbytes\tproject:manydesks\tcount-gate\t{bound}\tnone\t\
+             crates/atomos-ci/src/bench/instructions.rs::many\t0602\tSTD-PERF-03\t\
+             crates/atomos-ci/src/bench/instructions.rs::\
+             a_validate_of_many_machines_holding_more_bytes_at_once_than_its_bound_fails_the_gate\t\
+             held"
+        )
+    }
+
+    /// Verifies: REQ-CI-6285. Technique: boundary -- the peak at its
+    /// bound and one byte past it, both counts and what a machine costs
+    /// within theirs. Oracle: the row's own `<= <n>`, validate-peak-many:
+    /// the bench's status 0 at the bound and 1 one byte above it, the
+    /// peak, its machines, the row and the command that counts again said.
+    #[test]
+    fn a_validate_of_many_machines_holding_more_bytes_at_once_than_its_bound_fails_the_gate() {
+        let root = tempfile::tempdir().expect("a directory");
+        let mut table = rows("<= 1000", "<= 9000", "<= 125");
+        table.pop();
+        table.push(peak_row("<= 61000000"));
+        let checkout = checkout(root.path(), &table);
+        let counts = (
+            "events: Ir\\nsummary: 1000\\n",
+            "events: Ir\\nsummary: 9000\\n",
+        );
+        let at = valgrind_of_three(root.path(), counts, "61,000,000", 0);
+        let past = root.path().join("past");
+        std::fs::create_dir_all(&past).expect("made");
+        let past = valgrind_of_three(&past, counts, "61,000,001", 0);
+        let (status, answered) = asked(&at, &checkout, &root.path().join("at"));
+        assert_eq!(status, ExitCode::SUCCESS, "{answered}");
+        assert!(
+            answered.contains(&format!(
+                "\npeak: 61000000 bytes held at once at 66 machines, within its bound of 61000000 \
+                 (ci/budgets.tsv, {PEAK_ROW})\n"
+            )),
+            "{answered}"
+        );
+        assert!(!answered.contains("recount:"), "{answered}");
+        let (status, answered) = asked(&past, &checkout, &root.path().join("past/into"));
+        assert_eq!(status, ExitCode::FAILURE, "{answered}");
+        assert!(
+            answered.contains(&format!(
+                "\npeak: 61000001 bytes held at once at 66 machines, more than its bound of \
+                 61000000 (ci/budgets.tsv, {PEAK_ROW})\n"
+            )),
+            "{answered}"
+        );
+        assert!(answered.contains("\nrecount: "), "{answered}");
+    }
+
+    /// Verifies: REQ-CI-6285. Technique: partition of DHAT's summary --
+    /// its line with commas, without, none, and one whose count is no
+    /// number. Oracle: DHAT's summary as Valgrind 3.24 writes it.
+    #[test]
+    fn the_peak_is_read_off_dhat_s_summary_line() {
+        let summary = "==7== Total:     886,588,223 bytes in 7,283,948 blocks\n\
+                       ==7== At t-gmax: 61,191,514 bytes in 304,497 blocks\n\
+                       ==7== At t-end:  0 bytes in 0 blocks\n";
+        assert_eq!(super::held_at_most(summary), Some(61_191_514));
+        assert_eq!(
+            super::held_at_most("==7== At t-gmax: 512 bytes in 1 blocks"),
+            Some(512)
+        );
+        assert_eq!(
+            super::held_at_most("==7== Total: 5 bytes in 1 blocks\n"),
+            None
+        );
+        assert_eq!(super::held_at_most("==7== At t-gmax: many bytes"), None);
     }
 
     /// `cargo xtask budget verify validate-instructions-reference
@@ -1931,7 +2109,8 @@ fn=(11)
                 "atomos validate {PROJECT}: 1675 instructions, within its bound of 1680 \
                  (ci/budgets.tsv, {ROW})\n{own}many: 1675 instructions at 66 machines, within \
                  its bound of 1680 (ci/budgets.tsv, {MANY_ROW}); 0 a machine, within its bound \
-                 of 0 (ci/budgets.tsv, {MACHINE_ROW})\n{own}",
+                 of 0 (ci/budgets.tsv, {MACHINE_ROW})\n{own}peak: 1000 bytes held at once \
+                 at 66 machines, within its bound of 1000 (ci/budgets.tsv, {PEAK_ROW})\n",
                 own = "own: atomos 130 instructions; memcpy 5 calls; malloc 2, calloc 0, \
                        realloc 0, free 2 calls\n"
             )
@@ -1990,6 +2169,8 @@ fn=(11)
             added: atomos_synthetic::DESKS,
             bound,
             machine_bound,
+            peak: 1000,
+            peak_bound: 1000,
         };
         assert_eq!(many(9000, 9000, 3).a_machine(), 125);
         assert_eq!(many(1255, 1255, 3).a_machine(), 3);
@@ -2032,6 +2213,25 @@ fn=(11)
         assert!(!beyond.held());
         assert_eq!(many(9100, 9000, 3).a_machine(), 126);
         assert!(!many(9100, 9000, 3).held());
+        // The peak beyond its bound, and its bound too far above it, each
+        // fails what else holds; within it, said so.
+        let held = many(1255, 1255, 3);
+        assert!(held.held());
+        assert!(!Many { peak: 1001, ..held }.held());
+        assert!(
+            !Many {
+                peak_bound: 1011,
+                ..held
+            }
+            .held()
+        );
+        assert_eq!(
+            held.peak_said(),
+            format!(
+                "peak: 1000 bytes held at once at 71 machines, within its bound of 1000 \
+                 (ci/budgets.tsv, {PEAK_ROW})\n"
+            )
+        );
     }
 
     /// Verifies: REQ-CI-6228. Technique: scenario -- the count asked of a
@@ -2067,7 +2267,9 @@ fn=(11)
                  1000\nmany: 1675 instructions at 66 machines, within its bound of 1675 \
                  (ci/budgets.tsv, {MANY_ROW}); 10 a machine, within its bound of 10 \
                  (ci/budgets.tsv, {MACHINE_ROW})\nown: atomos 130 instructions; memcpy 5 \
-                 calls; malloc 2, calloc 0, realloc 0, free 2 calls\n",
+                 calls; malloc 2, calloc 0, realloc 0, free 2 calls\npeak: 1000 bytes held \
+                 at once at 66 machines, within its bound of 1000 (ci/budgets.tsv, \
+                 {PEAK_ROW})\n",
                 into.join(FILE).display()
             )
         );
@@ -2186,6 +2388,8 @@ fn=(11)
             added: atomos_synthetic::DESKS,
             bound: 8_365_000_000,
             machine_bound: 105_350_000,
+            peak: 61_191_710,
+            peak_bound: 61_497_669,
         };
         assert_eq!(first.a_machine(), i128::from(a_machine));
         assert!(!first.held());
