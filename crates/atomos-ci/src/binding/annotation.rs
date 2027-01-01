@@ -800,6 +800,81 @@ fn taken(lines: &[&str], newtypes: &std::collections::BTreeSet<String>) -> Optio
         })
 }
 
+/// The type aliases of `formatted`, a binding's file as rustfmt left it,
+/// whose callback type the formatting left without the `SAFETY:` comment
+/// [`annotated`] put above it -- or, for a callback elsewhere, its line.
+/// rustfmt keeps the comment inside a callback's `Option<` where the type
+/// stays on lines of its own, and drops it where it joins a short alias
+/// onto fewer lines, the `unsafe` then under the alias's `pub type` line
+/// rather than under the comment (tpm2-tss's `TSS2_TCTI_FINALIZE_FCN`,
+/// 2027-01-01), and a comment put again after the alias's `=` as well.
+/// Rule C-UNSAFE-1 reads the comment among the `//` lines directly above
+/// the `unsafe`'s line.
+#[must_use]
+pub fn unsaid(formatted: &str) -> Vec<String> {
+    let lines: Vec<&str> = formatted.split('\n').collect();
+    let mut found = Vec::new();
+    for (number, line) in lines.iter().enumerate() {
+        // A comment that names the type -- the file's header says where
+        // the comment stands -- is no callback.
+        if !line.contains(CALLBACK) || line.trim_start().starts_with("//") {
+            continue;
+        }
+        let said = lines[..number]
+            .iter()
+            .rev()
+            .take_while(|above| above.trim_start().starts_with("//"))
+            .any(|above| above.trim_start().starts_with("// SAFETY:"));
+        if said {
+            continue;
+        }
+        let alias = [
+            Some(*line),
+            number
+                .checked_sub(1)
+                .and_then(|above| lines.get(above).copied()),
+        ]
+        .into_iter()
+        .flatten()
+        .find_map(|candidate| candidate.strip_prefix("pub type "))
+        .and_then(|rest| rest.split([' ', '=']).next());
+        found.push(alias.unwrap_or(*line).to_owned());
+    }
+    found
+}
+
+/// `annotated`, a binding's file before rustfmt, with each of the type
+/// aliases `aliases` kept as it is written there (`#[rustfmt::skip]`):
+/// bindgen's form of a callback's alias, the type on lines of its own and
+/// the `SAFETY:` comment directly above its `unsafe`, which rustfmt would
+/// join and drop the comment of ([`unsaid`]).
+#[must_use]
+pub fn kept_as_written(annotated: &str, aliases: &[String]) -> String {
+    let mut out: Vec<&str> = Vec::new();
+    for line in annotated.split('\n') {
+        let named = line
+            .strip_prefix("pub type ")
+            .and_then(|rest| rest.split([' ', '=']).next())
+            .is_some_and(|name| aliases.iter().any(|alias| alias == name));
+        if named {
+            // Above the `//` comments directly above the alias -- the
+            // `SAFETY:` one where its type is on the alias's own line --,
+            // below its documentation.
+            let comments = out
+                .iter()
+                .rev()
+                .take_while(|above| {
+                    let above = above.trim_start();
+                    above.starts_with("//") && !above.starts_with("///")
+                })
+                .count();
+            out.insert(out.len() - comments, "#[rustfmt::skip]");
+        }
+        out.push(line);
+    }
+    out.join("\n")
+}
+
 /// What the tools said of a binding's headers: bindgen's output, clang's
 /// index of the declarations and its macro definitions.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1132,7 +1207,7 @@ mod tests {
 
     use super::{
         Directories, Made, Places, Said, Unannotated, annotated, declared, defined, derived,
-        header, item, renamed, va_listed,
+        header, item, kept_as_written, renamed, unsaid, va_listed,
     };
     use crate::binding::generator::List;
     use crate::binding::{BINDINGS, Binding, Enumerators, Headers, Macros, Source};
@@ -2039,6 +2114,82 @@ mod tests {
                             \x20       __arg: *mut __va_list_tag,\n\
                             \x20   ) -> ::core::ffi::c_int;\n\
                             }\n";
+
+    /// Verifies: REQ-CI-640. Technique: a worked example of each form
+    /// rustfmt leaves a callback's type in: a short type alias it joined
+    /// onto fewer lines, its comment dropped, and a long one it kept on
+    /// lines of their own, its comment kept; the alias found kept as
+    /// bindgen wrote it, the comment directly above its `unsafe`. Oracle:
+    /// rule C-UNSAFE-1's reading, a `// SAFETY:` comment among the `//`
+    /// lines directly above the `unsafe`'s line -- any such comment, as the
+    /// rule reads it; which precondition it names is the annotation's
+    /// table's to say.
+    #[test]
+    fn a_callback_alias_rustfmt_would_join_is_kept_as_written() {
+        let joined = "//    above each callback's `unsafe extern \"C\" fn` type, the line\n\
+                      /// tpm2-tss's `TSS2_TCTI_CANCEL_FCN`.\n\
+                      pub type TSS2_TCTI_CANCEL_FCN =\n\
+                      \x20   ::core::option::Option<unsafe extern \"C\" fn(context: *mut u8) -> u32>;\n\
+                      pub struct S {\n\
+                      \x20   pub f: ::core::option::Option<unsafe extern \"C\" fn()>,\n\
+                      }\n";
+        assert_eq!(
+            unsaid(joined),
+            [
+                "TSS2_TCTI_CANCEL_FCN",
+                "    pub f: ::core::option::Option<unsafe extern \"C\" fn()>,"
+            ]
+        );
+        let kept = "pub type TSS2_TCTI_TRANSMIT_FCN = ::core::option::Option<\n\
+                    \x20   // SAFETY: PAM-6: a function Linux-PAM calls back, typed as its header declares it.\n\
+                    \x20   unsafe extern \"C\" fn(context: *mut u8, size: usize, command: *const u8) -> u32,\n\
+                    >;\n";
+        assert!(unsaid(kept).is_empty(), "a comment rustfmt kept");
+        let written = "/// tpm2-tss's `TSS2_TCTI_CANCEL_FCN`.\n\
+                       pub type TSS2_TCTI_CANCEL_FCN = ::core::option::Option<\n\
+                       \x20   // SAFETY: PAM-6: a function Linux-PAM calls back, typed as its header declares it.\n\
+                       \x20   unsafe extern \"C\" fn(context: *mut u8) -> u32,\n\
+                       >;\n\
+                       pub type TSS2_TCTI_CANCELLED = u32;\n";
+        let skipped = kept_as_written(written, &["TSS2_TCTI_CANCEL_FCN".to_owned()]);
+        assert_eq!(
+            skipped,
+            "/// tpm2-tss's `TSS2_TCTI_CANCEL_FCN`.\n\
+             #[rustfmt::skip]\n\
+             pub type TSS2_TCTI_CANCEL_FCN = ::core::option::Option<\n\
+             \x20   // SAFETY: PAM-6: a function Linux-PAM calls back, typed as its header declares it.\n\
+             \x20   unsafe extern \"C\" fn(context: *mut u8) -> u32,\n\
+             >;\n\
+             pub type TSS2_TCTI_CANCELLED = u32;\n"
+        );
+        assert!(unsaid(&skipped).is_empty(), "the comment directly above");
+        let one_line = "/// `A`.\n\
+                        // SAFETY: PAM-6: a function Linux-PAM calls back, typed as its header declares it.\n\
+                        pub type A = ::core::option::Option<unsafe extern \"C\" fn()>;\n";
+        let skipped = kept_as_written(one_line, &["A".to_owned()]);
+        assert_eq!(
+            skipped,
+            "/// `A`.\n\
+             #[rustfmt::skip]\n\
+             // SAFETY: PAM-6: a function Linux-PAM calls back, typed as its header declares it.\n\
+             pub type A = ::core::option::Option<unsafe extern \"C\" fn()>;\n"
+        );
+        assert!(unsaid(&skipped).is_empty(), "the alias on one line");
+        let bindgen_s = "/// tpm2-tss's `TSS2_TCTI_FINALIZE_FCN`.\n\
+                         pub type TSS2_TCTI_FINALIZE_FCN =\n\
+                         \x20   // SAFETY: TS-1: a function tpm2-tss calls back, typed as its header declares it.\n\
+                         \x20   ::core::option::Option<unsafe extern \"C\" fn(tctiContext: *mut u8)>;\n";
+        let skipped = kept_as_written(bindgen_s, &["TSS2_TCTI_FINALIZE_FCN".to_owned()]);
+        assert_eq!(
+            skipped,
+            "/// tpm2-tss's `TSS2_TCTI_FINALIZE_FCN`.\n\
+             #[rustfmt::skip]\n\
+             pub type TSS2_TCTI_FINALIZE_FCN =\n\
+             \x20   // SAFETY: TS-1: a function tpm2-tss calls back, typed as its header declares it.\n\
+             \x20   ::core::option::Option<unsafe extern \"C\" fn(tctiContext: *mut u8)>;\n"
+        );
+        assert!(unsaid(&skipped).is_empty(), "the form the binding holds");
+    }
 
     /// Verifies: REQ-CI-640. Technique: a worked example (bindgen's own
     /// output for `vsnprintf`) and error guessing. Oracle: decision 0422

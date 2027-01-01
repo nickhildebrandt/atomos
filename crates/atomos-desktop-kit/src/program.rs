@@ -282,7 +282,7 @@ pub const CLOSE_WINDOW: &str = "window.close";
 /// ([`Program::libraries`]). The TPM Software Stack's are the login
 /// daemon's, which shows no about dialog: named all the same, as every
 /// package of the table is.
-pub const NAMES: [Library; 17] = [
+pub const NAMES: [Library; 15] = [
     Library {
         name: "GMP",
         package: "libgmp10",
@@ -342,14 +342,6 @@ pub const NAMES: [Library; 17] = [
     Library {
         name: "TPM2 Software Stack response codes",
         package: "libtss2-rc0t64",
-    },
-    Library {
-        name: "TPM2 Software Stack device TCTI",
-        package: "libtss2-tcti-device0t64",
-    },
-    Library {
-        name: "TPM2 Software Stack TCTI loader",
-        package: "libtss2-tctildr0t64",
     },
 ];
 

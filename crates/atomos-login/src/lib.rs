@@ -49,7 +49,7 @@ pub mod verify;
 /// Software Stack a person's store key is sealed through (decision 0316
 /// point 4), with libssl, which the cryptography crate's TPM half links as
 /// the keyring's does.
-pub const LINKED: [&str; 9] = [
+pub const LINKED: [&str; 8] = [
     "libc.so.6",
     "libcrypto.so.3",
     "libgcc_s.so.1",
@@ -58,5 +58,4 @@ pub const LINKED: [&str; 9] = [
     "libtss2-esys.so.0",
     "libtss2-mu.so.0",
     "libtss2-rc.so.0",
-    "libtss2-tctildr.so.0",
 ];

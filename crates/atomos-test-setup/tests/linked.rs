@@ -15,7 +15,7 @@ fn the_stand_in_links_debian_s_libraries_and_no_others() {
     assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
     // The C library, OpenSSL for the vault's keys and the escrow, and the
     // TPM Software Stack it seals the device's key through: ESAPI, its
-    // marshalling and its loader of TCTIs.
+    // marshalling and its words for a response code.
     assert_eq!(
         linked.libraries,
         [
@@ -25,7 +25,7 @@ fn the_stand_in_links_debian_s_libraries_and_no_others() {
             "libssl.so.3",
             "libtss2-esys.so.0",
             "libtss2-mu.so.0",
-            "libtss2-tctildr.so.0"
+            "libtss2-rc.so.0"
         ]
     );
 }
