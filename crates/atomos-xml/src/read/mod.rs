@@ -13,14 +13,15 @@ mod references;
 mod tokens;
 
 use std::borrow::Cow;
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::marker::PhantomData;
 
 use atomos_text_location::{Lines, Location};
 
-use crate::characters::{all_held, is_whitespace};
-use crate::error::{Construct, Error, Invalid, Malformed};
+use crate::characters::is_whitespace;
+use crate::error::{Construct, Error, Malformed, Refused, Unread};
 use crate::{Attribute, Bounds, Declared, Element, LONGEST_NAMESPACE, Namespace, Opened, Spaces};
+use attributes::Distinct;
 use declaration::Types;
 use namespaces::{Namespaces, XML, XMLNS};
 use tokens::{Token, Tokens};
@@ -56,10 +57,10 @@ impl<'a> Places<'a> {
     }
 
     /// `why`, refused at the byte at `offset`.
-    fn refused(&self, offset: usize, why: Invalid) -> Error {
+    fn refused(&self, offset: usize, why: impl Into<Refused>) -> Error {
         Error {
             at: self.at(offset),
-            why,
+            why: why.into(),
         }
     }
 }
@@ -189,7 +190,10 @@ impl<'a, S: Spaces> Build<'a> for Resolve<S> {
 
 /// The tree [`read_open`] gives: each name resolved into the document's
 /// own table of namespaces, each URI kept once, by its index, with the
-/// first prefix bound to it.
+/// first prefix bound to it. Every URI of the table but XML's own is one a
+/// declaration binds, and the walk holds the distinct ones to
+/// [`Bounds::namespaces`] before the table sees one: the table holds at
+/// most one more.
 #[derive(Default)]
 struct Table {
     /// The index of each URI met.
@@ -313,14 +317,17 @@ struct Tree<'a, B: Build<'a>> {
     in_scope: usize,
     /// The namespaces they bind.
     namespaces: Namespaces<'a>,
+    /// Each distinct namespace a declaration of the document's has bound,
+    /// held to [`Bounds::namespaces`].
+    uris: BTreeSet<Cow<'a, str>>,
     /// The comment met since the last element's start or end, and since
     /// text that is not whitespace.
     comment: Option<String>,
-    /// Whether XML holds every character of the document, so that no
-    /// construct need be looked at for one it does not.
-    held: bool,
     /// The types of the attributes the document type declares.
     types: Types<'a>,
+    /// The namespace declarations the document type gives a default, by
+    /// their element's name and their own.
+    defaulted: Vec<(&'a str, &'a str)>,
 }
 
 /// An attribute's name as the reader tells two apart: its namespace and
@@ -331,12 +338,13 @@ type Expanded<'n> = (Option<&'n str>, &'n str);
 impl<'a, B: Build<'a>> Tree<'a, B> {
     /// One more element, or processing instruction kept, held to
     /// [`Bounds::elements`].
-    fn counted(&mut self, bounds: &Bounds) -> Result<(), Invalid> {
+    fn counted(&mut self, bounds: &Bounds) -> Result<(), Refused> {
         self.elements += 1;
         if self.elements > bounds.elements {
-            return Err(Invalid::Crowded {
+            return Err(Unread::Elements {
                 limit: bounds.elements,
-            });
+            }
+            .into());
         }
         Ok(())
     }
@@ -350,46 +358,71 @@ impl<'a, B: Build<'a>> Tree<'a, B> {
         written: &[tokens::Literal<'a>],
         at: Location,
         bounds: &Bounds,
-    ) -> Result<(), Invalid> {
+    ) -> Result<(), Refused> {
         let comment = self.comment.take();
         if self.root.is_some() {
-            return Err(Invalid::Roots);
+            return Err(Malformed::Roots.into());
         }
         if self.open.len() == bounds.depth {
-            return Err(Invalid::Deep {
+            return Err(Unread::Depth {
                 limit: bounds.depth,
-            });
+            }
+            .into());
         }
         self.counted(bounds)?;
         if self.open.is_empty() {
             self.root_name = Some((name, at));
         }
         let depth = self.open.len() + 1;
-        let mut names: Vec<Expanded<'_>> = Vec::with_capacity(written.len());
+        let mut names: Distinct<Expanded<'_>> = Distinct::new();
         let mut declarations = 0;
         for attribute in written {
             let Some(declared) = namespaces::declared(attribute.name) else {
                 continue;
             };
-            if names.iter().any(|&(_, seen)| seen == attribute.name) {
-                return Err(Invalid::Repeated(abridged(attribute.name)));
+            if !names.entered((Some(XMLNS), attribute.name)) {
+                return Err(Malformed::Repeated(abridged(attribute.name)).into());
             }
-            names.push((Some(XMLNS), attribute.name));
             let namespace = self.value(name, attribute)?;
             if namespace.len() > LONGEST_NAMESPACE {
-                return Err(Invalid::Namespace {
+                return Err(Unread::Uri {
                     limit: LONGEST_NAMESPACE,
-                });
+                }
+                .into());
             }
             declarations += 1;
             if self.in_scope + declarations > bounds.declarations {
-                return Err(Invalid::Declarations {
+                return Err(Unread::Declarations {
                     limit: bounds.declarations,
-                });
+                }
+                .into());
+            }
+            if !namespace.is_empty() && !self.uris.contains(namespace.as_ref()) {
+                if self.uris.len() == bounds.namespaces {
+                    return Err(Unread::Namespaces {
+                        limit: bounds.namespaces,
+                    }
+                    .into());
+                }
+                self.uris.insert(namespace.clone());
             }
             self.namespaces.bind(declared.prefix(), namespace, depth)?;
         }
         self.in_scope += declarations;
+        // A declaration the document type gives a default and the element
+        // does not make: the namespace every other reader would see.
+        if let Some(&(_, declaration)) = self
+            .defaulted
+            .iter()
+            .filter(|&&(element, _)| element == name)
+            .find(|&&(_, declaration)| !names.contains(&(Some(XMLNS), declaration)))
+        {
+            return Err(Unread::Defaulted {
+                element: abridged(name),
+                declaration: abridged(declaration),
+            }
+            .into());
+        }
         let (prefix, local) = namespaces::qualified(name)?;
         let mut element = self.build.element(Start {
             prefix,
@@ -407,16 +440,9 @@ impl<'a, B: Build<'a>> Tree<'a, B> {
             }
             let (prefix, local) = namespaces::qualified(attribute.name)?;
             let namespace = self.namespaces.attribute(prefix)?;
-            // At most `bounds.attributes` names to tell apart: a search of
-            // those before costs less than a set's hashing for the few an
-            // element has.
-            if names
-                .iter()
-                .any(|&(space, seen)| seen == local && space == namespace)
-            {
-                return Err(Invalid::Repeated(abridged(local)));
+            if !names.entered((namespace, local)) {
+                return Err(Malformed::Repeated(abridged(local)).into());
             }
-            names.push((namespace, local));
             let value = self.value(name, attribute)?;
             self.build
                 .attribute(&mut element, prefix, local, namespace, value);
@@ -430,17 +456,14 @@ impl<'a, B: Build<'a>> Tree<'a, B> {
     }
 
     /// The value of `attribute` of the element `element`, normalised as
-    /// its type declares, of characters XML holds.
+    /// its type declares: the tokeniser has held it to the characters XML
+    /// holds.
     fn value(
         &self,
         element: &'a str,
         attribute: &tokens::Literal<'a>,
-    ) -> Result<Cow<'a, str>, Invalid> {
-        let written = attribute.value;
-        if !self.held && !all_held(written) {
-            return Err(Invalid::Character);
-        }
-        let value = attributes::normalised(written)?;
+    ) -> Result<Cow<'a, str>, Refused> {
+        let value = attributes::normalised(attribute.value)?;
         Ok(match self.types.get(&(element, attribute.name)) {
             Some(true) => attributes::tokenised(value),
             _ => value,
@@ -465,7 +488,7 @@ impl<'a, B: Build<'a>> Tree<'a, B> {
     /// `text` added to the innermost element, held to the bound of an
     /// element's text; outside the root element, only whitespace, passed
     /// over.
-    fn appended(&mut self, text: &str, bounds: &Bounds) -> Result<(), Invalid> {
+    fn appended(&mut self, text: &str, bounds: &Bounds) -> Result<(), Refused> {
         let whitespace = text.chars().all(is_whitespace);
         if !whitespace {
             self.comment = None;
@@ -473,12 +496,12 @@ impl<'a, B: Build<'a>> Tree<'a, B> {
         match self.open.last_mut() {
             Some(innermost) => {
                 if innermost.text + text.len() > bounds.text {
-                    return Err(Invalid::Long { limit: bounds.text });
+                    return Err(Unread::Text { limit: bounds.text }.into());
                 }
                 innermost.text += text.len();
                 B::text(&mut innermost.element, text);
             }
-            None if !whitespace => return Err(Invalid::Outside),
+            None if !whitespace => return Err(Malformed::Outside.into()),
             None => {}
         }
         Ok(())
@@ -486,10 +509,10 @@ impl<'a, B: Build<'a>> Tree<'a, B> {
 
     /// The comment `written`, as character data, kept for the element that
     /// begins next, held to the bound of an element's text.
-    fn commented(&mut self, written: &str, bounds: &Bounds) -> Result<(), Invalid> {
-        let comment = self.character_data(written)?;
+    fn commented(&mut self, written: &str, bounds: &Bounds) -> Result<(), Unread> {
+        let comment = character_data(written);
         if comment.len() > bounds.text {
-            return Err(Invalid::Long { limit: bounds.text });
+            return Err(Unread::Text { limit: bounds.text });
         }
         self.comment = Some(comment.into_owned());
         Ok(())
@@ -498,13 +521,12 @@ impl<'a, B: Build<'a>> Tree<'a, B> {
     /// The processing instruction of `target` and `data`, where the build
     /// keeps one: counted among the elements, its data as character data
     /// with the whitespace before it taken away.
-    fn instructed(&mut self, target: &'a str, data: &str, bounds: &Bounds) -> Result<(), Invalid> {
+    fn instructed(&mut self, target: &'a str, data: &str, bounds: &Bounds) -> Result<(), Refused> {
         if !B::INSTRUCTIONS {
             return Ok(());
         }
         self.counted(bounds)?;
-        let data = self
-            .character_data(data)?
+        let data = character_data(data)
             .trim_start_matches(is_whitespace)
             .to_owned();
         let after = self.root.is_some();
@@ -515,26 +537,23 @@ impl<'a, B: Build<'a>> Tree<'a, B> {
 
     /// Nothing, where an element is open to hold what the reader met:
     /// character data and references belong inside the root element.
-    fn inside(&self) -> Result<(), Invalid> {
+    fn inside(&self) -> Result<(), Malformed> {
         if self.open.is_empty() {
-            Err(Invalid::Outside)
+            Err(Malformed::Outside)
         } else {
             Ok(())
         }
     }
+}
 
-    /// `text` as character data: of characters XML holds, each line end,
-    /// a carriage return and a line feed or a carriage return alone, one
-    /// line feed (XML 1.0, section 2.11).
-    fn character_data<'t>(&self, text: &'t str) -> Result<Cow<'t, str>, Invalid> {
-        if !self.held && !all_held(text) {
-            return Err(Invalid::Character);
-        }
-        Ok(if memchr::memchr(b'\r', text.as_bytes()).is_some() {
-            Cow::Owned(text.replace("\r\n", "\n").replace('\r', "\n"))
-        } else {
-            Cow::Borrowed(text)
-        })
+/// `text` as character data -- the tokeniser has held it to the characters
+/// XML holds -- each line end, a carriage return and a line feed or a
+/// carriage return alone, one line feed (XML 1.0, section 2.11).
+fn character_data(text: &str) -> Cow<'_, str> {
+    if memchr::memchr(b'\r', text.as_bytes()).is_some() {
+        Cow::Owned(text.replace("\r\n", "\n").replace('\r', "\n"))
+    } else {
+        Cow::Borrowed(text)
     }
 }
 
@@ -573,6 +592,8 @@ impl<'a, B: Build<'a>> Tree<'a, B> {
 /// #     attributes: 8,
 /// #     declarations: 4,
 /// #     text: 256,
+/// #     namespaces: 4,
+/// #     definitions: 0,
 /// # };
 ///
 /// let root = read::<Space>(
@@ -628,6 +649,8 @@ impl<'a, B: Build<'a>> Tree<'a, B> {
 /// #     attributes: 8,
 /// #     declarations: 4,
 /// #     text: 256,
+/// #     namespaces: 4,
+/// #     definitions: 0,
 /// # };
 ///
 /// let root = read::<Space>(
@@ -649,7 +672,7 @@ impl<'a, B: Build<'a>> Tree<'a, B> {
 /// prefix no declaration binds is refused too:
 ///
 /// ```
-/// # use atomos_xml::{Bounds, Invalid, Spaces, read};
+/// # use atomos_xml::{Bounds, Malformed, Refused, Spaces, read};
 /// # #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 /// # enum Space {
 /// #     A,
@@ -667,6 +690,8 @@ impl<'a, B: Build<'a>> Tree<'a, B> {
 /// #     attributes: 8,
 /// #     declarations: 4,
 /// #     text: 256,
+/// #     namespaces: 4,
+/// #     definitions: 0,
 /// # };
 /// let root = read::<Space>(br#"<a xmlns="urn:a"><b xmlns=""/></a>"#, &BOUNDS)?;
 /// assert!(root.is(Space::A, "a") && root.children[0].is(Space::None, "b"));
@@ -674,13 +699,13 @@ impl<'a, B: Build<'a>> Tree<'a, B> {
 /// let undone = read::<Space>(br#"<a xmlns:p="urn:p"><b xmlns:p=""/></a>"#, &BOUNDS);
 /// assert!(matches!(
 ///     undone.map_err(|error| error.why),
-///     Err(Invalid::Reserved(_))
+///     Err(Refused::Malformed(Malformed::Reserved(_)))
 /// ));
 ///
 /// let unbound = read::<Space>(b"<p:a/>", &BOUNDS);
 /// assert!(matches!(
 ///     unbound.map_err(|error| error.why),
-///     Err(Invalid::Unbound(prefix)) if prefix == "p"
+///     Err(Refused::Malformed(Malformed::Unbound(prefix))) if prefix == "p"
 /// ));
 /// # Ok::<(), atomos_xml::Error>(())
 /// ```
@@ -716,17 +741,19 @@ pub fn read_open(input: &[u8], bounds: &Bounds) -> Result<Opened, Error> {
 /// element types and attribute lists and holds comments between them,
 /// nothing else -- or declare none: the external DTD is never fetched, an
 /// internal subset that declares an entity, a notation or anything but
-/// those two is refused as [`read`] refuses every declaration, and the
-/// defaults an attribute-list declaration gives are not applied, so that
-/// the caller states its own. A document that declares its type has a
-/// root element of that name.
+/// those two is refused by what it holds, at its place, and the defaults
+/// an attribute-list declaration gives are not applied, so that the
+/// caller states its own. A document that declares its type has a root
+/// element of that name.
 ///
 /// # Errors
 ///
 /// [`Error`], naming the bound exceeded or what is malformed, and the
-/// place in `input` where the reader met it; [`Invalid::Typed`] for a
-/// declaration of another type, [`Invalid::Rooted`] for a root element
-/// the declaration does not name.
+/// place in `input` where the reader met it; [`Unread::Typed`] for a
+/// declaration of another type, [`Unread::Rooted`] for a root element the
+/// declaration does not name, and [`Unread::Defaulted`] for an element
+/// that leaves a namespace declaration to the default the internal subset
+/// gives it.
 pub fn read_declared<S: Spaces>(
     input: &[u8],
     bounds: &Bounds,
@@ -737,26 +764,26 @@ pub fn read_declared<S: Spaces>(
 
 /// The document type declared as `name`, where `taken` is the type the
 /// document is read as and `declared` the one it declared before: refused
-/// where it is declared again, after the root element has `begun`, or
-/// names another type.
+/// where it is declared again, or names another type. One after the root
+/// element's start the tokeniser refuses itself.
 fn document_type<'t>(
     name: &str,
     taken: Option<&'t str>,
     declared: Option<&str>,
-    begun: bool,
-) -> Result<&'t str, Invalid> {
-    // A document declares its type once, before its root element
-    // (production 22, the prolog): elsewhere it is no XML.
-    if declared.is_some() || begun {
-        return Err(Invalid::Syntax(Malformed::Written(Construct::DocumentType)));
+) -> Result<&'t str, Refused> {
+    // A document declares its type once (production 22, the prolog): a
+    // second declaration is no XML.
+    if declared.is_some() {
+        return Err(Malformed::Written(Construct::DocumentType).into());
     }
     // The tokeniser cuts a document type only where one is taken.
     let taken = taken.unwrap_or_default();
     if name != taken {
-        return Err(Invalid::Typed {
+        return Err(Unread::Typed {
             taken: taken.to_owned(),
             found: abridged(name),
-        });
+        }
+        .into());
     }
     Ok(taken)
 }
@@ -774,9 +801,10 @@ pub(crate) fn walk<'a, B: Build<'a>>(
         // Refused before a byte is looked at: its start is its place.
         return Err(Error {
             at: Location::new(1, 1, 0),
-            why: Invalid::Large {
+            why: Unread::Bytes {
                 limit: bounds.bytes,
-            },
+            }
+            .into(),
         });
     }
     // The whole document is UTF-8 before it is read, so that every
@@ -786,11 +814,11 @@ pub(crate) fn walk<'a, B: Build<'a>>(
         Err(error) => {
             // The prefix up to the first byte that is no UTF-8 is UTF-8.
             let read = std::str::from_utf8(&input[..error.valid_up_to()]).unwrap_or_default();
-            return Err(Places::of(read).refused(error.valid_up_to(), Invalid::Unicode));
+            return Err(Places::of(read).refused(error.valid_up_to(), Malformed::Undecodable));
         }
     };
     let places = Places::of(text);
-    let mut tokens = Tokens::of(text, taken.is_some(), bounds.attributes);
+    let mut tokens = Tokens::of(text, taken.is_some(), bounds.attributes, bounds.definitions);
     let mut tree = Tree {
         build,
         open: Vec::new(),
@@ -799,9 +827,10 @@ pub(crate) fn walk<'a, B: Build<'a>>(
         elements: 0,
         in_scope: 0,
         namespaces: Namespaces::default(),
+        uris: BTreeSet::new(),
         comment: None,
-        held: tokens.held(),
         types: Types::new(),
+        defaulted: Vec::new(),
     };
     let mut declared = None;
     loop {
@@ -810,7 +839,7 @@ pub(crate) fn walk<'a, B: Build<'a>>(
             Ok(None) => break,
             Err(error) => return Err(places.refused(error.at, error.why)),
         };
-        let refused = |why| places.refused(before, why);
+        let refused = |why: Refused| places.refused(before, why);
         match construct {
             Token::Start { name, empty } => {
                 tree.opened(name, tokens.attributes(), places.at(before), bounds)
@@ -821,31 +850,34 @@ pub(crate) fn walk<'a, B: Build<'a>>(
             }
             Token::End => tree.closed(),
             Token::Text(text) => {
-                let text = tree.character_data(text).map_err(refused)?;
-                tree.appended(&text, bounds).map_err(refused)?;
+                tree.appended(&character_data(text), bounds)
+                    .map_err(refused)?;
             }
             Token::Section(data) => {
-                let text = tree.character_data(data).map_err(refused)?;
-                tree.inside().map_err(refused)?;
-                tree.appended(&text, bounds).map_err(refused)?;
+                tree.inside().map_err(|why| refused(why.into()))?;
+                tree.appended(&character_data(data), bounds)
+                    .map_err(refused)?;
             }
             Token::Reference(character) => {
-                tree.inside().map_err(refused)?;
+                tree.inside().map_err(|why| refused(why.into()))?;
                 tree.appended(character.encode_utf8(&mut [0; 4]), bounds)
                     .map_err(refused)?;
             }
             Token::Declaration(written) => {
                 if before != tokens.first() {
-                    return Err(refused(Invalid::Placed));
+                    return Err(refused(Malformed::Placed.into()));
                 }
                 declaration::declaration(written).map_err(refused)?;
             }
             Token::DocumentType(name) => {
-                let begun = !tree.open.is_empty() || tree.root.is_some();
-                declared = Some(document_type(name, taken, declared, begun).map_err(refused)?);
-                tree.types = tokens.types();
+                declared = Some(document_type(name, taken, declared).map_err(refused)?);
+                let subset = tokens.subset();
+                tree.types = subset.types;
+                tree.defaulted = subset.defaulted;
             }
-            Token::Comment(written) => tree.commented(written, bounds).map_err(refused)?,
+            Token::Comment(written) => tree
+                .commented(written, bounds)
+                .map_err(|why| refused(why.into()))?,
             Token::Instruction { target, data } => {
                 tree.instructed(target, data, bounds).map_err(refused)?;
             }
@@ -857,21 +889,22 @@ pub(crate) fn walk<'a, B: Build<'a>>(
         (true, Some(root)) => match (declared, tree.root_name) {
             (Some(declared), Some((name, at))) if name != declared => Err(Error {
                 at,
-                why: Invalid::Rooted {
+                why: Unread::Rooted {
                     declared: declared.to_owned(),
                     found: abridged(name),
-                },
+                }
+                .into(),
             }),
             _ => Ok((root, tree.build)),
         },
-        _ => Err(places.refused(tokens.at(), Invalid::Unended)),
+        _ => Err(places.refused(tokens.at(), Malformed::Unended)),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::{abridged, read_open};
-    use crate::{Bounds, Invalid, Opened};
+    use crate::{Bounds, Malformed, Opened, Refused};
 
     /// Bounds no document of these tests comes near.
     const OPEN: Bounds = Bounds {
@@ -881,6 +914,8 @@ mod tests {
         attributes: 8,
         declarations: 8,
         text: 64,
+        namespaces: 8,
+        definitions: 0,
     };
 
     /// `text` read with its namespaces open.
@@ -982,6 +1017,8 @@ mod tests {
     #[test]
     fn a_document_read_open_is_refused_as_a_closed_one_is() {
         let error = read_open(b"<a><p:b/></a>", &OPEN).expect_err("refused");
-        assert!(matches!(error.why, Invalid::Unbound(ref prefix) if prefix == "p"));
+        assert!(
+            matches!(error.why, Refused::Malformed(Malformed::Unbound(ref prefix)) if prefix == "p")
+        );
     }
 }

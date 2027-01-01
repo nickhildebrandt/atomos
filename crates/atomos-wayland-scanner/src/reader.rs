@@ -72,6 +72,8 @@ const BOUNDS: Bounds = Bounds {
     attributes: 8,
     declarations: 0,
     text: MOST_BYTES,
+    namespaces: 0,
+    definitions: 0,
 };
 
 /// Why a protocol's XML was refused: the file, where in it, the path of
@@ -98,9 +100,10 @@ pub struct Refused {
 /// What was wrong with a protocol's XML.
 #[derive(Debug, thiserror::Error)]
 pub enum Invalid {
-    /// The text is no well-formed XML, or is past [`MOST_BYTES`].
-    #[error("not read as XML")]
-    Malformed(#[source] atomos_xml::Invalid),
+    /// What atomos's XML reader refuses: no well-formed XML, or XML past
+    /// [`MOST_BYTES`] or another of its bounds, or what it does not read.
+    #[error(transparent)]
+    Malformed(atomos_xml::Refused),
     /// A character the generated Rust could not carry in its documentation:
     /// a control character other than a tab or a line feed -- rustc refuses
     /// a lone carriage return in a comment -- or one that turns the

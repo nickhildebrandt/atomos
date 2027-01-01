@@ -10,10 +10,17 @@
 //! reads back, naming every type the package defines, each type's document
 //! readable for its description.
 //!
-//! Its seed is a package of every element the compiler reads -- a comment
-//! in two languages, an alias, a parent, globs of each kind, magic with a
-//! mask, a range and a host value, a root element -- under an internal
-//! subset. Its input comes from: a Debian package the image installs.
+//! Its seeds are a package of every element the compiler reads -- a
+//! comment in two languages, an alias, a parent, globs of each kind, magic
+//! with a mask, a range and a host value, a root element -- under an
+//! internal subset; one as shared-mime-info writes its own, the namespace
+//! fixed by the subset and written by the root, and one whose root leaves
+//! it to the subset, refused; and the XML reader's refusals past each
+//! bound the compiler reads under but its bytes and its elements, which no
+//! seed reaches -- depth, attributes, namespace declarations in scope,
+//! text, distinct namespaces, the subset's attribute definitions -- and of
+//! an attribute given twice. Its input comes from: a Debian package the
+//! image installs.
 //!
 //! Checksums: none.
 
