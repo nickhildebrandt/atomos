@@ -23,11 +23,13 @@
 //! (`meta-window-drag.c`). A window is resized from the edges its client
 //! asks for (`xdg_toplevel.resize`), the opposite edges standing still.
 //! While the overview shows, a press that reaches no shell surface is the
-//! overview's. A touchpad's gesture goes to the surface with the pointer's
-//! focus, and ends for it, cancelled, when the focus leaves it. While a
-//! drag goes on (`transfer`), the pointer is the drag's: it goes to the
-//! surface under the pointer, the buttons reach no client, and the last let
-//! go drops it; the session locked or away cancels it.
+//! overview's; asked for and its passage not yet moved, the windows beneath
+//! it take no pointer, and such a press reaches no one. A touchpad's gesture
+//! goes to the surface with the pointer's focus, and ends for it,
+//! cancelled, when the focus leaves it. While a drag goes on (`transfer`),
+//! the pointer is the drag's: it goes to the surface under the pointer, the
+//! buttons reach no client, and the last let go drops it; the session
+//! locked or away cancels it.
 
 use atomos_display_scale::Scale;
 use atomos_graphics::{Format, Renderer, Texture};
@@ -939,9 +941,12 @@ impl Desktop {
     /// the overview awaited its component and held for it, handed on now
     /// that it shows (`ready`): to the component's surface under `at`,
     /// which holds the pointer's focus and its implicit grab until the
-    /// button is let go -- whose release, where it is still to come,
-    /// reaches it then. Whether one was there: a press where none of its
-    /// surfaces is reaches no one, nor does its release.
+    /// button is let go, and whose release, where it is still to come,
+    /// reaches it then. On the dock's place the surface is the one where
+    /// the dock comes to rest, though the dock is still on its way in, as a
+    /// press given now is judged ([`Desktop::dock_press`]). Whether one was
+    /// there: a press where none of its surfaces is reaches no one, nor
+    /// does its release.
     pub(super) fn press_on_overview_component(
         &mut self,
         time: u32,
@@ -962,9 +967,12 @@ impl Desktop {
         {
             return false;
         }
-        let Some((surface, at_x, at_y)) = self
-            .pick(x, y)
-            .filter(|(surface, ..)| root_of(surface) == component)
+        let picked = self.pick(x, y).or_else(|| match self.dock_press(x, y) {
+            Some(DockPress::Arriving(arriving)) => Some(arriving),
+            Some(DockPress::Leaving) | None => None,
+        });
+        let Some((surface, at_x, at_y)) =
+            picked.filter(|(surface, ..)| root_of(surface) == component)
         else {
             return false;
         };
@@ -1133,8 +1141,14 @@ impl Desktop {
                 }
                 Some(DockPress::Leaving) => return true,
                 None if self.management.overview.shown => {
-                    // Nothing of the shell's under it: the overview's own.
-                    self.overview_press(button, self.pointer.x, self.pointer.y);
+                    // Nothing of the shell's under it: the overview's own
+                    // once its passage shows it; before, no one's, as a
+                    // press held for its component where it has nothing
+                    // (`ready`), so that an overview not yet seen is not
+                    // left by it.
+                    if !self.is_overview_before_its_passage() {
+                        self.overview_press(button, self.pointer.x, self.pointer.y);
+                    }
                     return true;
                 }
                 None => {}
@@ -1292,7 +1306,9 @@ impl Desktop {
     /// it was configured with. While a question of the protected dialog is
     /// shown, only its surfaces are picked (`prompt::takes_pointer`); the
     /// overview's dock moving, or the overview left, none of its component
-    /// (`Desktop::is_out_of_reach`). None
+    /// (`Desktop::is_out_of_reach`); the overview asked for, none of the
+    /// windows beneath it, though the desktop still places them until its
+    /// passage moves (`Desktop::is_beneath_the_overview`). None
     /// where the overview's highlighted title holds it above every surface
     /// there: the title is its window's, and a banner, the switcher or a
     /// popup above it takes the point first.
@@ -1314,7 +1330,10 @@ impl Desktop {
                     clip,
                     into: None,
                     ..
-                } if takes_pointer(prompting, &root) && !self.is_out_of_reach(&root, at) => {
+                } if takes_pointer(prompting, &root)
+                    && !self.is_out_of_reach(&root, at)
+                    && !self.is_beneath_the_overview(&root) =>
+                {
                     self.pick_in(&root, at, clip, x, y).map(Some)
                 }
                 Placed::Surface { .. }
