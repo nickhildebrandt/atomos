@@ -760,8 +760,8 @@ fn atomos_setup_asks_before_it_erases_another_s_disk_and_writes_nothing_unconfir
     let db = project_keys(&project.join(atomos_config::project::FILE));
     let (overlay, entry, _) =
         started_into_setup(&at, &medium, |tested| signed_with((&db, &keys), tested));
-    let disk = "/dev/sda (sda: QEMU HARDDISK, 24.0 GiB, serial TEST-DISK-1), the disk TEST-DISK-1 \
-                of the pool data, which";
+    let disk = "/dev/sda (sda: QEMU HARDDISK, 25.7\u{a0}GB, serial TEST-DISK-1), the disk \
+                TEST-DISK-1 of the pool data, which";
     // Each disk, what it holds, the word that alone erases it -- the name
     // found on it, or its serial where it names none -- and what the person
     // answers: `box`, the machine installed, which a habit types, and
@@ -884,7 +884,7 @@ fn atomos_setup_erases_the_chosen_machine_s_own_disk_once_its_name_is_typed_out(
     eprintln!("{said}");
     setup_s_targets_alone(&said);
     for words in [
-        "atomos Setup found box installed: /dev/sda (sda: QEMU HARDDISK, 24.0 GiB, serial \
+        "atomos Setup found box installed: /dev/sda (sda: QEMU HARDDISK, 25.7\u{a0}GB, serial \
          TEST-DISK-1), the disk TEST-DISK-1 of the pool data, which holds the atomos installation \
          of box",
         "The update that keeps box's data and brings it version",
@@ -1077,7 +1077,7 @@ fn atomos_setup_keeps_an_installed_machine_s_data_on_enter() {
     let said = the_way_out_last(&machine);
     eprintln!("{said}");
     for words in [
-        "atomos Setup found box installed: /dev/sda (sda: QEMU HARDDISK, 24.0 GiB, serial \
+        "atomos Setup found box installed: /dev/sda (sda: QEMU HARDDISK, 25.7\u{a0}GB, serial \
          TEST-DISK-1), the disk TEST-DISK-1 of the pool data, which holds the atomos installation \
          of box (version ",
         &format!(
