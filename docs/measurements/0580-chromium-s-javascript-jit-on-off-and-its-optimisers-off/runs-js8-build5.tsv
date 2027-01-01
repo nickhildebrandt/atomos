@@ -1,0 +1,4 @@
+time	round	bench	label	score	seconds	busy_before	busy_run	wall	exit	ended	peak_pss_kib	peak_kinds	unread	error
+11:58:38	1	js3-nowasm	jit	235.251	-	19.4	63.5	94	0	term	2205632	{"browser": 245708, "gpu-process": 140310, "renderer": 1735365, "utility:NetworkService": 43634, "utility:StorageService": 8769, "zygote": 31846}	0	-
+12:07:58	1	js3-nowasm	noopt	57.367	-	18.9	82.2	554	0	term	1856785	{"browser": 200470, "gpu-process": 70301, "renderer": 1531923, "utility:NetworkService": 30606, "utility:StorageService": 7309, "zygote": 16176}	0	-
+12:28:42	1	js3-nowasm	jitless	37.311	-	19.8	85.8	960	0	term	1814196	{"browser": 204723, "gpu-process": 70805, "renderer": 1490219, "utility:NetworkService": 27926, "utility:StorageService": 6783, "zygote": 13740}	0	-

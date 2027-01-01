@@ -1,0 +1,31 @@
+scenario kiosk: chrome ran 480 s; /usr/lib/chromium/chromium --ozone-platform=headless --user-data-dir=/tmp/profile-kiosk --log-net-log=/out/kiosk/netlog.json --net-log-capture-mode=IncludeSensitive --enable-logging=stderr --v=0 --vmodule=*component_updater*=1,*update_client*=1,*optimization_guide*=1,*on_device_model*=1,*variations*=1,*gcm*=1,*network_time*=1 --kiosk --no-first-run --no-default-browser-check --noerrdialogs --disable-background-networking --disable-component-update --disable-features=NetworkTimeServiceQuerying --password-store=basic --enable-auto-reload http://127.0.0.1:8000/kiosk.html
+policies: ['atomos-kiosk.json', 'atomos.json']
+net: {'command': 'ip link set lo up', 'exit': 0, 'stderr': ''}
+net: {'command': 'ip route add local 0.0.0.0/0 dev lo', 'exit': 0, 'stderr': ''}
+net: {'command': 'ip -6 route add local ::/0 dev lo', 'exit': 0, 'stderr': ''}
+ended: {'exit': 0}
+
+== DNS questions (name, owner, types, count, first second after start)
+www.google.com                                     google types=1,28,65      n=3    first=0.2
+
+== TLS ClientHellos (server name, ALPN, owner, count, first)
+www.google.com                                     alpn=h2,http/1.1    google n=2    first=0.2
+
+== HTTP requests in the clear (name, request line, body bytes)
+
+== other TCP (name, port, first bytes)
+
+== frames: every SYN, and every UDP datagram but the driver's DNS answers (destination, port, frames)
+dns      127.0.0.1                                          port=53     frames=3
+udp      www.google.com                                     port=443    frames=1
+tcp-syn  www.google.com                                     port=443    frames=2
+
+== NetLog: every URL a request was started for (count)
+(NetLog not whole JSON: Expecting value: line 445 column 1 (char 125521); URLs read by pattern)
+       https://www.google.com/async/folae?async=_fmt:pb&udm=50&client_locale=en-US&client_country=ZZ  (?, 4)
+
+== Chromium's log: the component updater and the services the driver asked to hear
+[6422:6422:1231/072239.185789:VERBOSE1:components/variations/service/variations_field_trial_creator.cc:608] Applying FieldTrialTestingConfig
+[6422:6422:1231/072239.187171:VERBOSE1:components/variations/service/variations_field_trial_creator.cc:407] VariationsSetupComplete
+[6422:6422:1231/072239.279316:VERBOSE1:components/component_updater/component_updater_service.cc:183] CrxUpdateService update checks are disabled
+[6422:6422:1231/072239.287438:VERBOSE1:chrome/browser/component_updater/optimization_guide_on_device_model_installer.cc:67] Failed to update on-device model component with error 9
