@@ -13,7 +13,13 @@
 /// The words that name a secret held as text or bytes, by measurement over
 /// the repository's 3,768 fields of a derived `Debug` that carry text or
 /// bytes on 2026-12-22. `pin` is none: every field it named pins a key by
-/// its digest or a BPF object by its path.
+/// its digest or a BPF object by its path. Measured again on 2026-12-31
+/// (secretequality), none of three more words names a secret: `passwd`
+/// named six fields, each holding the user database's file, `/etc/passwd`,
+/// or its path; `pwd` none, and wherever the repository writes it the
+/// shell's working directory; `apikey` none, and an API key's field named
+/// `api_key` or `ApiKey` is split into `api` and `key`, read as key
+/// material.
 pub const SECRET_WORDS: &[&str] = &[
     "authorization",
     "passphrase",
@@ -101,6 +107,8 @@ mod tests {
             (&["no", "secrets"][..], Naming::Neither),
             (&["secret", "references"][..], Naming::Neither),
             (&["user"][..], Naming::Neither),
+            (&["passwd"][..], Naming::Neither),
+            (&["pwd"][..], Naming::Neither),
             (&[][..], Naming::Neither),
         ] {
             assert_eq!(naming(words), said, "{words:?}");

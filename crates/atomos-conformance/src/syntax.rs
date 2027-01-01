@@ -1209,6 +1209,14 @@ pub(crate) fn within_crate(path: &str) -> &str {
     crate::domains::in_crate(path).map_or(path, |krate| krate.within)
 }
 
+/// The last segment of `path`, by its name: a function's, a type's or a
+/// macro's own name, whatever path it is written by.
+pub(crate) fn last_name(path: &syn::Path) -> String {
+    path.segments
+        .last()
+        .map_or_else(String::new, |segment| segment.ident.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use std::rc::Rc;

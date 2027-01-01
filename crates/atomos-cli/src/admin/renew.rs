@@ -574,11 +574,9 @@ pub(super) fn alike(before: &project::Vault, again: &project::Vault) -> Result<(
             && again.is_generated(name) == before.is_generated(name);
         for kept in generations.map_or_else(Vec::new, |kept| kept.kept()) {
             same = same
-                && atomos_cryptography::secret::equal(
-                    again.get_generation(name, kept.generation)?.expose_secret(),
-                    before
-                        .get_generation(name, kept.generation)?
-                        .expose_secret(),
+                && atomos_cryptography::secret::equal_held(
+                    &again.get_generation(name, kept.generation)?,
+                    &before.get_generation(name, kept.generation)?,
                 );
         }
         anyhow::ensure!(
@@ -593,9 +591,9 @@ pub(super) fn alike(before: &project::Vault, again: &project::Vault) -> Result<(
     );
     for compartment in before.compartments() {
         anyhow::ensure!(
-            atomos_cryptography::secret::equal(
-                again.compartment(compartment)?.bytes().expose_secret(),
-                before.compartment(compartment)?.bytes().expose_secret(),
+            atomos_cryptography::secret::equal_held(
+                &again.compartment(compartment)?.bytes(),
+                &before.compartment(compartment)?.bytes(),
             ),
             "the compartment {compartment} of the vault encrypted anew is another"
         );
