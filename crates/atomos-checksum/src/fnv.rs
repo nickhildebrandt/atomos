@@ -6,7 +6,8 @@
 //! file by. The workspace's one FNV-1a (roadmap M0.296): a test's
 //! directory, a device's mark, a measurement's answer, the seed of the
 //! search for unsteady tests and the synthetic project's fingerprint are
-//! named by it too.
+//! named by it too, and the DHCP server draws a client's first place in
+//! its range by it.
 //!
 //! Written here rather than taken from a crate, because what that needs is
 //! a number that changes when the bytes do, not a cryptographic one: a
