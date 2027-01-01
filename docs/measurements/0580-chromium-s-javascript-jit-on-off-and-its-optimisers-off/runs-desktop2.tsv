@@ -1,0 +1,20 @@
+time	round	bench	label	score	seconds	busy_before	busy_run	wall	exit	ended	peak_pss_kib	peak_kinds	unread	error
+07:29:47	1	sp3	jit	31.9	20.5	1.4	16.7	21	0	term	1393445	{"browser": 116023, "gpu-process": 131405, "renderer": 1058478, "utility:NetworkService": 51703, "utility:StorageService": 6643, "zygote": 29193}	0	-
+07:30:13	1	sp3	noopt	30.9	21.1	19.8	15.4	21	0	term	1351764	{"browser": 118677, "gpu-process": 118359, "renderer": 1028473, "utility:NetworkService": 50025, "utility:StorageService": 6777, "zygote": 29453}	0	-
+07:30:44	1	sp3	jitless	21.4	25.0	3.2	5.3	25	0	term	1094992	{"browser": 118637, "gpu-process": 120226, "renderer": 764631, "utility:NetworkService": 52571, "utility:StorageService": 7996, "zygote": 30931}	0	-
+07:31:18	1	sp3-mdwe	jitless-mdwe	18.4	29.5	3.2	32.1	30	0	term	1287295	{"browser": 120836, "gpu-process": 121505, "renderer": 952514, "utility:NetworkService": 52757, "utility:StorageService": 8548, "zygote": 31135}	0	-
+07:31:38	1	load	jit	-	-	12.0	4.1	14	0	term	645370	{"browser": 118406, "gpu-process": 103419, "renderer": 349777, "utility:NetworkService": 40766, "utility:StorageService": 5521, "zygote": 27481}	0	-
+07:31:57	1	load	noopt	-	-	2.2	4.9	14	0	term	637416	{"browser": 119331, "gpu-process": 103893, "renderer": 341458, "utility:NetworkService": 40187, "utility:StorageService": 5299, "zygote": 27248}	0	-
+07:32:16	1	load	jitless	-	-	4.1	13.8	14	0	term	634883	{"browser": 119288, "gpu-process": 102753, "renderer": 337282, "utility:NetworkService": 43111, "utility:StorageService": 5430, "zygote": 27019}	0	-
+07:32:42	2	sp3	noopt	31.8	20.0	6.4	5.1	20	0	term	1360598	{"browser": 115185, "gpu-process": 117907, "renderer": 1039343, "utility:NetworkService": 52296, "utility:StorageService": 6685, "zygote": 29182}	0	-
+07:33:12	2	sp3	jitless	21.7	25.5	3.2	9.6	26	0	term	1059224	{"browser": 118032, "gpu-process": 120686, "renderer": 728665, "utility:NetworkService": 52836, "utility:StorageService": 8042, "zygote": 30963}	0	-
+07:33:37	2	sp3	jit	33.5	19.6	31.8	19.7	20	0	term	1186663	{"browser": 118535, "gpu-process": 117664, "renderer": 863769, "utility:NetworkService": 50464, "utility:StorageService": 7079, "zygote": 29152}	0	-
+07:33:57	2	load	noopt	-	-	32.6	21.8	15	0	term	640054	{"browser": 118600, "gpu-process": 104984, "renderer": 341571, "utility:NetworkService": 41033, "utility:StorageService": 5437, "zygote": 28429}	0	-
+07:34:16	2	load	jitless	-	-	21.8	12.5	14	0	term	634389	{"browser": 120583, "gpu-process": 103780, "renderer": 336732, "utility:NetworkService": 40665, "utility:StorageService": 5398, "zygote": 27231}	0	-
+07:34:36	2	load	jit	-	-	3.6	39.8	14	0	term	646135	{"browser": 119096, "gpu-process": 103589, "renderer": 350151, "utility:NetworkService": 40540, "utility:StorageService": 5402, "zygote": 27357}	0	-
+07:35:07	3	sp3	jitless	21.1	25.5	40.6	8.5	26	0	term	1075535	{"browser": 116721, "gpu-process": 118873, "renderer": 752989, "utility:NetworkService": 50892, "utility:StorageService": 6699, "zygote": 29361}	0	-
+07:35:31	3	sp3	jit	34.8	19.0	5.6	5.1	19	0	term	1321751	{"browser": 117569, "gpu-process": 118542, "renderer": 998948, "utility:NetworkService": 50782, "utility:StorageService": 6645, "zygote": 29265}	0	-
+07:35:57	3	sp3	noopt	30.5	20.5	7.3	6.5	21	0	term	1210559	{"browser": 115174, "gpu-process": 117371, "renderer": 890078, "utility:NetworkService": 51620, "utility:StorageService": 6863, "zygote": 29453}	0	-
+07:36:21	4	sp3	jit	34.0	19.5	5.8	10.1	20	0	term	1114433	{"browser": 115307, "gpu-process": 118287, "renderer": 793849, "utility:NetworkService": 50939, "utility:StorageService": 6715, "zygote": 29336}	0	-
+07:36:48	4	sp3	noopt	29.8	21.0	7.9	11.3	21	0	term	1339500	{"browser": 118118, "gpu-process": 117560, "renderer": 1015554, "utility:NetworkService": 52477, "utility:StorageService": 6655, "zygote": 29136}	0	-
+07:37:18	4	sp3	jitless	21.5	25.0	15.8	6.9	25	0	term	1098303	{"browser": 119176, "gpu-process": 119172, "renderer": 769214, "utility:NetworkService": 51907, "utility:StorageService": 7986, "zygote": 30848}	0	-
