@@ -59,6 +59,26 @@ profile "atomos-power" {
   # What its trace recorded it reading, executing and connecting to.
   /sys/class/power_supply/ r,
 }
+== /etc/systemd/logind.conf.d/atomos.conf  file, 0644, 0:0
+# Written by atomos: sleep: the lid, the keys and idling.
+# Changes here are replaced on the next build; change the configuration instead.
+[Login]
+HandleLidSwitch=ignore
+HandleLidSwitchExternalPower=ignore
+HandleLidSwitchDocked=ignore
+HandleSuspendKey=ignore
+HandleSuspendKeyLongPress=ignore
+HandleHibernateKey=ignore
+HandleHibernateKeyLongPress=ignore
+IdleAction=ignore
+== /etc/systemd/sleep.conf.d/atomos.conf  file, 0644, 0:0
+# Written by atomos: sleep: no kind of sleep, whoever asks.
+# Changes here are replaced on the next build; change the configuration instead.
+[Sleep]
+AllowSuspend=no
+AllowHibernation=no
+AllowSuspendThenHibernate=no
+AllowHybridSleep=no
 == /etc/systemd/system/atomos-power.service  file, 0644, 0:0
 # Written by atomos: the atomos-power service.
 # Changes here are replaced on the next build; change the configuration instead.
