@@ -672,6 +672,7 @@ mod tests {
         enumerators: Enumerators::Unprefixed,
         macros: Macros::Unsigned,
         precondition: "FX-1",
+        subjects: &[],
     };
 
     /// The fixtures' directory.
