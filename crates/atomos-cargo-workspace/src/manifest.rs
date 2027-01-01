@@ -63,6 +63,11 @@ pub struct Manifest {
     /// member takes by `version.workspace = true`, and every release's
     /// (`docs/releases.md`). The root manifest's alone has it.
     pub version: Option<String>,
+    /// `[workspace.package]`'s `edition`, the edition every member that
+    /// writes `edition.workspace = true` is compiled and formatted in:
+    /// none where the workspace gives none. The root manifest's alone has
+    /// it.
+    pub edition: Option<String>,
     /// The package's name, `[package]`'s `name`: none for the workspace's
     /// own manifest.
     pub name: Option<String>,
@@ -207,8 +212,8 @@ impl Refusals<'_> {
 /// for a `path` or `package` that is no string, for a package's or a
 /// `[[bin]]`'s name or `[lib]`'s `path` that is no string, for `members`
 /// or `exclude` that are no list of strings, for `[workspace.package]`'s
-/// `version` that is no string, and for a program's fact outside
-/// `[package.metadata.atomos]` -- in another table under it than the
+/// `version` or `edition` that is no string, and for a program's fact
+/// outside `[package.metadata.atomos]` -- in another table under it than the
 /// crate's origin, `[package.metadata.atomos.origin]` and its
 /// `[[package.metadata.atomos.origin.upstream]]`, which are read past --
 /// under a dotted key, of another form than a string, `true`, `false`, an
@@ -595,8 +600,8 @@ fn fields<'a, 't>(
     }
 }
 
-/// The workspace's members and the paths and packages of its
-/// dependencies, into `manifest`.
+/// The workspace's members, the edition it gives them, and the paths and
+/// packages of its dependencies, into `manifest`.
 fn workspace(root: &DeTable<'_>, manifest: &mut Manifest, refusals: &mut Refusals<'_>) {
     let text = refusals.text;
     let Some(workspace) = table_at(root, "workspace") else {
@@ -623,6 +628,14 @@ fn workspace(root: &DeTable<'_>, manifest: &mut Manifest, refusals: &mut Refusal
         match value.get_ref().as_str() {
             Some(version) => manifest.version = Some(version.to_owned()),
             None => refusals.refuse(key.span().start, "a version that is no string"),
+        }
+    }
+    if let Some((key, value)) =
+        table_at(workspace, "package").and_then(|package| entry(package, "edition"))
+    {
+        match value.get_ref().as_str() {
+            None => refusals.refuse(key.span().start, "an edition that is no string"),
+            Some(edition) => manifest.edition = Some(edition.to_owned()),
         }
     }
     let Some(dependencies) = table_at(workspace, "dependencies") else {
@@ -943,6 +956,19 @@ mod tests {
         assert_eq!(workspace.excluded, ["fuzz"]);
         assert_eq!(workspace.name, None);
         assert_eq!(workspace.version, None);
+        assert_eq!(workspace.edition, None);
+        // The edition the workspace gives its members, by a header of its
+        // own or a dotted key alike.
+        for text in [
+            "[workspace]\nmembers = []\n\n[workspace.package]\nedition = \"2024\"\nversion = \"0.1.0\"\n",
+            "[workspace]\nmembers = []\npackage.edition = \"2024\"\n",
+        ] {
+            assert_eq!(
+                read_whole(text).edition.as_deref(),
+                Some("2024"),
+                "{text:?}"
+            );
+        }
     }
 
     /// Requirement: the workspace's version is `[workspace.package]`'s
@@ -1271,10 +1297,10 @@ mod tests {
     }
 
     /// Requirement: the workspace's members and what it excludes are each a
-    /// list of strings, and its version a string, or the manifest is
-    /// refused by its line.
+    /// list of strings, and its version and the edition it gives its
+    /// members each a string, or the manifest is refused by its line.
     #[test]
-    fn a_workspace_s_members_or_exclude_of_another_form_is_refused() {
+    fn a_workspace_s_members_exclude_version_or_edition_of_another_form_is_refused() {
         for (text, line, form) in [
             (
                 "[workspace]\nresolver = \"3\"\nmembers = \"crates/a\"\n",
@@ -1290,6 +1316,11 @@ mod tests {
                 "[workspace.package]\nedition = \"2024\"\nversion = 1\n",
                 3,
                 "a version that is no string",
+            ),
+            (
+                "[workspace]\nmembers = []\n\n[workspace.package]\nedition = 2024\n",
+                5,
+                "an edition that is no string",
             ),
         ] {
             assert_eq!(
