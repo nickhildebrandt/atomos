@@ -26,9 +26,8 @@ Linux 6.12 runs each step.
 The firewall, nftables, counts each client by its address, and for DHCP by
 its MAC address, and drops what goes over a ceiling. Each service atomos opens
 has one, and no service can be opened without one: the limit is part of what
-an opening is. WireGuard keeps its own, in the kernel, because the firewall
-never tracks a tunnel's packets. The table is generated from the code the
-firewall writes its rules from:
+an opening is. WireGuard keeps one of its own beside it, in the kernel. The
+table is generated from the code the firewall writes its rules from:
 
 | Service | Ports | Counted per | Ceiling per source | Why this number |
 | --- | --- | --- | --- | --- |

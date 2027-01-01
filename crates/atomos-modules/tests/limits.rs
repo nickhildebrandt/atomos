@@ -365,7 +365,7 @@ fn a_tunnel_s_handshakes_are_counted_by_the_ruleset_and_its_data_is_not() {
         }
         // What WireGuard answers is counted per address it goes to, and
         // the address recorded as answered; its own initiations record it
-        // too, its cookie replies never (attack-r9-1).
+        // too, its cookie replies never (attack-r9-1): counted apart.
         let sport = format!("udp sport {}", tunnel.port());
         for (answers, set) in [
             (
@@ -379,6 +379,10 @@ fn a_tunnel_s_handshakes_are_counted_by_the_ruleset_and_its_data_is_not() {
             (
                 "@th,64,32 0x1000000",
                 "@wireguard.vpn.answered { ip daddr }",
+            ),
+            (
+                "@th,64,32 0x3000000",
+                "@wireguard.vpn.cookies { ip daddr limit rate over 60/second burst 256 packets } drop",
             ),
         ] {
             let rule = format!("{sport} {answers} update {set}");
@@ -449,9 +453,9 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
     // the image loads, its named sets' elements left out, never of the file
     // written. Technique: a metamorphic triple per claim, held, broken by
     // its own breaker, mended; and a `WireGuard` port's claim asked of the
-    // ruleset without the count of what `WireGuard` answers, which fails
-    // (oracle: nft(8)'s listing, which spells a burst and a payload match
-    // its own way).
+    // ruleset without the count of what `WireGuard` answers, and without
+    // that of its cookie replies, each of which fails (oracle: nft(8)'s
+    // listing, which spells a burst and a payload match its own way).
     for (config, written) in [built_router(), built_gateway()] {
         let claims: Vec<_> = atomos_config::expectations::derive(&config)
             .into_iter()
@@ -471,7 +475,8 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
             .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
             .expect("a file of the test's own");
         std::fs::write(file.path(), &written).expect("a writable temporary directory");
-        let (uncounted, tunnelled) = uncounted(&config, &written);
+        let (unanswered, tunnelled) = uncounted(&config, &written, ".answers");
+        let (uncookied, _) = uncounted(&config, &written, ".cookies");
         // nftables is the image's, Debian's pinned, laid over the
         // machine's (decision 0077).
         let mut script = format!(
@@ -485,7 +490,7 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
                 single_quoted(command)
             )
         };
-        let mut uncounted_asked = String::new();
+        let (mut unanswered_asked, mut uncookied_asked) = (String::new(), String::new());
         for claim in &claims {
             let atomos_config::expectations::Check::CommandSucceeds { argv } = &claim.check else {
                 panic!("{} is a command's: {:?}", claim.id, claim.check);
@@ -501,11 +506,14 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
             script.push_str(&asked(&claim.id, "mending", mends));
             script.push_str(&asked(&claim.id, "mended", command));
             if tunnelled.contains(&claim.id) {
-                uncounted_asked.push_str(&asked(&claim.id, "uncounted", command));
+                unanswered_asked.push_str(&asked(&claim.id, "answers-uncounted", command));
+                uncookied_asked.push_str(&asked(&claim.id, "cookies-uncounted", command));
             }
         }
         script.push_str("nft -f \"$2\"\n");
-        script.push_str(&uncounted_asked);
+        script.push_str(&unanswered_asked);
+        script.push_str("nft -f \"$3\"\n");
+        script.push_str(&uncookied_asked);
         let ran = atomos_testkit::run::command("timeout")
             .args([
                 "120",
@@ -519,7 +527,8 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
                 "sh",
             ])
             .arg(file.path())
-            .arg(uncounted.path())
+            .arg(unanswered.path())
+            .arg(uncookied.path())
             .output()
             .expect("timeout and unshare are installed");
         let said = format!(
@@ -528,27 +537,41 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
             String::from_utf8_lossy(&ran.stderr)
         );
         assert!(ran.status.success(), "{said}");
-        let expected: Vec<String> = claims
-            .iter()
-            .flat_map(|claim| {
-                [
-                    ("before", "held"),
-                    ("breaking", "held"),
-                    ("broken", "failed"),
-                    ("mending", "held"),
-                    ("mended", "held"),
-                ]
-                .map(|(step, verdict)| format!("{} {step} {verdict}", claim.id))
-            })
-            .chain(
-                claims
-                    .iter()
-                    .filter(|claim| tunnelled.contains(&claim.id))
-                    .map(|claim| format!("{} uncounted failed", claim.id)),
-            )
-            .collect();
+        let expected = expected_of(&claims, &tunnelled);
         assert_eq!(said.lines().collect::<Vec<_>>(), expected, "{said}");
     }
+}
+
+/// What the script says of `claims`: each held, broken, and mended, and
+/// each of `tunnelled` among them failed without the count of `WireGuard`'s
+/// answers and without that of its cookie replies.
+fn expected_of(
+    claims: &[atomos_config::expectations::Expectation],
+    tunnelled: &[String],
+) -> Vec<String> {
+    claims
+        .iter()
+        .flat_map(|claim| {
+            [
+                ("before", "held"),
+                ("breaking", "held"),
+                ("broken", "failed"),
+                ("mending", "held"),
+                ("mended", "held"),
+            ]
+            .map(|(step, verdict)| format!("{} {step} {verdict}", claim.id))
+        })
+        .chain(
+            ["answers-uncounted", "cookies-uncounted"]
+                .iter()
+                .flat_map(|step| {
+                    claims
+                        .iter()
+                        .filter(|claim| tunnelled.contains(&claim.id))
+                        .map(move |claim| format!("{} {step} failed", claim.id))
+                }),
+        )
+        .collect()
 }
 
 /// What breaks `claim` and what mends it: commands, and a breaking that
@@ -571,13 +594,16 @@ fn commands(claim: &atomos_config::expectations::Expectation) -> (&str, &str) {
     (breaks.as_str(), mends.as_str())
 }
 
-/// The ruleset `written` of `config` without the count of what `WireGuard`
-/// answers, in a file of the test's own, and the claims of `config`'s
+/// The ruleset `written` of `config` without what the output chain counts
+/// in the sets named `counts` -- what `WireGuard` answers, or its cookie
+/// replies --, in a file of the test's own, and the claims of `config`'s
 /// `WireGuard` ports, which fail on it (review 1 of attack-r9-1, finding
-/// 3): every answered peer would then be without a ceiling.
+/// 3): every answered peer would then be without a ceiling, or any number
+/// of cookie replies sent to it.
 fn uncounted(
     config: &atomos_config::schema::Config,
     written: &str,
+    counts: &str,
 ) -> (tempfile::NamedTempFile, Vec<String>) {
     let file = tempfile::Builder::new()
         .suffix(".conf")
@@ -586,7 +612,7 @@ fn uncounted(
     std::fs::write(
         file.path(),
         mutated(written, |line| {
-            if line.contains(".answers { ip") && line.contains(" update @") {
+            if line.contains(&format!("{counts} {{ ip")) && line.contains(" update @") {
                 return Vec::new();
             }
             vec![line.to_owned()]
@@ -607,8 +633,8 @@ fn uncounted(
         .collect::<Vec<_>>();
     assert_eq!(
         tunnelled.is_empty(),
-        !written.contains(".answers {"),
-        "a WireGuard port's claim asked without its answers' count:\n{tunnelled:?}"
+        !written.contains(&format!("{counts} {{")),
+        "a WireGuard port's claim asked without its count in {counts}:\n{tunnelled:?}"
     );
     (file, tunnelled)
 }
@@ -996,9 +1022,11 @@ fn provable(openings: &[Opening]) -> Vec<(String, String, Limit)> {
 /// connection b asked answered, though `a` began three times b's burst of
 /// them as b first, none of which `a` saw answered; b's tunnel's handshake
 /// completed in the middle of a storm of initiations sent as b, once
-/// WireGuard had answered b; and b's valid initiations past the port's
-/// ceiling answered up to that ceiling and no further. The first verdict
-/// that does not hold, `None` where all do.
+/// WireGuard had answered b; of a storm of cookie replies to b, as many let
+/// go as the port's ceiling and no more, b's handshake completed in the
+/// middle of it; and b's valid initiations past the port's ceiling answered
+/// up to that ceiling and no further. The first verdict that does not hold,
+/// `None` where all do.
 fn proven_unspent(said: &str, floods: &[(String, String, Limit)]) -> Option<String> {
     for (opening, _, limit) in floods {
         if opening.starts_with("tcp/") {
@@ -1028,6 +1056,25 @@ fn proven_unspent(said: &str, floods: &[(String, String, Limit)]) -> Option<Stri
             return Some(format!(
                 "{opening}: b's handshake while initiations were sent in its name: {}",
                 verdict("handshake")
+            ));
+        }
+        let (sent, took, passed) = said_of(said, opening, "cookies");
+        if f64::from(sent) <= ceiling(limit, took)
+            || passed < limit.burst.get()
+            || f64::from(passed) > ceiling(limit, took)
+        {
+            return Some(format!(
+                "{opening}: {passed} of {sent} cookie replies let go to b in {took} s, against a \
+                 burst of {} and {} a {}",
+                limit.burst,
+                limit.rate,
+                limit.per.word()
+            ));
+        }
+        if verdict("beside") != "completed" {
+            return Some(format!(
+                "{opening}: b's handshake beside the cookie replies sent to it: {}",
+                verdict("beside")
             ));
         }
         let (sent, took, answered) = said_of(said, opening, "keys");
@@ -1068,7 +1115,9 @@ fn a_sender_s_ceiling_is_spent_by_nothing_sent_in_its_name_and_holds_it_on_what_
     // each TCP opening of the router and the gateway's WireGuard port --
     // beside "b, answered, sends valid initiations past its ceiling" and
     // "a begins more handshakes as b than the guard lets one address
-    // begin", and five mutant rulesets, each a breaker a partition tells
+    // begin" and "cookie replies go to b, answered, past the ceiling, as
+    // WireGuard under load sends them for initiations in b's name", and
+    // seven mutant rulesets, each a breaker a partition tells
     // apart (oracle: TCP's handshake, whose SYN-ACK goes to the address's
     // holder, the guard's token bucket, and WireGuard's own answers between
     // namespaces of the test's own).
@@ -1099,6 +1148,7 @@ fn a_sender_s_ceiling_is_spent_by_nothing_sent_in_its_name_and_holds_it_on_what_
         assert_eq!(proven_unspent(&said, floods), None, "{said}");
     }
     tunnel_breakers_told_apart(&tunnelling, &uplink, &tunnels, &handshakes);
+    cookie_breakers_told_apart(&tunnelling, &uplink, &handshakes);
     syn_count_told_apart(&written, &connections);
     guard_told_apart(&written, &openings(&router));
 }
@@ -1295,6 +1345,46 @@ fn tunnel_breakers_told_apart(
             .is_some_and(|found| found.contains("valid initiations answered")),
         "{found:?}\n{said}"
     );
+}
+
+/// The oracle's breakers of the count of a `WireGuard` port's cookie
+/// replies, each told apart by the partition "cookie replies go to b past
+/// the ceiling", on the gateway's ruleset `tunnelling`, whose port is on
+/// `uplink`.
+fn cookie_breakers_told_apart(
+    tunnelling: &str,
+    uplink: &str,
+    handshakes: &[(String, String, Limit)],
+) {
+    for (mutant, told) in [
+        // Uncounted: every cookie reply goes to b, past its ceiling.
+        (
+            mutated(tunnelling, |line| {
+                if line.contains(" update @wireguard.vpn.cookies {") {
+                    return Vec::new();
+                }
+                vec![line.to_owned()]
+            }),
+            "cookie replies let go to b",
+        ),
+        // Counted with the answers: a forger's initiations spend b's, and
+        // the answer to b's own handshake is dropped.
+        (
+            tunnelling.replace(
+                " update @wireguard.vpn.cookies {",
+                " update @wireguard.vpn.answers {",
+            ),
+            "beside the cookie replies sent to it: none",
+        ),
+    ] {
+        assert_ne!(mutant, tunnelling);
+        let said = forged_of_the_oracle(&mutant, uplink, handshakes);
+        let found = proven_unspent(&said, handshakes);
+        assert!(
+            found.as_deref().is_some_and(|found| found.contains(told)),
+            "{told}: {found:?}\n{said}"
+        );
+    }
 }
 
 /// The oracle's breaker of a TCP opening's count on the router's ruleset

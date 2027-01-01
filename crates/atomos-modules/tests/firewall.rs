@@ -1455,9 +1455,28 @@ fn a_wireguard_port_counts_an_answered_sender_on_what_it_answers() {
         // Sized for its one peer at 64 addresses, kept a week.
         "\tset wireguard.vpn.answered {\n\t\ttype ipv4_addr\n\t\tsize 64\n\t\tflags \
          dynamic,timeout\n\t\ttimeout 7d\n",
+        // Sized for whatever addresses initiations claim, as the count of
+        // what arrives is, never for the peers alone.
+        "\tset wireguard.vpn.cookies {\n\t\ttype ipv4_addr\n\t\tsize 65535\n",
     ] {
         assert!(baseline.contains(rule), "{rule:?} is missing:\n{baseline}");
     }
+    // A cookie reply (type 3), which goes to whatever address an initiation
+    // claims, is counted per address in a set of its own -- and by no other
+    // rule, so that it spends no answer and records nobody as answered.
+    let cookies: Vec<&str> = baseline
+        .lines()
+        .filter(|line| line.contains("@th,64,32 0x3000000"))
+        .collect();
+    assert_eq!(
+        cookies,
+        [
+            "\t\tudp sport 51821 @th,64,32 0x3000000 update @wireguard.vpn.cookies { ip daddr \
+          limit rate over 60/second burst 256 packets } drop\t# its cookie replies to one \
+          address, which prove nothing of it"
+        ],
+        "{baseline}"
+    );
     // IPv6 is on no network of this access's (A-6): nothing of it counted
     // or recorded, no set of it.
     assert!(!baseline.contains("wireguard.vpn.6"), "{baseline}");
