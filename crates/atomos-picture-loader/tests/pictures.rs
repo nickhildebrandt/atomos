@@ -11,14 +11,14 @@ use std::fs::File;
 use std::io::{self, Cursor, Read};
 use std::os::unix::fs::FileExt as _;
 
-use atomos_colour::{Kind, Profile};
+use atomos_colour::{Kind, MOST_PROFILE_BYTES, Profile};
 use atomos_confinement::channel::{Breach, Channel, FRAMED, Fault, pair};
 use atomos_confinement::helper::Ended;
 use atomos_metadata::container::Part;
 use atomos_metadata::{Orientation, Record};
 use atomos_picture::protocol::{
-    self, Colour, Format, LONGEST_MESSAGE, MAXIMUM_IMAGE_BYTES, Malformed, MemoryFormat, Message,
-    REQUEST_LENGTH, Refusal, Request, Size, Space,
+    self, Colour, Dropped, Format, LONGEST_MESSAGE, MAXIMUM_IMAGE_BYTES, Malformed, MemoryFormat,
+    Message, REQUEST_LENGTH, Refusal, Request, Size, Space,
 };
 use atomos_picture_loader::colour::{self, TOLERANCE};
 use atomos_picture_loader::decode::{self, Description, Raster};
@@ -393,6 +393,145 @@ fn a_profile_that_does_not_read_or_describes_other_pixels_is_no_description() {
         assert_eq!(answer.header.space, Space::Srgb);
         assert_eq!(answer.pixels, plain.pixels);
     }
+}
+
+/// A PNG of 16 by 16 photo-like RGB pixels carrying `iccp` as its `iCCP`
+/// chunk's data, and the same picture without it.
+fn profiled_png(iccp: Vec<u8>) -> (Vec<u8>, Vec<u8>) {
+    let rgb = images::photo(16, 16);
+    let with = images::png(16, 16, images::RGB, 8, &rgb, &[(*b"iCCP", iccp)]);
+    let without = images::png(16, 16, images::RGB, 8, &rgb, &[]);
+    (with, without)
+}
+
+/// `picture`'s frame held to the frame of the same picture `plain` without
+/// its profile: the same pixels in sRGB, said to have dropped `dropped`.
+fn shown_without_its_profile(picture: &[u8], plain: &[u8], dropped: Option<Dropped>) {
+    let request = fitted(16, 16);
+    let answer = made(picture, request);
+    assert_eq!(answer.header.space, Space::Srgb);
+    assert_eq!(answer.header.dropped, dropped);
+    assert_eq!(answer.pixels, made(plain, request).pixels);
+}
+
+/// Verifies: REQ-COLOUR-13. Technique: boundary (attack-r74-1's `z600`,
+/// codequality-r19-1's inflate). Oracle: specification: a PNG whose
+/// `iCCP` inflates to 600 MiB -- some four MiB of the file -- is answered
+/// in sRGB with its profile dropped past the bound and said, where `png`
+/// inflated it within the whole decode's budget and dropped it silently;
+/// a profile of exactly the bound's bytes is gathered whole. What the
+/// inflating costs the helper is held in tests/confined.rs.
+#[test]
+fn a_png_profile_inflating_past_its_bound_is_dropped_said_and_shown_in_srgb() {
+    let stream = images::zeros_zlib(600 << 20);
+    let (bomb, plain) = profiled_png([b"bomb\0\0".as_slice(), &stream].concat());
+    shown_without_its_profile(&bomb, &plain, Some(Dropped::ProfileBound));
+    // The stream the helper reads stops a byte past the bound: one of
+    // exactly the bound's bytes is gathered, and is no profile of the
+    // engine's, a description dropped unsaid as before.
+    let at = images::zeros_zlib(MOST_PROFILE_BYTES as u64);
+    let (whole, plain) = profiled_png([b"p\0\0".as_slice(), &at].concat());
+    shown_without_its_profile(&whole, &plain, None);
+    let decoded = decode::decode(Format::Png, &whole, None).expect("decoded");
+    let Description::Icc(gathered) = decoded.description else {
+        panic!("{:?}", decoded.description);
+    };
+    assert_eq!(gathered.bytes().len(), MOST_PROFILE_BYTES);
+}
+
+/// One `mft2` of 96 points a side, three channels in and out, named as
+/// `A2B0` by as many entries as a profile of [`MOST_PROFILE_BYTES`] holds
+/// beside it, 431,428 -- attack-r74-1's `tags96`, of codequality-r19-1's
+/// shape -- under sRGB's header as the engine writes it.
+fn one_table_for_every_entry() -> Vec<u8> {
+    let mut table = b"mft2\0\0\0\0\x03\x03\x60\0".to_vec();
+    for row in 0..3 {
+        for column in 0..3 {
+            let one: i32 = if row == column { 0x1_0000 } else { 0 };
+            table.extend(one.to_be_bytes());
+        }
+    }
+    table.extend([0, 2, 0, 2]);
+    let ramp = [0, 0, 0xff, 0xff].repeat(3);
+    table.extend(&ramp);
+    table.resize(table.len() + 96 * 96 * 96 * 3 * 2, 0);
+    table.extend(&ramp);
+    let entries = (MOST_PROFILE_BYTES - 132 - table.len()) / 12;
+    let at = u32::try_from(132 + 12 * entries).expect("an offset");
+    let size = u32::try_from(table.len()).expect("a size");
+    let mut profile = encoded(&ColorProfile::new_srgb())[..128].to_vec();
+    profile.extend(u32::try_from(entries).expect("a count").to_be_bytes());
+    for _ in 0..entries {
+        profile.extend(b"A2B0");
+        profile.extend(at.to_be_bytes());
+        profile.extend(size.to_be_bytes());
+    }
+    profile.extend(table);
+    let length = u32::try_from(profile.len()).expect("a length");
+    profile[..4].copy_from_slice(&length.to_be_bytes());
+    profile
+}
+
+/// Verifies: REQ-COLOUR-12, REQ-COLOUR-13. Technique: example
+/// (attack-r74-1's `tags96`). Oracle: specification: a profile within the
+/// bound of its bytes whose 431,428 entries each name one table is refused
+/// at its count, byte 128, before the engine reads an entry -- it read the
+/// table once an entry, until the helper's limit or a program's deadline
+/// ended it -- and the picture answered in sRGB, the table said.
+#[test]
+fn a_profile_naming_one_table_for_every_entry_is_dropped_at_its_count_and_said() {
+    let profile = one_table_for_every_entry();
+    assert!(profile.len() <= MOST_PROFILE_BYTES, "{}", profile.len());
+    assert!(matches!(
+        Profile::bounded(&profile),
+        Err(atomos_colour::Unusable::Table(
+            atomos_colour::table::Table::Count
+        ))
+    ));
+    let (named, plain) = profiled_png(images::iccp(&profile));
+    shown_without_its_profile(&named, &plain, Some(Dropped::ProfileTable));
+    let jpeg = images::photo_jpeg(64, 48);
+    let pieces = images::with_pieces(&jpeg, &profile);
+    let answer = made(&pieces, fitted(32, 32));
+    assert_eq!(answer.header.dropped, Some(Dropped::ProfileTable));
+    assert_eq!(answer.pixels, made(&jpeg, fitted(32, 32)).pixels);
+}
+
+/// Verifies: REQ-COLOUR-13. Technique: partition. Oracle: specification:
+/// a PNG whose `iCCP` stream is damaged is a picture of no profile, shown
+/// as the same picture without the chunk: the profile was never read, and
+/// nothing was dropped past a bound to say.
+#[test]
+fn a_png_profile_whose_stream_is_damaged_is_no_description() {
+    let (damaged, plain) = profiled_png(b"p\0\0no zlib stream".to_vec());
+    let decoded = decode::decode(Format::Png, &damaged, None).expect("decoded");
+    assert_eq!(decoded.description, Description::Unmanaged);
+    shown_without_its_profile(&damaged, &plain, None);
+}
+
+/// Verifies: REQ-COLOUR-13. Technique: boundary. Oracle: specification
+/// (ICC.1 Annex B.4): a JPEG's profile whose pieces hold the bound of a
+/// profile's bytes together is joined; a byte more is dropped, and said.
+/// That none of it is copied first is `Embedded::joined`'s, which sums
+/// the pieces before it reserves a byte.
+#[test]
+fn a_jpeg_profile_whose_pieces_pass_the_bound_is_dropped_and_said() {
+    let jpeg = images::photo_jpeg(64, 48);
+    let at = images::with_pieces(&jpeg, &vec![0; MOST_PROFILE_BYTES]);
+    let decoded = decode::decode(Format::Jpeg, &at, None).expect("decoded");
+    let Description::Icc(gathered) = decoded.description else {
+        panic!("{:?}", decoded.description);
+    };
+    assert_eq!(gathered.bytes().len(), MOST_PROFILE_BYTES);
+    let past = images::with_pieces(&jpeg, &vec![0; MOST_PROFILE_BYTES + 1]);
+    let decoded = decode::decode(Format::Jpeg, &past, None).expect("decoded");
+    assert_eq!(
+        decoded.description,
+        Description::Dropped(Dropped::ProfileBound)
+    );
+    let answer = made(&past, fitted(32, 32));
+    assert_eq!(answer.header.dropped, Some(Dropped::ProfileBound));
+    assert_eq!(answer.header.space, Space::Srgb);
 }
 
 #[test]

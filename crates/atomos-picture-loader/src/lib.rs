@@ -290,6 +290,7 @@ pub fn answer(bytes: &[u8], request: Request) -> Result<Answer, Refusal> {
             memory: raster.memory,
             space,
             more_images: shown.further_pictures || decoded.animated,
+            dropped: colour::dropped(description),
         },
         orientation: shown.orientation,
         pixels: raster.pixels,

@@ -12,15 +12,22 @@
 //! behind them.
 //!
 //! A profile's bytes come from a file nobody vouches for -- a picture's
-//! `iCCP` chunk or APP2 segments, a PDF's stream. The crate lays no
-//! confinement of its own: its callers read profiles inside theirs, the
-//! decode helper under the Landlock and seccomp filter its library lays
-//! before it reads a byte (decision 0247), the PDF engine inside the PDF
-//! helper's (decision 0254). What the crate bounds is the profile's size
-//! ([`MOST_PROFILE_BYTES`]), the spaces it takes ([`Kind`]: grey, RGB and
-//! CMYK, one, three and four channels) and its refusals, each an
-//! [`Unusable`] that names the engine's reason; a panic of the engine's is
-//! its fuzz target's to find (`read_icc_profile`).
+//! `iCCP` chunk or APP2 segments, a PDF's stream. A profile a picture's
+//! container carries is gathered through one door, [`Embedded`], which
+//! takes its pieces or its coded stream up to [`MOST_PROFILE_BYTES`] and
+//! decodes and copies nothing past them. The crate lays no confinement of
+//! its own: its callers read profiles inside theirs, the decode helper
+//! under the Landlock and seccomp filter its library lays before it reads a
+//! byte (decision 0247), the PDF engine inside the PDF helper's (decision
+//! 0254). What the crate bounds is what a profile may ask of its reading
+//! before the engine reads a byte of it -- its size
+//! ([`MOST_PROFILE_BYTES`]) and its tag table ([`table`]: its tags counted,
+//! each named once, inside the profile, and the values the engine builds of
+//! them held to the profile's bytes) --, the spaces it takes ([`Kind`]:
+//! grey, RGB and CMYK, one, three and four channels) and its refusals, each
+//! an [`Unusable`] that names where and what, or the kind of the engine's
+//! reason, never a value read; a panic of the engine's is its fuzz target's
+//! to find (`read_icc_profile`).
 //!
 //! A video frame, and a picture coded as one, says its colours by ITU-T
 //! H.273's code points: primaries and transfer, which [`Profile::coded`]
@@ -45,7 +52,9 @@
 #![forbid(unsafe_code)]
 
 mod code_points;
+mod embedded;
 mod planes;
+pub mod table;
 mod ycbcr;
 
 use std::fmt;
@@ -58,6 +67,7 @@ use moxcms::{
 };
 
 pub use code_points::{ChromaLocation, MatrixCoefficients, Reserved, SampleRange, Subsampling};
+pub use embedded::{Embedded, Ungathered};
 pub use planes::{Plane, Planes, Sample, rgb_of_planes};
 pub use ycbcr::{
     AffineMap, FEWEST_SAMPLE_BITS, HIGH_DEFINITION_HEIGHT, MOST_SAMPLE_BITS, Unconverted,
@@ -80,9 +90,13 @@ pub enum Unusable {
         /// The profile's bytes.
         bytes: usize,
     },
-    /// The profile does not read.
+    /// The profile's tag table asks more of its reading than a profile
+    /// may ([`table`]), where and what [`table::Table`] names.
+    #[error("the ICC profile's tag table is refused")]
+    Table(#[source] table::Table),
+    /// The profile does not read: the kind of the engine's reason.
     #[error("the ICC profile does not read")]
-    Unread(#[source] Engine),
+    Unread(#[source] Unreadable),
     /// The profile is of a space no colour of the caller's has: neither
     /// grey, RGB nor CMYK.
     #[error("the ICC profile describes a space of no grey, RGB or CMYK colour")]
@@ -102,6 +116,62 @@ pub enum Unusable {
 #[derive(Debug, thiserror::Error)]
 #[error("the ICC engine refused")]
 pub struct Engine(#[source] CmsError);
+
+/// The kind of the engine's reason for bytes that do not read as a
+/// profile: never its words, which quote values the bytes hold.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+pub enum Unreadable {
+    /// The bytes break the format: a header, tag, curve or table of another
+    /// shape than it declares.
+    #[error("the ICC engine finds the profile malformed")]
+    Malformed,
+    /// A curve or table larger than the engine takes.
+    #[error("the ICC engine finds a curve or table of the profile larger than it takes")]
+    Large,
+    /// A code point, connection space, set of channels or intent the
+    /// engine does not take.
+    #[error("the ICC engine does not take what the profile names")]
+    Unsupported,
+    /// A curve whose function divides by nought.
+    #[error("the ICC engine finds a curve of the profile that divides by nought")]
+    Arithmetic,
+}
+
+impl Unreadable {
+    /// The kind of `error`, the engine's reason.
+    fn of(error: &CmsError) -> Self {
+        match error {
+            CmsError::CurveLutIsTooLarge | CmsError::OutOfMemory(_) => Self::Large,
+            CmsError::UnsupportedColorPrimaries(_)
+            | CmsError::UnsupportedTrc(_)
+            | CmsError::UnsupportedProfileConnection
+            | CmsError::UnsupportedChannelConfiguration
+            | CmsError::UnsupportedLutRenderingIntent(_)
+            | CmsError::InvalidRenderingIntent
+            | CmsError::InvalidInksCountForProfile => Self::Unsupported,
+            CmsError::ParametricCurveZeroDivision
+            | CmsError::DivisionByZero
+            | CmsError::BuildTransferFunction => Self::Arithmetic,
+            // The samples' and layouts' reasons are a transform's, which no
+            // read gives; said, they are bytes of another shape.
+            CmsError::LaneSizeMismatch
+            | CmsError::LaneMultipleOfChannels
+            | CmsError::InvalidLayout
+            | CmsError::InvalidProfile
+            | CmsError::InvalidTrcCurve
+            | CmsError::InvalidCicp
+            | CmsError::UnknownTag(_)
+            | CmsError::UnknownTagTypeDefinition(_)
+            | CmsError::InvalidAtoBLut
+            | CmsError::OverflowingError
+            | CmsError::LUTTablesInvalidKind
+            | CmsError::MalformedClut(_)
+            | CmsError::MalformedCurveLutTable(_)
+            | CmsError::MalformedTrcCurve(_)
+            | CmsError::IncorrectlyFormedLut(_) => Self::Malformed,
+        }
+    }
+}
 
 /// The space of a profile's colours, as many channels as it has.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -202,19 +272,35 @@ impl fmt::Debug for Profile {
 }
 
 impl Profile {
-    /// The profile `bytes` hold.
+    /// The profile `bytes` hold, held to [`Profile::bounded`] before the
+    /// engine reads a byte of it.
+    ///
+    /// # Errors
+    ///
+    /// [`Profile::bounded`]'s refusals, before the engine reads a byte;
+    /// [`Unusable::Unread`] for bytes that are no profile.
+    pub fn read(bytes: &[u8]) -> Result<Self, Unusable> {
+        Self::bounded(bytes)?;
+        ColorProfile::new_from_slice(bytes)
+            .map(Self)
+            .map_err(|error| Unusable::Unread(Unreadable::of(&error)))
+    }
+
+    /// Whether `bytes` ask no more of a profile's reading than a profile
+    /// may: at most [`MOST_PROFILE_BYTES`], and a tag table held to
+    /// [`table`]'s bounds. The header's count and the table are read, no
+    /// tag's values: a caller that is to say why it drops a profile asks
+    /// this alone, and [`Profile::read`] asks it first.
     ///
     /// # Errors
     ///
     /// [`Unusable::Large`] for more than [`MOST_PROFILE_BYTES`], before a
-    /// byte is read; [`Unusable::Unread`] for bytes that are no profile.
-    pub fn read(bytes: &[u8]) -> Result<Self, Unusable> {
+    /// byte is read; [`Unusable::Table`] for a table past a bound.
+    pub fn bounded(bytes: &[u8]) -> Result<(), Unusable> {
         if bytes.len() > MOST_PROFILE_BYTES {
             return Err(Unusable::Large { bytes: bytes.len() });
         }
-        ColorProfile::new_from_slice(bytes)
-            .map(Self)
-            .map_err(|error| Unusable::Unread(Engine(error)))
+        table::held(bytes).map_err(Unusable::Table)
     }
 
     /// The profile of the code points of ITU-T H.273 -- `primaries` and
@@ -424,3 +510,6 @@ impl<S: Copy + Default + 'static> Transform<S> {
             .map_err(|error| Unusable::Samples(Engine(error)))
     }
 }
+
+#[cfg(test)]
+mod tests;
