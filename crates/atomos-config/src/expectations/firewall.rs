@@ -1741,11 +1741,19 @@ fn echoes(config: &Config) -> Vec<Expectation> {
 /// What an inward service on a network the internet is behind, and does not
 /// reach into, is accepted from (Q-330), as the loaded ruleset says: its
 /// network's own IPv4 subnet, and, where IPv6 may be on there (A-6), its
-/// link's IPv6 neighbours -- a claim of each accept and one of the absence
-/// of an accept from any source, each with a breaker that undoes it.
+/// link's IPv6 neighbours -- or, for an opening made for one other machine
+/// of the project ([`Of::peer`](crate::openings::Of::peer): the backup's
+/// endpoint, a cluster's ports; a pair's failover is made only on networks
+/// the pair runs), that machine's address alone, which lies within the
+/// subnet (Q-454, decision 0148) -- a claim of each accept and one of the
+/// absence of an accept from any source on each port, each with a breaker
+/// that undoes it.
 fn within_the_subnet(config: &Config) -> Vec<Expectation> {
     let openings = crate::openings::openings(config);
     let mut out = Vec::new();
+    // The ports whose absence of an accept from any source is claimed: one
+    // claim of a port however many peers it is opened for.
+    let mut beyond = BTreeSet::new();
     for network in &config.networks {
         let name = &network.name.value;
         let (Some(internet), Some(subnet)) = (
@@ -1767,19 +1775,37 @@ fn within_the_subnet(config: &Config) -> Vec<Expectation> {
             // after the port, and the space keeps port 22 from matching 2222.
             let accepted =
                 |source: String| format!("iifname \"{name}\" {source} {protocol} dport {port} ");
+            // From its peer alone where it has one, as the firewall writes
+            // it: the peer in the claim's name too, so that the openings of
+            // one port for several peers -- a hub's sources, a cluster's
+            // other members -- are a claim each, each said where the
+            // configuration makes the opening its peer's.
+            let peer = opening.of().peer();
+            let (id, source, said) = match peer {
+                Some(peer) => (
+                    format!("firewall:within/{name}/{protocol}/{port}/{peer}"),
+                    peer,
+                    opening.origin(),
+                ),
+                None => (
+                    format!("firewall:within/{name}/{protocol}/{port}"),
+                    subnet.as_str(),
+                    &origin,
+                ),
+            };
             out.push(Expectation {
                 breaker: flushed(),
-                id: format!("firewall:within/{name}/{protocol}/{port}"),
+                id,
                 level: Level::Two,
-                origin: origin.clone(),
+                origin: said.clone(),
                 check: Check::CommandOutputContains {
                     argv: nft_ruleset(),
-                    needle: accepted(format!("ip saddr {subnet}")),
+                    needle: accepted(format!("ip saddr {source}")),
                 },
             });
             // Over IPv6 where it may be on there (A-6), from the link's
-            // neighbours.
-            if crate::ipv6::permitted(config, network) {
+            // neighbours -- never from a peer, which is one IPv4 address.
+            if peer.is_none() && crate::ipv6::permitted(config, network) {
                 out.push(Expectation {
                     breaker: flushed(),
                     id: format!("firewall:within_link/{name}/{protocol}/{port}"),
@@ -1798,6 +1824,9 @@ fn within_the_subnet(config: &Config) -> Vec<Expectation> {
             // opening were not narrowed -- every opening is accepted by
             // recording its sender, after the port -- added beside it, with
             // a set of its own.
+            if !beyond.insert((name, protocol, port)) {
+                continue;
+            }
             let unnarrowed = format!("iifname \"{name}\" {protocol} dport {port} update @");
             out.push(Expectation {
                 breaker: Breaker::Commands {

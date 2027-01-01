@@ -413,3 +413,127 @@ pub(crate) fn differing(texts: &[&str], checks: &BTreeMap<String, Option<u64>>) 
             out
         })
 }
+
+/// `word` as one word of `sh`'s, whatever it holds.
+fn single_quoted(word: &str) -> String {
+    format!("'{}'", word.replace('\'', "'\\''"))
+}
+
+/// What each of `claims` of the ruleset comes to on `written`, loaded by
+/// Debian's `nft`, pinned and laid over the machine's (decision 0077), in
+/// a user, mount and network namespace of the test's own: each claim asked
+/// of `nft` as the prober asks it -- a command's success, or what the
+/// command prints holding its needle or not -- before, then its breaker
+/// run, asked broken, its mender run and asked mended, a line `<id> <step>
+/// held` or `<id> <step> failed` for each step in that order. Asked of
+/// nft's own listing of what it loaded, never of the file written: nft
+/// spells a rule its own way.
+pub(crate) fn held_broken_mended(
+    written: &str,
+    claims: &[atomos_config::expectations::Expectation],
+) -> String {
+    use std::fmt::Write as _;
+
+    use atomos_config::expectations::{Breaker, Check};
+    let file = tempfile::Builder::new()
+        .suffix(".conf")
+        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a file of the test's own");
+    std::fs::write(file.path(), written).expect("a writable temporary directory");
+    // A breaker keeps what it took away under /run.
+    let mut script = format!(
+        "PATH=/usr/sbin:/usr/bin:/sbin:/bin\n{}\nmount -t tmpfs tmpfs /run\nnft -f \"$1\"\n",
+        atomos_testkit::oracle::laid_over()
+    );
+    let words = |argv: &[String]| {
+        argv.iter()
+            .map(|word| single_quoted(word))
+            .collect::<Vec<_>>()
+            .join(" ")
+    };
+    for claim in claims {
+        // A needle is one line: `grep -F` reads each line of one as a
+        // pattern of its own, any one of which would do.
+        if let Check::CommandOutputContains { needle, .. }
+        | Check::CommandOutputExcludes { needle, .. } = &claim.check
+        {
+            assert!(
+                !needle.contains('\n'),
+                "{}: {needle:?} is one line",
+                claim.id
+            );
+        }
+        let asked = match &claim.check {
+            Check::CommandSucceeds { argv } => words(argv),
+            Check::CommandOutputContains { argv, needle } => {
+                format!("{} | grep -qF -- {}", words(argv), single_quoted(needle))
+            }
+            // What a failed command did not print is not an answer.
+            Check::CommandOutputExcludes { argv, needle } => format!(
+                "said=$({}) && ! printf '%s\\n' \"$said\" | grep -qF -- {}",
+                words(argv),
+                single_quoted(needle)
+            ),
+            other => panic!("{} is a command's: {other:?}", claim.id),
+        };
+        let Breaker::Commands { breaks, mends, .. } = &claim.breaker else {
+            panic!("{} is broken by commands: {:?}", claim.id, claim.breaker);
+        };
+        for (step, command) in [
+            ("before", &asked),
+            ("breaking", breaks),
+            ("broken", &asked),
+            ("mending", mends),
+            ("mended", &asked),
+        ] {
+            let _ = writeln!(
+                script,
+                "if sh -c {} >/dev/null 2>&1; then echo {said} held; else echo {said} failed; fi",
+                single_quoted(command),
+                said = single_quoted(&format!("{} {step}", claim.id))
+            );
+        }
+    }
+    let ran = atomos_testkit::run::command("timeout")
+        .args([
+            "120",
+            "unshare",
+            "--map-root-user",
+            "--mount",
+            "--net",
+            "sh",
+            "-c",
+            &script,
+            "sh",
+        ])
+        .arg(file.path())
+        .output()
+        .expect("timeout and unshare are installed");
+    let said = format!(
+        "{}{}",
+        String::from_utf8_lossy(&ran.stdout),
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert!(ran.status.success(), "{said}");
+    said
+}
+
+/// What [`held_broken_mended`] says of `claims` that each hold, fail once
+/// broken and hold again once mended.
+pub(crate) fn each_held_broken_mended(
+    claims: &[atomos_config::expectations::Expectation],
+) -> Vec<String> {
+    claims
+        .iter()
+        .flat_map(|claim| {
+            [
+                ("before", "held"),
+                ("breaking", "held"),
+                ("broken", "failed"),
+                ("mending", "held"),
+                ("mended", "held"),
+            ]
+            .map(|(step, verdict)| format!("{} {step} {verdict}", claim.id))
+        })
+        .collect()
+}
