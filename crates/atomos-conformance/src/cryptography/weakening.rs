@@ -68,7 +68,7 @@ use atomos_cargo::resolved::{self, NONE, WITH_TESTS};
 use atomos_cargo_workspace::manifest::{FUZZING_ONLY, TESTING_ONLY};
 
 use crate::manifests;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id.
 const ID: &str = "C-CRYPTO-3";
@@ -383,8 +383,8 @@ const THE_HELPER: (&str, &str) = (
 /// The rule.
 pub(crate) const WEAKENING: Rule = Rule {
     id: ID,
-    paragraph: ID,
-    holds: "a crate's weakening feature is turned on only by its sanctioned builder, as the resolved features cargo unifies for every build root of the main workspace say: a feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets, and every other crate's harness -- by the fuzz targets' workspace, no root of the main workspace; a feature it names testing-only -- atomos-syscall-process's fault-injection, atomos-compositor's harness, the lock role granted a test's session, a test's helper such as atomos-config's recommended and atomos-wayland's reference compositor, and a gate of tests on what is outside the machine -- and atomos-cryptography's probe, a test's key of an algorithm it names, by a dev-dependency, the root of the workspace with its tests' dependencies alone",
+    statement: "a crate's weakening feature is turned on only by its sanctioned builder, as the resolved features cargo unifies for every build root of the main workspace say: a feature a crate's manifest names fuzzing-only in [package.metadata.atomos] -- atomos-cryptography's harness, which opens the link's binder for the fuzz targets, and every other crate's harness -- by the fuzz targets' workspace, no root of the main workspace; a feature it names testing-only -- atomos-syscall-process's fault-injection, atomos-compositor's harness, the lock role granted a test's session, a test's helper such as atomos-config's recommended and atomos-wayland's reference compositor, and a gate of tests on what is outside the machine -- and atomos-cryptography's probe, a test's key of an algorithm it names, by a dev-dependency, the root of the workspace with its tests' dependencies alone",
+    verifies: &[],
     // The absence is the security property itself: a build of a product
     // that holds what the crate exists to keep, or makes a key the
     // register does not hold (decision 0279, class S).
@@ -396,8 +396,8 @@ pub(crate) const WEAKENING: Rule = Rule {
     places: &["crates/"],
     reads: Reads::Text,
     check: held,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a build root that turns the fuzz targets' feature on",
             files: &[
                 THE_POLICY,
@@ -407,8 +407,13 @@ pub(crate) const WEAKENING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-epoch/data/resolved-features.tsv",
+                line: 2,
+                says: "the build root workspace turns on atomos-cryptography's feature `harness`, sanctioned to the fuzz targets' workspace alone by `fuzzing-only` in crates/atomos-cryptography/Cargo.toml: it opens a keyed layer for the fuzz targets",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a test's build that turns it on alone",
             files: &[
                 THE_POLICY,
@@ -418,8 +423,13 @@ pub(crate) const WEAKENING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-epoch/data/resolved-features.tsv",
+                line: 3,
+                says: "the build root workspace-tests turns on atomos-cryptography's feature `harness`, sanctioned to the fuzz targets' workspace alone by `fuzzing-only` in crates/atomos-cryptography/Cargo.toml: it opens a keyed layer for the fuzz targets",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the workspace's build that turns the probe on",
             files: &[
                 THE_POLICY,
@@ -429,8 +439,13 @@ pub(crate) const WEAKENING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-epoch/data/resolved-features.tsv",
+                line: 2,
+                says: "the build root workspace turns on atomos-cryptography's feature `probe`, sanctioned to a dev-dependency alone by C-CRYPTO-3's list: a test's key of no row of the register of keys (roadmap M4.62)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program's build that turns the probe on",
             files: &[
                 THE_POLICY,
@@ -440,8 +455,13 @@ pub(crate) const WEAKENING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-epoch/data/resolved-features.tsv",
+                line: 3,
+                says: "the build root atomos-cli turns on atomos-cryptography's feature `probe`, sanctioned to a dev-dependency alone by C-CRYPTO-3's list: a test's key of no row of the register of keys (roadmap M4.62)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the listed feature gone from its crate",
             files: &[
                 (
@@ -454,13 +474,23 @@ pub(crate) const WEAKENING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-cryptography/Cargo.toml",
+                line: 0,
+                says: "atomos-cryptography has no feature `probe`, which C-CRYPTO-3's list sanctions to a dev-dependency alone, and no marker of its own says what became of it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a fence named but the resolution not there",
             files: &[THE_POLICY],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-epoch/data/resolved-features.tsv",
+                line: 0,
+                says: "crates/atomos-epoch/data/resolved-features.tsv is not there, so what the build roots turn on in the crates of weakening features cannot be read; `cargo xtask build features` writes it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a fence of no feature of the crate's",
             files: &[
                 (
@@ -473,8 +503,13 @@ pub(crate) const WEAKENING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-cryptography/Cargo.toml",
+                line: 0,
+                says: "atomos-cryptography's `fuzzing-only` names `harnes`, no feature of its [features]: a fence of nothing",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a fence that is no list",
             files: &[
                 (
@@ -487,8 +522,13 @@ pub(crate) const WEAKENING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-cryptography/Cargo.toml",
+                line: 0,
+                says: "atomos-cryptography's `fuzzing-only` is no list of the names of its features",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a build root but the tests' that turns a testing-only feature on",
             files: &[
                 THE_SEAM,
@@ -498,8 +538,13 @@ pub(crate) const WEAKENING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-epoch/data/resolved-features.tsv",
+                line: 2,
+                says: "the build root workspace turns on atomos-syscall-process's feature `fault-injection`, sanctioned to a dev-dependency alone by `testing-only` in crates/atomos-syscall-process/Cargo.toml: it opens a seam for the tests, which no program may hold",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a shipped program's build that turns the compositor's lock role on",
             files: &[
                 THE_LOCK,
@@ -509,8 +554,13 @@ pub(crate) const WEAKENING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-epoch/data/resolved-features.tsv",
+                line: 4,
+                says: "the build root atomos-compositor turns on atomos-compositor's feature `harness`, sanctioned to a dev-dependency alone by `testing-only` in crates/atomos-compositor/Cargo.toml: it opens a seam for the tests, which no program may hold",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the workspace's build that turns the compositor's lock role on",
             files: &[
                 THE_LOCK,
@@ -520,8 +570,13 @@ pub(crate) const WEAKENING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-epoch/data/resolved-features.tsv",
+                line: 2,
+                says: "the build root workspace turns on atomos-compositor's feature `harness`, sanctioned to a dev-dependency alone by `testing-only` in crates/atomos-compositor/Cargo.toml: it opens a seam for the tests, which no program may hold",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program's build that turns on the ACME harness",
             files: &[
                 THE_ACME_HARNESS,
@@ -531,8 +586,13 @@ pub(crate) const WEAKENING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-epoch/data/resolved-features.tsv",
+                line: 3,
+                says: "the build root atomos-node turns on atomos-acme's feature `harness`, sanctioned to the fuzz targets' workspace alone by `fuzzing-only` in crates/atomos-acme/Cargo.toml: it opens a keyed layer for the fuzz targets",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a test's build that turns on the ACME harness",
             files: &[
                 THE_ACME_HARNESS,
@@ -542,8 +602,13 @@ pub(crate) const WEAKENING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-epoch/data/resolved-features.tsv",
+                line: 3,
+                says: "the build root workspace-tests turns on atomos-acme's feature `harness`, sanctioned to the fuzz targets' workspace alone by `fuzzing-only` in crates/atomos-acme/Cargo.toml: it opens a keyed layer for the fuzz targets",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the workspace's build that turns on a test's helper",
             files: &[
                 THE_HELPER,
@@ -553,8 +618,13 @@ pub(crate) const WEAKENING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-epoch/data/resolved-features.tsv",
+                line: 2,
+                says: "the build root workspace turns on atomos-config's feature `recommended`, sanctioned to a dev-dependency alone by `testing-only` in crates/atomos-config/Cargo.toml: it opens a seam for the tests, which no program may hold",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a testing-only fence that is no list",
             files: &[
                 (
@@ -567,8 +637,13 @@ pub(crate) const WEAKENING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-syscall-process/Cargo.toml",
+                line: 0,
+                says: "atomos-syscall-process's `testing-only` is no list of the names of its features",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a resolution not in its form",
             files: &[
                 THE_POLICY,
@@ -578,9 +653,14 @@ pub(crate) const WEAKENING: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-epoch/data/resolved-features.tsv",
+                line: 2,
+                says: "crates/atomos-epoch/data/resolved-features.tsv is not in its form: line 2 is a file without its inputs line",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "every root leaves the fuzz targets' feature off, the tests' root alone turns the probe on",
             files: &[
@@ -634,7 +714,7 @@ pub(crate) const WEAKENING: Rule = Rule {
             )],
             links: &[],
         },
-    ],
+    ]),
 };
 
 #[cfg(test)]

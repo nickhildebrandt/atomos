@@ -43,7 +43,7 @@ use syn::visit::Visit;
 use crate::secrets::is_tests;
 use crate::syntax;
 use crate::test_code::TestCode;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The file of the runtime entries.
 pub(super) const ENTRIES: &str = "crates/atomos-catalogue/src/runtime/entries.rs";
@@ -505,26 +505,31 @@ fn raises(
 /// The rule of raises and identifiers.
 pub(super) const RAISED: Rule = Rule {
     id: RAISED_ID,
-    paragraph: "\u{a7}6a",
-    holds: "every runtime entry of the catalogue and every message of the journal's catalogue \
+    statement: "every runtime entry of the catalogue and every message of the journal's catalogue \
             is raised at exactly one place outside its file and the tests, and every identifier \
             of the one catalogue names one entry",
+    verifies: &[],
     class: Class::Positive,
     set: Set::Lint,
     reach: Reach::Tree,
     places: &["crates/"],
     reads: Reads::Rust,
     check: check_raised,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a message raised nowhere",
             files: &[(
                 MESSAGES,
                 "pub static A: Message = Message { id: 1, name: \"a\" };\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-journal/src/message.rs",
+                line: 1,
+                says: "\"a\" (A) is raised nowhere",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a runtime entry raised at two places",
             files: &[
                 (ENTRIES, "pub static A: Entry = Entry { id: \"a\" };\n"),
@@ -535,8 +540,13 @@ pub(super) const RAISED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-catalogue/src/runtime/entries.rs",
+                line: 1,
+                says: "\"a\" (A) is raised at 2 places",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an identifier of a runtime entry that a message names too",
             files: &[
                 (ENTRIES, "pub static A: Entry = Entry { id: \"a\" };\n"),
@@ -551,8 +561,13 @@ pub(super) const RAISED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-journal/src/message.rs",
+                line: 1,
+                says: "\"a\" names two entries of the one catalogue",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a finding's identifier that a runtime entry takes",
             files: &[
                 (
@@ -566,8 +581,13 @@ pub(super) const RAISED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-catalogue/src/runtime/entries.rs",
+                line: 1,
+                says: "\"a\" names two entries of the one catalogue",
+            }]),
         },
-        Case {
+        Breaker {
             name: "two messages of one 128-bit identifier",
             files: &[
                 (
@@ -581,18 +601,33 @@ pub(super) const RAISED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-journal/src/message.rs",
+                line: 2,
+                says: "\"b\" (B) has the 128-bit identifier of another message",
+            }]),
         },
-        Case {
+        Breaker {
             name: "runtime entries that are no Rust",
             files: &[(ENTRIES, "pub static (\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-catalogue/src/runtime/entries.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "messages that are no Rust",
             files: &[(MESSAGES, "pub static (\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-journal/src/message.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 12",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a message made otherwise than in place, and one whose identifier is no number",
             files: &[
                 (
@@ -606,8 +641,20 @@ pub(super) const RAISED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-journal/src/message.rs",
+                    line: 1,
+                    says: "A is no `Message { .. }` made in place, which the rule can read",
+                },
+                Expected {
+                    path: "crates/atomos-journal/src/message.rs",
+                    line: 2,
+                    says: "\"b\" (B) has no 128-bit identifier written as a number",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a message raised only by another crate's module of its module's name",
             files: &[
                 (
@@ -621,9 +668,14 @@ pub(super) const RAISED: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-journal/src/message.rs",
+                line: 1,
+                says: "\"a\" (A) is raised nowhere",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "each raised once -- imported, by its module, whole in a macro, within its crate -- \
                tests, uses and other modules' names aside",
         files: &[
@@ -676,7 +728,7 @@ pub(super) const RAISED: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// The rule's check: each identifier once, each runtime entry and message
@@ -773,19 +825,19 @@ fn check_raised(tree: &Tree) -> Vec<Finding> {
 /// The rule of complete checks.
 pub(super) const CHECKS: Rule = Rule {
     id: CHECKS_ID,
-    paragraph: "\u{a7}6a",
-    holds: "every runtime entry has its check: an item of a category of status, a row of the \
+    statement: "every runtime entry has its check: an item of a category of status, a row of the \
             table of thresholds with vectors or a source's states or marks with why, with what is \
             beyond them and with vectors, a remedy at every problem state, what it means and what \
             to do where it cannot be read; and every crate a row names as its reader reads it",
+    verifies: &[],
     class: Class::Positive,
     set: Set::Docs,
     reach: Reach::Tree,
     places: &["crates/"],
     reads: Reads::Rust,
     check: check_checks,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an entry without its check",
             files: &[
                 (STATUS, CATEGORIES),
@@ -795,8 +847,13 @@ pub(super) const CHECKS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-catalogue/src/runtime/entries.rs",
+                line: 1,
+                says: "\"a\" has no check",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an item of no category, by a row the table does not hold",
             files: &[
                 (STATUS, CATEGORIES),
@@ -812,8 +869,20 @@ pub(super) const CHECKS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-catalogue/src/runtime/entries.rs",
+                    line: 1,
+                    says: "\"a\" names the item \"pools.x\", whose first part is no category of status",
+                },
+                Expected {
+                    path: "crates/atomos-catalogue/src/runtime/entries.rs",
+                    line: 1,
+                    says: "\"a\" judges by the row S, which the table of thresholds does not hold with vectors",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "states without why, vectors or a problem state's remedy",
             files: &[
                 (STATUS, CATEGORIES),
@@ -826,8 +895,30 @@ pub(super) const CHECKS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-catalogue/src/runtime/entries.rs",
+                    line: 2,
+                    says: "\"a\" judges by its source's states with no why and no vectors",
+                },
+                Expected {
+                    path: "crates/atomos-catalogue/src/runtime/entries.rs",
+                    line: 2,
+                    says: "\"a\" says not what to do about a word it does not name",
+                },
+                Expected {
+                    path: "crates/atomos-catalogue/src/runtime/entries.rs",
+                    line: 2,
+                    says: "\"a\" names the state \"x\" a problem and says no remedy for it",
+                },
+                Expected {
+                    path: "crates/atomos-catalogue/src/runtime/entries.rs",
+                    line: 2,
+                    says: "\"a\" says no unreadable",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "marks that say not why a reading without a mark is absent",
             files: &[
                 (STATUS, CATEGORIES),
@@ -839,8 +930,13 @@ pub(super) const CHECKS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-catalogue/src/runtime/entries.rs",
+                line: 1,
+                says: "\"a\" says not why a reading without a mark is absent",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a status without its categories",
             files: &[
                 (STATUS, "pub enum Category {}\n"),
@@ -850,13 +946,23 @@ pub(super) const CHECKS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-catalogue/src/status.rs",
+                line: 0,
+                says: "names no category's word in `Category::word`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "runtime entries that are no Rust",
             files: &[(STATUS, CATEGORIES), (ENTRIES, "pub static (\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-catalogue/src/runtime/entries.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "checks whose rule or texts the rule cannot read",
             files: &[
                 (STATUS, CATEGORIES),
@@ -879,8 +985,40 @@ pub(super) const CHECKS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-catalogue/src/runtime/entries.rs",
+                    line: 1,
+                    says: "\"B\" judges by no rule",
+                },
+                Expected {
+                    path: "crates/atomos-catalogue/src/runtime/entries.rs",
+                    line: 1,
+                    says: "\"B\" says no explanation",
+                },
+                Expected {
+                    path: "crates/atomos-catalogue/src/runtime/entries.rs",
+                    line: 2,
+                    says: "\"c\" judges by no rule",
+                },
+                Expected {
+                    path: "crates/atomos-catalogue/src/runtime/entries.rs",
+                    line: 3,
+                    says: "\"d\" judges by the row , which the table of thresholds does not hold with vectors",
+                },
+                Expected {
+                    path: "crates/atomos-catalogue/src/runtime/entries.rs",
+                    line: 4,
+                    says: "\"e\" judges by no rule",
+                },
+                Expected {
+                    path: "crates/atomos-catalogue/src/runtime/entries.rs",
+                    line: 5,
+                    says: "\"f\" judges by no rule",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "rows naming readers that read them nowhere, or only in tests",
             files: &[
                 (STATUS, CATEGORIES),
@@ -906,9 +1044,31 @@ pub(super) const CHECKS: Rule = Rule {
                 ("crates/atomos-power/src/lib.rs", "fn f() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: ROWS,
+                    line: 1,
+                    says: "R names atomos-node its reader, whose code reads it nowhere",
+                },
+                Expected {
+                    path: ROWS,
+                    line: 1,
+                    says: "R names atomos-power its reader, whose code reads it nowhere",
+                },
+                Expected {
+                    path: ROWS,
+                    line: 2,
+                    says: "S names a reader the rule cannot read",
+                },
+                Expected {
+                    path: ROWS,
+                    line: 3,
+                    says: "T names a reader the rule cannot read",
+                },
+            ]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "a check by a row a crate reads too, one by states and one by marks",
         files: &[
             (STATUS, CATEGORIES),
@@ -938,7 +1098,7 @@ pub(super) const CHECKS: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// A status file with three categories, as the breakers need it.
@@ -1342,8 +1502,8 @@ mod tests {
     /// Holds each breaker of `rule` to its findings in `expected`: each
     /// found once, and no others.
     fn finds(rule: &Rule, expected: &[&[(&str, usize, &str)]]) {
-        assert_eq!(rule.breakers.len(), expected.len(), "{}", rule.id);
-        for (case, expected) in rule.breakers.iter().zip(expected) {
+        assert_eq!(rule.breakers.all().len(), expected.len(), "{}", rule.id);
+        for (case, expected) in rule.breakers.all().iter().zip(expected) {
             let findings = (rule.check)(&case.tree());
             assert_eq!(
                 findings.len(),

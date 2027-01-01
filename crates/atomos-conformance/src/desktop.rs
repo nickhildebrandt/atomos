@@ -32,7 +32,10 @@
 //!   a `crates/<app>/data/*.gschema.xml` -- holds a key of its window's
 //!   size ([`SIZE_KEYS`]), GNOME's names for them.
 
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree, syntax, workspace};
+use crate::{
+    Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree, syntax,
+    workspace,
+};
 
 /// The id of [`CONFORMANCE_RULE`] (decision 0279).
 const CONFORMANCE: &str = "R15.3";
@@ -441,9 +444,9 @@ const ON_THE_KIT: [(&str, &str); 6] = [
 /// The rulebook's §23.
 pub(crate) const CONFORMANCE_RULE: Rule = Rule {
     id: CONFORMANCE,
-    paragraph: "R15.3",
-    holds: "every app on the desktop's kit is held to the rulebook by the test kit's \
+    statement: "every app on the desktop's kit is held to the rulebook by the test kit's \
             conformance calls, and Help opens the manual where a desktop session lays it",
+    verifies: &["REQ-CI-48"],
     // Positive (decision 0279): every app of the workspace matched to each
     // call its tests make; two constants matched to each other.
     class: Class::Positive,
@@ -452,8 +455,8 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
     places: &["Cargo.toml", "crates/"],
     reads: Reads::Text,
     check: conformance,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an app whose tests make no conformance call",
             files: &[
                 ON_THE_KIT[0],
@@ -470,8 +473,20 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/Cargo.toml",
+                    line: 0,
+                    says: "is an app on the desktop's kit, and its tests make no",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/Cargo.toml",
+                    line: 0,
+                    says: "crates/atomos-alpha is an app on the desktop's kit, and its tests make no atomos_desktop_testkit::conformance::every_language call, which holds it to the",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "Help and the session naming two directories",
             files: &[
                 CONSTANTS[0],
@@ -482,8 +497,13 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
                 ("Cargo.toml", "[workspace]\nmembers = []\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-desktop-kit/src/help.rs",
+                line: 0,
+                says: "the desktop's Help opens the manual at '/usr/share/doc/atomos/html' (atomos-desktop-kit's help::DIRECTORY), and a desktop session lays it at",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an app whose tests hold it to the patterns and to no language",
             files: &[
                 ON_THE_KIT[0],
@@ -500,9 +520,14 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/Cargo.toml",
+                line: 0,
+                says: "crates/atomos-alpha is an app on the desktop's kit, and its tests make no atomos_desktop_testkit::conformance::every_language call, which holds it to the",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "an app that makes both calls in a test of a module of its own; the test kit, \
                the polkit agent and the greeter, which are no apps",
         files: &[
@@ -521,7 +546,7 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// A workspace whose root names GTK and libadwaita under names of its
@@ -561,8 +586,8 @@ const ON_GTK_WORKSPACE: [(&str, &str); 6] = [
 /// The rulebook's R13.4.
 pub(crate) const INSTALLED_RULE: Rule = Rule {
     id: INSTALLED,
-    paragraph: INSTALLED,
-    holds: "every program on GTK installs the kit's writer of GLib's messages first in its main",
+    statement: "every program on GTK installs the kit's writer of GLib's messages first in its main",
+    verifies: &[],
     // Positive (decision 0279): each program on GTK matched to the one
     // call its main makes first.
     class: Class::Positive,
@@ -572,7 +597,7 @@ pub(crate) const INSTALLED_RULE: Rule = Rule {
     places: &["Cargo.toml", "crates/"],
     reads: Reads::Rust,
     check: installed,
-    breakers: &[Case {
+    breakers: Cases::of(&[Breaker {
         name: "a program on GTK installing it second; one on libadwaita whose binary of \
                src/bin calls another install; one whose main is not in its root; one whose \
                root is no Rust the rule reads",
@@ -600,8 +625,30 @@ pub(crate) const INSTALLED_RULE: Rule = Rule {
             ("crates/atomos-delta/src/main.rs", "mod run;\n"),
         ],
         links: &[],
-    }],
-    passers: &[Case {
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-alpha/src/main.rs",
+                line: 1,
+                says: "is a program of atomos-alpha, which links GTK, and its main does not call atomos_desktop_kit::journal::library::install first: make",
+            },
+            Expected {
+                path: "crates/atomos-beta/src/bin/second.rs",
+                line: 1,
+                says: "is a program of atomos-beta, which links GTK, and its main does not call atomos_desktop_kit::journal::library::install first: make",
+            },
+            Expected {
+                path: "crates/atomos-delta/src/main.rs",
+                line: 0,
+                says: "is a program of atomos-delta, which links GTK, and its main does not call atomos_desktop_kit::journal::library::install first: make",
+            },
+            Expected {
+                path: "crates/atomos-epsilon/src/main.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 10: cannot parse string into token stream; the compiler refuses it too)",
+            },
+        ]),
+    }]),
+    passers: Cases::of(&[Case {
         name: "programs on GTK and libadwaita installing it first; a program naming GTK only \
                for its tests, and a library on GTK, neither installing it",
         files: &[
@@ -626,7 +673,7 @@ pub(crate) const INSTALLED_RULE: Rule = Rule {
             ("crates/atomos-delta/src/window/main.rs", "fn main() {}\n"),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// The desktop's languages, as the one list says them, one a line as
@@ -666,10 +713,10 @@ const DESKTOP_CATALOGUES: [(&str, &str); 24] = [
 /// The rulebook's R9.5.
 pub(crate) const LANGUAGES_RULE: Rule = Rule {
     id: LANGUAGES,
-    paragraph: LANGUAGES,
-    holds: "every app ships exactly the desktop's languages, the one list \
+    statement: "every app ships exactly the desktop's languages, the one list \
             atomos_gettext::languages keeps: its po/LINGUAS names them in their order, and its \
             po/ holds a catalogue of each and of no other language",
+    verifies: &[],
     // Positive (decision 0279): each app's list and catalogues matched to
     // the desktop's one list.
     class: Class::Positive,
@@ -678,8 +725,8 @@ pub(crate) const LANGUAGES_RULE: Rule = Rule {
     places: &["crates/"],
     reads: Reads::Text,
     check: languages,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an app whose list names a language of its own and leaves one of the desktop's \
                    out, with a catalogue of a language the desktop does not speak and none of \
                    one it speaks",
@@ -692,14 +739,146 @@ pub(crate) const LANGUAGES_RULE: Rule = Rule {
                 ("crates/atomos-alpha/po/ja.po", ""),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "names [\"de\", \"fr\", \"ja\"], where every app ships the desktop's languages, [\"de\", \"fr\", \"es\", \"pt\", \"pt_BR\", \"it\", \"nl\", \"da\", \"sv\", \"nb\", \"fi\", \"pl\", \"cs\",",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of fr, a language of the desktop's: translate every message into it, po/fr.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of es, a language of the desktop's: translate every message into it, po/es.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of pt, a language of the desktop's: translate every message into it, po/pt.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of pt_BR, a language of the desktop's: translate every message into it, po/pt_BR.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of it, a language of the desktop's: translate every message into it, po/it.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of nl, a language of the desktop's: translate every message into it, po/nl.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of da, a language of the desktop's: translate every message into it, po/da.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of sv, a language of the desktop's: translate every message into it, po/sv.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of nb, a language of the desktop's: translate every message into it, po/nb.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of fi, a language of the desktop's: translate every message into it, po/fi.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of pl, a language of the desktop's: translate every message into it, po/pl.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of cs, a language of the desktop's: translate every message into it, po/cs.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of hu, a language of the desktop's: translate every message into it, po/hu.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of ro, a language of the desktop's: translate every message into it, po/ro.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of sl, a language of the desktop's: translate every message into it, po/sl.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of sk, a language of the desktop's: translate every message into it, po/sk.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of uk, a language of the desktop's: translate every message into it, po/uk.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of el, a language of the desktop's: translate every message into it, po/el.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of bg, a language of the desktop's: translate every message into it, po/bg.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of lt, a language of the desktop's: translate every message into it, po/lt.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of lv, a language of the desktop's: translate every message into it, po/lv.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of hr, a language of the desktop's: translate every message into it, po/hr.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/LINGUAS",
+                    line: 0,
+                    says: "atomos-alpha has no catalogue of et, a language of the desktop's: translate every message into it, po/et.po",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/po/ja.po",
+                    line: 0,
+                    says: "is a catalogue of \"ja\", which the desktop does not speak (atomos_gettext::languages, D-20261227-2016): delete it",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an app with catalogues and no list",
             files: &[("crates/atomos-alpha/po/de.po", "")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/po/de.po",
+                line: 0,
+                says: "atomos-alpha has catalogues and no po/LINGUAS, the list of the desktop's languages it ships: write it with `cargo xtask build golden --package atomos-alpha --test translations`",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "an app shipping the desktop's languages, the list read past its comments, and a \
                test's fixture of other languages",
         files: &[
@@ -734,15 +913,15 @@ pub(crate) const LANGUAGES_RULE: Rule = Rule {
             ("crates/atomos-alpha/tests/fixture/po/eo.po", ""),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// The rulebook's R23.13.
 pub(crate) const WINDOW_STATE_RULE: Rule = Rule {
     id: WINDOW_STATE,
-    paragraph: WINDOW_STATE,
-    holds: "no app's settings schema keeps its window's size: the compositor keeps every \
+    statement: "no app's settings schema keeps its window's size: the compositor keeps every \
             window's place, size and state",
+    verifies: &[],
     // Positive (decision 0279): every key of each app's schema matched to
     // the keys the compositor alone keeps.
     class: Class::Positive,
@@ -751,7 +930,7 @@ pub(crate) const WINDOW_STATE_RULE: Rule = Rule {
     places: &["crates/"],
     reads: Reads::Text,
     check: window_state,
-    breakers: &[Case {
+    breakers: Cases::of(&[Breaker {
         name: "an app's schema keeping its window's width, height and maximised state",
         files: &[(
             "crates/atomos-alpha/data/de.ts13.atomos.Alpha.gschema.xml",
@@ -762,8 +941,25 @@ pub(crate) const WINDOW_STATE_RULE: Rule = Rule {
              </schema>\n</schemalist>\n",
         )],
         links: &[],
-    }],
-    passers: &[Case {
+        expects: Cases::of(&[
+            Expected {
+                path: "crates/atomos-alpha/data/de.ts13.atomos.Alpha.gschema.xml",
+                line: 3,
+                says: "the key window-width keeps the app's window's size in its settings, which the compositor keeps of every window (decision 0361): take the key out, and let the",
+            },
+            Expected {
+                path: "crates/atomos-alpha/data/de.ts13.atomos.Alpha.gschema.xml",
+                line: 4,
+                says: "the key window-height keeps the app's window's size in its settings, which the compositor keeps of every window (decision 0361): take the key out, and let the",
+            },
+            Expected {
+                path: "crates/atomos-alpha/data/de.ts13.atomos.Alpha.gschema.xml",
+                line: 5,
+                says: "the key window-maximized keeps the app's window's size in its settings, which the compositor keeps of every window (decision 0361): take the key out, and let",
+            },
+        ]),
+    }]),
+    passers: Cases::of(&[Case {
         name: "an app's schema of other keys, one naming the window's size in its summary, and \
                a test's fixture",
         files: &[
@@ -780,7 +976,7 @@ pub(crate) const WINDOW_STATE_RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -799,7 +995,7 @@ mod tests {
             &INSTALLED_RULE,
             &WINDOW_STATE_RULE,
         ] {
-            for case in rule.passers {
+            for case in rule.passers.all() {
                 let found = (rule.check)(&case.tree());
                 assert!(found.is_empty(), "{}: {found:?}", case.name);
             }
@@ -808,7 +1004,7 @@ mod tests {
 
     /// What `rule` says of its breaker `case`, a line each, in order.
     fn said(rule: &Rule, case: usize) -> Vec<String> {
-        let mut said: Vec<String> = (rule.check)(&rule.breakers[case].tree())
+        let mut said: Vec<String> = (rule.check)(&rule.breakers.all()[case].tree())
             .iter()
             .map(ToString::to_string)
             .collect();

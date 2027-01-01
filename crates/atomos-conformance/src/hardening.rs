@@ -49,7 +49,7 @@ use std::collections::BTreeMap;
 
 use crate::helpers::{Kind, Lexeme, production_lexemes};
 use crate::syntax::{self, is_production};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of [`BASELINE`] (decision 0279).
 const BASELINE_ID: &str = "C-HARDENING-1";
@@ -658,8 +658,8 @@ pub(crate) const WRITTEN_AND_SAID: [(&str, &str); 2] = [
 /// §12, the baseline.
 pub(crate) const BASELINE: Rule = Rule {
     id: BASELINE_ID,
-    paragraph: "\u{a7}12 baseline",
-    holds: "the baseline the unit module writes into every unit is the table its page states",
+    statement: "the baseline the unit module writes into every unit is the table its page states",
+    verifies: &["REQ-CI-56"],
     // Positive (decision 0279): the code's table matched to the page's,
     // both ways.
     class: Class::Positive,
@@ -668,13 +668,25 @@ pub(crate) const BASELINE: Rule = Rule {
     places: BASELINE_PLACES,
     reads: Reads::Rust,
     check: baseline,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "the unit module and its page moved",
             files: &[],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-program-manifest/src/baseline.rs",
+                    line: 0,
+                    says: "is not there, and with it the one place",
+                },
+                Expected {
+                    path: "docs/modules/systemd-unit.md",
+                    line: 0,
+                    says: "is not there, and with it the statement",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a directive the page states and the code does not write",
             files: &[
                 (
@@ -685,8 +697,13 @@ pub(crate) const BASELINE: Rule = Rule {
                 WRITTEN_AND_SAID[1],
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/modules/systemd-unit.md",
+                line: 9,
+                says: "says every unit gets ProtectHome=yes",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a directive the code writes and the page does not state",
             files: &[
                 (
@@ -698,8 +715,13 @@ pub(crate) const BASELINE: Rule = Rule {
                 WRITTEN_AND_SAID[1],
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-program-manifest/src/baseline.rs",
+                line: 5,
+                says: "writes UMask=0077 into every unit",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a directive given another value",
             files: &[
                 (
@@ -710,8 +732,20 @@ pub(crate) const BASELINE: Rule = Rule {
                 WRITTEN_AND_SAID[1],
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/modules/systemd-unit.md",
+                    line: 10,
+                    says: "says every unit gets ProtectSystem=strict",
+                },
+                Expected {
+                    path: "crates/atomos-program-manifest/src/baseline.rs",
+                    line: 3,
+                    says: "writes ProtectSystem=full into every unit",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a row of the page with fewer values than directives",
             files: &[
                 WRITTEN_AND_SAID[0],
@@ -722,8 +756,13 @@ pub(crate) const BASELINE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/modules/systemd-unit.md",
+                line: 3,
+                says: "the baseline's row names 3 directive(s) and 2 value(s)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a baseline the rule cannot read, and a page with no table",
             files: &[
                 (
@@ -733,13 +772,25 @@ pub(crate) const BASELINE: Rule = Rule {
                 (PAGE, "Every unit gets these:\n\nnothing.\n"),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-program-manifest/src/baseline.rs",
+                    line: 1,
+                    says: "BASELINE holds an entry that is no pair of string literals",
+                },
+                Expected {
+                    path: "docs/modules/systemd-unit.md",
+                    line: 0,
+                    says: "holds no row of the baseline",
+                },
+            ]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the code's baseline and the page's table alike, rows of one value and of several",
         files: &WRITTEN_AND_SAID,
         links: &[],
-    }],
+    }]),
 };
 
 /// A source of the unit module, and the four exceptions, each writing a
@@ -775,9 +826,9 @@ pub(crate) const EXCEPTIONS: [(&str, &str); 5] = [
 /// §12 and §5a, the one unit writer.
 pub(crate) const UNIT_WRITERS: Rule = Rule {
     id: UNIT_WRITERS_ID,
-    paragraph: "\u{a7}12 one unit writer",
-    holds: "no source writes a unit's section as a string, and none but the unit module renders \
+    statement: "no source writes a unit's section as a string, and none but the unit module renders \
             a unit through atomos-unit-file's typed form, but the four named exceptions",
+    verifies: &["REQ-CI-56"],
     // A construction (decision 0279): the unit module is the one writer,
     // and this holds every other source to it -- the rule part of a mixed
     // check (measurement 0182). The typed form of a unit is
@@ -794,8 +845,8 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
     places: CRATES,
     reads: Reads::Tokens,
     check: unit_writers,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a section alone on a line of a raw string",
             files: &[
                 EXCEPTIONS[0],
@@ -809,8 +860,13 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "writes a unit's [Unit] section itself",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a socket unit",
             files: &[
                 EXCEPTIONS[0],
@@ -824,8 +880,13 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "writes a unit's [Socket] section itself",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a timer's section in a macro's string",
             files: &[
                 EXCEPTIONS[0],
@@ -839,8 +900,13 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/unit.rs",
+                line: 1,
+                says: "writes a unit's [Install] section itself",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a source the build could not compile, held a unit writer",
             files: &[
                 EXCEPTIONS[0],
@@ -854,8 +920,13 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an exception that writes no section any more",
             files: &[
                 EXCEPTIONS[0],
@@ -868,13 +939,23 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                 EXCEPTIONS[4],
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-engine/src/deliver.rs",
+                line: 0,
+                says: "is excepted as a unit writer, and writes no unit's section",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an exception gone",
             files: &[EXCEPTIONS[0], EXCEPTIONS[2], EXCEPTIONS[3], EXCEPTIONS[4]],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/expectations/unit_files.rs",
+                line: 0,
+                says: "is excepted as a unit writer, and is not there",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the typed form's rendering, named alone, in a group, by a glob, as its module or under another name",
             files: &[
                 EXCEPTIONS[0],
@@ -893,8 +974,55 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 1,
+                    says: "renders a unit through atomos-unit-file's typed form itself (\u{a7}5a): a unit goes through systemd::install",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 2,
+                    says: "renders a unit through atomos-unit-file's typed form itself (\u{a7}5a): a unit goes through systemd::install",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 3,
+                    says: "renders a unit through atomos-unit-file's typed form itself (\u{a7}5a): a unit goes through systemd::install",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 4,
+                    says: "renders a unit through atomos-unit-file's typed form itself (\u{a7}5a): a unit goes through systemd::install",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 5,
+                    says: "renders a unit through atomos-unit-file's typed form itself (\u{a7}5a): a unit goes through systemd::install",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 6,
+                    says: "renders a unit through atomos-unit-file's typed form itself (\u{a7}5a): a unit goes through systemd::install",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 7,
+                    says: "renders a unit through atomos-unit-file's typed form itself (\u{a7}5a): a unit goes through systemd::install",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 8,
+                    says: "renders a unit through atomos-unit-file's typed form itself (\u{a7}5a): a unit goes through systemd::install",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 9,
+                    says: "renders a unit through atomos-unit-file's typed form itself (\u{a7}5a): a unit goes through systemd::install",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the unit module writing a section by hand",
             files: &[
                 EXCEPTIONS[0],
@@ -908,9 +1036,14 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-modules/src/systemd/user.rs",
+                line: 2,
+                says: "writes a unit's [Service] section by hand (\u{a7}5a): the unit module writes every unit through atomos-unit-file's typed form, its text by text_or_refusal",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the unit module, its exceptions, and sections in tests, comments and prose",
         files: &[
             EXCEPTIONS[0],
@@ -940,14 +1073,14 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// §12, hardening that has no switch.
 pub(crate) const SWITCHES: Rule = Rule {
     id: SWITCHES_ID,
-    paragraph: "\u{a7}12 not switchable",
-    holds: "no flag, field or variable of the product's code switches hardening off",
+    statement: "no flag, field or variable of the product's code switches hardening off",
+    verifies: &["REQ-CI-56"],
     // Security (decision 0279): that no switch loosens hardening is the
     // property itself (\u{a7}12). It is approximated by the names a switch
     // is spelled with; its positive form, every schema field classified,
@@ -961,46 +1094,78 @@ pub(crate) const SWITCHES: Rule = Rule {
     places: CRATES,
     reads: Reads::Tokens,
     check: switches,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a field to switch hardening off, after a comment's line",
             files: &[(
                 "crates/atomos-config/src/lib.rs",
                 "// a line before it\npub struct Service {\n    pub disable_hardening: bool,\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/lib.rs",
+                line: 3,
+                says: "disable_hardening is a switch to relax hardening",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an environment variable's name in capitals",
             files: &[(
                 "crates/atomos-engine/src/lib.rs",
                 "const VARIABLE: &str = \"ATOMOS_NO_HARDENING\";\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-engine/src/lib.rs",
+                line: 1,
+                says: "a string names a switch to relax hardening",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a field set off in a struct's literal and in a macro",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "fn f() -> Unit { g!(hardening = off); Unit { hardening: false } }\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 1,
+                    says: "hardening, set to off, is a switch",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 1,
+                    says: "hardening, set to false, is a switch",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a configuration's text that sets it off",
             files: &[(
                 "crates/atomos-alpha/build.rs",
                 "const YAML: &str = \"service:\\n  Hardening :  Off\\n\";\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/build.rs",
+                line: 1,
+                says: "a string names a switch to relax hardening",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a source that does not parse",
             files: &[("crates/atomos-alpha/src/lib.rs", "fn f( {")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "hardening on, compared and named in comments and tests",
         files: &[(
             "crates/atomos-alpha/src/lib.rs",
@@ -1012,7 +1177,7 @@ pub(crate) const SWITCHES: Rule = Rule {
              #[cfg(test)]\nmod tests { const NO_HARDENING: bool = true; }\n",
         )],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -1031,26 +1196,27 @@ mod tests {
     #[test]
     fn a_pair_on_one_side_alone_is_found_where_that_side_says_it() {
         assert_eq!(
-            said(&BASELINE, &BASELINE.breakers[1].tree()),
+            said(&BASELINE, &BASELINE.breakers.all()[1].tree()),
             [
                 "docs/modules/systemd-unit.md:9:0: says every unit gets ProtectHome=yes, and \
                  crates/atomos-program-manifest/src/baseline.rs's BASELINE does not write it: \
                  hardening is the default; a service that genuinely needs it relaxed is a named \
-                 exception, not a missing line (C-HARDENING-1, \u{a7}12 baseline)"
+                 exception, not a missing line (C-HARDENING-1)"
             ]
         );
         assert_eq!(
-            said(&BASELINE, &BASELINE.breakers[2].tree()),
+            said(&BASELINE, &BASELINE.breakers.all()[2].tree()),
             [
                 "crates/atomos-program-manifest/src/baseline.rs:5:0: writes UMask=0077 into every \
                  unit, and docs/modules/systemd-unit.md does not say so: add it to the table \
-                 under \"Every unit gets these\", with why (\u{a7}8) (C-HARDENING-1, \u{a7}12 baseline)"
+                 under \"Every unit gets these\", with why (\u{a7}8) (C-HARDENING-1)"
             ]
         );
-        let mut changed: Vec<(String, usize)> = (BASELINE.check)(&BASELINE.breakers[3].tree())
-            .into_iter()
-            .map(|finding| (finding.path, finding.line))
-            .collect();
+        let mut changed: Vec<(String, usize)> =
+            (BASELINE.check)(&BASELINE.breakers.all()[3].tree())
+                .into_iter()
+                .map(|finding| (finding.path, finding.line))
+                .collect();
         changed.sort();
         assert_eq!(
             changed,
@@ -1070,13 +1236,13 @@ mod tests {
     #[test]
     fn what_the_baseline_rule_cannot_read_is_a_finding() {
         assert_eq!(
-            said(&BASELINE, &BASELINE.breakers[0].tree()),
+            said(&BASELINE, &BASELINE.breakers.all()[0].tree()),
             [
                 "crates/atomos-program-manifest/src/baseline.rs:0:0: is not there, and with \
                  it the one place the \u{a7}12 baseline is written: point the rule at where it \
-                 went (C-HARDENING-1, \u{a7}12 baseline)",
+                 went (C-HARDENING-1)",
                 "docs/modules/systemd-unit.md:0:0: is not there, and with it the statement of \
-                 what the \u{a7}12 baseline is: point the rule at where it went (C-HARDENING-1, \u{a7}12 baseline)"
+                 what the \u{a7}12 baseline is: point the rule at where it went (C-HARDENING-1)"
             ]
         );
         let mut page_alone = Tree::new();
@@ -1093,14 +1259,14 @@ mod tests {
             ["docs/modules/systemd-unit.md"]
         );
         assert_eq!(
-            said(&BASELINE, &BASELINE.breakers[4].tree()),
+            said(&BASELINE, &BASELINE.breakers.all()[4].tree()),
             [
                 "docs/modules/systemd-unit.md:3:0: the baseline's row names 3 directive(s) and \
                  2 value(s): one value is each directive's, or as many values as directives pair \
-                 in order (C-HARDENING-1, \u{a7}12 baseline)"
+                 in order (C-HARDENING-1)"
             ]
         );
-        let found: Vec<String> = (BASELINE.check)(&BASELINE.breakers[5].tree())
+        let found: Vec<String> = (BASELINE.check)(&BASELINE.breakers.all()[5].tree())
             .into_iter()
             .map(|finding| format!("{}:{}", finding.path, finding.line))
             .collect();
@@ -1164,14 +1330,14 @@ mod tests {
     #[test]
     fn each_unit_writer_is_found_where_it_writes() {
         assert_eq!(
-            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[0].tree()),
+            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers.all()[0].tree()),
             [
                 "crates/atomos-alpha/src/lib.rs:1:24: writes a unit's [Unit] section itself \
                  (\u{a7}5a): a unit goes through systemd::install, a packaged unit's conditions \
-                 through systemd::condition (C-HARDENING-2, \u{a7}12 one unit writer)"
+                 through systemd::condition (C-HARDENING-2)"
             ]
         );
-        let timer: Vec<String> = (UNIT_WRITERS.check)(&UNIT_WRITERS.breakers[2].tree())
+        let timer: Vec<String> = (UNIT_WRITERS.check)(&UNIT_WRITERS.breakers.all()[2].tree())
             .into_iter()
             .map(|finding| finding.message)
             .collect();
@@ -1180,11 +1346,11 @@ mod tests {
             "{timer:?}"
         );
         assert_eq!(
-            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[4].tree()),
+            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers.all()[4].tree()),
             [
                 "crates/atomos-engine/src/deliver.rs:0:0: is excepted as a unit writer, and \
                  writes no unit's section: take it off the rule's list of exceptions \
-                 (C-HARDENING-2, \u{a7}12 one unit writer)"
+                 (C-HARDENING-2)"
             ]
         );
         // A path the lexemes end inside names nothing.
@@ -1202,32 +1368,32 @@ mod tests {
         assert_eq!(super::section("[Unit\n"), None);
         assert_eq!(super::section("[Broken\n"), None);
         assert_eq!(
-            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[5].tree()),
+            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers.all()[5].tree()),
             [
                 "crates/atomos-config/src/expectations/unit_files.rs:0:0: is excepted as a unit \
                  writer, and is not there: point the rule's list at where it went, or take it \
-                 off (C-HARDENING-2, \u{a7}12 one unit writer)"
+                 off (C-HARDENING-2)"
             ]
         );
         let typed = |line: usize| {
             format!(
                 "crates/atomos-alpha/src/lib.rs:{line}:{}: renders a unit through atomos-unit-file's \
                  typed form itself (\u{a7}5a): a unit goes through systemd::install \
-                 (C-HARDENING-2, \u{a7}12 one unit writer)",
+                 (C-HARDENING-2)",
                 // The last line names it inside a function's body.
                 if line == 9 { 10 } else { 5 }
             )
         };
         assert_eq!(
-            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[6].tree()),
+            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers.all()[6].tree()),
             (1..=9).map(typed).collect::<Vec<_>>()
         );
         assert_eq!(
-            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[7].tree()),
+            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers.all()[7].tree()),
             [
                 "crates/atomos-modules/src/systemd/user.rs:2:13: writes a unit's [Service] section \
                  by hand (\u{a7}5a): the unit module writes every unit through atomos-unit-file's \
-                 typed form, its text by text_or_refusal (C-HARDENING-2, \u{a7}12 one unit writer)"
+                 typed form, its text by text_or_refusal (C-HARDENING-2)"
             ]
         );
     }
@@ -1238,14 +1404,14 @@ mod tests {
     #[test]
     fn each_switch_is_found_by_what_names_or_sets_it() {
         assert_eq!(
-            said(&SWITCHES, &SWITCHES.breakers[0].tree()),
+            said(&SWITCHES, &SWITCHES.breakers.all()[0].tree()),
             [
                 "crates/atomos-config/src/lib.rs:3:9: disable_hardening is a switch to relax \
                  hardening, which \u{a7}12 allows as no flag, field or variable: remove it -- \
-                 the escape hatch is a low-level module, not an option (C-HARDENING-3, \u{a7}12 not switchable)"
+                 the escape hatch is a low-level module, not an option (C-HARDENING-3)"
             ]
         );
-        let set: Vec<String> = (SWITCHES.check)(&SWITCHES.breakers[2].tree())
+        let set: Vec<String> = (SWITCHES.check)(&SWITCHES.breakers.all()[2].tree())
             .into_iter()
             .map(|finding| format!("{}: {}", finding.column, finding.message))
             .collect();
@@ -1256,7 +1422,7 @@ mod tests {
             "{set:?}"
         );
         for breaker in [1, 3] {
-            let found = (SWITCHES.check)(&SWITCHES.breakers[breaker].tree());
+            let found = (SWITCHES.check)(&SWITCHES.breakers.all()[breaker].tree());
             assert!(
                 found.len() == 1 && found[0].message.starts_with("a string names a switch"),
                 "{found:?}"

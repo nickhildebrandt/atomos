@@ -22,7 +22,7 @@
 
 use crate::helpers::{Kind, Lexeme, every_lexeme};
 use crate::syntax::is_rust;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-DIGEST-1";
@@ -124,9 +124,9 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// §13's framed digest.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}13 digests",
-    holds: "a thing named by its parts is named by atomos-cryptography's one framing: no length \
+    statement: "a thing named by its parts is named by atomos-cryptography's one framing: no length \
             is fed to a digest by hand outside it",
+    verifies: &["REQ-CI-55"],
     // A construction (decision 0279): the framing is the one place a name
     // is made, and this holds every other source to it.
     class: Class::Construction,
@@ -138,38 +138,58 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Tokens,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a length fed to a digest by hand, in a fuzz target",
             files: &[(
                 "fuzz/targets/a.rs",
                 "fn f(h: &mut H, x: &[u8]) { h.update(&(x.len() as u64).to_le_bytes()); }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/a.rs",
+                line: 1,
+                says: "feeds a length to a digest by hand",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a length fed big-endian, its value a call's",
             files: &[(
                 "crates/atomos-alpha/tests/a.rs",
                 "fn f(h: &mut H) { h.update(&(name().len() as u64).to_be_bytes()); }\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/tests/a.rs",
+                line: 1,
+                says: "feeds a length to a digest by hand",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a length fed to a content digest by hand, in a crate's code",
             files: &[(
                 "crates/atomos-alpha/src/lib.rs",
                 "fn f(x: &[u8]) -> [u8; 32] {\n    let mut d = atomos_cryptography::digest::Hashing::content();\n    d.update(&(x.len() as u64).to_le_bytes());\n    d.finish()\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 3,
+                says: "feeds a length to a digest by hand: atomos_cryptography::digest::Framed -- a domain, then each field framed by its length, the one way a name is made",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a source the lexer refuses",
             files: &[("crates/atomos-alpha/src/lib.rs", "fn f() { \"open }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the framing's own lengths, a digest of each class and a length that feeds no digest",
         files: &[
             (
@@ -188,7 +208,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -200,6 +220,7 @@ mod tests {
     fn found(case: &str) -> Vec<(String, usize, String)> {
         let case = RULE
             .breakers
+            .all()
             .iter()
             .find(|breaker| breaker.name == case)
             .expect("a breaker");

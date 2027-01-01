@@ -48,7 +48,7 @@ use syn::visit::{self, Visit};
 use crate::listed::Listed;
 use crate::obsolete::inventory::{documentation, in_tokens, traced};
 use crate::syntax;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-SPEC-4";
@@ -235,11 +235,11 @@ const TESTS: &str = "crates/atomos-vault/src/lib.rs";
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}7a.5",
-    holds: "every requirement of the vault and the TPM in force and met that names \
+    statement: "every requirement of the vault and the TPM in force and met that names \
             fault-injection among its techniques is traced by a test with that technique, or \
             ci/fault-injection-owed.tsv lists it as a debt saying what its test owes, why and \
             what covers it meanwhile, and the list names no other",
+    verifies: &[],
     // A property over the tests' traces, read against the book (decision
     // 0279's class T).
     class: Class::TestRegistry,
@@ -250,8 +250,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a requirement verified by fault-injection that no test traces",
             files: &[(
                 PAGE,
@@ -261,8 +261,13 @@ pub(crate) const RULE: Rule = Rule {
                  critical | test: partition, fault-injection |\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: PAGE,
+                line: 3,
+                says: "REQ-VAULT-1 names fault-injection among the techniques that verify it, and no test traces it with that technique",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a requirement in force until a row whose one test writes the technique in two \
                    words, and whose other test names another technique",
             files: &[
@@ -283,8 +288,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: PAGE,
+                line: 3,
+                says: "REQ-VAULT-1 names fault-injection among the techniques that verify it, and no test traces it with that technique",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a requirement of the TPM traced by a function of a crate's code that is no test",
             files: &[
                 (
@@ -301,8 +311,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: PAGE,
+                line: 3,
+                says: "REQ-TPM-1 names fault-injection among the techniques that verify it, and no test traces it with that technique",
+            }]),
         },
-        Case {
+        Breaker {
             name: "rows of the list for a requirement a test traces, one superseded and one no \
                    page holds",
             files: &[
@@ -332,8 +347,25 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: LIST,
+                    line: 1,
+                    says: "lists REQ-VAULT-1, which is no requirement of the vault or the TPM in force and met, verified by fault-injection, that no test traces so",
+                },
+                Expected {
+                    path: LIST,
+                    line: 2,
+                    says: "lists REQ-VAULT-2, which is no requirement of the vault or the TPM in force and met, verified by fault-injection, that no test traces so",
+                },
+                Expected {
+                    path: LIST,
+                    line: 3,
+                    says: "lists REQ-VAULT-9, which is no requirement of the vault or the TPM in force and met, verified by fault-injection, that no test traces so",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "rows of the list that say the fault alone, no why, no meanwhile, and the \
                    three out of their order",
             files: &[
@@ -362,14 +394,41 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: LIST,
+                    line: 1,
+                    says: "lists REQ-VAULT-1 without saying what its test owes, why none injects it yet and what covers it meanwhile",
+                },
+                Expected {
+                    path: LIST,
+                    line: 2,
+                    says: "lists REQ-VAULT-2 without saying what its test owes, why none injects it yet and what covers it meanwhile",
+                },
+                Expected {
+                    path: LIST,
+                    line: 3,
+                    says: "lists REQ-VAULT-3 without saying what its test owes, why none injects it yet and what covers it meanwhile",
+                },
+                Expected {
+                    path: LIST,
+                    line: 4,
+                    says: "lists REQ-VAULT-4 without saying what its test owes, why none injects it yet and what covers it meanwhile",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file of a crate that names the technique and does not parse",
             files: &[(TESTS, "/// Technique: fault-injection.\nfn f( {")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: TESTS,
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "requirements traced with the technique by a test whose trace is wrapped, by a \
                property test, by a trial's function under tests/ and by an async test; one \
                listed; one superseded, one not met yet, one of another technique and one of \
@@ -439,7 +498,7 @@ pub(crate) const RULE: Rule = Rule {
             ("crates/atomos-tpm/src/broken.rs", "fn f( {"),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -455,7 +514,7 @@ mod tests {
     #[test]
     fn each_finding_says_where_and_why() {
         let said = |case: usize| -> Vec<String> {
-            (RULE.check)(&RULE.breakers[case].tree())
+            (RULE.check)(&RULE.breakers.all()[case].tree())
                 .iter()
                 .map(ToString::to_string)
                 .collect()
@@ -466,8 +525,7 @@ mod tests {
                  techniques that verify it, and no test traces it with that technique: say \
                  `Verifies: <its id>. Technique: fault-injection.` on the test that injects its \
                  fault -- rule 6's word, hyphened --, or list it in ci/fault-injection-owed.tsv \
-                 with its debt's until: and row: and the fault its test owes (C-SPEC-4, \
-                 \u{a7}7a.5)"
+                 with its debt's until: and row: and the fault its test owes (C-SPEC-4)"
             )
         };
         assert_eq!(said(0), [owed("REQ-VAULT-1")]);
@@ -477,8 +535,7 @@ mod tests {
             format!(
                 "ci/fault-injection-owed.tsv:{line}:0: lists {id}, which is no requirement of \
                  the vault or the TPM in force and met, verified by fault-injection, that no \
-                 test traces so: take the row out, the list only shrinks (C-SPEC-4, \
-                 \u{a7}7a.5)"
+                 test traces so: take the row out, the list only shrinks (C-SPEC-4)"
             )
         };
         assert_eq!(
@@ -493,7 +550,7 @@ mod tests {
             format!(
                 "ci/fault-injection-owed.tsv:{line}:0: lists {id} without saying what its test \
                  owes, why none injects it yet and what covers it meanwhile (Q-315): write \
-                 `owes: ...; why: ...; meanwhile: ...` (C-SPEC-4, \u{a7}7a.5)"
+                 `owes: ...; why: ...; meanwhile: ...` (C-SPEC-4)"
             )
         };
         assert_eq!(
@@ -505,7 +562,7 @@ mod tests {
                 unexplained(4, "REQ-VAULT-4")
             ]
         );
-        let unread = (RULE.check)(&RULE.breakers[5].tree());
+        let unread = (RULE.check)(&RULE.breakers.all()[5].tree());
         assert_eq!(
             unread
                 .iter()

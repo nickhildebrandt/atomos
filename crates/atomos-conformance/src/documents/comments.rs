@@ -59,14 +59,11 @@ use super::links::{dead, existing};
 use super::{none_to_read, read};
 use crate::flat::{Delimiter, Stream, Token};
 use crate::syntax::{self, is_punct, is_rust, lexed, place};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The paragraph.
 /// The rule's id (decision 0279).
 const ID: &str = "C-DOCS-8";
-
-/// The paragraph that states it.
-const PARAGRAPH: &str = "\u{a7}8 comments";
 
 /// The places whose Rust the rule reads; every file of the tree is a
 /// place a link may name.
@@ -75,8 +72,8 @@ const SOURCES: &[&str] = &["crates/", "fuzz/"];
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: PARAGRAPH,
-    holds: "every link of every documentation comment to a path of the repository resolves from its file",
+    statement: "every link of every documentation comment to a path of the repository resolves from its file",
+    verifies: &[],
     // The links matched to the tree they name.
     class: Class::Positive,
     set: Set::Lint,
@@ -85,13 +82,18 @@ pub(crate) const RULE: Rule = Rule {
     places: &[""],
     reads: Reads::Tokens,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a tree without Rust, whose comments none could read",
             files: &[("crates/atomos-a/README.md", "# A\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "",
+                line: 0,
+                says: "the tree holds no Rust file beneath crates/, which the comments' links check reads: a check with nothing to read holds nothing",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a module's link to no file, from its file's directory",
             files: &[
                 (
@@ -101,16 +103,26 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/x.md", "# X\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "links to \"../docs/x.md\"",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an item's reference defined to no file, below the line that uses it",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "/// Runs, as [the page] says.\n///\n/// [the page]: ../../../docs/gone.md\npub fn run() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 3,
+                says: "links to \"../../../docs/gone.md\"",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a link to a heading its page does not give",
             files: &[
                 (
@@ -120,16 +132,26 @@ pub(crate) const RULE: Rule = Rule {
                 ("docs/x.md", "# X\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "links to \"../../../docs/x.md#gone\"",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a link written over two lines, dead at its destination's line",
             files: &[(
                 "fuzz/targets/read_a.rs",
                 "//! The reader ([decision\n//! 0001](../../docs/gone.md)).\nfn main() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read_a.rs",
+                line: 2,
+                says: "links to \"../../docs/gone.md\"",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an item's dead link after its module's documentation ends in an open code block",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
@@ -137,8 +159,13 @@ pub(crate) const RULE: Rule = Rule {
                  /// Runs, as [the page](../../../docs/gone.md) says.\npub fn run() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 7,
+                says: "links to \"../../../docs/gone.md\"",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file that holds a link and does not lex, before one that holds a dead link",
             files: &[
                 (
@@ -151,8 +178,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/a.rs",
+                    line: 0,
+                    says: "is no Rust the rule can read (line 2, column 10",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/b.rs",
+                    line: 1,
+                    says: "links to \"gone.md\"",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "dead links an attribute's escape and its line's continuation write, which the \
                    file's text does not show",
             files: &[(
@@ -161,9 +200,21 @@ pub(crate) const RULE: Rule = Rule {
                  #[doc = \"[also]\\\n    :also.md\"]\npub fn g() {}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 1,
+                    says: "links to \"gone.md\"",
+                },
+                Expected {
+                    path: "crates/atomos-a/src/lib.rs",
+                    line: 3,
+                    says: "links to \"also.md\"",
+                },
+            ]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a file that holds no link and does not lex, which the compiler refuses",
             files: &[
@@ -213,7 +264,7 @@ pub(crate) const RULE: Rule = Rule {
             )],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// Whether `destination` is a link rustdoc resolves itself: a path of
@@ -484,6 +535,7 @@ mod tests {
     fn every_breaker_is_found_at_its_destination_s_line() {
         let found: Vec<Vec<String>> = RULE
             .breakers
+            .all()
             .iter()
             .map(|case| said(&case.tree()))
             .collect();

@@ -58,7 +58,7 @@ use crate::flat::{Stream, Token};
 use crate::lists::{Listed, columns_declared, listed};
 use crate::manifests::toml_of;
 use crate::syntax;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-FUZZ-2";
@@ -92,10 +92,10 @@ const INSIDE: &str = "inside";
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}7 outermost readers",
-    holds: "every outermost reader of ci/outermost-readers.tsv has a raw fuzz target that names \
+    statement: "every outermost reader of ci/outermost-readers.tsv has a raw fuzz target that names \
             its crate and calls it, or stands as a debt, and every driver of fuzz/Cargo.toml \
             stands in a row",
+    verifies: &["REQ-CI-6139"],
     // A property of the inventory of the tests (decision 0279's class T,
     // CONTRIBUTING §7): the list held to the targets the manifest builds
     // and to what each raw target calls.
@@ -105,8 +105,8 @@ pub(crate) const RULE: Rule = Rule {
     places: &[MANIFEST, "fuzz/targets/", LIST],
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a listed reader without a raw target, and no debt",
             files: &[
                 MANIFEST_RAW,
@@ -118,8 +118,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/outermost-readers.tsv",
+                line: 3,
+                says: "names no raw target of atomos_wire::read: write a target that hands the reader the fuzzer's bytes, or list the row as a debt, its last day and the row whose",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a raw target that calls not the reader it is listed for",
             files: &[
                 MANIFEST_RAW,
@@ -130,8 +135,13 @@ pub(crate) const RULE: Rule = Rule {
                 LISTED,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/outermost-readers.tsv",
+                line: 3,
+                says: "names read_wire the raw target of atomos_wire::read, and fuzz/targets/read_wire.rs calls no read: hand the reader the fuzzer's bytes, or name the target that",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a raw target that calls a read of another crate",
             files: &[
                 MANIFEST_RAW,
@@ -142,23 +152,43 @@ pub(crate) const RULE: Rule = Rule {
                 LISTED,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/outermost-readers.tsv",
+                line: 3,
+                says: "names read_wire the raw target of atomos_wire::read, and fuzz/targets/read_wire.rs names not its crate atomos_wire: hand the reader the fuzzer's bytes, or name",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a raw target the manifest does not build",
             files: &[(MANIFEST, "[package]\nname = \"f\"\n"), RAW, LISTED],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/outermost-readers.tsv",
+                line: 3,
+                says: "names read_wire the raw target of atomos_wire::read, which fuzz/Cargo.toml builds not",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a raw target the manifest builds from no file",
             files: &[MANIFEST_RAW, LISTED],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/outermost-readers.tsv",
+                line: 3,
+                says: "names read_wire the raw target of atomos_wire::read, whose file fuzz/targets/read_wire.rs the tree does not hold",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a driver in no row",
             files: &[MANIFEST_BOTH, RAW, DRIVE, LISTED],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/outermost-readers.tsv",
+                line: 0,
+                says: "names not drive_wire, a driver fuzz/Cargo.toml builds: list it beside the outermost reader its peer's bytes reach first, with that reader's raw target, or as",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a target named beside the raw one that the manifest does not build",
             files: &[
                 MANIFEST_RAW,
@@ -170,8 +200,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/outermost-readers.tsv",
+                line: 3,
+                says: "names drive_gone beside its raw target, a target fuzz/Cargo.toml builds not",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a reader of no crate of atomos's",
             files: &[
                 MANIFEST_RAW,
@@ -183,8 +218,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/outermost-readers.tsv",
+                line: 3,
+                says: "names wayland_backend::read, which is no path of a function of a crate of atomos's, `atomos_<crate>::...::<function>`: a dependency's parser is fuzzed through",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a reader named twice",
             files: &[
                 MANIFEST_RAW,
@@ -197,8 +237,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/outermost-readers.tsv",
+                line: 4,
+                says: "names atomos_wire::read again: one row a reader",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a debt whose raw target stands",
             files: &[
                 MANIFEST_RAW,
@@ -210,8 +255,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/outermost-readers.tsv",
+                line: 3,
+                says: "names read_wire the raw target of atomos_wire::read, and is a debt: the debt is paid, take its last day and row off",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a list declared without the columns of the raw target and those beside it",
             files: &[
                 MANIFEST_RAW,
@@ -222,8 +272,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/outermost-readers.tsv",
+                line: 0,
+                says: "declares the columns reader why, not `reader raw beside why`: the rule reads each row's columns by their order",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a list that declares the raw and the beside columns swapped",
             files: &[
                 MANIFEST_BOTH,
@@ -236,8 +291,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/outermost-readers.tsv",
+                line: 0,
+                says: "declares the columns reader beside raw why, not `reader raw beside why`: the rule reads each row's columns by their order",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a raw target that calls a read of another module of the reader's crate",
             files: &[
                 MANIFEST_RAW,
@@ -252,8 +312,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/outermost-readers.tsv",
+                line: 3,
+                says: "names read_wire the raw target of atomos_wire::frame::read, and fuzz/targets/read_wire.rs names not frame, which the reader is reached by: hand the reader the",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a raw target that is no Rust",
             files: &[
                 MANIFEST_RAW,
@@ -261,8 +326,13 @@ pub(crate) const RULE: Rule = Rule {
                 LISTED,
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read_wire.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 10: cannot parse string into token stream; the compiler refuses it too)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a state machine reached from inside that names no driver",
             files: &[
                 MANIFEST_RAW,
@@ -274,8 +344,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/outermost-readers.tsv",
+                line: 3,
+                says: "says atomos_model::Model::apply is reached from inside alone, and is a debt or names no driver: such a row stands for the drivers of a state machine no outside",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a state machine reached from inside that is a debt",
             files: &[
                 MANIFEST_BOTH,
@@ -290,19 +365,34 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/outermost-readers.tsv",
+                line: 4,
+                says: "says atomos_model::Model::apply is reached from inside alone, and is a debt or names no driver: such a row stands for the drivers of a state machine no outside",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no list",
             files: &[MANIFEST_RAW, RAW],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/outermost-readers.tsv",
+                line: 0,
+                says: "is not there: it lists every outermost reader of input from outside the trust boundary with its raw fuzz target, a header alone where none is",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no manifest of the fuzz targets",
             files: &[RAW, LISTED],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/Cargo.toml",
+                line: 0,
+                says: "fuzz/Cargo.toml is not there",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a reader fed raw beside a structured target, one called as a method in the \
                    harness's macro, one fed by a driver, a state machine reached from inside, \
@@ -357,7 +447,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// A manifest of the raw target `read_wire`.

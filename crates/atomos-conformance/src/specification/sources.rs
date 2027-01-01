@@ -34,7 +34,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{Index, PLACES, Reference, Requirement, SOURCES, is_id, references, tables, text};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-SPEC-2";
@@ -285,44 +285,56 @@ fn check(tree: &Tree) -> Vec<Finding> {
 }
 
 /// The cases' tree: a README of two areas, a page of one requirement, a
-/// rulebook of one rule, and the records the inventory names.
+/// rulebook of one rule, and the records the inventory names -- a passer,
+/// or with the findings it expects, a breaker.
 macro_rules! case {
+    (@files $rows:expr) => {
+        &[
+            ("CONTRIBUTING.md", super::pages::RULEBOOK),
+            ("docs/specification/README.md", super::pages::AREAS),
+            (
+                "docs/specification/vault.md",
+                "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
+                 | --- | --- | --- | --- | --- | --- | --- |\n\
+                 | REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115; [0019](../decisions/0019-the-vault-sealed-whole.md); CONTRIBUTING §7a | in force | security | critical | test: partition |\n",
+            ),
+            (
+                "docs/specification/sources.md",
+                concat!(
+                    "# Sources\n\n| Source | Newest amendment | Status | Yields |\n",
+                    "| --- | --- | --- | --- |\n",
+                    $rows
+                ),
+            ),
+            ("docs/decisions/0019-the-vault-sealed-whole.md", "# 0019\n"),
+            ("docs/decisions/0030-a-later-vault.md", "# 0030\n"),
+            ("docs/QUESTIONS.md", "## Settled\n\n| Q-115 | the vault at boot |\n"),
+            ("docs/planning/decided.md", "## Round 14 -- answered 2026-10-18\n"),
+            ("docs/planning/roadmap.md", "| M4.12 | the vault | 1 | 0 | x |\n"),
+            (
+                "docs/desktop/rules.md",
+                "## 1. Apps\n\n- **R1.1** Every app is one crate.\n\n\
+                 | Source | Status | Quality | Level | Verified by |\n| --- | --- | --- | --- | --- |\n\
+                 | M4.12; decided.md \"Round 14\" | in force | maintainability | minor | analysis: the lint stage |\n",
+            ),
+            ("crates/atomos-vault/src/lib.rs", ""),
+            ("crates/atomos-init/src/lib.rs", ""),
+            ("crates/atomos-shell/src/lib.rs", ""),
+        ]
+    };
     ($name:expr, $rows:expr) => {
         Case {
             name: $name,
-            files: &[
-                ("CONTRIBUTING.md", super::pages::RULEBOOK),
-                ("docs/specification/README.md", super::pages::AREAS),
-                (
-                    "docs/specification/vault.md",
-                    "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
-                     | --- | --- | --- | --- | --- | --- | --- |\n\
-                     | REQ-VAULT-1 | The vault shall refuse a changed line. | Q-115; [0019](../decisions/0019-the-vault-sealed-whole.md); CONTRIBUTING §7a | in force | security | critical | test: partition |\n",
-                ),
-                (
-                    "docs/specification/sources.md",
-                    concat!(
-                        "# Sources\n\n| Source | Newest amendment | Status | Yields |\n",
-                        "| --- | --- | --- | --- |\n",
-                        $rows
-                    ),
-                ),
-                ("docs/decisions/0019-the-vault-sealed-whole.md", "# 0019\n"),
-                ("docs/decisions/0030-a-later-vault.md", "# 0030\n"),
-                ("docs/QUESTIONS.md", "## Settled\n\n| Q-115 | the vault at boot |\n"),
-                ("docs/planning/decided.md", "## Round 14 -- answered 2026-10-18\n"),
-                ("docs/planning/roadmap.md", "| M4.12 | the vault | 1 | 0 | x |\n"),
-                (
-                    "docs/desktop/rules.md",
-                    "## 1. Apps\n\n- **R1.1** Every app is one crate.\n\n\
-                     | Source | Status | Quality | Level | Verified by |\n| --- | --- | --- | --- | --- |\n\
-                     | M4.12; decided.md \"Round 14\" | in force | maintainability | minor | analysis: the lint stage |\n",
-                ),
-                ("crates/atomos-vault/src/lib.rs", ""),
-                ("crates/atomos-init/src/lib.rs", ""),
-                ("crates/atomos-shell/src/lib.rs", ""),
-            ],
+            files: case!(@files $rows),
             links: &[],
+        }
+    };
+    ($name:expr, $rows:expr, $($expected:expr),+ $(,)?) => {
+        Breaker {
+            name: $name,
+            files: case!(@files $rows),
+            links: &[],
+            expects: Cases::of(&[$($expected),+]),
         }
     };
 }
@@ -330,8 +342,9 @@ macro_rules! case {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "§7a.2",
-    holds: "every source of the inventory is a record mapped to its requirements or to why it yields none",
+    statement: "every source of the inventory is a record mapped to its requirements or to why it \
+                yields none",
+    verifies: &["REQ-CI-679"],
     class: Class::Positive,
     set: Set::Lint,
     // Every source of the inventory mapped against the pages: a finding
@@ -340,92 +353,200 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Text,
     check,
-    breakers: &[
+    breakers: Cases::of(&[
         case!(
             "a source the repository does not hold",
-            "| Q-999 | - | in force | none: a study |\n"
+            "| Q-999 | - | in force | none: a study |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 5,
+                says: "the source Q-999 is not in the repository",
+            }
         ),
         case!(
             "a source of two records",
-            "| Q-115 and M4.12 | - | in force | none: a study |\n"
+            "| Q-115 and M4.12 | - | in force | none: a study |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 5,
+                says: "names 2 records: a source is one record",
+            }
         ),
         case!(
             "a source of no record",
-            "| the owner | - | in force | none: process |\n"
+            "| the owner | - | in force | none: process |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 5,
+                says: "names 0 records: a source is one record",
+            }
         ),
         case!(
             "a source that is a path of code, no record",
-            "| `crates/atomos-vault/src/lib.rs` | - | in force | none: code |\n"
+            "| `crates/atomos-vault/src/lib.rs` | - | in force | none: code |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 5,
+                says: "the source crates/atomos-vault/src/lib.rs is no record",
+            }
         ),
         case!(
             "a source given twice",
-            "| Q-115 | - | in force | REQ-VAULT-1 |\n| Q-115 | - | in force | REQ-VAULT-1 |\n"
+            "| Q-115 | - | in force | REQ-VAULT-1 |\n| Q-115 | - | in force | REQ-VAULT-1 |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 6,
+                says: "Q-115 has a row on line 5 already",
+            }
         ),
         case!(
             "an amendment by a record not held",
-            "| Q-115 | amended by [0031](../decisions/0031-none.md) | in force | REQ-VAULT-1 |\n"
+            "| Q-115 | amended by [0031](../decisions/0031-none.md) | in force | REQ-VAULT-1 |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 5,
+                says: "the newest amendment names what the repository does not hold: [0031](docs/decisions/0031-none.md)",
+            }
         ),
         case!(
             "a status of no form",
-            "| Q-115 | - | open | REQ-VAULT-1 |\n"
+            "| Q-115 | - | open | REQ-VAULT-1 |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 5,
+                says: "'open' is no status: `in force`, `superseded by <record>` or `in force in part; superseded in part by <record>`",
+            }
         ),
         case!(
             "a supersession by a record not held",
-            "| Q-115 | - | superseded by Q-998 | REQ-VAULT-1 |\n"
+            "| Q-115 | - | superseded by Q-998 | REQ-VAULT-1 |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 5,
+                says: "the status names what the repository does not hold: Q-998",
+            }
         ),
         case!(
             "a supersession by a path of code, no record",
-            "| Q-115 | - | superseded by `crates/atomos-vault/src/lib.rs` | REQ-VAULT-1 |\n"
+            "| Q-115 | - | superseded by `crates/atomos-vault/src/lib.rs` | REQ-VAULT-1 |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 5,
+                says: "is superseded by no record: name the decision, question or row",
+            }
         ),
         case!(
             "a yield of none without why",
-            "| [0030](../decisions/0030-a-later-vault.md) | - | in force | none: |\n"
+            "| [0030](../decisions/0030-a-later-vault.md) | - | in force | none: |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 5,
+                says: "the row says it yields none without why",
+            }
         ),
         case!(
             "a yield of a requirement no page defines",
-            "| Q-115 | - | in force | REQ-VAULT-1, REQ-VAULT-7 |\n"
+            "| Q-115 | - | in force | REQ-VAULT-1, REQ-VAULT-7 |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 5,
+                says: "the row yields REQ-VAULT-7, which the book does not define",
+            }
         ),
         case!(
             "a yield of a rule the rulebook does not define",
-            "| M4.12 | - | in force | R1.1, R9.9 |\n"
+            "| M4.12 | - | in force | R1.1, R9.9 |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 5,
+                says: "the row yields R9.9, which the book does not define",
+            }
         ),
         case!(
             "a yield of no form",
-            "| [0030](../decisions/0030-a-later-vault.md) | - | in force | some rows |\n"
+            "| [0030](../decisions/0030-a-later-vault.md) | - | in force | some rows |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 5,
+                says: "the row 'some rows' is no yield: `none: <why>`, or the ids of the requirements whose Source names the row, separated by `, `",
+            }
         ),
         case!(
             "a source whose yields leave out a requirement that names it",
-            "| Q-115 | - | in force | none: a study |\n"
+            "| Q-115 | - | in force | none: a study |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 5,
+                says: "yields no REQ-VAULT-1, whose source it is (docs/specification/vault.md:3)",
+            }
         ),
         case!(
             "a source whose yields leave out a rule whose record names it",
-            "| M4.12 | - | in force | none: a study |\n"
+            "| M4.12 | - | in force | none: a study |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 5,
+                says: "yields no R1.1, whose source it is (docs/desktop/rules.md:3)",
+            }
         ),
         case!(
             "a source that yields a requirement whose Source does not name it",
-            "| M4.12 | - | in force | R1.1, REQ-VAULT-1 |\n"
+            "| M4.12 | - | in force | R1.1, REQ-VAULT-1 |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 5,
+                says: "yields REQ-VAULT-1, whose Source does not name M4.12 (docs/specification/vault.md:3)",
+            }
         ),
         case!(
             "a rule of CONTRIBUTING that yields a requirement naming its section alone",
-            "| CONTRIBUTING §7a.1 | - | in force | REQ-VAULT-1 |\n"
+            "| CONTRIBUTING §7a.1 | - | in force | REQ-VAULT-1 |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 5,
+                says: "yields REQ-VAULT-1, whose Source does not name CONTRIBUTING \u{a7}7a.1 (docs/specification/vault.md:3)",
+            }
         ),
-        case!("a row of three cells", "| Q-115 | - | REQ-VAULT-1 |\n"),
+        case!(
+            "a row of three cells",
+            "| Q-115 | - | REQ-VAULT-1 |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 5,
+                says: "has 3 cells, not the inventory's four",
+            }
+        ),
         case!(
             "a table of another header",
-            "\n| Source | Status |\n| --- | --- |\n"
+            "\n| Source | Status |\n| --- | --- |\n",
+            Expected {
+                path: "docs/specification/sources.md",
+                line: 6,
+                says: "is a table of another header: the inventory's is | Source | Newest amendment | Status | Yields |",
+            }
         ),
-        Case {
+        Breaker {
             name: "a book with a README and no inventory",
             files: &[("docs/specification/README.md", super::pages::AREAS)],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/specification/sources.md",
+                line: 0,
+                says: "is the book's inventory of sources, which a book with a README holds: | Source | Newest amendment | Status | Yields |",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an inventory of no table",
             files: &[("docs/specification/sources.md", "# Sources\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/specification/sources.md",
+                line: 0,
+                says: "holds no table: | Source | Newest amendment | Status | Yields |",
+            }]),
         },
-    ],
-    passers: &[case!(
+    ]),
+    passers: Cases::of(&[case!(
         "a source of each kind, each status, and each kind of yield, the book's every requirement \
          yielded by every row its Source names",
         concat!(
@@ -439,5 +560,5 @@ pub(crate) const RULE: Rule = Rule {
             "\n## Cited standards\n\n| Standard | Edition | State | Checked |\n| --- | --- | --- | --- |\n",
             "| RFC 9846 | 2026-07 | current | 2026-12-30 |\n",
         )
-    )],
+    )]),
 };

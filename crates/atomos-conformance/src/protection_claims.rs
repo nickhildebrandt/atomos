@@ -27,7 +27,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::flat::{Stream, Token};
 use crate::syntax;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-PROTECTION-1";
@@ -50,9 +50,9 @@ const PLACES: &[&str] = &[MATRIX, DERIVATION, OPENINGS];
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: PARAGRAPH,
-    holds: "every claim the protection matrix names a cell's or a layer's is one the claims' \
+    statement: "every claim the protection matrix names a cell's or a layer's is one the claims' \
             derivation makes",
+    verifies: &[],
     // Positive (decision 0279): every kind the matrix names is matched to
     // one the derivation makes; both are read, and neither may be empty.
     class: Class::Positive,
@@ -63,8 +63,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Tokens,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a cell's claim renamed in the derivation",
             files: &[
                 (
@@ -79,8 +79,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/protection/matrix.rs",
+                line: 3,
+                says: "names the claim `networks:peers_counted` as a cell's or a layer's, which nothing under crates/atomos-config/src/expectations/ or",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a layer's kind no file assembles",
             files: &[
                 (
@@ -95,8 +100,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/protection/mod.rs",
+                line: 2,
+                says: "names the claim `firewall:closed` as a cell's or a layer's, which nothing under crates/atomos-config/src/expectations/ or crates/atomos-config/src/openings.rs",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a matrix that names no claim",
             files: &[
                 (
@@ -109,9 +119,14 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-config/src/protection/",
+                line: 0,
+                says: "names no claim, and the protection matrix's cells are held by claims it names: point the rule at where the matrix went",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "kinds written out, assembled, and the hairpin's beside its opening",
         files: &[
             (
@@ -139,7 +154,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 /// The kind a literal `value` names, where it has a claim's form: an area
@@ -397,10 +412,11 @@ mod tests {
                 )],
             ),
         ];
-        assert_eq!(expected.len(), RULE.breakers.len());
+        assert_eq!(expected.len(), RULE.breakers.all().len());
         for (name, findings) in &expected {
             let breaker = RULE
                 .breakers
+                .all()
                 .iter()
                 .find(|breaker| breaker.name == *name)
                 .expect("a breaker of the name");

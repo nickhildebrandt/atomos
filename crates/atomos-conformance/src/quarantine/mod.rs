@@ -94,7 +94,7 @@ use atomos_tsv::list::{Row, rows};
 
 use crate::lists::debt::{Debt, Unstated};
 use crate::lists::identity::{TargetKind, TestIdentity};
-use crate::{Change, ChangeRule, Class, Compared, Day, Finding, LastTree, Tree};
+use crate::{Cases, Change, ChangeRule, Class, Compared, Day, Finding, LastTree, Tree};
 
 /// The quarantine of flaky tests: a list of exceptions, each row a debt.
 pub const LIST: &str = "ci/quarantine.tsv";
@@ -1300,16 +1300,16 @@ const DECISIONS: &str = "docs/decisions/";
 /// The rule over the quarantine's proof.
 pub(crate) const PROOF: ChangeRule = ChangeRule {
     id: PROOF_ID,
-    paragraph: "\u{a7}10",
-    holds: "every row of ci/quarantine.tsv reads and holds its kind's conditions -- a flaky row \
-            decision 0259 §9's, it failed and it passed, two captures of one commit prove it; a \
-            landed row decision 0438's, the run it failed in on the commit it was first seen on \
-            proves it, in a tree whose workspace version is before 1.0 -- and each: a lane owns \
-            it, its debt ends seven days after it entered, not later than today, it cites no \
-            standing grant but its kind's, its signature is in its normal form and the ledger \
-            keeps its entry; commit by commit, the ledger only grows, no cause it held enters \
-            again, and no landed test it held enters again but by the owner's grant that names \
-            it",
+    statement: "every row of ci/quarantine.tsv reads and holds its kind's conditions -- a flaky row \
+                decision 0259 §9's, it failed and it passed, two captures of one commit prove it; a \
+                landed row decision 0438's, the run it failed in on the commit it was first seen on \
+                proves it, in a tree whose workspace version is before 1.0 -- and each: a lane owns \
+                it, its debt ends seven days after it entered, not later than today, it cites no \
+                standing grant but its kind's, its signature is in its normal form and the ledger \
+                keeps its entry; commit by commit, the ledger only grows, no cause it held enters \
+                again, and no landed test it held enters again but by the owner's grant that names \
+                it",
+    verifies: &[],
     class: Class::Positive,
     places: PROOF_PLACES,
     compared: Some(Compared {
@@ -1321,8 +1321,8 @@ pub(crate) const PROOF: ChangeRule = ChangeRule {
         grown,
     }),
     held: Some(proven),
-    breakers: cases::PROOF_BREAKERS,
-    passers: cases::PROOF_PASSERS,
+    breakers: Cases::of(cases::PROOF_BREAKERS),
+    passers: Cases::of(cases::PROOF_PASSERS),
 };
 
 /// The places the rule over the tests of security reads: the list, the
@@ -1334,24 +1334,24 @@ const SECURITY_PLACES: &[&str] = &[LIST, SPECIFICATION, "crates/"];
 /// The rule over the tests of security.
 pub(crate) const SECURITY: ChangeRule = ChangeRule {
     id: SECURITY_ID,
-    paragraph: "\u{a7}10",
-    holds: "no flaky row of ci/quarantine.tsv -- a row a run honours -- names a test of security: \
-            one whose Verifies: trace names a requirement whose quality key is security's, \
-            wherever it lies, or one of the vault and its keys, signatures, updates, boot, login, \
-            permissions or the firewall but one whose trace names requirements of the \
-            specification all outside the security characteristic, read in the change and, \
-            where the base holds the test, in the base, the stricter winning; and no landed \
-            row of security -- traced to a requirement of security or by a trace that cannot \
-            be read, of no trace by its kind and naming no requirement of the base's outside \
-            security, sorted security, or not sorted -- stands but where the base's list holds \
-            it already or the commit it was first seen on is in the base's history and its run \
-            there, read by the driver, shows it",
+    statement: "no flaky row of ci/quarantine.tsv -- a row a run honours -- names a test of security: \
+                one whose Verifies: trace names a requirement whose quality key is security's, \
+                wherever it lies, or one of the vault and its keys, signatures, updates, boot, login, \
+                permissions or the firewall but one whose trace names requirements of the \
+                specification all outside the security characteristic, read in the change and, \
+                where the base holds the test, in the base, the stricter winning; and no landed \
+                row of security -- traced to a requirement of security or by a trace that cannot \
+                be read, of no trace by its kind and naming no requirement of the base's outside \
+                security, sorted security, or not sorted -- stands but where the base's list holds \
+                it already or the commit it was first seen on is in the base's history and its run \
+                there, read by the driver, shows it",
+    verifies: &[],
     class: Class::Security,
     places: SECURITY_PLACES,
     compared: None,
     held: Some(unguarded),
-    breakers: cases::SECURITY_BREAKERS,
-    passers: cases::SECURITY_PASSERS,
+    breakers: Cases::of(cases::SECURITY_BREAKERS),
+    passers: Cases::of(cases::SECURITY_PASSERS),
 };
 
 /// A finding of the rule `rule` at `line` of `path`.

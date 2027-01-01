@@ -32,7 +32,7 @@ use syn::ext::IdentExt as _;
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_production, is_rust, is_test};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279), of §3.
 const ID: &str = "C-PROCESS-3";
@@ -231,9 +231,9 @@ const SHELL: (&str, &str) = (
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}3 transient units",
-    holds: "one file starts a transient unit, the Console's host service's shell.rs, by the \
+    statement: "one file starts a transient unit, the Console's host service's shell.rs, by the \
             client's start_transient_unit, and the client alone names the method",
+    verifies: &["REQ-CI-61"],
     // A positive set (decision 0279): the files that start a transient
     // unit are the one file §3 names, and the client the one that names
     // the method.
@@ -248,8 +248,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a second caller of the client's function",
             files: &[
                 SHELL,
@@ -259,8 +259,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "starts a transient unit, a program the image did not install",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the function imported under another name",
             files: &[
                 SHELL,
@@ -270,8 +275,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "starts a transient unit, a program the image did not install",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the function named in a macro's tokens",
             files: &[
                 SHELL,
@@ -281,8 +291,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 1,
+                says: "starts a transient unit, a program the image did not install",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the method named by a constant of Files' launcher",
             files: &[
                 SHELL,
@@ -292,8 +307,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-files/src/launcher.rs",
+                line: 2,
+                says: "names the service manager's StartTransientUnit, which",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the method named in a macro's string, in the shell's launch",
             files: &[
                 SHELL,
@@ -303,16 +323,26 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-shell/src/launch.rs",
+                line: 1,
+                says: "names the service manager's StartTransientUnit, which",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the Shell's file starting its shell by another way",
             files: &[(
                 THE_SHELL,
                 "pub fn start_unit(unit: &str) { manager::start_unit(unit, Mode::Fail); }",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-console-host/src/shell.rs",
+                line: 0,
+                says: "starts the person's shell otherwise than by the client's",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a proxy's method called, in a byte string, a macro's tokens, a build script and \
                    a fuzz target's C string",
             files: &[
@@ -331,14 +361,46 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/build.rs",
+                    line: 1,
+                    says: "names the service manager's StartTransientUnit, which",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/manager.rs",
+                    line: 2,
+                    says: "starts a transient unit, a program the image did not install",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/manager.rs",
+                    line: 3,
+                    says: "names the service manager's StartTransientUnit, which",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/manager.rs",
+                    line: 4,
+                    says: "names the service manager's StartTransientUnit, which",
+                },
+                Expected {
+                    path: "fuzz/targets/read_unit.rs",
+                    line: 1,
+                    says: "names the service manager's StartTransientUnit, which",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file that does not parse",
             files: &[SHELL, ("crates/atomos-alpha/src/lib.rs", "fn f( {")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the Shell's call, the client's method, and the name in comments and tests",
         files: &[
             SHELL,
@@ -364,7 +426,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -391,7 +453,7 @@ mod tests {
     #[test]
     fn each_spelling_outside_the_set_is_found_at_its_place() {
         assert_eq!(
-            found(RULE.breakers[6].files),
+            found(RULE.breakers.all()[6].files),
             [
                 "crates/atomos-alpha/build.rs:1:21",
                 "crates/atomos-alpha/src/manager.rs:2:7",
@@ -414,32 +476,31 @@ mod tests {
 
     #[test]
     fn what_it_finds_says_where_and_why() {
-        let found = (RULE.check)(&RULE.breakers[0].tree());
+        let found = (RULE.check)(&RULE.breakers.all()[0].tree());
         assert_eq!(
             found.iter().map(ToString::to_string).collect::<Vec<_>>(),
             [
                 "crates/atomos-alpha/src/lib.rs:1:42: starts a transient unit, a program the image \
                  did not install as a unit; crates/atomos-console-host/src/shell.rs alone may, \
-                 for the person's shell (C-PROCESS-3, §3 transient units)"
+                 for the person's shell (C-PROCESS-3)"
             ]
         );
-        let found = (RULE.check)(&RULE.breakers[3].tree());
+        let found = (RULE.check)(&RULE.breakers.all()[3].tree());
         assert_eq!(
             found.iter().map(ToString::to_string).collect::<Vec<_>>(),
             [
                 "crates/atomos-files/src/launcher.rs:2:25: names the service manager's \
                  StartTransientUnit, which crates/atomos-systemd-client/src/manager.rs alone \
                  names; the Shell's start is the client's start_transient_unit \
-                 (C-PROCESS-3, §3 transient units)"
+                 (C-PROCESS-3)"
             ]
         );
-        let found = (RULE.check)(&RULE.breakers[5].tree());
+        let found = (RULE.check)(&RULE.breakers.all()[5].tree());
         assert_eq!(
             found.iter().map(ToString::to_string).collect::<Vec<_>>(),
             [
                 "crates/atomos-console-host/src/shell.rs:0:0: starts the person's shell \
-                 otherwise than by the client's start_transient_unit (C-PROCESS-3, §3 \
-                 transient units)"
+                 otherwise than by the client's start_transient_unit (C-PROCESS-3)"
             ]
         );
     }

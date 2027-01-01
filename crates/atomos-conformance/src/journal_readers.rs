@@ -111,7 +111,7 @@ use syn::spanned::Spanned as _;
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_rust, within_crate};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279), of §12d.
 const ID: &str = "C-JOURNAL-1";
@@ -886,11 +886,11 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}12d",
-    holds: "a read of the journal finds a program that ends by the identifier it says its \
+    statement: "a read of the journal finds a program that ends by the identifier it says its \
             lines under, never by a unit journald may not have read for them, and a run never \
             by its invocation, which a stream journald takes up once the run has ended does not \
             carry",
+    verifies: &[],
     // A construction (decision 0279): the identifier, which comes with the
     // datagram, is the way to the lines of a program that ends, and this
     // holds the reads to it.
@@ -902,8 +902,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "each listed unit selected by the field, by --unit= and by -u, in a test",
             files: &[(
                 "crates/atomos-alpha/tests/read.rs",
@@ -913,8 +913,25 @@ pub(crate) const RULE: Rule = Rule {
                  let scanned = \"journalctl --unit=atomos-scand\";\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/tests/read.rs",
+                    line: 2,
+                    says: "selects systemd-pstore.service's lines by its unit",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/read.rs",
+                    line: 3,
+                    says: "selects ssh.service's lines by its unit",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/read.rs",
+                    line: 4,
+                    says: "selects atomos-scand.service's lines by its unit",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a format whose constant is the unit, of the file, imported and by its path",
             files: &[
                 (
@@ -932,8 +949,25 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/tests/scan.rs",
+                    line: 4,
+                    says: "selects atomos-scand.service's lines by its unit",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/scan.rs",
+                    line: 5,
+                    says: "selects ssh.service's lines by its unit",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/tests/scan.rs",
+                    line: 6,
+                    says: "selects atomos-scand.service's lines by its unit",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the option and the unit as neighbouring words of an array, a macro and a chain",
             files: &[(
                 "crates/atomos-alpha/src/read.rs",
@@ -945,8 +979,30 @@ pub(crate) const RULE: Rule = Rule {
                  (journal)().arg(\"-u\").arg(\"ssh.service\");\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/read.rs",
+                    line: 3,
+                    says: "selects ssh.service's lines by its unit",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/read.rs",
+                    line: 4,
+                    says: "selects systemd-pstore.service's lines by its unit",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/read.rs",
+                    line: 5,
+                    says: "selects atomos-scand.service's lines by its unit",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/read.rs",
+                    line: 6,
+                    says: "selects ssh.service's lines by its unit",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a list of journalctl's words that ends in the option, its unit pushed after",
             files: &[(
                 "crates/atomos-alpha/src/later.rs",
@@ -956,13 +1012,30 @@ pub(crate) const RULE: Rule = Rule {
                  let asked = [\"/usr/bin/journalctl\", \"-u\"];\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/later.rs",
+                    line: 2,
+                    says: "ends a list of journalctl's words in the option that selects a unit, its unit given after",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/later.rs",
+                    line: 4,
+                    says: "ends a list of journalctl's words in the option that selects a unit, its unit given after",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file of the crates that does not parse",
             files: &[("crates/atomos-alpha/src/broken.rs", "fn f( { \"-u x\" }")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/broken.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 5",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a unit quoted for the shell, a field of bytes, and the unit and the \
                    identifier both asked",
             files: &[(
@@ -974,8 +1047,30 @@ pub(crate) const RULE: Rule = Rule {
                  let three = \"_SYSTEMD_UNIT=ssh.service SYSLOG_IDENTIFIER=sshd-session\";\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/quoted.rs",
+                    line: 1,
+                    says: "selects systemd-pstore.service's lines by its unit",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/quoted.rs",
+                    line: 3,
+                    says: "selects ssh.service's lines by its unit",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/quoted.rs",
+                    line: 4,
+                    says: "selects atomos-scand.service's lines by its unit",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/quoted.rs",
+                    line: 5,
+                    says: "selects ssh.service's lines by its unit",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a run selected by its invocation: in a script, a format, a field of bytes, \
                    a list's word, the field's name alone and journalctl's options",
             files: &[(
@@ -991,9 +1086,51 @@ pub(crate) const RULE: Rule = Rule {
                  let seven = \"journalctl -I -o cat\";\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/run.rs",
+                    line: 1,
+                    says: "selects a run's lines by its invocation: a program's last lines on its stream, which journald takes up only once the run has ended, carry its unit and no",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/run.rs",
+                    line: 3,
+                    says: "selects a run's lines by its invocation: a program's last lines on its stream, which journald takes up only once the run has ended, carry its unit and no",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/run.rs",
+                    line: 4,
+                    says: "selects a run's lines by its invocation: a program's last lines on its stream, which journald takes up only once the run has ended, carry its unit and no",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/run.rs",
+                    line: 5,
+                    says: "selects a run's lines by its invocation: a program's last lines on its stream, which journald takes up only once the run has ended, carry its unit and no",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/run.rs",
+                    line: 6,
+                    says: "selects a run's lines by its invocation: a program's last lines on its stream, which journald takes up only once the run has ended, carry its unit and no",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/run.rs",
+                    line: 7,
+                    says: "selects a run's lines by its invocation: a program's last lines on its stream, which journald takes up only once the run has ended, carry its unit and no",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/run.rs",
+                    line: 8,
+                    says: "selects a run's lines by its invocation: a program's last lines on its stream, which journald takes up only once the run has ended, carry its unit and no",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/run.rs",
+                    line: 9,
+                    says: "selects a run's lines by its invocation: a program's last lines on its stream, which journald takes up only once the run has ended, carry its unit and no",
+                },
+            ]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "reads by the identifier, another unit, a unit not selected, a doc comment, a \
                constant of another value, another field of a run, another program's -I and a \
                fixture",
@@ -1036,7 +1173,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -1073,7 +1210,7 @@ mod tests {
 
     #[test]
     fn what_it_finds_says_where_what_the_read_cannot_see_and_what_to_read() {
-        let found = (RULE.check)(&RULE.breakers[0].tree());
+        let found = (RULE.check)(&RULE.breakers.all()[0].tree());
         assert_eq!(
             found.iter().map(ToString::to_string).collect::<Vec<_>>(),
             [
@@ -1083,21 +1220,21 @@ mod tests {
                  sender's /proc, so a line said just before the program ended has no \
                  _SYSTEMD_UNIT and this read misses it (decision 0256 \u{a7}1); read \
                  SYSLOG_IDENTIFIER=systemd-pstore, with `journalctl --sync` before a read made \
-                 once (C-JOURNAL-1, \u{a7}12d)",
+                 once (C-JOURNAL-1)",
                 "crates/atomos-alpha/tests/read.rs:3:19: selects ssh.service's lines by its \
                  unit: its program, sshd-session, is one connection's process, which says its \
                  lines by syslog's datagram and ends as the connection closes; journald reads a \
                  datagram's unit from its sender's /proc, so a line said just before the program \
                  ended has no _SYSTEMD_UNIT and this read misses it (decision 0256 \u{a7}1); read \
                  SYSLOG_IDENTIFIER=sshd-session, with `journalctl --sync` before a read made once \
-                 (C-JOURNAL-1, \u{a7}12d)",
+                 (C-JOURNAL-1)",
                 "crates/atomos-alpha/tests/read.rs:4:19: selects atomos-scand.service's lines by \
                  its unit: its program, atomos-scand, is started by its socket and ends when \
                  idle, and says its lines by datagram; journald reads a datagram's unit from its \
                  sender's /proc, so a line said just before the program ended has no \
                  _SYSTEMD_UNIT and this read misses it (decision 0256 \u{a7}1); read \
                  SYSLOG_IDENTIFIER=atomos-scand, with `journalctl --sync` before a read made \
-                 once (C-JOURNAL-1, \u{a7}12d)",
+                 once (C-JOURNAL-1)",
             ]
         );
     }
@@ -1105,7 +1242,7 @@ mod tests {
     #[test]
     fn each_selection_of_a_breaker_is_found_at_its_place_with_its_program() {
         let at = |index: usize| {
-            (RULE.check)(&RULE.breakers[index].tree())
+            (RULE.check)(&RULE.breakers.all()[index].tree())
                 .into_iter()
                 .map(|finding| (finding.path, finding.line, finding.column, finding.message))
                 .collect::<Vec<_>>()
@@ -1166,7 +1303,7 @@ mod tests {
     fn a_run_selected_by_its_invocation_is_found_wherever_it_is_said() {
         let ended = super::ENDED.to_owned();
         assert_eq!(
-            (RULE.check)(&RULE.breakers[6].tree())
+            (RULE.check)(&RULE.breakers.all()[6].tree())
                 .into_iter()
                 .map(|finding| (finding.path, finding.line, finding.column, finding.message))
                 .collect::<Vec<_>>(),

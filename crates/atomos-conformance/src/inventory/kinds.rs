@@ -46,7 +46,7 @@ use crate::flat::{Spacing, Stream, Token};
 use crate::syntax::{self, is_punct, is_test_function_attribute, unraw};
 use crate::test_code::CRATES;
 use crate::unsafety::{attribute, is_separator, streams};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-INVENTORY-3";
@@ -125,11 +125,246 @@ const CRATE: &[(&str, &str)] = &[
 /// The table's head, before its rows.
 const HEAD: &str = "# The test kinds\n\n| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n";
 
+/// The rule's passers: trees that keep it.
+const PASSERS: &[Case] = &[Case {
+    name: "a table that says what the tree holds",
+    files: &[
+        (
+            TABLE,
+            "# The test kinds\n\n| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n\
+                 | atomos-a | yes | yes | yes | yes |\n\
+                 | atomos-a-model | yes | yes | no -- the app's | no -- the app's |\n\nAfter the table.\n",
+        ),
+        CRATE[0],
+        CRATE[1],
+        CRATE[2],
+        (
+            "crates/atomos-a-model/src/lib.rs",
+            "#[tokio::test(flavor = \"current_thread\")]\nasync fn f() {}\n// proptest! {}\n",
+        ),
+        (
+            "crates/atomos-a-model/tests/window/main.rs",
+            "fn main() {}\n",
+        ),
+        (
+            "crates/atomos-a-model/tests/window/common.rs",
+            "fn f() {}\n",
+        ),
+        (
+            "fuzz/targets/nested/read_a_model.rs",
+            "use atomos_a_model::read;\n",
+        ),
+        ("fuzz/targets/README.md", "atomos_a_model::read\n"),
+    ],
+    links: &[],
+}];
+
+/// The rule's breakers: trees that break it, each with what it must find.
+const BREAKERS: &[Breaker] = &[
+    Breaker {
+        name: "a yes the tree has no test for",
+        files: &[
+            (
+                TABLE,
+                "# The test kinds\n\n| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n\
+                     | atomos-a | yes | yes | yes | yes |\n| atomos-b | yes | yes | yes | yes |\n",
+            ),
+            CRATE[0],
+            CRATE[1],
+            CRATE[2],
+            (
+                "crates/atomos-b/src/lib.rs",
+                "// #[test] proptest!\nconst T: &str = \"#[test]\";\n",
+            ),
+            (
+                "crates/atomos-b/tests/window/common.rs",
+                "#[test]\nfn f() {}\n",
+            ),
+            ("fuzz/targets/read_b.rs", "use atomos_b_model::read;\n"),
+        ],
+        links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "docs/test-kinds.md",
+                line: 6,
+                says: "has unit tests, and the tree has none",
+            },
+            Expected {
+                path: "docs/test-kinds.md",
+                line: 6,
+                says: "has integration tests, and the tree has none",
+            },
+            Expected {
+                path: "docs/test-kinds.md",
+                line: 6,
+                says: "has property tests, and the tree has none",
+            },
+            Expected {
+                path: "docs/test-kinds.md",
+                line: 6,
+                says: "has fuzz tests, and the tree has none",
+            },
+        ]),
+    },
+    Breaker {
+        name: "a no the tree has a test for",
+        files: &[
+            (
+                TABLE,
+                "# The test kinds\n\n| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n\
+                     | atomos-a | no -- x | no -- x | no -- x | no -- x |\n",
+            ),
+            CRATE[0],
+            CRATE[1],
+            CRATE[2],
+        ],
+        links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "docs/test-kinds.md",
+                line: 5,
+                says: "has no unit tests, and",
+            },
+            Expected {
+                path: "docs/test-kinds.md",
+                line: 5,
+                says: "has no integration tests, and",
+            },
+            Expected {
+                path: "docs/test-kinds.md",
+                line: 5,
+                says: "has no property tests, and",
+            },
+            Expected {
+                path: "docs/test-kinds.md",
+                line: 5,
+                says: "has no fuzz tests, and",
+            },
+        ]),
+    },
+    Breaker {
+        name: "a crate without a row",
+        files: &[(TABLE, HEAD), CRATE[0], CRATE[1], CRATE[2]],
+        links: &[],
+        expects: Cases::of(&[Expected {
+            path: "docs/test-kinds.md",
+            line: 0,
+            says: "has no row for the crate atomos-a",
+        }]),
+    },
+    Breaker {
+        name: "a row for no crate, a second row, a row of three kinds and a cell of neither form",
+        files: &[
+            (
+                TABLE,
+                "# The test kinds\n\n| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n\
+                     | atomos-a | yes | yes | yes | yes |\n| atomos-a | yes | yes | yes | yes |\n\
+                     | atomos-gone | yes | yes | yes | yes |\n| atomos-b | yes | yes | yes |\n\
+                     | atomos-c | yes | no | no -- | maybe |\n",
+            ),
+            CRATE[0],
+            CRATE[1],
+            CRATE[2],
+            ("crates/atomos-b/src/lib.rs", ""),
+            ("crates/atomos-c/src/lib.rs", "#[test]\nfn f() {}\n"),
+        ],
+        links: &[],
+        expects: Cases::of(&[
+            Expected {
+                path: "docs/test-kinds.md",
+                line: 6,
+                says: "has a second row for atomos-a",
+            },
+            Expected {
+                path: "docs/test-kinds.md",
+                line: 7,
+                says: "has a row for atomos-gone, which is no crate",
+            },
+            Expected {
+                path: "docs/test-kinds.md",
+                line: 8,
+                says: "row has 3 kinds of 4",
+            },
+            Expected {
+                path: "docs/test-kinds.md",
+                line: 9,
+                says: "atomos-c's integration is \"no\", and is yes or no -- with why",
+            },
+            Expected {
+                path: "docs/test-kinds.md",
+                line: 9,
+                says: "atomos-c's property is \"no --\", and is yes or no -- with why",
+            },
+            Expected {
+                path: "docs/test-kinds.md",
+                line: 9,
+                says: "atomos-c's fuzz is \"maybe\", and is yes or no -- with why",
+            },
+        ]),
+    },
+    Breaker {
+        name: "no table",
+        files: &[CRATE[0]],
+        links: &[],
+        expects: Cases::of(&[Expected {
+            path: "docs/test-kinds.md",
+            line: 0,
+            says: "is gone, and with it each crate's test kinds",
+        }]),
+    },
+    Breaker {
+        name: "a page without the table's header",
+        files: &[
+            (
+                TABLE,
+                "# The test kinds\n\n| atomos-a | yes | yes | yes | yes |\n",
+            ),
+            CRATE[0],
+        ],
+        links: &[],
+        expects: Cases::of(&[Expected {
+            path: "docs/test-kinds.md",
+            line: 0,
+            says: "has no table of the test kinds",
+        }]),
+    },
+    Breaker {
+        name: "no crate",
+        files: &[(TABLE, HEAD)],
+        links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/",
+            line: 0,
+            says: "holds no crate, and the test kinds' rule reads them: nothing to read is no pass (\u{a7}10)",
+        }]),
+    },
+    Breaker {
+        name: "a crate's file that does not lex",
+        files: &[
+            (
+                TABLE,
+                "# The test kinds\n\n| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n\
+                     | atomos-a | yes | yes | yes | yes |\n",
+            ),
+            CRATE[0],
+            CRATE[1],
+            CRATE[2],
+            ("crates/atomos-a/src/test.rs", "fn test() { \"open }\n"),
+        ],
+        links: &[],
+        expects: Cases::of(&[Expected {
+            path: "crates/atomos-a/src/test.rs",
+            line: 0,
+            says: "is no Rust the rule can read",
+        }]),
+    },
+];
+
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}7 test kinds",
-    holds: "docs/test-kinds.md says of each crate, kind by kind, what tests the tree holds of it",
+    statement: "docs/test-kinds.md says of each crate, kind by kind, what tests the tree holds of it",
+    verifies: &["REQ-CI-42"],
     // A property over the inventory of the tests (decision 0279): the
     // table equals what the tree holds of each kind.
     class: Class::TestRegistry,
@@ -138,136 +373,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Tokens,
     check,
-    breakers: &[
-        Case {
-            name: "a yes the tree has no test for",
-            files: &[
-                (
-                    TABLE,
-                    "# The test kinds\n\n| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n\
-                     | atomos-a | yes | yes | yes | yes |\n| atomos-b | yes | yes | yes | yes |\n",
-                ),
-                CRATE[0],
-                CRATE[1],
-                CRATE[2],
-                (
-                    "crates/atomos-b/src/lib.rs",
-                    "// #[test] proptest!\nconst T: &str = \"#[test]\";\n",
-                ),
-                (
-                    "crates/atomos-b/tests/window/common.rs",
-                    "#[test]\nfn f() {}\n",
-                ),
-                ("fuzz/targets/read_b.rs", "use atomos_b_model::read;\n"),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a no the tree has a test for",
-            files: &[
-                (
-                    TABLE,
-                    "# The test kinds\n\n| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n\
-                     | atomos-a | no -- x | no -- x | no -- x | no -- x |\n",
-                ),
-                CRATE[0],
-                CRATE[1],
-                CRATE[2],
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a crate without a row",
-            files: &[(TABLE, HEAD), CRATE[0], CRATE[1], CRATE[2]],
-            links: &[],
-        },
-        Case {
-            name: "a row for no crate, a second row, a row of three kinds and a cell of neither form",
-            files: &[
-                (
-                    TABLE,
-                    "# The test kinds\n\n| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n\
-                     | atomos-a | yes | yes | yes | yes |\n| atomos-a | yes | yes | yes | yes |\n\
-                     | atomos-gone | yes | yes | yes | yes |\n| atomos-b | yes | yes | yes |\n\
-                     | atomos-c | yes | no | no -- | maybe |\n",
-                ),
-                CRATE[0],
-                CRATE[1],
-                CRATE[2],
-                ("crates/atomos-b/src/lib.rs", ""),
-                ("crates/atomos-c/src/lib.rs", "#[test]\nfn f() {}\n"),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "no table",
-            files: &[CRATE[0]],
-            links: &[],
-        },
-        Case {
-            name: "a page without the table's header",
-            files: &[
-                (
-                    TABLE,
-                    "# The test kinds\n\n| atomos-a | yes | yes | yes | yes |\n",
-                ),
-                CRATE[0],
-            ],
-            links: &[],
-        },
-        Case {
-            name: "no crate",
-            files: &[(TABLE, HEAD)],
-            links: &[],
-        },
-        Case {
-            name: "a crate's file that does not lex",
-            files: &[
-                (
-                    TABLE,
-                    "# The test kinds\n\n| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n\
-                     | atomos-a | yes | yes | yes | yes |\n",
-                ),
-                CRATE[0],
-                CRATE[1],
-                CRATE[2],
-                ("crates/atomos-a/src/test.rs", "fn test() { \"open }\n"),
-            ],
-            links: &[],
-        },
-    ],
-    passers: &[Case {
-        name: "a table that says what the tree holds",
-        files: &[
-            (
-                TABLE,
-                "# The test kinds\n\n| Crate | Unit | Integration | Property | Fuzz |\n| --- | --- | --- | --- | --- |\n\
-                 | atomos-a | yes | yes | yes | yes |\n\
-                 | atomos-a-model | yes | yes | no -- the app's | no -- the app's |\n\nAfter the table.\n",
-            ),
-            CRATE[0],
-            CRATE[1],
-            CRATE[2],
-            (
-                "crates/atomos-a-model/src/lib.rs",
-                "#[tokio::test(flavor = \"current_thread\")]\nasync fn f() {}\n// proptest! {}\n",
-            ),
-            (
-                "crates/atomos-a-model/tests/window/main.rs",
-                "fn main() {}\n",
-            ),
-            (
-                "crates/atomos-a-model/tests/window/common.rs",
-                "fn f() {}\n",
-            ),
-            (
-                "fuzz/targets/nested/read_a_model.rs",
-                "use atomos_a_model::read;\n",
-            ),
-            ("fuzz/targets/README.md", "atomos_a_model::read\n"),
-        ],
-        links: &[],
-    }],
+    breakers: Cases::of(BREAKERS),
+    passers: Cases::of(PASSERS),
 };
 
 /// What the tree holds of each kind of test, by crate: for each kind, the
@@ -716,6 +823,7 @@ mod tests {
     fn breaker(name: &str) -> Vec<String> {
         let case = RULE
             .breakers
+            .all()
             .iter()
             .find(|breaker| breaker.name == name)
             .expect("a breaker of the name");
@@ -730,7 +838,7 @@ mod tests {
     /// and the shell's messages.
     #[test]
     fn each_breaker_is_found_at_the_cell_or_the_row_that_breaks_the_rule() {
-        let rule = "(C-INVENTORY-3, \u{a7}7 test kinds)";
+        let rule = "(C-INVENTORY-3)";
         assert_eq!(
             breaker("a yes the tree has no test for"),
             [
@@ -822,7 +930,7 @@ mod tests {
     /// table and \u{a7}10's "nothing to read is no pass".
     #[test]
     fn each_breaker_of_the_whole_is_found_once_at_its_place() {
-        let rule = "(C-INVENTORY-3, \u{a7}7 test kinds)";
+        let rule = "(C-INVENTORY-3)";
         assert_eq!(
             breaker("no table"),
             [format!(

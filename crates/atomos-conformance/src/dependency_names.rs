@@ -54,13 +54,10 @@ use crate::helpers::{Kind, Lexeme, every_lexeme, production_lexemes};
 use crate::manifests::{crate_directories, entries, finding, headers, toml_of};
 use crate::syntax::is_rust;
 use crate::test_code::TestCode;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279, section 1).
 const ID: &str = "C-DEPS-4";
-
-/// The paragraph that states it.
-const PARAGRAPH: &str = "\u{a7}4";
 
 /// The fuzz targets' manifest.
 const FUZZ: &str = "fuzz/Cargo.toml";
@@ -131,8 +128,8 @@ struct Named {
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: PARAGRAPH,
-    holds: "every key of a manifest's tables of dependencies is named by the code it is for",
+    statement: "every key of a manifest's tables of dependencies is named by the code it is for",
+    verifies: &[],
     // Positive (decision 0279): what each key is for, against the code that
     // names it.
     class: Class::Positive,
@@ -143,8 +140,8 @@ pub(crate) const RULE: Rule = Rule {
     // Its files' tokens, lexed once a run (the helpers' lexemes).
     reads: Reads::Tokens,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a test file alone",
             files: &[
                 (
@@ -159,8 +156,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 5,
+                says: "[dependencies] tempfile is named by the tests alone: move it to [dev-dependencies]",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a test module alone",
             files: &[
                 (
@@ -174,8 +176,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 5,
+                says: "[dependencies] proptest is named by the tests alone: move it to [dev-dependencies]",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a build script alone",
             files: &[
                 (
@@ -189,8 +196,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 5,
+                says: "[dependencies] atomos-epoch is named by the build script alone: move it to [build-dependencies]",
+            }]),
         },
-        Case {
+        Breaker {
             name: "comments and strings",
             files: &[
                 (
@@ -204,8 +216,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 5,
+                says: "[dependencies] itoa is named by no code of atomos-a: take it out",
+            }]),
         },
-        Case {
+        Breaker {
             name: "nothing names it",
             files: &[
                 (
@@ -215,8 +232,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "//! A library.\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 5,
+                says: "[dependencies] libc is named by no code of atomos-a: take it out",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no test names it",
             files: &[
                 (
@@ -230,8 +252,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 5,
+                says: "[dev-dependencies] tempfile is named by none of atomos-a's tests: take it out",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no build script names it",
             files: &[
                 (
@@ -246,8 +273,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 5,
+                says: "[build-dependencies] atomos-epoch is named by no build script of atomos-a: take it out",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a target table's key",
             files: &[
                 (
@@ -258,8 +290,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "//! A library.\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 5,
+                says: "[dependencies] libc is named by no code of atomos-a: take it out",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no fuzz target names it",
             files: &[
                 (
@@ -274,8 +311,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/Cargo.toml",
+                line: 6,
+                says: "[dependencies] atomos-json is named by no fuzz target: take it out",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a test module's file",
             files: &[
                 (
@@ -292,16 +334,26 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 5,
+                says: "[dependencies] tempfile is named by the tests alone: move it to [dev-dependencies]",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a manifest that is no TOML",
             files: &[
                 ("crates/atomos-a/Cargo.toml", "[package\n"),
                 ("crates/atomos-a/src/lib.rs", "//! A library.\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/Cargo.toml",
+                line: 1,
+                says: "crates/atomos-a/Cargo.toml is no TOML: unclosed table, expected `]`",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a Rust file the lexer refuses",
             files: &[
                 (
@@ -311,14 +363,24 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-a/src/lib.rs", "//! A library.\nfn open( {\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 2, column 10: cannot parse string into token stream; the compiler refuses it too)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no manifest to read",
             files: &[("crates/atomos-a/src/lib.rs", "//! A library.\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/",
+                line: 0,
+                says: "holds no crate's manifest, and fuzz/Cargo.toml is not there: the rule reads every one, and has none to read",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "the fuzz targets' link to the level's guards, named by none",
             files: &[(
@@ -437,7 +499,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// The name code calls the dependency of `key` by: the key, each `-` made
@@ -868,6 +930,7 @@ mod tests {
     fn every_breaker_is_found_for_what_it_breaks() {
         let said: Vec<Vec<String>> = RULE
             .breakers
+            .all()
             .iter()
             .map(|case| {
                 (RULE.check)(&case.tree())

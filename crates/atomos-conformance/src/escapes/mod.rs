@@ -71,7 +71,7 @@ use crate::faults::{
     Typed, Word, read,
 };
 use crate::specification::{self, Row, Table, Vocabulary};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of the rule of the words (decision 0279).
 const WORDS_ID: &str = "C-ESCAPES-1";
@@ -1755,9 +1755,9 @@ const WORDS: &str = "# The escape ledger\n\n\
 /// The rule of the words.
 pub(crate) const WORDS_RULE: Rule = Rule {
     id: WORDS_ID,
-    paragraph: "\u{a7}7a rule 14",
-    holds: "the escape ledger lists the words of a fault as atomos_conformance::faults has \
+    statement: "the escape ledger lists the words of a fault as atomos_conformance::faults has \
             them, and the impacts are rule 13's keys",
+    verifies: &[],
     // Positive (decision 0279): the ledger's tables of the words are the
     // code's list, matched to it word for word.
     class: Class::Positive,
@@ -1766,13 +1766,60 @@ pub(crate) const WORDS_RULE: Rule = Rule {
     places: WORDS_PLACES,
     reads: Reads::Text,
     check: check_words,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a ledger without its tables of the words",
             files: &[(LEDGER, "# The escape ledger\n"), (CONTRIBUTING, RULE_13)],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the types, whose header begins \"Type\": list each word of atomos_conformance::faults, in its order: function, assignment, interface,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the qualifiers, whose header begins \"Qualifier\": list each word of atomos_conformance::faults, in its order: missing, incorrect",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the triggers, whose header begins \"Trigger\": list each word of atomos_conformance::faults, in its order: design-conformance,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the classs, whose header begins \"Class\": list each word of atomos_conformance::faults, in its order: race, environment, resource,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the places, whose header begins \"Place\": list each word of atomos_conformance::faults, in its order: block, develop, hardware,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the kinds, whose header begins \"Kind\": list each word of atomos_conformance::faults, in its order: static, unit, integration,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the remedys, whose header begins \"Remedy\": list each word of atomos_conformance::faults, in its order: property, fault-injection,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the escape classs, whose header begins \"Escape class\": list each word of atomos_conformance::faults, in its order: no requirement,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the escapes by month, whose header is | Month | Escapes | no requirement | unverified requirement | missing partition | weak oracle",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a table of the kinds with a word the code does not have",
             files: &[
                 (
@@ -1783,8 +1830,55 @@ pub(crate) const WORDS_RULE: Rule = Rule {
                 (CONTRIBUTING, RULE_13),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the types, whose header begins \"Type\": list each word of atomos_conformance::faults, in its order: function, assignment, interface,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the qualifiers, whose header begins \"Qualifier\": list each word of atomos_conformance::faults, in its order: missing, incorrect",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the triggers, whose header begins \"Trigger\": list each word of atomos_conformance::faults, in its order: design-conformance,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the classs, whose header begins \"Class\": list each word of atomos_conformance::faults, in its order: race, environment, resource,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the places, whose header begins \"Place\": list each word of atomos_conformance::faults, in its order: block, develop, hardware,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 1,
+                    says: "the table of the kinds lists smoke, and atomos_conformance::faults static, unit, integration, golden, property, fault-injection, model, coverage, breaker,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the remedys, whose header begins \"Remedy\": list each word of atomos_conformance::faults, in its order: property, fault-injection,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the escape classs, whose header begins \"Escape class\": list each word of atomos_conformance::faults, in its order: no requirement,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the escapes by month, whose header is | Month | Escapes | no requirement | unverified requirement | missing partition | weak oracle",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "rule 13 with a key the impacts lack",
             files: &[
                 (LEDGER, WORDS),
@@ -1794,13 +1888,23 @@ pub(crate) const WORDS_RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "CONTRIBUTING.md",
+                line: 1,
+                says: "rule 13's keys are functional, beauty, and the impacts of atomos_conformance::faults functional, performance.time-behaviour, performance.capacity,",
+            }]),
         },
-        Case {
+        Breaker {
             name: "no ledger",
             files: &[(CONTRIBUTING, RULE_13)],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/escapes.md",
+                line: 0,
+                says: "the escape ledger is missing: every escaped fault is an entry of it, in the words of a fault (\u{a7}7a rule 14)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a table of the escapes by month without a class's column",
             files: &[
                 (
@@ -1810,13 +1914,60 @@ pub(crate) const WORDS_RULE: Rule = Rule {
                 (CONTRIBUTING, RULE_13),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the types, whose header begins \"Type\": list each word of atomos_conformance::faults, in its order: function, assignment, interface,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the qualifiers, whose header begins \"Qualifier\": list each word of atomos_conformance::faults, in its order: missing, incorrect",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the triggers, whose header begins \"Trigger\": list each word of atomos_conformance::faults, in its order: design-conformance,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the classs, whose header begins \"Class\": list each word of atomos_conformance::faults, in its order: race, environment, resource,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the places, whose header begins \"Place\": list each word of atomos_conformance::faults, in its order: block, develop, hardware,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the kinds, whose header begins \"Kind\": list each word of atomos_conformance::faults, in its order: static, unit, integration,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the remedys, whose header begins \"Remedy\": list each word of atomos_conformance::faults, in its order: property, fault-injection,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of the escape classs, whose header begins \"Escape class\": list each word of atomos_conformance::faults, in its order: no requirement,",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 1,
+                    says: "the escapes by month's header is not | Month | Escapes | no requirement | unverified requirement | missing partition | weak oracle | environment not modelled |",
+                },
+            ]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "the code's words, and rule 13's keys",
         files: &[(LEDGER, WORDS), (CONTRIBUTING, RULE_13)],
         links: &[],
-    }],
+    }]),
 };
 
 /// A roadmap of the cases, its rows M0.1 and M0.2 under way and M0.3 done.
@@ -1840,11 +1991,11 @@ const LEVELS: &str = "| Path | Level | Requirements | Why |\n| --- | --- | --- |
 /// The rule of the entries.
 pub(crate) const ENTRIES_RULE: Rule = Rule {
     id: ENTRIES_ID,
-    paragraph: "\u{a7}7a rule 14",
-    holds: "each entry of the escape ledger is an escape in the words of a fault, given once, \
+    statement: "each entry of the escape ledger is an escape in the words of a fault, given once, \
             its level its requirement's, where it was seen and what mended it said, what it \
             added a remedy of the class by the rows that carry it and its regression's red, \
             and an environment not modelled a difference of the test environments' table",
+    verifies: &[],
     // Positive (decision 0279): each entry states its classification in
     // the vocabulary, the order of the places makes it an escape, its
     // level is the book's, and its remedy is typed by a remedy's word and
@@ -1855,8 +2006,8 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
     places: ENTRIES_PLACES,
     reads: Reads::Text,
     check: check_entries,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "an entry whose remedy is the instance's test alone",
             files: &[
                 (
@@ -1879,8 +2030,13 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                 (specification::README, LEVELS),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/escapes.md",
+                line: 5,
+                says: "ESC-1: what it added: \"unit\" names a test of the instance, no remedy of its class (\u{a7}7a rule 8): name the generator or construction that reaches every fault of",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an entry whose remedy is prose alone",
             files: &[
                 (
@@ -1903,8 +2059,13 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                 (specification::README, LEVELS),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/escapes.md",
+                line: 5,
+                says: "ESC-1: what it added: \"the test that failed, marked\" is no clause of what it added: write \"added: <remedies> by <rows>\" or \"open: <remedies> by <rows>\", what",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an entry found where it should be, no escape",
             files: &[
                 (
@@ -1927,8 +2088,13 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                 (specification::README, LEVELS),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/escapes.md",
+                line: 5,
+                says: "ESC-1: found by unit at block, no later than unit at block, which should have found it: a fault found where it should be is no escape (\u{a7}7a rule 14)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an entry whose words are none of the vocabulary's, its remedy's row none",
             files: &[
                 (
@@ -1950,8 +2116,70 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                 (specification::README, LEVELS),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "\"ESC-01\" is no entry's id: ESC- and a number, without a leading nought",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-01: its type: \"protocol\" is no type of the vocabulary",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-01: its trigger: \"luck\" is no trigger of the vocabulary",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-01: its impact: \"speed\" is no impact of the vocabulary",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-01: its class: \"bug\" is no class of the vocabulary",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-01: its found by: \"laptop\" is no kind of the vocabulary",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-01: its should find: \"hope\" is no kind of the vocabulary",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-01: its level: \"grave\" is no level",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-01: where it was seen: \"the laptop\" is no seen-in",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-01: \"bad luck\" names no escape class",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-01: what it added says nothing of its regression's red",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-01: what it added names \"M9.9\", no row of the roadmap",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an id given twice, and a row of another width",
             files: &[
                 (
@@ -1979,8 +2207,20 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                 (specification::README, LEVELS),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 6,
+                    says: "ESC-1 is given twice: an id is never given twice",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 7,
+                    says: "ESC-2: has 3 cells, the entries' header 15",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an entry of the product's fault without its impact, open by a row done",
             files: &[
                 (
@@ -2003,8 +2243,25 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                 (specification::README, LEVELS),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-1: a fault of the class race names no impact",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-1: \"flaky (d (e)\" names no escape class",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-1: what it added is open by M0.3, a row done",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an entry whose remedy is the hardware tests, said of no class",
             files: &[
                 (
@@ -2027,8 +2284,13 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                 (specification::README, LEVELS),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/escapes.md",
+                line: 5,
+                says: "ESC-1: what it added: \"hardware\" runs the whole product, and said of no class it is the run that found the fault again: write \"hardware (<the class it reaches",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the escapes by month counted otherwise than the entries",
             files: &[
                 (
@@ -2068,16 +2330,48 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                 (specification::README, LEVELS),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 6,
+                    says: "ESC-2: its found does not begin with its day, YYYY-MM-DD, by whose month the escapes by month count it",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 13,
+                    says: "2026-11: no entry was found in it: take its row away",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 14,
+                    says: "2026-12: the entries count | 2026-12 | 1 | 0 | 0 | 1 | 0 | 0 | 1 | 0 |, and the row says | 2026-12 | 2 | 0 | 0 | 1 | 0 | 0 | 2 | 0 |",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 15,
+                    says: "2026-12 is given twice: the escapes by month have one row a month",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 11,
+                    says: "2027-01: the entries found in it have no row of the escapes by month: write | 2027-01 | 1 | 0 | 0 | 0 | 0 | 0 | 1 | 0 |",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a ledger without its entries",
             files: &[
                 (LEDGER, "# The escape ledger\n"),
                 (atomos_roadmap::PATH, ROADMAP),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "docs/escapes.md",
+                line: 0,
+                says: "the ledger has no table of its entries, whose header is | ID | Found | Symptom | Root cause | Type | Trigger | Impact | Class | Found by | Should find | Level | Seen in | Escape class",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a level not its requirement's, a seen-in of no commit, a red said twice",
             files: &[
                 (
@@ -2100,8 +2394,25 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                 (specification::README, LEVELS),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-1: its level is major, and the book levels REQ-CI-1, the highest of the requirements it names, critical",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-1: where it was seen: \"on the laptop; mended by M0.3\" is no seen-in",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-1: what it added says its regression's red 2 times: once, every test in it",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a difference named by none or unknown, and a level by a path where one asked",
             files: &[
                 (
@@ -2134,8 +2445,25 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                 (specification::README, LEVELS),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 9,
+                    says: "ESC-1: its environment not modelled names no difference",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 10,
+                    says: "ESC-2: its level rests on the path crates/a/, and its escape classes do not say no requirement",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 10,
+                    says: "ESC-2: its environment not modelled names TE-9, no row of the test environments' differences",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "differences with an id twice, one without a number, one covered by nothing",
             files: &[
                 (
@@ -2155,8 +2483,30 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                 (specification::README, LEVELS),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 4,
+                    says: "TE-1 is given twice: a difference's id is never given twice",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "\"TE-02\" is no difference's id: TE- and a number, without a leading nought",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 6,
+                    says: "TE-3: says nothing of what covers it",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of its entries, whose header is | ID | Found | Symptom | Root cause | Type | Trigger | Impact | Class | Found by | Should find | Level | Seen in | Escape class",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a red without its test's name, or without its commit",
             files: &[
                 (
@@ -2183,8 +2533,20 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                 (specification::README, LEVELS),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-1: what it added: \"`a_test`\" is no red",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 6,
+                    says: "ESC-2: what it added: \"on 0123456789ab\" is no red",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "differences under another header",
             files: &[
                 (
@@ -2201,8 +2563,20 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                 (specification::README, LEVELS),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 1,
+                    says: "the test environments' differences' header is not | Difference | What differs",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of its entries, whose header is | ID | Found | Symptom | Root cause | Type | Trigger | Impact | Class | Found by | Should find | Level | Seen in | Escape class",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a difference short of cells",
             files: &[
                 (
@@ -2219,8 +2593,20 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                 (specification::README, LEVELS),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 3,
+                    says: "TE-2: has 5 cells, the differences' header 6",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 0,
+                    says: "the ledger has no table of its entries, whose header is | ID | Found | Symptom | Root cause | Type | Trigger | Impact | Class | Found by | Should find | Level | Seen in | Escape class",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a mend by a row not done, and a red not run or of no test of a fault found \
                    from 2027-01-01 on, beside both found the day before",
             files: &[
@@ -2260,9 +2646,26 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
                 (specification::README, LEVELS),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 5,
+                    says: "ESC-1: mended by M0.1, a row not done",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 6,
+                    says: "ESC-2: found on 2027-01-01, from 2027-01-01 on, and its regression's red not run",
+                },
+                Expected {
+                    path: "docs/escapes.md",
+                    line: 7,
+                    says: "ESC-3: found on 2027-01-01, from 2027-01-01 on, and its regression's red of no test",
+                },
+            ]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "escapes in the words of a fault, each remedy typed by its rows",
         files: &[
             (
@@ -2304,7 +2707,7 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
             (specification::README, LEVELS),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]

@@ -35,7 +35,7 @@ use syn::visit::{self, Visit};
 
 use crate::flat::{Stream, Token};
 use crate::syntax::{self, is_punct, is_rust, within_crate};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279).
 const ID: &str = "C-ORDERING-1";
@@ -56,10 +56,10 @@ const REASON: &str = "// Ordering: ";
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}7a rule 13 orderings",
-    holds: "every atomic ordering weaker than SeqCst has its reason, a comment `// Ordering: \
+    statement: "every atomic ordering weaker than SeqCst has its reason, a comment `// Ordering: \
             <ordering> -- <why>` directly above its line or the innermost statement, arm or item \
             that holds it",
+    verifies: &[],
     class: Class::Positive,
     set: Set::Lint,
     reach: Reach::File {
@@ -69,16 +69,21 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a relaxed load without a reason",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "fn f(a: &AtomicBool) -> bool {\n    a.load(Ordering::Relaxed)\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 2,
+                says: "the ordering Relaxed, weaker than SeqCst, without its reason",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a reason parted from its statement by a blank line",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
@@ -87,8 +92,13 @@ pub(crate) const RULE: Rule = Rule {
                  joined.\n\n    a.fetch_add(1, Ordering::Release);\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 4,
+                says: "the ordering Release, weaker than SeqCst, without its reason",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an ordering brought in bare by a use, without a reason",
             files: &[(
                 "crates/atomos-a/tests/count.rs",
@@ -96,16 +106,26 @@ pub(crate) const RULE: Rule = Rule {
                  a.fetch_add(1, AcqRel);\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/tests/count.rs",
+                line: 3,
+                says: "the ordering AcqRel, weaker than SeqCst, without its reason",
+            }]),
         },
-        Case {
+        Breaker {
             name: "an ordering in a macro's tokens without a reason",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
                 "fn f(a: &AtomicBool) {\n    assert!(a.load(Ordering::Acquire));\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 2,
+                says: "the ordering Acquire, weaker than SeqCst, without its reason",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a statement after one that names no ordering, which shares no reason",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
@@ -115,8 +135,13 @@ pub(crate) const RULE: Rule = Rule {
                  a.store(b == 1, Ordering::Relaxed);\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 5,
+                says: "the ordering Relaxed, weaker than SeqCst, without its reason",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a reason above a function rather than its statement",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
@@ -125,8 +150,13 @@ pub(crate) const RULE: Rule = Rule {
                  a.store(true, Ordering::Relaxed);\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 3,
+                says: "the ordering Relaxed, weaker than SeqCst, without its reason",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a reason above a statement that encloses the one naming the ordering",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
@@ -136,8 +166,13 @@ pub(crate) const RULE: Rule = Rule {
                  !stop.load(Ordering::Relaxed) {}\n        });\n    });\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 5,
+                says: "the ordering Relaxed, weaker than SeqCst, without its reason",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the atomics' Ordering brought in under another name",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
@@ -145,8 +180,13 @@ pub(crate) const RULE: Rule = Rule {
                  a.load(Order::SeqCst)\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 1,
+                says: "Ordering brought in under another name, which hides its orderings from this rule",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a reason out of its form, naming no ordering before why",
             files: &[(
                 "crates/atomos-a/src/lib.rs",
@@ -154,14 +194,24 @@ pub(crate) const RULE: Rule = Rule {
                  a.store(true, Ordering::Relaxed);\n}\n",
             )],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 3,
+                says: "the ordering Relaxed, weaker than SeqCst, without its reason",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file that does not parse",
             files: &[("crates/atomos-a/src/lib.rs", "fn f( { Ordering::Relaxed\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-a/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a reason directly above its statement, the second sharing it",
             files: &[(
@@ -240,7 +290,7 @@ pub(crate) const RULE: Rule = Rule {
             )],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// Every ordering weaker than `SeqCst` without its reason in the crates and
@@ -524,7 +574,7 @@ mod tests {
     /// finding's place and its word).
     #[test]
     fn a_site_without_its_reason_is_found_at_its_place_by_its_word() {
-        let found = (RULE.check)(&RULE.breakers[2].tree());
+        let found = (RULE.check)(&RULE.breakers.all()[2].tree());
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(
             (found[0].path.as_str(), found[0].line, found[0].column),

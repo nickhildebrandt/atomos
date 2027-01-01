@@ -90,7 +90,7 @@ use syn::visit::{self, Visit};
 use crate::secrets::is_tests;
 use crate::syntax::{self, is_rust, is_test_impl_item, is_test_trait_item, within_crate};
 use crate::test_code::TestCode;
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of the rule (decision 0279), of §4.
 const ID: &str = "C-CALENDAR-1";
@@ -800,11 +800,11 @@ const PERIOD: &str = "const PERIOD: u64 = 146_097 * 86_400;\n";
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}4 one calendar",
-    holds: "a civil date, a count of days and a moment's date and time of day are jiff's: no \
+    statement: "a civil date, a count of days and a moment's date and time of day are jiff's: no \
             constant of a calendar's eras anywhere, and in a product's code no remainder or \
             Euclidean quotient by a day, no rule of leap years, no table of the months' days and \
             no moment summed of its days and hours, but in the one declared place",
+    verifies: &[],
     // A construction (decision 0279): jiff's calendar is the one way, and
     // no code bypasses it.
     class: Class::Construction,
@@ -815,8 +815,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "Hinnant's days of 400 years in a product's function",
             files: &[
                 (DECLARED, PERIOD),
@@ -826,8 +826,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 2,
+                says: "writes 146_097, the days of 400 years: a constant of a civil calendar written by hand; a date, the days between dates or since 1970, and a moment's date and",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the days to 1970 in a test module's assertion and a proptest! body",
             files: &[
                 (DECLARED, PERIOD),
@@ -839,8 +844,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 5,
+                    says: "writes 719468, the days from 0000-03-01 to 1970-01-01: a constant of a civil calendar written by hand; a date, the days between dates or since 1970, and a",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 9,
+                    says: "writes 36_524, the days of a century: a constant of a civil calendar written by hand; a date, the days between dates or since 1970, and a moment's date and",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a moment's time of day by a remainder, and the days to 1970 in a fuzz target",
             files: &[
                 (DECLARED, PERIOD),
@@ -854,8 +871,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/clock.rs",
+                    line: 2,
+                    says: "takes the remainder or the quotient of a day of seconds by hand -- of a moment, its time of day or its day: Offset::UTC.to_datetime(moment) says both, by",
+                },
+                Expected {
+                    path: "fuzz/targets/check_alpha.rs",
+                    line: 1,
+                    says: "writes 719_162, the days from 0001-01-01 to 1970-01-01: a constant of a civil calendar written by hand; a date, the days between dates or since 1970, and a",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a day as a product of literals, cast, by a method and by its path",
             files: &[
                 (DECLARED, PERIOD),
@@ -866,8 +895,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/build.rs",
+                    line: 2,
+                    says: "takes the remainder or the quotient of a day of seconds by hand -- of a moment, its time of day or its day: Offset::UTC.to_datetime(moment) says both, by",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/build.rs",
+                    line: 2,
+                    says: "takes the remainder or the quotient of a day of seconds by hand -- of a moment, its time of day or its day: Offset::UTC.to_datetime(moment) says both, by",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a day of a constant of the file, in milliseconds and as a float, and a %=, \
                    which a test's use of it leaves the product's",
             files: &[
@@ -883,21 +924,48 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 5,
+                    says: "takes the remainder or the quotient of a day of seconds by hand -- of a moment, its time of day or its day: Offset::UTC.to_datetime(moment) says both, by",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 8,
+                    says: "takes the remainder or the quotient of a day of milliseconds by hand -- of a moment, its time of day or its day: Offset::UTC.to_datetime(moment) says both, by",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/lib.rs",
+                    line: 9,
+                    says: "takes the remainder or the quotient of a day of milliseconds by hand -- of a moment, its time of day or its day: Offset::UTC.to_datetime(moment) says both, by",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the declared place, writing no calendar",
             files: &[(DECLARED, "pub fn moment() {}\n")],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-engine/src/moment.rs",
+                line: 0,
+                says: "is the one place declared to write a calendar of its own, and writes none: take the declaration out of the rule",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the engine without the declared place",
             files: &[
                 (ENGINE, "[package]\nname = \"atomos-engine\"\n"),
                 ("crates/atomos-alpha/src/lib.rs", "pub fn f() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-engine/src/moment.rs",
+                line: 0,
+                says: "is the one place declared to write a calendar of its own, and is no file of the tree: take the declaration out of the rule",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the rule of leap years by a remainder and a month table as an array",
             files: &[
                 (DECLARED, PERIOD),
@@ -910,8 +978,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/day.rs",
+                    line: 2,
+                    says: "tests a year by 4, 100 and 400, the Gregorian calendar's rule of leap years, by hand; whether a date is one, and the days of a month and a year, are jiff's,",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/day.rs",
+                    line: 3,
+                    says: "writes a table of the months' days by hand; whether a date is one, and the days of a month and a year, are jiff's, the one calendar (decision 0107):",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "the rule of leap years by is_multiple_of, the short months' arm, the days \
                    before each month and a month table in vec!",
             files: &[
@@ -928,16 +1008,43 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/time.rs",
+                    line: 3,
+                    says: "tests a year by 4, 100 and 400, the Gregorian calendar's rule of leap years, by hand; whether a date is one, and the days of a month and a year, are jiff's,",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/time.rs",
+                    line: 5,
+                    says: "gives the months of 30 days theirs by hand; whether a date is one, and the days of a month and a year, are jiff's, the one calendar (decision 0107):",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/time.rs",
+                    line: 9,
+                    says: "writes a table of the months' days by hand; whether a date is one, and the days of a month and a year, are jiff's, the one calendar (decision 0107):",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/time.rs",
+                    line: 11,
+                    says: "writes a table of the months' days by hand; whether a date is one, and the days of a month and a year, are jiff's, the one calendar (decision 0107):",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a file that does not parse",
             files: &[
                 (DECLARED, PERIOD),
                 ("crates/atomos-alpha/src/lib.rs", "fn f( { 86_400 }"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/lib.rs",
+                line: 0,
+                says: "is no Rust the rule can read (line 1, column 5: cannot parse string into token stream; the compiler refuses it too)",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a moment summed of its days and hours by hand, in seconds and milliseconds",
             files: &[
                 (DECLARED, PERIOD),
@@ -950,9 +1057,21 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/date.rs",
+                    line: 2,
+                    says: "adds days and hours of seconds by hand -- a moment of a date and a time of day: civil::DateTime of both, its duration_since 1970-01-01T00:00, is jiff's, the",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/date.rs",
+                    line: 4,
+                    says: "adds days and hours of milliseconds by hand -- a moment of a date and a time of day: civil::DateTime of both, its duration_since 1970-01-01T00:00, is jiff's,",
+                },
+            ]),
         },
-    ],
-    passers: &[Case {
+    ]),
+    passers: Cases::of(&[Case {
         name: "durations, a test's counting oracle, data and the declared place",
         files: &[
             (DECLARED, PERIOD),
@@ -1007,7 +1126,7 @@ pub(crate) const RULE: Rule = Rule {
             ),
         ],
         links: &[],
-    }],
+    }]),
 };
 
 #[cfg(test)]
@@ -1018,7 +1137,7 @@ mod tests {
     /// The places a case's findings are at: each finding's path, line and
     /// column.
     fn places(case: usize) -> Vec<(String, usize, usize)> {
-        (RULE.check)(&RULE.breakers[case].tree())
+        (RULE.check)(&RULE.breakers.all()[case].tree())
             .into_iter()
             .map(|finding| (finding.path, finding.line, finding.column))
             .collect()
@@ -1029,7 +1148,7 @@ mod tests {
     /// written, with what it is and the way.
     #[test]
     fn a_count_of_days_is_said_at_its_literal_with_the_way() {
-        let found = (RULE.check)(&RULE.breakers[0].tree());
+        let found = (RULE.check)(&RULE.breakers.all()[0].tree());
         assert_eq!(
             found.iter().map(ToString::to_string).collect::<Vec<_>>(),
             [
@@ -1037,7 +1156,7 @@ mod tests {
                  constant of a civil calendar written by hand; a date, the days between dates \
                  or since 1970, and a moment's date and time of day are jiff's, the one \
                  calendar (decision 0107): civil::Date, civil::DateTime, Offset::UTC.to_datetime \
-                 (C-CALENDAR-1, \u{a7}4 one calendar)"
+                 (C-CALENDAR-1)"
             ]
         );
     }
@@ -1102,7 +1221,7 @@ mod tests {
     /// the HTTP agent's reader of a date before it moved onto jiff.
     #[test]
     fn a_moment_summed_of_days_and_hours_is_found_once_in_its_unit() {
-        let found: Vec<(usize, usize, String)> = (RULE.check)(&RULE.breakers[10].tree())
+        let found: Vec<(usize, usize, String)> = (RULE.check)(&RULE.breakers.all()[10].tree())
             .into_iter()
             .map(|finding| (finding.line, finding.column, finding.message))
             .collect();
@@ -1133,7 +1252,7 @@ mod tests {
     /// The months' marks are said with what they are and jiff's way.
     #[test]
     fn a_month_s_mark_is_said_with_what_it_is() {
-        let said: Vec<String> = (RULE.check)(&RULE.breakers[8].tree())
+        let said: Vec<String> = (RULE.check)(&RULE.breakers.all()[8].tree())
             .into_iter()
             .map(|finding| finding.message)
             .collect();
@@ -1159,7 +1278,7 @@ mod tests {
     /// The unit a day is said in is the one it is written in.
     #[test]
     fn a_day_is_said_in_its_unit() {
-        let said: Vec<String> = (RULE.check)(&RULE.breakers[4].tree())
+        let said: Vec<String> = (RULE.check)(&RULE.breakers.all()[4].tree())
             .into_iter()
             .map(|finding| finding.message)
             .collect();
@@ -1184,7 +1303,7 @@ mod tests {
             .collect();
         assert_eq!(found, [(beside.to_owned(), 1)]);
         for (case, said) in [(5, "and writes none"), (6, "and is no file of the tree")] {
-            let found = (RULE.check)(&RULE.breakers[case].tree());
+            let found = (RULE.check)(&RULE.breakers.all()[case].tree());
             assert_eq!(found.len(), 1, "{found:?}");
             assert_eq!((found[0].path.as_str(), found[0].line), (DECLARED, 0));
             assert!(found[0].message.contains(said), "{found:?}");
@@ -1230,7 +1349,7 @@ mod tests {
     /// the declared place too, once, as unread.
     #[test]
     fn a_file_it_cannot_read_is_said() {
-        let found = (RULE.check)(&RULE.breakers[9].tree());
+        let found = (RULE.check)(&RULE.breakers.all()[9].tree());
         assert_eq!(found.len(), 1, "{found:?}");
         assert_eq!(found[0].path, "crates/atomos-alpha/src/lib.rs");
         let mut tree = Tree::new();

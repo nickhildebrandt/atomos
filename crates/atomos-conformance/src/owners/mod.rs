@@ -92,7 +92,7 @@ use atomos_tsv::Form;
 
 use crate::flat::{Delimiter, Ident, Stream, Token};
 use crate::syntax::{self, is_rust};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Breaker, Case, Cases, Class, Expected, Finding, Reach, Reads, Rule, Set, Tree};
 
 pub mod debt;
 mod dependencies;
@@ -1592,11 +1592,11 @@ const CODECS_DECODES: &str = "#[expect(clippy::disallowed_methods, reason = \"th
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
     id: ID,
-    paragraph: "\u{a7}7a rule 17",
-    holds: "clippy.toml's and deny.toml's refusals are what ci/owners.tsv generates, every lift \
+    statement: "clippy.toml's and deny.toml's refusals are what ci/owners.tsv generates, every lift \
             of a refusal stands in a file the table grants and names what the table grants it \
             alone, every granted file lifts one, every path dependency is a crate of the \
             workspace, and every fuzz target's main is one call of the fuzz harness",
+    verifies: &["REQ-CI-57", "REQ-CI-59"],
     // A construction (decision 0279): the refusals by resolved path and over
     // the dependency graph make the wrong call impossible; this holds them
     // to the one table, and the table's grants to the code.
@@ -1606,8 +1606,8 @@ pub(crate) const RULE: Rule = Rule {
     places: PLACES,
     reads: Reads::Rust,
     check,
-    breakers: &[
-        Case {
+    breakers: Cases::of(&[
+        Breaker {
             name: "a double's row with a part of its debt, the grant of the doubles left out",
             files: &[
                 (TABLE, PARTLY_DATED_TABLE),
@@ -1616,8 +1616,20 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-alpha/src/run.rs", GRANTED),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/owners.tsv",
+                    line: 6,
+                    says: "carries a part of a double's debt: write until: <YYYY-MM-DD>, row: M<milestone>.<item> and granted: Q-715, all three, in that order, between resolves and why",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/run.rs",
+                    line: 1,
+                    says: "lifts clippy::disallowed_methods, which no row of ci/owners.tsv grants this file: call the owner the row names, or add the file to the row's owners with the",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a double's row dated past the last day the grant of the doubles gives",
             files: &[
                 (TABLE, LATE_TABLE),
@@ -1626,8 +1638,20 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-alpha/src/run.rs", GRANTED),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/owners.tsv",
+                    line: 6,
+                    says: "dates a double to 2027-03-27, past 2027-03-26, the last day Q-715 grants (D-20261226-2249): a later day is the owner's to grant anew",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/run.rs",
+                    line: 1,
+                    says: "lifts clippy::disallowed_methods, which no row of ci/owners.tsv grants this file: call the owner the row names, or add the file to the row's owners with the",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a fuzz target whose main reads its input itself, with no loop of AFL's",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1637,8 +1661,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("fuzz/targets/read.rs", UNHARNESSED),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read.rs",
+                line: 2,
+                says: "is a fuzz target whose main is not one call of the harness",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a fuzz target whose main calls the harness and does more",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1651,8 +1680,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "fuzz/targets/read.rs",
+                line: 2,
+                says: "is a fuzz target whose main is not one call of the harness",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a fuzz target with no main, and one calling the harness by another name",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1666,8 +1700,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "fuzz/targets/read.rs",
+                    line: 1,
+                    says: "is a fuzz target whose main is not one call of the harness",
+                },
+                Expected {
+                    path: "fuzz/targets/write.rs",
+                    line: 3,
+                    says: "is a fuzz target whose main is not one call of the harness",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "an entry written into clippy.toml by hand",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1679,8 +1725,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-alpha/src/run.rs", GRANTED),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "clippy.toml",
+                line: 3,
+                says: "is not what ci/owners.tsv generates",
+            }]),
         },
-        Case {
+        Breaker {
             name: "deny.toml without the table's region",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1689,8 +1740,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-alpha/src/run.rs", GRANTED),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "deny.toml",
+                line: 0,
+                says: "holds no one region of the owner table's entries",
+            }]),
         },
-        Case {
+        Breaker {
             name: "deny.toml missing",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1698,13 +1754,23 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-alpha/src/run.rs", GRANTED),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "deny.toml",
+                line: 0,
+                says: "is not there, and the owner table's refusals are read from it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "the table missing",
             files: &[(CLIPPY, PASSING_CLIPPY), (DENY, PASSING_DENY)],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/owners.tsv",
+                line: 0,
+                says: "is not there, and the owner table's refusals are read from it",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a lift in a file no row grants",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1717,8 +1783,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/src/lib.rs",
+                line: 2,
+                says: "lifts clippy::disallowed_methods, which no row of ci/owners.tsv grants this file",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a lift of another kind's lint in a file its kind does not grant",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1730,8 +1801,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-alpha/src/run.rs",
+                line: 2,
+                says: "lifts clippy::disallowed_types, which no row of ci/owners.tsv grants this file",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a lift under cfg_attr, and one inside a macro's tokens, of a fuzz target",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1744,8 +1820,25 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "fuzz/targets/read.rs",
+                    line: 1,
+                    says: "is a fuzz target whose main is not one call of the harness: atomos_fuzz::run(exercise), run_with or run_on, so that its input runs on the one fixed stack",
+                },
+                Expected {
+                    path: "fuzz/targets/read.rs",
+                    line: 1,
+                    says: "lifts clippy::disallowed_macros, which no row of ci/owners.tsv grants this file",
+                },
+                Expected {
+                    path: "fuzz/targets/read.rs",
+                    line: 2,
+                    says: "lifts clippy::disallowed_methods, which no row of ci/owners.tsv grants this file",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a granted file that lifts nothing",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1754,8 +1847,13 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-alpha/src/run.rs", "fn run() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/owners.tsv",
+                line: 6,
+                says: "grants crates/atomos-alpha/src/run.rs clippy::disallowed_methods, and the file lifts it nowhere: take it off the row",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a granted file that is not there",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1763,8 +1861,13 @@ pub(crate) const RULE: Rule = Rule {
                 (DENY, PASSING_DENY),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/owners.tsv",
+                line: 6,
+                says: "grants crates/atomos-alpha/src/run.rs, which is not there: take it off the row",
+            }]),
         },
-        Case {
+        Breaker {
             name: "rows that are no rows",
             files: &[
                 (
@@ -1786,8 +1889,60 @@ pub(crate) const RULE: Rule = Rule {
                 (DENY, PASSING_DENY),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/owners.tsv",
+                    line: 4,
+                    says: "has no column `why`, which its list declares: write it, a tab before it; a row is five columns, a tab between each: kind, item, owners, resolves, why -- and a",
+                },
+                Expected {
+                    path: "ci/owners.tsv",
+                    line: 5,
+                    says: "names the kind \"function\", which is none of method, type, macro and crate",
+                },
+                Expected {
+                    path: "ci/owners.tsv",
+                    line: 6,
+                    says: "names \"not a path\", which is no path of Rust's",
+                },
+                Expected {
+                    path: "ci/owners.tsv",
+                    line: 7,
+                    says: "names \"Tokio\", which is no crate's name",
+                },
+                Expected {
+                    path: "ci/owners.tsv",
+                    line: 8,
+                    says: "grants \"src/lib.txt\", which is no Rust file's path, nor a ledger's column, `ci/<list>.tsv:<column>`",
+                },
+                Expected {
+                    path: "ci/owners.tsv",
+                    line: 9,
+                    says: "grants \"Some One\", which is no crate's name: list them comma-separated, or `-` for none",
+                },
+                Expected {
+                    path: "ci/owners.tsv",
+                    line: 10,
+                    says: "says it resolves \"sometimes\": a path resolves `everywhere` or `where-depended`",
+                },
+                Expected {
+                    path: "ci/owners.tsv",
+                    line: 11,
+                    says: "says it resolves \"everywhere\": a path resolves `everywhere` or `where-depended`",
+                },
+                Expected {
+                    path: "ci/owners.tsv",
+                    line: 12,
+                    says: "has an empty column: separate its columns by one tab each; a row is five columns, a tab between each: kind, item, owners, resolves, why -- and a double's debt,",
+                },
+                Expected {
+                    path: "ci/owners.tsv",
+                    line: 14,
+                    says: "is a second row of the crate tokio: one row a thing, its owners listed together",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a lift of the refusals' group, Clippy's and rustc's",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1797,8 +1952,25 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-beta/src/lib.rs", GROUP_LIFTS),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-beta/src/lib.rs",
+                    line: 1,
+                    says: "lifts clippy::style, the group that holds the owner table's refusals",
+                },
+                Expected {
+                    path: "crates/atomos-beta/src/lib.rs",
+                    line: 2,
+                    says: "lifts warnings, the group that holds the owner table's refusals",
+                },
+                Expected {
+                    path: "crates/atomos-beta/src/lib.rs",
+                    line: 4,
+                    says: "lifts clippy::all, the group that holds the owner table's refusals",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a Clippy configuration of a crate's own, and one hidden at the root",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1809,8 +1981,20 @@ pub(crate) const RULE: Rule = Rule {
                 (HIDDEN_CLIPPY, ""),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: ".clippy.toml",
+                    line: 0,
+                    says: "is a Clippy configuration of its own",
+                },
+                Expected {
+                    path: "crates/atomos-beta/clippy.toml",
+                    line: 0,
+                    says: "is a Clippy configuration of its own",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "Cargo's configuration pointing Clippy at another",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1823,8 +2007,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: ".cargo/config.toml",
+                line: 2,
+                says: "names a variable of Clippy's",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a lowering by warn, lints named by a macro's variable, and raw identifiers",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1834,8 +2023,40 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-beta/src/lib.rs", EVASIONS),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-beta/src/lib.rs",
+                    line: 1,
+                    says: "lifts warnings, the group that holds the owner table's refusals",
+                },
+                Expected {
+                    path: "crates/atomos-beta/src/lib.rs",
+                    line: 2,
+                    says: "names a lint by a macro's variable",
+                },
+                Expected {
+                    path: "crates/atomos-beta/src/lib.rs",
+                    line: 3,
+                    says: "names a lint by a macro's variable",
+                },
+                Expected {
+                    path: "crates/atomos-beta/src/lib.rs",
+                    line: 6,
+                    says: "lifts warnings, the group that holds the owner table's refusals",
+                },
+                Expected {
+                    path: "crates/atomos-beta/src/lib.rs",
+                    line: 6,
+                    says: "lifts clippy::style, the group that holds the owner table's refusals",
+                },
+                Expected {
+                    path: "crates/atomos-beta/src/lib.rs",
+                    line: 4,
+                    says: "lifts clippy::disallowed_methods, which no row of ci/owners.tsv grants this file",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a build script that sets Clippy's configuration for its crate",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1848,8 +2069,13 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-beta/build.rs",
+                line: 2,
+                says: "names CLIPPY_CONF_DIR, which points Clippy at another configuration",
+            }]),
         },
-        Case {
+        Breaker {
             name: "Command::new and libc::system inside the launcher's lift of pidfd_spawn",
             files: &[
                 (TABLE, STARTING_TABLE),
@@ -1860,8 +2086,20 @@ pub(crate) const RULE: Rule = Rule {
                 (SUPERVISOR, SUPERVISOR_STARTS),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-confinement/src/launch.rs",
+                    line: 6,
+                    says: "names std::process::Command::new where it lifts clippy::disallowed_methods, and ci/owners.tsv's row of it does not grant",
+                },
+                Expected {
+                    path: "crates/atomos-confinement/src/launch.rs",
+                    line: 7,
+                    says: "names libc::system where it lifts clippy::disallowed_methods, and ci/owners.tsv's row of it does not grant",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "Command::new and libc::system inside the supervisor's lift of pidfd_spawn",
             files: &[
                 (TABLE, STARTING_TABLE),
@@ -1872,8 +2110,20 @@ pub(crate) const RULE: Rule = Rule {
                 (SUPERVISOR, SUPERVISOR_SHELL),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-compositor/src/shell/supervisor.rs",
+                    line: 9,
+                    says: "names std::process::Command::new where it lifts clippy::disallowed_methods, and ci/owners.tsv's row of it does not grant",
+                },
+                Expected {
+                    path: "crates/atomos-compositor/src/shell/supervisor.rs",
+                    line: 10,
+                    says: "names libc::system where it lifts clippy::disallowed_methods, and ci/owners.tsv's row of it does not grant",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "another type of a row, imported and under its crate's workspace name, in a \
                    module lifted whole for the stack it is granted",
             files: &[
@@ -1886,8 +2136,40 @@ pub(crate) const RULE: Rule = Rule {
                 (TYPES_WORKER, TYPES_WORKER_FILE),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-alpha/src/window/imp.rs",
+                    line: 5,
+                    says: "names glib::object::SendWeakRef where it lifts clippy::disallowed_types, and ci/owners.tsv's row of it does not grant this file: a lift covers the types its",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/window/imp.rs",
+                    line: 9,
+                    says: "names libadwaita::ViewStack where it lifts clippy::disallowed_types, and ci/owners.tsv's row of it does not grant this file: a lift covers the types its file",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/window/imp.rs",
+                    line: 10,
+                    says: "names glib::object::SendWeakRef where it lifts clippy::disallowed_types, and ci/owners.tsv's row of it does not grant this file: a lift covers the types its",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/window/imp.rs",
+                    line: 11,
+                    says: "names glib::object::SendWeakRef where it lifts clippy::disallowed_types, and ci/owners.tsv's row of it does not grant this file: a lift covers the types its",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/window/imp.rs",
+                    line: 15,
+                    says: "names libadwaita::ViewStack where it lifts clippy::disallowed_types, and ci/owners.tsv's row of it does not grant this file: a lift covers the types its file",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/window/imp.rs",
+                    line: 16,
+                    says: "names libadwaita::ViewStack where it lifts clippy::disallowed_types, and ci/owners.tsv's row of it does not grant this file: a lift covers the types its file",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a decoder entry point named inside the encoder's lift of its encoder",
             files: &[
                 (TABLE, CODECS_TABLE),
@@ -1896,8 +2178,13 @@ pub(crate) const RULE: Rule = Rule {
                 (CODECS_ENCODER, CODECS_DECODES),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-archive-encoder/src/lib.rs",
+                line: 3,
+                says: "names liblzma::decode_all where it lifts clippy::disallowed_methods, and ci/owners.tsv's row of it does not grant this file: a lift covers the functions its",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a program the machine's launch starts that is none of its three",
             files: &[
                 (TABLE, STARTING_TABLE),
@@ -1908,8 +2195,13 @@ pub(crate) const RULE: Rule = Rule {
                 (SUPERVISOR, SUPERVISOR_STARTS),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "crates/atomos-qemu/src/launch/mod.rs",
+                line: 7,
+                says: "starts a program by std::process::Command::new that is none of QEMU, SWTPM, SWTPM_SETUP, the three \u{a7}15.9 grants this file: start one of them by the constant",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a lift in a file no row of the ledger names",
             files: &[
                 (TABLE, LEDGER_TABLE),
@@ -1921,8 +2213,20 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-beta/src/wait.rs", WAITED),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-beta/src/wait.rs",
+                    line: 2,
+                    says: "lifts clippy::disallowed_methods, which no row of ci/owners.tsv grants this file",
+                },
+                Expected {
+                    path: "crates/atomos-beta/src/wait.rs",
+                    line: 3,
+                    says: "names std::thread::sleep where it lifts clippy::disallowed_methods, and ci/owners.tsv's row of it does not grant",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a row of the ledger whose file lifts nothing",
             files: &[
                 (TABLE, LEDGER_TABLE),
@@ -1933,8 +2237,13 @@ pub(crate) const RULE: Rule = Rule {
                 (WAITING, "fn settled() {}\n"),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/pauses.tsv",
+                line: 3,
+                says: "names crates/atomos-alpha/src/wait.rs, which ci/owners.tsv's row 10 grants clippy::disallowed_methods by this list, and the file lifts it nowhere: take the row",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a file granted a pause it makes nowhere it lifts the lint",
             files: &[
                 (
@@ -1951,8 +2260,13 @@ pub(crate) const RULE: Rule = Rule {
                 (WAITING, WAITED),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/owners.tsv",
+                line: 10,
+                says: "grants crates/atomos-alpha/src/run.rs std::thread::sleep, and its lifts of clippy::disallowed_methods name it nowhere: take the grant off",
+            }]),
         },
-        Case {
+        Breaker {
             name: "a ledger that is not there, and a column a ledger does not declare",
             files: &[
                 (
@@ -1971,8 +2285,30 @@ pub(crate) const RULE: Rule = Rule {
                 (WAITING, WAITED),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "ci/owners.tsv",
+                    line: 4,
+                    says: "grants by ci/pauses.tsv, which is not there: take it off the row",
+                },
+                Expected {
+                    path: "ci/owners.tsv",
+                    line: 4,
+                    says: "grants by ci/polls.tsv's column file, which the list does not declare: name                          one of the columns its head declares",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/wait.rs",
+                    line: 2,
+                    says: "lifts clippy::disallowed_methods, which no row of ci/owners.tsv grants this file",
+                },
+                Expected {
+                    path: "crates/atomos-alpha/src/wait.rs",
+                    line: 3,
+                    says: "names std::thread::sleep where it lifts clippy::disallowed_methods, and ci/owners.tsv's row of it does not grant",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "path dependencies outside the workspace's crates",
             files: &[
                 (TABLE, PASSING_TABLE),
@@ -1990,8 +2326,20 @@ pub(crate) const RULE: Rule = Rule {
                 ),
             ],
             links: &[],
+            expects: Cases::of(&[
+                Expected {
+                    path: "crates/atomos-beta/Cargo.toml",
+                    line: 2,
+                    says: "depends on the path /opt/beyond, which is no crate of the workspace",
+                },
+                Expected {
+                    path: "fuzz/Cargo.toml",
+                    line: 3,
+                    says: "depends on the path ../../elsewhere, which is no crate of the workspace",
+                },
+            ]),
         },
-        Case {
+        Breaker {
             name: "a table whose header declares other columns",
             files: &[
                 (TABLE, OTHER_COLUMNS),
@@ -2000,9 +2348,14 @@ pub(crate) const RULE: Rule = Rule {
                 ("crates/atomos-alpha/src/run.rs", GRANTED),
             ],
             links: &[],
+            expects: Cases::of(&[Expected {
+                path: "ci/owners.tsv",
+                line: 0,
+                says: "declares the columns `kind item owners why`, where its reader reads `kind item owners resolves why`",
+            }]),
         },
-    ],
-    passers: &[
+    ]),
+    passers: Cases::of(&[
         Case {
             name: "a double's row dated under the owner's grant of the doubles, its file lifting \
                    the refusal until its day",
@@ -2101,7 +2454,7 @@ pub(crate) const RULE: Rule = Rule {
             ],
             links: &[],
         },
-    ],
+    ]),
 };
 
 /// A file that lifts the group of the table's lints three ways.
