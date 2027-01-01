@@ -40,7 +40,7 @@
 //! | --- | --- |
 //! | `admit` | the admission: `identity`, then `name`, `site`, `class` and `owner` where it has them, `role`; where atomos Setup made it, `checkpoint` -- the register's checkpoint it was made against, its size and root (decision 0379 item 16) -- and the device's lines up to its quote ([`crate::device`]); a `key` line for each key bound to it; and last, where Setup made it, its quote's two lines |
 //! | `supersede` | `supersedes` and the identity id it replaces, then the admission |
-//! | `lock`, `unlock`, `revoke`, `lift`, `wipe`, `suspend`, `release`, `removal` | none: the subject is the whole of it |
+//! | `lock`, `unlock`, `revoke`, `lift`, `wipe`, `suspend`, `release`, `removal` | none: the subject is the whole of it -- but a key's lock and unlock, which carry `digest` and the key's SHA-256, its identity |
 //! | `grant` | `person` and the person's opaque id, `key` and the administrator's key, the public halves of the keys their seed makes (decision 0452, R2-2) -- `signing` and the composite signing key's `SubjectPublicKeyInfo` in base64, `recipient` and the HPKE recipient key in base64, `login` and the SSH login key -- `expires` and the day the key expires on (Q-389), and a `right` line for each right granted ([`Rights`]) |
 //! | `renewal` | `replaces` and the identity id of the key it replaces, then the grant's lines: the same person's renewed key, which the replaced key's removal goes with in this one act |
 //! | `recovery` | `key` and the project's recovery key (Q-384), which the register names from its founding and at every replacement |
@@ -478,6 +478,9 @@ pub enum Body {
     /// A kind this reader does not know: its fields as written, each key
     /// and value.
     Fields(Vec<(String, String)>),
+    /// A key's lock or unlock: the key's SHA-256, its public identity
+    /// (the coordinator's L2 on simpler-r30, 2026-12-30).
+    Digest([u8; 32]),
 }
 
 impl Body {
@@ -492,7 +495,8 @@ impl Body {
             | Self::Admission(_)
             | Self::Supersession { .. }
             | Self::Recovery(_)
-            | Self::Fields(_) => None,
+            | Self::Fields(_)
+            | Self::Digest(_) => None,
         }
     }
 }
@@ -593,6 +597,7 @@ impl Act {
                     fields.put(key, value)?;
                 }
             }
+            Body::Digest(digest) => fields.put("digest", atomos_hexadecimal::encode(digest))?,
         }
         Ok(Statement::new(self.kind.namespace()?, fields.0))
     }
@@ -1231,8 +1236,9 @@ fn unknown(fields: &mut Fields<'_>) -> Result<Vec<(String, String)>, Error> {
     Ok(read)
 }
 
-/// The fields an act of `kind` carries, read from `fields`.
-fn body(kind: &Kind, fields: &mut Fields<'_>) -> Result<Body, Error> {
+/// The fields an act of `kind` about a subject of `subject` carries, read
+/// from `fields`.
+fn body(kind: &Kind, subject: Subject, fields: &mut Fields<'_>) -> Result<Body, Error> {
     Ok(match kind {
         Kind::Admit => Body::Admission(admission(fields)?),
         Kind::Supersede => Body::Supersession {
@@ -1288,6 +1294,11 @@ fn body(kind: &Kind, fields: &mut Fields<'_>) -> Result<Body, Error> {
         )?),
         Kind::Scope => Body::Scope(rights(fields)?),
         Kind::Unknown(_) => Body::Fields(unknown(fields)?),
+        Kind::Lock | Kind::Unlock if subject == Subject::Key => Body::Digest(fields.required(
+            "digest",
+            "the key's SHA-256, `digest <64 hexadecimal digits>`",
+            |written| atomos_hexadecimal::decode(written).ok(),
+        )?),
         Kind::Lock
         | Kind::Unlock
         | Kind::Revoke
@@ -1333,7 +1344,7 @@ fn act(statement: &Statement) -> Result<Act, Error> {
             Some((Subject::read(kind)?, Id::read(id)?))
         },
     )?;
-    let body = body(&kind, &mut fields)?;
+    let body = body(&kind, subject, &mut fields)?;
     if fields.next < statement.fields().len() {
         return Err(fields.here("the act's end, where its signatures follow"));
     }

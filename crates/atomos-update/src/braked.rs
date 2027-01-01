@@ -291,9 +291,28 @@ pub struct Blocked {
     pub kept: Kept,
 }
 
-/// Why the brake could not judge.
+/// Why the brake could not judge, or refused a publish before judging it.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// The publish is signed by a key the machine's table of standing
+    /// holds locked -- an administrator's key the register suspended or
+    /// removed (decision 0379 item 9; brakeadmins' rule 4: a suspended key
+    /// signs nothing): refused, never blocked, as no approval releases it.
+    #[error(
+        "the version is signed by {fingerprint}, which the admission register holds locked by \
+         the act {act}: a suspended, removed or locked key signs nothing, and nothing is written \
+         (decision 0379 item 9)"
+    )]
+    SignerLocked {
+        /// The signer's fingerprint.
+        fingerprint: String,
+        /// The act that locked it, in hexadecimal.
+        act: String,
+    },
+    /// The machine's table of standing does not read: whether the signer
+    /// stands is not known, and nothing is written.
+    #[error("whether the signer stands is not known, and nothing is written")]
+    Standing(#[from] atomos_register::answer::Unheld),
     /// The ESP could not be locked for the pass.
     #[error("the ESP, locked for the brake's pass")]
     Locked(#[from] crate::esp::Error),
@@ -474,6 +493,7 @@ pub fn braked(
     publish: Publish<'_>,
     trusting: Trusting<'_>,
 ) -> Result<Verdict, Error> {
+    signer_stands(machine, &trusting.running.administrators, publish.signer)?;
     let esp = Esp::at(&machine.esp());
     let _alone = esp.locked()?;
     let sensing = machine.reading(trusting.now);
@@ -740,6 +760,34 @@ enum Offered {
     Nothing,
 }
 
+/// Whether `signer`, the administrator of `running` who signed the
+/// publish, signs at all: not where the machine's table of standing holds
+/// its key locked (decision 0379 item 9) -- every key signs where the
+/// machine holds no table. Only the signer's own key is asked: no act of
+/// atomos needs a second administrator's approval (D-20261227-1912).
+///
+/// # Errors
+///
+/// [`Error::SignerLocked`] where the signer's key is locked;
+/// [`Error::Standing`] where the table does not read.
+fn signer_stands(machine: &Machine, running: &[Administrator], signer: &str) -> Result<(), Error> {
+    let Some(table) = crate::standing::held(machine)? else {
+        return Ok(());
+    };
+    let holders = running
+        .iter()
+        .filter(|administrator| administrator.name == signer);
+    for administrator in holders {
+        if let Some(locked) = crate::standing::locked(&table, &administrator.key) {
+            return Err(Error::SignerLocked {
+                fingerprint: administrator.key.fingerprint(),
+                act: atomos_hexadecimal::encode(locked.act),
+            });
+        }
+    }
+    Ok(())
+}
+
 /// What the source of a version offers to approve `publish`, which makes `acts`
 /// wanting `wants`, held to what the machine trusts and to the
 /// administrators the signer `granted` in the last day.
@@ -814,9 +862,63 @@ mod tests {
     use atomos_brake::class::Class;
     use atomos_brake::clock::{Boot, Reading};
     use atomos_brake::ledger::{Acted, Outcome, Record};
+    use atomos_cryptography::tls::revocation::Moment;
     use atomos_ledger::anchor::{self, BEGUN};
+    use atomos_revocation::standing::{Locked, Table};
+    use atomos_vault::administrator::{Administrator, PrivateKey};
 
     use super::Keeping;
+    use crate::machine::Machine;
+
+    /// Verifies: REQ-UPDATE-282. Technique: decision-table. Oracle:
+    /// specification (0379 item 9 as amended on 2026-12-31; brakeadmins'
+    /// rule 4: a suspended key signs nothing; D-20261227-1912: no act
+    /// needs a second administrator's approval).
+    ///
+    /// With no table every administrator signs; a table that locks
+    /// another's key leaves the signer's publish to be judged; one that
+    /// locks the signer's refuses it, naming the act; one that does not
+    /// read refuses it, as whether the signer stands is not known.
+    #[test]
+    fn a_locked_key_signs_nothing_and_a_publish_it_signed_is_refused() {
+        let root = tempfile::tempdir().expect("a root");
+        let machine = Machine::under(root.path());
+        let administrator = |name: &str| Administrator {
+            name: name.to_owned(),
+            key: PrivateKey::generate()
+                .expect("a key")
+                .public()
+                .expect("public"),
+            created: "2026-01-01".parse().expect("a day"),
+            expires: "2027-12-25".parse().expect("a day"),
+        };
+        let running = [administrator("ada"), administrator("ben")];
+        super::signer_stands(&machine, &running, "ada").expect("no table");
+        let digest = atomos_cryptography::digest::standard(
+            atomos_cryptography::digest::Standard::OpenSshFingerprint,
+            &running[1].key.blob(),
+        );
+        let locked = Locked {
+            digest,
+            act: [0xac; 32],
+        };
+        let table = Table::new(Moment(1), &[], &[locked]).expect("a table");
+        let path = root
+            .path()
+            .join(atomos_revocation::standing::PATH.trim_start_matches('/'));
+        std::fs::create_dir_all(path.parent().expect("a directory")).expect("made");
+        std::fs::write(&path, table.write()).expect("written");
+        super::signer_stands(&machine, &running, "ada").expect("ada signs");
+        assert!(matches!(
+            super::signer_stands(&machine, &running, "ben"),
+            Err(super::Error::SignerLocked { act, .. }) if act == "ac".repeat(32)
+        ));
+        std::fs::write(&path, b"atomos-revocation-project\n").expect("broken");
+        assert!(matches!(
+            super::signer_stands(&machine, &running, "ada"),
+            Err(super::Error::Standing(_))
+        ));
+    }
 
     /// Requirement: decisions 0078 and 0098 -- the clock counts as set
     /// where the kernel says so by the time service's rule, and as not set
