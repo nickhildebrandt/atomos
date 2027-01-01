@@ -90,9 +90,13 @@ pub enum Refused {
         /// The DNS names of the server's certificate in the handshake.
         names: Vec<String>,
     },
-    /// The server's certificate in TLS 1.2's messages could not be read.
-    #[error("the server's certificate in the handshake could not be read: {0}")]
-    Uncertified(String),
+    /// The server's certificate in TLS 1.2's messages is no certificate
+    /// whose names can be read.
+    #[error(
+        "the server's certificate in the handshake is none whose DNS names can be read: no \
+         X.509 certificate, or a name with a byte no dNSName holds"
+    )]
+    Uncertified,
     /// TLS 1.2's messages are no client's handshake.
     #[error(transparent)]
     Unformed(#[from] Unformed),
@@ -134,7 +138,7 @@ pub fn signed(
         } => {
             let names = Certificate::read_der(server_certificate(messages)?)
                 .and_then(|certificate| certificate.dns_names())
-                .map_err(|refused| Refused::Uncertified(refused.to_string()))?;
+                .map_err(|_| Refused::Uncertified)?;
             if !names.iter().any(|name| name.eq_ignore_ascii_case(server)) {
                 return Err(Refused::Unnamed {
                     server: server.clone(),
@@ -479,7 +483,7 @@ mod tests {
                 SignatureDigest::Sha256,
                 &declared,
             ),
-            Err(Refused::Uncertified(_))
+            Err(Refused::Uncertified)
         ));
     }
 }
