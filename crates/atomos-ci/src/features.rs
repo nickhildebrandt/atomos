@@ -457,7 +457,7 @@ mod tests {
         }
     }
 
-    /// Verifies: CLI-020, CLI-024; CONTRIBUTING §13. Technique: partition
+    /// Verifies: CLI-020, CLI-024. CONTRIBUTING §13. Technique: partition
     /// (each verb; with and without a workspace, the last of two counting)
     /// and a refusal per kind (a workspace without its directory, an
     /// operand, an option neither takes, a former spelling). Oracle:

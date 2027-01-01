@@ -193,16 +193,19 @@ fn chromium_s_own_vulkan_loader_provides_nothing_to_the_loader_s_search() {
     );
 }
 
+/// Verifies: C-RECIPES-3. Technique: exhaustive (every planned entry,
+/// replacement and source left out of the recipe list). Oracle:
+/// specification (docs/planning/roadmap.md's rows, each a table line
+/// opening with its identifier, its Done column the fourth; the
+/// workspace's crates).
+///
 /// A library is planned, and a source left out by a row, by
 /// a row of the roadmap that is not done, so that each is someone's work
 /// still to do; a replacement names the row that builds it, and while that
 /// row is below 100 the entry is not settled -- once the row is done, the
 /// entry names its crate, which the workspace has, and no library atomos's
-/// programs link of it (M24.8: "so no library is missed again";
-/// C-RECIPES-3; the coordinator's ruling of 2026-12-29). Technique: the
-/// repository's data. Oracle: docs/planning/roadmap.md's rows, each a
-/// table line opening with its identifier, its Done column the fourth;
-/// the workspace's crates.
+/// programs link of it (M24.8: "so no library is missed again"; the
+/// coordinator's ruling of 2026-12-29).
 #[test]
 fn every_plan_replacement_and_source_left_out_by_a_row_names_an_open_row() {
     let roadmap =
@@ -426,10 +429,12 @@ fn a_register_entry_is_named_only_by_its_whole_identifier() {
     assert!(!names_whole("nothing", "D-20261223-0556"));
 }
 
+/// Verifies: C-RECIPES-3. Technique: partition (one table line of each
+/// case, the Item cell holding the separator once). Oracle: specification
+/// (the roadmap's columns, ID, Item, Days, Done, Source).
+///
 /// A row whose Done column says 100 is no open row, nor is a
-/// line that is no row; a row below 100 is (C-RECIPES-3). Technique: one
-/// table of each case, the Item cell holding the separator once. Oracle:
-/// the roadmap's columns, ID, Item, Days, Done, Source.
+/// line that is no row; a row below 100 is.
 #[test]
 fn a_done_row_is_no_open_row() {
     let roadmap = "| ID | Item | Days | Done | Source |\n\
@@ -541,14 +546,17 @@ fn atomos_pools_on_an_image_without_the_zfs_module_lacks_openzfs_s_libraries() {
     assert_eq!(list.laid_by("libnorecipe.so.1"), None);
 }
 
+/// Verifies: C-RECIPES-1. Technique: exhaustive (every module entry of
+/// the recipe list). Oracle: reference (the sysroot's pin of each module's
+/// recipe, read by its one reader -- every file and link it lays whose
+/// name is a library's, as the build made it, `atomos_sysroot::laid::lay`
+/// laying only what the pin names -- of the release the recipe is
+/// registered with).
+///
 /// A module entry's libraries are not written a second time
 /// by hand: they are what the module's recipe ships, and a change to
 /// either fails here (the coordinator's ruling of 2026-12-28 on
-/// C-RECIPES-1). Technique: the repository's data. Oracle: the sysroot's
-/// pin of each module's recipe, read by its one reader -- every file and
-/// link it lays whose name is a library's, as the build made it
-/// (`atomos_sysroot::laid::lay` lays only what the pin names) -- of the
-/// release the recipe is registered with.
+/// C-RECIPES-1).
 #[test]
 fn a_module_entry_names_what_its_recipe_ships_as_the_pin_records_it() {
     let pins = atomos_sysroot::components().expect("the sysroot's pins");

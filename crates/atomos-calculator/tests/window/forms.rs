@@ -392,7 +392,7 @@ pub(crate) fn continued_best_and_recurring_drawn() {
     compared(&dark.1, "continued-dark.png");
 }
 
-/// Verifies: Q-601 in the person's language (R9.3, R9.4), as the German
+/// Verifies: Q-601, R9.3, R9.4. In the person's language, as the German
 /// result format's test goes on (`conformance::result_format_german`).
 /// Technique: partition, the German catalogue. Oracle: the German
 /// catalogue's translations: the switch says the form it switches to, the

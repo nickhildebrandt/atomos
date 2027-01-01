@@ -280,7 +280,7 @@ mod tests {
     use super::{LISTED, PINNED, SOURCE, check};
     use crate::Tree;
 
-    /// Verifies: C-PICTURES-1 names, for a source blessed anew, the source
+    /// Verifies: C-PICTURES-1. Names, for a source blessed anew, the source
     /// itself, and for a pin of no picture, the pin's line. Technique:
     /// the breakers' trees, read whole. Oracle: the rule's paragraph -- the
     /// place a person opens to mend it.

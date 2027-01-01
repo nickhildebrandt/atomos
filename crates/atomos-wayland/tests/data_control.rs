@@ -227,7 +227,7 @@ fn a_copy_marked_sensitive_is_told_to_the_history_as_none_and_still_pasted() {
     world.assert_served();
 }
 
-/// Verifies: R22.37; decision 0303, item 3; the clipboard history's
+/// Verifies: R22.37. Decision 0303, item 3; the clipboard history's
 /// "Enter pastes by setting the selection back" (M22.161). Technique:
 /// state-transition. Oracle: specification.
 ///
@@ -406,7 +406,7 @@ fn a_selection_the_history_asks_for_while_refused_is_cancelled_and_sets_nothing(
     world.assert_served();
 }
 
-/// Verifies: R22.33 (every per-client resource bounded). Technique:
+/// Verifies: R22.33. (every per-client resource bounded). Technique:
 /// boundary. Oracle: specification.
 ///
 /// The history may make [`quota::DATA_DEVICES`] data-control devices of a
@@ -487,7 +487,7 @@ fn the_history_unsets_the_clipboard_by_setting_none() {
     world.assert_served();
 }
 
-/// Verifies: R22.37 (a device is of the compositor's seat). Technique:
+/// Verifies: R22.37. (a device is of the compositor's seat). Technique:
 /// partition. Oracle: specification.
 ///
 /// A data-control device asked for a seat that is none of the
@@ -545,7 +545,7 @@ fn the_manager_destroyed_leaves_its_device_and_a_device_destroyed_is_told_nothin
     world.assert_served();
 }
 
-/// Verifies: R22.37 (a selection is never replaced by a request older
+/// Verifies: R22.37. (a selection is never replaced by a request older
 /// than it); M22.161. Technique: state-transition. Oracle: specification
 /// (`wl_data_device.set_selection` names "the serial of the event that
 /// triggered this request"; wlroots sets data-control's selection at the

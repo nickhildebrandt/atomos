@@ -739,7 +739,7 @@ mod tests {
         assert!(passing.overflowed());
     }
 
-    /// Verifies: R22.64 (the coordinator's ruling of 2026-12-31: no client
+    /// Verifies: R22.64. (the coordinator's ruling of 2026-12-31: no client
     /// gets another ended). Technique: boundary, state-transition. Oracle:
     /// the documentation of [`Passing::asked`] and [`Passing::passes_now`].
     ///
@@ -837,7 +837,7 @@ mod tests {
         assert_eq!(other.unread().descriptors(), 200);
     }
 
-    /// Verifies: R22.64 (the coordinator's ruling of 2026-12-30 16:50:
+    /// Verifies: R22.64. (the coordinator's ruling of 2026-12-30 16:50:
     /// the bound per holder, served and kept connections together).
     /// Technique: boundary. Oracle: the bound itself.
     ///
@@ -873,7 +873,7 @@ mod tests {
         assert_eq!(whole.count(), 400);
     }
 
-    /// Verifies: R22.64 (the ruling of 2026-12-30 16:50: a hoarder over
+    /// Verifies: R22.64. (the ruling of 2026-12-30 16:50: a hoarder over
     /// several processes of one instance). Technique: partition. Oracle:
     /// [`Holder::of`] -- a sandbox's connection counts against its
     /// instance, whatever its process.
@@ -898,7 +898,7 @@ mod tests {
         assert_eq!(whole.reached(), [] as [Part; 0]);
     }
 
-    /// Verifies: R22.64 (the ruling of 2026-12-30 16:50: room held for the
+    /// Verifies: R22.64. (the ruling of 2026-12-30 16:50: room held for the
     /// shell's roles). Technique: partition, boundary. Oracle: the bounds.
     ///
     /// The apps at their part's bound: another app's send waits and marks

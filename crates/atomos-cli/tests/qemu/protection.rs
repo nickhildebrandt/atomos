@@ -112,23 +112,23 @@ fn every_built_topology_of_the_protection_matrix_holds_every_claim_its_image_car
 }
 
 /// Verifies: STD-SEC-50
+/// Class: C.
+/// The router as the only switch (T1, the gateway) booted to break the
+/// claim of every cell its protection matrix holds (Q-230, roadmap
+/// M5.231): each answered as holding, failing while broken and holding
+/// again once mended. Every other claim its image carries is left out
+/// of the run -- neither machine asks it, so none is held or broken
+/// again: the test above holds each of them on the same machine, and the
+/// gateway's own test breaks them. Nor is a breaker's evidence given up:
+/// the 374 inside claims of the gateway this run once broke too each
+/// failed while broken, by the same id and declaration, in at least two
+/// other tests of the look of bcff9ccdea (2026-12-27) besides the
+/// gateway's own -- 13 for the median claim.
+/// Technique: exhaustive over the gateway's cells (oracle: `atomos
+/// protection show`, the claims it says hold a cell; the daemon's and
+/// the prober's answers while each is whole, broken and mended).
 #[test]
 fn the_gateway_s_cells_each_fail_while_broken_and_hold_once_mended() {
-    // Class: C.
-    // The router as the only switch (T1, the gateway) booted to break the
-    // claim of every cell its protection matrix holds (Q-230, roadmap
-    // M5.231): each answered as holding, failing while broken and holding
-    // again once mended. Every other claim its image carries is left out
-    // of the run -- neither machine asks it, so none is held or broken
-    // again: the test above holds each of them on the same machine, and the
-    // gateway's own test breaks them. Nor is a breaker's evidence given up:
-    // the 374 inside claims of the gateway this run once broke too each
-    // failed while broken, by the same id and declaration, in at least two
-    // other tests of the look of bcff9ccdea (2026-12-27) besides the
-    // gateway's own -- 13 for the median claim.
-    // Technique: exhaustive over the gateway's cells (oracle: `atomos
-    // protection show`, the claims it says hold a cell; the daemon's and
-    // the prober's answers while each is whole, broken and mended).
     let whole = workspace();
     let at = whole.directory("protection-gateway-broken");
     let machine = format!("data/machines/{}", Fixture::Gateway.path());
@@ -196,11 +196,11 @@ fn the_gateway_s_cells_each_fail_while_broken_and_hold_once_mended() {
 }
 
 /// Verifies: STD-SEC-50. Technique: error guessing -- two claims of the
+/// gateway's cells, one id the beginning of the other's; a step line;
+/// a claim nothing broke. Oracle: the command reference, a claim broken as it
+/// should is ticked, one nothing broke is said with `-`.
 #[test]
 fn a_claim_is_ticked_by_its_whole_id_never_by_one_it_begins() {
-    // gateway's cells, one id the beginning of the other's; a step line;
-    // a claim nothing broke. Oracle: the command reference, a claim broken as it
-    // should is ticked, one nothing broke is said with `-`.
     let said = " \u{2713} [5/6] Break each the prober asks: it asks\n     \u{2713} \
                 firewall:limit/private/udp/5353 [firewall.limit:9] 4 of 9: it failed\n     - \
                 firewall:limit/private/udp/53 [firewall.limit:9] 5 of 9: nothing broke it\n";
@@ -304,15 +304,15 @@ fn cell_claims(tested: &Path) -> BTreeSet<String> {
 }
 
 /// Verifies: REQ-FIREWALL-196, REQ-FIREWALL-197, REQ-FIREWALL-198
+/// Class: C.
+/// Nobody switches a protection off on a running machine
+/// (D-20261224-1421): each unit that holds one refuses root's stop, and
+/// the prober's forged sources, closed ports and floods are still
+/// dropped after; each claim of the units broken by its refusal lifted
+/// and mended; the machine's own clean reboot stops them and every claim
+/// holds again after it. Technique: scenario with breakers (oracle: the
+/// daemon's and the prober's answers).
 #[test]
 fn a_router_s_protections_refuse_a_stop_by_hand_hold_through_it_and_stop_at_its_reboot() {
-    // Class: C.
-    // Nobody switches a protection off on a running machine
-    // (D-20261224-1421): each unit that holds one refuses root's stop, and
-    // the prober's forged sources, closed ports and floods are still
-    // dropped after; each claim of the units broken by its refusal lifted
-    // and mended; the machine's own clean reboot stops them and every claim
-    // holds again after it. Technique: scenario with breakers (oracle: the
-    // daemon's and the prober's answers).
     crate::acceptance::protections::kept_on_while_it_runs(&workspace());
 }

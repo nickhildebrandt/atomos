@@ -615,11 +615,10 @@ fn daemon_line(machine: &Machine) -> std::os::unix::net::UnixStream {
 
 #[test]
 fn a_monitor_plugged_into_a_machine_s_head_is_told_its_gpu_over_its_bus() {
-    // A monitor plugged in while the machine runs reaches
-    // QEMU as one told before it ran: the head's console told its
-    // size. Technique: state transition (plugged). Oracle: QEMU
-    // 10.0.13's `SetUIInfo(qqiiuu)` of the head's console, as a
-    // stand-in of QEMU's interface hears it.
+    // A monitor plugged in while the machine runs reaches QEMU as one told
+    // before it ran: the head's console told its size. Technique: state
+    // transition (plugged). Oracle: QEMU 10.0.13's `SetUIInfo(qqiiuu)` of the
+    // head's console, as a stand-in of QEMU's interface hears it.
     use super::monitors::tests::{DENSE, console, qemu, said};
 
     // Shallow (§5d rule 31): the bus and the stand-in of QEMU each
@@ -647,11 +646,11 @@ fn a_monitor_plugged_into_a_machine_s_head_is_told_its_gpu_over_its_bus() {
 
 #[test]
 fn a_monitors_bus_that_cannot_be_served_starts_no_tpm() {
-    // A machine that fails before it is made leaves
-    // nothing running: its monitors' bus is served before its TPM
-    // starts, which only the machine made stops. Technique: error
-    // guessing (a directory where the bus's socket goes). Oracle: the
-    // TPM's state is never manufactured, and its socket never bound.
+    // A machine that fails before it is made leaves nothing running: its
+    // monitors' bus is served before its TPM starts, which only the machine
+    // made stops. Technique: error guessing (a directory where the bus's socket
+    // goes). Oracle: the TPM's state is never manufactured, and its socket
+    // never bound.
     use super::monitors::tests::DENSE;
 
     let workspace = crate::shallow::directory("unserved").expect("a directory of the test's own");
@@ -681,10 +680,10 @@ fn a_monitors_bus_that_cannot_be_served_starts_no_tpm() {
 
 #[test]
 fn a_machine_s_buttons_and_cables_are_told_to_its_qmp_as_qemu_takes_them() {
-    // The reset button, a card's cable and a connection of
-    // the test's own each reach the machine's QMP. Technique: one case
-    // per method. Oracle: QEMU 10.0's QMP commands `system_reset` and
-    // `set_link` of the card's netdev, as a stand-in of QMP hears them.
+    // The reset button, a card's cable and a connection of the test's own each
+    // reach the machine's QMP. Technique: one case per method. Oracle: QEMU
+    // 10.0's QMP commands `system_reset` and `set_link` of the card's netdev,
+    // as a stand-in of QMP hears them.
     use super::monitors::tests::qmp;
 
     let workspace = crate::shallow::directory("buttons").expect("a directory of the test's own");
@@ -801,8 +800,8 @@ fn a_card_whose_address_is_none_fails_the_test() {
     let _ = card("no address", None, user_network());
 }
 
-/// As above, for a disk's serial number. Technique: boundary
-/// value, the empty one. Oracle: the panic's words.
+/// As above, for a disk's serial number. Technique: boundary value, the empty
+/// one. Oracle: the panic's words.
 #[test]
 #[should_panic(expected = "a test's disk: ")]
 fn a_serial_number_no_disk_answers_with_fails_the_test() {
@@ -1262,11 +1261,11 @@ fn a_machine_watched_reads_what_it_said_its_screen_and_its_process() {
 
 #[test]
 fn a_running_machine_that_has_not_said_it_yet_is_read_again_until_its_patience_runs_out() {
-    // A machine still running is read again until what is
-    // waited for is said, and no longer than the patience; then all it
-    // said is answered (the harness's waiting, §5d rule 35). Technique:
-    // boundary of the patience, on a machine whose QEMU stands in as a
-    // program that runs on. Oracle: what it said, and the time waited.
+    // A machine still running is read again until what is waited for is said,
+    // and no longer than the patience; then all it said is answered (the
+    // harness's waiting, §5d rule 35). Technique: boundary of the patience, on
+    // a machine whose QEMU stands in as a program that runs on. Oracle: what it
+    // said, and the time waited.
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let machine = running_having_said(temporary.path(), "BdsDxe: starting Boot0001\n");
     let patience = Duration::from_millis(500);
@@ -1282,10 +1281,10 @@ fn a_running_machine_that_has_not_said_it_yet_is_read_again_until_its_patience_r
 
 #[test]
 fn a_machine_s_kernel_that_found_secure_boot_as_its_firmware_enforces_it_is_read_on() {
-    // Every machine starts under Secure Boot (decision
-    // 0063). Technique: state transition over the readings of one boot,
-    // before the kernel's verdict, after it, and after more lines.
-    // Oracle: the kernel's verdict and the store's, which agree.
+    // Every machine starts under Secure Boot (decision 0063). Technique: state
+    // transition over the readings of one boot, before the kernel's verdict,
+    // after it, and after more lines. Oracle: the kernel's verdict and the
+    // store's, which agree.
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let machine = ended_before_its_line(temporary.path(), "BdsDxe: starting Boot0001\n");
     assert_eq!(machine.said().console(), "BdsDxe: starting Boot0001\n");
@@ -2049,11 +2048,9 @@ fn a_test_s_directory_is_named_for_its_checkout_its_file_its_program_and_its_tes
 /// A test's directory is named by FNV-1a 64 of its parts, a NUL after
 /// each: the low 24 bits of the checkout's, the low 48 of the test's.
 ///
-/// Verifies: REQ-CI-6091
-/// Technique: known answer.
-/// Oracle: FNV-1a 64 as the IETF draft draft-eastlake-fnv specifies it,
-/// computed apart from the workspace over the bytes
-/// `<checkout>\0` and `<file>\0qemu\0<test>\0`.
+/// Verifies: REQ-CI-6091. Technique: known answer. Oracle: FNV-1a 64 as the
+/// IETF draft draft-eastlake-fnv specifies it, computed apart from the
+/// workspace over the bytes `<checkout>\0` and `<file>\0qemu\0<test>\0`.
 #[test]
 fn a_test_s_directory_is_named_by_fnv_1a_of_its_parts() {
     assert_eq!(
@@ -2893,12 +2890,11 @@ mod quitting {
 mod answers {
     use std::io::BufRead as _;
 
-    /// Docs/boot/testd.md, "Asked on its line" -- the claim
-    /// asked by its id on the line,
-    /// and its answer read from what the machine said after the line,
-    /// never before it. Technique: state transition (an answer of an
-    /// earlier ask, then the line, then the answer); oracle: the line
-    /// the daemon heard and the answer it gave.
+    /// Docs/boot/testd.md, "Asked on its line" -- the claim asked by its id on
+    /// the line, and its answer read from what the machine said after the line,
+    /// never before it. Technique: state transition (an answer of an earlier
+    /// ask, then the line, then the answer); oracle: the line the daemon heard
+    /// and the answer it gave.
     #[test]
     fn a_claim_asked_alone_is_told_by_its_id_and_answered_after_the_line() {
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
@@ -2933,8 +2929,8 @@ mod answers {
         assert_eq!(answer, "TESTD ok backup:pulled/files [machines.site:3]\n");
     }
 
-    /// As above -- `break <id>` and `mend <id>` told on the
-    /// line, each read from what the machine said after its own line.
+    /// As above -- `break <id>` and `mend <id>` told on the line,
+    /// each read from what the machine said after its own line.
     /// Technique: state transition (broken, then mended); oracle: the
     /// lines the daemon heard and what it said of each.
     #[test]

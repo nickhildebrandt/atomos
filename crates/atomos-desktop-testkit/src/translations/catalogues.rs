@@ -1585,7 +1585,7 @@ mod tests {
         );
     }
 
-    /// Verifies: R9.4, R9.5 (C-GENERATED-1, `ci/generated.tsv`).
+    /// Verifies: R9.4, R9.5. (C-GENERATED-1, `ci/generated.tsv`).
     /// Technique: equivalence partitioning -- the two files blessing writes
     /// whole, the template and `LINGUAS`, and a catalogue begun empty, which
     /// takes the template's header. Oracle: C-GENERATED-1's reading,

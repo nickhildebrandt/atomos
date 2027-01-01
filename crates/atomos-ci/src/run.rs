@@ -1407,23 +1407,7 @@ mod tests {
                 handed: &[],
                 holds: &[],
             };
-            let mut slot = super::slots(
-                &crate::plan::Plan {
-                    tier: Tier::Feature,
-                    kept: None,
-                    strict: false,
-                    whole: false,
-                    machine: machine.clone(),
-                    jobs: vec![job.clone()],
-                    left_out: Vec::new(),
-                    inputs: crate::inputs::Inputs::default(),
-                    keep_going: false,
-                    part: None,
-                },
-                &setting,
-            )
-            .remove(0);
-            slot.judging = None;
+            let mut slot = alone(&job, &machine, &setting);
             let mut started =
                 start(&job, &mut slot, &setting, allotment.counted(&job.need)).expect("started");
             assert!(matches!(
@@ -1477,6 +1461,29 @@ mod tests {
         let own = places.path().to_owned();
         drop(places);
         [shallow, own]
+    }
+
+    /// The slot of a plan of `job` alone on `machine`, as `setting` runs
+    /// it, its judging taken off.
+    fn alone(job: &Job, machine: &Machine, setting: &Setting<'_>) -> Slot {
+        let mut slot = super::slots(
+            &crate::plan::Plan {
+                tier: Tier::Feature,
+                kept: None,
+                strict: false,
+                whole: false,
+                machine: machine.clone(),
+                jobs: vec![job.clone()],
+                left_out: Vec::new(),
+                inputs: crate::inputs::Inputs::default(),
+                keep_going: false,
+                part: None,
+            },
+            setting,
+        )
+        .remove(0);
+        slot.judging = None;
+        slot
     }
 
     /// Verifies: REQ-CI-773; archreview-r104 R104-4, CONTRIBUTING §5d rule
@@ -1542,23 +1549,7 @@ mod tests {
                 handed: &[],
                 holds: &[],
             };
-            let mut slot = super::slots(
-                &crate::plan::Plan {
-                    tier: Tier::Feature,
-                    kept: None,
-                    strict: false,
-                    whole: false,
-                    machine: machine.clone(),
-                    jobs: vec![job.clone()],
-                    left_out: Vec::new(),
-                    inputs: crate::inputs::Inputs::default(),
-                    keep_going: false,
-                    part: None,
-                },
-                &setting,
-            )
-            .remove(0);
-            slot.judging = None;
+            let mut slot = alone(&job, &machine, &setting);
             let mut started =
                 start(&job, &mut slot, &setting, allotment.counted(&job.need)).expect("started");
             assert!(matches!(
@@ -1861,12 +1852,12 @@ mod tests {
         );
     }
 
-    // Verifies: REQ-CI-785 (decisions 0051 and 0200, every job held to its
-    // deadline): a job whose program ended later than its deadline overran
-    // it, however late the supervisor's look that learnt its end. Technique: state transition,
-    // the order forced -- the program ends past its deadline before the
-    // run ever holds it to it or looks. Oracle: a deadline of zero, which
-    // no program meets.
+    /// Verifies: REQ-CI-785 (decisions 0051 and 0200, every job held to its
+    /// deadline): a job whose program ended later than its deadline overran
+    /// it, however late the supervisor's look that learnt its end. Technique: state transition,
+    /// the order forced -- the program ends past its deadline before the
+    /// run ever holds it to it or looks. Oracle: a deadline of zero, which
+    /// no program meets.
     #[test]
     fn a_job_that_ended_past_its_deadline_overran_however_late_the_look() {
         let jobserver_place = tempfile::tempdir().expect("a directory of the test's own");
@@ -1924,13 +1915,13 @@ mod tests {
         assert!(overrun.ran > deadline.within, "{:?}", overrun.ran);
     }
 
-    // Verifies: REQ-CI-799 (decision 0200, every cargo the driver starts
-    // shares the run's tokens): a test job's judging, which builds the base
-    // with cargo, is handed the run's jobserver as the job's program was.
-    // Technique: state transition (the program ended, its judging started
-    // and ended). Oracle: GNU make's protocol -- a client handed the
-    // jobserver finds it named in CARGO_MAKEFLAGS, which the judging is
-    // started without, so no other jobserver can be the one it names.
+    /// Verifies: REQ-CI-799 (decision 0200, every cargo the driver starts
+    /// shares the run's tokens): a test job's judging, which builds the base
+    /// with cargo, is handed the run's jobserver as the job's program was.
+    /// Technique: state transition (the program ended, its judging started
+    /// and ended). Oracle: GNU make's protocol -- a client handed the
+    /// jobserver finds it named in `CARGO_MAKEFLAGS`, which the judging is
+    /// started without, so no other jobserver can be the one it names.
     #[test]
     fn a_test_job_s_judging_draws_from_the_run_s_jobserver() {
         let jobserver_place = tempfile::tempdir().expect("a directory of the test's own");

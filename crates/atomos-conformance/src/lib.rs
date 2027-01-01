@@ -161,7 +161,7 @@ mod test_code;
 mod testing;
 pub mod tools;
 pub mod trace;
-mod traceability;
+pub mod traceability;
 mod transient;
 mod unsafety;
 mod upstreams;
@@ -2093,9 +2093,7 @@ mod tests {
                 .iter()
                 .map(|case| (case.name, case.tree()));
             for (name, tree) in breakers.chain(passers) {
-                if let Err(why) = decomposed(rule, &tree) {
-                    panic!("{}, '{name}': {why}", rule.id);
-                }
+                assert_eq!(decomposed(rule, &tree), Ok(()), "{}, '{name}'", rule.id);
             }
         }
         assert!(

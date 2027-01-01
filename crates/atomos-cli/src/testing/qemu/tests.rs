@@ -1167,7 +1167,7 @@ fn the_passphrase_is_typed_once_for_each_time_it_is_asked_a_second_after() {
     assert_eq!(&typed, b"abc123\rabc123\r");
 }
 
-/// Verifies: STD-SEC-38 (a VM test with any refusal of any enforcer
+/// Verifies: STD-SEC-38. (A VM test with any refusal of any enforcer
 /// fails). Technique: partition -- an image that makes the claim and
 /// was refused something late, one that does not make it, a run that
 /// left it out by its own list, and a round that did not answer it.
@@ -1319,6 +1319,7 @@ fn a_watch_ends_when_what_it_said_is_enough_or_its_patience_is_over_and_a_halt_e
     drop(running);
 }
 
+/// Verifies: REQ-TEST-893
 #[test]
 fn a_watch_is_woken_by_what_its_machine_says_and_by_qemu_s_end_never_by_its_patience() {
     // State transition, oracle `inotify(7)` and `pidfd_open(2)`: a wait

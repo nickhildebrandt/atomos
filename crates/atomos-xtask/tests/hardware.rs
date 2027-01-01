@@ -868,7 +868,7 @@ fn reboot(case: &Case, more: &[&str]) -> (Option<i32>, String, String) {
     case.run(&arguments)
 }
 
-/// Verifies: CLI-060 as amended for `cargo xtask` (2026-12-29).
+/// Verifies: CLI-060. As amended for `cargo xtask` (2026-12-29).
 /// Technique: scenario -- a rehearsal of a restart that writes a file back,
 /// of one that rolls back, and of one whose machine is not reached.
 /// Oracle: specification (every look made, each step said and none taken:

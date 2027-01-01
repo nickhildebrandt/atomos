@@ -670,7 +670,9 @@ mod tests {
         vec![LAPTOP.to_owned()]
     }
 
-    /// Verifies: M22.5 on hardware, R20.1 -- the app as it ships draws on
+    /// Verifies: M22.5, R20.1.
+    ///
+    /// M22.5 on hardware: the app as it ships draws on
     /// the GPU into GPU buffers it shares, on the compositor's GPU.
     /// Technique: specification-based, the laptop's readings as the kernel
     /// writes them. Oracle: drm-usage-stats.rst's `drm-engine-` and
@@ -746,7 +748,9 @@ mod tests {
         );
     }
 
-    /// Verifies: R20.1 -- the app as it ships running no work on a GPU's
+    /// Verifies: R20.1.
+    ///
+    /// The app as it ships running no work on a GPU's
     /// render engine, or drawing on the GPU into buffers it shares with no
     /// one, or on another GPU than the compositor's, fails the claim.
     /// Technique: equivalence partitioning of what the kernel counts of the
@@ -1361,7 +1365,9 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Verifies: R20.1 and M22.5's claim never pass a software
+        /// Verifies: R20.1, M22.5.
+        ///
+        /// Neither R20.1 nor M22.5's claim passes a software
         /// rasteriser's drawing. Technique: property-based, over the
         /// kernel's counts and the breaker's variables. Oracle: the
         /// claim's specification.

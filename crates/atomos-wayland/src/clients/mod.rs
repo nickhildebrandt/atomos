@@ -1840,7 +1840,7 @@ mod tests {
         assert_eq!(served_ids(&clients), [waiter], "the waiter served on");
     }
 
-    /// Verifies: R22.64 (review inflightdescriptors2, finding 1; the
+    /// Verifies: R22.64. (review inflightdescriptors2, finding 1; the
     /// coordinator's ruling of 2026-12-30 16:50). Technique: scenario,
     /// state transition. Oracle: the rule of `holder`, the parts' bounds.
     ///
@@ -2023,7 +2023,7 @@ mod tests {
         );
     }
 
-    /// Verifies: R22.64 (review inflightdescriptors2, finding 4).
+    /// Verifies: R22.64. (review inflightdescriptors2, finding 4).
     /// Technique: fault injection -- the waker refuses the watch of a
     /// client ended. Oracle: the shared count, which the waiter's send
     /// passing shows.

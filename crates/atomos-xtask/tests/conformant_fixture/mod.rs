@@ -346,7 +346,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
     (
         "crates/atomos-modules/tests/golden.rs",
         "// SPDX-License-Identifier: Apache-2.0\n\n/// Each module writes its cases.\n///\n\
-         /// Verifies: S-CASES-1.\n#[test]\nfn each_module_writes_its_cases() {\n    \
+         /// Verifies: S-CASES-1. Oracle: approved.\n#[test]\nfn each_module_writes_its_cases() {\n    \
          let _ = \"ssh\";\n}\n",
     ),
     ("crates/atomos-modules/tests/golden/ssh/a.txt", "x\n"),

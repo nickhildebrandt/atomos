@@ -134,7 +134,7 @@ mod tests {
     use super::{Answer, Question, WAIT, answered, bare, shown};
     use crate::error::Kind;
 
-    /// Verifies: R21.6 (the shell's deadline). Technique: boundary (the
+    /// Verifies: R21.6. (the shell's deadline). Technique: boundary (the
     /// shell's second, a deadline no longer than the wait, none). Oracle:
     /// specification (decision 0262 point 6: the deadline less one wait,
     /// left to the call's way back; nothing where no wait is left).

@@ -981,12 +981,13 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-SIGN-232. Technique: boundary, three values of the
-    /// day a manifest expires on against the machine's today -- thirty,
-    /// thirty-one and thirty-two days on -- and the latest day its written
-    /// form holds. Oracle: CONTRIBUTING §12 (C-KEPT-1): a manifest is
-    /// signed for [`crate::manifest::VALID_DAYS`] days, and a clock a day
-    /// ahead is allowed as [`Refusal::Future`] allows it.
+    /// Verifies: REQ-SIGN-232, C-KEPT-1. Technique: boundary (three values
+    /// of the day a manifest expires on against the machine's today --
+    /// thirty, thirty-one and thirty-two days on -- and the latest day its
+    /// written form holds). Oracle: specification (CONTRIBUTING §12,
+    /// C-KEPT-1: a manifest is signed for [`crate::manifest::VALID_DAYS`]
+    /// days, and a clock a day ahead is allowed as [`Refusal::Future`]
+    /// allows it).
     #[test]
     fn a_manifest_signed_to_last_past_thirty_days_after_tomorrow_is_refused() {
         let key = PrivateKey::generate().expect("a key");
@@ -1042,16 +1043,16 @@ mod tests {
 
     proptest::proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Verifies: REQ-SIGN-232, REQ-SIGN-97. Technique: property,
-        /// state-based (CONTRIBUTING §7a rule 11, C-KEPT-1): a series of
+        /// Verifies: REQ-SIGN-232, REQ-SIGN-97, C-KEPT-1. Technique:
+        /// property (state-based, CONTRIBUTING §7a rule 11: a series of
         /// days, on each a manifest offered for a version of that day --
         /// the project's release, signed to expire
         /// [`crate::manifest::VALID_DAYS`] on, or an adversary's, signed
         /// with a copy of the same key to expire past the bound, at the
         /// latest day its form holds among them -- the version that runs
-        /// moving with what is taken. Oracle: invariant: no adversary's
+        /// moving with what is taken). Oracle: invariant (no adversary's
         /// manifest is ever taken, and every release is, whatever was
-        /// offered before it.
+        /// offered before it).
         #[test]
         fn offers_are_taken_by_their_days(
             steps in proptest::collection::vec(

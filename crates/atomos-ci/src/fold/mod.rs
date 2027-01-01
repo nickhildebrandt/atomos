@@ -655,7 +655,7 @@ mod tests {
             .expect_err("a misuse the tree cannot say")
     }
 
-    /// Verifies: CLI-020; decision 0252 as amended 2026-12-28. Technique:
+    /// Verifies: CLI-020. Decision 0252 as amended 2026-12-28. Technique:
     /// error guessing (the driver's form beside two paths). Oracle: the
     /// program's table: 3 for a misuse the tree cannot refuse, said, and
     /// nothing merged.
@@ -780,7 +780,7 @@ mod tests {
         );
     }
 
-    /// Verifies: CLI-020, CLI-021; decision 0082. Technique: partition
+    /// Verifies: CLI-020, CLI-021. Decision 0082. Technique: partition
     /// (Git's driver form, misused) and the former spellings. Oracle:
     /// specification (gitattributes(5), a merge driver's `%O %A %B %P`;
     /// no former word taken, decision 0082).

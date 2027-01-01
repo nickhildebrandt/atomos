@@ -385,7 +385,7 @@ mod tests {
         ])
     }
 
-    /// Verifies: R21.7, R23.1 (the window's controls, the close button
+    /// Verifies: R21.7, R23.1. (the window's controls, the close button
     /// alone at the top right whatever is set, in a language written either
     /// way; D-20261223-0742). Technique: partition (a schema that sets
     /// another layout, a desktop's default, no schema at all; each

@@ -824,20 +824,20 @@ print(counts)
 # ci/qemu-command-lines.tsv with why; an entry that names none any more
 # fails, so that the list only shrinks.
 check_one_power_writer() {
-    # Decision 0202: atomos-power is the one writer of the processor's and
-    # the firmware's power settings -- two writers overwrite each other, as
-    # TLP's own FAQ says of TLP and power-profiles-daemon. No other source
-    # names their files; a reader goes through atomos_power::machine.
+    # Decision 0202: atomos-power alone writes the processor's and firmware's
+    # power settings (two writers overwrite each other, TLP's FAQ says). No
+    # other source names their files, each a whole word: a test's name with
+    # one among its words names none. Readers use atomos_power::machine.
     ask_breakers check_one_power_writer || return
     local own="crates/atomos-power/"
-    local said='scaling_governor|scaling_(min|max)_freq|energy_performance_preference|energy_perf_bias|cpufreq/boost|platform_profile|intel_pstate/no_turbo|amd_pstate_lowest_nonlinear_freq'
+    local said='scaling_governor|scaling_(min|max)_freq|energy_performance_preference|energy_perf_bias|cpufreq/boost|platform_profile|platform_profile_choices|intel_pstate/no_turbo|amd_pstate_lowest_nonlinear_freq'
     local file relpath line text inspected=0 found
     while IFS= read -r file; do
         relpath="$(rel "$file")"
         # This script, which holds the check and its breakers.
         case "$relpath" in "$own"*|ci/legacy.sh) continue ;; esac
         inspected=$((inspected + 1))
-        found="$(grep -nE "$said" "$file" || true)"
+        found="$(grep -nwE "$said" "$file" || true)"
         [ -z "$found" ] && continue
         while IFS=: read -r line text; do
             fail "$relpath:$line names a power setting's file, which $own alone writes and reads (decision 0202)"

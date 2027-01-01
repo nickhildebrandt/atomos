@@ -279,8 +279,8 @@ command line, never in a manifest:
 cargo test -p atomos-yaml --config 'profile.dev.package.atomos-yaml.debug = true'
 ```
 
-**Enforcement:** the `deps` stage's rule C-PROFILE-1 (`atomos-conformance`'s
-`profile`) fails where the root manifest's `[profile.dev]`, or the fuzz
+**Enforcement:** the `deps` stage's rule (C-PROFILE-1), `atomos-conformance`'s
+`profile`, fails where the root manifest's `[profile.dev]`, or the fuzz
 targets', does not say `debug = "line-tables-only"`; where any other table
 of the profiles a test program is built by -- `[profile.test]`, a
 package's table under either, `[profile.dev]` beside its `debug` -- says
@@ -1053,7 +1053,7 @@ taken finished, kept on the hosts, or left out for a reason decided (a
 decision, a row or a measurement; never a departure still open). Four
 rules hold it:
 
-- **C-RECIPES-1** (class P, the effect stage, `atomos-cli`'s `qemu`
+- (C-RECIPES-1) (class P, the effect stage, `atomos-cli`'s `qemu`
   `provided`): every library a program of atomos's that ships needs, by its
   `DT_NEEDED` as the one ELF reader reads it, is provided by a source of the
   list. A planned library counts as provided until the base is laid from
@@ -1076,10 +1076,10 @@ rules hold it:
   module; every other source's library is asked of the base as a whole,
   on every image alike, until images are laid from the line's recipes
   (M24.29).
-- **C-RECIPES-2** (class P, stage 2, `atomos-xtask`'s `recipe_list`): every
+- (C-RECIPES-2) (class P, stage 2, `atomos-xtask`'s `recipe_list`): every
   `-dev` package of `ci/tools.tsv` is a package a source of the list names,
   and every package the list names is a package row there.
-- **C-RECIPES-3** (class P, stage 2, `atomos-base-line`'s `list`): every plan
+- (C-RECIPES-3) (class P, stage 2, `atomos-base-line`'s `list`): every plan
   of the list, and every source it leaves out by a row, names a roadmap
   row whose Done column is below 100; every replacement names the row
   that builds it -- while that row is below 100 the entry is not settled,
@@ -1597,7 +1597,7 @@ ways, and the rule refuses a row that names none:
   (C-LISTS-1, the owner's grant D-20261226-2249); a debt paid is a row
   taken off.
 - **The kernel's accounts that admission reads are named by their owners
-  alone** (C-FORMATS-4, §4; the coordinator's ruling of 2026-12-30): a
+  alone** (C-FORMATS-4) (§4; the coordinator's ruling of 2026-12-30): a
   reader needs a file's name to open it, so for a control group's
   `memory.current`, `memory.stat`, `memory.peak` and `memory.events`,
   `/proc/stat` and `/proc/meminfo` the `lint` stage holds the name. Outside
@@ -2002,7 +2002,7 @@ holds, each with its breakers:
   library's or its binaries' code outside its tests names `Checked` of
   `tls::revocation`) makes the machine's revocation source in its own code
   outside its tests (`Machine::open` or `open_in_loop` of
-  `atomos-revocation`, which it links). A crate it links is not asked: a
+  `atomos-revocation`, which it links) (C-CRYPTO-4). A crate it links is not asked: a
   program hands a verifying constructor nothing without naming `Checked`
   itself, and one that links a library naming it for what verifies no
   peer has nothing to judge; a helper of a library's that returns a
@@ -6512,7 +6512,7 @@ program a release ships that only a test image's preview lays declares
 `preview`, the decision that makes the preview and the roadmap row that
 ends it (`preview = { decision = "0338", until = "M21.27" }`, the
 table's set `preview`): no ordinary image carries it until that row. **A program is carried with every program whose
-interface it asks** (C-SHIPPING-1; §5 shipping, roadmap M22.411 and
+interface it asks** (C-SHIPPING-1) (§5 shipping, roadmap M22.411 and
 M22.715): what a program asks is read from its code -- every name within
 atomos's namespace or a standard's (`atomos-namespace`'s `Standard`:
 freedesktop.org's portals and notifications, GTK's, GNOME's listed
@@ -6655,7 +6655,7 @@ not name, and x86-64-v4's AVX-512F -- as cargo-afl's `-C target-cpu=native`
 is, in every workspace-wide build and the fuzz build, rustc's and rustdoc's
 (the crate declares the module under no condition, is in the workspace's
 graph and the fuzz targets', and rustdoc expands it too; a build of one
-package that does not link the crate meets no guard); the rule C-PROCESSOR-2
+package that does not link the crate meets no guard); the rule (C-PROCESSOR-2)
 (class C) holds both guards there, whole and under no other attribute, no
 inner condition in the module, its declaration under none and at its own
 path, and the fuzz targets' link to its crate.
@@ -8120,8 +8120,8 @@ C, `en_US` and `de_DE` to CLDR 49's.
     its code -- a number, a constant, a constant's `port()`, `address:port`
     as text, directly or through a `let` or a constant address of its file
     -- on the network its binary shares: the lint stage finds such a bind
-    outside a network of the test's own (`atomos-conformance`, C-PORTS-1,
-    §5d rule 37 written ports), and what it cannot see -- a port written into a
+    outside a network of the test's own (`atomos-conformance`, the rule
+    (C-PORTS-1) of §5d rule 37 written ports), and what it cannot see -- a port written into a
     variable first, an address made by formatted text, by a function or
     given as a parameter, a constant of another file, a port handed to the
     code under test, which binds it -- review holds. A port that
@@ -8659,7 +8659,7 @@ C, `en_US` and `de_DE` to CLDR 49's.
     start bounds of the desktop's R22.9, the fuzz seed's budget (§7) and
     the tests' durations (`ci/test-durations.tsv`) -- move into it by
     roadmap M0.391; until then a new budget is a row and no other place.
-    **C-BUDGETS-1** (class P, stage 1, `atomos-conformance`): a row out of
+    (C-BUDGETS-1) (class P, stage 1, `atomos-conformance`): a row out of
     the table's form, a unit its class does not admit -- the wall clock in
     a gate --, a bound not of its class, a measurement record
     `docs/measurements/` does not hold, an instrument or a breaker test the
@@ -8698,7 +8698,7 @@ C, `en_US` and `de_DE` to CLDR 49's.
     on an old one; the bench judges the row's own shift first, says the
     acceptance only where that shift alone would fail the scenario, and
     refuses it once `main` has moved on; a gate's row goes only once it is
-    a measurement. **C-BUDGETS-3** (class P, stage 1) holds the absolute
+    a measurement. The rule (C-BUDGETS-3) (class P, stage 1) holds the absolute
     budgets and the code to each other, both ways, by name: every
     `Absolute` a file of the crates declares names its test as a string
     (`test:`), and an absolute budget's row names that test in the file's
@@ -9309,7 +9309,7 @@ dispatch alone, whatever protocol is written; the test that holds it is
 `atomos-wayland-server`'s
 `display::tests::every_handler_is_run_by_the_meter_in_its_part`.
 
-54. **A view's state is no global** (C-GLOBALS-1; the desktop's rulebook
+54. **A view's state is no global** (C-GLOBALS-1) (the desktop's rulebook
     R4.3 rule 1; decision 0393; roadmap M22.631, block uiglobalscheck). A
     view of atomos's own user interface library reads state only through
     its context, which records each read, so that its scope runs again
@@ -10414,7 +10414,7 @@ case.
 (`atomos_conformance::character_database`) fails a width table or a
 properties' table that is not, byte for byte, what the files beside it
 make, and files that do not read or are of two versions; the deps stage's
-C-UNICODE-2 (`atomos_conformance::character_database::libraries`) fails a
+rule (C-UNICODE-2), `atomos_conformance::character_database::libraries`, fails a
 library of the text stack without its row, a row of no such library, a
 test of a row that is not there, a library of unreached tables a crate is
 built with and ICU4X's glue to unicode-bidi turned on; `atomos-text`'s
@@ -11119,7 +11119,7 @@ Two rules govern them, and the second is the one that gets forgotten:
   pure check inside the state machine still gets its own `read_*` or
   `check_*` target, and the reader the peer's bytes reach first its raw
   target beside the driver (the next rule).
-- **Every outermost reader is fuzzed raw** (C-FUZZ-2; archreview-r92 R92-4
+- **Every outermost reader is fuzzed raw** (C-FUZZ-2) (archreview-r92 R92-4
   and archreview-r80 R80-2 as a class, the study qualityconcept's R6). A
   structured target finds what its generator can write; a raw one finds
   what the outermost reader must refuse. So the first function of atomos
@@ -11952,7 +11952,7 @@ formal model, and the model is code like any other.
   announced `reached` is out of its form.
 
 **Enforcement:** two parts. The form, in stage 1: the `lint` stage's rule
-C-MODELS-1 (`crates/atomos-conformance/src/formal_models.rs`, class P)
+(C-MODELS-1) of `crates/atomos-conformance/src/formal_models.rs`, class P,
 reads every model's announcements and fails one out of its form -- a query
 without its announcement or with a malformed one, a guard without its
 breaker or named by no query, a query naming an unmarked guard, a query
@@ -12143,18 +12143,26 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    `Test::new` or `Test { name, body }`, its trace on the function it
    runs, or on `main` where the target registers none -- and every fuzz
    target names, read whole, ids that a book of the registry defines and
-   that are in force, and each technique by a name of rule 6's table; or
-   it is a row of `ci/untraced-tests.tsv`, which names exactly the tests
-   that owe their line and only shrinks: against its base it names no
-   test its base's list does not, a test never renamed into another's row
-   (C-TRACE-12). A registration whose name is no string literal is a
-   finding unless a wrapper's caller or a table names the test. Each
+   that are in force, each technique by a name of rule 6's table, and on
+   each `Verifies:` line the one oracle that decides it by a word of rule
+   7's table -- the first term of the one item after `Oracle:`, read up to
+   its sentence's end or a `Technique:` key, as the techniques are read --
+   so that a line without `Oracle:`, an oracle by another word and two
+   oracles each owe the line; or it is a row of `ci/untraced-tests.tsv`,
+   which names exactly the tests that owe their line, as `cargo xtask
+   build generated trace-lists` writes it, and only shrinks: against its
+   base it names no test its base's list does not, a test never renamed
+   into another's row (C-TRACE-12). A registration whose name is no string
+   literal, nor a constant that holds one, is a finding unless a
+   wrapper's caller -- a function's or a binding's closure's -- or a
+   table names the test. Each
    requirement in force whose code meets it is verified, for each
    technique of its `test:` clauses, by a test whose line names it and
    whose `Technique:` list names the technique by rule 6's name, its
    first term (rule C-TRACE-3); or the pair is a row of
-   `ci/unverified-requirements.tsv`, which names exactly the pairs owed
-   and, as the other list, only shrinks (rule C-TRACE-12).
+   `ci/unverified-requirements.tsv`, which names exactly the pairs owed,
+   written by the same command, and, as the other list, only shrinks
+   (rule C-TRACE-12).
 5. **The kinds of test, and when each is required:** (C-TRACE-3)
 
    | Kind | What it establishes | Required |
@@ -12171,7 +12179,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
    | endurance | no resource grows over the long run | for every image of the example library (M0.46), so that every module runs the long run: at least 36 hours of machine time (Q-266, M0.78), its slopes judged ([M0.138](docs/planning/the-long-run.md#its-resources-judged-by-their-slope)) |
    | mutation | the tests notice a change of the code | for the core's changed lines in stage 2, the core in stage 3, and all code continuously, on the build machines' idle class (§7) |
 
-   **Read in stage 1.** The repository's rule C-SPEC-4 (§7a.5) holds
+   **Read in stage 1.** A repository rule (C-SPEC-4) (§7a.5) holds
    the vault's and the TPM's fault injection: a requirement of the areas
    VAULT and TPM in force and met whose Verified by names
    `fault-injection` is traced by a test whose trace names its id and
@@ -12427,7 +12435,7 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     entry a fix's `Escape` names; the `lint` stage's rules C-ESCAPES-1,
     which holds the ledger's tables of the words, and the escape classes
     of its escapes by month, to `atomos_conformance::faults` and the
-    impacts to rule 13's keys, and C-ESCAPES-2, which holds each entry
+    impacts to rule 13's keys, and the rule (C-ESCAPES-2) that holds each entry
     to them, an escape by the order of its places, its level to the
     book's, where it was seen and its regression's red said, its remedy
     typed, an environment not modelled to the table of differences, and
@@ -12804,7 +12812,7 @@ the brain; §8a binds the manual.
   Examples as headings of level two, those and no others, in that order,
   so that a maintainer finds the same thing in the same place on every
   page and a kind added brings its page whole.
-- **Every command its examples** (C-DOCS-2, STD-DOC-10): every command
+- **Every command its examples** (C-DOCS-2) (STD-DOC-10): every command
   people see, a group of commands included, has at least one example,
   declared once in `atomos_cli::examples` and derived into its `--help`
   and its page of the manual's command reference; each is parsed by the
@@ -13827,7 +13835,7 @@ on): a rule of `atomos-conformance` over the tree the index holds, or a job
 of `atomos-ci`, with its breakers -- never a function of `ci/legacy.sh` or a
 script of `ci/`. A check of the script is changed there only (C-RULES-6) to mend it,
 until its slice ports it. Two rules over a change (class B, stage 1)
-hold it. **C-LEGACY-1**: `ci/legacy.sh` only shrinks. Each commit of a
+hold it. **The script only shrinks** (C-LEGACY-1): `ci/legacy.sh` only shrinks. Each commit of a
 change, and the change as a whole, holds the script's lines -- the last too
 where no line feed ends it --, its shell functions -- every definition bash
 reads wherever a command begins, nested and planted ones too, none in a
@@ -13836,7 +13844,7 @@ quote, a comment or a here-document -- and its checks, the functions named
 no line more. A mend gives back in its commit the lines and functions it
 takes, and a commit that writes the script where the tree before holds
 none, once it is deleted with its last stage (slice CI-8), fails. The rule
-bounds that one path. **C-LEGACY-2**: no commit adds a shell file under
+bounds that one path. **No shell file is added** (C-LEGACY-2): no commit adds a shell file under
 `ci/` -- one named `.sh`, or whose `#!` line names a shell --, none written
 anew and none renamed there; a script of `ci/` that stands, a machine's
 set-up or a release's step, is mended in place, and the script itself is
@@ -13966,7 +13974,7 @@ than after a QEMU boot, and the tiers that run each (C-PIPELINE-5):
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9), a fix's fault named in the escape ledger's words and an escape's entry added by its own commit (§7a rule 14) | commit, feature, release |
 | `format` | rustfmt: in the commit tier over the packages the change touched since its newest ancestor on `develop`, where the tree has a staged or changed file; every package where the tree is clean -- HEAD as it stands, a commit judged: a train's, a landing's tip -- and where the change touches the toolchain's pin, the workspace's manifest, a configuration of rustfmt's out of every package or the job's own code (`atomos_ci::touched`); every package in the other tiers | commit, feature, release |
-| `lint` | the order rules -- derive order (rule C-FORM-3), import groups (rule C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each core technology's one owner, its libraries, replaced packages and primitives, and every format read fuzzed through its owner (rules C-TECHNOLOGIES-1, C-FORMATS-2), a format of ours naming itself -- no first line or magic ending in a digit, no member of a serde type or a `json!` document given a version the program fixes, no member naming a version compared or matched with one or with the program's own -- but a format's that is not ours, the items of its row's `versions:` in `ci/technologies.tsv` with its `standard:` (C-FORMATS-3, §13a), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), the system's manager addressed by its well-known name only in the files that hold the system bus (C-MANAGER-1, §3 the system's manager), the kernel's accounts of memory and of the processors -- a control group's `memory.current`, `memory.stat`, `memory.peak` and `memory.events`, `/proc/stat` and `/proc/meminfo` -- named only by their owners (C-FORMATS-4, §4), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), no secret printed (C-SECRET-1, §5d.48), a secret compared in constant time (C-SECRET-2, §5d rule 56), no secret said (C-SECRET-3, §5d rule 57), the desktop's one motion (C-MOTION-1, §5d.49), every ordering weaker than SeqCst given its reason on the line above it (C-ORDERING-1, §7a rule 13 orderings), every OpenAPI document of the workspace held to the API Standard's rules whose check is `lint` (C-API-2, Q-355), no global with interior mutability in the user interface library's crates, the crates on its runtime and their components' (C-GLOBALS-1, §5d rule 54), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10), every requirement of the vault and the TPM in force and met whose technique is `fault-injection` traced by a test of that technique or a debt on `ci/fault-injection-owed.tsv` (C-SPEC-4, §7a.5) and, on the change's last tree on the day of the run, the table of cited standards (C-SPEC-6, §7a.2) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), the terminal emulator's tables -- its commands, its modes, its colour names -- what VTE's lists and X.Org's rgb.txt make of them (C-TERMINAL-1, §5d rule 7), every type the configuration's reader reads from text reached from a file a person writes, each field read by its type and destructured by its type's description, bound by its name and given to a `Field::of`, `_` only where serde skips it (C-SCHEMA-1, §11c), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), every picture of the manual pinned to its source's bytes (C-PICTURES-1, §8a), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (rule C-FORM-1), a crate root's attributes (rule C-FORM-2), every `Result` in a signature naming its error (rule C-ERROR-1) -- and every budget a row of `ci/budgets.tsv` in its form, on its measurement record, its instrument and breaker in the crates, every scenario of the bench with its processor time's shift and its wall time's (C-BUDGETS-1, §5d rule 45); every program an image carries carried with every program whose interface its code asks, or waiting for it by name (C-SHIPPING-1, §5 shipping); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5) and its guard in every build (C-PROCESSOR-2, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), the kit's writer of GLib's messages first in every program on GTK (R13.4), no app's settings keeping its window's size (R23.13), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once and a test's body written once (C-TESTCODE-3 and C-TESTCODE-19, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one, and every test that asks it a row of `ci/oracles-asked.tsv`, every row such a test (C-ORACLES-2, §7), the tree's pins, `ci/pins.tsv`, the rows its sources write -- the toolchain's pin, the list of the host's tools, Vale's installer and the adopted crates' manifests -- each word in its form (C-PINS-1, §2), every absolute budget a row of `ci/budgets.tsv` the judgement measures, scoped to its test, and every such row a budget's test, and every other test that reads processor time a row of `ci/processor-time-tests.tsv` by its kind (C-BUDGETS-3, §5d rule 45); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), every outermost reader of `ci/outermost-readers.tsv` fed raw by a fuzz target that calls it, or a debt, and every driver in a row (C-FUZZ-2, §7 outermost readers), every bound of an answer to a datagram anyone may send an item its crate defines, a constant of its row's factor (C-AMPLIFICATION-1, §12), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10), every formal model's announcements in their form (C-MODELS-1, §7 formal models) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), every claim the protection matrix names a cell's one the claims' derivation makes, so that a cell without its claim fails here (C-PROTECTION-1, M5.69), a helper two places need written once (C-HELPERS-1 and C-HELPERS-3 to C-HELPERS-5, §5d rules 8, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13), a setting's handle made only in a constant, so that an unsound definition stops the build (C-SETTINGS-1, decision 0410 point 1) and the hardening of the units atomos writes, a program's `opens_beneath` among it (C-HARDENING-1 to C-HARDENING-4, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (rules C-TEST-44, C-CODE-44), every literal duration of a test a pause or its subject on `ci/test-durations.tsv`, never a timeout (C-TEST-35, §5d rule 35), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines), no read of the journal that selects a program that ends by its unit, nor a run by its invocation (C-JOURNAL-1, §12d), the stop told to systemd by atomos-journal's `last_words` alone (C-JOURNAL-2, §12d), no writer of the journal in the desktop's apps' and session's code, or a crate's that links GLib, reading, capturing or handed a person's content -- a path, a title, a name, a file's address -- nor, in a crate that links GLib, saying an error but by a GLib-aware form, or a file of it taking `atomos_journal` or `atomos_error` in by a glob (C-JOURNAL-3, §12d), a civil date, a count of days and a moment's time of day worked out by jiff alone, the engine's moments past 9999 the one declared place (C-CALENDAR-1, §4 one calendar), and a window test named for what is said waiting for its journal entry or listed in `ci/said-tests.tsv` (C-TESTCODE-7, §5d rule 27 said); every row of a list of `ci/` naming what the tree has, by the kinds its header declares, and every word of `clippy.toml`'s `doc-valid-idents` one a documentation comment writes (C-LISTS-3, §10); no port a test writes bound on the network its binary shares (C-PORTS-1, §5d rule 37 written ports); a golden compared and written by `atomos_testkit::golden` alone (C-GOLDEN-1, §5d rule 32 blessing); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51); and the escape ledger's words those of `atomos_conformance::faults`, its impacts rule 13's keys (C-ESCAPES-1, §7a rule 14), and each of its entries an escape in those words, its level the book's, where it was seen and its regression's red said, its remedy typed, an environment not modelled a row of the table of differences (C-ESCAPES-2, §7a rule 14); every cited rule's id defined by a book, once, every rule held by a check that names it or by review with why, every id kept (rules C-RULES-1, C-RULES-2 and C-RULES-3, the registry, the preamble); every test's trace in its one form (rule C-TRACE-2, §7a rule 4); the traceability check: every test traced (rule C-TRACE-1, §7a rule 4) and every requirement verified by its techniques (rule C-TRACE-3, §7a rules 4 and 6), each list of what is owed only shrinking against its base (rule C-TRACE-12); and the documentation's two rules that read every Rust file's tokens, here where they are lexed once for all the stage's rules rather than a second time in `docs` (roadmap M0.532): the links of the code's documentation comments (rule C-DOCS-8) and the runtime catalogue's entries and the journal's messages each raised once, with unique identifiers (rule C-WARNINGS-2): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order (rule C-FORM-3), import groups (rule C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), each core technology's one owner, its libraries, replaced packages and primitives, and every format read fuzzed through its owner (rules C-TECHNOLOGIES-1, C-FORMATS-2), a format of ours naming itself -- no first line or magic ending in a digit, no member of a serde type or a `json!` document given a version the program fixes, no member naming a version compared or matched with one or with the program's own -- but a format's that is not ours, the items of its row's `versions:` in `ci/technologies.tsv` with its `standard:` (C-FORMATS-3, §13a), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), the system's manager addressed by its well-known name only in the files that hold the system bus (C-MANAGER-1, §3 the system's manager), the kernel's accounts of memory and of the processors -- a control group's `memory.current`, `memory.stat`, `memory.peak` and `memory.events`, `/proc/stat` and `/proc/meminfo` -- named only by their owners (C-FORMATS-4, §4), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), no secret printed (C-SECRET-1, §5d.48), a secret compared in constant time (C-SECRET-2, §5d rule 56), no secret said (C-SECRET-3, §5d rule 57), the desktop's one motion (C-MOTION-1, §5d.49), every ordering weaker than SeqCst given its reason on the line above it (C-ORDERING-1) (§7a rule 13 orderings), every OpenAPI document of the workspace held to the API Standard's rules whose check is `lint` (C-API-2) (Q-355), no global with interior mutability in the user interface library's crates, the crates on its runtime and their components' (C-GLOBALS-1, §5d rule 54), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10), every requirement of the vault and the TPM in force and met whose technique is `fault-injection` traced by a test of that technique or a debt on `ci/fault-injection-owed.tsv` (C-SPEC-4, §7a.5) and, on the change's last tree on the day of the run, the table of cited standards (C-SPEC-6, §7a.2) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), the terminal emulator's tables -- its commands, its modes, its colour names -- what VTE's lists and X.Org's rgb.txt make of them (C-TERMINAL-1) (§5d rule 7), every type the configuration's reader reads from text reached from a file a person writes, each field read by its type and destructured by its type's description, bound by its name and given to a `Field::of`, `_` only where serde skips it (C-SCHEMA-1, §11c), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), every picture of the manual pinned to its source's bytes (C-PICTURES-1, §8a), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (rule C-FORM-1), a crate root's attributes (rule C-FORM-2), every `Result` in a signature naming its error (rule C-ERROR-1) -- and every budget a row of `ci/budgets.tsv` in its form, on its measurement record, its instrument and breaker in the crates, every scenario of the bench with its processor time's shift and its wall time's (C-BUDGETS-1, §5d rule 45); every program an image carries carried with every program whose interface its code asks, or waiting for it by name (C-SHIPPING-1, §5 shipping); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5) and its guard in every build (C-PROCESSOR-2, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), the kit's writer of GLib's messages first in every program on GTK (R13.4), no app's settings keeping its window's size (R23.13), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), every key of the desktop's schemas held to its row of `docs/desktop/settings.tsv` within GNOME's bound (R1.8), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once and a test's body written once (C-TESTCODE-3 and C-TESTCODE-19, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33), every package of the oracles' list pinned in its lock (C-ORACLES-1, §7) and an oracle test that asks the pinned environment run by `pinned` groups alone, each such group running one, and every test that asks it a row of `ci/oracles-asked.tsv`, every row such a test (C-ORACLES-2, §7), the tree's pins, `ci/pins.tsv`, the rows its sources write -- the toolchain's pin, the list of the host's tools, Vale's installer and the adopted crates' manifests -- each word in its form (C-PINS-1, §2), every absolute budget a row of `ci/budgets.tsv` the judgement measures, scoped to its test, and every such row a budget's test, and every other test that reads processor time a row of `ci/processor-time-tests.tsv` by its kind (C-BUDGETS-3, §5d rule 45); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), an example a library's root documentation runs, or its debt on `ci/root-examples.tsv` (C-EXAMPLES-1, §5d rule 5's example), every fuzz target's record of its format's checksums, recomputed or a debt on `ci/fuzz-checksums.tsv` (C-CHECKSUMS-1, §7 checksummed formats), every outermost reader of `ci/outermost-readers.tsv` fed raw by a fuzz target that calls it, or a debt, and every driver in a row (C-FUZZ-2, §7 outermost readers), every bound of an answer to a datagram anyone may send an item its crate defines, a constant of its row's factor (C-AMPLIFICATION-1, §12), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10), every formal model's announcements in their form (C-MODELS-1, §7 formal models) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), every claim the protection matrix names a cell's one the claims' derivation makes, so that a cell without its claim fails here (C-PROTECTION-1) (M5.69), a helper two places need written once (C-HELPERS-1 and C-HELPERS-3 to C-HELPERS-5, §5d rules 8, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13), a setting's handle made only in a constant, so that an unsound definition stops the build (C-SETTINGS-1) (decision 0410 point 1) and the hardening of the units atomos writes, a program's `opens_beneath` among it (C-HARDENING-1 to C-HARDENING-4, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2) (§7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (rules C-TEST-44, C-CODE-44), every literal duration of a test a pause or its subject on `ci/test-durations.tsv`, never a timeout (C-TEST-35, §5d rule 35), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines), no read of the journal that selects a program that ends by its unit, nor a run by its invocation (C-JOURNAL-1, §12d), the stop told to systemd by atomos-journal's `last_words` alone (C-JOURNAL-2, §12d), no writer of the journal in the desktop's apps' and session's code, or a crate's that links GLib, reading, capturing or handed a person's content -- a path, a title, a name, a file's address -- nor, in a crate that links GLib, saying an error but by a GLib-aware form, or a file of it taking `atomos_journal` or `atomos_error` in by a glob (C-JOURNAL-3, §12d), a civil date, a count of days and a moment's time of day worked out by jiff alone, the engine's moments past 9999 the one declared place (C-CALENDAR-1, §4 one calendar), and a window test named for what is said waiting for its journal entry or listed in `ci/said-tests.tsv` (C-TESTCODE-7, §5d rule 27 said); every row of a list of `ci/` naming what the tree has, by the kinds its header declares, and every word of `clippy.toml`'s `doc-valid-idents` one a documentation comment writes (C-LISTS-3, §10); no port a test writes bound on the network its binary shares (C-PORTS-1, §5d rule 37 written ports); a golden compared and written by `atomos_testkit::golden` alone (C-GOLDEN-1, §5d rule 32 blessing); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51); and the escape ledger's words those of `atomos_conformance::faults`, its impacts rule 13's keys (C-ESCAPES-1, §7a rule 14), and each of its entries an escape in those words, its level the book's, where it was seen and its regression's red said, its remedy typed, an environment not modelled a row of the table of differences (C-ESCAPES-2, §7a rule 14); every cited rule's id defined by a book, once, every rule held by a check that names it or by review with why, every id kept (rules C-RULES-1, C-RULES-2 and C-RULES-3, the registry, the preamble); every test's trace in its one form (rule C-TRACE-2, §7a rule 4); the traceability check: every test traced (rule C-TRACE-1, §7a rule 4) and every requirement verified by its techniques (rule C-TRACE-3, §7a rules 4 and 6), each list of what is owed only shrinking against its base (rule C-TRACE-12); and the documentation's two rules that read every Rust file's tokens, here where they are lexed once for all the stage's rules rather than a second time in `docs` (roadmap M0.532): the links of the code's documentation comments (rule C-DOCS-8) and the runtime catalogue's entries and the journal's messages each raised once, with unique identifiers (rule C-WARNINGS-2): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (rule C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of a binding crate held by a running test (rule C-UNSAFE-2), the binding crates read from the table of binding crates (§3), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; every key of a manifest's tables of dependencies named by the code it is for, C-DEPS-4, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; the test programs' line tables and their compression, C-PROFILE-1, §2; and §4's three fences around the cryptography crate, C-CRYPTO-1, C-CRYPTO-2 and C-CRYPTO-3, and every program's revocation source, C-CRYPTO-4; the text stack's libraries and their tables of Unicode, C-UNICODE-2, §6b; and what atomos's Rust names of an upstream adopted in part, C-ADOPTED-1, §5d rule 47), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); what a release ships linking neither the cache epochs' crate nor a reading of TOML (C-CRATES-4, §5); the CI's driver linking what decision 0200's table lists for it, and nothing beside (C-CRATES-5, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's, and the page of the dependency tables held to what the index's sources and those graphs' licences write, each row that differs named with its source (§4); `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete` over every crate and the fuzz targets in the feature and release tiers, C-DEPS-4 judging every manifest in the commit tier in its place; the advisories against adopted code (`cargo xtask __adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file, at the path the tree has it -- and in a version of the history at the path Git's renames since that commit take to it, each rename's new version still holding the finding, so that a file moves with its row in one change (C-SECRET-5) | commit, feature, release |
@@ -15479,7 +15487,7 @@ to it is never read as waiting on open work: the test of the roadmap's
 reader in atomos-conformance names each such row without a mark, but for
 the rows whose own work goes on, each named there with why.
 
-**C-LISTS-3** (class P, stage 1, `atomos-conformance`): a cell of a
+(C-LISTS-3) (class P, stage 1, `atomos-conformance`): a cell of a
 column whose kind its list's header declares that names nothing the tree
 has -- a path gone or misspelt, a crate no lock holds, an item its file
 no longer defines, a mutated function its file no longer names, a tool's
@@ -15616,7 +15624,7 @@ keyed columns -- and the change fails. A column is renamed or dropped
 openly: the new declaration with the owner's grant on a row of the list,
 as for any widening.
 
-**C-LISTS-4** (class P, stage 1, `atomos-conformance`) holds Q-715's
+(C-LISTS-4) (class P, stage 1, `atomos-conformance`) holds Q-715's
 standing grant to what the owner granted: the doubles that stood on
 develop when the one-technology rule came (D-20261226-2249; the
 coordinator's ruling of 2026-12-28 03:56, nothing newly doubled is laid,
@@ -16670,7 +16678,7 @@ sequence or generation, a minimum, an expiry -- is bounded where it is
 taken: by the reader's own clock, by one step, or by the authority's own
 value. Where no bound exists, it is kept per authority, so that a change
 of that authority re-bases it. A bound the signer keeps never stands in
-for the reader's** (C-KEPT-1; attack-r18, 2026-12-30). A signature
+for the reader's** (C-KEPT-1) (attack-r18, 2026-12-30). A signature
 proves who signed, not that what was signed is sane: whoever holds a copy
 of a signing key signs a version numbered `u64::MAX`, and a reader that
 keeps the highest it saw refuses every genuine one after it as a
@@ -16724,7 +16732,7 @@ rule over the tree reads positively.
 
 **What atomos sends for a datagram anyone may send it is at most a stated
 factor of that datagram, or its bound says why it is more**
-(C-AMPLIFICATION-1; archreview-r123 R123-7). A datagram's source is
+(C-AMPLIFICATION-1) (archreview-r123 R123-7). A datagram's source is
 whatever its sender writes there, so a server or a reflector that answers
 an unauthenticated datagram with more than it heard lends a stranger its
 bandwidth against a third host: the mDNS reflector, its responses written
@@ -17992,7 +18000,7 @@ goes by the native protocol with its `CODE_FILE` and `CODE_LINE`, whether
 the program ever tells `READY=1` or not; an entry with fields of its own
 always does.
 
-**A program's last words follow its stop** (C-JOURNAL-2, [decision
+**A program's last words follow its stop** (C-JOURNAL-2) ([decision
 0256](docs/decisions/0256-one-standard-of-logging-and-diagnosis.md) §1,
 "The last entries of a program that ends"). A program tells systemd it
 stops -- asked to, or of itself, on the error its main ends with, whether
@@ -18011,7 +18019,7 @@ a string literal, in code or a macro's tokens, one of whose lines is
 `STOPPING=1`. Beyond the reading, and held by review: the word made at
 run time, and a last line said with no stop told at all.
 
-**No entry holds a person's content** (REQ-SEC-250; the owner's
+**No entry holds a person's content** (C-JOURNAL-3) (REQ-SEC-250; the owner's
 D-20261225-0413 as the coordinator reads it for the journal: secrets, a
 document's content and its name never in a log, at debug level too). A
 document's name, a path below a person's home, a window's or a document's

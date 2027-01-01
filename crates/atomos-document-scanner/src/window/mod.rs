@@ -1514,7 +1514,7 @@ mod tests {
 
     use super::{Work, panicked};
 
-    /// Verifies: R12.2, R13.2 (the desktop's rulebook) for the Document
+    /// Verifies: R12.2, R13.2. (the desktop's rulebook) for the Document
     /// Scanner, whose worker's panic ended the app before (archreview-r45
     /// P-4). Technique: equivalence partitioning -- the three kinds of
     /// work a worker does for the window. Oracle: specification -- each

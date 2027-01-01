@@ -8,7 +8,7 @@
 
 use atomos_document_scanner::scanning::{self, Panicked};
 
-/// Verifies: R12.2 (the desktop's rulebook).
+/// Verifies: R12.2. (the desktop's rulebook).
 /// Technique: equivalence partitioning -- an answer.
 /// Oracle: specification -- the answer as the worker gave it.
 #[test]
@@ -16,7 +16,7 @@ fn a_worker_s_answer_is_taken_as_it_gave_it() {
     assert_eq!(scanning::joined::<u32>(Ok(7)), Ok(7));
 }
 
-/// Verifies: R12.2 (the desktop's rulebook).
+/// Verifies: R12.2. (the desktop's rulebook).
 /// Technique: equivalence partitioning -- each payload a panic carries:
 /// a literal, a formatted message, a value of another type. Oracle:
 /// specification -- an error saying the panic's message; this thread
@@ -44,7 +44,7 @@ fn a_worker_s_panic_is_answered_as_an_error_saying_it() {
     );
 }
 
-/// Verifies: R12.2 (the desktop's rulebook), end to end: work on GIO's
+/// Verifies: R12.2. (the desktop's rulebook), end to end: work on GIO's
 /// pool that panics, awaited on a main context, answers the error and
 /// the context's thread lives on. Technique: state transition -- a
 /// worker's panic crossing to the awaiting thread. Oracle: specification.

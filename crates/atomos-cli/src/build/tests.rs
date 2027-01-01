@@ -127,7 +127,7 @@ fn the_engine_s_stages_are_steps_of_the_route_from_its_first_on() {
 /// record's requirements say it, and say it nowhere else (C-DOCS-4;
 /// state: a build with key material made and one without).
 ///
-/// Verifies: STD-DOC-17.
+/// Verifies: STD-DOC-17, C-DOCS-4.
 #[test]
 fn a_build_ends_with_the_hardware_its_image_needs() {
     let directory = tempfile::Builder::new()

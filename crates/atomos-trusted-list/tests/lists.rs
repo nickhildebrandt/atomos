@@ -963,14 +963,14 @@ fn a_list_is_current_until_its_next_update_and_never_older_than_the_one_taken() 
     assert!(matches!(error, Error::Closed), "{}", said(&error));
 }
 
-/// Verifies: REQ-SIGN-159. Technique: partition of the signers a lock was
-/// taken under -- the list's own, another the authority names beside it,
-/// one it names no more -- each at the list's number plus one and at the
-/// most a number holds, and of the territory it was taken of. Oracle:
-/// CONTRIBUTING §12 (C-KEPT-1) and decision 0321 as amended 2026-12-30:
-/// TS 119 612 goes on counting across the signers named at once (clause
-/// 5.3.2), a lock taken under a signer no longer named stops counting, and
-/// a lock is of its territory's lists alone.
+/// Verifies: REQ-SIGN-159, C-KEPT-1. Technique: partition (of the signers
+/// a lock was taken under -- the list's own, another the authority names
+/// beside it, one it names no more -- and of the territory it was taken
+/// of), boundary (the list's number plus one and the most a number holds).
+/// Oracle: specification (CONTRIBUTING §12, C-KEPT-1, and decision 0321 as
+/// amended 2026-12-30: TS 119 612 goes on counting across the signers
+/// named at once, clause 5.3.2; a lock taken under a signer no longer
+/// named stops counting; a lock is of its territory's lists alone).
 #[test]
 fn a_list_is_held_to_the_locks_of_the_signers_its_authority_names_now() {
     let lotl = lotl();
@@ -1094,16 +1094,16 @@ fn picked(named: u8, pick: usize) -> usize {
 
 proptest::proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Verifies: REQ-SIGN-159. Technique: property, state-based
-    /// (CONTRIBUTING §7a rule 11, C-KEPT-1): a series in which the LOTL
-    /// names one signer, two or three at once and rotates them, the
-    /// signers named sign the territory's lists in its order, and lists
-    /// numbered `u64::MAX` are signed with copies of their keys among
-    /// them, each list taken locked under its signer. Oracle: decision 0321
+    /// Verifies: REQ-SIGN-159, C-KEPT-1. Technique: property (state-based,
+    /// CONTRIBUTING §7a rule 11: a series in which the LOTL names one
+    /// signer, two or three at once and rotates them, the signers named
+    /// sign the territory's lists in its order, and lists numbered
+    /// `u64::MAX` are signed with copies of their keys among them, each
+    /// list taken locked under its signer). Oracle: invariant (decision 0321
     /// as amended 2026-12-30: every genuine list is taken unless a signer
     /// the LOTL names now signed one numbered past it, whichever named
     /// signer signs -- TS 119 612 counts on across them -- and once the LOTL
-    /// names none that did, every genuine list is taken again.
+    /// names none that did, every genuine list is taken again).
     #[test]
     fn every_genuine_list_is_taken_once_the_lotl_names_no_signer_that_signed_one_at_the_most(
         first in 1u8..8,

@@ -1,30 +1,31 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The traceability check (roadmap M0.131; decision 0259 §2 and §7a.4,
-//! decision 0279 §1, §2 and §5; CONTRIBUTING §7a rules 4 and 6): every
+//! decision 0279 §1, §2 and §5; CONTRIBUTING §7a rules 4, 6 and 7): every
 //! test traced to what it verifies, and every requirement in force
 //! verified by the techniques its row demands -- on the one reader of the
-//! trace ([`crate::trace`]) and the registry's books
-//! ([`crate::registry::Books`]), never a reader of its own. The ids are
-//! the registry's: C-TRACE-1 and C-TRACE-3 are the rules of §7a the checks
-//! hold, C-TRACE-12 the lists' rule beside them.
+//! trace ([`crate::trace`]) and the registry's books (`registry::Books`),
+//! never a reader of its own. The ids are the registry's: C-TRACE-1 and
+//! C-TRACE-3 are the rules of §7a the checks hold, C-TRACE-12 the lists'
+//! rule beside them.
 //!
-//! - [`TESTS`], C-TRACE-1: every test of the suite ([`suite`]) says in its
+//! - `TESTS`, C-TRACE-1: every test of the suite (`suite`) says in its
 //!   documentation, in the one trace form, what it verifies -- each id a
 //!   requirement in force or a rule of the registry's books, each
 //!   technique by a name of rule 6's table (CONTRIBUTING's, as the book's
-//!   [`crate::specification::Vocabulary`] reads it) -- or is a row of
+//!   `specification::Vocabulary` reads it), and on each line the one
+//!   oracle that decides it by a word of rule 7's table -- or is a row of
 //!   `ci/untraced-tests.tsv`, the tests that owe their trace. The list
 //!   names exactly those: a row whose test carries its trace now, or whose
 //!   test is gone, is taken off.
-//! - [`REQUIREMENTS`], C-TRACE-3: every requirement in force whose code
+//! - `REQUIREMENTS`, C-TRACE-3: every requirement in force whose code
 //!   meets it -- `in force; not met until <row>` is carried, not untested
 //!   -- is verified, for each technique its `test:` clauses demand, by a
 //!   test that names it in its `Verifies:` line and the technique in its
 //!   `Technique:` list; or the pair is a row of
 //!   `ci/unverified-requirements.tsv`, which names exactly the pairs owed.
 //!
-//! - [`LISTS`], C-TRACE-12, over a change: each list names no subject its
+//! - `LISTS`, C-TRACE-12, over a change: each list names no subject its
 //!   base's list does not -- no test, no pair -- so that it only shrinks:
 //!   a test the change adds, moves or renames carries its trace, and a
 //!   requirement it adds is verified. C-LISTS-2 lets a debt's subject be
@@ -39,6 +40,7 @@
 //! whole tree, since a row of its list rests on every file.
 
 mod cases;
+mod debts;
 mod harness;
 mod suite;
 
@@ -48,6 +50,8 @@ use self::suite::Test;
 use crate::registry::{Books, Defined};
 use crate::specification::{CONTRIBUTING, Vocabulary};
 use crate::{Cases, Change, ChangeRule, Class, Compared, Finding, Reach, Reads, Rule, Set, Tree};
+
+pub use self::debts::{GENERATOR, Owed, owed, places};
 
 /// The id of the rule over the tests.
 const TESTS_ID: &str = "C-TRACE-1";
@@ -59,20 +63,22 @@ const REQUIREMENTS_ID: &str = "C-TRACE-3";
 const LISTS_ID: &str = "C-TRACE-12";
 
 /// The tests that owe their trace.
-pub(crate) const UNTRACED: &str = "ci/untraced-tests.tsv";
+pub const UNTRACED: &str = "ci/untraced-tests.tsv";
 
 /// The requirements' techniques no test uses yet.
-pub(crate) const UNVERIFIED: &str = "ci/unverified-requirements.tsv";
+pub const UNVERIFIED: &str = "ci/unverified-requirements.tsv";
 
 /// The rule over the tests.
 pub(crate) const TESTS: Rule = Rule {
     id: TESTS_ID,
     statement: "every test -- a libtest test, a harness's test, a fuzz target -- names what it \
                 verifies in a paragraph of its own, `Verifies: <id>`, read whole, each id a \
-                requirement in force or a rule of the registry's books and each technique a name \
-                of rule 6's table; or it is a row of ci/untraced-tests.tsv, which names exactly \
+                requirement in force or a rule of the registry's books, each technique a name \
+                of rule 6's table and on each line the one oracle by a word of rule 7's table; or \
+                it is a row of ci/untraced-tests.tsv, which names exactly \
                 the tests that owe their trace",
-    verifies: &["REQ-CI-473", "REQ-CI-477"],
+    // Rule 7's oracle by its word, the part of C-TRACE-6 a reading holds.
+    verifies: &["REQ-CI-473", "REQ-CI-477", "C-TRACE-6"],
     class: Class::TestRegistry,
     set: Set::Lint,
     reach: Reach::Tree,
@@ -185,8 +191,9 @@ fn take(
 }
 
 /// What is wrong with the trace of `test` against `books` and rule 6's
-/// `techniques`, a sentence each; none where it is traced.
-fn untraced(test: &Test, books: &Books, techniques: &BTreeSet<String>) -> Vec<String> {
+/// techniques and rule 7's oracles of `vocabulary`, a sentence each; none
+/// where it is traced.
+fn untraced(test: &Test, books: &Books, vocabulary: &Vocabulary) -> Vec<String> {
     let Some(said) = &test.said else {
         return vec![
             "runs a closure, or a function its target's files do not define once by its path, \
@@ -233,7 +240,7 @@ fn untraced(test: &Test, books: &Books, techniques: &BTreeSet<String>) -> Vec<St
     }
     for verification in &said.verifications {
         for technique in &verification.techniques {
-            if !techniques.contains(technique) {
+            if !vocabulary.techniques.contains(technique) {
                 wrong.push(format!(
                     "names {technique} as a technique, which is no name of rule 6's table \
                      (CONTRIBUTING §7a): write the technique by its name, as `partition` or \
@@ -241,20 +248,131 @@ fn untraced(test: &Test, books: &Books, techniques: &BTreeSet<String>) -> Vec<St
                 ));
             }
         }
+        let line = verification.ids.join(", ");
+        match verification.oracles.as_slice() {
+            [oracle] if vocabulary.oracles.contains(oracle) => {}
+            [] => wrong.push(format!(
+                "names no oracle on its `Verifies: {line}` line: write the one that decides it \
+                 after `Oracle:`, by its word in rule 7's table (CONTRIBUTING §7a), as \
+                 `specification` or `relation`"
+            )),
+            [oracle] => wrong.push(format!(
+                "names {oracle} as the oracle of its `Verifies: {line}` line, which is no word of \
+                 rule 7's table (CONTRIBUTING §7a): write the oracle that decides it by its word, \
+                 as `specification` or `relation`"
+            )),
+            several => wrong.push(format!(
+                "names {} as the oracles of its `Verifies: {line}` line, where a test names the \
+                 one that decides it (CONTRIBUTING §7a rule 7): write that one alone",
+                several.join(" and ")
+            )),
+        }
     }
     wrong
+}
+
+/// A test of the suite, and what is wrong with its trace: nothing where it
+/// is traced, and it owes its trace otherwise.
+struct Judged {
+    /// The test.
+    test: Test,
+    /// What is wrong with its trace, a sentence each.
+    wrong: Vec<String>,
+}
+
+/// Every test of `tree`, in the suite's order, judged against the
+/// registry's books and CONTRIBUTING's vocabulary; and the findings of
+/// `rule` for each file the suite cannot read and for each test it cannot
+/// name ([`suite::Suite`]). What C-TRACE-1 holds [`UNTRACED`] to and what
+/// `cargo xtask build generated trace-lists` writes it from: one
+/// computation, so that the list written is the list held.
+fn judged(tree: &Tree, rule: &'static str) -> (Vec<Judged>, Vec<Finding>, Vec<Finding>) {
+    let suite::Suite {
+        tests,
+        unread,
+        unnamed,
+    } = suite::of(tree, rule);
+    let books = Books::of(tree);
+    let vocabulary = crate::specification::text(tree, CONTRIBUTING)
+        .map_or_else(Vocabulary::default, |text| Vocabulary::read(&text));
+    let judged = tests
+        .into_iter()
+        .map(|test| Judged {
+            wrong: untraced(&test, &books, &vocabulary),
+            test,
+        })
+        .collect();
+    (judged, unread, unnamed)
+}
+
+/// A technique a requirement in force and met demands of its tests.
+struct Demanded {
+    /// The requirement's id.
+    id: String,
+    /// The technique.
+    technique: String,
+    /// The page the requirement is written in, from the root.
+    path: String,
+    /// Its row's line there.
+    line: usize,
+    /// Whether some test verifies the requirement, with this technique or
+    /// another.
+    verified: bool,
+    /// Whether a test of it names the technique: the pair is owed where
+    /// none does.
+    used: bool,
+}
+
+/// Every technique each requirement in force and met of `tree` demands, in
+/// the order of the requirements and of their techniques' names, each with
+/// whether `tests` use it. What C-TRACE-3 holds [`UNVERIFIED`] to and what
+/// `cargo xtask build generated trace-lists` writes it from: one computation.
+fn demanded(tree: &Tree, tests: &[Test]) -> Vec<Demanded> {
+    let mut used: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
+    for said in tests.iter().filter_map(|test| test.said.as_ref()) {
+        for verification in &said.verifications {
+            for id in &verification.ids {
+                used.entry(id)
+                    .or_default()
+                    .extend(verification.techniques.iter().map(String::as_str));
+            }
+        }
+    }
+    let mut demanded = Vec::new();
+    for requirement in crate::specification::requirements(tree)
+        .iter()
+        .filter(|requirement| requirement.in_force && requirement.carrier.is_none())
+    {
+        let techniques: BTreeSet<&str> =
+            requirement.techniques.iter().map(String::as_str).collect();
+        let named = used.get(requirement.id.as_str());
+        for technique in techniques {
+            demanded.push(Demanded {
+                id: requirement.id.clone(),
+                technique: technique.to_owned(),
+                path: requirement.path.clone(),
+                line: requirement.line,
+                verified: named.is_some(),
+                used: named.is_some_and(|named| named.contains(technique)),
+            });
+        }
+    }
+    demanded
 }
 
 /// Every test of `tree` that says not whole what it verifies and is no row
 /// of [`UNTRACED`], and every row of it whose test is traced or gone.
 fn tests_traced(tree: &Tree) -> Vec<Finding> {
-    let (tests, mut findings) = suite::of(tree, TESTS_ID);
-    let books = Books::of(tree);
-    let vocabulary = crate::specification::text(tree, CONTRIBUTING)
-        .map_or_else(Vocabulary::default, |text| Vocabulary::read(&text));
+    let (judged, mut findings, unnamed) = judged(tree, TESTS_ID);
+    findings.extend(unnamed);
     let mut owed = rows(tree, UNTRACED);
-    for test in &tests {
-        let wrong = untraced(test, &books, &vocabulary.techniques);
+    // The tests that owe their trace take their rows first, as the
+    // generator writes one for each of them: of two tests of one name in
+    // one file, one traced and one not, the row is the second's.
+    let (owing, traced): (Vec<Judged>, Vec<Judged>) = judged
+        .into_iter()
+        .partition(|judged| !judged.wrong.is_empty());
+    for Judged { test, wrong } in owing.into_iter().chain(traced) {
         match take(&mut owed, &(test.path.clone(), test.name.clone())) {
             Some(line) if wrong.is_empty() => findings.push(finding(
                 TESTS_ID,
@@ -293,54 +411,42 @@ fn tests_traced(tree: &Tree) -> Vec<Finding> {
 /// it names and that is no row of [`UNVERIFIED`], and every row of it that
 /// is not owed.
 fn requirements_verified(tree: &Tree) -> Vec<Finding> {
-    let (tests, mut findings) = suite::of(tree, REQUIREMENTS_ID);
-    let mut used: BTreeMap<&str, BTreeSet<&str>> = BTreeMap::new();
-    for said in tests.iter().filter_map(|test| test.said.as_ref()) {
-        for verification in &said.verifications {
-            for id in &verification.ids {
-                used.entry(id)
-                    .or_default()
-                    .extend(verification.techniques.iter().map(String::as_str));
-            }
-        }
-    }
+    let suite::Suite {
+        tests,
+        unread: mut findings,
+        unnamed,
+    } = suite::of(tree, REQUIREMENTS_ID);
+    findings.extend(unnamed);
     let mut owed = rows(tree, UNVERIFIED);
-    for requirement in crate::specification::requirements(tree)
-        .iter()
-        .filter(|requirement| requirement.in_force && requirement.carrier.is_none())
-    {
-        let id = requirement.id.as_str();
-        let demanded: BTreeSet<&str> = requirement.techniques.iter().map(String::as_str).collect();
-        for technique in demanded {
-            let wanted = !used.get(id).is_some_and(|used| used.contains(technique));
-            match take(&mut owed, &(id.to_owned(), technique.to_owned())) {
-                Some(line) if !wanted => findings.push(finding(
-                    REQUIREMENTS_ID,
-                    UNVERIFIED,
-                    (line, 0),
+    for pair in demanded(tree, &tests) {
+        let Demanded { id, technique, .. } = &pair;
+        match take(&mut owed, &(id.clone(), technique.clone())) {
+            Some(line) if pair.used => findings.push(finding(
+                REQUIREMENTS_ID,
+                UNVERIFIED,
+                (line, 0),
+                format!(
+                    "names {id} and {technique}, which a test of it names now: take the row off"
+                ),
+            )),
+            None if !pair.used => findings.push(finding(
+                REQUIREMENTS_ID,
+                &pair.path,
+                (pair.line, 0),
+                if pair.verified {
                     format!(
-                        "names {id} and {technique}, which a test of it names now: take the row off"
-                    ),
-                )),
-                None if wanted => findings.push(finding(
-                    REQUIREMENTS_ID,
-                    &requirement.path,
-                    (requirement.line, 0),
-                    if used.contains_key(id) {
-                        format!(
-                            "{id} demands the technique {technique}, which no test that \
-                             verifies it names in its `Technique:` list: write the test, or name \
-                             the technique where a test uses it"
-                        )
-                    } else {
-                        format!(
-                            "{id} is verified by no test, and its row demands the technique \
-                             {technique}: write the test, its `Verifies:` line naming {id}"
-                        )
-                    },
-                )),
-                _ => {}
-            }
+                        "{id} demands the technique {technique}, which no test that verifies it \
+                         names in its `Technique:` list: write the test, or name the technique \
+                         where a test uses it"
+                    )
+                } else {
+                    format!(
+                        "{id} is verified by no test, and its row demands the technique \
+                         {technique}: write the test, its `Verifies:` line naming {id}"
+                    )
+                },
+            )),
+            _ => {}
         }
     }
     for ((id, technique), lines) in owed {
@@ -405,13 +511,38 @@ mod tests {
     use super::{LISTS, REQUIREMENTS, TESTS, UNTRACED, UNVERIFIED};
     use crate::{Day, History, Step, Tree, check_history};
 
+    /// Verifies: REQ-CI-473. Technique: partition (a run of attributes that
+    /// holds both kinds, a `doc` a macro writes, another attribute).
+    /// Oracle: specification (C-TRACE-1 reads an item's own kind of
+    /// documentation, whole where every line is a literal).
+    #[test]
+    fn a_trace_is_read_from_its_own_kind_of_attribute_each_a_literal() {
+        let read = |source: &str, inner: bool| {
+            let (_, tokens) =
+                crate::syntax::lexed("a.rs", source.as_bytes(), super::TESTS_ID).expect("lexed");
+            let tokens: Vec<_> = tokens.stream().into_iter().collect();
+            super::suite::Said::of_tokens(&tokens, inner)
+        };
+        let both = "#![doc = \" Verifies: REQ-CI-1.\"]\n#[doc = \" Verifies: REQ-CI-2.\"]\n\
+                    #[inline]\nfn f() {}\n";
+        assert_eq!(read(both, false).ids, ["REQ-CI-2"]);
+        assert_eq!(read(both, true).ids, ["REQ-CI-1"]);
+        let made = read(
+            "#[doc = concat!(\" Verifies: \", \"REQ-CI-1.\")]\nfn f() {}\n",
+            false,
+        );
+        assert!(!made.whole && made.ids.is_empty());
+    }
+
     /// Rule 6's techniques the generated rows and traces draw from.
     const TECHNIQUES: [&str; 3] = ["partition", "boundary", "property"];
 
-    /// CONTRIBUTING's table of rule 6, holding the techniques drawn from.
+    /// CONTRIBUTING's table of rule 6, holding the techniques drawn from,
+    /// and its table of rule 7, the oracles.
     const VOCABULARY: &str = "| Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n\
                               | `partition` | 5.2.1 | x |\n| `boundary` | 5.2.3 | x |\n\
-                              | `property` | 5.2.10 | x |\n";
+                              | `property` | 5.2.10 | x |\n\n| Oracle | What decides |\n\
+                              | --- | --- |\n| `specification` | x |\n| `relation` | x |\n";
 
     /// A requirement's status, as its row's Status cell writes it.
     const STATUSES: [&str; 3] = [
@@ -473,24 +604,40 @@ mod tests {
     /// Verifies: REQ-CI-473, REQ-CI-477. Technique: decision-table -- the
     /// trace's every state (none, an id in force, one superseded, one no
     /// book defines, a line joined to the summary, a list that runs on, a
-    /// technique by rule 6's name and one by none) against the test listed
-    /// or not. Oracle: specification (CONTRIBUTING
-    /// §7a rule 4: a test owes its trace unless it names, whole, ids in
-    /// force; the list names exactly the tests that owe it).
+    /// technique by rule 6's name and one by none, no oracle, two oracles,
+    /// and an oracle by no word of rule 7) against the test listed or not.
+    /// Oracle: specification (CONTRIBUTING §7a rule 4: a test owes its
+    /// trace unless it names, whole, ids in force and the one oracle that
+    /// decides it; the list names exactly the tests that owe it).
     #[test]
     fn each_state_of_a_trace_and_its_row_meets_its_verdict() {
         let traces = [
             ("", true),
-            ("/// Verifies: REQ-CI-1.\n", false),
-            ("/// Verifies: REQ-CI-1.\n", true),
-            ("/// Verifies: REQ-CI-9.\n", true),
-            ("/// A test.\n/// Verifies: REQ-CI-1.\n", true),
-            ("/// Verifies: REQ-CI-1,\n/// more\n", true),
-            ("/// Verifies: REQ-CI-1. Technique: boundary.\n", false),
+            ("/// Verifies: REQ-CI-1. Oracle: specification.\n", false),
+            ("/// Verifies: REQ-CI-1. Oracle: specification.\n", true),
+            ("/// Verifies: REQ-CI-9. Oracle: specification.\n", true),
             (
-                "/// Verifies: REQ-CI-1. Technique: equivalence partitioning.\n",
+                "/// A test.\n/// Verifies: REQ-CI-1. Oracle: specification.\n",
                 true,
             ),
+            (
+                "/// Verifies: REQ-CI-1,\n/// more\n/// Oracle: specification.\n",
+                true,
+            ),
+            (
+                "/// Verifies: REQ-CI-1. Technique: boundary. Oracle: relation.\n",
+                false,
+            ),
+            (
+                "/// Verifies: REQ-CI-1. Technique: equivalence partitioning. Oracle: relation.\n",
+                true,
+            ),
+            ("/// Verifies: REQ-CI-1. Technique: boundary.\n", true),
+            (
+                "/// Verifies: REQ-CI-1. Oracle: specification, relation.\n",
+                true,
+            ),
+            ("/// Verifies: REQ-CI-1. Oracle: the requirement.\n", true),
         ];
         for (at, (doc, owes)) in traces.iter().enumerate() {
             // The third is superseded on its page.
@@ -515,6 +662,24 @@ mod tests {
                 };
                 assert_eq!(found, expected, "trace {at}, listed {listed}");
             }
+        }
+    }
+
+    /// Verifies: REQ-CI-473. Technique: partition (two tests of one name in
+    /// one file, under two conditions, the traced one written first and
+    /// last). Oracle: specification (CONTRIBUTING §7a rule 4: the list
+    /// names exactly the tests that owe their trace, one row for the one
+    /// twin that owes it, as the generator writes it).
+    #[test]
+    fn of_twins_the_one_that_owes_its_trace_takes_the_row() {
+        let traced = "/// Verifies: REQ-CI-1. Oracle: specification.\n#[cfg(unix)]\n#[test]\n\
+                      fn the_twin() {}\n";
+        let owing = "#[cfg(not(unix))]\n#[test]\nfn the_twin() {}\n";
+        for source in [format!("{traced}{owing}"), format!("{owing}{traced}")] {
+            let listed = tree(&page("in force"), &source, &untraced_row("the_twin"), "");
+            assert_eq!(places(&TESTS, &listed), Vec::new(), "{source}");
+            let unlisted = tree(&page("in force"), &source, "", "");
+            assert_eq!(places(&TESTS, &unlisted).len(), 1, "{source}");
         }
     }
 
@@ -570,7 +735,8 @@ mod tests {
     /// cannot read never passes).
     #[test]
     fn what_cannot_be_read_passes_nothing() {
-        let traced = "/// Verifies: REQ-CI-1. Technique: partition.\n#[test]\nfn one_test() {}\n";
+        let traced = "/// Verifies: REQ-CI-1. Technique: partition. Oracle: specification.\n\
+                      #[test]\nfn one_test() {}\n";
         let mut refused = tree(&page("in force"), traced, "", "");
         refused.insert("crates/atomos-a/src/broken.rs", "fn f() { \"open }");
         assert_eq!(
@@ -597,12 +763,13 @@ mod tests {
             [("docs/specification/ci.md".to_owned(), 3)]
         );
         // Without the specification no id is defined, and without
-        // CONTRIBUTING no technique is named.
+        // CONTRIBUTING no technique and no oracle is named.
         let mut unspecified = Tree::new();
         unspecified.insert("crates/atomos-a/src/lib.rs", traced);
         assert_eq!(
             places(&TESTS, &unspecified),
             [
+                ("crates/atomos-a/src/lib.rs".to_owned(), 3),
                 ("crates/atomos-a/src/lib.rs".to_owned(), 3),
                 ("crates/atomos-a/src/lib.rs".to_owned(), 3)
             ]
@@ -761,7 +928,8 @@ mod tests {
             for (at, (status, mask)) in requirements.iter().enumerate() {
                 writeln!(
                     page,
-                    "| REQ-CI-{at} | x | y | {} | functional.correctness | major | test: {} |",
+                    "| REQ-CI-{} | x | y | {} | functional.correctness | major | test: {} |",
+                    at + 1,
                     STATUSES[*status],
                     techniques(*mask).join(", ")
                 ).expect("a string takes any text");
@@ -773,10 +941,10 @@ mod tests {
             for (number, (ids, mask, listed)) in tests.iter().enumerate() {
                 let name = format!("test_number_{number}");
                 if !ids.is_empty() {
-                    let named: Vec<String> = ids.iter().map(|id| format!("REQ-CI-{id}")).collect();
+                    let named: Vec<String> = ids.iter().map(|id| format!("REQ-CI-{}", id + 1)).collect();
                     writeln!(
                         source,
-                        "/// Verifies: {}. Technique: {}.",
+                        "/// Verifies: {}. Technique: {}. Oracle: specification.",
                         named.join(", "),
                         techniques(*mask).join(", ")
                     ).expect("a string takes any text");
@@ -809,7 +977,8 @@ mod tests {
             for (id, technique) in &listed {
                 writeln!(
                     unverified,
-                    "REQ-CI-{id}\t{technique}\tuntil: 2027-01-31\trow: M0.8\twhy"
+                    "REQ-CI-{}\t{technique}\tuntil: 2027-01-31\trow: M0.8\twhy",
+                    id + 1
                 )
                 .expect("a string takes any text");
             }
@@ -818,14 +987,14 @@ mod tests {
                 for technique in techniques(*mask) {
                     let owes = *status == 0 && !used[id].contains(technique);
                     if owes != listed.contains(&(id, technique)) {
-                        owed_pairs.insert(format!("REQ-CI-{id} {technique}"));
+                        owed_pairs.insert(format!("REQ-CI-{} {technique}", id + 1));
                     }
                 }
             }
             for (id, technique) in &listed {
                 let demanded = requirements[*id].0 == 0 && techniques(requirements[*id].1).contains(technique);
                 if !demanded {
-                    owed_pairs.insert(format!("REQ-CI-{id} {technique}"));
+                    owed_pairs.insert(format!("REQ-CI-{} {technique}", id + 1));
                 }
             }
             let mut tree = Tree::new();

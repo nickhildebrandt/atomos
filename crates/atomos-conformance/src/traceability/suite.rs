@@ -98,12 +98,25 @@ impl Said {
     }
 }
 
-/// Every test of `tree`, in the order of their files and places, and the
-/// findings of `rule` for each file it cannot read: the suite is not
-/// known where a file could hold tests unseen.
-pub(super) fn of(tree: &Tree, rule: &'static str) -> (Vec<Test>, Vec<Finding>) {
+/// The suite of a tree, and the findings of a rule over what keeps a test
+/// of it unknown.
+pub(super) struct Suite {
+    /// Every test, in the order of their files and places.
+    pub(super) tests: Vec<Test>,
+    /// A finding for each file the suite cannot read: the suite is not
+    /// known where a file could hold tests unseen.
+    pub(super) unread: Vec<Finding>,
+    /// A finding for each test a target declares or registers that the
+    /// suite cannot name: a target's root the tree does not hold, a name
+    /// that is no string literal.
+    pub(super) unnamed: Vec<Finding>,
+}
+
+/// The suite of `tree`, its findings `rule`'s.
+pub(super) fn of(tree: &Tree, rule: &'static str) -> Suite {
     let mut tests = Vec::new();
     let mut findings = Vec::new();
+    let mut unnamed = Vec::new();
     for (path, bytes) in tree.under(&[CRATES]) {
         if !is_rust(path) {
             continue;
@@ -113,7 +126,7 @@ pub(super) fn of(tree: &Tree, rule: &'static str) -> (Vec<Test>, Vec<Finding>) {
             Err(unread) => findings.push(unread),
         }
     }
-    super::harness::tests(tree, rule, &mut tests, &mut findings);
+    super::harness::tests(tree, rule, &mut tests, &mut unnamed);
     for (path, bytes) in tree.under(&[FUZZ_TARGETS]) {
         let Some(name) = path
             .strip_prefix(FUZZ_TARGETS)
@@ -140,7 +153,11 @@ pub(super) fn of(tree: &Tree, rule: &'static str) -> (Vec<Test>, Vec<Finding>) {
         }
     }
     tests.sort_by(|left, right| (&left.path, left.place).cmp(&(&right.path, right.place)));
-    (tests, findings)
+    Suite {
+        tests,
+        unread: findings,
+        unnamed,
+    }
 }
 
 /// Each stream of `tokens`, with the modules it is in, from the file's: a
