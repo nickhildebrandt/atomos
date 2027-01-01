@@ -518,8 +518,8 @@ const JBIG2DEC_READS_OTHERWISE: &[(&str, Reading, &str)] = &[
     ),
     (
         "lenient_unknown_length_intermediate",
-        Reading::OursAlone,
-        "an intermediate generic region of unknown length, out of the standard by design (lenient.rs): jbig2dec 0.20 refuses the file; poppler reads it as the crate does",
+        Reading::Neither,
+        "an intermediate generic region of unknown length, which T.88 7.2.7 leaves open to an immediate generic region alone (lenient.rs): the crate refuses the file, as jbig2dec 0.20 does; poppler reads it (its list)",
     ),
     (
         "malformed_reused_contexts_of_another_template",
@@ -1024,6 +1024,11 @@ const POPPLER_READS_OTHERWISE: &[(&str, Reading, &str)] = &[
         "lenient_truncated_segment",
         Reading::Differs(766),
         "a truncated segment, by design (lenient.rs): poppler stops; jbig2dec decodes it as the crate does: poppler's reading alone",
+    ),
+    (
+        "lenient_unknown_length_intermediate",
+        Reading::TheirsAlone,
+        "an intermediate generic region of unknown length, which T.88 7.2.7 leaves open to an immediate generic region alone (lenient.rs): poppler reads it; the crate refuses it, as jbig2dec 0.20 does: poppler's reading alone",
     ),
     (
         "malformed_reused_contexts_of_another_template",

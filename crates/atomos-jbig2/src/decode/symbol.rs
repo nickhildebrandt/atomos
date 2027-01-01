@@ -2,8 +2,8 @@
 
 //! Follows `hayro-jbig2`: `hayro-jbig2/src/decode/symbol.rs`; the symbols,
 //! widths and contexts held to the budget with the dictionary that keeps them,
-//! the fuel of every height class, symbol and export run, and the code base's
-//! names are atomos's own.
+//! each symbol at its whole size, the fuel of every height class, symbol and
+//! export run, and the code base's names are atomos's own.
 //!
 //! Symbol dictionary decoding (T.88 section 6.5) and the symbol
 //! dictionary segment (section 7.4.2).
@@ -14,6 +14,7 @@
 //! symbols of a height class as one collective bitmap. It then exports
 //! some of its input and new symbols for the segments after it.
 
+use std::ops::Deref;
 use std::sync::Arc;
 
 use atomos_budget::HeldVec;
@@ -42,6 +43,43 @@ use crate::segment_reader::SegmentReader;
 /// from.
 pub(crate) const MAX_SYMBOLS: u32 = 1 << 20;
 
+/// The bytes a symbol's allocation holds beside its bitmap's words: the
+/// bitmap itself and the strong and weak counts its `Arc` keeps with it.
+pub(crate) const SYMBOL_BYTES: usize = size_of::<Bitmap>() + 2 * size_of::<usize>();
+
+/// A symbol: a bitmap a dictionary decoded, shared by the dictionaries
+/// that export it and the regions that draw it, and held to the budget at
+/// its whole size -- its words and [`SYMBOL_BYTES`] -- for as long as one
+/// of them keeps it. A list of symbols holds a pointer each, so a symbol
+/// of no pixels, whose words are none, costs its allocation all the same:
+/// 2^20 of them in one dictionary are 80 MiB, not the 8 MiB of their
+/// pointers (attack-r30, pdf.md F7).
+#[derive(Debug, Clone)]
+pub(crate) struct Symbol(Arc<Bitmap>);
+
+impl Symbol {
+    /// `bitmap` as a symbol, [`SYMBOL_BYTES`] more held on the reservation
+    /// of its words first.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Stopped`] when the budget refuses them.
+    pub(crate) fn new(mut bitmap: Bitmap) -> Result<Self, Error> {
+        bitmap
+            .reservation
+            .grow(u64::try_from(SYMBOL_BYTES).unwrap_or(u64::MAX))?;
+        Ok(Self(Arc::new(bitmap)))
+    }
+}
+
+impl Deref for Symbol {
+    type Target = Bitmap;
+
+    fn deref(&self) -> &Bitmap {
+        &self.0
+    }
+}
+
 /// Decodes a symbol dictionary segment: its new symbols, drawn on
 /// `input_symbols` (those of the dictionaries it refers to) and
 /// `referred_tables`, and the contexts of the last dictionary it refers
@@ -55,7 +93,7 @@ pub(crate) const MAX_SYMBOLS: u32 = 1 << 20;
 /// what decoding a symbol refuses.
 pub(crate) fn decode(
     header: &SymbolDictionaryHeader<'_>,
-    input_symbols: &[&Arc<Bitmap>],
+    input_symbols: &[&Symbol],
     referred_tables: &[&HuffmanTable],
     input_contexts: Option<&RetainedContexts>,
     budget: &Fuel<'_>,
@@ -232,7 +270,7 @@ pub(crate) fn read<'a>(
 #[derive(Debug)]
 pub(crate) struct SymbolDictionary {
     /// The symbols it exports, in order.
-    pub(crate) exported_symbols: HeldVec<Arc<Bitmap>>,
+    pub(crate) exported_symbols: HeldVec<Symbol>,
     /// Its contexts, where it retains them for the next dictionary.
     pub(crate) retained_contexts: Option<RetainedContexts>,
 }
@@ -342,7 +380,7 @@ impl SymbolDecode<'_> {
     fn decode_symbol(&mut self, width: u32) -> Result<(), Error> {
         if self.header.flags.refinement_aggregation {
             let symbol = self.decode_refinement_aggregation_bitmap(width)?;
-            self.symbols.new.push(Arc::new(symbol))?;
+            self.symbols.new.push(Symbol::new(symbol)?)?;
             return Ok(());
         }
 
@@ -359,7 +397,7 @@ impl SymbolDecode<'_> {
                     &self.header.adaptive_pixels,
                     self.budget,
                 )?;
-                self.symbols.new.push(Arc::new(symbol))?;
+                self.symbols.new.push(Symbol::new(symbol)?)?;
             }
         }
 
@@ -471,7 +509,7 @@ impl SymbolDecode<'_> {
             // The next symbol's pixels, taken with the last word.
             symbol.clear_padding();
 
-            self.symbols.new.push(Arc::new(symbol))?;
+            self.symbols.new.push(Symbol::new(symbol)?)?;
             x_offset = x_offset.checked_add(width).ok_or(Error::Index)?;
         }
 
@@ -480,7 +518,7 @@ impl SymbolDecode<'_> {
 
     /// The exported symbols (section 6.5.10): runs of symbols not
     /// exported and exported in turn. Each run is charged a step's work.
-    fn export_symbols(&mut self) -> Result<HeldVec<Arc<Bitmap>>, Error> {
+    fn export_symbols(&mut self) -> Result<HeldVec<Symbol>, Error> {
         let total_symbols = self.total_symbols();
         let capacity = self.header.exported_symbol_count.min(total_symbols) as usize;
         let mut exported = HeldVec::with_capacity(Some(&**self.budget), capacity)?;
@@ -510,7 +548,7 @@ impl SymbolDecode<'_> {
                         .symbols
                         .get(symbol as usize)
                         .ok_or(Error::SymbolOutOfRange)?;
-                    exported.push(Arc::clone(symbol))?;
+                    exported.push(symbol.clone())?;
                 }
             }
 
@@ -661,8 +699,8 @@ impl SymbolIntegerDecoders {
 
 /// A dictionary's input symbols and its new ones.
 struct Symbols<'a> {
-    input: &'a [&'a Arc<Bitmap>],
-    new: HeldVec<Arc<Bitmap>>,
+    input: &'a [&'a Symbol],
+    new: HeldVec<Symbol>,
 }
 
 impl Symbols<'_> {
@@ -672,7 +710,7 @@ impl Symbols<'_> {
     }
 
     /// Symbol `index`: an input symbol, then a new one.
-    fn get(&self, index: usize) -> Option<&Arc<Bitmap>> {
+    fn get(&self, index: usize) -> Option<&Symbol> {
         match self.input.get(index) {
             Some(symbol) => Some(symbol),
             None => self.new.get(index - self.input.len()),
@@ -728,4 +766,57 @@ fn decode_collective_bitmap(
     }
 
     Ok(bitmap)
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_budget::{Budget, Exhausted, Limits, Resource, Stop};
+
+    use super::{SYMBOL_BYTES, Symbol};
+    use crate::bitmap::Bitmap;
+    use crate::error::Error;
+
+    /// The bytes of `symbol_bytes` as the budget counts them.
+    fn counted(symbol_bytes: usize) -> u64 {
+        u64::try_from(symbol_bytes).expect("a size fits")
+    }
+
+    /// Verifies: REQ-PDF-17. Technique: boundary (a symbol of no pixels, one
+    /// of 33 by 2 -- two words a row --, and a budget a byte short of a
+    /// symbol's allocation). Oracle: specification (a symbol holds its
+    /// words and its allocation beside them, the bitmap and its `Arc`'s two
+    /// counts, whatever its words; its clones share both, and the last one
+    /// dropped gives every byte back).
+    #[test]
+    fn a_symbol_holds_its_whole_allocation_beside_its_words() {
+        let budget = Budget::new(Limits::UNLIMITED);
+        let empty = Symbol::new(Bitmap::new(0, 1, &budget).expect("no words")).expect("unlimited");
+        assert_eq!(budget.drawn(Resource::Bytes), counted(SYMBOL_BYTES));
+        let shared = empty.clone();
+        let wide =
+            Symbol::new(Bitmap::new(33, 2, &budget).expect("four words")).expect("unlimited");
+        assert_eq!((wide.width, wide.height), (33, 2));
+        assert_eq!(
+            budget.drawn(Resource::Bytes),
+            2 * counted(SYMBOL_BYTES) + 4 * 4
+        );
+        drop((empty, wide));
+        assert_eq!(budget.drawn(Resource::Bytes), counted(SYMBOL_BYTES));
+        drop(shared);
+        assert_eq!(budget.drawn(Resource::Bytes), 0);
+
+        let budget = Budget::new(Limits {
+            bytes: counted(SYMBOL_BYTES) - 1,
+            work: 0,
+        });
+        let refused = Symbol::new(Bitmap::new(0, 1, &budget).expect("no words"));
+        assert!(matches!(
+            refused,
+            Err(Error::Stopped(Stop::Exhausted(Exhausted {
+                resource: Resource::Bytes,
+                ..
+            })))
+        ));
+        assert_eq!(budget.drawn(Resource::Bytes), 0);
+    }
 }
