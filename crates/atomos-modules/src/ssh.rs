@@ -786,78 +786,52 @@ const AGENT_SOCKET: Variable = match Variable::new("SSH_AUTH_SOCK") {
 /// The host key agent, and `sshd` signing through it.
 ///
 /// An `ssh-agent` of its own, as a user of the moment that owns nothing that
-/// outlasts it: the key is its credential, which systemd reads into the
-/// unit's own credential directory as it starts it -- from the keyring where
-/// the machine's vault keeps the key, from `/run/atomos-ssh-host-key` where it
-/// does not, into
-/// which the key the TPM keeps is opened or Debian's unit made one -- in
-/// memory, and gone when the unit stops. The agent
-/// binds its socket before it forks, so the unit is up once the program
-/// systemd started has exited; then the key is added to it, and its public
-/// half written beside the name `sshd` is told. The socket is the agent's
-/// own, `0600` (the agent sets its own umask), and the agent itself answers
-/// root and its own user alone: every root process that may pass by a
-/// file's permissions -- `sshd`, and any other root process not confined --
-/// and no unit of root's that atomos confines, which keeps no such power. It
-/// loads no library for anyone (`-P` with an empty list). None of its
-/// memory is swapped out, and it may hold [`AGENT_FILES`] files open.
+/// outlasts it. It loads no library for anyone (`-P` with an empty list),
+/// and binds its socket before it forks, so it listens once the command
+/// systemd started has exited. The socket is the agent's own, `0600` (the
+/// agent sets its own umask), and the agent itself answers root and its own
+/// user alone: every root process that may pass by a file's permissions --
+/// `sshd`, and any other root process not confined -- and no unit of root's
+/// that atomos confines, which keeps no such power. None of its memory is
+/// swapped out, and it may hold [`AGENT_FILES`] files open.
+///
+/// Where the machine's vault keeps the key ([`kept_agent`]), the unit's
+/// main process is the keyring's `host-key`, which takes the key from the
+/// keyring at the unit's first start of a boot and keeps it across the
+/// unit's own restarts in systemd's store, so that a restart asks no keyring
+/// that has ended (the coordinator's ruling on speed-r15 D-1 (a),
+/// 2026-12-31). Where it does not ([`made_agent`]), the key is the unit's
+/// credential, which systemd reads into the unit's own credential directory
+/// as it starts it from `/run/atomos-ssh-host-key` -- into which the key
+/// the TPM keeps is opened, or Debian's unit made one -- in memory, and
+/// gone when the unit stops; the agent added it, and its public half is
+/// written beside the name `sshd` is told.
 ///
 /// `ssh.service` needs it and starts after it, in a drop-in beside Debian's
 /// unit, which stays as it is; it is given no credential.
 fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
-    use atomos_config::schema::vault::GIVE;
     let unit = format!("{SSH_HOST_KEY_AGENT}.service");
-    let credential = format!("/run/credentials/{unit}/{ED25519}");
-    let words = |argv: &[&str]| argv.iter().map(|word| (*word).to_owned()).collect();
-    let mut agent = Service::declared(ProgramManifest {
-        kind: Kind::Forking,
-        start: words(&[
-            "/usr/bin/ssh-agent",
-            "-P",
-            "",
-            "-a",
-            SSH_HOST_KEY_AGENT_SOCKET,
-        ]),
-        start_after: vec![
-            words(&["/usr/bin/ssh-add", "-q", &credential]),
-            // ssh-keygen prints the public half; a shell writes it down.
-            words(&[
-                "/bin/sh",
-                "-c",
-                &format!("exec /usr/bin/ssh-keygen -y -f {credential} > {SSH_HOST_KEY}.pub"),
-            ]),
-        ],
-        // Restarted however it ended: sshd signs nothing without it.
-        restart: Restart::Always,
-        stopped: Stopped::AsAnSshAgent,
-        environment: [(AGENT_SOCKET, SSH_HOST_KEY_AGENT_SOCKET.to_owned())].into(),
-        credentials: vec![(
-            ED25519.to_owned(),
-            (if kept { GIVE } else { MADE }).to_owned(),
-        )],
-        network: Network::Unix,
-        private_devices: true,
-        directories: atomos_program_manifest::Directories {
-            runtime: vec![SSH_HOST_KEY_AGENT.to_owned()],
-            ..atomos_program_manifest::Directories::default()
-        },
-        limits: Limits {
-            memory: Some("64M".to_owned()),
-            tasks: Some(8),
-            files: Some(AGENT_FILES),
-            unswapped: true,
-            ..Limits::default()
-        },
-        ..ProgramManifest::new(
-            SSH_HOST_KEY_AGENT,
-            "Hold this machine's SSH host key, which sshd signs with and never holds",
-        )
+    let mut agent = Service::declared(if kept {
+        kept_agent(&unit)
+    } else {
+        made_agent(&unit)
     })
     .in_layer(Layer::Trust);
     // Once the key exists: opened from the TPM before `sysinit.target` or
     // made this boot and sealed, or -- where the vault keeps it -- held by
-    // the keyring, whose vault it then waits for as its credential says.
+    // the keyring.
     agent.after = vec![KEYGEN.to_owned()];
+    // Where the vault keeps the key, the vault's gate is derived where the
+    // unit is written, as for every unit that takes a secret of it: the
+    // agent's own process takes it, shown the keyring's socket that gives
+    // secrets ([`systemd::takes_from_the_keyring`]). systemd asks a
+    // condition at every start but the ones it makes itself after an end
+    // (`Restart=`): those serve the key from the store whether the keyring
+    // runs or not. A start by hand -- a restart by hand among them -- asks
+    // them again, and is skipped where the keyring has ended; the unit
+    // inactive, systemd lets its store go (`FileDescriptorStorePreserve=`
+    // left at its `restart`) -- said in the module's documentation; the
+    // machine's next start is the way back.
     if !kept {
         // A key made at this start is served once it is sealed, never
         // before: a start cut while it seals served nothing, so no
@@ -922,17 +896,164 @@ fn hold_the_key(image: &mut Rootfs, kept: bool) -> Result<(), Error> {
     )
 }
 
+/// `ssh-agent` as both ways start it: no library loaded for anyone, at
+/// its socket.
+const AGENT: [&str; 5] = [
+    "/usr/bin/ssh-agent",
+    "-P",
+    "",
+    "-a",
+    SSH_HOST_KEY_AGENT_SOCKET,
+];
+
+/// The socket in the agent's runtime directory at which the word after the
+/// agent's start asks the unit's main process to add the key
+/// ([`kept_agent`]).
+const ADDING: &str = "/run/atomos-ssh-host-key-agent/adding";
+
+/// The host key agent where the vault keeps the key (the coordinator's
+/// ruling on speed-r15 D-1 (a), 2026-12-31): `atomos-keyring host-key` its
+/// main process -- the one its store is told by -- which, at the unit's
+/// first start of a boot, takes the key from the keyring itself, as the one
+/// unit the keyring's table lets take it so (`take`, [`keep_the_key`]), and
+/// at every later start of the boot reads it from the record systemd kept
+/// for it in the unit's store (`FileDescriptorStoreMax=1`): the boot and the
+/// key, in secret memory. A record of another boot counts as none; one that
+/// cannot be read, or whose key is not the public half the first start
+/// wrote -- kept with the unit's runtime directory across its restarts
+/// (`RuntimeDirectoryPreserve=restart`) -- is refused, said, and nothing is
+/// served. No credential of systemd's: its step at a restart would ask a
+/// keyring that may have ended. Of `/run` it is shown the keyring's socket
+/// that gives secrets, which the keyring lets any user connect to
+/// (`atomos_keyring::give::reachable`), and its own directory. Ready once it listens at [`ADDING`], it is
+/// followed by the agent, started by the unit itself -- a program of
+/// atomos's starts no program --, and then by `atomos-keyring
+/// host-key-added`, which asks it to add the key and ends once it is: the
+/// unit is up, and `sshd` after it, only then. It ends with the agent, and
+/// the unit is started again. systemd keeps the store while the unit is
+/// neither inactive nor failed, or a job is queued for it, or it is to be
+/// started again (`FileDescriptorStorePreserve=` left at its `restart`):
+/// a stop by hand lets it go, and the next start asks the keyring.
+fn kept_agent(unit: &str) -> ProgramManifest {
+    let keyring = &atomos_programs::KEYRING;
+    let public = format!("{SSH_HOST_KEY}.pub");
+    ProgramManifest {
+        kind: Kind::Notify,
+        start_after: vec![
+            AGENT.iter().map(|word| (*word).to_owned()).collect(),
+            vec![
+                keyring.path.to_owned(),
+                "host-key-added".to_owned(),
+                ADDING.to_owned(),
+            ],
+        ],
+        kept_descriptors: std::num::NonZeroU8::new(1),
+        boot_in: Some(BOOT),
+        // Of `/run`, one of its own, and in it the keyring's socket that
+        // gives secrets, which the keyring's runtime directory, root's
+        // alone, shows nobody else of its user -- left out where it is not
+        // there, as at a restart after the keyring ended.
+        own_run: Some(vec![atomos_program_manifest::Shown::read(
+            atomos_config::schema::vault::GIVE,
+        )]),
+        directories: atomos_program_manifest::Directories {
+            runtime: vec![SSH_HOST_KEY_AGENT.to_owned()],
+            runtime_preserved: atomos_program_manifest::Preserved::Restart,
+            ..atomos_program_manifest::Directories::default()
+        },
+        ..agent_manifest()
+    }
+    .program(
+        keyring,
+        &[
+            "host-key",
+            unit,
+            ED25519,
+            SSH_HOST_KEY_AGENT_SOCKET,
+            &public,
+            ADDING,
+        ],
+    )
+}
+
+/// The variable the boot's identifier is handed to `host-key` in
+/// (`atomos_keyring::host_key::BOOT`, the same name: held to it by this
+/// module's tests).
+pub(crate) const BOOT: Variable = match Variable::new("ATOMOS_BOOT") {
+    Ok(variable) => variable,
+    Err(_) => panic!("the boot's variable is a variable a unit sets"),
+};
+
+/// The host key agent where the vault does not keep the key: the agent its
+/// main process, forking, the key its credential from [`MADE`], added by
+/// `ssh-add` and its public half written by `ssh-keygen`.
+fn made_agent(unit: &str) -> ProgramManifest {
+    let credential = format!("/run/credentials/{unit}/{ED25519}");
+    let words = |argv: &[&str]| argv.iter().map(|word| (*word).to_owned()).collect();
+    ProgramManifest {
+        kind: Kind::Forking,
+        start: words(&AGENT),
+        start_after: vec![
+            words(&["/usr/bin/ssh-add", "-q", &credential]),
+            // ssh-keygen prints the public half; a shell writes it down.
+            words(&[
+                "/bin/sh",
+                "-c",
+                &format!("exec /usr/bin/ssh-keygen -y -f {credential} > {SSH_HOST_KEY}.pub"),
+            ]),
+        ],
+        stopped: Stopped::AsAnSshAgent,
+        environment: [(AGENT_SOCKET, SSH_HOST_KEY_AGENT_SOCKET.to_owned())].into(),
+        credentials: vec![(ED25519.to_owned(), MADE.to_owned())],
+        ..agent_manifest()
+    }
+}
+
+/// What [`kept_agent`] and [`made_agent`] share: restarted however it
+/// ended -- `sshd` signs nothing without the agent --, local sockets alone,
+/// no device, the unit's runtime directory, and the agent's limits.
+fn agent_manifest() -> ProgramManifest {
+    ProgramManifest {
+        restart: Restart::Always,
+        network: Network::Unix,
+        private_devices: true,
+        directories: atomos_program_manifest::Directories {
+            runtime: vec![SSH_HOST_KEY_AGENT.to_owned()],
+            ..atomos_program_manifest::Directories::default()
+        },
+        limits: Limits {
+            memory: Some("64M".to_owned()),
+            tasks: Some(8),
+            files: Some(AGENT_FILES),
+            unswapped: true,
+            ..Limits::default()
+        },
+        ..ProgramManifest::new(
+            SSH_HOST_KEY_AGENT,
+            "Hold this machine's SSH host key, which sshd signs with and never holds",
+        )
+    }
+}
+
 /// The SSH server where the device vault keeps its host key: started only
-/// where the keyring holds the device vault open at this start
-/// (`ConditionPathIsDirectory=` on [`KEPT`](atomos_config::schema::vault::KEPT)),
-/// so that where it is refused the server is skipped, never failed -- the
-/// keyring says the refusal at the error level, and the claims of SSH fail
-/// --, and `boot-complete.target`, which requires it as a check of the
-/// boot's assessment, is reached: the machine's state, never the version's.
-/// A server that fails for any other cause fails the check as before. The
-/// packaged unit's own condition asked again, as a drop-in of conditions
-/// resets the unit's.
+/// where the agent holds the key the keyring gave it at this boot -- its
+/// public half, which the agent's first start writes once the keyring gave
+/// the key, is there (`ConditionPathExists=`), and the keyring gives it only
+/// where it holds the device vault open at this start (the agent's own
+/// condition on [`KEPT`](atomos_config::schema::vault::KEPT)) -- so that
+/// where it is refused the server is skipped, never failed -- the keyring
+/// says the refusal at the error level, and the claims of SSH fail --, and
+/// `boot-complete.target`, which requires it as a check of the boot's
+/// assessment, is reached: the machine's state, never the version's. The
+/// public half lies in the agent's runtime directory, which outlives the
+/// agent's own restarts: a server started again with the agent after the
+/// keyring ended starts (the coordinator's ruling on speed-r15 D-1 (a),
+/// 2026-12-31), where a condition on the keyring's own directory, gone
+/// with it, skipped it (measured, 2026-12-31). A server that fails for any
+/// other cause fails the check as before. The packaged unit's own condition
+/// asked again, as a drop-in of conditions resets the unit's.
 fn held_with_the_device_vault(image: &mut Rootfs) -> Result<(), Error> {
+    let public = format!("{SSH_HOST_KEY}.pub");
     systemd::condition(
         image,
         &Conditions {
@@ -946,23 +1067,22 @@ fn held_with_the_device_vault(image: &mut Rootfs) -> Result<(), Error> {
             asked: &[
                 // The packaged unit's own.
                 ("ConditionPathExists", "!/etc/ssh/sshd_not_to_be_run"),
-                (
-                    "ConditionPathIsDirectory",
-                    atomos_config::schema::vault::KEPT,
-                ),
+                // The agent's, written once the keyring gave it the key.
+                ("ConditionPathExists", &public),
             ],
         },
     )
 }
 
 /// The keyring's table of the host key: this module's part of the keyring's.
-/// The host key agent is given the key the vault keeps, and the unit that
-/// makes it may hand it over, once (Q-128).
+/// The host key agent takes the key the vault keeps itself ([`kept_agent`]),
+/// and the unit that makes it may hand it over, once (Q-128).
 fn keep_the_key(image: &mut Rootfs) -> Result<(), Error> {
     let table = format!(
-        "# Written by atomos: the host key agent is given the host key the vault\n\
-         # keeps, which the unit that makes it may hand over, once (Q-128).\n\
-         give\t{SSH_HOST_KEY_AGENT}.service\t{ED25519}\t{ED25519}\n\
+        "# Written by atomos: the host key agent takes the host key the vault keeps\n\
+         # itself, and keeps it across its own restarts; the unit that makes it may\n\
+         # hand it over, once (Q-128).\n\
+         take\t{SSH_HOST_KEY_AGENT}.service\t{ED25519}\t{ED25519}\n\
          keep\t{KEYGEN}\t{ED25519}\n"
     );
     image
@@ -1263,7 +1383,16 @@ fn directory_of_the_sealed_key() -> Service {
 mod tests {
     use atomos_cryptography::ssh::wire::TooLong;
 
-    use super::unwritten;
+    use super::{BOOT, unwritten};
+
+    /// Verifies: the agent's unit hands the boot's identifier in the
+    /// variable `atomos-keyring host-key` reads it from (the coordinator's
+    /// ruling on speed-r15 D-1 (a), 2026-12-31). Technique: equality of
+    /// two names. Oracle: the keyring's own constant.
+    #[test]
+    fn the_boot_is_handed_where_the_keyring_reads_it() {
+        assert_eq!(BOOT.to_string(), atomos_keyring::host_key::BOOT);
+    }
 
     /// Verifies: a revocation list the vault refuses to write stops the
     /// build, naming this module and the field. Technique: partition (the

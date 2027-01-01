@@ -82,6 +82,7 @@
 
 #![forbid(unsafe_code)]
 
+mod agent;
 mod ask;
 mod early_unit;
 mod gate;
@@ -95,6 +96,7 @@ use std::process::ExitCode;
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use atomos_arguments::Invocation;
+use atomos_cryptography::tpm::Device;
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_journal::message::keyring::{
     KEYRING_DEVICE_KEY, KEYRING_DEVICE_KEY_FROM_WRAPS, KEYRING_DEVICE_KEY_WRAP_LACKING,
@@ -316,13 +318,11 @@ fn run(invocation: &Invocation, journal: &mut dyn Journal) -> ExitCode {
         }
         Role::Kept => return gate::kept_said(Path::new(decided::SOCKET), journal),
         Role::Shut => {
-            return shut(
-                sealed::asked(
-                    atomos_cryptography::tpm::Device::Kernel,
-                    &sealed::Places::running(),
-                ),
-                journal,
-            );
+            let asked = sealed::asked(Device::Kernel, &sealed::Places::running());
+            return shut(asked, journal);
+        }
+        Role::Ended { .. } | Role::HostKey { .. } | Role::HostKeyAdded { .. } => {
+            return agent::answered(&role, journal).unwrap_or(ExitCode::FAILURE);
         }
         Role::Early { way, early_key } => (way, Err(early_key)),
         Role::Hold { way, kept_in } => (way, Ok(kept_in)),
@@ -408,7 +408,7 @@ fn run(invocation: &Invocation, journal: &mut dyn Journal) -> ExitCode {
         &KEYRING_STOPPED,
         atomos_error::said(&failure),
     );
-    ExitCode::FAILURE
+    ExitCode::from(atomos_keyring::ended::STOPPED)
 }
 
 /// What `atomos-vault-opened.service` runs: what the vault's gate finds at
@@ -971,6 +971,7 @@ fn answer(
     let open = Arc::new(Mutex::new(Status::new(kept.status(entries))));
     let kept = Arc::new(Mutex::new(kept));
     let giving = UnixListener::bind(give::SOCKET)
+        .and_then(|giving| give::reachable(Path::new(give::SOCKET)).map(|()| giving))
         .map_err(|error| Failure::Socket(PathBuf::from(give::SOCKET), error))?;
     let keeping = UnixListener::bind(keep::SOCKET)
         .map_err(|error| Failure::Socket(PathBuf::from(keep::SOCKET), error))?;
@@ -1057,21 +1058,10 @@ fn on_a_pool(directory: &Path) -> bool {
 /// The tables of credentials, every file in `directory` -- [`TABLES`] -- in
 /// the order of its name; none where there are none.
 fn tables(directory: &Path) -> Result<credentials::Table, Failure> {
-    let mut table = credentials::Table::default();
-    let mut files: Vec<PathBuf> = match std::fs::read_dir(directory) {
-        Ok(files) => files
-            .map(|file| file.map(|file| file.path()))
-            .collect::<Result<_, _>>()
-            .map_err(Failure::Tables)?,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
-        Err(error) => return Err(Failure::Tables(error)),
-    };
-    files.sort();
-    for file in files {
-        let text = std::fs::read_to_string(&file).map_err(Failure::Tables)?;
-        table.read(&file.display().to_string(), &text)?;
-    }
-    Ok(table)
+    credentials::tables(directory).map_err(|unread| match unread {
+        credentials::Unread::Io(error) => Failure::Tables(error),
+        credentials::Unread::Malformed(malformed) => Failure::Credentials(malformed),
+    })
 }
 
 /// Holds the secrets -- the open vault, or the cause it did not open --

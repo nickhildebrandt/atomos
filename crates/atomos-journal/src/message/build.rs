@@ -9,8 +9,8 @@
 //! message here, as every entry of atomos's is (decision 0256): a test
 //! matches what a build said by the message, never by its prose.
 
-use super::Message;
 use super::declaration::messages;
+use super::{Finding, Message};
 
 messages! {
     /// Every module of the build, asked once for its steps.
@@ -387,7 +387,7 @@ messages! {
                       asked of Debian's network instead.",
         remedy: "Nothing, where Debian's network gives it. A mirror passed \
                  over again and again is behind or broken.",
-        finding: Some("mirror-passed-over"),
+        finding: Some(Finding::Configuration("mirror-passed-over")),
     };
 
     /// A raced mirror not forgotten.
@@ -560,7 +560,7 @@ messages! {
         remedy: "Nothing for the build. A package whose script leaves a \
                  daemon behind starts it where it should not: report it to \
                  the package.",
-        finding: Some("command-left-a-process"),
+        finding: Some(Finding::Configuration("command-left-a-process")),
     };
 
     /// The tree on disk, brought up to date.
@@ -976,7 +976,7 @@ messages! {
         remedy: "Nothing, where a later place serves it. A place that serves \
                  other bytes again and again is to be dropped from the \
                  configuration.",
-        finding: Some("mirror-passed-over"),
+        finding: Some(Finding::Configuration("mirror-passed-over")),
     };
 
     /// A place of a file that failed, and the next asked.
@@ -988,7 +988,7 @@ messages! {
                       it and says why --, and the next place is asked, with \
                       what the earlier ones gave kept.",
         remedy: "Nothing, where a later place serves it.",
-        finding: Some("mirror-passed-over"),
+        finding: Some(Finding::Configuration("mirror-passed-over")),
     };
 
     /// The last place of a file that failed.

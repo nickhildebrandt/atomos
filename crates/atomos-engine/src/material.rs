@@ -33,6 +33,7 @@ use atomos_config::schema::Config;
 use atomos_cryptography::key::{self, PrivateKey, x25519_clamped, x25519_made, x25519_public};
 use atomos_cryptography::policy::keys::{Algorithm, KeyKind};
 use atomos_cryptography::random;
+use atomos_cryptography::ssh::key_file;
 use atomos_modulekit::material::Generated;
 use atomos_secret::SecretString;
 
@@ -221,7 +222,7 @@ impl Material {
 
 /// A pair from a private key the operator already had.
 fn kept(name: &str, private: &SecretString) -> Result<Pair, Error> {
-    let public = openssh::public_of(private.expose_secret()).map_err(|error| Error::NotAKey {
+    let public = key_file::public_of(private.expose_secret()).map_err(|error| Error::NotAKey {
         name: name.to_owned(),
         why: atomos_error::said(&error),
     })?;
@@ -286,192 +287,12 @@ pub fn made(kind: KeyKind, comment: &str) -> Result<Pair, Error> {
     let mut check = [0u8; 4];
     let filled = random::private(&mut check).map_err(|error| error.why);
     filled.map_err(unusable("randomness for a key file"))?;
-    let private = openssh::private(seed.expose_secret(), &public, comment, check)
+    let private = key_file::written(seed.expose_secret(), &public, comment, check)
         .map_err(unusable("writing OpenSSH's key file"))?;
     Ok(Pair {
-        public: openssh::public(&public, comment),
+        public: key_file::public_line(&public, comment),
         private,
     })
-}
-
-/// OpenSSH's own formats for an ed25519 key: the line `authorized_keys` takes,
-/// and the private key file `ssh-keygen` writes, unencrypted
-/// (`PROTOCOL.key` in OpenSSH's sources). Structure, not cryptography, held to
-/// `ssh-keygen` in the tests; each field in SSH's wire encoding, written and
-/// read by its one owner, `atomos_cryptography::ssh::wire`.
-mod openssh {
-    use atomos_cryptography::ssh::wire::{self, Bounded, ED25519_TEXT, Reader, TooLong, Writer};
-    use atomos_secret::{Buffer, SecretString};
-
-    /// Why a private key file does not read.
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-    pub(super) enum Error {
-        /// It is not framed as OpenSSH frames a private key file.
-        #[error("not an OpenSSH private key file")]
-        NotAKeyFile,
-        /// Its body does not decode.
-        #[error("its body is not base64")]
-        NotBase64,
-        /// Its body does not start as OpenSSH's format does.
-        #[error("not OpenSSH's key format")]
-        NotOpenSsh,
-        /// It holds no key, or more than one.
-        #[error("it holds other than one key")]
-        NotOneKey,
-        /// A field is not as SSH's wire encoding writes one.
-        #[error(transparent)]
-        Malformed(#[from] wire::Error),
-        /// It holds a key of another type than Ed25519, a security key's
-        /// among them: a machine uses a kept key, and has no key to touch.
-        #[error(
-            "it holds no Ed25519 key of its own -- a key kept here is used by a machine, \
-             with no security key to touch -- and a key signs in to a machine of atomos's \
-             by Ed25519 alone (the owner's decision of 2026-12-24, D-20261224-0120-6)"
-        )]
-        NotEd25519,
-    }
-
-    const MAGIC: &[u8] = b"openssh-key-v1\0";
-    const BEGIN: &str = "-----BEGIN OPENSSH PRIVATE KEY-----";
-    const END: &str = "-----END OPENSSH PRIVATE KEY-----";
-
-    /// The line `authorized_keys` takes.
-    pub(super) fn public(public: &[u8; 32], comment: &str) -> String {
-        let encoded = atomos_cryptography::base64::encode(&wire::ed25519_blob(public));
-        if comment.is_empty() {
-            format!("{ED25519_TEXT} {encoded}")
-        } else {
-            format!("{ED25519_TEXT} {encoded} {comment}")
-        }
-    }
-
-    /// The private key file, unencrypted: the public blob, then the private
-    /// section -- two copies of one check number, the key, its comment, and
-    /// padding to a block of eight. Every buffer that holds the key is
-    /// secret memory, made as long as all it will hold, so that nothing is
-    /// copied as it is written.
-    ///
-    /// # Errors
-    ///
-    /// [`TooLong`] where the comment is longer than SSH's wire encoding
-    /// holds.
-    pub(super) fn private(
-        seed: &[u8; 32],
-        public: &[u8; 32],
-        comment: &str,
-        check: [u8; 4],
-    ) -> Result<SecretString, TooLong> {
-        let said = Bounded::new("comment", comment.as_bytes())?;
-        // The check numbers, the type, the public point, the seed and the
-        // point, the comment, each string after its length, and at most
-        // seven bytes of padding.
-        let section_length =
-            8 + (4 + wire::ED25519.len()) + (4 + 32) + (4 + 64) + (4 + comment.len()) + 7;
-        let mut section_kept = Buffer::with_capacity(section_length);
-        let section = &mut section_kept;
-        let mut both = Buffer::with_capacity(64);
-        both.extend_from_slice(seed);
-        both.extend_from_slice(public);
-        Writer::new(section)
-            .bytes(&check)
-            .bytes(&check)
-            .string(wire::ED25519)
-            .string(public)
-            .string(Bounded::new("seed and point", both.expose_secret())?)
-            .string(said);
-        let mut pad = 1u8;
-        while section.len() % 8 != 0 {
-            section.push(pad);
-            pad += 1;
-        }
-
-        // The magic, the cipher, the derivation and its options, the count,
-        // the public blob and the section, each string after its length.
-        let blob = wire::ed25519_blob(public);
-        let file_length =
-            MAGIC.len() + (4 + 4) * 2 + 4 + 4 + (4 + blob.len()) + (4 + section.len());
-        let mut file_kept = Buffer::with_capacity(file_length);
-        Writer::new(&mut file_kept)
-            .bytes(MAGIC)
-            .string(b"none")
-            .string(b"none")
-            .string(b"")
-            .uint32(1)
-            .string(Bounded::new("public key", &blob)?)
-            .string(Bounded::new("private section", section.expose_secret())?);
-
-        let encoded_kept = SecretString::from(atomos_cryptography::base64::encode(
-            file_kept.expose_secret(),
-        ));
-        let encoded = encoded_kept.expose_secret();
-        // The armour's lines, and a line break after each of 70 characters.
-        let out_length = BEGIN.len() + END.len() + 2 + encoded.len() + encoded.len().div_ceil(70);
-        let mut out = Buffer::with_capacity(out_length);
-        out.extend_from_slice(BEGIN.as_bytes());
-        out.push(b'\n');
-        for line in encoded.as_bytes().chunks(70) {
-            out.extend_from_slice(line);
-            out.push(b'\n');
-        }
-        out.extend_from_slice(END.as_bytes());
-        out.push(b'\n');
-        // ASCII throughout, so the text is borrowed from the buffer, never
-        // copied out of secret memory but into the text's own.
-        Ok(SecretString::from(
-            String::from_utf8_lossy(out.expose_secret()).as_ref(),
-        ))
-    }
-
-    /// The `authorized_keys` line of the private key file `text`, an
-    /// Ed25519 key's -- a key of any other type signs in nowhere atomos
-    /// configures, and is refused: the public blob is in the file in the
-    /// clear, the comment where the key is not encrypted.
-    pub(super) fn public_of(text: &str) -> Result<String, Error> {
-        let body = text
-            .trim()
-            .strip_prefix(BEGIN)
-            .and_then(|rest| rest.strip_suffix(END))
-            .ok_or(Error::NotAKeyFile)?;
-        let joined: String = body.split_whitespace().collect();
-        let file = Buffer::from(
-            atomos_cryptography::base64::decode(&joined).map_err(|_| Error::NotBase64)?,
-        );
-        let mut reader = Reader::new(file.expose_secret());
-        if reader.bytes(MAGIC.len()) != Ok(MAGIC) {
-            return Err(Error::NotOpenSsh);
-        }
-        let cipher = reader.string()?;
-        reader.string()?;
-        reader.string()?;
-        if reader.uint32()? != 1 {
-            return Err(Error::NotOneKey);
-        }
-        let blob = reader.string()?;
-        if Reader::new(blob).string()? != wire::ED25519 {
-            return Err(Error::NotEd25519);
-        }
-        let encoded = atomos_cryptography::base64::encode(blob);
-        // The comment is in the private section, which is readable only where
-        // the key is not encrypted.
-        let comment = if cipher == b"none" {
-            let mut section = Reader::new(reader.string()?);
-            section.uint32()?;
-            section.uint32()?;
-            section.string()?;
-            // After the type, Ed25519's two fields -- the public point and
-            // the private key -- then the comment.
-            section.string()?;
-            section.string()?;
-            String::from_utf8_lossy(section.string()?).into_owned()
-        } else {
-            String::new()
-        };
-        Ok(if comment.is_empty() {
-            format!("{ED25519_TEXT} {encoded}")
-        } else {
-            format!("{ED25519_TEXT} {encoded} {comment}")
-        })
-    }
 }
 
 /// What can go wrong producing material.
@@ -648,9 +469,8 @@ impl From<WireGuardPair> for Pair {
 mod tests {
     use atomos_cryptography::key::{x25519_clamped, x25519_public};
     use atomos_cryptography::policy::keys::KeyKind;
-    use atomos_cryptography::ssh::wire::{Bounded, Writer};
 
-    use super::{WireGuardPair, openssh, public_half};
+    use super::{WireGuardPair, public_half};
 
     #[test]
     fn the_public_half_of_a_key_file_is_the_one_made_with_it() {
@@ -761,139 +581,22 @@ mod tests {
         assert!(!shown.contains("PRIVATE"), "{shown}");
     }
 
-    #[test]
-    fn a_public_line_carries_its_comment_only_where_there_is_one() {
-        let encoded = "AAAAC3NzaC1lZDI1NTE5AAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
-        assert_eq!(
-            openssh::public(&[0; 32], ""),
-            format!("ssh-ed25519 {encoded}")
-        );
-        assert_eq!(
-            openssh::public(&[0; 32], "nick@gw01"),
-            format!("ssh-ed25519 {encoded} nick@gw01")
-        );
-    }
-
-    /// `bytes` as a field of a test's key file.
-    fn field(bytes: &[u8]) -> Bounded<'_> {
-        Bounded::new("field", bytes).expect("short")
-    }
-
-    /// An OpenSSH private key file of `count` keys of `kind`, enciphered by
-    /// `cipher`, whose private section holds `fields` fields and `comment`;
-    /// and the public line it has.
-    fn file(
-        cipher: &str,
-        count: u32,
-        (kind, fields): (&str, usize),
-        comment: &str,
-    ) -> (String, String) {
-        let mut blob = Vec::new();
-        Writer::new(&mut blob)
-            .string(field(kind.as_bytes()))
-            .string(b"the public material");
-        let mut section = vec![7; 8];
-        let mut writer = Writer::new(&mut section);
-        writer.string(field(kind.as_bytes()));
-        for _ in 0..fields {
-            writer.string(b"a field");
-        }
-        writer.string(field(comment.as_bytes()));
-        let mut body = Vec::new();
-        Writer::new(&mut body)
-            .bytes(b"openssh-key-v1\0")
-            .string(field(cipher.as_bytes()))
-            .string(field(if cipher == "none" { b"none" } else { b"bcrypt" }))
-            .string(b"")
-            .uint32(count)
-            .string(field(&blob))
-            .string(field(&section));
-        (
-            format!(
-                "-----BEGIN OPENSSH PRIVATE KEY-----\n{}\n-----END OPENSSH PRIVATE KEY-----\n",
-                atomos_cryptography::base64::encode(&body)
-            ),
-            format!("{kind} {}", atomos_cryptography::base64::encode(&blob)),
-        )
-    }
-
     /// Verifies: REQ-SEC-15. Technique: partition. Oracle: specification.
     ///
-    /// Over the key types OpenSSH writes a private key file of: Ed25519's
-    /// public line read off it, its comment where it is not enciphered;
-    /// every other type refused, whatever its file holds after it.
+    /// What is no OpenSSH private key file of one Ed25519 key is the
+    /// operator's file, said and never replaced
+    /// (`atomos_cryptography::ssh::key_file` reads it).
     #[test]
-    fn a_kept_key_signs_in_only_where_it_is_ed25519() {
-        let (text, line) = file("none", 1, ("ssh-ed25519", 2), "nick@gw01");
-        assert_eq!(openssh::public_of(&text), Ok(format!("{line} nick@gw01")));
-        // No comment where it has none, or where it is enciphered.
-        for (cipher, comment) in [("none", ""), ("aes256-ctr", "nick@gw01")] {
-            let (text, line) = file(cipher, 1, ("ssh-ed25519", 2), comment);
-            assert_eq!(openssh::public_of(&text), Ok(line), "{cipher}");
-        }
-        for typed in [
-            ("ssh-rsa", 6),
-            ("ecdsa-sha2-nistp256", 3),
-            ("ecdsa-sha2-nistp384", 3),
-            ("ecdsa-sha2-nistp521", 3),
-            ("sk-ecdsa-sha2-nistp256@openssh.com", 4),
-            ("sk-ssh-ed25519@openssh.com", 4),
-            ("ssh-dss", 4),
-        ] {
-            for cipher in ["none", "aes256-ctr"] {
-                let (text, _) = file(cipher, 1, typed, "nick@gw01");
-                assert_eq!(
-                    openssh::public_of(&text),
-                    Err(openssh::Error::NotEd25519),
-                    "{cipher} {typed:?}"
-                );
-            }
-        }
-        let (rsa, _) = file("none", 1, ("ssh-rsa", 6), "nick@gw01");
-        let refused = public_half("ssh-nick", &rsa)
+    fn a_file_that_is_no_key_is_said_and_never_replaced() {
+        let refused = public_half("ssh-nick", "no key")
             .map_or_else(|error| atomos_error::said(&error), |_| String::new());
         assert!(
             refused.starts_with(
-                "\"ssh-nick\" is where this build would keep a key and is not \
-                                 one: it holds no Ed25519 key"
-            ) && refused.contains("D-20261224-0120-6")
-                && refused.contains("Move it aside and build again to have a new pair made"),
+                "\"ssh-nick\" is where this build would keep a key and is not one: not an \
+                 OpenSSH private key file"
+            ) && refused.contains("Move it aside and build again to have a new pair made"),
             "{refused}"
         );
-        let (two, _) = file("none", 2, ("ssh-ed25519", 2), "");
-        assert_eq!(
-            openssh::public_of(&two).map_err(|error| error.to_string()),
-            Err("it holds other than one key".to_owned())
-        );
-    }
-
-    /// Verifies: a file framed as OpenSSH's private key that is not its
-    /// format -- base64 that is not, another magic, a field that runs past
-    /// its end -- is refused saying which. Technique: partition (one body of
-    /// each refusal). Oracle: specification (`PROTOCOL.key` in OpenSSH's
-    /// sources: the magic, then each field in SSH's wire encoding).
-    #[test]
-    fn a_key_file_that_is_not_openssh_s_format_is_refused_saying_why() {
-        let armoured = |body: &str| {
-            format!(
-                "-----BEGIN OPENSSH PRIVATE KEY-----\n{body}\n-----END OPENSSH PRIVATE KEY-----\n"
-            )
-        };
-        let encoded = |bytes: &[u8]| armoured(&atomos_cryptography::base64::encode(bytes));
-        for (text, said) in [
-            (armoured("!!!!"), "its body is not base64"),
-            (encoded(b"openssh-key-v2\0"), "not OpenSSH's key format"),
-            (
-                encoded(b"openssh-key-v1\0\0\0\0\x09none"),
-                "a field runs past its end",
-            ),
-        ] {
-            assert_eq!(
-                openssh::public_of(&text).map_err(|error| error.to_string()),
-                Err(said.to_owned()),
-                "{text}"
-            );
-        }
     }
 
     #[test]

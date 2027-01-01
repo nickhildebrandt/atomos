@@ -136,10 +136,14 @@ pub const MEASURED_STATE_CHANGED: u8 = 69;
 /// condition asks before it makes something the vault keeps. The directory
 /// itself is there exactly where the keyring holds the device vault open at
 /// this start (D-20261225-0413-3): what every unit that takes from it or
-/// hands it something to keep, and the SSH server, are conditioned on
-/// (`ConditionPathIsDirectory=`), so that where it is refused they are not
-/// started -- skipped, never failed -- and a version on trial is not taken
-/// for the cause.
+/// hands it something to keep is conditioned on (`ConditionPathIsDirectory=`),
+/// so that where it is refused they are not started -- skipped, never failed
+/// -- and a version on trial is not taken for the cause. The SSH server is
+/// conditioned on the public half the host key agent writes once the keyring
+/// gave it the key, instead: that outlives the keyring, which this
+/// directory does not, and the server started again with the agent after
+/// the keyring ended starts (the coordinator's ruling on speed-r15 D-1 (a),
+/// 2026-12-31).
 pub const KEPT: &str = "/run/atomos-keyring/kept";
 
 /// The exit status [`KEPT_UNIT`] ends with where the device vault is

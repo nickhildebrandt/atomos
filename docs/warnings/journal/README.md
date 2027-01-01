@@ -491,6 +491,10 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`rogue-dhcp-server`](#rogue-dhcp-server) | `atomos-intrusion-detection` | A DHCP server that is not this machine serves a network this machine serves |
 | [`rogue-dhcp-server-cleared`](#rogue-dhcp-server-cleared) | `atomos-intrusion-detection` | No DHCP server but this machine is seen on a network this machine serves |
 | [`keyring-stopped`](#keyring-stopped) | `atomos-keyring` | The keyring stopped, and gives no secret |
+| [`keyring-ended`](#keyring-ended) | `atomos-keyring` | The keyring ended, and gives no secret until the machine starts again |
+| [`keyring-host-key-held`](#keyring-host-key-held) | `atomos-keyring` | The SSH host key agent holds the host key |
+| [`keyring-host-key-not-held`](#keyring-host-key-not-held) | `atomos-keyring` | The SSH host key agent holds no host key, and SSH takes no login |
+| [`keyring-host-key-record-of-another-boot`](#keyring-host-key-record-of-another-boot) | `atomos-keyring` | The host key's record is of another boot, and counts as none |
 | [`keyring-vault-not-opened`](#keyring-vault-not-opened) | `atomos-keyring` | The vault did not open, and the machine runs without its secrets |
 | [`keyring-early-key-not-opened`](#keyring-early-key-not-opened) | `atomos-keyring` | The early key did not open, and the pool's first datasets stay shut |
 | [`keyring-unlock-key-not-held`](#keyring-unlock-key-not-held) | `atomos-keyring` | The early unit opened no unlock key for the keyring |
@@ -6972,6 +6976,56 @@ The keyring could not serve what it holds, and stopped: the entry says why -- a 
 ### What to do
 
 Mend what the entry names, and start the machine again.
+
+## keyring-ended
+
+**The keyring ended, and gives no secret until the machine starts again.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=99182545b65e80e04e31b3ac5c8e7dfe`
+
+The runtime catalogue names the same state as the finding [`unit-failed`](../runtime/unit-failed.md).
+
+### What it says
+
+atomos-keyring.service ended at this start without saying why itself -- killed by a signal, crashed, or taken by the kernel's out-of-memory killer, as the entry says -- and is never started again (decision 0031): the machine runs on (Q-499). The vault's secrets are given no more, so a unit that takes a secret of it does not start again, and the certificates the keyring would renew are not renewed (decision 0327). The SSH host key agent keeps its host key across its own restarts, so logins over SSH go on. The unit hands this entry to the console as well.
+
+### What to do
+
+Start the machine again when it suits: the vault opens at its start, and the keyring renews what it renews from then on.
+
+## keyring-host-key-held
+
+**The SSH host key agent holds the host key.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4f8282f3928cf04d5c1fcf0d828e8cb3`
+
+### What it says
+
+The host key the device vault keeps is in the SSH host key agent, which sshd signs through: taken from the keyring at the agent's first start of this boot, or from the record its unit keeps in systemd's file descriptor store across the agent's restarts, as the entry says. Its public half is the one the first start wrote beside the name sshd is told.
+
+### What to do
+
+Nothing.
+
+## keyring-host-key-not-held
+
+**The SSH host key agent holds no host key, and SSH takes no login.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3eed21750b0d66adc7ec24e9d0a6fe0f`
+
+### What it says
+
+The SSH host key agent's start could not put the host key in the agent, for the cause the entry names: the keyring gave none and the unit keeps no record of this boot, the record could not be read, or its public half is not the one the first start wrote beside the name sshd is told -- a record refused, and no other key served in its place. The unit fails, and sshd signs nothing until the agent holds the key.
+
+### What to do
+
+Start the machine again: the keyring gives the host key at its start.
+
+## keyring-host-key-record-of-another-boot
+
+**The host key's record is of another boot, and counts as none.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a2080b08a6876e91b9c06b0faa3d73ca`
+
+### What it says
+
+systemd handed the SSH host key agent a record of the host key that another boot of the machine wrote: it counts as none, and the host key is taken from the keyring as at a first start.
+
+### What to do
+
+Nothing.
 
 ## keyring-vault-not-opened
 

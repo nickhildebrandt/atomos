@@ -5,8 +5,8 @@
 //! on the ESP names, its import, its room, its keys and its upkeep -- and
 //! of what it decides without them (`atomos-pools-model`).
 
-use super::Message;
 use super::declaration::messages;
+use super::{Finding, Message};
 
 messages! {
     /// A partition marked as a member of a pool that the list on the ESP
@@ -44,7 +44,7 @@ messages! {
                       partition, the member, the pool and what carries the \
                       disk.",
         remedy: "Nothing, where the pool is meant to be on such a disk.",
-        finding: Some("pool-on-external-disks"),
+        finding: Some(Finding::Configuration("pool-on-external-disks")),
     };
 
     /// The helper could not answer its unit: the pool is neither created

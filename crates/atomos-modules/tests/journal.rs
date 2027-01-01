@@ -227,19 +227,25 @@ fn each_message_of_the_journal_is_named_apart_from_every_finding() {
 
 /// Where a running machine sees the state a build finds, the message names
 /// the finding instead of explaining it again (decision 0256 §2, as amended
-/// 2026-12-25): every finding a message names is an entry of the
-/// configuration's catalogue (technique: every message that names one;
-/// oracle: the catalogue's own lookup).
+/// 2026-12-25), and where the runtime catalogue judges the state it says,
+/// the runtime catalogue's entry (the keyring's end, the coordinator's
+/// ruling on speed-r15 D-1 (a), 2026-12-31): every finding a message names
+/// is an entry of the catalogue it names (technique: every message that
+/// names one; oracle: each catalogue's own lookup).
 #[test]
-fn each_finding_a_message_names_is_an_entry_of_the_configuration_s_catalogue() {
+fn each_finding_a_message_names_is_an_entry_of_its_catalogue() {
+    use atomos_journal::message::Finding;
     for (_, message) in atomos_journal::message::all() {
-        if let Some(finding) = message.finding {
-            assert!(
-                atomos_config::warnings::entry(finding).is_some(),
-                "{} names {finding}, which is no finding of the configuration's catalogue",
-                message.name
-            );
-        }
+        let named = match message.finding {
+            None => continue,
+            Some(Finding::Configuration(id)) => atomos_config::warnings::entry(id).is_some(),
+            Some(Finding::Runtime(id)) => atomos_catalogue::runtime::entries::entry(id).is_some(),
+        };
+        assert!(
+            named,
+            "{} names {:?}, which is no entry of its catalogue",
+            message.name, message.finding
+        );
     }
 }
 

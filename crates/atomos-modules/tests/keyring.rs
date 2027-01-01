@@ -32,8 +32,9 @@ fn every_library_the_keyring_links_comes_with_a_vault() {
         "networks:\n  - network: external\n    pppoe:\n      username: isp\n      password: \
          vault:isp\nvault:\n  unlock: passphrase\n",
     ));
-    // The libraries' step, and the units' that run the keyring.
-    assert_eq!(steps, 2);
+    // The libraries' step, the unit's that says the keyring's end, and the
+    // units' that run the keyring.
+    assert_eq!(steps, 3);
     for package in atomos_modules::keyring::LINKS {
         assert!(
             asked.contains(&(*package).to_owned()),
@@ -94,11 +95,11 @@ const BARRIER: &str = "/etc/systemd/system/systemd-pcrphase-sysinit.service.d/10
 fn the_tpm_s_way_is_as_many_steps_as_every_other_with_the_barrier_laid() {
     // Decision 0258 as amended 2026-12-29: the early unit opens the seal
     // and the keyring takes the key from it, so the TPM's way plans what
-    // every way plans -- the libraries,
-    // the TPM's stack among them for every way, and the units -- and no
+    // every way plans -- the libraries, the TPM's stack among them for every
+    // way, the unit that says the keyring's end, and the units -- and no
     // step that seals or runs a tool of the TPM's.
     let (asked, steps) = asked_and_steps(&common::on(TPM.0, TPM.1));
-    assert_eq!(steps, 2);
+    assert_eq!(steps, 3);
     for package in atomos_modules::systemd::TPM_STACK {
         assert!(
             asked.contains(&(*package).to_owned()),

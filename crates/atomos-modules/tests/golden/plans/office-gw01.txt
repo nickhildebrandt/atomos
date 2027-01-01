@@ -24,6 +24,7 @@ ingress	Compile the XDP ingress program and attach it: 1:private/10=early,dhcp,s
 journal	Configure the journal: on the pool system, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
 identity	Write OS identification: gw01
+keyring	Write the unit that says the keyring's end
 networks	Configure DHCP and DNS for network private
 networks	Configure DNS for network admin
 ssh	Allow SSH login: nick

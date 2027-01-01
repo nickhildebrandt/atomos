@@ -27,7 +27,9 @@
 //! on demand, what each `failmode`, normalised names and `/dev/zfs` do
 //! (0529). And attack-r35's act on the kept machine: a grant to
 //! everybody planted on its datasets, refused at ZFS's device, which is
-//! root's alone (M19.76).
+//! root's alone (M19.76). And the keyring's end said, the SSH host key
+//! agent's restarts served from systemd's store without it (the
+//! coordinator's ruling on speed-r15 D-1 (a), 2026-12-31).
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, workspace};
@@ -44,6 +46,7 @@ use crate::acceptance::building::{
 use crate::acceptance::device_vault_lost::never_makes_anew_a_device_vault_it_lost;
 use crate::acceptance::device_vault_remade::makes_no_device_vault_where_its_file_went_missing;
 use crate::acceptance::kept::{KEPT_CLAIMS, kept_in_its_project, machine_own, with_ssh_forwarded};
+use crate::acceptance::keyring_ended::the_keyring_s_end_is_said_and_ssh_goes_on;
 use crate::acceptance::login::logged_in_as;
 use crate::acceptance::mirrored::a_mirror_absent_a_member_and_back;
 use crate::acceptance::natives::keeps_an_update_on_trial_whose_pool_lost_a_dataset;
@@ -393,6 +396,18 @@ fn a_device_vault_whose_file_went_missing_is_not_said_made_at_the_next_start() {
     // no claim held at that start -- so that the same test runs on the
     // tree before the refusal (the parent of 6e6968e05e6) and is red there.
     makes_no_device_vault_where_its_file_went_missing(&workspace());
+}
+
+#[test]
+fn the_keyring_s_end_is_said_and_ssh_s_host_key_outlives_it() {
+    // The coordinator's ruling on speed-r15 D-1 (a), 2026-12-31: the
+    // keyring killed is said once, critical, on the console and in the
+    // journal, by the unit it starts as it fails, and nothing says it where
+    // that is taken away; the SSH host key agent killed twice after it is
+    // started again each time with the key its first start kept in
+    // systemd's store, and root logs in to the same host key; its store let
+    // go, nobody does.
+    the_keyring_s_end_is_said_and_ssh_goes_on(&workspace());
 }
 
 #[test]

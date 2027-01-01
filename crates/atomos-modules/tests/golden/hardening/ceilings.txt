@@ -279,6 +279,7 @@ atomos-kea@zurich-office.service 2.0
     RestrictAddressFamilies_AF_PACKET
     IPAddressDeny
     AmbientCapabilities
+atomos-keyring-ended.service 0.4
 atomos-keyring.service 0.7
     UserOrDynamicUser
     ProtectProc

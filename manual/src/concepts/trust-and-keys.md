@@ -338,8 +338,18 @@ systemd's `LoadCredential=` passes them, and nothing else.
 What a machine with a pool makes for itself, such as its SSH host key, it
 keeps in a device vault on that pool, sealed under a key derived from the
 machine's vault with HKDF; a machine whose vault keeps no such key seals it to
-its TPM instead ([The SSH host key](#the-ssh-host-key)). A vault that does not open stops the machine and says why: a
-machine that starts without its secrets would serve without them.
+its TPM instead ([The SSH host key](#the-ssh-host-key)). A vault that does
+not open leaves the machine running without its secrets: what needs a
+secret does not start, everything else serves on, and the console says why
+and the way back at every start.
+
+If the keyring ends while the machine runs -- killed, or out of memory --
+it is not started again. The console and the journal say so once, as a
+critical line that names what ended, the services it gave a secret to,
+which do not start again if they stop, and the way back: start the machine
+again when it suits, and the vault opens at that start. A service that
+already has its secret keeps it. SSH logins go on: the SSH host key's agent
+keeps its key across its own restarts until the machine stops.
 
 ## The SSH host key
 
@@ -372,7 +382,10 @@ accept a changed key, so every atomos machine keeps one host key for its life:
    other copy, says why on the console, and makes a new key.
 4. **Held by an agent, never by the server.** The key goes to an `ssh-agent`
    of its own, and `sshd` asks it to sign; a flaw that reads the server's
-   memory finds no key there.
+   memory finds no key there. Where the device vault keeps the key, the
+   agent takes it from the keyring once a boot and keeps it, in memory no
+   other process reads, in systemd's store for its service: if the agent
+   is restarted, it gets the key back from there, without the keyring.
 
 When the key does not open (another TPM after the mainboard is replaced, the
 TPM cleared, Secure Boot switched on or off, or an update of the Secure Boot

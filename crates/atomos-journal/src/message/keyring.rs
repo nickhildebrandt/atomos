@@ -14,8 +14,8 @@
 //! entry, the early key, a network's secret -- is an audit record, said
 //! whole however many a unit asks for (decision 0256 §3).
 
-use super::Message;
 use super::declaration::messages;
+use super::{Finding, Message};
 
 messages! {
     /// The keyring could not open the vault or serve what it holds, and
@@ -37,6 +37,70 @@ messages! {
         finding: None,
     };
 
+    /// The keyring ended at this start other than by its own word, and is
+    /// not started again: said by the unit its own names to start as it
+    /// fails (`OnFailure=`), as loudly as a vault that did not open.
+    KEYRING_ENDED = Message {
+        id: 0x9918_2545_b65e_80e0_4e31_b3ac_5c8e_7dfe,
+        name: "keyring-ended",
+        subject: "The keyring ended, and gives no secret until the machine starts again",
+        explanation: "atomos-keyring.service ended at this start without saying why \
+                      itself -- killed by a signal, crashed, or taken by the kernel's \
+                      out-of-memory killer, as the entry says -- and is never started \
+                      again (decision 0031): the machine runs on (Q-499). The vault's \
+                      secrets are given no more, so a unit that takes a secret of it \
+                      does not start again, and the certificates the keyring would \
+                      renew are not renewed (decision 0327). The SSH host key agent \
+                      keeps its host key across its own restarts, so logins over SSH \
+                      go on. The unit hands this entry to the console as well.",
+        remedy: "Start the machine again when it suits: the vault opens at its start, and \
+                 the keyring renews what it renews from then on.",
+        finding: Some(Finding::Runtime("unit-failed")),
+    };
+
+    /// The SSH host key agent holds the host key the vault keeps.
+    KEYRING_HOST_KEY_HELD = Message {
+        id: 0x4f82_82f3_928c_f04d_5c1f_cf0d_828e_8cb3,
+        name: "keyring-host-key-held",
+        subject: "The SSH host key agent holds the host key",
+        explanation: "The host key the device vault keeps is in the SSH host key agent, \
+                      which sshd signs through: taken from the keyring at the agent's \
+                      first start of this boot, or from the record its unit keeps in \
+                      systemd's file descriptor store across the agent's restarts, as \
+                      the entry says. Its public half is the one the first start wrote \
+                      beside the name sshd is told.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// The SSH host key agent holds no host key.
+    KEYRING_HOST_KEY_NOT_HELD = Message {
+        id: 0x3eed_2175_0b0d_66ad_c7ec_24e9_d0a6_fe0f,
+        name: "keyring-host-key-not-held",
+        subject: "The SSH host key agent holds no host key, and SSH takes no login",
+        explanation: "The SSH host key agent's start could not put the host key in the \
+                      agent, for the cause the entry names: the keyring gave none and \
+                      the unit keeps no record of this boot, the record could not be \
+                      read, or its public half is not the one the first start wrote \
+                      beside the name sshd is told -- a record refused, and no other \
+                      key served in its place. The unit fails, and sshd signs nothing \
+                      until the agent holds the key.",
+        remedy: "Start the machine again: the keyring gives the host key at its start.",
+        finding: None,
+    };
+
+    /// A record of another boot was handed back, and counts as none.
+    KEYRING_HOST_KEY_RECORD_OF_ANOTHER_BOOT = Message {
+        id: 0xa208_0b08_a687_6e91_b9c0_6b0f_aa3d_73ca,
+        name: "keyring-host-key-record-of-another-boot",
+        subject: "The host key's record is of another boot, and counts as none",
+        explanation: "systemd handed the SSH host key agent a record of the host key \
+                      that another boot of the machine wrote: it counts as none, and the \
+                      host key is taken from the keyring as at a first start.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
     /// The vault did not open at this start, and the machine runs without
     /// its secrets.
     KEYRING_VAULT_NOT_OPENED = Message {
@@ -50,7 +114,7 @@ messages! {
                       start until the vault opens. The unit hands this entry to the \
                       console as well.",
         remedy: "Take the way back the entry names for its cause.",
-        finding: Some("vault-not-opened"),
+        finding: Some(Finding::Configuration("vault-not-opened")),
     };
 
     /// The early key did not open at this start.
@@ -64,7 +128,7 @@ messages! {
                       the journal in /run, so this entry is on the console and in the \
                       journal of this start alone.",
         remedy: "Take the way back the entry names for its cause.",
-        finding: Some("vault-not-opened"),
+        finding: Some(Finding::Configuration("vault-not-opened")),
     };
 
     /// The early unit, deriving no early key, opened no unlock key for the

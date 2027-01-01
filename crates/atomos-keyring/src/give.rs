@@ -13,7 +13,12 @@
 //! where the kernel says the same of the process on the other end -- root,
 //! and in the unit of the system's manager it names, read by the process's
 //! pidfd and the process still there after (`atomos-peer`, decision 0216)
-//! -- because anybody could give their end any name.
+//! -- because anybody could give their end any name. A credential the table
+//! says the unit's own program takes itself (`take`) is given to a process
+//! of that unit whatever its user: the SSH host key agent's host key, taken
+//! once a boot by the agent's program, so that no restart of the agent asks
+//! a keyring that has ended (the coordinator's ruling on speed-r15 D-1 (a),
+//! 2026-12-31).
 //! The table says which entry each unit's credential is; anything else is
 //! given nothing. A pool's key is no entry: it is derived from the vault for
 //! the pool the table names, each time it is asked for (Q-131).
@@ -38,6 +43,22 @@ use crate::device_vault::Kept;
 
 /// Where systemd asks.
 pub const SOCKET: &str = "/run/atomos-keyring/give";
+
+/// The socket at `path`, bound, made one that a unit's own program may
+/// connect to whatever its user -- a user of the moment's, which takes a
+/// credential itself (`take`, [`Table::taken`]): read and written by
+/// anyone (`0666`). Its directory, the keyring's runtime directory, stays
+/// root's alone (`0700`), so that it is reached only by a unit shown it in
+/// a `/run` of its own; and whoever asks is told apart by the unit its
+/// process runs in and the table, never by its user alone ([`Giver`]).
+///
+/// # Errors
+///
+/// Where its mode cannot be set.
+pub fn reachable(path: &std::path::Path) -> Result<(), std::io::Error> {
+    use std::os::unix::fs::PermissionsExt as _;
+    std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o666))
+}
 
 /// How long a credential may take to be read before the connection is let
 /// go: systemd reads at once.
@@ -229,14 +250,6 @@ fn handed(
     giver: &Giver,
     judged: &atomos_peer::Judged<Option<atomos_peer::unit::Placement>>,
 ) -> Result<String, Error> {
-    let user = judged.user().uid();
-    if user != giver.user {
-        return Err(Error::Stranger {
-            pid: judged.pid(),
-            user,
-            expected: giver.user,
-        });
-    }
     let address = stream
         .get_ref()
         .peer_addr()
@@ -245,6 +258,17 @@ fn handed(
         .as_abstract_name()
         .and_then(asked)
         .ok_or(Error::Unnamed)?;
+    // systemd's user, as it sets a unit's credentials up -- or, for a
+    // credential the unit's own program takes itself (`take`), the user
+    // its unit runs as: the unit it is in is held below either way.
+    let user = judged.user().uid();
+    if user != giver.user && !giver.table.taken(unit, credential) {
+        return Err(Error::Stranger {
+            pid: judged.pid(),
+            user,
+            expected: giver.user,
+        });
+    }
     // The name is the asker's to choose; the unit it is in is not.
     let within = judged
         .verdict()
@@ -325,6 +349,26 @@ fn handed(
 #[cfg(test)]
 mod tests {
     use super::asked;
+
+    /// Verifies: the socket that gives secrets is one a unit's own program
+    /// may connect to whatever its user, which the unit taking a credential
+    /// itself needs (the coordinator's ruling on speed-r15 D-1 (a),
+    /// 2026-12-31). Technique: scenario. Oracle: unix(7) -- connecting to a
+    /// socket needs write permission on it.
+    #[test]
+    fn the_socket_that_gives_is_reachable_by_any_user() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let directory = atomos_testkit::shallow::directory("give").expect("a directory");
+        let path = directory.path().join("give");
+        let _listener = std::os::unix::net::UnixListener::bind(&path).expect("bound");
+        super::reachable(&path).expect("its mode set");
+        let mode = std::fs::metadata(&path)
+            .expect("there")
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o777, 0o666);
+        assert!(super::reachable(&directory.path().join("absent")).is_err());
+    }
 
     #[test]
     fn the_unit_and_credential_are_read_from_systemd_s_name() {

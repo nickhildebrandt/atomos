@@ -14,11 +14,21 @@
 //!
 //! `give` a unit a credential -- by the name its `LoadCredential=` asks for
 //! it -- from an entry, never one of the CA's (`ca_`), which are issued
-//! from and given to nobody; `keep` an entry a unit hands the keyring, in
-//! the device vault; `issue` a unit a server's certificate and
-//! its key, as two credentials, issued from the machine's issuing
-//! intermediate the entry after them holds (Q-485), for the names after it,
-//! apart by commas (Q-263):
+//! from and given to nobody; `take`, the same, where the unit's own program takes
+//! it itself at the keyring's socket, as systemd would, rather than its
+//! manager as it starts it -- the SSH host key agent's host key, which the
+//! agent keeps across its own restarts, so that no restart asks a keyring
+//! that has ended (the coordinator's ruling on speed-r15 D-1 (a),
+//! 2026-12-31):
+//!
+//! ```text
+//! take\tatomos-ssh-host-key-agent.service\tssh_host_ed25519_key\tssh_host_ed25519_key
+//! ```
+//!
+//! `keep` an entry a unit hands the keyring, in the device vault; `issue`
+//! a unit a server's certificate and its key, as two credentials, issued
+//! from the machine's issuing intermediate the entry after them holds
+//! (Q-485), for the names after it, apart by commas (Q-263):
 //!
 //! ```text
 //! issue\tatomos-time-serve.service\tnts.pem\tnts.key\tca_issuing_gw\tgw.office.example.com,gw.lan.office.example.com
@@ -59,6 +69,9 @@ pub struct Table {
     /// The entry each unit's credential is, by the unit and the credential's
     /// name.
     gives: BTreeMap<(String, String), String>,
+    /// The credentials, among those given, that the unit's own program
+    /// takes itself, by the unit and the credential's name.
+    takes: BTreeSet<(String, String)>,
     /// The entries each unit may keep.
     keeps: BTreeSet<(String, String)>,
     /// The servers' certificates to issue: by the entry each is given as
@@ -127,6 +140,34 @@ impl Table {
             .collect()
     }
 
+    /// The units systemd gives a credential of the vault's as it starts
+    /// them, each once: those a unit's own program takes itself
+    /// ([`Table::taken`]) left out, and with them a unit given nothing
+    /// else.
+    #[must_use]
+    pub fn units_started_with_a_secret(&self) -> BTreeSet<&str> {
+        self.gives
+            .keys()
+            .filter(|given| !self.takes.contains(*given))
+            .map(|(unit, _)| unit.as_str())
+            .collect()
+    }
+
+    /// The units whose own program takes a credential itself, each once.
+    #[must_use]
+    pub fn units_taking(&self) -> BTreeSet<&str> {
+        self.takes.iter().map(|(unit, _)| unit.as_str()).collect()
+    }
+
+    /// Whether `unit`'s own program takes its credential `credential`
+    /// itself (`take`): asked as any user its unit runs as, never only as
+    /// systemd's.
+    #[must_use]
+    pub fn taken(&self, unit: &str, credential: &str) -> bool {
+        self.takes
+            .contains(&(unit.to_owned(), credential.to_owned()))
+    }
+
     /// Whether `unit` may keep `entry`.
     #[must_use]
     pub fn keeps(&self, unit: &str, entry: &str) -> bool {
@@ -186,6 +227,33 @@ impl Table {
             })
     }
 
+    /// A `give` line's -- a `take` line's where `taken` -- unit, credential
+    /// and entry, added; where one is no name or the credential is given
+    /// twice, why, as `malformed` says the line.
+    fn hand(
+        &mut self,
+        taken: bool,
+        [unit, credential, entry]: [&str; 3],
+        malformed: &dyn Fn(String) -> Malformed,
+    ) -> Result<(), Malformed> {
+        unit_name(unit).map_err(|error| malformed(said(&error)))?;
+        credential_name(credential).map_err(|error| malformed(said(&error)))?;
+        atomos_vault::usable_name(entry).map_err(|error| malformed(said(&error)))?;
+        // The CA's entries are issued from, and given to no unit: an
+        // authority's key stays the keyring's.
+        if entry.starts_with(CA) {
+            return Err(malformed(format!(
+                "{entry:?} is the CA's, which the keyring issues from and gives to no unit"
+            )));
+        }
+        self.give(unit, credential, entry.to_owned())
+            .map_err(|error| malformed(said(&error)))?;
+        if taken {
+            self.takes.insert((unit.to_owned(), credential.to_owned()));
+        }
+        Ok(())
+    }
+
     /// Adds the lines of one file, `file` its name for what it says.
     ///
     /// # Errors
@@ -206,20 +274,8 @@ impl Table {
             }
             let fields: Vec<&str> = line.split('\t').collect();
             match fields.as_slice() {
-                ["give", unit, credential, entry] => {
-                    unit_name(unit).map_err(|error| malformed(said(&error)))?;
-                    credential_name(credential).map_err(|error| malformed(said(&error)))?;
-                    atomos_vault::usable_name(entry).map_err(|error| malformed(said(&error)))?;
-                    // The CA's entries are issued from, and given to no
-                    // unit: an authority's key stays the keyring's.
-                    if entry.starts_with(CA) {
-                        return Err(malformed(format!(
-                            "{entry:?} is the CA's, which the keyring issues from and gives to \
-                             no unit"
-                        )));
-                    }
-                    self.give(unit, credential, (*entry).to_owned())
-                        .map_err(|error| malformed(said(&error)))?;
+                [verb @ ("give" | "take"), unit, credential, entry] => {
+                    self.hand(*verb == "take", [*unit, *credential, *entry], &malformed)?;
                 }
                 ["issue", unit, certificate, key, issuing, names] => {
                     unit_name(unit).map_err(|error| malformed(said(&error)))?;
@@ -286,10 +342,10 @@ impl Table {
                 }
                 _ => {
                     return Err(malformed(
-                        "a line is `give`, a unit, a credential and an entry, `keep`, a unit \
-                         and an entry, `issue`, a unit, two credentials, an entry and names, \
-                         `peer`, a unit, three credentials, an entry and names, or `pool`, a \
-                         unit, a credential and a pool, apart by tabs"
+                        "a line is `give` or `take`, a unit, a credential and an entry, `keep`, \
+                         a unit and an entry, `issue`, a unit, two credentials, an entry and \
+                         names, `peer`, a unit, three credentials, an entry and names, or `pool`, \
+                         a unit, a credential and a pool, apart by tabs"
                             .to_owned(),
                     ));
                 }
@@ -316,6 +372,43 @@ pub struct Server<'a> {
     pub issuing: &'a str,
     /// The names it is for.
     pub names: &'a [String],
+}
+
+/// The table the files in `directory` hold -- [`atomos_vault::CREDENTIAL_TABLES`]
+/// --, read in the order of their names: an empty one where there is no
+/// directory.
+///
+/// # Errors
+///
+/// [`Unread`] where the directory or a file in it cannot be read, or a
+/// file holds a line that is not one ([`Malformed`]).
+pub fn tables(directory: &std::path::Path) -> Result<Table, Unread> {
+    let mut table = Table::default();
+    let mut files: Vec<std::path::PathBuf> = match std::fs::read_dir(directory) {
+        Ok(files) => files
+            .map(|file| file.map(|file| file.path()))
+            .collect::<Result<_, _>>()
+            .map_err(Unread::Io)?,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        Err(error) => return Err(Unread::Io(error)),
+    };
+    files.sort();
+    for file in files {
+        let text = std::fs::read_to_string(&file).map_err(Unread::Io)?;
+        table.read(&file.display().to_string(), &text)?;
+    }
+    Ok(table)
+}
+
+/// Why the tables were not read.
+#[derive(Debug, thiserror::Error)]
+pub enum Unread {
+    /// The directory, or a file in it, could not be read.
+    #[error("the tables at {} cannot be read", atomos_vault::CREDENTIAL_TABLES)]
+    Io(#[source] std::io::Error),
+    /// A line of one is none.
+    #[error(transparent)]
+    Malformed(#[from] Malformed),
 }
 
 /// A unit's credential given twice.
@@ -431,7 +524,7 @@ fn host_names(
 
 /// Whether `name` is a unit's name as systemd gives it: its letters, digits
 /// and `:-_.\@`, and a type after its last dot.
-fn unit_name(name: &str) -> Result<(), Unnamed> {
+pub(crate) fn unit_name(name: &str) -> Result<(), Unnamed> {
     let usable = !name.is_empty()
         && name.len() <= 255
         && name
@@ -537,6 +630,64 @@ mod tests {
             table.entries_given().collect::<Vec<_>>(),
             ["ssh_host_ed25519_key", "receiver_gw"]
         );
+    }
+
+    /// Verifies: the SSH host key agent's own program takes its host key
+    /// itself, and no other credential is taken but by systemd (the
+    /// coordinator's ruling on speed-r15 D-1 (a), 2026-12-31). Technique:
+    /// partition over the two verbs. Oracle: the table's form.
+    #[test]
+    fn a_credential_taken_is_given_and_said_taken_and_one_given_is_not() {
+        let mut table = Table::default();
+        table
+            .read(
+                "ssh",
+                "take\tatomos-ssh-host-key-agent.service\tssh_host_ed25519_key\tssh_host_ed25519_key\n\
+                 give\tatomos-time-serve.service\tnts.key\tnts\n",
+            )
+            .expect("a table");
+        assert_eq!(
+            table.given("atomos-ssh-host-key-agent.service", "ssh_host_ed25519_key"),
+            Some("ssh_host_ed25519_key")
+        );
+        assert!(table.taken("atomos-ssh-host-key-agent.service", "ssh_host_ed25519_key"));
+        assert!(!table.taken("atomos-ssh-host-key-agent.service", "another"));
+        assert_eq!(
+            table.given("atomos-time-serve.service", "nts.key"),
+            Some("nts")
+        );
+        assert!(!table.taken("atomos-time-serve.service", "nts.key"));
+        let twice = table
+            .read(
+                "again",
+                "take\tatomos-ssh-host-key-agent.service\tssh_host_ed25519_key\tother\n",
+            )
+            .expect_err("given twice");
+        assert!(
+            twice.to_string().contains("is given twice"),
+            "{}",
+            atomos_error::said(&twice)
+        );
+    }
+
+    /// Verifies: the tables of a directory read whole, none where there is
+    /// no directory, and a directory that cannot be read refused, said:
+    /// what the keyring reads at its start. Technique: partition. Oracle:
+    /// `opendir(3)`, `ENOTDIR` for a file.
+    #[test]
+    fn the_tables_of_a_directory_are_read_whole_or_refused() {
+        let directory = atomos_testkit::shallow::directory("tables").expect("a directory");
+        let none = super::tables(&directory.path().join("none")).expect("no tables");
+        assert!(none.is_empty(), "no directory, no tables");
+        let file = directory.path().join("agent");
+        std::fs::write(
+            &file,
+            "take\tatomos-ssh-host-key-agent.service\tssh_host_ed25519_key\tkey\n",
+        )
+        .expect("a table");
+        let read = super::tables(directory.path()).expect("the tables");
+        assert!(read.taken("atomos-ssh-host-key-agent.service", "ssh_host_ed25519_key"));
+        assert!(matches!(super::tables(&file), Err(super::Unread::Io(_))));
     }
 
     #[test]

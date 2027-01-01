@@ -4,8 +4,8 @@
 //! the morning after -- a version written or refused, a trial fallen back,
 //! the minimum version raised or held -- and what each of its modes met.
 
-use super::Message;
 use super::declaration::messages;
+use super::{Finding, Message};
 
 messages! {
     /// The program was started with arguments that name none of its modes.
@@ -99,7 +99,7 @@ messages! {
                       unpatched.",
         remedy: "Turn Secure Boot on in the firmware's setup, with the platform key \
                  enrolled.",
-        finding: Some("secure-boot-not-enforced"),
+        finding: Some(Finding::Configuration("secure-boot-not-enforced")),
     };
 
     /// The machine is short of the floor its configuration holds it to, which
@@ -119,7 +119,7 @@ messages! {
         remedy: "Give the machine what it lacks, or run what it carries on another machine. \
                  Where `atomos doctor` reads the machine otherwise than it is, report the \
                  misreading as a fault of atomos.",
-        finding: Some("below-image-minimum"),
+        finding: Some(Finding::Configuration("below-image-minimum")),
     };
 
     /// A version written recommends more of the machine than it has.

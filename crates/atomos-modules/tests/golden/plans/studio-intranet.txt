@@ -22,6 +22,7 @@ journal	Configure the journal: on the pool backups, 90 days
 setup	Write atomos Setup's target, its install program's service and what the image declares its installation lays out
 ssh	Close OpenSSH's own server, which nothing starts: an `ssh` block runs it
 identity	Write OS identification: intranet
+keyring	Write the unit that says the keyring's end
 locale	Set system locale: C.UTF-8
 networks	Observe servers for a device that reaches this machine directly
 services	Run the service intranet

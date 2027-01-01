@@ -120,8 +120,10 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     // (Q-499), the device vault's two units, which tell the keyring what its
     // pool's record says of it and gate what takes from it
     // (D-20261225-0413-3), the serial line's password agent and the
-    // machine's SSH host key.
+    // machine's SSH host key; and the unit that says the keyring's end
+    // (decision 0152 §7 as amended 2026-12-31).
     ("atomos-keyring.service", true, Layer::Trust),
+    ("atomos-keyring-ended.service", true, Layer::Trust),
     ("atomos-vault-opened.service", true, Layer::Trust),
     ("atomos-device-vault-record.service", true, Layer::Trust),
     ("atomos-device-vault-kept.service", true, Layer::Trust),

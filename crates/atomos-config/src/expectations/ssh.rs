@@ -713,8 +713,14 @@ fn host_key(config: &Config) -> Vec<Expectation> {
                 argv: vec![
                     "sh".to_owned(),
                     "-c".to_owned(),
+                    // The agent took it from the keyring itself and keeps
+                    // it in its memory and its unit's store: its public
+                    // half written, no copy in a credential directory of
+                    // systemd's (the coordinator's ruling on speed-r15 D-1
+                    // (a), 2026-12-31), and none in /etc/ssh.
                     format!(
-                        "test -s /run/credentials/{agent}/ssh_host_ed25519_key && \
+                        "test -s {SSH_HOST_KEY}.pub && \
+                         test ! -e /run/credentials/{agent}/ssh_host_ed25519_key && \
                          set -- {SSH_HOST_KEY_PLACE}/ssh_host_*_key && test ! -e \"$1\""
                     ),
                 ],

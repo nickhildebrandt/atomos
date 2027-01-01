@@ -210,11 +210,12 @@ leave behind:
   /run/atomos-ssh-host-key/ssh_host_ed25519_key` (`ExecStartPost=`): the keyring keeps it,
   written to the pool before it answers, and the file and its public half are
   taken away. The key is never pointed at on a disk: the
-  [host key agent](#the-host-key-agent) is given it
-  (`LoadCredential=ssh_host_ed25519_key:/run/atomos-keyring/give`), and
-  systemd asks the keyring for it whenever the agent starts. Which unit is
-  given and which keeps is the table `/etc/atomos/credentials.d/ssh` (`0600`),
-  and nothing else is either.
+  [host key agent](#the-host-key-agent) takes it from the keyring itself at
+  its unit's first start of a boot, and keeps it across its own restarts
+  (below). Which unit takes and which keeps is the table
+  `/etc/atomos/credentials.d/ssh` (`0600`): `take` lets the agent's own
+  program ask, as systemd asks for a unit's credential, and nothing else is
+  either.
 - **Sealed to the TPM, where no vault keeps it** -- a machine with no pool:
   [the host key's
   lifecycle](#the-host-keys-lifecycle) below.
@@ -779,11 +780,12 @@ holds the key all the same (below: what it does not buy).
              ssh.service: no credential     atomos-ssh-host-key-agent.service
                                             ssh-agent, a user of the moment;
                                             no network, no capability, no device
-                                            holds the key: its credential
-                                              ├─ with a pool: from the keyring,
-                                              │  out of the device vault
-                                              └─ without: /run, opened from the
-                                                 TPM's seal, or made this boot
+                                            holds the key
+                                              ├─ with a pool: taken from the keyring
+                                              │  at the boot's first start, then from
+                                              │  the unit's descriptor store
+                                              └─ without: its credential, /run,
+                                                 opened from the TPM's seal, or made
 ```
 
 **How it runs.**
@@ -792,11 +794,54 @@ holds the key all the same (below: what it does not buy).
   /run/atomos-ssh-host-key-agent/socket` as a user of the moment
   (`DynamicUser=yes`): it owns nothing that outlasts it, and the key never
   touches a disk it writes. `-P ""` lets it load no library for anyone.
-- It is `Type=forking`: `ssh-agent` binds its socket before it forks, so the
-  unit is up once the program systemd started has ended, and a client finds
-  the socket there. Then `ssh-add` adds the key from the unit's credential
-  directory, and `ssh-keygen -y` writes its public half beside the name `sshd`
-  is told; the unit counts as started once both have run.
+- Without a pool it is `Type=forking`: `ssh-agent` binds its socket before
+  it forks, so the unit is up once the program systemd started has ended,
+  and a client finds the socket there. Then `ssh-add` adds the key from the
+  unit's credential directory, and `ssh-keygen -y` writes its public half
+  beside the name `sshd` is told; the unit counts as started once both have
+  run.
+- **With a pool, the key outlives the keyring** (decision 0152 §7 as amended
+  2026-12-31; the coordinator's ruling on speed-r15 D-1 (a)). The unit's main
+  process is `atomos-keyring host-key` (`Type=notify`). At the unit's first
+  start of a boot it takes the key from the keyring's socket itself, as the
+  table's `take` lets it, writes the public half beside the name `sshd` is
+  told, and hands systemd a record -- the boot's identifier and the key's
+  seed, in a file of secret memory (`memfd_secret`, decision 0156) -- to
+  keep in the unit's descriptor store (`FileDescriptorStoreMax=1`, told by
+  the main process alone, `NotifyAccess=main`). At every later start of the
+  boot -- the agent killed, or the main process -- systemd hands the record
+  back and the key is served from it, the keyring not asked: a keyring
+  that has ended takes no login with it. A record of another boot counts as
+  none; one that cannot be read, or whose key is not the public half the
+  first start wrote (kept across restarts, `RuntimeDirectoryPreserve=restart`),
+  is refused, said (`keyring-host-key-not-held`), and no key is served.
+  Ready once it listens at `/run/atomos-ssh-host-key-agent/adding`, the unit
+  then starts `ssh-agent` itself (`ExecStartPost=`), and then `atomos-keyring
+  host-key-added`, which asks the main process to add the key over the
+  agent protocol and ends once it is in: the unit, and `sshd` after it, is up
+  only then. The main process keeps a connection to the agent and ends with
+  it, and systemd starts the unit again. No credential of systemd's, no
+  shell, no `ssh-add`: systemd's credential step would ask the keyring at
+  every restart, and failed there once it had ended (measured, speed-r15).
+  Of `/run` the unit sees one of its own: its directory, the notify socket
+  and the keyring's socket that gives secrets, left out where it is gone.
+  systemd keeps the store while the unit is neither inactive nor failed,
+  or a job is queued for it, or it is to be started again
+  (`FileDescriptorStorePreserve=` left at systemd's `restart`, so that no
+  record outlives a stop by hand in PID 1): a stop by hand lets it go. A
+  start by hand -- `systemctl restart` among them -- asks the vault's
+  conditions again, unlike the restarts systemd makes itself after an
+  end, and is skipped where the keyring has ended, the unit then inactive
+  and its store let go -- start the machine again then. Only the restarts
+  systemd makes itself after an end serve the key from the store whether
+  the keyring runs or not. The server, which requires the agent, is
+  started again with it; it starts only where the agent's public half is
+  there (`ConditionPathExists=` in `ssh.service.d/10-atomos.conf`), which
+  the agent writes once the keyring gave it the key -- only where the
+  keyring holds the device vault open at this start -- and which outlives
+  the keyring. A condition on the keyring's own directory, gone with it,
+  skipped the server once the agent was killed after the keyring (measured,
+  2026-12-31).
 - Its sandbox is the baseline and a network namespace of its own, `AF_UNIX`
   its one family, no capability, a `/dev` of the pseudo devices alone,
   `MemoryMax=64M`, `TasksMax=8`. `systemd-analyze security` scores it 0.8.
@@ -854,9 +899,15 @@ file of its choosing, or runs code, reaches the key by doors the agent does
 not close:
 
 - **The agent's credential directory**,
-  `/run/credentials/atomos-ssh-host-key-agent.service/`, on every machine:
-  systemd keeps the credential there, in memory, for as long as the agent
-  runs, and root reads it.
+  `/run/credentials/atomos-ssh-host-key-agent.service/`, on a machine
+  without a pool: systemd keeps the credential there, in memory, for as
+  long as the agent runs, and root reads it. With a pool there is none
+  (`ssh:host_key_kept` says so): the key is in the agent's memory, the main
+  process's, and the record in the unit's descriptor store, a file of
+  secret memory, which no `read(2)` reads and no other process maps but one
+  handed its descriptor -- systemd, and whoever takes a descriptor from
+  systemd's or the main process's table (`pidfd_getfd(2)`, root's with
+  `CAP_SYS_PTRACE`).
 - **`/run/atomos-ssh-host-key/ssh_host_ed25519_key` on a machine whose vault keeps no key**,
   for the whole boot -- opened there from its seal on the ESP, or made there.
   The agent reads its credential afresh at every start, so the
@@ -1047,7 +1098,7 @@ about either.
 | Where no vault keeps it -- no pool: the agent's credential read from `/run/atomos-ssh-host-key/ssh_host_ed25519_key`, after the keygen; no keeper, no table, nothing asked of the keyring, and the unit says the TPM keeps the key. `atomos-ssh-host-key-open.service` early, before `sysinit.target` and the keygen, after `tpm2.target` and systemd's early TPM units, where `atomos-init` handed the sealed key on, opening that copy with `systemd-creds decrypt` and the image's signature into a name of its own and moving it in place, the half-written one taken away however it ended, wanted by `sysinit.target`; the keygen and `atomos-ssh-host-key-seal.service` each only where `atomos-init` found no sealed key on the ESP and the installation's mark every disk atomos installs carries (`ConditionPathExists=/run/atomos-init/ssh-host-key-to-make`, its breaker the line taken away) and never in atomos Setup (`ConditionKernelCommandLine=!systemd.unit=atomos-setup.target`); the sealing unit after the keygen where the key's public half says it was made this boot, three commands and no shell -- `atomos-init sealing-allowed`, `systemd-creds encrypt` to the policy key for PCR 11 and to PCR 7 and 12 into its own runtime directory, and `atomos-init keep-the-sealed-host-key` -- wanted by `ssh.service`, writing `/run/atomos-ssh-host-key` and `/efi/EFI/ATOMOS/ssh` alone -- the keygen and the opening given that directory by `RuntimeDirectory=` (`0700`, kept once they end) -- requiring `atomos-ssh-host-key-directory.service`, which makes that directory with `mkdir` alone; the two that reach the TPM as root in the group `tss` with the TPM alone and no capability -- no socket, no network -- said on the console; the TPM Software Stack's libraries installed with the server; decision 0065's barrier on `systemd-pcrphase-sysinit.service` (`FailureAction=halt`, `Before=network-pre.target`), refused a step that does not install the stack | A machine whose vault keeps nothing keeps its key in its TPM, opens it where the policy opens it, and makes and seals a key only at the installation's first start, never where one was ever kept (decision 0065, M4.278, M4.276) |
 | With a pool or without, the command is replaced — an empty `ExecStart=`, then `ssh-keygen -q -t ed25519` — and the configuration has one `HostKey` | One key, Ed25519 |
 | `atomos_init::sealed_key` and the form it holds to, `atomos_init_interface::sealed_key`, held to credentials systemd 257.13 sealed itself: the one sealed as the sealing unit seals accepted and handed on as it was read, `0400`; `null`, `host`, `tpm2` and `host+tpm2-with-public-key` refused by name, another ID by its bytes; PCR 7 alone, the SHA-1 bank, a policy for other PCRs than 11, another public key, every cut through the headers, sizes past the end, no base64, more than 64 KiB, an unreadable file or key, and an image without a policy refused, each reason left `0444` for the claim; an ESP that keeps none said in a file of its own, for the claim's first boot; nothing half written left where a copy cannot be written; a byte changed in any field read refused, and any input answered (property tests, and the fuzz target `check_sealed_key`); its three places the config's and the opening unit's | A credential planted on the unsigned ESP is never opened, and the boot says why |
-| With a pool and a vault: the unit also asks `!/run/atomos-keyring/kept/ssh_host_ed25519_key`, requires and runs after the vault opened (`atomos-vault-opened.service`) and hands what it made over (`ExecStartPost=`); the table, `0600`, gives the host key agent its credential and lets `sshd-keygen.service` keep it; the agent asks the keyring, after it and the keygen; nothing sealed to the TPM | Made once, kept, and by nothing else |
+| With a pool and a vault: the unit also asks `!/run/atomos-keyring/kept/ssh_host_ed25519_key`, requires and runs after the vault opened (`atomos-vault-opened.service`) and hands what it made over (`ExecStartPost=`); the table, `0600`, lets the host key agent take the key itself (`take`) and `sshd-keygen.service` keep it; the agent's main process, `atomos-keyring host-key`, takes it from the keyring at its unit's first start of a boot and keeps it across its restarts in the unit's descriptor store; nothing sealed to the TPM | Made once, kept, and by nothing else |
 | With a pool or without, the keygen's hardening drop-in: `ProtectSystem=strict`, nothing in `ReadWritePaths=`, `RuntimeDirectory=atomos-ssh-host-key` (`0700`, kept once it ends), `AF_UNIX` alone, no capability, no device | Root, but nothing of root's beyond the files it makes |
 | With a pool or without: `HostKey /run/atomos-ssh-host-key-agent/ssh_host_ed25519_key` and `HostKeyAgent` its socket; `ssh.service`'s drop-in `Requires=` and `After=` the agent and gives no credential; no `/etc/systemd/system/ssh.service` | `sshd` signs through the agent and holds no key; Debian's unit untouched |
 | The agent's unit: a user of the moment, `Type=forking`, `ssh-agent -P "" -a` the socket, `ssh-add` and then `ssh-keygen -y` once it is up, `SSH_AUTH_SOCK`, its runtime directory, `Restart=always`, `SuccessExitStatus=2`, `PrivateNetwork=yes`, `AF_UNIX` alone, no capability, `PrivateDevices=yes`, no `[Install]`, nothing writable beside its directory | It holds the key and reaches nothing else |

@@ -118,10 +118,63 @@ pub struct Message {
     pub explanation: &'static str,
     /// What to do about it.
     pub remedy: &'static str,
-    /// The finding of the configuration's catalogue that says the same
-    /// state before the machine runs, by its identifier, where there is
-    /// one: the message names it rather than explaining it again.
-    pub finding: Option<&'static str>,
+    /// The finding that names the same state, where there is one: the
+    /// message names it rather than explaining it again.
+    pub finding: Option<Finding>,
+}
+
+/// A finding a message names ([`Message::finding`]), by its catalogue and
+/// its identifier: the configuration's, which the build says before the
+/// machine runs, or the runtime catalogue's, which judges a running
+/// machine (`atomos_catalogue::runtime`). Each has its page beside the
+/// findings', the runtime's in a directory of their own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Finding {
+    /// A finding of the configuration's catalogue (`atomos_config::warnings`).
+    Configuration(&'static str),
+    /// An entry of the runtime catalogue (`atomos_catalogue::runtime::entries`).
+    Runtime(&'static str),
+}
+
+impl Finding {
+    /// Its identifier, in kebab case.
+    #[must_use]
+    pub const fn id(self) -> &'static str {
+        match self {
+            Self::Configuration(id) | Self::Runtime(id) => id,
+        }
+    }
+
+    /// Its page, from the findings' directory, without `.md`: its
+    /// identifier, or the runtime's directory and its identifier.
+    #[must_use]
+    pub fn page(self) -> String {
+        match self {
+            Self::Configuration(id) => id.to_owned(),
+            Self::Runtime(id) => format!("runtime/{id}"),
+        }
+    }
+
+    /// What names the same state, in the words before the finding's
+    /// identifier, as the place it is `said` in has them.
+    #[must_use]
+    pub const fn named_by(self, said: Said) -> &'static str {
+        match (self, said) {
+            (Self::Configuration(_), Said::Catalogue) => "The build says the same as the finding",
+            (Self::Configuration(_), Said::Page) => "The build says the same state as the finding",
+            (Self::Runtime(_), _) => "The runtime catalogue names the same state as the finding",
+        }
+    }
+}
+
+/// Where a message's text is said: systemd's catalogue, or the
+/// documentation's page.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Said {
+    /// systemd's message catalogue ([`catalogue`]).
+    Catalogue,
+    /// The documentation's page of the messages ([`page`]).
+    Page,
 }
 
 impl Message {
@@ -520,8 +573,9 @@ pub fn catalogue() -> String {
         if let Some(finding) = message.finding {
             let _ = write!(
                 text,
-                "\nThe build says the same as the finding {finding}, \
-                 which atomos's documentation explains.\n"
+                "\n{} {}, which atomos's documentation explains.\n",
+                finding.named_by(Said::Catalogue),
+                finding.id()
             );
         }
         let _ = writeln!(text, "\nWhat to do: {}", message.remedy);
@@ -581,7 +635,10 @@ pub fn page() -> String {
         if let Some(finding) = message.finding {
             let _ = write!(
                 text,
-                "\nThe build says the same state as the finding [`{finding}`](../{finding}.md).\n"
+                "\n{} [`{}`](../{}.md).\n",
+                finding.named_by(Said::Page),
+                finding.id(),
+                finding.page()
             );
         }
         let _ = write!(
@@ -609,7 +666,7 @@ mod tests {
     use std::collections::BTreeSet;
 
     use super::journal::ENTRIES_LEFT_OUT;
-    use super::{PROGRAMS, SaidOn, all, catalogue, page};
+    use super::{Finding, PROGRAMS, Said, SaidOn, all, catalogue, page};
 
     /// Requirement: an identifier and a name name one message (decision
     /// 0256 §2, `sd-id128(3)`); a name is kebab case and every text one
@@ -634,7 +691,11 @@ mod tests {
                     })
             };
             assert!(kebab(message.name), "{}", message.name);
-            assert!(message.finding.is_none_or(kebab), "{}", message.name);
+            assert!(
+                message.finding.is_none_or(|finding| kebab(finding.id())),
+                "{}",
+                message.name
+            );
             for text in [message.subject, message.explanation, message.remedy] {
                 assert!(!text.is_empty() && !text.contains('\n'), "{}", message.name);
             }
@@ -717,21 +778,65 @@ mod tests {
         let (text, page) = (catalogue(), page());
         for finding in &carried {
             assert!(
-                text.contains(&format!("the finding {finding},")),
-                "{finding}"
+                text.contains(&format!(
+                    "{} {},",
+                    finding.named_by(Said::Catalogue),
+                    finding.id()
+                )),
+                "{finding:?}"
             );
         }
         for finding in &named {
             assert!(
-                page.contains(&format!("[`{finding}`](../{finding}.md)")),
-                "{finding}"
+                page.contains(&format!(
+                    "{} [`{}`](../{}.md)",
+                    finding.named_by(Said::Page),
+                    finding.id(),
+                    finding.page()
+                )),
+                "{finding:?}"
             );
         }
+        let said = |text: &str| {
+            text.matches("The build says the same").count()
+                + text
+                    .matches("The runtime catalogue names the same state")
+                    .count()
+        };
+        assert_eq!(said(&text), carried.len());
+        assert_eq!(said(&page), named.len());
+    }
+
+    /// A finding's page lies beside the findings', the runtime catalogue's
+    /// in its own directory (docs/warnings/runtime/), and each kind is
+    /// named by what says it: the build, or the runtime catalogue
+    /// (equivalence: the two kinds of finding, in the two places).
+    #[test]
+    fn a_finding_is_linked_to_its_catalogue_s_page_and_named_by_what_says_it() {
+        let configuration = Finding::Configuration("vault-not-opened");
+        let runtime = Finding::Runtime("unit-failed");
         assert_eq!(
-            text.matches("The build says the same").count(),
-            carried.len()
+            (configuration.id(), configuration.page()),
+            ("vault-not-opened", "vault-not-opened".to_owned())
         );
-        assert_eq!(page.matches("The build says the same").count(), named.len());
+        assert_eq!(
+            (runtime.id(), runtime.page()),
+            ("unit-failed", "runtime/unit-failed".to_owned())
+        );
+        assert_eq!(
+            configuration.named_by(Said::Catalogue),
+            "The build says the same as the finding"
+        );
+        assert_eq!(
+            configuration.named_by(Said::Page),
+            "The build says the same state as the finding"
+        );
+        for said in [Said::Catalogue, Said::Page] {
+            assert_eq!(
+                runtime.named_by(said),
+                "The runtime catalogue names the same state as the finding"
+            );
+        }
     }
 
     /// The page is the catalogue's form of a finding's page: its mark, a

@@ -20,9 +20,12 @@
 //! section 6.6; RFC 8709) -- the vault's administrators, certificates and
 //! revocation lists, and the offer of a server the test daemon's SSH
 //! auditor reads -- and the messages a key is handed to an SSH agent with
-//! ([`agent`]).
+//! ([`agent`]). OpenSSH's own formats of an Ed25519 key -- the public line
+//! and the private key file -- are [`key_file`]'s, their one writer and
+//! reader.
 
 pub mod agent;
+pub mod key_file;
 pub mod wire;
 
 use atomos_secret::Buffer;

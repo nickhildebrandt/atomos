@@ -72,7 +72,11 @@ both; the placement is interim: the coordinator's addendum of
 queued) is unitwalls2's, and whichever of the two blocks is laid second
 makes the loader awaited at the halt (`AtShutdown::Awaited`, in
 `system.slice`, without `Conflicts=shutdown.target`) and adds the halting
-claim ·
+claim · **Amended 2026-12-31** (block
+keyringend, roadmap M7.34, the coordinator's ruling on speed-r15 D-1 (a) of
+that day): §7 -- the keyring's end after its start said, critical, by the
+unit its own starts as it fails, and nothing else started or done; the SSH
+host key agent's key kept across its own restarts in its unit's store ·
 **Amends:** [0031](0031-the-vault-opened-at-boot.md)'s halt (the part of
 roadmap M7.34 and Q-499 that replaced it: on every machine, not only one that
 serves networks), [0067](0067-atomos-writes-its-own-updates.md)'s trial for
@@ -458,6 +462,22 @@ third of its pace beside a busy workload at equal shares and all of it at
    fails cannot answer the units that ask it, and only the gate tells the
    version's causes from the machine's. The order above stands whole, and
    the early key's halt with it, but for the measured state's 69.)*
+   *(Amended 2026-12-31, block keyringend, roadmap M7.34, by the
+   coordinator's ruling on speed-r15 D-1 (a) of that day: the keyring's end
+   after its start -- killed, or ended otherwise than by the stop it says
+   itself -- is said once, critical, on the console and in the journal,
+   naming the runtime catalogue's `unit-failed` and the units that do not
+   start again, by `atomos-keyring-ended.service`, which the keyring's unit
+   starts as it fails (`OnFailure=`); that unit has no socket, no device,
+   no credential and no vault, and nothing else is started or done
+   (`FailureAction=` stays empty). The keyring is not started again: what
+   holds a secret already keeps it, and the way back is the machine's next
+   start. Where the device vault keeps the SSH host key, its agent keeps the
+   key across its own restarts in its unit's descriptor store, so that a
+   restart asks no keyring and root's logins go on. Why: a keyring killed
+   left nothing said, and a host key agent killed after it failed at every
+   restart and took the machine's logins with it (speed-r15, measured on
+   the hypervisor's way; speed-r16-3 on the TPM's).)*
 8. **Claims on every image**: `layers:floor`, `layers:workload_bounded`,
    `layers:manager_share` (amended 2026-12-28, measurement 0491),
    `layers:tasks_from_the_start` and `layers:workload_unpressed`
