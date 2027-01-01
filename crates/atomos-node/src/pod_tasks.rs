@@ -722,7 +722,7 @@ impl Watcher {
 
     /// Until a watch tells something changed, or `longest` passes where one
     /// is given: whether it told anything the next look reads
-    /// ([`telling`]). The watches that ended are forgotten, so that the
+    /// (`telling`). The watches that ended are forgotten, so that the
     /// next look watches again what is there.
     ///
     /// # Errors
