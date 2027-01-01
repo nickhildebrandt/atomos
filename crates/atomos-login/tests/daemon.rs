@@ -1917,11 +1917,13 @@ fn not_opened() -> Value {
 ///
 /// One person's wrong tries hold that person alone: bob's password was
 /// changed elsewhere, and his wrong passwords before are tried until his
-/// own wait holds the next -- he is let in, his store shut, told when he is
-/// asked again, as the entry says --; alice then signs in, and her store
-/// opens at once. The machine's gate holds every person: at 28 of the
-/// TPM's 32 failures, alice's own password is not tried at her store --
-/// she is let in, it shut, told when it opens, as the entry says.
+/// own wait and his share of the TPM's count hold the next -- he is let
+/// in, his store shut, told when he is asked again, as the entry says,
+/// once the TPM has healed one of his --; once it has, his own wait alone
+/// holds him, as the entry says; alice then signs in, and her store opens
+/// at once. The machine's gate holds every person: at 28 of
+/// the TPM's 32 failures, alice's own password is not tried at her store
+/// -- she is let in, it shut, told when it opens, as the entry says.
 #[test]
 fn one_person_s_wrong_tries_hold_that_person_alone_and_the_gate_holds_everyone() {
     let bed = Bed::new(&Made::default());
@@ -1940,21 +1942,32 @@ fn one_person_s_wrong_tries_hold_that_person_alone_and_the_gate_holds_everyone()
             asked_before(&wrong)
         );
     }
+    let quarter = common::figures(0).interval.as_secs();
     assert_eq!(
         step(bob.call("Answer", &json!({"answer": "five"}))),
-        locked_for(FIRST_WAIT)
+        locked_for(quarter)
     );
     assert_eq!(bob.call("StartSession", &json!({})), Ok(json!({})));
     assert_eq!(bed.sealed.failures.load(Ordering::SeqCst), 5);
-    assert_eq!(bed.offline(), format!("bob 5 {}\n", common::NOW));
+    let line = format!("bob 5 {}\n", common::NOW);
+    assert_eq!(bed.offline(), format!("{line}= 5 bob bob bob bob bob\n"));
     assert_eq!(
         said_of(&bed, &LOGIN_OFFLINE_TRY_WAITS, Priority::Notice),
-        [about("bob", "greeter", 0, &[(WAIT, "30")])]
+        [about("bob", "greeter", 0, &[(WAIT, "900")])]
     );
-    // Again at once: his password before is not asked while his wait runs,
-    // and he is let in, told when; where the TPM's figures cannot be read,
-    // he is let in, told his store could not be opened.
-    for (unread, told) in [(false, locked_for(FIRST_WAIT)), (true, not_opened())] {
+    let said = bed.said().of(&LOGIN_OFFLINE_TRY_WAITS)[0].text.clone();
+    assert!(
+        said.contains(
+            "waits 900 s for its own wrong tries, 5 of them in the TPM's count and not yet \
+             healed, its share"
+        ),
+        "{said}"
+    );
+    // Again at once: his password before is not asked while his wait and
+    // his share hold him, and he is let in, told when; where the TPM's
+    // figures cannot be read, he is let in, told his store could not be
+    // opened.
+    for (unread, told) in [(false, locked_for(quarter)), (true, not_opened())] {
         bed.sealed.unread.store(unread, Ordering::SeqCst);
         let mut again = bed.connect(Caller::Greeter);
         step(again.call("Begin", &json!({"account": "bob"})));
@@ -1964,6 +1977,26 @@ fn one_person_s_wrong_tries_hold_that_person_alone_and_the_gate_holds_everyone()
         );
     }
     bed.sealed.unread.store(false, Ordering::SeqCst);
+    // The TPM heals one -- the oldest on the ledger, his --: his share holds
+    // him no more, his own wait still does, and the entry says so without
+    // the share.
+    bed.sealed.failures.store(4, Ordering::SeqCst);
+    let mut again = bed.connect(Caller::Greeter);
+    step(again.call("Begin", &json!({"account": "bob"})));
+    assert_eq!(
+        step(again.call("Answer", &json!({"answer": "right"}))),
+        locked_for(FIRST_WAIT)
+    );
+    let said = bed
+        .said()
+        .of(&LOGIN_OFFLINE_TRY_WAITS)
+        .last()
+        .map(|entry| entry.text.clone());
+    assert!(
+        said.as_deref()
+            .is_some_and(|text| text.contains("waits 30 s for its own wrong tries; let in")),
+        "{said:?}"
+    );
     let mut greeter = bed.connect(Caller::Greeter);
     step(greeter.call("Begin", &json!({"account": "alice"})));
     assert_eq!(
@@ -1985,7 +2018,13 @@ fn one_person_s_wrong_tries_hold_that_person_alone_and_the_gate_holds_everyone()
         said_of(&bed, &LOGIN_OFFLINE_TRIES_USED_UP, Priority::Notice),
         [about("alice", "greeter", 0, &[(WAIT, "900")])]
     );
-    assert_eq!(bed.offline(), format!("bob 5 {}\n", common::NOW));
+    // The rise to 28 is nobody's, the newest: bob's four stand as they
+    // were, before it.
+    let nobody = " -".repeat(24);
+    assert_eq!(
+        bed.offline(),
+        format!("{line}= 28 bob bob bob bob{nobody}\n")
+    );
 }
 
 /// Verifies: REQ-VAULT-356. Technique: fault-injection. Oracle: decision
@@ -2133,7 +2172,8 @@ fn a_password_changed_elsewhere_asks_for_the_one_before_until_it_opens_the_key()
     // On her line of tries at the TPM, never the sign-ins': the one PAM
     // took, which the TPM refused, and the typo.
     assert_eq!(bed.attempts(), "");
-    assert_eq!(bed.offline(), format!("alice 2 {}\n", common::NOW));
+    let tries = format!("alice 2 {}\n= 2 alice alice\n", common::NOW);
+    assert_eq!(bed.offline(), tries);
     assert_eq!(
         std::fs::read(alice_s_record(&bed)).expect("her file"),
         written
@@ -2160,8 +2200,9 @@ fn a_password_changed_elsewhere_asks_for_the_one_before_until_it_opens_the_key()
     assert_eq!(bed.handed.keys(), [sealed()]);
     assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
     assert_eq!(bed.attempts(), "");
-    // The right one given back whole: her two wrong tries stay.
-    assert_eq!(bed.offline(), format!("alice 2 {}\n", common::NOW));
+    // The right one given back whole: her two wrong tries stay, on her
+    // line and the ledger.
+    assert_eq!(bed.offline(), tries);
     assert_eq!(
         said_of(&bed, &LOGIN_STORE_KEY_RESEALED, Priority::Notice),
         [about("alice", "greeter", 0, &[])]
@@ -2326,7 +2367,10 @@ fn guesses_at_the_sign_in_never_hold_the_password_before_nor_its_success_her_lin
         json!({"notes": []})
     );
     assert_eq!(bed.handed.keys(), [sealed()]);
-    assert_eq!(bed.offline(), format!("alice 1 {}\n", common::NOW));
+    assert_eq!(
+        bed.offline(),
+        format!("alice 1 {}\n= 1 alice\n", common::NOW)
+    );
 }
 
 /// Verifies: REQ-VAULT-356, REQ-SECRETS-81. Technique: boundary, scenario. Oracle: specification.
@@ -2354,7 +2398,13 @@ fn the_tpm_s_count_at_the_gate_holds_the_password_before_and_says_when() {
     );
     assert_eq!(greeter.call("StartSession", &json!({})), Ok(json!({})));
     assert_eq!(bed.sealed.openings(), 2, "the TPM not asked");
-    assert_eq!(bed.offline(), format!("alice 2 {}\n", common::NOW));
+    // The 26 failures the TPM held before her tries are nobody's, older
+    // than hers.
+    let nobody = "- ".repeat(26);
+    assert_eq!(
+        bed.offline(),
+        format!("alice 2 {}\n= 28 {nobody}alice alice\n", common::NOW)
+    );
     assert_eq!(
         said_of(&bed, &LOGIN_OFFLINE_TRIES_USED_UP, Priority::Notice),
         [about("alice", "greeter", 0, &[(WAIT, "900")])]
@@ -2417,7 +2467,10 @@ fn a_store_key_another_tpm_made_is_set_aside_and_the_person_told() {
     // The TPM judged no password: no guess is counted, but the one PAM
     // took, which it refused.
     assert_eq!(bed.attempts(), "");
-    assert_eq!(bed.offline(), format!("alice 1 {}\n", common::NOW));
+    assert_eq!(
+        bed.offline(),
+        format!("alice 1 {}\n= 1 alice\n", common::NOW)
+    );
     assert_eq!(bed.handed.uids(), [1000]);
 }
 
@@ -2473,8 +2526,9 @@ fn a_tpm_in_lockout_or_a_store_that_takes_nothing_still_lets_the_person_in_and_i
         step(lock.call("Answer", &json!({"answer": "right"}))),
         not_opened()
     );
-    // The refusal no wrong password: nothing charged to her line.
-    assert_eq!(bed.offline(), "");
+    // The refusal no wrong password: nothing charged to her line or the
+    // ledger.
+    assert_eq!(bed.offline(), "= 0\n");
     assert_eq!(bed.handed.uids(), Vec::<u32>::new());
     assert_eq!(
         said_of(&bed, &LOGIN_STORE_KEY_NOT_OPENED, Priority::Error),

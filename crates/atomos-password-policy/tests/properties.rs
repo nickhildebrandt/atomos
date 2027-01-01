@@ -12,7 +12,7 @@ use atomos_password_policy::policy::Context;
 use atomos_password_policy::policy::{
     FLOOR, HIGHEST_MINIMUM, LONGEST, Policy, Refusal, STANDARD_MINIMUM,
 };
-use atomos_password_policy::throttle::{self, Run};
+use atomos_password_policy::throttle::{self, Kept, Ledger, Run};
 use proptest::prelude::*;
 
 /// The cases the second property below draws since its suffix's class
@@ -192,12 +192,19 @@ proptest! {
     #[test]
     fn the_attempts_read_back_what_is_written(
         runs in proptest::collection::btree_map("[a-z][a-z0-9_-]{0,31}", (any::<u32>(), any::<u64>()), 0..8),
+        ledger in proptest::option::of((any::<u32>(), proptest::collection::vec("-|[a-z][a-z0-9_-]{0,31}", 0..12))),
     ) {
         let runs: Vec<(String, Run)> = runs
             .into_iter()
             .map(|(name, (failures, last))| (name, Run { failures, last }))
             .collect();
-        prop_assert_eq!(throttle::read(&throttle::written(&runs)), Some(runs));
+        // A ledger owes no more failures than the count it last saw.
+        let ledger = ledger.map(|(seen, owed)| Ledger {
+            seen: seen.max(u32::try_from(owed.len()).expect("a few")),
+            owed,
+        });
+        let kept = Kept { runs, ledger };
+        prop_assert_eq!(throttle::read(&throttle::written(&kept)), Some(kept));
     }
 
     #[test]

@@ -1,0 +1,3 @@
+ada 6 1800000000
+grace 1 1800000000
+= 7 - ada grace - ada ada
