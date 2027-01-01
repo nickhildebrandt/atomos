@@ -334,6 +334,7 @@ impl Desktop {
                 window.location = Some(centred(primary, size));
             }
         }
+        self.follow_parents();
     }
 }
 

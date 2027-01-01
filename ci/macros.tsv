@@ -84,6 +84,7 @@ crates/atomos-wayland/src/commit_timing.rs	1	generated: the dispatch delegations
 crates/atomos-wayland/src/compositor/mod.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for the compositor's interfaces, on the state type a compositor names
 crates/atomos-wayland/src/data_control.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for data-control's interfaces
 crates/atomos-wayland/src/data_device.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for the data device's interfaces
+crates/atomos-wayland/src/dialog.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for xdg-dialog's interfaces
 crates/atomos-wayland/src/fifo.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for fifo's interfaces
 crates/atomos-wayland/src/fractional_scale.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for fractional-scale's interfaces
 crates/atomos-wayland/src/linux_dmabuf/mod.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for linux-dmabuf's interfaces and the wl_buffers made of them

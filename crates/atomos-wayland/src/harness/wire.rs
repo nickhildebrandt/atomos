@@ -104,6 +104,7 @@ pub fn globals() -> Vec<&'static Interface> {
         atomos_wayland_protocols::alpha_modifier::server::wp_alpha_modifier_v1::WpAlphaModifierV1::interface(),
         atomos_wayland_protocols::atomos_motion::server::atomos_motion_manager_v1::AtomosMotionManagerV1::interface(),
         atomos_wayland_protocols::atomos_protected_surface::server::atomos_protected_surface_manager_v1::AtomosProtectedSurfaceManagerV1::interface(),
+        atomos_wayland_protocols::xdg_dialog::server::xdg_wm_dialog_v1::XdgWmDialogV1::interface(),
     ]
 }
 
@@ -1314,6 +1315,66 @@ mod tests {
             ))
         );
         assert!(driver.is_still_serving());
+    }
+
+    /// The seeds of `drive_dialog` reach what each is named for: a window
+    /// made a modal dialog, the compositor told; its hint unset, set again
+    /// and taken back with its object; a second dialog object of one window
+    /// refused with `already_used`; and the object of a window gone inert.
+    #[test]
+    fn the_dialog_seeds_reach_their_states() {
+        let seed = |name: &str| {
+            std::fs::read(format!(
+                "{}/../../fuzz/corpus/drive_dialog/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("the seed")
+        };
+        let dialogs = || {
+            Driver::new(
+                Access::Public,
+                &["wl_compositor", "xdg_wm_base", "xdg_wm_dialog_v1"],
+            )
+            .expect("the harness")
+        };
+        let mut driver = dialogs();
+        assert_eq!(driver.run(&seed("a-modal-dialog.bin")), Ending::Served);
+        let window = driver.harness().toplevels[0].clone();
+        assert!(window.is_modal());
+        assert_eq!(driver.harness().modal, [window.wl_surface().clone()]);
+
+        let mut driver = dialogs();
+        assert_eq!(
+            driver.run(&seed("a-dialog-unset-and-destroyed.bin")),
+            Ending::Served
+        );
+        assert!(!driver.harness().toplevels[0].is_modal());
+        assert_eq!(
+            driver.harness().modal,
+            Vec::<atomos_wayland_protocols::wayland::server::wl_surface::WlSurface>::new()
+        );
+
+        let mut driver = dialogs();
+        assert_eq!(
+            driver.run(&seed("a-second-dialog-of-a-window.bin")),
+            Ending::Ended(Some(("xdg_wm_dialog_v1".to_owned(), 0)))
+        );
+        assert!(driver.is_still_serving());
+
+        let mut driver = dialogs();
+        assert_eq!(
+            driver.run(&seed("a-window-gone-before-its-dialog.bin")),
+            Ending::Served
+        );
+        let window = driver.harness().toplevels[0].clone();
+        assert!(!window.is_alive());
+        // Its hint went with it, and its dialog's requests after changed
+        // nothing.
+        assert!(!window.is_modal());
+        assert_eq!(
+            driver.harness().modal,
+            Vec::<atomos_wayland_protocols::wayland::server::wl_surface::WlSurface>::new()
+        );
     }
 
     /// The seeds of `drive_viewporter`, `drive_presentation` and

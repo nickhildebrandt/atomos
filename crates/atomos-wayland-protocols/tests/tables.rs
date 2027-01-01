@@ -124,6 +124,7 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         &protocols::atomos_protected_surface::interfaces::INTERFACES,
     ),
     ("tablet", &protocols::tablet::interfaces::INTERFACES),
+    ("xdg_dialog", &protocols::xdg_dialog::interfaces::INTERFACES),
 ];
 
 /// A compiled table, as `wayland-backend` reads it, in the oracle's terms.
@@ -247,7 +248,9 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // 2 interfaces and 6 messages, by the same `grep -c`. Block
     // inputdevices' tablet-v2 adds one protocol of 9 interfaces and 68
     // messages (the same `grep -c`).
-    assert_eq!((sources.len(), interfaces, messages), (29, 95, 468));
+    // Block xdgdialog's xdg-dialog-v1 adds one protocol of 2 interfaces and
+    // 5 messages (the same `grep -c`).
+    assert_eq!((sources.len(), interfaces, messages), (30, 97, 473));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -320,7 +323,9 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // tool's type, capability and button state, a tablet's bus, a pad's
     // button state and a ring's and a strip's source typed in 14 fields and
     // sent as 7 parameters: 76 fields and 45 parameters in all.
-    assert_eq!((files, typed), (162, 121));
+    // Block xdgdialog's xdg-dialog-v1 adds 4 side files and no such field or
+    // parameter: its one enumeration is its error.
+    assert_eq!((files, typed), (166, 121));
 }
 
 /// Verifies: R22.32. Technique: boundary -- every interface the crate

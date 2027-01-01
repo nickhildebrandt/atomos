@@ -88,6 +88,8 @@ use atomos_wayland_protocols::xdg_activation::client::xdg_activation_token_v1::{
     self, XdgActivationTokenV1,
 };
 use atomos_wayland_protocols::xdg_activation::client::xdg_activation_v1::XdgActivationV1;
+use atomos_wayland_protocols::xdg_dialog::client::xdg_dialog_v1::XdgDialogV1;
+use atomos_wayland_protocols::xdg_dialog::client::xdg_wm_dialog_v1::XdgWmDialogV1;
 use atomos_wayland_protocols::xdg_session_management::client::xdg_session_manager_v1::XdgSessionManagerV1;
 use atomos_wayland_protocols::xdg_session_management::client::xdg_session_v1::{
     self, XdgSessionV1,
@@ -797,6 +799,8 @@ impl Dispatch<XdgActivationTokenV1, ()> for Heard {
 
 wayland_client::delegate_noop!(Heard: ignore XdgActivationV1);
 wayland_client::delegate_noop!(Heard: XdgToplevelTagManagerV1);
+wayland_client::delegate_noop!(Heard: XdgWmDialogV1);
+wayland_client::delegate_noop!(Heard: XdgDialogV1);
 wayland_client::delegate_noop!(Heard: XdgSessionManagerV1);
 
 impl Dispatch<XdgSessionV1, ()> for Heard {

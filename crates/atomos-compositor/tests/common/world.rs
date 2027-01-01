@@ -49,6 +49,7 @@ use atomos_wayland_protocols::tablet::client::{
 };
 use atomos_wayland_protocols::text_input::client::{zwp_text_input_manager_v3, zwp_text_input_v3};
 use atomos_wayland_protocols::xdg_activation::client::xdg_activation_v1;
+use atomos_wayland_protocols::xdg_dialog::client::{xdg_dialog_v1, xdg_wm_dialog_v1};
 use atomos_wayland_protocols::xdg_session_management::client::{
     xdg_session_manager_v1, xdg_session_v1, xdg_toplevel_session_v1,
 };
@@ -2136,6 +2137,8 @@ pub(crate) fn near(one: [u8; 4], other: [u8; 4]) -> bool {
 
 delegate_noop!(Told: zwp_text_input_manager_v3::ZwpTextInputManagerV3);
 delegate_noop!(Told: xdg_toplevel_tag_manager_v1::XdgToplevelTagManagerV1);
+delegate_noop!(Told: xdg_wm_dialog_v1::XdgWmDialogV1);
+delegate_noop!(Told: xdg_dialog_v1::XdgDialogV1);
 delegate_noop!(Told: xdg_session_manager_v1::XdgSessionManagerV1);
 
 impl Dispatch<xdg_session_v1::XdgSessionV1, ()> for Told {
