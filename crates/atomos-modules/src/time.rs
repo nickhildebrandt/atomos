@@ -131,11 +131,6 @@ pub const ID: ModuleId = ModuleId::new("time");
 /// handshake needs.
 const AUTHORITIES: &str = "ca-certificates";
 
-/// Debian's package of the loader of TCTIs, which `atomos-time` is linked
-/// against beside the TPM Software Stack every unit that reaches the TPM
-/// needs ([`systemd::TPM_STACK`]).
-const TCTI_LOADER: &str = "libtss2-tctildr0t64";
-
 /// Debian's Public Suffix List, which `atomos-time` tells a server's
 /// operator by -- the registrable domain its name lies in, whose servers
 /// count as one vote (decision 0207) -- and refuses to start without.
@@ -143,15 +138,16 @@ const SUFFIXES: &str = "publicsuffix";
 
 /// Debian's packages `atomos-time` needs: the authorities, the Public
 /// Suffix List, and the TPM Software Stack it is linked against -- ESAPI,
-/// the response codes, marshalling, the device's TCTI ([`systemd::TPM_STACK`])
-/// and the loader of TCTIs -- through which its steerer keeps the latest
-/// time the machine vouches for: on every machine, as every machine keeps
-/// its clock.
+/// the response codes and marshalling, over atomos's own transmission
+/// interface --, through which its steerer keeps the latest time the
+/// machine vouches for: on every machine, as every machine keeps its clock.
+/// The stack comes whole, the device's TCTI with it
+/// ([`systemd::TPM_STACK`]), which systemd's measurements load on every
+/// machine.
 fn packages() -> impl Iterator<Item = &'static str> {
     [AUTHORITIES, SUFFIXES]
         .into_iter()
         .chain(systemd::TPM_STACK.iter().copied())
-        .chain([TCTI_LOADER])
 }
 
 /// The step's input that names the addresses this machine serves time on,

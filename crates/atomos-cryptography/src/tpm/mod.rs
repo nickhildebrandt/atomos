@@ -271,7 +271,12 @@ mod tests {
         // (TPM_RC_INTEGRITY is no policy's answer: the command's refusal.)
         for error in [
             answered(0x08b),
-            atomos_tss2::Error::Named("a\0b".to_owned()),
+            atomos_tss2::Error::Transport {
+                call: "Esys_Sign",
+                fault: atomos_tss2::transport::Fault::Answer(
+                    atomos_tss2::transport::Malformed::Closed,
+                ),
+            },
         ] {
             assert!(
                 matches!(
@@ -307,7 +312,12 @@ mod tests {
             answered(0x08b),
             answered(0x1d5),
             answered(0x2e5),
-            atomos_tss2::Error::Named("a\0b".to_owned()),
+            atomos_tss2::Error::Transport {
+                call: "Esys_Sign",
+                fault: atomos_tss2::transport::Fault::Answer(
+                    atomos_tss2::transport::Malformed::Closed,
+                ),
+            },
         ] {
             assert!(
                 matches!(

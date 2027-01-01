@@ -1692,6 +1692,7 @@ dependencies = [
  "atomos-tpm",
  "atomos-trash",
  "atomos-trusted-list",
+ "atomos-tss2",
  "atomos-tsv",
  "atomos-uefi-variables",
  "atomos-unbound-control",

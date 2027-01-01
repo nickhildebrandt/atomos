@@ -55,6 +55,20 @@ impl Emulator {
         Self::on(state)
     }
 
+    /// A TPM powered on afresh in `directory` and not started: it answers
+    /// `TPM_RC_INITIALIZE` to every command until a `TPM2_Startup`, which a
+    /// test sends as a firmware would.
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::started`].
+    #[must_use]
+    pub fn unstarted(directory: &Path) -> Self {
+        let state = directory.join("state");
+        std::fs::create_dir_all(&state).expect("a directory");
+        Self::powered(state, Startup::Left)
+    }
+
     /// A TPM manufactured as a PC's in `directory` and started: `swtpm_setup`
     /// told what `atomos test` tells it for every machine
     /// (`atomos_qemu::tpm::Tpm::manufacture`) -- an RSA-2048 and an ECC
@@ -98,12 +112,18 @@ impl Emulator {
     /// As [`Self::started`].
     #[must_use]
     pub fn on(state: PathBuf) -> Self {
+        Self::powered(state, Startup::Sent)
+    }
+
+    /// The TPM whose state is in `state` powered on, started as `startup`
+    /// says.
+    fn powered(state: PathBuf, startup: Startup) -> Self {
         // The commands' port is the one proven its own; the control
         // channel's is the next, and one taken there ends the emulator,
         // which is started again on another.
         let (process, port) = crate::listening::started(
             crate::listening::Transport::Tcp,
-            |port| served_on(&state, port),
+            |port| served_on(&state, port, startup),
             crate::run::Kept::id,
         )
         .expect("swtpm listens");
@@ -625,6 +645,15 @@ impl std::fmt::Debug for Interposed {
     }
 }
 
+/// Whether the emulator sends itself `TPM2_Startup` when it powers on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Startup {
+    /// It does (`startup-clear`), as a firmware would have.
+    Sent,
+    /// It does not: the test sends it.
+    Left,
+}
+
 /// A connection to the emulator's channel at `port`.
 fn connected(port: u16) -> TcpStream {
     TcpStream::connect(("127.0.0.1", port)).expect("the emulator listens")
@@ -743,19 +772,27 @@ fn relayed(client: &TcpStream, tpm: &TcpStream) {
 
 /// `swtpm` started with its state in `state`, its commands at `port` and
 /// its control channel at the next port, where `tpm2-tools` and the TPM
-/// stack look for it; refused, `swtpm` never started, where `port` has no
-/// next.
-fn served_on(state: &Path, port: u16) -> Result<crate::run::Kept, std::io::Error> {
+/// stack look for it, sending itself `TPM2_Startup` as `startup` says;
+/// refused, `swtpm` never started, where `port` has no next.
+fn served_on(
+    state: &Path,
+    port: u16,
+    startup: Startup,
+) -> Result<crate::run::Kept, std::io::Error> {
     let control = port.checked_add(1).ok_or_else(|| {
         std::io::Error::new(std::io::ErrorKind::AddrNotAvailable, "no port after it")
     })?;
+    let flags = match startup {
+        Startup::Sent => "not-need-init,startup-clear",
+        Startup::Left => "not-need-init",
+    };
     crate::run::Kept::started(
         "/usr/bin/swtpm",
         [
             "socket".to_owned(),
             "--tpm2".to_owned(),
             "--flags".to_owned(),
-            "not-need-init,startup-clear".to_owned(),
+            flags.to_owned(),
             format!("--tpmstate=dir={}", state.display()),
             format!("--server=type=tcp,port={port},bindaddr=127.0.0.1"),
             format!("--ctrl=type=tcp,port={control},bindaddr=127.0.0.1"),
@@ -767,14 +804,15 @@ fn served_on(state: &Path, port: u16) -> Result<crate::run::Kept, std::io::Error
 mod tests {
     use std::path::Path;
 
-    use super::served_on;
+    use super::{Startup, served_on};
 
     #[test]
     fn the_last_port_is_refused_for_want_of_a_control_channel_and_nothing_started() {
         // Requirement: the emulator's control channel is at the port after
         // its commands' (the TPM stack's swtpm TCTI). Technique: boundary,
         // the highest port. Oracle: specification.
-        let refused = served_on(Path::new("/nonexistent"), u16::MAX).expect_err("refused");
+        let refused =
+            served_on(Path::new("/nonexistent"), u16::MAX, Startup::Sent).expect_err("refused");
         assert_eq!(refused.kind(), std::io::ErrorKind::AddrNotAvailable);
         assert_eq!(refused.to_string(), "no port after it");
     }
