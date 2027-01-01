@@ -45,7 +45,7 @@ use std::collections::BTreeMap;
 use std::path::Path;
 
 use super::generator::{List, Patterns};
-use super::{Binding, Headers, Source};
+use super::{Binding, Headers, Part, Source};
 
 /// The traits std derives, in the order std documents them (§5d rule 24).
 const STD: [&str; 9] = [
@@ -830,6 +830,7 @@ pub fn annotated(
     header: &str,
     safety: &str,
     list: &List,
+    part: &Part<'_>,
 ) -> Result<String, Unannotated> {
     let body = va_listed(said.body)?;
     let lines: Vec<&str> = body.split('\n').collect();
@@ -891,9 +892,10 @@ pub fn annotated(
                     });
                 }
                 out.push(format!(
-                    "{indent}///\n{indent}/// Declared safe ({id}, its line in `bindings.list`): it \
+                    "{indent}///\n{indent}/// Declared safe ({id}, its line in `{}`): it \
                      takes and\n{indent}/// answers no pointer, callback or handle, takes no \
-                     variadic argument\n{indent}/// and touches no state."
+                     variadic argument\n{indent}/// and touches no state.",
+                    part.list()
                 ));
                 line = line.replacen("pub fn ", "pub safe fn ", 1);
                 safe.push(symbol);
@@ -922,8 +924,10 @@ pub fn annotated(
         });
     }
     let text = out.join("\n");
+    // The binding holds its one block; a subject's file one, or none where
+    // its list names no function.
     let count = text.matches(EXTERN_BLOCK).count();
-    if count != 1 {
+    if !(count == 1 || count == 0 && matches!(part, Part::Subject(_))) {
         return Err(Unannotated::Blocks { count });
     }
     Ok(format!(
@@ -957,6 +961,7 @@ pub fn header(
     made: &Made,
     list: &List,
     licence: &str,
+    part: &Part<'_>,
 ) -> String {
     let release = match binding.source {
         Source::Package { release, .. } => release.to_owned(),
@@ -977,8 +982,8 @@ pub fn header(
     ];
     lines.extend(source(binding, headers));
     let clang = super::generator::arguments(binding, super::generator::SYSROOT);
-    lines.extend(command(binding, &clang, list));
-    lines.extend(steps(binding, !clang.is_empty()));
+    lines.extend(command(binding, &clang, list, part));
+    lines.extend(steps(binding, !clang.is_empty(), part));
     // The origin CONTRIBUTING section 5d rule 47 asks each file of an
     // adopted crate to state first: declarations generated from a C
     // library's headers are atomos's own.
@@ -990,7 +995,10 @@ pub fn header(
             "//! {}'s C interface as the safe layer calls it: the declarations of",
             binding.library
         ),
-        "//! exactly the symbols of `bindings.list`, generated (see the header).".to_owned(),
+        format!(
+            "//! exactly the symbols of `{}`, generated (see the header).",
+            part.list()
+        ),
         String::new(),
         String::new(),
     ]);
@@ -1022,10 +1030,13 @@ fn source(binding: &Binding, headers: &Headers) -> Vec<String> {
 /// The header's lines saying what the generator runs: bindgen with the
 /// binding's options for `list`, its patterns said in words, and, after
 /// `--`, `clang`, the arguments the headers are read with.
-fn command(binding: &Binding, clang: &[String], list: &List) -> Vec<String> {
+fn command(binding: &Binding, clang: &[String], list: &List, part: &Part<'_>) -> Vec<String> {
     let mut lines = vec![
         "//".to_owned(),
-        "// Do not edit: change bindings.list or bindings.h and run".to_owned(),
+        format!(
+            "// Do not edit: change {} or bindings.h and run",
+            part.list()
+        ),
         format!(
             "// `cargo xtask build binding {}` (atomos-ci's binding), which does",
             binding.name()
@@ -1034,7 +1045,8 @@ fn command(binding: &Binding, clang: &[String], list: &List) -> Vec<String> {
         "//".to_owned(),
         "//   LIBCLANG_PATH=/usr/lib/llvm-19/lib bindgen bindings.h \\".to_owned(),
     ];
-    let mut shown: Vec<String> = super::generator::options(binding, &Patterns::shown(list))
+    let shown_as = Patterns::shown(list, part, part.blocks());
+    let mut shown: Vec<String> = super::generator::options(binding, &shown_as)
         .iter()
         .map(|option| option.join(" "))
         .collect();
@@ -1053,7 +1065,7 @@ fn command(binding: &Binding, clang: &[String], list: &List) -> Vec<String> {
 /// The header's lines saying the changes the generator makes to bindgen's
 /// output, step 2's programs said with the arguments after bindgen's `--`
 /// where `argued`.
-fn steps(binding: &Binding, argued: bool) -> Vec<String> {
+fn steps(binding: &Binding, argued: bool, part: &Part<'_>) -> Vec<String> {
     let mut lines = vec!["//".to_owned()];
     lines.extend(
         [
@@ -1118,11 +1130,26 @@ fn steps(binding: &Binding, argued: bool) -> Vec<String> {
             "7. a `va_list`, which bindgen declares a pointer to `__va_list_tag`, is",
             "   `::core::ffi::VaList<'_>`, and `__va_list_tag` goes with its layout",
             "   assertion and its aliases (`va_list`, `__builtin_va_list`);",
-            "8. a function bindings.list marks `safe` is declared `safe fn`, its",
-            "   `///` naming the precondition its line names.",
         ]
         .map(|line| format!("// {line}")),
     );
+    lines.extend([
+        format!(
+            "// 8. a function {} marks `safe` is declared `safe fn`, its",
+            part.list()
+        ),
+        "//    `///` naming the precondition its line names.".to_owned(),
+    ]);
+    if let Part::Subject(_) = part {
+        lines.extend(
+            [
+                "9. before its declarations, `use super::ffi::` of what they name of",
+                "   the binding's, `src/raw/ffi.rs`, which bindgen was asked not to",
+                "   declare again.",
+            ]
+            .map(|line| format!("// {line}")),
+        );
+    }
     lines
 }
 
@@ -1137,7 +1164,10 @@ mod tests {
         header, item, renamed, va_listed,
     };
     use crate::binding::generator::List;
-    use crate::binding::{BINDINGS, Binding, Enumerators, Headers, Macros, Source};
+    use crate::binding::{BINDINGS, Binding, Enumerators, Headers, Macros, Part, Source};
+
+    /// The binding itself, of a crate with no subjects.
+    const WHOLE: Part<'static> = Part::Binding { subjects: &[] };
 
     /// OpenSSL's binding: renames, opaque types.
     const OPENSSL: Binding = BINDINGS[0];
@@ -1162,6 +1192,7 @@ mod tests {
         enumerators: Enumerators::Unprefixed,
         macros: Macros::Unsigned,
         precondition: "Z-1",
+        subjects: &[],
     };
 
     /// Where the tests' sysroot is.
@@ -1683,6 +1714,7 @@ mod tests {
             "HEADER\n",
             "SAFETY\n",
             &List::default(),
+            &WHOLE,
         );
         let expected = "HEADER\n\
              /// Linux-PAM's `struct pam_handle`, declared (opaque) in `<security/_pam_types.h>`.\n\
@@ -1767,6 +1799,7 @@ mod tests {
             "HEADER\n",
             safety,
             &List::default(),
+            &WHOLE,
         );
         let expected = "HEADER\n\
              /// Z's `z_error`, declared in `<libz.h>`.\n\
@@ -1804,6 +1837,7 @@ mod tests {
                 "",
                 "",
                 &List::default(),
+                &WHOLE,
             )
         };
         let allow = "#[allow(clippy::unnecessary_operation, clippy::identity_op)]";
@@ -1893,6 +1927,7 @@ mod tests {
             &made,
             &List::default(),
             "Apache-2.0",
+            &WHOLE,
         );
         let lines: Vec<&str> = pam.lines().collect();
         assert_eq!(lines[0], "// SPDX-License-Identifier: Apache-2.0");
@@ -1931,6 +1966,7 @@ mod tests {
             &made,
             &List::default(),
             "Apache-2.0",
+            &WHOLE,
         );
         for line in [
             "//     --opaque-type conf_method_st \\",
@@ -1976,6 +2012,7 @@ mod tests {
             &made,
             &List::default(),
             "MIT OR Apache-2.0",
+            &WHOLE,
         );
         assert!(
             laid.starts_with("// SPDX-License-Identifier: MIT OR Apache-2.0\n"),
@@ -2140,6 +2177,7 @@ mod tests {
             "",
             "",
             &list,
+            &WHOLE,
         )
     }
 
@@ -2236,7 +2274,7 @@ mod tests {
             defines: "",
         };
         assert_eq!(
-            annotated(&PAM, &directories, &said, "", "", &List::default()),
+            annotated(&PAM, &directories, &said, "", "", &List::default(), &WHOLE),
             Err(Unannotated::Enumeration {
                 name: "colour".to_owned()
             })
@@ -2272,9 +2310,9 @@ mod tests {
                 index: &text,
                 defines: &text,
             };
-            let _ = annotated(&PAM, &system(&PAM), &said, "", "", &List::default());
+            let _ = annotated(&PAM, &system(&PAM), &said, "", "", &List::default(), &WHOLE);
             let laid = Directories::of(&LAID, Path::new(SYSROOT));
-            let _ = annotated(&LAID, &laid, &said, "", "", &List::default());
+            let _ = annotated(&LAID, &laid, &said, "", "", &List::default(), &WHOLE);
         }
 
         /// Verifies: REQ-CI-640. Technique: property. Oracle: §5d rule 24
