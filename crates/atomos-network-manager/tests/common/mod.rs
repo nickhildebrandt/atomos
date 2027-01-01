@@ -1836,7 +1836,7 @@ pub(crate) struct Around {
     pub(crate) engines: Engines,
     pub(crate) hardware: Enumerated,
     pub(crate) resolved: Resolved,
-    pub(crate) _directory: tempfile::TempDir,
+    pub(crate) _directory: atomos_testkit::shallow::Directory,
     pub(crate) socket: std::path::PathBuf,
     /// Every entry the loop said, by its message, since the start.
     pub(crate) recorded: Recording,

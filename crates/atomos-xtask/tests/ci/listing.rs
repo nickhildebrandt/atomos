@@ -340,6 +340,11 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
         place(directory.path()),
         place(&program),
     );
+    // The runtime directory the broker's socket is made in: the kit's
+    // directory (§5d rule 31), whose path is short wherever it lies. The
+    // package stays where it is found by its real path.
+    let runtime =
+        atomos_testkit::shallow::directory("ci-listing").expect("a directory of the test's own");
     let asked = |ignored: &[&str]| {
         let mut arguments = vec![
             "__acceptance",
@@ -355,7 +360,7 @@ fn a_measurement_is_run_with_ignored_and_an_acceptance_test_without() {
         let said = Said::from(
             fixture
                 .command(&arguments)
-                .env("XDG_RUNTIME_DIR", directory.path())
+                .env("XDG_RUNTIME_DIR", runtime.path())
                 .env(atomos_testkit::oracle::ENVIRONMENT, "/srv/oracles/cfb48654")
                 .env(atomos_testkit::evidence::RECORDS, "/run/ci/1-2/qemu")
                 .env(atomos_testkit::driver_run::VARIABLE, "/run/ci/1-2")

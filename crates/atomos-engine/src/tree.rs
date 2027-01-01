@@ -106,7 +106,8 @@ mod tests {
 
     #[test]
     fn what_cannot_be_read_or_no_release_makes_is_refused() {
-        // Shallow (§5d rule 31): a socket is bound in it by its path.
+        // The kit's directory (§5d rule 31), whose path is short wherever it
+        // lies: a socket is bound in it by its path.
         let directory = atomos_testkit::shallow::directory("tree").expect("a directory");
         let at = directory.path();
         let missing = read(&at.join("nowhere")).expect_err("missing");

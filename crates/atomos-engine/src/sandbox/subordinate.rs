@@ -1144,7 +1144,7 @@ mod tests {
     /// while it was waited for. Against SSSD 2.10.2's `sss_cli.h`.
     #[test]
     fn the_questions_to_sssd_share_one_deadline() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("engine-sssd").expect("a directory");
         let socket = directory.path().join("nss");
         let _listener = std::os::unix::net::UnixListener::bind(&socket).expect("a socket");
         let started = Instant::now();
@@ -1317,7 +1317,7 @@ mod tests {
     /// `sss_cli_check_version`.
     #[test]
     fn a_conversation_agrees_the_version_and_then_asks() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("engine-sssd").expect("a directory");
         let socket = directory.path().join("nss");
         let listener = UnixListener::bind(&socket).expect("a socket");
         let responder = std::thread::spawn(move || {
@@ -1431,7 +1431,7 @@ mod tests {
     /// the socket's send timeout and then answers `EAGAIN`.
     #[test]
     fn a_connection_waits_for_a_full_queue_until_the_deadline() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("engine-sssd").expect("a directory");
         let path = directory.path().join("nss");
         let listener = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::STREAM, None)
             .expect("a socket");

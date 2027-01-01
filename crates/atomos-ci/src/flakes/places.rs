@@ -3,9 +3,11 @@
 //! The places a row's temporary directory lies on ([`conditions::Place`]):
 //! where each is, its file system's kind held before a program is given a
 //! directory on it, and the run's own directory made on each place its
-//! rows take.
+//! rows take -- and, in the row that lies deep, a program's own directory
+//! at least [`DEEP`] bytes below it.
 
 use std::collections::BTreeSet;
+use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 
 use super::Error;
@@ -126,12 +128,60 @@ pub fn temporaries(
         .collect()
 }
 
+/// How many bytes long a deep temporary directory is at least: deeper than
+/// a socket's address holds (107 bytes), as the release host's was with a
+/// test's directory nested in another's (archreview-r128 R128-2), so that
+/// a test that reaches a socket or reads a path back below the system's
+/// temporary directory fails in the row that gives one, wherever the
+/// machine's own lies.
+pub const DEEP: usize = 150;
+
+/// The path at least [`DEEP`] bytes long below `below`: as many names of
+/// `d` after it as it takes, each at most 64 bytes, or `below` itself
+/// where it is that long already.
+#[must_use]
+pub fn deepened(below: &Path) -> PathBuf {
+    let mut deep = below.to_path_buf();
+    while deep.as_os_str().len() < DEEP {
+        let left = DEEP - deep.as_os_str().len() - "/".len();
+        deep.push("d".repeat(left.clamp(1, 64)));
+    }
+    deep
+}
+
+/// The prefix of the directory of its own a deep temporary directory is
+/// made in, `deep-XXXXXX`.
+const DEEP_PREFIX: &str = "deep-";
+
+/// The deep temporary directory below `temporary`, made: a directory of
+/// the program's own there, `deep-XXXXXX`, made exclusively, mode 0700,
+/// and [`deepened`] below it -- never a name another run or another user
+/// made first, which `temporary`, the shared `/tmp` where `TMPDIR` names
+/// none, may hold. It is kept, as the program it is handed to outlives
+/// the call: below the run's own temporary directory, it goes with it.
+///
+/// # Errors
+///
+/// What the file system answered.
+pub fn made_deep(temporary: &Path) -> Result<PathBuf, std::io::Error> {
+    let own = tempfile::Builder::new()
+        .prefix(DEEP_PREFIX)
+        .permissions(std::fs::Permissions::from_mode(0o700))
+        .tempdir_in(temporary)?
+        .keep();
+    let deep = deepened(&own);
+    std::fs::create_dir_all(&deep)?;
+    Ok(deep)
+}
+
 #[cfg(test)]
 mod tests {
+    use std::os::unix::fs::PermissionsExt as _;
     use std::path::{Path, PathBuf};
 
     use super::super::Error;
     use super::super::conditions::Place;
+    use super::{DEEP, DEEP_PREFIX, deepened, made_deep};
 
     /// Verifies: REQ-CI-655. Technique: partition over the places and
     /// what is there. Oracle: `statfs(2)` -- `/dev/shm` is tmpfs on every
@@ -208,5 +258,96 @@ mod tests {
                 ..
             })
         ));
+    }
+
+    /// Verifies: REQ-CI-655. Technique: boundary over the depth of the
+    /// run's temporary directory. Oracle: arithmetic -- at least
+    /// [`DEEP`] bytes below it, no name over 64 bytes, and nothing more
+    /// below one that is that deep already; made where it can be, and why
+    /// not said where not.
+    #[test]
+    fn a_deep_temporary_directory_lies_at_least_150_bytes_below_the_run_s() {
+        // The release host's job, a build machine's, the root, and one a
+        // byte short of the depth, whose last name is a byte past it.
+        let short = format!("/{}", "s".repeat(DEEP - 2));
+        for base in [
+            "/srv/work/release/tmp/ci-AbC123/tmp/cXyZ789/t",
+            "/tmp/c1A2b3C/t",
+            "/",
+            &short,
+        ] {
+            let deep = deepened(Path::new(base));
+            assert!(deep.starts_with(base), "{}", deep.display());
+            assert!(
+                (DEEP..=DEEP + 1).contains(&deep.as_os_str().len()),
+                "{}",
+                deep.display()
+            );
+            assert!(
+                deep.strip_prefix(base)
+                    .expect("below its base")
+                    .components()
+                    .all(|name| name.as_os_str().len() <= 64),
+                "{}",
+                deep.display()
+            );
+        }
+        assert_eq!(deepened(Path::new(&short)).as_os_str().len(), DEEP + 1);
+        let long = format!("/{}", "l".repeat(200));
+        assert_eq!(deepened(Path::new(&long)), Path::new(&long));
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let made = made_deep(temporary.path()).expect("made");
+        assert!(made.is_dir() && made.as_os_str().len() >= DEEP);
+        let file = temporary.path().join("file");
+        std::fs::write(&file, "").expect("written");
+        let said = made_deep(&file)
+            .map(|made| made.display().to_string())
+            .map_err(|error| atomos_error::said(&error));
+        assert!(
+            said.as_ref()
+                .is_err_and(|said| said.starts_with("Not a directory (os error 20)")),
+            "{said:?}"
+        );
+    }
+
+    /// Verifies: REQ-CI-655. Technique: fault injection, names planted in
+    /// the shared temporary directory. Oracle: specification -- each
+    /// program's deep directory lies in a directory of its own, made anew
+    /// with mode 0700, whatever another run or user left there: neither a
+    /// file nor a directory named as the last run's stands in its way or
+    /// is taken.
+    #[test]
+    fn a_deep_temporary_directory_is_its_program_s_own_whatever_lies_there() {
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        // What another user's run, or a stranger, left: a file at `deep`,
+        // and a directory open to all at `deep-`.
+        std::fs::write(temporary.path().join("deep"), "").expect("planted");
+        let planted = temporary.path().join("deep-");
+        std::fs::create_dir(&planted).expect("planted");
+        std::fs::set_permissions(&planted, std::fs::Permissions::from_mode(0o777))
+            .expect("open to all");
+        let first = made_deep(temporary.path()).expect("made");
+        let second = made_deep(temporary.path()).expect("made again");
+        assert_ne!(first, second, "each program its own");
+        for made in [&first, &second] {
+            let own = made
+                .ancestors()
+                .find(|path| path.parent() == Some(temporary.path()))
+                .expect("below the temporary directory");
+            let name = own
+                .file_name()
+                .and_then(|name| name.to_str())
+                .expect("a name of text");
+            assert!(
+                name.strip_prefix(DEEP_PREFIX)
+                    .is_some_and(|random| random.len() == 6),
+                "{name}"
+            );
+            assert_eq!(
+                std::fs::metadata(own).expect("there").permissions().mode() & 0o7777,
+                0o700
+            );
+            assert!(made.is_dir(), "{}", made.display());
+        }
     }
 }

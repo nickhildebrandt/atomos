@@ -246,7 +246,7 @@ mod tests {
         reason = "its tests play udev's monitor, a kernel uevent sent to the compositor's filtered socket (ci/raw-datagram-senders.tsv)"
     )]
     fn a_battery_s_events_never_wake_the_compositor_and_a_card_s_wake_it_once() {
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("compositor-udev").expect("a directory");
         let path = SocketAddrUnix::new(directory.path().join("udev")).expect("short");
         let reader = net::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("a socket");
         net::bind(&reader, &path).expect("bound");

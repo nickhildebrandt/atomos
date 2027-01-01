@@ -279,7 +279,8 @@ mod tests {
     #[test]
     fn an_entry_is_one_datagram_to_the_journal_s_socket() {
         // The code under test sends to a path it is given, so the
-        // directory is a shallow one (§5d rule 31).
+        // directory is the kit's (§5d rule 31), whose path is short wherever
+        // it lies.
         let directory = atomos_testkit::shallow::directory("journal").expect("a directory");
         let socket = directory.path().join("socket");
         let journal = UnixDatagram::bind(&socket).expect("bound");

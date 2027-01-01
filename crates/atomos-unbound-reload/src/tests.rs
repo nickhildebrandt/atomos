@@ -47,7 +47,7 @@ fn resolver(directory: &Path, answers: &[&'static str]) -> (PathBuf, JoinHandle<
 
 /// A directory of the test's own, shallow: a socket's address holds 108
 /// bytes (§5d rule 31).
-fn scratch() -> tempfile::TempDir {
+fn scratch() -> atomos_testkit::shallow::Directory {
     atomos_testkit::shallow::directory("unbound-reload").expect("a directory of the test's own")
 }
 

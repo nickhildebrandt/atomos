@@ -770,8 +770,7 @@ fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound()
         .prefix("bus-")
         .tempdir_in(PLACE)
         .expect("the bus's directory");
-    let listening = UnixListener::bind(place.path().join("bus")).expect("the bus's socket");
-    let bus = Bus::serving(place, listening.into(), Configuration::session());
+    let bus = Bus::at(&place.path().join("bus"), Configuration::session());
     let mut connection = bus.connect();
     serving::named(&mut connection).expect("the name taken");
     let stop = serving::stop().expect("a stop");

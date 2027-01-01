@@ -672,8 +672,8 @@ fn a_peer_that_resets_the_connection_ends_it() {
 #[test]
 fn a_full_queue_of_connections_is_waited_on_until_the_time_is_up() {
     // A socket with room in its queue for one connection, that accepts
-    // nobody. In a shallow directory, for the length of the path
-    // a connection is given (§5d rule 31).
+    // nobody. In the kit's directory (§5d rule 31), whose path is short
+    // wherever it lies, for the length of the path a connection is given.
     let directory =
         atomos_testkit::shallow::directory("dbus-queue").expect("a directory of the test's own");
     let listening = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::STREAM, None)

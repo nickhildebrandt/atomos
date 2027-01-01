@@ -39,13 +39,12 @@ const CHILD: &str = "ATOMOS_WAKE_SERVING_CHILD";
 /// The test that is the child's part.
 const CONNECTING: &str = "a_connecting_child_connects_and_ends_when_it_is_one";
 
-/// A test's socket and files. The directory is a shallow directory under
-/// `/tmp`, not under `CARGO_TARGET_TMPDIR` (§5d rule 31): a child connects
-/// to the socket by its path, which a deeper directory could make longer
-/// than an address holds (`sun_path`, 108 bytes).
+/// A test's socket and files. The directory is the kit's directory (§5d
+/// rule 31), whose path is short wherever it lies: a child connects to the
+/// socket by its path, which an address holds (`sun_path`, 108 bytes).
 struct Place {
     /// The directory.
-    directory: tempfile::TempDir,
+    directory: atomos_testkit::shallow::Directory,
 }
 
 impl Place {

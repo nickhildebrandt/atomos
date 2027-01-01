@@ -47,7 +47,10 @@ fn a_session_that_names_no_runtime_directory_or_no_bus_is_said_and_left() {
         "{out:?}"
     );
 
-    let directory = tempfile::tempdir().expect("a directory");
+    // The kit's directory (§5d rule 31), whose path is short wherever it
+    // lies: the runtime directory is where the program's sockets would be.
+    let directory = atomos_testkit::shallow::directory("secret-service")
+        .expect("a directory of the test's own");
     let out = Run::new(PROGRAM)
         .env("XDG_RUNTIME_DIR", directory.path().join("run"))
         .env("XDG_DATA_HOME", directory.path().join("data"))

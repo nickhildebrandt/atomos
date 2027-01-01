@@ -331,7 +331,7 @@ fn a_refusal_an_end_and_what_is_no_event_end_the_observation() {
 
 #[test]
 fn an_observation_no_compositor_serves_is_unreached() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::shallow::directory("observer").expect("a directory");
     let path = directory.path().join("observation");
     let unreached = Observer::connect(&path, Timeout::Answer.duration()).expect_err("unreached");
     assert_eq!(

@@ -310,12 +310,14 @@ fn run(block: &Block) -> Vec<String> {
     let Some(listing) = &block.listing else {
         return vec![format!("{}: runs in no listing", block.at)];
     };
-    // A shallow directory, not CARGO_TARGET_TMPDIR (rule 31): a
-    // transcript shows the reader's paths, and a long checkout's would run
-    // past the summary's frame (decision 0028), so the output the page shows
-    // would depend on where the repository is.
+    // The kit's directory for a path read back, in /tmp itself, not
+    // CARGO_TARGET_TMPDIR nor TMPDIR (rule 31): a transcript shows the
+    // reader's paths -- the working directory where it lies, which no link
+    // shortens -- and a deep one would run past the summary's frame
+    // (decision 0028), so the output the page shows would depend on where
+    // the repository or the temporary directory is.
     let directory =
-        atomos_testkit::shallow::directory("manual").expect("a directory of the test's own");
+        atomos_testkit::shallow::read_back("manual").expect("a directory of the test's own");
     let home = directory.path().join("home");
     std::fs::create_dir(&home).expect("a home of the reader's own");
     let project = prepared(listing, directory.path(), &home);

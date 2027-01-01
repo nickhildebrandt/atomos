@@ -135,8 +135,8 @@ mod tests {
     )]
     fn provider(
         answer: impl Fn(std::os::unix::net::UnixStream) + Send + 'static,
-    ) -> (tempfile::TempDir, std::path::PathBuf) {
-        let directory = tempfile::TempDir::new()
+    ) -> (atomos_testkit::shallow::Directory, std::path::PathBuf) {
+        let directory = atomos_testkit::shallow::directory("metrics-provider")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let socket = directory.path().join("de.ts13.atomos.Example");
         let listener = UnixListener::bind(&socket)
@@ -176,7 +176,7 @@ mod tests {
     /// connection; replies past the bound.
     #[test]
     fn a_provider_that_does_not_answer_is_told_apart() {
-        let directory = tempfile::TempDir::new()
+        let directory = atomos_testkit::shallow::directory("metrics-provider")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let absent = collect(
             &directory.path().join("de.ts13.atomos.Absent"),

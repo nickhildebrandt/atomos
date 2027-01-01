@@ -1654,8 +1654,13 @@ impl PartiesProgram {
     fn laid() -> Self {
         use std::os::unix::fs::PermissionsExt as _;
 
-        let directory =
-            atomos_testkit::shallow::directory("bus-parties").expect("a directory of its own");
+        // A plain one, not the kit's: no socket is below it, and the kit's
+        // is reached through a link in /tmp, which the kernel follows for
+        // no other user (`protected_symlinks`).
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-parties-")
+            .tempdir()
+            .expect("a directory of its own");
         std::fs::set_permissions(directory.path(), std::fs::Permissions::from_mode(0o755))
             .expect("open to every party");
         for above in directory.path().ancestors().skip(1) {

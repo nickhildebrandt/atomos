@@ -337,7 +337,7 @@ fn every_program_of_the_rounds_is_handed_what_ci_obsolete_leaves_out() {
 
 /// Verifies: REQ-CI-655. Technique: decision table over the tier and
 /// the variables. Oracle: specification -- the release tier's 42
-/// rounds within five hours, any other's seven within twenty minutes,
+/// rounds within five hours, any other's twelve within twenty minutes,
 /// what a variable asks in their place, and a variable that asks
 /// nothing a count refused.
 #[test]
@@ -346,7 +346,7 @@ fn a_run_s_rounds_and_budget_are_its_tier_s_unless_asked() {
     let release = asked(Tier::Release, &none).expect("asked");
     assert_eq!(
         (release.rows.len(), release.rounds, release.budget),
-        (11, FLAKES_ROUNDS, RELEASE_BUDGET)
+        (12, FLAKES_ROUNDS, RELEASE_BUDGET)
     );
     assert_eq!((release.seed, release.programs), (None, None));
     assert!(!release.rows_named);
@@ -365,8 +365,11 @@ fn a_run_s_rounds_and_budget_are_its_tier_s_unless_asked() {
         asked(Tier::Feature, &none_at_all).map_err(|error| atomos_error::said(&error)),
         Err("ATOMOS_FLAKES_ROUNDS is \"0\", no count of rounds".to_owned())
     );
-    let twelfth = |name: &str| (name == "ATOMOS_FLAKES_ROWS").then(|| "12".to_owned());
-    assert!(matches!(asked(Tier::Feature, &twelfth), Err(Error::Row(_))));
+    let thirteenth = |name: &str| (name == "ATOMOS_FLAKES_ROWS").then(|| "13".to_owned());
+    assert!(matches!(
+        asked(Tier::Feature, &thirteenth),
+        Err(Error::Row(_))
+    ));
 }
 
 /// Verifies: REQ-CI-657, REQ-CI-655. Technique: decision table over
@@ -955,11 +958,11 @@ fn the_kept_count_is_read_and_written_whole() {
     let begun = kept_count(&path, today).expect("begun");
     assert_eq!(begun, super::record::Record::begun(today));
     let units = [unit("atomos-a", "test/a")];
-    let added = kept_added(&path, &units, &[vec![1; 11]], today).expect("added");
+    let added = kept_added(&path, &units, &[vec![1; 12]], today).expect("added");
     assert_eq!(kept_count(&path, today).ok(), Some(added.clone()));
     // A second run adds to what the first wrote, read again.
-    let again = kept_added(&path, &units, &[vec![1; 11]], today).expect("added");
-    assert_eq!(again.counts(&units, today), [vec![2; 11]]);
+    let again = kept_added(&path, &units, &[vec![1; 12]], today).expect("added");
+    assert_eq!(again.counts(&units, today), [vec![2; 12]]);
     let mut left: Vec<String> = std::fs::read_dir(root.path())
         .expect("read")
         .filter_map(Result::ok)
@@ -970,7 +973,7 @@ fn the_kept_count_is_read_and_written_whole() {
     std::fs::write(&path, "a line\n").expect("written");
     assert!(matches!(kept_count(&path, today), Err(Error::Record(_))));
     assert!(matches!(
-        kept_added(&path, &units, &[vec![1; 11]], today),
+        kept_added(&path, &units, &[vec![1; 12]], today),
         Err(Error::Record(_))
     ));
     assert!(matches!(
@@ -981,7 +984,7 @@ fn the_kept_count_is_read_and_written_whole() {
         kept_added(
             &root.path().join("none/runs.tsv"),
             &units,
-            &[vec![1; 11]],
+            &[vec![1; 12]],
             today
         )
         .map_err(|error| atomos_error::said(&error))

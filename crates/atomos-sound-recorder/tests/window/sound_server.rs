@@ -16,8 +16,8 @@
 //! protocol, listens on the `PulseAudio` protocol's socket, and on the
 //! first connection executes a `PipeWire` daemon with its `PulseAudio`
 //! module, which takes the socket it is handed (`LISTEN_FDS`). The daemon
-//! has one source and no session manager, its runtime directory a shallow
-//! one of the test's own, and reaches no bus; the test itself never
+//! has one source and no session manager, its runtime directory the kit's
+//! directory of the test's own, and reaches no bus; the test itself never
 //! connects to the socket, so the connection that starts the server is
 //! the app's.
 
@@ -103,7 +103,7 @@ pub(crate) fn sound_server_tests() -> Vec<Test> {
 /// connection.
 struct SoundServer {
     /// Its runtime directory: its socket and its configuration.
-    directory: tempfile::TempDir,
+    directory: atomos_testkit::shallow::Directory,
     /// `systemd-socket-activate`, and the daemon it becomes.
     child: Child,
     /// What both say on their standard error, line by line, as they say

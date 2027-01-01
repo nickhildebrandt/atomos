@@ -1963,7 +1963,8 @@ mod tests {
                 "no process runs {COMPOSITOR}: no session to start the apps in"
             )]
         );
-        // A socket's path holds 107 bytes: a shallow directory (§5d rule 31).
+        // A socket's path holds 107 bytes: the kit's directory (§5d rule 31),
+        // whose path is short wherever it lies.
         let directory = atomos_testkit::shallow::directory("asked").expect("a directory");
         let machine = laid_out(directory.path(), "i915");
         // A second person's compositor: whose session is not known.

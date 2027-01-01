@@ -1636,7 +1636,8 @@ mod tests {
     fn a_filter_drops_what_it_does_not_keep_before_the_reader_wakes() {
         use crate::net::filter::{Filter, Instruction, Size};
         use crate::net::{RecvFlags, SocketAddrUnix};
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("syscall-sockopt")
+            .expect("a directory of the test's own");
         let path = SocketAddrUnix::new(directory.path().join("socket")).expect("short");
         let reader =
             crate::net::socket(AddressFamily::UNIX, SocketType::DGRAM, None).expect("a socket");
@@ -1962,7 +1963,8 @@ mod tests {
         assert_eq!(super::socket_timeout(&stream, Timeout::Send), Ok(None));
         assert_eq!(super::socket_timeout(&stream, Timeout::Recv), Ok(None));
 
-        let directory = tempfile::tempdir().expect("a directory");
+        let directory = atomos_testkit::shallow::directory("syscall-sockopt")
+            .expect("a directory of the test's own");
         let nowhere =
             crate::net::SocketAddrUnix::new(directory.path().join("none")).expect("short");
         assert_eq!(

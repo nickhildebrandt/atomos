@@ -598,7 +598,7 @@ fn an_observer_that_reads_too_little_or_whose_socket_fails_is_given_up() {
 
 #[test]
 fn the_socket_is_bound_anew_in_the_compositor_s_directory_and_taken_away_with_it() {
-    let directory = tempfile::tempdir().expect("a directory");
+    let directory = atomos_testkit::shallow::directory("observation").expect("a directory");
     let path = directory.path().join(wire::INTERFACE);
     // One left by a compositor before is taken away.
     let left = std::os::unix::net::UnixListener::bind(&path).expect("bound");
