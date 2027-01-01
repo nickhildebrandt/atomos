@@ -4,13 +4,13 @@
 //! integrity, health and encryption, their datasets mounted -- and what a
 //! machine with a pool is beside them: its host ID, its ARC, and `zed`.
 
-use atomos_config::expectations::{Breaker, Check, Expectation, PathKind, Stopped, derive};
+use atomos_config::expectations::{Argv, Breaker, Check, Expectation, PathKind, Stopped, derive};
 use atomos_config::schema::storage::RECORD;
 use atomos_test_world::answer::Outcome;
 use indoc::indoc;
 
 use super::common::claims::{claim, claims, claims_on};
-use super::{built, check_of, decides, decides_reading, inside};
+use super::{built, check_of, decides, decides_reading, inside, words_decide};
 
 /// One pool of two disks, a mirror by the table, with one dataset.
 const MIRRORED: &str = indoc! {"
@@ -36,7 +36,7 @@ fn integrity_is_claimed_as_the_layout_that_survives_what_the_pool_does() {
             .map(|claim| (claim.origin.line(), claim.check.clone()))
     };
     let asked = |property: &str, vdev: &str, needle: &str| Check::CommandOutputContains {
-        argv: [
+        argv: Argv::new([
             "zpool",
             "get",
             "-H",
@@ -45,9 +45,7 @@ fn integrity_is_claimed_as_the_layout_that_survives_what_the_pool_does() {
             property,
             "data",
             vdev,
-        ]
-        .map(str::to_owned)
-        .to_vec(),
+        ]),
         needle: needle.to_owned(),
     };
     assert_eq!(
@@ -173,16 +171,14 @@ fn a_pool_s_members_are_claimed_on_the_disks_its_configuration_allows() {
         );
         assert!(argv[2].contains(&asked), "{argv:?}");
         assert!(matches!(carried.breaker, Breaker::Unbreakable(..)));
-        let stood_in = Check::CommandSucceeds {
-            argv: vec![
-                argv[0].clone(),
-                argv[1].clone(),
-                argv[2].replace(atomos_config::schema::storage::CHECKER, "atomos-pools"),
-            ],
-        };
+        let stood_in = [
+            argv[0].clone(),
+            argv[1].clone(),
+            argv[2].replace(atomos_config::schema::storage::CHECKER, "atomos-pools"),
+        ];
         (
             carried.origin.line(),
-            decides(&stood_in, "atomos-pools", answer),
+            words_decide(&stood_in, "atomos-pools", answer, &[]),
         )
     };
     assert_eq!(decided(MIRRORED, "internal", "recorded 17"), (None, true));
@@ -212,18 +208,16 @@ fn a_pool_is_claimed_imported_and_never_broken_by_exporting_it() {
     let directory = tempfile::tempdir().expect("a directory");
     let record = directory.path().join("pools.id");
     std::fs::write(&record, "other 18\ndata 17\n").expect("written");
-    let held = Check::CommandSucceeds {
-        argv: vec![
-            argv[0].clone(),
-            argv[1].clone(),
-            argv[2].replace(RECORD, &record.display().to_string()),
-        ],
-    };
-    assert!(decides(&held, "zpool", "17"));
+    let held = [
+        argv[0].clone(),
+        argv[1].clone(),
+        argv[2].replace(RECORD, &record.display().to_string()),
+    ];
+    assert!(words_decide(&held, "zpool", "17", &[]));
     // Another GUID -- another pool of its name -- or none: not imported.
-    assert!(!decides(&held, "zpool", "18"));
-    assert!(!decides(&held, "zpool", "1"));
-    assert!(!decides(&held, "zpool", ""));
+    assert!(!words_decide(&held, "zpool", "18", &[]));
+    assert!(!words_decide(&held, "zpool", "1", &[]));
+    assert!(!words_decide(&held, "zpool", "", &[]));
     // Without the record, nothing is.
     assert!(!decides(inside(&imported.check), "zpool", "17"));
     assert!(matches!(imported.breaker, Breaker::Unbreakable(..)));
@@ -521,8 +515,8 @@ fn the_machine_s_host_id_arc_and_zed_are_claimed_once() {
         panic!("a yes or no");
     };
     assert_eq!(
-        argv,
-        &[
+        *argv,
+        [
             "sh",
             "-c",
             "main=$(systemctl show --property=MainPID --value zfs-zed.service) && \
@@ -1075,8 +1069,8 @@ fn the_journal_the_device_vault_and_each_kept_place_are_claimed_to_keep_room_of_
     };
     let journals = atomos_journal::room::TESTED_JOURNALS.to_string();
     assert_eq!(
-        argv,
-        &[
+        *argv,
+        [
             "/usr/lib/atomos/atomos-pools",
             "reserved",
             "data",
@@ -1123,8 +1117,8 @@ fn a_pool_s_properties_are_claimed_through_the_pools_program_by_its_role_and_sha
         panic!("{:?}", properties.check);
     };
     assert_eq!(
-        argv,
-        &[
+        *argv,
+        [
             "/usr/lib/atomos/atomos-pools",
             "properties",
             "data",

@@ -97,7 +97,7 @@
 
 use atomos_program_manifest::Device;
 
-use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
+use super::{Breaker, Check, Expectation, Level, Origin, Outcome, Scripted};
 use crate::schema::update::{
     BRAKE_CLOCK, BRAKE_KEEP, BRAKE_KEEP_TIMER, FALLBACK, FALLBACK_TIMER, FLOOR, HARDWARE, RAISE,
     REBOOT, RECEIVE_ACCOUNT, RECEIVE_PORT, RECEIVER, REPORT_SOCKET, REPORTED_AT, SLOTS,
@@ -217,24 +217,26 @@ fn resolved(waited: &str, settable: bool, listened: &[String]) -> String {
 /// waits out: broken by a drop-in on the report's socket requiring a unit
 /// there is none of.
 pub(super) fn units(origin: Origin, settable: bool, listened: &[String]) -> Expectation {
+    let (id, argv) = Scripted::UpdatesUnits.claim(
+        "",
+        vec![
+            "timeout".to_owned(),
+            "150".to_owned(),
+            "bash".to_owned(),
+            "-c".to_owned(),
+            resolved(&crate::schema::time::waited(120), settable, listened),
+        ],
+    );
     Expectation {
         breaker: crate::expectations::dropped_in(
             REPORT_SOCKET,
             crate::expectations::Section::Unit,
             "Requires=atomos-update-nothing.service\n",
         ),
-        id: "updates:units".to_owned(),
+        id,
         level: Level::Two,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "timeout".to_owned(),
-                "150".to_owned(),
-                "bash".to_owned(),
-                "-c".to_owned(),
-                resolved(&crate::schema::time::waited(120), settable, listened),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -257,29 +259,34 @@ pub(super) fn writer_claims(origin: &Origin, settable: bool) -> Vec<Expectation>
         .chain(devices.iter().map(String::as_str))
         .collect();
     out.push(super::confined(
-        "updates:writer",
+        Scripted::UpdatesWriter,
         (&instance, &template),
         &lines,
         "PrivateNetwork=no\n",
         origin.clone(),
     ));
-    for (id, instance, script, undone) in [
+    for (family, instance, script, undone) in [
         (
-            "updates:writer_unreached",
+            Scripted::UpdatesWriterUnreached,
             "claim",
             UNREACHED,
             "TemporaryFileSystem=\n",
         ),
-        ("updates:writer_alone", "alone", ALONE, "PrivatePIDs=no\n"),
         (
-            "updates:writer_dev_read_only",
+            Scripted::UpdatesWriterAlone,
+            "alone",
+            ALONE,
+            "PrivatePIDs=no\n",
+        ),
+        (
+            Scripted::UpdatesWriterDevReadOnly,
             "dev",
             DEV_READ_ONLY,
             "BindReadOnlyPaths=\n",
         ),
     ] {
         out.push(in_the_sandbox(
-            id,
+            family,
             (&the_writer(&template, None), instance, script),
             (taken_back(&template, undone), None),
             origin.clone(),
@@ -289,7 +296,7 @@ pub(super) fn writer_claims(origin: &Origin, settable: bool) -> Vec<Expectation>
     // once: where nothing can set it, the writer is asked as it is.
     let ready = settable.then(clock_set_first);
     out.push(in_the_sandbox(
-        "updates:writer_clock",
+        Scripted::UpdatesWriterClock,
         (
             &the_writer(&template, ready.as_deref()),
             "clock",
@@ -488,12 +495,17 @@ fn unbound_alone(listened: &[String]) -> Option<Breaker> {
 /// binding it took. REQ-UPDATE-223, class P (positive): what the receiver
 /// listens on, stated whole as the kernel lists it.
 pub(super) fn on_named_networks(origin: Origin, listened: &[String]) -> Option<Expectation> {
+    let breaker = unbound_alone(listened)?;
+    let (id, check) = super::bash(
+        Scripted::ImageReceiverOnlyOnNamedNetworks,
+        &on_named_interfaces(listened),
+    );
     Some(Expectation {
-        breaker: unbound_alone(listened)?,
-        id: "image:receiver_only_on_named_networks".to_owned(),
+        breaker,
+        id,
         level: Level::Two,
         origin,
-        check: super::bash(&on_named_interfaces(listened)),
+        check,
     })
 }
 
@@ -513,9 +525,18 @@ pub(super) fn receiver_claims(origin: &Origin) -> Vec<Expectation> {
         .chain([REPORTED_AT.to_owned()])
         .collect();
     let seen = sees_its_sockets(&sockets);
+    let (reached, theirs_alone) = super::bash(
+        Scripted::UpdatesReceiveReached,
+        &format!(
+            "for at in {}; do said=$(stat -c '%U:%G %a' \"$at\") || exit 1; \
+             [ \"$said\" = '{RECEIVE_ACCOUNT}:{RECEIVE_ACCOUNT} 600' ] || \
+             {{ echo \"$at is $said\"; exit 1; }}; done",
+            sockets.join(" ")
+        ),
+    );
     let mut out = vec![
         super::confined(
-            "updates:receiver",
+            Scripted::UpdatesReceiver,
             (&instance, RECEIVER),
             RECEIVER_CONFINED,
             "PrivateNetwork=no\n",
@@ -527,41 +548,36 @@ pub(super) fn receiver_claims(origin: &Origin) -> Vec<Expectation> {
                 &[(crate::expectations::Section::Socket, "SocketUser=root\n")],
                 Some((&restarted, &restarted)),
             ),
-            id: "updates:receive_reached".to_owned(),
+            id: reached,
             level: Level::Two,
             origin: origin.clone(),
-            check: super::bash(&format!(
-                "for at in {}; do said=$(stat -c '%U:%G %a' \"$at\") || exit 1; \
-                 [ \"$said\" = '{RECEIVE_ACCOUNT}:{RECEIVE_ACCOUNT} 600' ] || \
-                 {{ echo \"$at is $said\"; exit 1; }}; done",
-                sockets.join(" ")
-            )),
+            check: theirs_alone,
         },
     ];
-    for (id, instance, script, undone, provokes) in [
+    for (family, instance, script, undone, provokes) in [
         (
-            "updates:receiver_powerless",
+            Scripted::UpdatesReceiverPowerless,
             "powerless",
             POWERLESS,
             "CapabilityBoundingSet=CAP_NET_RAW\nAmbientCapabilities=CAP_NET_RAW\n",
             None,
         ),
         (
-            "updates:receiver_unnetworked",
+            Scripted::UpdatesReceiverUnnetworked,
             "unnetworked",
             UNNETWORKED,
             "PrivateNetwork=no\n",
             None,
         ),
         (
-            "updates:receiver_unix_alone",
+            Scripted::UpdatesReceiverUnixAlone,
             "unix",
             UNIX_ALONE,
             "RestrictAddressFamilies=\n",
             Some(UNIX_ALONE_PROVOKES),
         ),
         (
-            "updates:receiver_sees_its_sockets",
+            Scripted::UpdatesReceiverSeesItsSockets,
             "sockets",
             &seen,
             "TemporaryFileSystem=\n",
@@ -569,7 +585,7 @@ pub(super) fn receiver_claims(origin: &Origin) -> Vec<Expectation> {
         ),
     ] {
         out.push(in_the_sandbox(
-            id,
+            family,
             (&THE_RECEIVER, instance, script),
             (taken_back(THE_RECEIVER.template, undone), provokes),
             origin.clone(),
@@ -603,6 +619,10 @@ fn listening_for_nothing() -> String {
 pub(super) fn by_stick_alone(origin: Origin) -> Expectation {
     let socket = push_socket("a");
     let added = crate::expectations::AddedUnit::new(&socket);
+    let (id, argv) = Scripted::UpdatesByStickAlone.claim(
+        "",
+        vec!["bash".to_owned(), "-c".to_owned(), listening_for_nothing()],
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -615,12 +635,10 @@ pub(super) fn by_stick_alone(origin: Origin) -> Expectation {
             mends: format!("rm {} && systemctl daemon-reload", added.file()),
             outcome: Outcome::Otherwise,
         },
-        id: "updates:by_stick_alone".to_owned(),
+        id,
         level: Level::Two,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec!["bash".to_owned(), "-c".to_owned(), listening_for_nothing()],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -704,18 +722,18 @@ const THE_RECEIVER: Sandboxed<'static> = Sandboxed {
     waits: None,
 };
 
-/// The claim `id` that `script` holds in the sandbox of `sandboxed`'s
-/// template: an instance of it, `instance` -- each claim's its own --
-/// started with its commands replaced by `script`, run by `bash` in the C
-/// locale, a drop-in of the claim's own taken away again, passes where its
-/// start succeeds -- where it waits for something, that asked first, and the
-/// start waited for as long as it may wait.
+/// The claim of `family` that `script` holds in the sandbox of
+/// `sandboxed`'s template: an instance of it, `instance` -- each claim's
+/// its own -- started with its commands replaced by `script`, run by `bash`
+/// in the C locale, a drop-in of the claim's own taken away again, passes
+/// where its start succeeds -- where it waits for something, that asked
+/// first, and the start waited for as long as it may wait.
 /// Broken by `breaker`, a drop-in that takes back what the template is
 /// confined by ([`taken_back`]) or one whose filter's refusal it declares;
 /// and where its probe is refused on purpose, the call `provokes`, said as
 /// the refusal it provokes ([`Check::Provoking`]).
 fn in_the_sandbox(
-    id: &str,
+    family: Scripted,
     (sandboxed, instance, script): (&Sandboxed<'_>, &str, &str),
     (breaker, provokes): (Breaker, Option<&str>),
     origin: Origin,
@@ -753,20 +771,21 @@ fn in_the_sandbox(
         asked_in.laid(&[(crate::expectations::Section::Service, &asked)]),
         asked_in.taken(),
     );
-    let asked = Check::CommandSucceeds {
-        argv: match waits {
+    let (id, argv) = family.claim(
+        "",
+        match waits {
             None => vec![
                 "bash".to_owned(),
                 "-c".to_owned(),
                 format!(
                     "{dropped} && systemctl start {instance}; reached=$?; {taken}; \
-                         exit $reached"
+                     exit $reached"
                 ),
             ],
-            // What it waits for asked first; the start bounded by how
-            // long it may wait, and the claim by that and half a minute
-            // to take the drop-in away after: a start cut short leaves
-            // its job queued, stopped before the drop-in goes.
+            // What it waits for asked first; the start bounded by how long
+            // it may wait, and the claim by that and half a minute to take
+            // the drop-in away after: a start cut short leaves its job
+            // queued, stopped before the drop-in goes.
             Some(Waits {
                 ready,
                 seconds: waited,
@@ -777,17 +796,18 @@ fn in_the_sandbox(
                 "-c".to_owned(),
                 format!(
                     "{}{dropped} && timeout {waited} systemctl start {instance}; \
-                         reached=$?; [ $reached -ne 124 ] || {{ echo '{instance} did not \
-                         start within {waited} seconds' >&2; systemctl stop {instance}; }}; \
-                         {taken}; exit $reached",
+                     reached=$?; [ $reached -ne 124 ] || {{ echo '{instance} did not \
+                     start within {waited} seconds' >&2; systemctl stop {instance}; }}; \
+                     {taken}; exit $reached",
                     ready.map_or_else(String::new, |ready| format!("{ready}; "))
                 ),
             ],
         },
-    };
+    );
+    let asked = Check::CommandSucceeds { argv };
     Expectation {
         breaker,
-        id: id.to_owned(),
+        id,
         level: Level::Two,
         origin,
         check: match provokes {

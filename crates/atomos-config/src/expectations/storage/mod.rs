@@ -34,8 +34,8 @@ use atomos_hardware::redundancy::Layout;
 use atomos_yaml::Spanned;
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Outcome, PathKind, Section, Why, answers, covered,
-    dropped_in, quoted,
+    Argv, Breaker, Check, Expectation, Level, Origin, Outcome, PathKind, Scripted, Section, Why,
+    answers, covered, dropped_in, quoted,
 };
 use crate::accounts::OF_THE_MOMENT;
 use crate::schema::storage::mount_point::mount_unit;
@@ -181,7 +181,9 @@ fn reserved(config: &Config, first: &Pool) -> Expectation {
         id: format!("storage:reserved/{name}"),
         level: Level::Three,
         origin: Origin::placed("pools.name", &first.name),
-        check: Check::CommandSucceeds { argv },
+        check: Check::CommandSucceeds {
+            argv: Argv::new(argv),
+        },
     }
 }
 
@@ -225,7 +227,7 @@ fn integrity(pool: &Pool) -> Option<Expectation> {
         level: Level::Three,
         origin,
         check: Check::CommandOutputContains {
-            argv: vec![
+            argv: Argv::new(vec![
                 "zpool".to_owned(),
                 "get".to_owned(),
                 "-H".to_owned(),
@@ -234,7 +236,7 @@ fn integrity(pool: &Pool) -> Option<Expectation> {
                 properties.to_owned(),
                 name.clone(),
                 vdev,
-            ],
+            ]),
             needle,
         },
     })
@@ -255,6 +257,30 @@ fn integrity(pool: &Pool) -> Option<Expectation> {
 /// mended by taking the file away.
 fn aligned(pool: &Pool) -> Expectation {
     let name = quoted(&pool.name.value);
+    let (id, argv) = Scripted::StorageAligned.claim(
+        &pool.name.value,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "need=4096; leaves=0; \
+                 for leaf in $(zpool list -H -v -P -o name {name} | \
+                 sed -n 's|^[[:space:]]*\\(/dev/[^[:space:]]*\\).*$|\\1|p'); do \
+                 node=$(readlink -f \"$leaf\") && block=/sys/class/block/${{node#/dev/}} && \
+                 {{ [ ! -e \"$block/partition\" ] || block=$(readlink -f \"$block/..\"); }} && \
+                 physical=$(cat \"$block/queue/physical_block_size\") || exit 1; \
+                 [ \"$physical\" -le \"$need\" ] || need=$physical; leaves=$((leaves + 1)); \
+                 done; [ \"$leaves\" -gt 0 ] || exit 1; \
+                 [ \"$need\" -le 65536 ] || need=65536; \
+                 tops=\" $(zpool list -v -o name {name} | sed -n 's/^  \\([^ ][^ ]*\\).*/\\1/p' | \
+                 tr '\\n' ' ')\"; \
+                 zpool get -H -p -o name,value ashift {name} all-vdevs | {{ checked=0; \
+                 while read -r vdev shift; do case \"$tops\" in *\" $vdev \"*) \
+                 [ $((1 << shift)) -ge \"$need\" ] || exit 1; checked=$((checked + 1)) ;; esac; \
+                 done; [ \"$checked\" -gt 0 ]; }}"
+            ),
+        ],
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -272,32 +298,10 @@ fn aligned(pool: &Pool) -> Expectation {
                 .to_owned(),
             outcome: Outcome::Otherwise,
         },
-        id: format!("storage:aligned/{}", pool.name.value),
+        id,
         level: Level::Three,
         origin: Origin::placed("pools.name", &pool.name),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "need=4096; leaves=0; \
-                     for leaf in $(zpool list -H -v -P -o name {name} | \
-                     sed -n 's|^[[:space:]]*\\(/dev/[^[:space:]]*\\).*$|\\1|p'); do \
-                     node=$(readlink -f \"$leaf\") && block=/sys/class/block/${{node#/dev/}} && \
-                     {{ [ ! -e \"$block/partition\" ] || block=$(readlink -f \"$block/..\"); }} && \
-                     physical=$(cat \"$block/queue/physical_block_size\") || exit 1; \
-                     [ \"$physical\" -le \"$need\" ] || need=$physical; leaves=$((leaves + 1)); \
-                     done; [ \"$leaves\" -gt 0 ] || exit 1; \
-                     [ \"$need\" -le 65536 ] || need=65536; \
-                     tops=\" $(zpool list -v -o name {name} | sed -n 's/^  \\([^ ][^ ]*\\).*/\\1/p' | \
-                     tr '\\n' ' ')\"; \
-                     zpool get -H -p -o name,value ashift {name} all-vdevs | {{ checked=0; \
-                     while read -r vdev shift; do case \"$tops\" in *\" $vdev \"*) \
-                     [ $((1 << shift)) -ge \"$need\" ] || exit 1; checked=$((checked + 1)) ;; esac; \
-                     done; [ \"$checked\" -gt 0 ]; }}"
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -344,7 +348,9 @@ fn properties(pool: &Pool, role: Role) -> Expectation {
             Some(written) => Origin::placed("pools.headroom", written),
             None => Origin::defaulted("pools.headroom"),
         },
-        check: Check::CommandSucceeds { argv },
+        check: Check::CommandSucceeds {
+            argv: Argv::new(argv),
+        },
     }
 }
 
@@ -356,41 +362,45 @@ fn properties(pool: &Pool, role: Role) -> Expectation {
 /// two partitions.
 fn carried(pool: &Pool) -> Expectation {
     let name = &pool.name.value;
+    let (id, argv) = Scripted::StorageCarried.claim(
+        name,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "case \"$({CHECKER} recorded {} {})\" in 'recorded '*) ;; *) exit 1 ;; esac",
+                quoted(name),
+                if pool.is_external() {
+                    "external"
+                } else {
+                    "internal"
+                }
+            ),
+        ],
+    );
     Expectation {
         breaker: Breaker::Unbreakable(
             Why::Elsewhere,
             "a member on a disk anybody can take out is hardware put in; atomos-pools's own \
              tests show the refusal, on disks it is shown",
         ),
-        id: format!("storage:carried/{name}"),
+        id,
         level: Level::Three,
         origin: Origin::written(
             "pools.external",
             pool.external.as_ref().map(crate::schema::at),
         ),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "case \"$({CHECKER} recorded {} {})\" in 'recorded '*) ;; *) exit 1 ;; esac",
-                    quoted(name),
-                    if pool.is_external() {
-                        "external"
-                    } else {
-                        "internal"
-                    }
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
 /// That the pool `name` is imported, and is the one the machine created:
-/// its GUID the one kept for it in [`RECORD`] (Q-370).
-fn imported(name: &str) -> Check {
-    Check::CommandSucceeds {
-        argv: vec![
+/// its GUID the one kept for it in [`RECORD`] (Q-370) -- the claim's id,
+/// `storage:imported/<name>`, and its check.
+fn imported(name: &str) -> (String, Check) {
+    let (id, argv) = Scripted::StorageImported.claim(
+        name,
+        vec![
             "sh".to_owned(),
             "-c".to_owned(),
             format!(
@@ -399,7 +409,8 @@ fn imported(name: &str) -> Check {
                 pool = quoted(name),
             ),
         ],
-    }
+    );
+    (id, Check::CommandSucceeds { argv })
 }
 
 /// A pool's own claims: imported, its disks, its integrity, its alignment and, where atomos
@@ -411,35 +422,34 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)], key: Option<&str>) -> V
     let name = &pool.name.value;
     let origin = Origin::placed("pools.name", &pool.name);
 
+    let (imported_id, imported_check) = imported(name);
+    // At least as many as declared: the number is what the pool needs, and
+    // an installer may give it more. Each disk is a line of the pool's
+    // layout naming its device by its path; read as a number, so that 1 is
+    // not found in 10.
+    let (disks_id, disks_argv) = Scripted::StorageDisks.sh(
+        name,
+        format!(
+            "test \"$(zpool list -H -v -P -o name {} | grep -c '^[[:space:]]*/dev/')\" \
+             -ge {}",
+            quoted(name),
+            pool.disks.value
+        ),
+    );
     let mut out = vec![
         Expectation {
             breaker: Breaker::Unbreakable(Why::StoodOn, IMPORTED),
-            id: format!("storage:imported/{name}"),
+            id: imported_id,
             level: Level::Three,
             origin: origin.clone(),
-            check: imported(name),
+            check: imported_check,
         },
         Expectation {
             breaker: Breaker::Unbreakable(Why::Elsewhere, SPANNED),
-            id: format!("storage:disks/{name}"),
+            id: disks_id,
             level: Level::Three,
             origin: Origin::placed("pools.disks", &pool.disks),
-            // At least as many as declared: the number is what the pool
-            // needs, and an installer may give it more. Each disk is a line
-            // of the pool's layout naming its device by its path; read as a
-            // number, so that 1 is not found in 10.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "test \"$(zpool list -H -v -P -o name {} | grep -c '^[[:space:]]*/dev/')\" \
-                         -ge {}",
-                        quoted(name),
-                        pool.disks.value
-                    ),
-                ],
-            },
+            check: Check::CommandSucceeds { argv: disks_argv },
         },
     ];
     out.extend(integrity(pool));
@@ -472,17 +482,17 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)], key: Option<&str>) -> V
         listed(true),
         listed(false)
     );
+    let (id, argv) =
+        Scripted::StorageEncrypted.claim(name, vec!["sh".to_owned(), "-c".to_owned(), encrypted]);
     out.push(Expectation {
         breaker: Breaker::Unbreakable(
             Why::Data,
             "whether the pool's datasets are encrypted, which only writing each again changes",
         ),
-        id: format!("storage:encrypted/{name}"),
+        id,
         level: Level::Three,
         origin: origin_of_encryption.clone(),
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), encrypted],
-        },
+        check: Check::CommandSucceeds { argv },
     });
     if let Some((first, _)) = datasets.iter().find(|(_, encrypted)| *encrypted) {
         let first = quoted(first);
@@ -492,6 +502,17 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)], key: Option<&str>) -> V
         let unloaded = key.map_or_else(String::new, |unit| {
             format!("; [ ! -e {} ]", quoted(&format!("/run/credentials/{unit}")))
         });
+        // Its key is in no file ZFS reads, and the unit that loaded it holds
+        // it no more: systemd takes a oneshot's credentials away as it ends.
+        let (id, argv) = Scripted::StorageKeyNotOnDisk.sh(
+            name,
+            format!(
+                "for dataset in {}; do \
+                 [ \"$(zfs get -H -o value keylocation \"$dataset\")\" = prompt ] || exit 1; \
+                 done{unloaded}",
+                listed(true),
+            ),
+        );
         out.push(Expectation {
             // Its place written down as a file, for a moment, and taken back:
             // nothing is written there, and the key stays loaded.
@@ -500,24 +521,10 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)], key: Option<&str>) -> V
                 mends: format!("zfs set keylocation=prompt {first}"),
                 outcome: Outcome::Otherwise,
             },
-            id: format!("storage:key_not_on_disk/{name}"),
+            id,
             level: Level::Three,
             origin: origin_of_encryption,
-            // Its key is in no file ZFS reads, and the unit that loaded it
-            // holds it no more: systemd takes a oneshot's credentials away
-            // as it ends.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "for dataset in {}; do \
-                         [ \"$(zfs get -H -o value keylocation \"$dataset\")\" = prompt ] || exit 1; \
-                         done{unloaded}",
-                        listed(true),
-                    ),
-                ],
-            },
+            check: Check::CommandSucceeds { argv },
         });
     }
     out
@@ -541,6 +548,42 @@ fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
     let journal = early
         .first()
         .map_or_else(String::new, |first| quoted(first));
+    // Each its own encryption root -- keyed by a key of its own, not one it
+    // inherits -- with the cipher, its key loaded, raw.
+    let (encrypted_id, encrypted_argv) = Scripted::StorageEarlyEncrypted.claim(
+        name,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "for dataset in {listed}; do \
+                 [ \"$(zfs get -H -o value encryption,keystatus,keyformat,encryptionroot \
+                 \"$dataset\" | tr '\\n' ' ')\" = \"{ENCRYPTION} available raw $dataset \" ] \
+                 || exit 1; done"
+            ),
+        ],
+    );
+    // Derived at every start from the unlock key that opened the vault
+    // (decision 0258, as amended 2026-12-23), so given at the prompt: every
+    // early dataset's key location is the prompt, and the units that held
+    // the key ended -- the unit that loaded it and the early unit.
+    let (prompted_id, prompted_argv) = Scripted::StorageEarlyKeyPrompted.claim(
+        name,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "for dataset in {listed}; do \
+                 [ \"$(zfs get -H -o value keylocation \"$dataset\")\" = prompt ] || exit 1; \
+                 done; [ ! -e {credentials} ] && [ ! -e {EARLY_DIRECTORY} ]",
+                credentials = quoted(&format!("/run/credentials/{EARLY_KEY_UNIT}")),
+            ),
+        ],
+    );
+    let (order_id, order_argv) = Scripted::StorageEarlyOrder.claim(
+        name,
+        vec!["sh".to_owned(), "-c".to_owned(), early_order(config)],
+    );
     vec![
         Expectation {
             breaker: Breaker::Unbreakable(
@@ -548,22 +591,11 @@ fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
                 "whether the device vault's and the journal's datasets are encrypted, which \
                  only writing each again changes",
             ),
-            id: format!("storage:early_encrypted/{name}"),
+            id: encrypted_id,
             level: Level::Three,
             origin: origin.clone(),
-            // Each its own encryption root -- keyed by a key of its own, not
-            // one it inherits -- with the cipher, its key loaded, raw.
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "for dataset in {listed}; do \
-                         [ \"$(zfs get -H -o value encryption,keystatus,keyformat,encryptionroot \
-                         \"$dataset\" | tr '\\n' ' ')\" = \"{ENCRYPTION} available raw $dataset \" ] \
-                         || exit 1; done"
-                    ),
-                ],
+                argv: encrypted_argv,
             },
         },
         Expectation {
@@ -575,25 +607,11 @@ fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
                 mends: format!("zfs set keylocation=prompt {journal}"),
                 outcome: Outcome::Otherwise,
             },
-            id: format!("storage:early_key_prompted/{name}"),
+            id: prompted_id,
             level: Level::Three,
             origin: origin.clone(),
-            // Derived at every start from the unlock key that opened the
-            // vault (decision 0258, as amended 2026-12-23), so given at the
-            // prompt: every early dataset's key location is the prompt, and
-            // the units that held the key ended -- the unit that loaded it
-            // and the early unit.
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "for dataset in {listed}; do \
-                         [ \"$(zfs get -H -o value keylocation \"$dataset\")\" = prompt ] || exit 1; \
-                         done; [ ! -e {credentials} ] && [ ! -e {EARLY_DIRECTORY} ]",
-                        credentials = quoted(&format!("/run/credentials/{EARLY_KEY_UNIT}")),
-                    ),
-                ],
+                argv: prompted_argv,
             },
         },
         Expectation {
@@ -603,12 +621,10 @@ fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
                  changes: its check is shown failing on an order that does not hold by tests \
                  of its own",
             ),
-            id: format!("storage:early_order/{name}"),
+            id: order_id,
             level: Level::Three,
             origin,
-            check: Check::CommandSucceeds {
-                argv: vec!["sh".to_owned(), "-c".to_owned(), early_order(config)],
-            },
+            check: Check::CommandSucceeds { argv: order_argv },
         },
     ]
 }
@@ -718,27 +734,36 @@ fn health_claims(pool: &Pool) -> Vec<Expectation> {
 /// dataset it names.
 fn dataset_claims(one: &Mounted<'_>) -> Vec<Expectation> {
     let (declared, mount) = (one.dataset, &one.path);
+    // What is mounted there last, which is what everything that looks there
+    // sees: another filesystem laid over the pool hides it.
+    let (mounted_id, mounted) = answers(
+        Scripted::StorageMounted,
+        mount,
+        &visible(mount, "FSTYPE"),
+        "zfs",
+    );
+    // The dataset's whole name: `data/www` is not `data/www_old`.
+    let (dataset_id, named) = answers(
+        Scripted::StorageDataset,
+        mount,
+        &visible(mount, "SOURCE"),
+        &dataset(&one.pool.name.value, &declared.name.value),
+    );
     vec![
         Expectation {
             breaker: covered(mount),
-            id: format!("storage:mounted{mount}"),
+            id: mounted_id,
             level: Level::Three,
             // Where the configuration says where it goes: its own mount.
             origin: Origin::at("pools.datasets.path", one.said),
-            // What is mounted there last, which is what everything that
-            // looks there sees: another filesystem laid over the pool hides it.
-            check: answers(&visible(mount, "FSTYPE"), "zfs"),
+            check: mounted,
         },
         Expectation {
             breaker: covered(mount),
-            id: format!("storage:dataset{mount}"),
+            id: dataset_id,
             level: Level::Three,
             origin: Origin::placed("pools.datasets.name", &declared.name),
-            // The dataset's whole name: `data/www` is not `data/www_old`.
-            check: answers(
-                &visible(mount, "SOURCE"),
-                &dataset(&one.pool.name.value, &declared.name.value),
-            ),
+            check: named,
         },
     ]
 }
@@ -800,6 +825,21 @@ fn owned(made: &Made<'_>) -> Expectation {
     let owner = made.owner;
     let wanted = format!("{}:{} {:o}", owner.user, owner.group, owner.mode);
     let first = OF_THE_MOMENT.start();
+    // The dataset's own root: what is seen there is the dataset, or the
+    // directory under it would answer for it.
+    let (id, argv) = Scripted::StorageOwned.claim(
+        &made.path,
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "[ \"$({})\" = {} ] && [ \"$(stat -c '%U:%G %a' {place})\" = {} ]",
+                visible(&made.path, "SOURCE"),
+                quoted(&made.name),
+                quoted(&wanted)
+            ),
+        ],
+    );
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!("chown {first}:{first} {place}"),
@@ -810,23 +850,10 @@ fn owned(made: &Made<'_>) -> Expectation {
             ),
             outcome: Outcome::Otherwise,
         },
-        id: format!("storage:owned{}", made.path),
+        id,
         level: Level::Three,
         origin: Origin::placed("pools.name", &made.pool.name),
-        // The dataset's own root: what is seen there is the dataset, or the
-        // directory under it would answer for it.
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "[ \"$({})\" = {} ] && [ \"$(stat -c '%U:%G %a' {place})\" = {} ]",
-                    visible(&made.path, "SOURCE"),
-                    quoted(&made.name),
-                    quoted(&wanted)
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -851,6 +878,42 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
     let wanted = format!(
         "$(( $(sed -n 's/^MemTotal: *\\([0-9]*\\) kB$/\\1/p' /proc/meminfo) * 1024 * {share} / 100 ))"
     );
+    // The last of the machine ID's four groups of eight digits that is not
+    // all noughts, as `atomos-pools hostid` takes it: what the C library
+    // reads of the file, as OpenZFS's programs read it where they are not
+    // shown `/proc/sys`, and what OpenZFS's module holds, as it says it to
+    // the rest -- in hexadecimal, without leading noughts.
+    let (hostid_id, hostid_argv) = Scripted::StorageHostid.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "id=$(cat /etc/machine-id) && for at in 25 17 9 1; do \
+                 group=$(printf %s \"$id\" | cut -c \"$at-$((at + 7))\"); \
+                 [ \"$group\" = 00000000 ] || break; done; [ \"$(hostid)\" = \"$group\" ] && \
+                 [ \"$(cat {HOSTID_HELD})\" = \"$(printf %x \"$((0x$group))\")\" ]"
+            ),
+        ],
+    );
+    // Off as the image gives it to the module (Q-510, as amended on
+    // 2026-12-24: OpenZFS issue 19739), and a copy on a pool that can clone
+    // shares no block.
+    let (cloning_id, cloning_argv) = Scripted::StorageBlockCloningOff.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            copied_not_cloned(COMPATIBILITY),
+        ],
+    );
+    // Off as the image gives it to the module (D-20261230-0913: OpenZFS
+    // issues 20459 and 20257), and an `O_DIRECT` write is made through the
+    // ARC.
+    let (direct_id, direct_argv) = Scripted::StorageDirectIoOff.claim(
+        "",
+        vec!["sh".to_owned(), "-c".to_owned(), written_through_the_arc()],
+    );
     vec![
         Expectation {
             // Another host ID in the file, for a moment: what a pool is
@@ -864,27 +927,10 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
                     .to_owned(),
                 outcome: Outcome::Otherwise,
             },
-            id: "storage:hostid".to_owned(),
+            id: hostid_id,
             level: Level::Three,
             origin: origin.clone(),
-            // The last of the machine ID's four groups of eight digits that
-            // is not all noughts, as `atomos-pools hostid` takes it: what the
-            // C library reads of the file, as OpenZFS's programs read it
-            // where they are not shown `/proc/sys`, and what OpenZFS's module
-            // holds, as it says it to the rest -- in hexadecimal, without
-            // leading noughts.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "id=$(cat /etc/machine-id) && for at in 25 17 9 1; do \
-                         group=$(printf %s \"$id\" | cut -c \"$at-$((at + 7))\"); \
-                         [ \"$group\" = 00000000 ] || break; done; [ \"$(hostid)\" = \"$group\" ] && \
-                         [ \"$(cat {HOSTID_HELD})\" = \"$(printf %x \"$((0x$group))\")\" ]"
-                    ),
-                ],
-            },
+            check: Check::CommandSucceeds { argv: hostid_argv },
         },
         Expectation {
             // A most a page above the one derived, which OpenZFS takes at
@@ -912,19 +958,10 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
                 mends: format!("echo 0 > {BLOCK_CLONING_PARAMETER}"),
                 outcome: Outcome::Otherwise,
             },
-            id: "storage:block_cloning_off".to_owned(),
+            id: cloning_id,
             level: Level::Three,
             origin: origin.clone(),
-            // Off as the image gives it to the module (Q-510, as amended
-            // on 2026-12-24: OpenZFS issue 19739), and a copy on a pool that
-            // can clone shares no block.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    copied_not_cloned(COMPATIBILITY),
-                ],
-            },
+            check: Check::CommandSucceeds { argv: cloning_argv },
         },
         Expectation {
             // Direct I/O on again, which OpenZFS reads at every request:
@@ -935,15 +972,10 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
                 mends: format!("echo 0 > {DIRECT_IO_PARAMETER}"),
                 outcome: Outcome::Otherwise,
             },
-            id: "storage:direct_io_off".to_owned(),
+            id: direct_id,
             level: Level::Three,
             origin: origin.clone(),
-            // Off as the image gives it to the module (D-20261230-0913:
-            // OpenZFS issues 20459 and 20257), and an `O_DIRECT` write is
-            // made through the ARC.
-            check: Check::CommandSucceeds {
-                argv: vec!["sh".to_owned(), "-c".to_owned(), written_through_the_arc()],
-            },
+            check: Check::CommandSucceeds { argv: direct_argv },
         },
         Expectation {
             breaker: Breaker::Unbreakable(
@@ -956,9 +988,7 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
             // In the journal under its own name, as it says everything: what
             // it starts with, its version after it.
             check: Check::CommandOutputContains {
-                argv: ["journalctl", "--boot", "--output=cat", "--identifier=zed"]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::new(["journalctl", "--boot", "--output=cat", "--identifier=zed"]),
                 needle: ZED_STARTED.to_owned(),
             },
         },
@@ -1079,6 +1109,17 @@ fn zfs_device(first: &Pool, device: ZfsDevice) -> [Expectation; 4] {
 fn zed_runtime(origin: Origin) -> Expectation {
     let pid = format!("/run/{ZED_RUNTIME}/zed.pid");
     let main = format!("systemctl show --property=MainPID --value {ZED}");
+    let (id, argv) = Scripted::StorageZedRuntime.claim(
+        "",
+        vec![
+            "sh".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "main=$({main}) && [ \"$main\" -gt 0 ] && read -r named < {pid} && \
+                 [ \"$named\" = \"$main\" ] && [ -f /run/{ZED_RUNTIME}/zed.state ]"
+            ),
+        ],
+    );
     Expectation {
         // Another process's number in its file, for a moment; mended by the
         // one systemd knows it by.
@@ -1087,19 +1128,10 @@ fn zed_runtime(origin: Origin) -> Expectation {
             mends: format!("{main} > {pid}"),
             outcome: Outcome::Otherwise,
         },
-        id: "storage:zed_runtime".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "main=$({main}) && [ \"$main\" -gt 0 ] && read -r named < {pid} && \
-                     [ \"$named\" = \"$main\" ] && [ -f /run/{ZED_RUNTIME}/zed.state ]"
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -1107,6 +1139,14 @@ fn zed_runtime(origin: Origin) -> Expectation {
 /// the state pool's line (R-108): its manual, the feature sets a pool is
 /// made compatible by, and the scripts `zpool status -c` runs.
 fn shipped(origin: &Origin) -> Vec<Expectation> {
+    let (compatibility_id, compatibility_argv) = Scripted::StorageCompatibility.claim(
+        "",
+        vec!["sh".to_owned(), "-c".to_owned(), compatible(COMPATIBILITY)],
+    );
+    let (scripts_id, scripts_argv) = Scripted::StorageStatusScripts.claim(
+        "",
+        vec!["sh".to_owned(), "-c".to_owned(), STATUS_SCRIPTS.to_owned()],
+    );
     vec![
         // OpenZFS's manual, as everything it installs that belongs on a
         // machine is shipped (the owner, 2026-12-20): the pool's command
@@ -1124,9 +1164,7 @@ fn shipped(origin: &Origin) -> Vec<Expectation> {
             // `-w` asks where each page is, with no pager in the way; a page
             // it cannot find is a failure, not a path.
             check: Check::CommandSucceeds {
-                argv: ["man", "-w", "zpool", "zfsprops"]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::new(["man", "-w", "zpool", "zfsprops"]),
             },
         },
         // And the feature sets `-o compatibility=` reads: a pool made with
@@ -1142,11 +1180,11 @@ fn shipped(origin: &Origin) -> Vec<Expectation> {
                     .to_owned(),
                 outcome: Outcome::Otherwise,
             },
-            id: "storage:compatibility".to_owned(),
+            id: compatibility_id,
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandSucceeds {
-                argv: vec!["sh".to_owned(), "-c".to_owned(), compatible(COMPATIBILITY)],
+                argv: compatibility_argv,
             },
         },
         // And the scripts `zpool status -c` and `zpool iostat -c` run for
@@ -1159,12 +1197,10 @@ fn shipped(origin: &Origin) -> Vec<Expectation> {
                 mends: "mv /run/atomos-broken-zpool.d /usr/libexec/zfs/zpool.d".to_owned(),
                 outcome: Outcome::Otherwise,
             },
-            id: "storage:status_scripts".to_owned(),
+            id: scripts_id,
             level: Level::Three,
             origin: origin.clone(),
-            check: Check::CommandSucceeds {
-                argv: vec!["sh".to_owned(), "-c".to_owned(), STATUS_SCRIPTS.to_owned()],
-            },
+            check: Check::CommandSucceeds { argv: scripts_argv },
         },
     ]
 }

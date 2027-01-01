@@ -12,7 +12,7 @@
 //! loop (D-20261227-1526-3), and the QEMU test `diagnosed` shows it until
 //! then.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
+use super::{Argv, Breaker, Check, Expectation, Level, Origin, Outcome};
 use crate::schema::Config;
 
 /// The record's socket unit, which `sockets.target` wants.
@@ -35,9 +35,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         // wherever it is written.
         origin: Origin::placed("diagnostics", block),
         check: Check::CommandSucceeds {
-            argv: ["systemctl", "is-active", "--quiet", RECORD_UNIT]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::new(["systemctl", "is-active", "--quiet", RECORD_UNIT]),
         },
     }]
 }

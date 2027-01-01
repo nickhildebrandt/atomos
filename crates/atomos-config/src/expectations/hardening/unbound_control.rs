@@ -5,7 +5,7 @@
 //! machine that runs the resolver is asked that nothing of Debian's client
 //! is there.
 
-use super::{Breaker, Check, Expectation, Level, Origin};
+use super::{Breaker, Check, Expectation, Level, Origin, Scripted};
 use crate::schema::Config;
 use crate::schema::dns::Resolution;
 
@@ -45,17 +45,16 @@ pub(super) fn unbound_control_not_shipped(config: &Config) -> Option<Expectation
         .iter()
         .map(|path| format!("test ! -e {path}"))
         .collect();
+    let (id, argv) = Scripted::HardeningNotShippedUnboundControl.sh("", gone.join(" && "));
     Some(Expectation {
         breaker: Breaker::Commands {
             breaks: format!("ln -s /usr/bin/true {control}"),
             mends: format!("rm {control}"),
             outcome: atomos_test_world::answer::Outcome::Otherwise,
         },
-        id: "hardening:not_shipped/unbound_control".to_owned(),
+        id,
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
-        check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), gone.join(" && ")],
-        },
+        check: Check::CommandSucceeds { argv },
     })
 }

@@ -64,10 +64,10 @@ use atomos_cryptography::tpm_policy::nv::NvIndex;
 use atomos_uefi_variables::{EFIVARS, Variable, Vendor};
 
 use super::delivery::THE_COMMAND_LINE;
-use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
+use super::{Argv, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted};
 use crate::schema::Config;
 use crate::schema::update::{
-    BRAKE, BRAKE_CLOCK, FALLBACK, FLOOR, FLOOR_CLAIM, FLOOR_EPOCH_DAY, FLOOR_READ_COUNT,
+    BRAKE, BRAKE_CLOCK, FALLBACK, FLOOR, FLOOR_EPOCH_DAY, FLOOR_READ_COUNT,
     FLOOR_READ_COUNT_REFUSED, FLOOR_READ_NO_RECORD, FLOOR_READ_RECORD, FLOOR_READ_RECORD_REFUSED,
     FLOOR_READ_RECORD_UNBOUND, FLOOR_READ_RECORD_UNWRITTEN, HARDWARE, RAISE, RAISE_TIMEOUT,
     RECOVERY,
@@ -211,6 +211,22 @@ fn recovered(recovery: &crate::schema::update::RecoveryKey) -> Expectation {
 /// The claims, for every machine: each is on a disk.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     let origin = Origin::placed("target", &config.target);
+    // The first that does not hold, said.
+    let (slot, in_the_slot) = bash(
+        Scripted::UpdatesSlot,
+        &format!(
+            ". /usr/lib/os-release; {}; [ -n \"$data\" ] || \
+             {{ echo 'the command line names no system partition'; exit 1; }}; \
+             root=$(readlink /run/systemd/volatile-root); \
+             [ \"$root\" = \"/dev/block/$(cat /sys/class/block/$data/dev)\" ] || \
+             {{ echo \"systemd is told the root is on $root\"; exit 1; }}",
+            selected(&format!(
+                "{EFIVARS}/{}",
+                Variable::LOADER_ENTRY_SELECTED.file_name()
+            ))
+        ),
+    );
+    let (marked, marked_argv) = Scripted::UpdatesBlessed.claim("", blessed(&ON_THE_MACHINE));
     let mut claims = vec![
         Expectation {
             breaker: Breaker::Commands {
@@ -218,21 +234,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 mends: "mv /run/atomos-broken-volatile-root /run/systemd/volatile-root".to_owned(),
                 outcome: Outcome::Otherwise,
             },
-            id: "updates:slot".to_owned(),
+            id: slot,
             level: Level::Two,
             origin: origin.clone(),
-            // The first that does not hold, said.
-            check: bash(&format!(
-                ". /usr/lib/os-release; {}; [ -n \"$data\" ] || \
-                 {{ echo 'the command line names no system partition'; exit 1; }}; \
-                 root=$(readlink /run/systemd/volatile-root); \
-                 [ \"$root\" = \"/dev/block/$(cat /sys/class/block/$data/dev)\" ] || \
-                 {{ echo \"systemd is told the root is on $root\"; exit 1; }}",
-                selected(&format!(
-                    "{EFIVARS}/{}",
-                    Variable::LOADER_ENTRY_SELECTED.file_name()
-                ))
-            )),
+            check: in_the_slot,
         },
         Expectation {
             breaker: Breaker::Commands {
@@ -246,12 +251,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                     .to_owned(),
                 outcome: Outcome::Otherwise,
             },
-            id: "updates:blessed".to_owned(),
+            id: marked,
             level: Level::Three,
             origin: origin.clone(),
-            check: Check::CommandSucceeds {
-                argv: blessed(&ON_THE_MACHINE),
-            },
+            check: Check::CommandSucceeds { argv: marked_argv },
         },
         pinned_to_nothing(origin),
     ];
@@ -365,9 +368,7 @@ fn anchor_indices(origin: Origin) -> Expectation {
         // The unit's own limit, three minutes, and a minute for a start job
         // queued behind another.
         check: Check::CommandSucceeds {
-            argv: ["timeout", "240", "systemctl", "start", BRAKE_CLOCK]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::new(["timeout", "240", "systemctl", "start", BRAKE_CLOCK]),
         },
     }
 }
@@ -445,7 +446,7 @@ fn hardware_claims(origin: &Origin, draws: bool) -> Vec<Expectation> {
             "InaccessiblePaths=/sys/devices/system/memory\n",
         ),
         confined(
-            "updates:hardware_confined",
+            Scripted::UpdatesHardwareConfined,
             (HARDWARE, HARDWARE),
             HARDWARE_CONFINED,
             "ProcSubset=all\n",
@@ -680,8 +681,8 @@ const WAITED: &str = "boot_clock; [ \"$now\" -lt \"$bound\" ] 2>/dev/null || pas
 
 /// What the claims of the minimum ask on the machine, of `half` -- and,
 /// where nothing it reaches can set its clock (`settable` false), what it
-/// does without one.
-fn floored_on_the_machine(half: Half, settable: bool) -> Check {
+/// does without one: the claim's id, and its check.
+fn floored_on_the_machine(half: Half, settable: bool) -> (String, Check) {
     let never_ran = format!(
         "[ \"$(systemctl show -P LoadState {RAISE} 2>/dev/null)\" = loaded ] && \
          [ \"$(systemctl show -P ExecMainStartTimestampMonotonic {RAISE} 2>/dev/null)\" = 0 ]"
@@ -707,8 +708,13 @@ fn floored_on_the_machine(half: Half, settable: bool) -> Check {
             ],
         },
     });
-    Check::CommandSucceeds {
-        argv: floor_held(&Floored {
+    let family = match half {
+        Half::Counter => Scripted::UpdatesFloor,
+        Half::Record => Scripted::UpdatesRecorded,
+    };
+    let (id, argv) = family.claim(
+        "",
+        floor_held(&Floored {
             os_release: "/usr/lib/os-release",
             counted: &on_the_machine(NvIndex::Minimum.handle()),
             recorded: &on_the_machine(NvIndex::Proven.handle()),
@@ -719,23 +725,25 @@ fn floored_on_the_machine(half: Half, settable: bool) -> Check {
             seconds: RAISE_TIMEOUT + 30,
             unset,
         }),
-    }
+    );
+    (id, Check::CommandSucceeds { argv })
 }
 
 /// The claim `updates:floor` ([`floor_held`] of the counter): broken by an
 /// `os-release` bound over the machine's whose version is of the epoch's
 /// day, which no version marked good is of.
 fn floored(origin: Origin, settable: bool) -> Expectation {
+    let (id, check) = floored_on_the_machine(Half::Counter, settable);
     Expectation {
         breaker: Breaker::Commands {
             breaks: RENAMED.to_owned(),
             mends: NAMED_AGAIN.to_owned(),
             outcome: Outcome::Otherwise,
         },
-        id: FLOOR_CLAIM.to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: floored_on_the_machine(Half::Counter, settable),
+        check,
     }
 }
 
@@ -769,6 +777,7 @@ const RENAMED_INSTEAD: &str = "/run/atomos-broken-record.renamed";
 /// `updates:floor` is, by the version's day.
 fn recorded(origin: Origin, settable: bool) -> Expectation {
     use atomos_test_world::{SETUP_NV, SETUP_NV_LOWER, SETUP_NV_RESTORE, SETUP_PROGRAM};
+    let (id, check) = floored_on_the_machine(Half::Record, settable);
     Expectation {
         breaker: Breaker::Commands {
             breaks: format!(
@@ -781,10 +790,10 @@ fn recorded(origin: Origin, settable: bool) -> Expectation {
             ),
             outcome: Outcome::Otherwise,
         },
-        id: "updates:recorded".to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: floored_on_the_machine(Half::Record, settable),
+        check,
     }
 }
 
@@ -827,24 +836,26 @@ fn checks_fall_back_asked() -> String {
 /// broken by a requirement of systemd-journald, ordered after it as a
 /// check is, which starts no fallback where it fails.
 fn checks_fall_back(origin: Origin) -> Expectation {
+    let (id, argv) = Scripted::UpdatesChecksFallBack.claim(
+        "",
+        vec![
+            "timeout".to_owned(),
+            "30".to_owned(),
+            "bash".to_owned(),
+            "-c".to_owned(),
+            checks_fall_back_asked(),
+        ],
+    );
     Expectation {
         breaker: super::dropped_in(
             "boot-complete.target",
             super::Section::Unit,
             "Requires=systemd-journald.service\nAfter=systemd-journald.service\n",
         ),
-        id: "updates:checks_fall_back".to_owned(),
+        id,
         level: Level::Two,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "timeout".to_owned(),
-                "30".to_owned(),
-                "bash".to_owned(),
-                "-c".to_owned(),
-                checks_fall_back_asked(),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -852,32 +863,35 @@ fn checks_fall_back(origin: Origin) -> Expectation {
 /// requirement of a unit of `DefaultDependencies=no`, which orders no
 /// target after it by itself -- systemd-journald's, running anyway.
 fn checks_ordered(origin: Origin) -> Expectation {
+    let (id, argv) = Scripted::UpdatesChecksOrdered.claim(
+        "",
+        vec![
+            "timeout".to_owned(),
+            "30".to_owned(),
+            "bash".to_owned(),
+            "-c".to_owned(),
+            CHECKS_ORDERED.to_owned(),
+        ],
+    );
     Expectation {
         breaker: super::dropped_in(
             "boot-complete.target",
             super::Section::Unit,
             "Requires=systemd-journald.service\n",
         ),
-        id: "updates:checks_ordered".to_owned(),
+        id,
         level: Level::Two,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "timeout".to_owned(),
-                "30".to_owned(),
-                "bash".to_owned(),
-                "-c".to_owned(),
-                CHECKS_ORDERED.to_owned(),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
-/// The claim `id` that the unit `unit` -- an instance of `file` where it is
-/// a template's -- is confined by each of `lines`, as `systemctl show` says
-/// it: broken by a drop-in whose service section takes it back, `undone`.
+/// The claim of `family` that the unit `unit` -- an instance of `file`
+/// where it is a template's -- is confined by each of `lines`, as
+/// `systemctl show` says it: broken by a drop-in whose service section
+/// takes it back, `undone`.
 fn confined(
-    id: &str,
+    family: Scripted,
     (unit, file): (&str, &str),
     lines: &[&str],
     undone: &str,
@@ -893,25 +907,27 @@ fn confined(
         }
     }
     let expected = lines.join("\n") + "\n";
+    let (id, argv) = family.claim(
+        "",
+        vec![
+            "bash".to_owned(),
+            "-c".to_owned(),
+            format!(
+                "shown=$(systemctl show --all --property={} {unit} | sort); \
+                 wanted=$(printf '{}' | sort); [ \"$shown\" = \"$wanted\" ] || \
+                 {{ diff <(echo \"$shown\") <(echo \"$wanted\") | grep '^[<>]' | \
+                 tr '\\n' ' '; exit 1; }}",
+                properties.join(","),
+                expected.replace('\n', "\\n")
+            ),
+        ],
+    );
     Expectation {
         breaker: super::dropped_in(file, super::Section::Service, undone),
-        id: id.to_owned(),
+        id,
         level: Level::Two,
         origin,
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "bash".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "shown=$(systemctl show --all --property={} {unit} | sort); \
-                     wanted=$(printf '{}' | sort); [ \"$shown\" = \"$wanted\" ] || \
-                     {{ diff <(echo \"$shown\") <(echo \"$wanted\") | grep '^[<>]' | \
-                     tr '\\n' ' '; exit 1; }}",
-                    properties.join(","),
-                    expected.replace('\n', "\\n")
-                ),
-            ],
-        },
+        check: Check::CommandSucceeds { argv },
     }
 }
 
@@ -1000,6 +1016,7 @@ fn unpinned(efivars: &str, esp: &str) -> String {
 /// where there was none. Nothing is kept on the ESP, whose readers would
 /// find a file they do not know.
 fn pinned_to_nothing(origin: Origin) -> Expectation {
+    let (id, check) = bash(Scripted::UpdatesUnpinned, &unpinned(EFIVARS, "/efi"));
     Expectation {
         breaker: Breaker::Commands {
             breaks: "[ ! -e /run/atomos-loader-conf.kept ] && mkdir -p /efi/loader && \
@@ -1014,10 +1031,10 @@ fn pinned_to_nothing(origin: Origin) -> Expectation {
                 .to_owned(),
             outcome: Outcome::Otherwise,
         },
-        id: "updates:unpinned".to_owned(),
+        id,
         level: Level::Two,
         origin,
-        check: bash(&unpinned(EFIVARS, "/efi")),
+        check,
     }
 }
 
@@ -1097,15 +1114,17 @@ fn blessed(asked: &Asked<'_>) -> Vec<String> {
 }
 
 /// `script` run by `bash` after the words of the command line are read
-/// ([`THE_COMMAND_LINE`]).
-fn bash(script: &str) -> Check {
-    Check::CommandSucceeds {
-        argv: vec![
+/// ([`THE_COMMAND_LINE`]): the id of `family`'s claim, and its check.
+fn bash(family: Scripted, script: &str) -> (String, Check) {
+    let (id, argv) = family.claim(
+        "",
+        vec![
             "bash".to_owned(),
             "-c".to_owned(),
             format!("{THE_COMMAND_LINE}{script}"),
         ],
-    }
+    );
+    (id, Check::CommandSucceeds { argv })
 }
 
 #[cfg(test)]
@@ -1116,7 +1135,7 @@ mod tests {
     use atomos_brake::class::Class;
     use atomos_cryptography::tpm_policy::nv::NvIndex;
 
-    use super::super::{Breaker, Check, Outcome};
+    use super::super::{Argv, Breaker, Check, Outcome};
     use super::{
         Asked, Floored, Half, ON_THE_MACHINE, blessed, checks_fall_back_asked, floor_held,
         on_the_machine,
@@ -2846,15 +2865,13 @@ esac
         assert_eq!(
             held.check,
             Check::CommandSucceeds {
-                argv: [
+                argv: Argv::new([
                     "timeout",
                     "240",
                     "systemctl",
                     "start",
                     "atomos-update-brake-clock.service"
-                ]
-                .map(str::to_owned)
-                .to_vec()
+                ])
             }
         );
         assert_eq!(

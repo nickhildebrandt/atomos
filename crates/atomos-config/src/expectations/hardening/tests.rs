@@ -10,11 +10,18 @@
 use proptest::prelude::*;
 
 use super::{
-    A_32_BIT_PROGRAM, Breaker, Check, GREETER_SESSION_UNIT, GREETER_UNIT, KernelSetting, Origin,
-    Outcome, UNPROFILED, confined_daemons, confinement_of, enforced_among, enforced_on,
-    pattern_matches, scan_service, setting_claimed, under_its_ceiling,
+    A_32_BIT_PROGRAM, Argv, Breaker, Check, GREETER_SESSION_UNIT, GREETER_UNIT, KernelSetting,
+    Origin, Outcome, UNPROFILED, claimed_under_its_ceiling, confined_daemons, confinement_of,
+    enforced_among, enforced_on, pattern_matches, scan_service, setting_claimed,
 };
+use crate::expectations::Scripted;
 use crate::expectations::kernel_settings::{PtraceScope, kernel_settings};
+
+/// The one check that `unit` is held under the ceiling it says, as the
+/// confined families' claims carry it.
+fn ceiling(unit: &str) -> Check {
+    claimed_under_its_ceiling(Scripted::HardeningConfined, unit, unit).1
+}
 
 /// Verifies: REQ-SEC-234. Technique: exhaustive. Oracle: specification.
 #[test]
@@ -308,7 +315,8 @@ fn the_32_bit_program_is_an_i386_executable_that_only_exits() {
 /// each says, and claimed nothing more: laid, they run only once the boot
 /// to the login screen starts them (roadmap M22.366, M22.16). Technique:
 /// equivalence partitioning -- the two units, each under its own.
-/// Oracle: the one check of a unit's written ceiling ([`under_its_ceiling`]).
+/// Oracle: the one check of a unit's written ceiling
+/// ([`claimed_under_its_ceiling`]).
 #[test]
 fn the_login_screen_s_units_are_claimed_under_their_ceilings_alone() {
     let claims = confinement_of(
@@ -324,11 +332,11 @@ fn the_login_screen_s_units_are_claimed_under_their_ceilings_alone() {
         [
             (
                 "hardening:confined/atomos-greeter-session.service",
-                &under_its_ceiling(GREETER_SESSION_UNIT)
+                &ceiling(GREETER_SESSION_UNIT)
             ),
             (
                 "hardening:confined/atomos-greeter.service",
-                &under_its_ceiling(GREETER_UNIT)
+                &ceiling(GREETER_UNIT)
             ),
         ]
     );
@@ -341,7 +349,7 @@ fn the_login_screen_s_units_are_claimed_under_their_ceilings_alone() {
 /// claimed (decision 0224, roadmap M22.96). Technique: equivalence
 /// partitioning, a machine that runs it and one that does not; the two
 /// properties of its socket, each its own claim. Oracle: the one check of a
-/// unit's written ceiling ([`under_its_ceiling`]), the `Listen=` systemd
+/// unit's written ceiling ([`claimed_under_its_ceiling`]), the `Listen=` systemd
 /// shows of a socket unit (systemd 257: `<path> (Stream)`), and the one
 /// check of a unit its manager says `active` -- a socket unit while it
 /// listens or the unit it started runs.
@@ -357,7 +365,7 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
     };
     assert_eq!(
         claim("hardening:confined/atomos-scand.service").check,
-        under_its_ceiling("atomos-scand.service")
+        ceiling("atomos-scand.service")
     );
     assert!(
         !claims
@@ -378,14 +386,12 @@ fn the_scan_service_is_measured_and_its_socket_claimed_listening_where_it_runs()
     assert_eq!(
         at.check,
         Check::CommandOutputContains {
-            argv: [
+            argv: Argv::new([
                 "systemctl",
                 "show",
                 "--property=Listen",
                 "atomos-scand.socket"
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "Listen=/run/atomos-scand/de.ts13.atomos.Scanner (Stream)".to_owned(),
         }
     );

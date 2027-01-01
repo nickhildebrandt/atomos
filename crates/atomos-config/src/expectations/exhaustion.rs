@@ -48,7 +48,7 @@ use atomos_journal::room::{FILLED_MOST, FILLED_SHARE};
 
 use super::layers::{ENDING, MEASURED, bash, judged, none_killed, on_every_end};
 use super::{
-    ANSWERED_WITHIN, Breaker, Check, Expectation, Level, Origin, Outcome, Section, Takes,
+    ANSWERED_WITHIN, Breaker, Check, Expectation, Level, Origin, Outcome, Scripted, Section, Takes,
     dropped_in, dropped_in_sections, reading,
 };
 use crate::accounts;
@@ -433,6 +433,11 @@ fn none_killed_outside(what: &str) -> String {
     )
 }
 
+/// The attacks of the catalogue, each by the words its claim's id ends
+/// with: `exhaustion:fork_bomb`. The claims' family, `Scripted::Exhaustion`,
+/// writes these and no other (D-20261227-1526-3: no new script).
+pub(super) const ATTACKS: [&str; 4] = ["fork_bomb", "memory_bomb", "memory_files", "thread_bomb"];
+
 /// An attack of the catalogue, or one whose claim holds more of the base.
 struct Attack<'a> {
     /// The claim's id.
@@ -521,15 +526,24 @@ fn attack(attack: Attack<'_>, takes: Takes) -> Expectation {
         judged = judged(what),
         still = none_killed(what, "once the base was judged", "; $(accounted)"),
     );
+    // The claim of `Scripted::Exhaustion`, its id's words after `exhaustion:`;
+    // the realtime grant's a member of its own, a breach of the owner's
+    // word (D-20270101-1950-2).
+    let (family, variable) = if id == "exhaustion:realtime_grant_beside_fork_bomb" {
+        (Scripted::ExhaustionRealtimeGrantBesideForkBomb, "")
+    } else {
+        (
+            Scripted::Exhaustion,
+            id.strip_prefix("exhaustion:").unwrap_or(id),
+        )
+    };
+    let (id, argv) = bash(family, variable, claimed(ATTACK_MOST), &script);
     Expectation {
         breaker,
-        id: id.to_owned(),
+        id,
         level: Level::Three,
         origin,
-        check: Check::Attack {
-            takes,
-            argv: bash(claimed(ATTACK_MOST), &script),
-        },
+        check: Check::Attack { takes, argv },
     }
 }
 
@@ -919,15 +933,18 @@ fn file_descriptors(takes: Takes) -> Expectation {
         still = none_killed(what, "once the base was judged", ""),
         opened = reading::read("--since \"@$since\" -u atomos-attack-1 -o cat"),
     );
+    let (id, argv) = bash(
+        Scripted::ExhaustionFileDescriptors,
+        "",
+        claimed(FILES_OUTER + ATTACK_SECONDS),
+        &script,
+    );
     Expectation {
         breaker: dropped_in(ATTACKERS, Section::Service, "LimitNOFILE=infinity\n"),
-        id: "exhaustion:file_descriptors".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
-        check: Check::Attack {
-            takes,
-            argv: bash(claimed(FILES_OUTER + ATTACK_SECONDS), &script),
-        },
+        check: Check::Attack { takes, argv },
     }
 }
 
@@ -976,19 +993,17 @@ fn log_flood(takes: Takes) -> Expectation {
         written = reading::read("--since \"@$since\" -u atomos-layers-marker -o cat"),
         flooded = reading::read("--since \"@$since\" -u \"$unit\" -o cat"),
     );
+    let (id, argv) = bash(Scripted::ExhaustionLogFlood, "", claimed(FLOODED), &script);
     Expectation {
         breaker: dropped_in(
             MARKER,
             Section::Service,
             "LogRateLimitIntervalSec=1min\nLogRateLimitBurst=1\n",
         ),
-        id: "exhaustion:log_flood".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
-        check: Check::Attack {
-            takes,
-            argv: bash(claimed(FLOODED), &script),
-        },
+        check: Check::Attack { takes, argv },
     }
 }
 
@@ -1140,19 +1155,17 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
             reading::LATE
         ),
     );
+    let (id, argv) = bash(Scripted::ExhaustionDiskFill, "", claimed(FILLED), &script);
     Some(Expectation {
         breaker: Breaker::Commands {
             breaks: broken(&journal),
             mends: format!("systemctl restart {}", reserve_unit(name)),
             outcome: Outcome::Otherwise,
         },
-        id: "exhaustion:disk_fill".to_owned(),
+        id,
         level: Level::Three,
         origin: Origin::defaulted("exhaustion"),
-        check: Check::Attack {
-            takes,
-            argv: bash(claimed(FILLED), &script),
-        },
+        check: Check::Attack { takes, argv },
     })
 }
 

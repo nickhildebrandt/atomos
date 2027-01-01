@@ -50,7 +50,7 @@ mod users;
 mod vault;
 mod wireguard;
 
-use atomos_config::expectations::Check;
+use atomos_config::expectations::{Argv, Check};
 use indoc::indoc;
 
 /// The machine `gw`, built from its file `source` alone.
@@ -127,8 +127,8 @@ fn check_of(expectations: &[atomos_config::expectations::Expectation], id: &str)
         .clone()
 }
 
-fn argv(words: &[&str]) -> Vec<String> {
-    words.iter().map(|word| (*word).to_owned()).collect()
+fn argv(words: &[&str]) -> Argv {
+    Argv::new(words.iter().copied())
 }
 
 /// What a claim asks, where it is about what is not built yet too: an
@@ -154,6 +154,12 @@ fn decides_reading(check: &Check, tool: &str, answer: &str, files: &[(&str, &str
     let Check::CommandSucceeds { argv } = check else {
         panic!("a yes or no: {check:?}");
     };
+    words_decide(argv, tool, answer, files)
+}
+
+/// Whether the command `argv` -- a claim's words -- ends well where `tool`
+/// answers `answer` and nothing more, as [`decides`] asks of a check.
+fn words_decide(argv: &[String], tool: &str, answer: &str, files: &[(&str, &str)]) -> bool {
     let temporary = tempfile::Builder::new()
         .prefix("atomos-claim-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
@@ -216,7 +222,7 @@ fn held_apart(held: &[&str], check: &Check) -> bool {
             "apart",
             &count,
         ])
-        .args(argv)
+        .args(argv.iter())
         .args(held)
         .timeout(atomos_testkit::timeout::Timeout::Start)
         .output()

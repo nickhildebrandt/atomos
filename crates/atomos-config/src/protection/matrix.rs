@@ -1411,7 +1411,7 @@ mod tests {
             level: crate::expectations::Level::Two,
             origin: crate::expectations::Origin::defaulted("networks"),
             check: crate::expectations::Check::CommandOutputContains {
-                argv: vec!["nft".to_owned()],
+                argv: crate::expectations::Argv::new(["nft"]),
                 needle: "x".to_owned(),
             },
             breaker: Breaker::OfItsKind,

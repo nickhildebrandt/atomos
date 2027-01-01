@@ -7,7 +7,7 @@
 //! warning, `instance-root-not-made`, and an image that trusts nothing of the
 //! instance's -- not a claim that fails.
 
-use super::{Breaker, Check, Expectation, Level, Origin, Outcome};
+use super::{Argv, Breaker, Check, Expectation, Level, Origin, Outcome};
 use crate::project::Trust;
 use crate::schema::Config;
 
@@ -44,13 +44,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             // bundle holds it, or the directory OpenSSL looks in by default
             // links it by its hash.
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "/usr/bin/openssl".to_owned(),
-                    "verify".to_owned(),
-                    "-CAfile".to_owned(),
-                    Trust::BUNDLE.to_owned(),
-                    Trust::FILE.to_owned(),
-                ],
+                argv: Argv::new([
+                    "/usr/bin/openssl",
+                    "verify",
+                    "-CAfile",
+                    Trust::BUNDLE,
+                    Trust::FILE,
+                ]),
             },
             breaker: set_aside(),
         },
@@ -65,7 +65,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin(),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(vec![
                     "/usr/bin/openssl".to_owned(),
                     "x509".to_owned(),
                     "-noout".to_owned(),
@@ -73,7 +73,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                     (Trust::WARNED_DAYS * 24 * 60 * 60).to_string(),
                     "-in".to_owned(),
                     Trust::FILE.to_owned(),
-                ],
+                ]),
             },
             breaker: Breaker::Commands {
                 breaks: format!(

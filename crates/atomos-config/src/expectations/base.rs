@@ -28,7 +28,7 @@
 //! given. That the update reaches the kernel early is proved where it can be:
 //! the delivery step's own test finds both files at the start of the initrd.
 
-use super::{Breaker, Check, Expectation, FIRMWARE_RECORD, Level, Origin, Why, quoted};
+use super::{Argv, Breaker, Check, Expectation, FIRMWARE_RECORD, Level, Origin, Why, quoted};
 use crate::schema::Config;
 
 /// Where the microcode of each vendor is laid, as the record names its
@@ -86,15 +86,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         level: Level::Two,
         origin: Origin::placed("target", &config.target),
         check: Check::CommandSucceeds {
-            argv: [
+            argv: Argv::new([
                 "sha256sum",
                 "--check",
                 "--strict",
                 "--quiet",
                 FIRMWARE_RECORD,
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
         },
     });
     if crate::proprietary::microcode_and_firmware(config) {

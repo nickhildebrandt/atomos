@@ -7,7 +7,9 @@
 
 #![cfg(test)]
 
-use super::super::{Beside, Breaker, Check, Expectation, Flood, Level, Origin, Outcome, PathKind};
+use super::super::{
+    Argv, Beside, Breaker, Check, Expectation, Flood, Level, Origin, Outcome, PathKind,
+};
 use super::write;
 use crate::error::Error;
 use crate::recommended::on;
@@ -333,7 +335,7 @@ fn a_command_is_the_needle_and_then_the_argument_vector() {
     // The vector is however long it is, so it goes last and nothing after
     // it needs counting.
     let written = write(&[claim(Check::CommandOutputContains {
-        argv: vec!["hostname".to_owned(), "--fqdn".to_owned()],
+        argv: Argv::new(["hostname", "--fqdn"]),
         needle: "gw01.example".to_owned(),
     })]);
     assert_eq!(
@@ -343,7 +345,7 @@ fn a_command_is_the_needle_and_then_the_argument_vector() {
     // A refusal the same way: the words it is refused with, then the
     // vector.
     let written = write(&[claim(Check::CommandRefused {
-        argv: vec!["busctl".to_owned(), "call".to_owned()],
+        argv: Argv::new(["busctl", "call"]),
         needle: "Access denied".to_owned(),
     })]);
     assert_eq!(
@@ -1380,11 +1382,11 @@ fn a_provoking_claim_says_its_refusal_before_the_claim_inside_it() {
         write(&[claim(Check::Provoking {
             provoked: Provoked::of("seccomp", "errno", "socket").expect("declared"),
             claim: Box::new(Check::CommandSucceeds {
-                argv: vec!["bash".to_owned(), "-c".to_owned(), "true".to_owned()],
+                argv: Argv::new(["true"]),
             }),
         })]),
         "area:facet\t2\thostname:17:11\tprovoking\tseccomp\terrno\tsocket\tcommand-succeeds\t\
-         bash\t-c\ttrue\n"
+         true\n"
     );
 }
 
@@ -1396,7 +1398,7 @@ fn a_provoking_claim_says_its_refusal_before_the_claim_inside_it() {
 #[test]
 fn a_claim_asked_once_a_unit_s_start_is_over_says_the_unit_and_its_seconds_first() {
     let inside = Check::CommandSucceeds {
-        argv: vec!["sh".to_owned(), "-c".to_owned(), "true".to_owned()],
+        argv: Argv::new(["true"]),
     };
     let once = |unit: &str, claim: Check| Check::OnceStarted {
         unit: unit.to_owned(),
@@ -1405,13 +1407,12 @@ fn a_claim_asked_once_a_unit_s_start_is_over_says_the_unit_and_its_seconds_first
     };
     assert_eq!(
         write(&[claim(once("a.timer", inside.clone()))]),
-        "area:facet\t2\thostname:17:11\tonce-started\ta.timer\t200\tcommand-succeeds\tsh\t-c\t\
-         true\n"
+        "area:facet\t2\thostname:17:11\tonce-started\ta.timer\t200\tcommand-succeeds\ttrue\n"
     );
     assert_eq!(
         write(&[claim(once("a.service", once("b.target", inside)))]),
         "area:facet\t2\thostname:17:11\tonce-started\ta.service\t200\tonce-started\tb.target\t\
-         200\tcommand-succeeds\tsh\t-c\ttrue\n"
+         200\tcommand-succeeds\ttrue\n"
     );
 }
 
@@ -1437,7 +1438,7 @@ fn an_attack_and_a_breaker_say_the_voter_they_take_as_the_document_writes_it() {
         assert!(
             write(&[claim(Check::Attack {
                 takes,
-                argv: vec!["timeout".to_owned(), "420".to_owned()],
+                argv: Argv::new(["timeout", "420"]),
             })])
             .ends_with(&format!("\tattack\t{word}\ttimeout\t420\n"))
         );
@@ -1446,7 +1447,7 @@ fn an_attack_and_a_breaker_say_the_voter_they_take_as_the_document_writes_it() {
         super::breakers(&[Expectation {
             breaker,
             ..claim(Check::CommandSucceeds {
-                argv: vec!["true".to_owned()],
+                argv: Argv::new(["true"]),
             })
         }])
     };
@@ -2140,6 +2141,13 @@ fn of_its_settings() -> Vec<Check> {
     ]
 }
 
+/// A claim that a command ends well, for a kind that wraps one.
+fn succeeds() -> Check {
+    Check::CommandSucceeds {
+        argv: Argv::new(["true"]),
+    }
+}
+
 /// One of every kind that is about the machine itself.
 fn of_the_machine() -> Vec<Check> {
     vec![
@@ -2223,12 +2231,12 @@ fn of_the_machine() -> Vec<Check> {
         Check::Provoking {
             provoked: atomos_test_world::refusal::Provoked::of("seccomp", "errno", "socket")
                 .expect("declared"),
-            claim: Box::new(Check::CommandSucceeds { argv: Vec::new() }),
+            claim: Box::new(succeeds()),
         },
         Check::OnceStarted {
             unit: String::new(),
             within: 0,
-            claim: Box::new(Check::CommandSucceeds { argv: Vec::new() }),
+            claim: Box::new(succeeds()),
         },
         Check::PathIs {
             path: String::new(),
@@ -2326,20 +2334,22 @@ fn at_its_ports() -> Vec<Check> {
 fn asked_of_a_command() -> Vec<Check> {
     vec![
         Check::CommandOutputContains {
-            argv: Vec::new(),
+            argv: Argv::new(["true"]),
             needle: String::new(),
         },
         Check::CommandOutputExcludes {
-            argv: Vec::new(),
+            argv: Argv::new(["true"]),
             needle: String::new(),
         },
-        Check::CommandSucceeds { argv: Vec::new() },
+        Check::CommandSucceeds {
+            argv: Argv::new(["true"]),
+        },
         Check::Attack {
             takes: atomos_test_world::answer::Takes::Workload,
-            argv: Vec::new(),
+            argv: Argv::new(["true"]),
         },
         Check::CommandRefused {
-            argv: Vec::new(),
+            argv: Argv::new(["true"]),
             needle: String::new(),
         },
         Check::NothingRefused,
