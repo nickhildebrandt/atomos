@@ -1207,10 +1207,13 @@ pub fn audit(
 
 /// cargo-machete over the crates and the fuzz targets: every dependency a
 /// manifest declares, used. cargo-machete rather than cargo-udeps, which
-/// needs nightly (§2). Without `--with-metadata`: with it, the tool asks
-/// `cargo metadata` unlocked, which writes anew a lock that no longer fits
-/// its manifests while the run judges it, and cannot be told otherwise; a
-/// dependency is named by its key, as every member names it.
+/// needs nightly (§2). With `--with-metadata` (Q-008), which reads a
+/// package's name apart from the name it is imported under and judges the
+/// development dependencies too (`machete_program`). With the flag the
+/// tool asks Cargo once a crate -- 218 s of the processor over the whole
+/// tree (2026-12-29), against stage 1's bound of 230 s for its whole tier
+/// -- so it runs in the feature and release tiers, and the commit tier's
+/// C-DEPS-4 judges every key of every manifest ([`machete_planned`]).
 #[must_use]
 pub fn machete(root: &Path, cargo: &Program, log: File) -> Outcome {
     let Exported { files, cargo } = match exported(root, cargo) {
@@ -1219,15 +1222,26 @@ pub fn machete(root: &Path, cargo: &Program, log: File) -> Outcome {
     };
     let root = files.path();
     tool(
-        &cargo
-            .clone()
-            .arg("machete")
+        &machete_program(&cargo)
             .arg(root.join("crates"))
             .arg(root.join("fuzz"))
             .current_dir(root),
         log,
         "cargo machete",
     )
+}
+
+/// cargo-machete as every run of it is started: with `--with-metadata`,
+/// whose `cargo metadata` may write a lock anew -- so it runs over the
+/// index's files written out of the work tree, whose locks are copies, and
+/// offline (`CARGO_NET_OFFLINE`), so that a lock that no longer fits its
+/// manifests is never resolved anew from the network; the graph's job
+/// finds such a lock, by `--frozen`.
+fn machete_program(cargo: &Program) -> Program {
+    cargo
+        .clone()
+        .args(["machete", "--with-metadata"])
+        .env("CARGO_NET_OFFLINE", "true")
 }
 
 /// Whether a run of `tier` plans cargo-machete: the feature and release
@@ -1280,7 +1294,7 @@ pub fn machete_touched(root: &Path, cargo: &Program, mut log: File) -> Outcome {
     };
     let judged = touched::judged(root, &crates, &MACHETE_READS, touched::Reading::Index);
     let _ = writeln!(log, "{}", judged.said());
-    let mut program = cargo.clone().arg("machete");
+    let mut program = machete_program(&cargo);
     match &judged {
         touched::Judged::Whole(_) => program = program.arg(exported.join("crates")),
         touched::Judged::Packages { judged, .. } => {
