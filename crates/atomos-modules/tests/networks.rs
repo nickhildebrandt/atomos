@@ -874,6 +874,35 @@ fn no_question_goes_upstream_in_the_clear_unless_the_file_says_so() {
     );
 }
 
+/// Requirement: the front of DNS over TLS starts with glibc's arenas
+/// bounded (`atomos_modules::unbound::FRONT_ARENAS`), so that glibc never
+/// counts the processors by a file its profile refuses. Technique:
+/// example-based. Oracle: the unit as written.
+#[test]
+fn the_front_starts_with_glibc_s_arenas_bounded() {
+    let image = gateway(PROJECT, GATEWAY);
+    let unit = text(
+        &image,
+        &format!(
+            "/etc/systemd/system/{}",
+            atomos_modules::unbound::FRONT_UNIT
+        ),
+    );
+    let told: Vec<&str> = unit
+        .lines()
+        .filter(|line| line.starts_with("Environment="))
+        .collect();
+    assert_eq!(
+        told,
+        [format!(
+            "Environment=GLIBC_TUNABLES={}",
+            atomos_modules::unbound::FRONT_ARENAS
+        )
+        .as_str()],
+        "{unit}"
+    );
+}
+
 #[test]
 fn a_machine_that_serves_nothing_asks_nothing() {
     // The check step refuses resolvers on a machine that serves no network, so
