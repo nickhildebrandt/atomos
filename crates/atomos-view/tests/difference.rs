@@ -11,7 +11,9 @@
 
 mod common;
 
-use atomos_view::{Change, Error, Key, Node, NodeId, Phase, PropertyId, Runtime, StateContext};
+use atomos_view::{
+    Change, Error, Key, NodeElement, Phase, PropertyId, Runtime, StateContext, ViewNodeId,
+};
 use proptest::prelude::{Just, Strategy, prop, proptest};
 
 use common::kinds::{Button, Column, Emphasis, Label, Opacity, Text};
@@ -72,11 +74,11 @@ impl Shape {
 }
 
 /// The nodes of `shape`: a component, which knows no state.
-fn build(shape: &Shape) -> Node {
+fn build(shape: &Shape) -> NodeElement {
     let node = match shape.part {
-        Part::Column => Node::new(Column),
-        Part::Label => Node::new(Label),
-        Part::Button => Node::new(Button),
+        Part::Column => NodeElement::new(Column),
+        Part::Label => NodeElement::new(Label),
+        Part::Button => NodeElement::new(Button),
     };
     let node = match &shape.text {
         Some(text) => node.set(Text, text.clone()),
@@ -101,7 +103,7 @@ fn build(shape: &Shape) -> Node {
 }
 
 /// Shows the shape its props give.
-fn built(view: &mut StateContext<'_, (), Shape>) -> Node {
+fn built(view: &mut StateContext<'_, (), Shape>) -> NodeElement {
     build(view.props())
 }
 
@@ -264,7 +266,7 @@ fn a_keyed_child_keeps_its_node_wherever_the_list_moves_it() {
     let after = mirror.children(&mirror.root().expect("a root is shown"));
     assert_eq!(
         after,
-        [&before[3], &before[0], &before[1], &before[2]].map(NodeId::clone)
+        [&before[3], &before[0], &before[1], &before[2]].map(ViewNodeId::clone)
     );
     let root = mirror.root().expect("a root is shown");
     assert_eq!(
@@ -380,7 +382,7 @@ fn a_key_given_twice_among_siblings_is_refused_with_the_view_and_the_key() {
         .mount(column(&[1, 2, 1]), built)
         .expect_err("two children share a key");
     assert!(
-        matches!(&refusal, Error::Duplicated { view, key } if view.ends_with("diff::built") && *key == Key::from(1_u64)),
+        matches!(&refusal, Error::Duplicated { view, key } if view.ends_with("difference::built") && *key == Key::from(1_u64)),
         "{refusal:?}"
     );
     let (mut runtime, _) = mounted(column(&[1, 2]));
@@ -395,7 +397,7 @@ fn a_key_given_twice_among_siblings_is_refused_with_the_view_and_the_key() {
         .mount(Shape::of(Part::Column).holding(vec![nested]), built)
         .expect_err("two grandchildren share a key");
     assert!(
-        matches!(&refusal, Error::Duplicated { view, key } if view.ends_with("diff::built") && *key == Key::from("a")),
+        matches!(&refusal, Error::Duplicated { view, key } if view.ends_with("difference::built") && *key == Key::from("a")),
         "{refusal:?}"
     );
 }
@@ -419,7 +421,7 @@ proptest! {
     #[test]
     fn the_changes_turn_the_old_list_into_the_new(old in keys(), new in keys()) {
         let (mut runtime, mut mirror) = mounted(column(&old));
-        let before: Vec<NodeId> = mirror.children(&mirror.root().expect("a root is shown"));
+        let before: Vec<ViewNodeId> = mirror.children(&mirror.root().expect("a root is shown"));
         show(&mut runtime, &mut mirror, column(&new));
         proptest::prop_assert_eq!(mirror.picture(), Some(column_picture(&new)));
         proptest::prop_assert_eq!(runtime.nodes(), mirror.len());

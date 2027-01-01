@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The view runtime: models, view functions, the element tree and its keyed diff; a window's time: the one clock, the main loop's turn, its executor, timers, workers, frame clock and watchdog"
+description = "The view runtime: signals, view functions, the element tree and its keyed difference; a window's time: the one clock, the main loop's turn, its executor, timers, workers, frame clock and watchdog"
 
 [package.metadata.atomos]
 domain = "desktop/libraries"

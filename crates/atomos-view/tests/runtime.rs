@@ -1,13 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The runtime as a value (frameworks §7 rules 1 and 4): its own state, its
-//! own models and scopes, nothing shared with another runtime, nothing sent
+//! own signals and scopes, nothing shared with another runtime, nothing sent
 //! to another thread; a handler dispatched to a node; a refusal kept.
 
 mod common;
 
 use atomos_view::{
-    Change, Checking, Element, Error, Handler, Key, Model, Node, Runtime, StateContext,
+    Change, Checking, Element, Error, Handler, Key, NodeElement, Runtime, Signal, Signals,
+    StateContext,
 };
 
 use common::kinds::{Activate, Button, Column, Label, Text, Typed};
@@ -17,59 +18,64 @@ use common::mirror::Mirror;
 struct Window {
     title: String,
     presses: u32,
-    typed: Model<Vec<String>>,
+    typed: Signal<Vec<String>>,
 }
 
 impl Window {
     /// A window titled `title`.
-    fn new(title: &str, models: &mut atomos_view::Models) -> Self {
+    fn new(title: &str, signals: &mut Signals) -> Self {
         Self {
             title: title.to_owned(),
             presses: 0,
-            typed: models.add(Vec::new()),
+            typed: signals.add(Vec::new()),
         }
     }
 }
 
 /// The window's view: its title, and a button that counts and keeps what is
 /// typed into it.
-fn window(view: &mut StateContext<'_, Window>) -> Node {
+fn window(view: &mut StateContext<'_, Window>) -> NodeElement {
     let title = view.select(|window: &Window| window.title.clone());
     let presses = view.select(|window: &Window| window.presses);
-    Node::new(Column)
-        .child(Node::new(Label).set(Text, title))
+    NodeElement::new(Column)
+        .child(NodeElement::new(Label).set(Text, title))
         .child(
-            Node::new(Button)
+            NodeElement::new(Button)
                 .set(Text, format!("{presses}"))
                 .on(Activate, view.handler(|window, ()| window.presses += 1))
                 .on(
                     Typed,
                     view.handler(|window, text: &String| {
-                        let typed = window.typed.clone();
-                        window.write(&typed).push(text.clone());
+                        let typed = window.typed;
+                        if let Ok(typed) = window.write(typed) {
+                            typed.push(text.clone());
+                        }
                     }),
                 ),
         )
 }
 
 /// A view of a plain label, in place of another.
-fn plain<S: 'static>(_: &mut StateContext<'_, S>) -> Node {
-    Node::new(Label)
+fn plain<S: 'static>(_: &mut StateContext<'_, S>) -> NodeElement {
+    NodeElement::new(Label)
 }
 
 /// A label saying its props.
-fn saying(view: &mut StateContext<'_, (), String>) -> Node {
-    Node::new(Label).set(Text, view.props().clone())
+fn saying(view: &mut StateContext<'_, (), String>) -> NodeElement {
+    NodeElement::new(Label).set(Text, view.props().clone())
 }
 
 /// A column whose two children share a key.
-fn twins(_: &mut StateContext<'_, ()>) -> Node {
-    Node::new(Column).keyed([(1_u64, Node::new(Label)), (1_u64, Node::new(Label))])
+fn twins(_: &mut StateContext<'_, ()>) -> NodeElement {
+    NodeElement::new(Column).keyed([
+        (1_u64, NodeElement::new(Label)),
+        (1_u64, NodeElement::new(Label)),
+    ])
 }
 
 /// A runtime of `title` with its window shown, and the tree it shows.
 fn window_shown(title: &str) -> (Runtime<Window>, Mirror) {
-    let mut runtime = Runtime::new(|models| Window::new(title, models));
+    let mut runtime = Runtime::new(|signals| Window::new(title, signals));
     let mut mirror = Mirror::default();
     mirror.apply(
         &runtime
@@ -81,7 +87,7 @@ fn window_shown(title: &str) -> (Runtime<Window>, Mirror) {
 }
 
 /// The button's node.
-fn button(mirror: &Mirror) -> atomos_view::NodeId {
+fn button(mirror: &Mirror) -> atomos_view::ViewNodeId {
     let root = mirror.root().expect("a root is shown");
     mirror.children(&root)[1].clone()
 }
@@ -134,19 +140,21 @@ fn two_runtimes_in_one_thread_keep_their_states_and_their_scopes_apart() {
 
 /// Verifies: R12.5, R4.3. Technique: partition. Oracle: specification.
 #[test]
-fn the_runtime_its_elements_and_its_model_handles_cannot_be_sent_to_another_thread() {
+fn the_runtime_its_elements_and_its_handles_cannot_be_sent_to_another_thread() {
     <Runtime<()> as Unsent<_>>::unsent();
     <Element as Unsent<_>>::unsent();
-    <Node as Unsent<_>>::unsent();
+    <NodeElement as Unsent<_>>::unsent();
     <Handler<()> as Unsent<_>>::unsent();
-    <Model<u8> as Unsent<_>>::unsent();
+    <Signal<u8> as Unsent<_>>::unsent();
+    <atomos_view::Binding<u8> as Unsent<_>>::unsent();
+    <atomos_view::Collection<u8> as Unsent<_>>::unsent();
     // The marker's own impl: a type that is sent takes the second.
     <u8 as Unsent<Sent>>::unsent();
 }
 
 /// Verifies: R4.3. Technique: state-transition. Oracle: specification.
 #[test]
-fn a_handler_dispatched_to_a_node_changes_the_state_and_a_model_through_its_context() {
+fn a_handler_dispatched_to_a_node_changes_the_state_and_a_signal_through_its_context() {
     let (mut runtime, mut mirror) = window_shown("typing");
     let node = button(&mirror);
     assert!(
@@ -155,8 +163,8 @@ fn a_handler_dispatched_to_a_node_changes_the_state_and_a_model_through_its_cont
             .expect("nothing is refused")
     );
     assert_eq!(
-        runtime.read(&runtime.state().typed),
-        &[String::from("seven")]
+        runtime.read(runtime.state().typed),
+        Ok(&vec![String::from("seven")])
     );
     // Nothing the window shows reads the typed texts: no scope runs.
     let flushed = runtime.flush().expect("nothing is refused");
@@ -210,9 +218,9 @@ fn a_handler_runs_the_newest_closure_its_view_gave() {
         step: u32,
         total: u32,
     }
-    fn stepper(view: &mut StateContext<'_, Stepper>) -> Node {
+    fn stepper(view: &mut StateContext<'_, Stepper>) -> NodeElement {
         let step = view.select(|stepper: &Stepper| stepper.step);
-        Node::new(Button).on(
+        NodeElement::new(Button).on(
             Activate,
             view.handler(move |stepper, ()| stepper.total += step),
         )
@@ -261,7 +269,7 @@ fn a_runtime_that_refused_gives_the_same_refusal_to_every_later_call() {
 }
 
 /// The first node a runtime names.
-fn first_node() -> atomos_view::NodeId {
+fn first_node() -> atomos_view::ViewNodeId {
     let mut runtime = Runtime::new(|_| ());
     let flushed = runtime.mount((), plain).expect("nothing is refused");
     let Some(Change::Root { node }) = flushed.changes.last() else {
