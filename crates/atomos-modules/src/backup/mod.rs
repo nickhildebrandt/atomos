@@ -35,7 +35,7 @@
 //! - **Only ciphertext leaves the machine**: the endpoint's power is
 //!   `send:encrypted`, by which the kernel refuses a stream in the clear --
 //!   and the stream of a dataset that is not encrypted at all -- whatever a
-//!   receiver asks, a resume token it crafted among it (OpenZFS #14153).
+//!   receiver asks, a resumed send among it (OpenZFS #14153).
 //! - **A machine can add to what its hub holds and never rewrite it**: the
 //!   hub receives without `-F`, which ZFS's `receive:append` does not even
 //!   allow, keeps its newest snapshot of each dataset under a hold, checks
