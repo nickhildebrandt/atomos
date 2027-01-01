@@ -28,6 +28,8 @@
 use std::fs::File;
 use std::path::Path;
 
+use atomos_leb128::Form;
+
 /// The section a program's functions' mappings are in.
 const SECTION: &[u8] = b"__llvm_covfun";
 
@@ -182,7 +184,9 @@ pub fn program(path: &Path) -> Result<Program, Error> {
     })
 }
 
-/// A reader of LEB128 numbers over a mapping's bytes.
+/// A reader of LEB128 numbers over a mapping's bytes, each read by the one
+/// LEB128 of the workspace in any form within 64 bits, as LLVM's
+/// `decodeULEB128` reads them.
 struct Cursor<'a> {
     /// The bytes.
     bytes: &'a [u8],
@@ -191,18 +195,14 @@ struct Cursor<'a> {
 }
 
 impl Cursor<'_> {
-    /// The next unsigned LEB128 number.
+    /// The next unsigned LEB128 number; none where the bytes end inside it
+    /// or it is past 64 bits.
     fn number(&mut self) -> Option<u64> {
-        let mut value = 0u64;
-        for shift in (0..64).step_by(7) {
-            let byte = *self.bytes.get(self.at)?;
-            self.at += 1;
-            value |= u64::from(byte & 0x7f) << shift;
-            if byte & 0x80 == 0 {
-                return Some(value);
-            }
-        }
-        None
+        let rest = self.bytes.get(self.at..)?;
+        let (value, length) =
+            atomos_leb128::read_unsigned(rest, atomos_leb128::WIDEST, Form::Any).ok()?;
+        self.at += length;
+        Some(value)
     }
 
     /// The next number, which must fit 32 bits.
@@ -463,25 +463,36 @@ impl Mapping {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::{
-        Error, Expression, Function, Malformed, Mapping, Program, Region, Term, program, read,
+        Cursor, Error, Expression, Function, Malformed, Mapping, Program, Region, Term, program,
+        read,
     };
 
     /// `numbers` as unsigned LEB128.
     pub(crate) fn leb(numbers: &[u64]) -> Vec<u8> {
         let mut bytes = Vec::new();
         for &number in numbers {
-            let mut rest = number;
-            loop {
-                let byte = u8::try_from(rest & 0x7f).expect("seven bits");
-                rest >>= 7;
-                if rest == 0 {
-                    bytes.push(byte);
-                    break;
-                }
-                bytes.push(byte | 0x80);
-            }
+            atomos_leb128::write_unsigned(&mut bytes, number);
         }
         bytes
+    }
+
+    /// Verifies: REQ-VARINT-2, REQ-VARINT-3. Technique: boundary. Oracle:
+    /// specification (LLVM's `decodeULEB128`: a padded number reads, one
+    /// cut short or past 64 bits does not).
+    #[test]
+    fn a_mapping_s_numbers_are_read_in_any_form_within_64_bits() {
+        let numbers = |bytes: &[u8]| {
+            let mut cursor = Cursor { bytes, at: 0 };
+            let first = cursor.number();
+            (first, cursor.at)
+        };
+        assert_eq!(numbers(&leb(&[u64::MAX])), (Some(u64::MAX), 10));
+        assert_eq!(numbers(&[0x80, 0x00, 0x05]), (Some(0), 2));
+        assert_eq!(numbers(&[0x80]), (None, 0));
+        let mut past = vec![0xff; 9];
+        past.push(0x7f);
+        assert_eq!(numbers(&past), (None, 0));
+        assert_eq!(numbers(&[]), (None, 0));
     }
 
     /// A counter's encoding.

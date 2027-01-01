@@ -1145,7 +1145,7 @@ fn check(check: &Check) -> Vec<String> {
             entry.as_deref().unwrap_or("-"),
         ),
         Check::ManualPage { path } => vec!["manual-page".to_owned(), path.clone()],
-        Check::FontScripts { directory } => vec!["font-scripts".to_owned(), directory.clone()],
+        Check::FontScripts { index } => vec!["font-scripts".to_owned(), index.clone()],
         Check::Translated {
             domain,
             release,

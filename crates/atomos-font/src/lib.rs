@@ -6,14 +6,19 @@
 //! taken whole from the Liberation project's own release 2.1.5
 //! (`liberation-fonts-ttf-2.1.5.tar.gz`, SHA-256
 //! `7191c669bf38899f73a2094ed00f7b800553364f90e2637010a69c0e268f25d0`),
-//! licensed under the SIL Open Font License 1.1 (`data/liberation/LICENSE`).
+//! licensed under the SIL Open Font License 1.1 (`data/liberation/LICENSE`,
+//! the project's own notice; the licence's text is the repository's
+//! `LICENSES/OFL-1.1.txt`): the faces' terms, beside the crate's own code's
+//! Apache-2.0.
 //!
 //! One copy of each face, for everything that sets or measures text in it:
 //! a diagram measures each label from the [`Face::program`] the page that
 //! shows it embeds, so the width a layout reserves is the width a browser
 //! draws -- with kerning and ligatures off, which the page's style sheet
 //! says -- by construction, and never by a second table of widths that
-//! could drift from the font.
+//! could drift from the font. Every font file atomos writes -- a program
+//! a PDF document's font layer repairs -- is laid out by the one writer of
+//! the format, [`sfnt`].
 //!
 //! Reading a font is decision 0254's reader's, `skrifa` over `read-fonts`
 //! -- the one reader of TrueType and OpenType that decision names for
@@ -21,6 +26,9 @@
 //! program, the faces' own and whatever a caller is handed, and answers
 //! its [`Metrics`]: the em, the line's extent above and below the
 //! baseline, and the advance of each character's glyph.
+//! [`facts::faces`] reads every face of a font file for the font index the
+//! image builder writes (`atomos-font-index`): its names, style, class and
+//! coverage.
 //!
 //! The licence reserves the name "Liberation" (and "Arimo", "Tinos",
 //! "Cousine"): a subset of a face, which is a modified version under the
@@ -37,6 +45,9 @@
 //! ```
 
 #![forbid(unsafe_code)]
+
+pub mod facts;
+pub mod sfnt;
 
 use std::fmt;
 use std::sync::OnceLock;
@@ -228,6 +239,29 @@ pub enum Malformed {
         /// The table's tag.
         table: &'static str,
     },
+    /// A collection holds more faces than the reader reads of one file.
+    #[error(
+        "the collection holds {count} faces, more than the {} read of one file",
+        facts::MOST_FACES
+    )]
+    Faces {
+        /// The faces its header counts.
+        count: u32,
+    },
+    /// A face of the file cannot be read.
+    #[error("its face {index}")]
+    Face {
+        /// The face's place in its file.
+        index: u32,
+        /// Why.
+        #[source]
+        cause: Box<Malformed>,
+    },
+    /// A face breaks a rule of the font index: a name longer than it
+    /// holds, more axes than it holds, an axis whose default lies outside
+    /// its range.
+    #[error("the face breaks a rule of the font index")]
+    Unindexable(#[source] atomos_font_index::Fault),
     /// The em is outside OpenType's bounds, 16 to 16384 units.
     #[error("the font's em is {units} units, outside OpenType's 16 to 16384")]
     Em {

@@ -15,6 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A varint, written and read by the one LEB128 of the workspace, in the
+# form protobuf's decoders take.
+atomos-leb128 = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
