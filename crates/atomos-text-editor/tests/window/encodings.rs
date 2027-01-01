@@ -20,6 +20,7 @@ use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_checksum::fnv;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
 use atomos_desktop_testkit::wait::completed;
@@ -782,13 +783,11 @@ const WRITTEN_BY_ICONV: [(&str, usize, u64); 36] = [
 ];
 
 /// The FNV-1a hash (64 bits) of `characters`' code points, each as four
-/// bytes, least significant first.
+/// bytes, least significant first: the tree's one FNV-1a.
 fn hashed(characters: impl Iterator<Item = char>) -> u64 {
-    characters
-        .flat_map(|character| u32::from(character).to_le_bytes())
-        .fold(0xcbf2_9ce4_8422_2325, |hash, byte| {
-            (hash ^ u64::from(byte)).wrapping_mul(0x0000_0100_0000_01b3)
-        })
+    characters.fold(fnv::START, |carried, character| {
+        fnv::hash(&u32::from(character).to_le_bytes(), carried)
+    })
 }
 
 /// The model's table of each single-byte set holds exactly the
