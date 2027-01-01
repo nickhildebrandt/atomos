@@ -3,9 +3,12 @@
 **Date:** 2026-12-18 · **Status:** amended; accepted 2026-12-25 (the coordinator, on the
 review of M0.129: built, a detail of the implementation); before: proposed (the block's: the port of GNOME
 Clocks 51.0, within the owner's decision of 2026-12-18 that the GNOME
-desktop is rewritten in Rust); amended by 0205 · **Paragraphs:** §3, §4, §11
+desktop is rewritten in Rust); amended by 0205, and 2026-12-31 by 0459
+(point 4: names taken into an atomos domain at build) · **Paragraphs:** §3, §4, §11
 · [porting specification](../desktop/ports/clocks.md), section 2.6 ·
-**Amended by:** [0205](0205-the-central-search-s-names-index.md)
+**Amended by:** [0205](0205-the-central-search-s-names-index.md);
+[0459](0459-atomos-s-messages-po-and-gettext-s-syntax-kept-cldr-s-plural-categories.md) (2026-12-31: point 4's run-time domain
+replaced by an atomos domain taken in at build)
 
 ## Context
 
@@ -56,6 +59,15 @@ that finds "Sao Paulo" and ranks London before Barcelona for "Lon".
    languages, as libgweather itself does. The file's names are proper names
    spelled as libgweather spells them, so it is on the language check's
    allowlist (`ci/run-all.sh`, §1's allowlist for proper names).
+
+   > **Amended 2026-12-31** by
+   > [decision 0459](0459-atomos-s-messages-po-and-gettext-s-syntax-kept-cldr-s-plural-categories.md)
+   > point 2 (a foreign catalogue is never read at run time): the names'
+   > translations are taken from libgweather's catalogue into an atomos
+   > domain at build, by `cargo xtask messages`, by the same context and
+   > identifier, and the program looks them up there; it no longer reads
+   > the domain `libgweather-4.0-locations` at run time. Built by roadmap
+   > M22.820; until then the program reads it as written above.
 5. **The search folds with `unicode-normalization` 0.1.26** (default
    features off, `std`): the query and every name are decomposed (NFD),
    their combining marks removed and their case lowered, so that "Sao Paulo"

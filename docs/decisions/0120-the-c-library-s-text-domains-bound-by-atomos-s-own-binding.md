@@ -25,6 +25,13 @@ the same morning) · **Amends:**
 > either answer ends this binding. Until then this record holds for every
 > GTK program.
 
+> **Noted 2026-12-31:** the owner handed F4 to the coordinator
+> (D-20261231-1832), and
+> [decision 0459](0459-atomos-s-messages-po-and-gettext-s-syntax-kept-cldr-s-plural-categories.md)
+> answers it -- PO kept, looked up in Rust -- which ends this binding as
+> either answer would; until the last GTK program is ported, this record
+> holds for every GTK program.
+
 ## Context
 
 An app of the atomos Desktop looks its messages up through GLib
