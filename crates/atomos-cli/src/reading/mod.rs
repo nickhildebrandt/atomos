@@ -1323,6 +1323,15 @@ pub(crate) fn checked(
         };
         Ok::<_, anyhow::Error>((secrets, unused))
     })?;
+    // The table of standing compiled from the project's admission
+    // register, which its machines' images carry (decision 0379 item 15,
+    // as amended on 2026-12-31): compiled as every command that reads the
+    // configuration reads it, so that what is checked and planned is what
+    // is built -- entry by entry, each entry the register refused said.
+    let mut config = config;
+    if let (Gathered::Machine(project, ..), Some(published)) = (&read, config.published.as_mut()) {
+        published.standing = crate::register::standing(project.file(), route.output())?;
+    }
     // What the record of a build of it names: every variable filled, of
     // every file read -- a file of no project's by its own name.
     let recorded = match read {

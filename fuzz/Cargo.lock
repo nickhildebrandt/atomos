@@ -3266,6 +3266,8 @@ dependencies = [
  "atomos-cryptography",
  "atomos-hexadecimal",
  "atomos-ledger",
+ "atomos-revocation",
+ "atomos-syscall-process",
  "atomos-vault",
  "thiserror",
 ]
@@ -4149,6 +4151,8 @@ dependencies = [
  "atomos-peer",
  "atomos-pki",
  "atomos-quantity-notation",
+ "atomos-register",
+ "atomos-revocation",
  "atomos-secret",
  "atomos-setting-lines",
  "atomos-syscall",

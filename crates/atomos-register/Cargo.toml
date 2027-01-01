@@ -27,6 +27,12 @@ atomos-hexadecimal = { workspace = true }
 # The register's log: its entries, its tiles, its checkpoint (decision
 # 0307).
 atomos-ledger = { workspace = true }
+# The table of standing the register's answers compile, in its one form
+# and by its one reader (decision 0415 item 6).
+atomos-revocation = { workspace = true }
+# The table written whole, the one way a file's content is replaced
+# (CONTRIBUTING §5d rule 52).
+atomos-syscall-process = { workspace = true }
 # The administrators' keys, their signatures in a namespace and the
 # catalogue of rights, as every signature of an administrator is read
 # (decisions 0060 and 0096).

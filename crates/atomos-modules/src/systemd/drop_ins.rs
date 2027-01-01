@@ -1895,6 +1895,7 @@ mod tests {
             administrators: Vec::new(),
             brake: atomos_brake::limits::Limits::default(),
             entries: atomos_brake::kept::Kept::default(),
+            standing: None,
         });
         config
     }

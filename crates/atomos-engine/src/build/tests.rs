@@ -487,6 +487,7 @@ fn a_root_is_stamped_with_its_version_and_what_it_declares_or_said_refused() {
         administrators: Vec::new(),
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
+        standing: None,
     });
     let declared = config.declaration().expect("published").release_line();
     let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();

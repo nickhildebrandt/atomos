@@ -442,6 +442,10 @@ atomos-pki = { workspace = true }
 # linking it, as the dyndns module's are -- linked, its Varlink would turn
 # features on beneath the command line's epoch.
 atomos-power = { workspace = true }
+# Where every reader of standing reads the machine's table, which the
+# updates module's unit writes as the state model's place: the two held
+# together without the build linking the reader.
+atomos-revocation = { workspace = true }
 # Where the feed of a home's changes listens, which the desktop's units
 # name: written again in the module and held equal to the feed's interface
 # here, so that the build links nothing of the feed's (decision 0205).

@@ -107,6 +107,12 @@ pub enum Keeper {
     /// The scan service, where the machine runs the desktop's (decision
     /// 0224): the keys of the scanners a person confirmed.
     Scans,
+    /// The updater's install of the table of standing, where the machine
+    /// has a pool and its image carries a table -- a project without a
+    /// plane (decisions 0379 item 15 and 0415 item 6, as amended
+    /// 2026-12-31). A machine without a pool keeps the table on its ESP, as
+    /// the updater does its brake's ledger: never in memory alone.
+    Standing,
     /// systemd itself, which keeps when each persistent calendar timer last
     /// fired (systemd.timer(5), `Persistent=`), on every machine: every
     /// image runs one -- the memory controllers' daily check -- and one with
@@ -646,8 +652,44 @@ pub const PERSONS: Place = Place {
     loss: Loss::Holding,
 };
 
+/// The machine's table of standing (decision 0415 item 6, amended
+/// 2026-12-31; the coordinator's ruling 1 (a) on 47-registeranswer's
+/// review): the one table every reader of standing reads, in a directory
+/// of its own that its writer alone writes (the coordinator's ruling of
+/// 2026-12-29 23:52) -- `atomos_revocation::standing::DIRECTORY`. Kept, an
+/// image fallen back to, carrying the table it was built with, never lifts
+/// what a later table withdrew, and the last good table outlives a start.
+pub const STANDING: Place = Place {
+    keeper: Keeper::Standing,
+    path: "/var/lib/atomos/standing",
+    dataset: "atomos-standing",
+    unit: Some(crate::schema::update::STANDING),
+    // The updater's install runs as root, as every unit of the updater
+    // that writes; the table is everyone's to read.
+    user: "root",
+    group: "root",
+    mode: 0o755,
+    // One table, a few MiB at a project's million subjects, written beside
+    // itself and renamed: the least room a place keeps.
+    reservation: LEAST_ROOM,
+    // Writers at once: one, the install at a start.
+    writers: 1,
+    // The table's own outliving is what the claim asks.
+    content: None,
+    holds: "the table of standing",
+    lost: "the table of standing a later version installed, so that a start of an image fallen \
+           back to answers with the earlier table it carries, and a key the later table locked \
+           -- a revoked device's, a suspended administrator's -- stands again",
+    // Reached without its mount required: a pool that did not import must
+    // not keep the image's own table from being installed, which the brake
+    // judges every version by.
+    reach: Reach::Optional,
+    // A withdrawn key standing again: somebody left unprotected.
+    loss: Loss::Holding,
+};
+
 /// Every place of the model, in the order a machine's are said.
-pub const PLACES: [Place; 10] = [
+pub const PLACES: [Place; 11] = [
     LEASES,
     FEEDS,
     CURSOR,
@@ -658,6 +700,7 @@ pub const PLACES: [Place; 10] = [
     BUFFER,
     NETWORK,
     PERSONS,
+    STANDING,
 ];
 
 // No place keeps less than its writers' room: refused as the crate is
@@ -964,6 +1007,14 @@ impl Config {
             // The desktop carries the scan service, as its module installs
             // it, wherever it is declared.
             Keeper::Scans => crate::schema::desktop::scans(self),
+            // Where its image carries a table and a pool keeps it; on a
+            // machine without one the ESP does.
+            Keeper::Standing => {
+                self.published
+                    .as_ref()
+                    .is_some_and(|published| published.standing.is_some())
+                    && self.state_holder().is_some()
+            }
         }
     }
 
@@ -993,7 +1044,7 @@ impl Config {
 mod tests {
     use super::{
         BUFFER, CLOCK, CURSOR, Class, FEEDS, GAPS, KEA_LEASES, LEASES, Loss, NETWORK, OWN_DATASETS,
-        PERSONS, PLACES, REBUILT, Reach, SCANNER_KEYS, TIMERS, Unkept, class,
+        PERSONS, PLACES, REBUILT, Reach, SCANNER_KEYS, STANDING, TIMERS, Unkept, class,
     };
 
     #[test]
@@ -1099,6 +1150,51 @@ mod tests {
         assert_eq!(
             pooled.state_holder().map(|pool| pool.name.value.as_str()),
             Some("data")
+        );
+    }
+
+    /// Verifies: REQ-REVOCATION-35. Technique: partition. Oracle:
+    /// specification (the coordinator's ruling 1 (a) on 47-registeranswer's
+    /// review, 2026-12-31: the table of standing lies in a kept place, on
+    /// the pool, or on the ESP where a machine has no pool).
+    ///
+    /// The table's place is kept where the image carries a table and a pool
+    /// keeps the machine's state, and nowhere else: a machine without a pool
+    /// keeps it on its ESP, never in memory -- so it never raises
+    /// `state-in-memory` --, and one that carries no table keeps none. A
+    /// model that kept it on every machine would hold every build without a
+    /// pool for a place the ESP keeps.
+    #[test]
+    fn the_table_of_standing_is_kept_on_the_pool_where_the_image_carries_one() {
+        let carrying = |source: &str, standing: Option<Vec<u8>>| {
+            let mut config =
+                crate::recommended::on("domain: home.arpa\n", source).expect("the case reads");
+            config.published = Some(crate::schema::update::Published {
+                project: "office".to_owned(),
+                at: crate::error::Location { line: 1, column: 1 },
+                administrators: Vec::new(),
+                brake: atomos_brake::limits::Limits::default(),
+                entries: atomos_brake::kept::Kept::default(),
+                standing,
+            });
+            config
+        };
+        let pool = "target: vm\npools:\n  - name: data\n    disks: 1\n    capacity: 8GiB\n    \
+                    datasets:\n      - name: srv\n        path: /srv\n";
+        assert!(
+            carrying(pool, Some(vec![1]))
+                .state_places()
+                .contains(&&STANDING)
+        );
+        assert!(!carrying(pool, None).keeps(super::Keeper::Standing));
+        let bare = carrying("target: vm\n", Some(vec![1]));
+        assert!(!bare.keeps(super::Keeper::Standing));
+        assert!(!bare.keeps_holding_state());
+        assert_eq!(STANDING.directory(), "atomos/standing");
+        assert!(STANDING.kept_by(crate::schema::update::STANDING));
+        assert_eq!(
+            (STANDING.reach, STANDING.loss),
+            (Reach::Optional, Loss::Holding)
         );
     }
 
@@ -1370,6 +1466,9 @@ mod tests {
         );
         // A crash's record goes into the journal, and nothing here.
         assert_eq!(class("systemd/pstore"), Some(Class::Rebuilt(&REBUILT[10])));
+        // The table of standing, kept where the machine has a pool.
+        assert_eq!(class("atomos/standing"), Some(Class::Kept(&STANDING)));
+        assert_eq!(class("atomos/revocation"), None);
         assert_eq!(class("NetworkManager"), Some(Class::Gap(&GAPS[0])));
         // The scanners' keys, kept as the feeds' zones are.
         assert_eq!(class("atomos-scand"), Some(Class::Kept(&SCANNER_KEYS)));

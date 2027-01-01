@@ -1190,6 +1190,7 @@ fn every_kind_of_subject_is_named_with_its_article() {
             "a plane instance",
             "an issuing authority",
             "a service's certificate",
+            "a key",
         ]
     );
 }
@@ -1600,4 +1601,121 @@ fn the_recovery_key_is_named_by_four_eyes_or_the_one_before_and_never_as_another
         ),
         Refusal::Stranger { .. }
     ));
+}
+
+/// Verifies: REQ-REVOCATION-34. Technique: state-transition. Oracle:
+/// specification (D-20261230-0015-8: revoking an administrator's key is a
+/// lock, and a lock never takes the last administrator holding `full`).
+///
+/// The keys of the three administrators who hold `full` are locked by
+/// their digests one after the other while another one stands; the lock of
+/// the last one's key is refused, and stays refused with the others locked.
+#[test]
+fn a_lock_by_its_digest_never_takes_the_last_administrator_holding_full() {
+    let mut office = Office::staffed();
+    let locking = |key: &PrivateKey| {
+        let digest = atomos_cryptography::digest::standard(
+            atomos_cryptography::digest::Standard::OpenSshFingerprint,
+            &public(key).blob(),
+        );
+        let about = Id::of(PROJECT, Subject::Key, &digest);
+        (
+            about,
+            act(Kind::Lock, Subject::Key, about, Body::Digest(digest)),
+        )
+    };
+    let (_, anna) = locking(&office.anna);
+    office.apply(anna, &[&office.anna.clone()]);
+    let (_, second) = locking(&office.anna_second);
+    office.apply(second, &[&office.anna.clone()]);
+    let (about, ben) = locking(&office.ben);
+    assert!(matches!(
+        refusal(&office.register, ben, &[&office.anna]),
+        Refusal::LastFull { about: refused } if refused == about
+    ));
+    assert_eq!(
+        office
+            .register
+            .keys()
+            .filter(|(_, keyed)| keyed.standing == Standing::Locked)
+            .count(),
+        2
+    );
+}
+
+/// Verifies: REQ-REVOCATION-34. Technique: decision-table. Oracle:
+/// specification (L2 of acts-r10 r29 and the module's table: a key is
+/// locked and unlocked by its digest by one holder of `lock` on the whole
+/// project, or `full` -- decision 0418: no second signature asked --; the
+/// act names the id of its digest, as an admission names its identity's).
+///
+/// A holder of `lock` at a site alone locks and unlocks no key; one on the
+/// whole project does, alone; an act whose id is not its digest's, a lock
+/// of a key locked and an unlock of a key not locked are each refused; and
+/// a key's act carries a digest and nothing else, and is a lock or an
+/// unlock: a key is never revoked.
+#[test]
+fn a_key_is_locked_and_unlocked_by_its_digest_by_one_holder_on_the_whole_project() {
+    let mut office = Office::staffed();
+    let digest = [0x70; 32];
+    let about = Id::of(PROJECT, Subject::Key, &digest);
+    let keyed = |kind| act(kind, Subject::Key, about, Body::Digest(digest));
+    assert!(matches!(
+        refusal(&office.register, keyed(Kind::Lock), &[&office.carla]),
+        Refusal::Unsigned { .. }
+    ));
+    let elsewhere = act(
+        Kind::Lock,
+        Subject::Key,
+        Id::of(PROJECT, Subject::Key, &[0x71; 32]),
+        Body::Digest(digest),
+    );
+    assert!(matches!(
+        refusal(&office.register, elsewhere, &[&office.anna]),
+        Refusal::Identity { computed, .. } if computed == about
+    ));
+    assert!(matches!(
+        refusal(
+            &office.register,
+            keyed(Kind::Unlock),
+            &[&office.anna, &office.ben]
+        ),
+        Refusal::Standing { .. }
+    ));
+    assert!(matches!(
+        refusal(
+            &office.register,
+            bare(Kind::Lock, Subject::Key, about),
+            &[&office.anna]
+        ),
+        Refusal::Inapplicable { .. }
+    ));
+    assert!(matches!(
+        refusal(&office.register, keyed(Kind::Revoke), &[&office.anna]),
+        Refusal::Inapplicable { .. }
+    ));
+    office.apply(keyed(Kind::Lock), &[&office.anna.clone()]);
+    let locked = office
+        .register
+        .keys()
+        .map(|(id, keyed)| (*id, keyed.digest, keyed.standing))
+        .collect::<Vec<_>>();
+    assert_eq!(locked, [(about, digest, Standing::Locked)]);
+    assert!(matches!(
+        refusal(&office.register, keyed(Kind::Lock), &[&office.anna]),
+        Refusal::Standing { .. }
+    ));
+    assert!(matches!(
+        refusal(&office.register, keyed(Kind::Unlock), &[&office.carla]),
+        Refusal::Unsigned { .. }
+    ));
+    office.apply(keyed(Kind::Unlock), &[&office.ben.clone()]);
+    assert_eq!(
+        office
+            .register
+            .keys()
+            .map(|(_, keyed)| keyed.standing)
+            .collect::<Vec<_>>(),
+        [Standing::Admitted]
+    );
 }

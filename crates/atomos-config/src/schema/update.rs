@@ -532,7 +532,22 @@ pub struct Published {
     /// M5.87): each one a newer version no longer keeps is a deletion the
     /// machine counts before it writes that version (decision 0097).
     pub entries: atomos_brake::kept::Kept,
+    /// The table of standing of a project without a plane that keeps an
+    /// admission register: compiled by its command line from the register
+    /// its store keeps as it builds the image, in the form
+    /// `atomos-revocation-project` writes, carried by the image and
+    /// installed as the machine's at every start ([`STANDING`]; decisions
+    /// 0379 item 15 and 0415 item 6, as amended on 2026-12-31) -- the
+    /// table, never the register's log, whose grants name the
+    /// administrators' keys (D-20261230-0023). The project's file says
+    /// nothing of it, so the configuration's reader leaves it out.
+    pub standing: Option<Vec<u8>>,
 }
+
+/// The unit that installs the table of standing the image carries as the
+/// machine's, at every start, before anything reads it (`atomos-update
+/// standing`; decisions 0379 and 0415).
+pub const STANDING: &str = "atomos-update-standing.service";
 
 /// The public half of the project's recovery key, and where the project
 /// file writes it: what may give any approval of the velocity brake alone

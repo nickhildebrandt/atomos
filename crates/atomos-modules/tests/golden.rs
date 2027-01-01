@@ -389,6 +389,7 @@ fn pushed_to() -> atomos_config::schema::Config {
         }],
         brake: atomos_brake::limits::Limits::default(),
         entries: atomos_brake::kept::Kept::default(),
+        standing: None,
     });
     config.recovery = Some(recovery_key());
     // The network versions are pushed from, as the machine's file writes it.

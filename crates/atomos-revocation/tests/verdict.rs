@@ -7,7 +7,7 @@
 mod common;
 
 use atomos_revocation::list::{self, Contents, List};
-use atomos_revocation::standing::{Standing, Table};
+use atomos_revocation::standing::{Kind, Locked, Public, Role, Row, Standing, Table};
 use atomos_revocation::{Anchor, Certificate, Chain, Moment, Reason, Source, Verdict, judge};
 
 use common::{Draws, Item, Set, build, items};
@@ -155,44 +155,82 @@ fn a_public_chain_is_judged_by_onecrl_then_by_crlite_or_said_unknown() {
     }
 }
 
-/// Verifies: REQ-REVOCATION-13. Technique: decision-table. Oracle:
-/// specification (decision 0415 item 6: a chain to the project's root
-/// holding a key the table of standing does not hold is refused; no table,
-/// not known; an organisation's root without its lists, not known).
-/// A chain to the project's root stands where every certificate's key
-/// stands, and an organisation's chain is not known.
+/// A row of the subject `byte`, of `kind`.
+fn row_of(byte: u8, kind: Kind) -> Row {
+    Row {
+        subject: [byte; 32],
+        kind,
+        role: Role::Infrastructure,
+        public: Public::Unnamed,
+    }
+}
+
+/// Verifies: REQ-REVOCATION-13, REQ-REVOCATION-33. Technique:
+/// decision-table. Oracle: specification (decision 0415 item 6 as amended
+/// on 2026-12-31: a chain to the project's root whose issuer does not stand
+/// is refused, a leaf stands as a row of its own or by its issuer, a locked
+/// key is refused wherever it is asked -- the coldstart study's K21 and the
+/// coordinator's r29 L4 (b); no table, not known; an organisation's root
+/// without its lists, not known). Breaker: a judge that asks every
+/// certificate's key of the rows refuses the leaf 5 its issuer stands for;
+/// one that reads no locked key takes the leaf 4.
+/// A chain to the project's root stands where its issuers stand and its
+/// leaf stands or is issued by one that does, and no key of it is locked;
+/// an organisation's chain is not known.
 #[test]
-fn a_project_chain_stands_where_every_key_stands() {
-    let standing = Standing::new(Table::new(Moment(50), &[[1; 32], [2; 32]]).unwrap());
+fn a_project_chain_stands_by_its_issuers_and_no_locked_key() {
+    let table = Table::new(
+        Moment(50),
+        &[row_of(1, Kind::Device), row_of(2, Kind::Authority)],
+        &[Locked {
+            digest: [4; 32],
+            act: [9; 32],
+        }],
+    )
+    .unwrap();
+    let standing = Standing::new(table);
     let leaf = &items([1; 32], 1, &mut Draws::new(8))[0];
-    let rows: [(Anchor, Option<&Standing>, Vec<Certificate>, Verdict); 6] = [
+    let stands = Verdict::NotRevoked {
+        source: Source::Register,
+        as_of: Moment(50),
+    };
+    let refused = Verdict::Revoked {
+        source: Source::Register,
+        as_of: Moment(50),
+    };
+    let rows: [(Anchor, Option<&Standing>, Vec<Certificate>, Verdict); 10] = [
+        // A device's key under a standing authority.
         (
             Anchor::Project,
             Some(&standing),
             vec![chained(1), chained(2)],
-            Verdict::NotRevoked {
-                source: Source::Register,
-                as_of: Moment(50),
-            },
+            stands,
         ),
+        // A short-lived leaf, no row: it stands by its issuer.
+        (
+            Anchor::Project,
+            Some(&standing),
+            vec![chained(5), chained(2)],
+            stands,
+        ),
+        // An issuer the table does not hold.
         (
             Anchor::Project,
             Some(&standing),
             vec![chained(1), chained(3)],
-            Verdict::Revoked {
-                source: Source::Register,
-                as_of: Moment(50),
-            },
+            refused,
         ),
+        // A locked leaf under a standing issuer.
         (
             Anchor::Project,
             Some(&standing),
-            Vec::new(),
-            Verdict::Revoked {
-                source: Source::Register,
-                as_of: Moment(50),
-            },
+            vec![chained(4), chained(2)],
+            refused,
         ),
+        // A key alone: a row of its own, or nothing.
+        (Anchor::Project, Some(&standing), vec![chained(1)], stands),
+        (Anchor::Project, Some(&standing), vec![chained(5)], refused),
+        (Anchor::Project, Some(&standing), Vec::new(), refused),
         (
             Anchor::Project,
             None,
