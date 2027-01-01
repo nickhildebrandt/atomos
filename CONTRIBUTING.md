@@ -1967,7 +1967,8 @@ holds, each with its breakers:
   `atomos-config`'s `recommended` and `atomos-wayland`'s `reference`, the
   reference compositor another crate's test serves its client by; and a
   gate of tests on what is outside the machine (§5d rule 33), `network`,
-  `qemu`, `real-world` and `kms` -- and
+  `qemu`, `real-world` and `kms`, which the rule refuses where a crate
+  has the feature and its `testing-only` does not list it -- and
   `atomos-cryptography`'s `probe`, which compiles `KeyKind::probe` -- a
   test's key of an algorithm it names, of no row of the register of keys
   (roadmap M4.62) -- are a dev-dependency's: the root of the workspace with
