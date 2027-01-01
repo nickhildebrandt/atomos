@@ -35,6 +35,7 @@ mod networks;
 mod operator_tests;
 mod origins;
 mod packages;
+mod pids;
 mod power;
 mod pressed;
 mod reflect;
