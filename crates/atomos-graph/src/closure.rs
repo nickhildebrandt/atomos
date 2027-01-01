@@ -73,6 +73,22 @@ impl<N, E> Graph<N, E> {
         direction: Direction,
         selected: impl Fn(Relation) -> bool,
     ) -> Option<Vec<Step<'_, N, E>>> {
+        self.chain_within(from, to, direction, selected, |_| true)
+    }
+
+    /// A shortest chain as [`Graph::chain`] finds one, through the nodes
+    /// `within` admits alone: every node after `from` is one of them, `to`
+    /// among them -- the way a failure took, over what it took down, where
+    /// a shorter way runs through what still works.
+    #[must_use]
+    pub fn chain_within(
+        &self,
+        from: Node,
+        to: Node,
+        direction: Direction,
+        selected: impl Fn(Relation) -> bool,
+        within: impl Fn(Node) -> bool,
+    ) -> Option<Vec<Step<'_, N, E>>> {
         // The edge each node was first reached by, and the node before.
         let mut by: Vec<Option<(usize, usize)>> = vec![None; self.len()];
         let mut seen = vec![false; self.len()];
@@ -83,7 +99,7 @@ impl<N, E> Graph<N, E> {
                 break;
             }
             for (at, next) in self.neighbours(node, direction, &selected) {
-                if !seen[next] {
+                if !seen[next] && within(Node(next)) {
                     seen[next] = true;
                     by[next] = Some((at, node));
                     queue.push_back(next);
@@ -251,6 +267,58 @@ mod tests {
             ),
             None,
             "an observation is no requirement"
+        );
+    }
+
+    /// Verifies: REQ-CONFIG-735. Technique: partition. Oracle: specification.
+    ///
+    /// The way an interruption is explained runs through what went down
+    /// alone: a chain confined to some nodes takes the shortest way among
+    /// them, and none where they do not join.
+    #[test]
+    fn a_chain_within_some_nodes_takes_the_shortest_way_through_them_alone() {
+        let graph = modules();
+        let (kiosk, apt) = (at(&graph, "kiosk"), at(&graph, "apt"));
+        let browser = at(&graph, "browser");
+        let through_desktop = graph
+            .chain_within(
+                kiosk,
+                apt,
+                Direction::Dependencies,
+                Relation::orders,
+                |node| node != browser,
+            )
+            .unwrap_or_else(|| panic!("kiosk pulls apt in through desktop"));
+        let said: Vec<String> = through_desktop.iter().map(ToString::to_string).collect();
+        assert_eq!(
+            said,
+            [
+                "kiosk requires desktop (kiosk.enable)",
+                "desktop requires apt (installs gnome)"
+            ],
+            "the shorter way by browser is not admitted"
+        );
+        assert_eq!(
+            graph.chain_within(
+                kiosk,
+                apt,
+                Direction::Dependencies,
+                Relation::orders,
+                |node| node == kiosk || node == apt
+            ),
+            None,
+            "nothing admitted lies between"
+        );
+        assert_eq!(
+            graph.chain_within(
+                kiosk,
+                kiosk,
+                Direction::Dependencies,
+                Relation::orders,
+                |_| false
+            ),
+            Some(Vec::new()),
+            "the start needs no admission"
         );
     }
 }
