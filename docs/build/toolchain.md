@@ -124,12 +124,35 @@ the line would lack without it.
   A language is an image's matter, never the root's: the field takes no
   other name.
 - **The links of the merged layout** come first: `/lib` and `/lib64` to
-  `usr/lib` in the sysroot and the destination, and in the destination
-  `/sbin` to `usr/sbin` and `/usr/lib64` to `lib`. glibc puts `ldconfig`
-  in `/sbin` whatever its switches say, which cannot be changed without a
+  `usr/lib` in the sysroot, and in the destination the root's links, the
+  one table of them ([below](#the-roots-links)). glibc puts `ldconfig` in
+  `/sbin` whatever its switches say, which cannot be changed without a
   patch, and through the link it lies in `/usr/sbin`; Clang's driver
   finds glibc's start files through `/lib/../lib64` (the runtime's link
-  maps). The line's image lays the same links.
+  maps).
+
+### The root's links
+
+One table holds the links of a root laid from the line's recipes
+(`atomos_objects::ROOT_LINKS`; study systemdfirst, row 16): `/bin` to
+`usr/bin`, `/sbin` to `usr/sbin`, `/lib` to `usr/lib` -- Debian's merged
+`/usr` (DEP 17) -- and the line's one library directory under the names
+x86-64's ABI gives it, `/lib64` to `usr/lib`, where every dynamic program
+names its loader (`/lib64/ld-linux-x86-64.so.2`), and `/usr/lib64` to
+`lib`. The destination is laid with them below its place before its
+first pass; the image's base lays them as the line's own, beside its
+account databases, and refuses a recipe that lays one or a path below
+one (`atomos_engine::base::lay`); and a path of an image is keyed in
+their one spelling (`atomos_objects::NormalPath`: `/lib64/x` and
+`/usr/lib64/x` are `/usr/lib/x`). No recipe declares them, and without
+`/lib64` no dynamic program starts. systemd holds a table of a root's
+links too (`base_filesystem_create`), which it lays only in its own
+switch-root, nspawn and `RootDirectory=`, which atomos-init does not use
+(decision 0009): a test reads that table from the systemd recipe's
+release (`crates/atomos-engine/tests/fixtures/systemd/`) and holds each of
+its links -- `bin`, `lib`, `sbin` and x86-64's `lib64`, the first of
+`usr/lib64` and `usr/lib` that holds the loader -- to lead where the
+root's link of that name leads in the laid image.
 
 ## What the toolchain sets, and what it does not
 

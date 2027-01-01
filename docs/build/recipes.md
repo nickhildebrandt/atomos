@@ -3479,7 +3479,14 @@ coordinator's ruling of 2026-12-25). Every base has root 0 and nobody
 refused. Recipes are laid in the order of
 their names, and a path laid by two of them, or by one and the line, is
 refused naming both: the same inputs lay the same tree, bit for bit. It is
-laid into an empty image alone: never over another base.
+laid into an empty image alone: never over another base. The line lays
+the [root's links](toolchain.md#the-roots-links) itself, each root's, from
+their one table (`atomos_objects::ROOT_LINKS`): `/bin`, `/sbin` and `/lib`
+into `/usr`, and `/lib64` and `/usr/lib64` to `/usr/lib`, so that the
+loader every dynamic program names, `/lib64/ld-linux-x86-64.so.2`, is
+glibc's in `/usr/lib`. A recipe that lays one of them, or declares a path
+below one -- a second spelling of a path below the directory it leads to
+-- is refused: a path is declared where it lies.
 
 **The accounts are sysusers.d(5) declarations.** The line's fixed accounts
 are what its recipes' sysusers.d(5) files declare, first systemd's own

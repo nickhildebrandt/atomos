@@ -13,7 +13,7 @@
 //! what the image ships; the part other recipes build against is never
 //! there -- and is a member of every interface a file is found by:
 //!
-//! - its path, in merged `/usr`'s one spelling;
+//! - its path, in the one spelling the root's links give it;
 //! - its name as a soname, where it is a shared object's file in a
 //!   directory the loader searches ([`Loader::trusted`]), which opens a
 //!   library there by the name a program needs;
@@ -126,8 +126,8 @@ struct Places {
 impl Places {
     /// The base's.
     fn base() -> Self {
-        // Each in merged `/usr`'s spelling, as an output's path is: `/lib`
-        // is `/usr/lib`.
+        // Each in the root's links' one spelling, as an output's path is:
+        // `/lib` is `/usr/lib`.
         let spelled = |directory: &str| {
             NormalPath::read(directory)
                 .ok()
@@ -154,8 +154,8 @@ impl Places {
 ///
 /// # Errors
 ///
-/// [`Unspelled`] for an output's path that is no path in merged `/usr`'s
-/// one spelling; never for a recipe the line reads, whose paths are
+/// [`Unspelled`] for an output's path that is no path in the root's
+/// links' one spelling; never for a recipe the line reads, whose paths are
 /// normalised (`atomos_recipe::value::ImagePath`).
 pub fn listed(recipes: &[Recipe], builder: &mut Builder) -> Result<(), Unspelled> {
     let places = Places::base();

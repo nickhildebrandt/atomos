@@ -2,12 +2,14 @@
 
 //! Every unit of every example machine's real build is the unit builder's,
 //! a package's, or a link every image keeps (archreview-r16 R16-5, brief item
-//! 3).
+//! 3); and what its packages laid in systemd's and udev's directories is
+//! the machine's golden (archreview-r107 R107-5 (2)).
 //!
 //! Each machine of each example project is assembled whole -- on a root
-//! of Debian's packages, in the real sandbox, from the real archive, its
-//! packages' scripts run -- and every file and link in systemd's
-//! directories of what came out
+//! of Debian's packages, in the real sandbox, from the real archive at the
+//! state the oracles' lock list pins (`ci/oracles/packages.lock`, which
+//! pins systemd's packages), its packages' scripts run -- and every file
+//! and link in systemd's directories of what came out
 //! ([`atomos_objects::in_systemd_s_directories`]) is held to three
 //! enumerations, which together are to be it, and none of which reads the
 //! tree it is held to:
@@ -47,6 +49,17 @@
 //! build ([`atomos_engine::audit::unheld_needs`]), and only here of the
 //! packages' units the stand-in lacks.
 //!
+//! **systemd's and udev's parts, per machine.** Every file and link a
+//! package laid in systemd's and udev's directories, with the package, as
+//! the build's record names them
+//! ([`atomos_engine::manifest::systemd_and_udev`]), is held to the
+//! machine's golden (`tests/golden/systemd-and-udev/`, one file a machine):
+//! a change of the lock list that adds or drops a unit, a generator, a rule
+//! or a program of systemd's or udev's changes the golden in the same
+//! reviewed commit, so that it is seen before a release carries it
+//! (D-20261228-0305-2). `ATOMOS_BLESS=1` writes the goldens anew, the one
+//! way they are written.
+//!
 //! Both halves in one binary, as the apt test: with the sentinel it is the
 //! inside of a sandbox. Behind the `network` feature: it talks to a
 //! registry and a Debian mirror. The machines are built a few at a time, in
@@ -73,6 +86,17 @@ const AT_ONCE: usize = 3;
 /// the image keys it.
 const LISTS: &str = "var/lib/dpkg/info/";
 
+/// The lock list the machines are built by: the oracles', which pins the
+/// state of Debian's archive and systemd's packages in it.
+const LOCK: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../ci/oracles/packages.lock"
+);
+
+/// Where each machine's golden of systemd's and udev's parts is: one file a
+/// machine, `<project>-<machine>.txt`.
+const GOLDENS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/golden/systemd-and-udev");
+
 #[expect(
     clippy::print_stderr,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -96,11 +120,14 @@ fn main() -> ExitCode {
     every_example_machine_s_units_are_the_builder_s_a_package_s_or_kept()
 }
 
-/// Build every example machine, [`AT_ONCE`] at a time, and hold each one's
-/// units to the three enumerations -- and each hard need of a unit the
-/// builder placed to a unit the image holds, as the image's audit asks it
-/// (`audit::unheld_needs`, REQ-BUILD-794), of the real image, whose
-/// packages' units the stand-in of the in-process tests lacks.
+/// Verifies: REQ-BUILD-808. Technique: scenario. Oracle: approved.
+/// Build every example machine, [`AT_ONCE`] at a time, by the oracles' lock
+/// list, and hold each one's units to the three enumerations -- and each
+/// hard need of a unit the builder placed to a unit the image holds, as the
+/// image's audit asks it (`audit::unheld_needs`, REQ-BUILD-794), of the real
+/// image, whose packages' units the stand-in of the in-process tests lacks
+/// -- and what its packages laid in systemd's and udev's directories to its
+/// golden.
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
@@ -127,6 +154,9 @@ fn every_example_machine_s_units_are_the_builder_s_a_package_s_or_kept() -> Exit
                     };
                     let said =
                         assembled_for_real(at, worker, &machine).map(|(config, mut image)| {
+                            // What the packages laid, read before the audit's
+                            // breaker takes the masks away again.
+                            let parts = parts(&image);
                             let mut refused = held(&image);
                             refused.extend(
                                 atomos_engine::audit::unheld_needs(&image)
@@ -135,7 +165,7 @@ fn every_example_machine_s_units_are_the_builder_s_a_package_s_or_kept() -> Exit
                             );
                             let (audit, broken) = audited(&config, &mut image);
                             refused.extend(audit);
-                            (refused, broken)
+                            (refused, broken, parts)
                         });
                     judged.lock().expect("the verdicts").insert(machine, said);
                 }
@@ -150,18 +180,29 @@ fn every_example_machine_s_units_are_the_builder_s_a_package_s_or_kept() -> Exit
                 println!("FAILED: {machine} builds: {why}");
                 failed += 1;
             }
-            Ok((refused, broke)) if refused.is_empty() => {
-                broken += usize::from(broke);
-                println!(
-                    "ok: every unit of {machine} is the builder's, a package's or one every image keeps"
-                );
-                passed += 1;
-            }
-            Ok((refused, _)) => {
-                for why in refused {
-                    println!("FAILED: {machine}: {why}");
+            Ok((refused, broke, parts)) => {
+                if refused.is_empty() {
+                    broken += usize::from(broke);
+                    println!(
+                        "ok: every unit of {machine} is the builder's, a package's or one every image keeps"
+                    );
+                    passed += 1;
+                } else {
+                    for why in refused {
+                        println!("FAILED: {machine}: {why}");
+                    }
+                    failed += 1;
                 }
-                failed += 1;
+                match parts_held(&machine, &parts) {
+                    Ok(held) => {
+                        println!("ok: systemd's and udev's parts of {machine} are {held}");
+                        passed += 1;
+                    }
+                    Err(why) => {
+                        println!("FAILED: systemd's and udev's parts of {machine}: {why}");
+                        failed += 1;
+                    }
+                }
             }
         }
     }
@@ -170,6 +211,17 @@ fn every_example_machine_s_units_are_the_builder_s_a_package_s_or_kept() -> Exit
     if broken == 0 {
         println!(
             "FAILED: no example machine has a dataset home.conf reaches: the breaker ran nowhere"
+        );
+        failed += 1;
+    }
+    let strays = goldens_of_no_machine(&machines);
+    if strays.is_empty() {
+        println!("ok: every golden of systemd's and udev's parts is an example machine's");
+        passed += 1;
+    }
+    for stray in strays {
+        println!(
+            "FAILED: {GOLDENS}/{stray} is the golden of no example machine: remove it with the machine"
         );
         failed += 1;
     }
@@ -205,11 +257,18 @@ fn assembled_for_real(
             .on_a_thread()
             .map_err(|error| atomos_error::said(&error))?,
     );
-    atomos_engine::build::assemble(
+    let text = std::fs::read_to_string(LOCK).map_err(|error| atomos_error::said(&error))?;
+    let locking = atomos_engine::lock::Locking {
+        lock: atomos_engine::lock::read(&text).map_err(|error| atomos_error::said(&error))?,
+        at: Some(LOCK.into()),
+        image: config.name.value.to_string(),
+        mode: atomos_engine::lock::Mode::Kept,
+    };
+    atomos_engine::build::assemble_locked(
         (&config.clone().into(), &registry, &sources),
         (&sandbox, &signing),
         &cache,
-        &atomos_engine::material::Given::new(),
+        (&atomos_engine::material::Given::new(), Some(locking)),
         &atomos_engine::progress::Silent,
         common::checked(),
     )
@@ -385,6 +444,63 @@ fn shipped(image: &Rootfs) -> BTreeSet<String> {
         }
     }
     shipped
+}
+
+/// What `image`'s packages laid in systemd's and udev's directories, as the
+/// build's record names it: a line a file or a link, its path and its
+/// package.
+fn parts(image: &Rootfs) -> String {
+    let mut text = String::new();
+    for packaged in atomos_engine::manifest::systemd_and_udev(image) {
+        text.push_str(&packaged.path);
+        text.push(' ');
+        text.push_str(&packaged.package);
+        text.push('\n');
+    }
+    text
+}
+
+/// The name of `machine`'s golden (`<project>/<file>`) in [`GOLDENS`]:
+/// `<project>-<machine>.txt`.
+fn golden_of(machine: &str) -> String {
+    let (project, file) = machine.split_once('/').unwrap_or(("", machine));
+    let name = file.strip_suffix(".atomos.yaml").unwrap_or(file);
+    format!("{project}-{name}.txt")
+}
+
+/// Every file of [`GOLDENS`] that is the golden of none of `machines`, by
+/// its name: one a renamed or removed machine left, which nothing holds
+/// any more. None where there is no directory yet.
+fn goldens_of_no_machine(machines: &[String]) -> Vec<String> {
+    let goldens: BTreeSet<String> = machines.iter().map(|machine| golden_of(machine)).collect();
+    let mut strays: Vec<String> = std::fs::read_dir(GOLDENS)
+        .into_iter()
+        .flatten()
+        .map(|entry| {
+            entry
+                .expect("an entry of the goldens' directory")
+                .file_name()
+                .to_string_lossy()
+                .into_owned()
+        })
+        .filter(|name| !goldens.contains(name))
+        .collect();
+    strays.sort();
+    strays
+}
+
+/// `parts`, `machine`'s (`<project>/<file>`), held to its golden, or
+/// written as it where the run blesses: what holding it found, or where it
+/// does not hold, that it does not -- what differs said by the golden's
+/// panic, caught so that every other machine is held all the same.
+fn parts_held(machine: &str, parts: &str) -> Result<atomos_testkit::golden::Held, String> {
+    let golden = Path::new(GOLDENS).join(golden_of(machine));
+    std::panic::catch_unwind(|| atomos_testkit::golden::held(&golden, parts)).map_err(|_| {
+        format!(
+            "{} does not hold; what differs is said above",
+            golden.display()
+        )
+    })
 }
 
 /// What an entry is, for a refusal: a link with its target, or a file.
