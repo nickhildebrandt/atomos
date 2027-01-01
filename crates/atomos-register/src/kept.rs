@@ -8,21 +8,23 @@
 //! Opening it reads every entry back, proven in the tree its head signs,
 //! and replays each through the register's rule ([`Register::apply`]): a
 //! log one of whose entries the rule refuses is no register, and is
-//! refused whole, never read up to the entry. A right or a kind of scope a
-//! grant, a renewal or a scope names that this reader does not know -- a
-//! later version's -- refuses nothing: it is held nowhere, the act's other
-//! rights and every later entry are read, and the read names it while a
-//! key on the list holds it ([`Read::unknown`]), for whoever reads the
-//! register to say (decision
-//! 0379 item 3 as the coordinator ruled on finding unknownright-1,
-//! 2026-12-29). Its writer judges an act -- the rule, then the velocity
-//! brake over its own entries -- before it appends it ([`Kept::offer`]);
-//! nothing is appended that it refused, nothing that carries a right it
-//! does not know, and nothing counts before it is appended. Where no log
-//! is, reading it is [`Error::Absent`], never an empty register: whether
-//! one was begun there is its keeper's to know -- a project's vault keeps
-//! the seed of its checkpoint key -- and a keeper that knows opens it by
-//! [`Kept::reopen`], which never begins one (D-20261225-0413-3).
+//! refused whole, never read up to the entry -- but where the register's
+//! answers compile it ([`read_each`]), which pass over each such entry,
+//! granting nothing, and lock its subject's keys. A right or a kind of
+//! scope a grant, a renewal or a scope names that this reader does not
+//! know -- a later version's -- refuses nothing: it is held nowhere, the
+//! act's other rights and every later entry are read, and the read names
+//! it while a key on the list holds it ([`Read::unknown`]), for whoever
+//! reads the register to say (decision 0379 item 3 as the coordinator
+//! ruled on finding unknownright-1, 2026-12-29). Its writer judges an act
+//! -- the rule, then the velocity brake over its own entries -- before it
+//! appends it ([`Kept::offer`]); nothing is appended that it refused,
+//! nothing that carries a right it does not know, and nothing counts
+//! before it is appended. Where no log is, reading it is
+//! [`Error::Absent`], never an empty register: whether one was begun there
+//! is its keeper's to know -- a project's vault keeps the seed of its
+//! checkpoint key -- and a keeper that knows opens it by [`Kept::reopen`],
+//! which never begins one (D-20261225-0413-3).
 //!
 //! A record outside the register that names the register's head it was
 //! judged against -- an entry of the project ledger (decision 0349 as
@@ -401,24 +403,79 @@ fn made(signed: &Signed, signers: &Signers, weighed: Weighed, logged: u64) -> Ma
 /// The register `reader`'s entries make, replayed from the empty register
 /// of `project`: from its log alone, the recovery key it names among it.
 fn replayed<S: Store>(reader: &Reader<S>, project: &str) -> Result<Read, Error> {
+    let (read, mut refused) = replayed_each(reader, project, false)?;
+    match refused.pop() {
+        Some(refused) => Err(refused.why),
+        None => Ok(read),
+    }
+}
+
+/// An entry of a register's log read entry by entry ([`read_each`]) that
+/// counts for nothing: one that does not read, or that the register's rule
+/// refuses.
+#[derive(Debug)]
+pub struct Refused {
+    /// Its place in the log, from nought.
+    pub index: u64,
+    /// Its entry, where it reads: the act whose subject the register's
+    /// answers lock, and the time it was logged.
+    pub entry: Option<Entry>,
+    /// Why it counts for nothing: [`Error::Entry`] or [`Error::Unruled`].
+    pub why: Error,
+}
+
+/// As [`replayed`]; `each` the log read entry by entry -- every entry that
+/// does not read or that the rule refuses passed over, granting nothing,
+/// and returned -- and otherwise refused whole at the first such entry, the
+/// one entry returned.
+fn replayed_each<S: Store>(
+    reader: &Reader<S>,
+    project: &str,
+    each: bool,
+) -> Result<(Read, Vec<Refused>), Error> {
     let mut register = Register::new(project);
     let mut made_ = Vec::new();
     let mut entries = Vec::new();
+    let mut refused = Vec::new();
     let mut tree = Frontier::new();
     let mut roots = vec![tree.root()];
     for index in 0..reader.checkpoint().size {
         let bytes = reader.entry(index)?;
         tree.push(hash::leaf(&bytes));
         roots.push(tree.root());
-        let entry = entry::read(&bytes).map_err(|why| Error::Entry { index, why })?;
+        let entry = match entry::read(&bytes) {
+            Ok(entry) => entry,
+            Err(why) => {
+                refused.push(Refused {
+                    index,
+                    entry: None,
+                    why: Error::Entry { index, why },
+                });
+                if each {
+                    continue;
+                }
+                break;
+            }
+        };
         let weighs = weighed(&register, &entry.act);
-        let signers = register
-            .apply(&entry.act)
-            .map_err(|why| Error::Unruled { index, why })?;
-        made_.push(made(&entry.act, &signers, weighs, entry.logged));
-        entries.push(entry);
+        match register.apply(&entry.act) {
+            Ok(signers) => {
+                made_.push(made(&entry.act, &signers, weighs, entry.logged));
+                entries.push(entry);
+            }
+            Err(why) => {
+                refused.push(Refused {
+                    index,
+                    entry: Some(entry),
+                    why: Error::Unruled { index, why },
+                });
+                if !each {
+                    break;
+                }
+            }
+        }
     }
-    Ok(Read {
+    let read = Read {
         unknown: unknown(&register, &entries),
         register,
         made: made_,
@@ -426,7 +483,8 @@ fn replayed<S: Store>(reader: &Reader<S>, project: &str) -> Result<Read, Error> 
         checkpoint: reader.checkpoint().clone(),
         note: reader.note().to_owned(),
         roots,
-    })
+    };
+    Ok((read, refused))
 }
 
 /// The register of `project` in the directory `root`, its head held to the
@@ -443,6 +501,29 @@ pub fn read(root: &Path, project: &str, trusted: &[Verifier]) -> Result<Read, Er
     let store = logged(root)?;
     let reader = Reader::open(store, &origin(project), trusted)?;
     replayed(&reader, project)
+}
+
+/// The register of `project` in the directory `root`, its head held to the
+/// keys `trusted`, read entry by entry: every entry proven, and replayed
+/// where it reads and the register's rule takes it; every other entry
+/// passed over, granting nothing, and returned -- what the register's
+/// answers compile from (decision 0379 item 9 as amended 2026-12-31; the
+/// coordinator's ruling 1 on 47-registeranswer's review: a refused entry
+/// grants nothing and locks its subject's keys), where a register read
+/// whole is refused at its first such entry ([`read`]). The roots are of
+/// every entry, read or not; the entries and acts counted only those taken.
+///
+/// # Errors
+///
+/// As [`read`], but for [`Error::Entry`] and [`Error::Unruled`].
+pub fn read_each(
+    root: &Path,
+    project: &str,
+    trusted: &[Verifier],
+) -> Result<(Read, Vec<Refused>), Error> {
+    let store = logged(root)?;
+    let reader = Reader::open(store, &origin(project), trusted)?;
+    replayed_each(&reader, project, true)
 }
 
 /// The store in `root` opened to read, where it holds a head.

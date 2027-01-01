@@ -1,6 +1,9 @@
 # 0379 -- One admission register of signed acts: kept by the certificate authority, certified by the majority, applied at once wherever it arrives
 
-**Date:** 2026-12-25 · **Status:** amended (2026-12-28 by 0420 among others; below); accepted; the coordinator's ruling of
+**Date:** 2026-12-25 · **Status:** amended (2026-12-28 by 0420 among others; 2026-12-31 by
+the block 47-registeranswer for the coordinator's rulings of 2026-12-28 02:55 and 03:15 and
+D-20261230-0023; 2027-01-01 for D-20261227-1912 and D-20261230-0015-4; below); accepted; the
+coordinator's ruling of
 2026-12-25 13:25 (D-20261225-1325) under the owner's delegation of
 2026-12-24 about 01:23 (D-20261224-0123: admission and revocation
 "designed afresh for all of atomos ... the coordinator decides on the
@@ -222,6 +225,22 @@ list's grants (Q-491); Identity shows it.
 > refuses rather than merges, until the project's store keeps one register
 > for all of them (roadmap M9.38).
 
+> **Amended 2026-12-31** (the coordinator's L2 on simpler-r30, 2026-12-30, and his r29 L4 (b):
+> "a lock is an entry of the one list of locked keys, by the key's digest"; written by the block
+> 47-registeranswer): **one subject more, a key by its digest** -- a person's SSH key, an
+> administrator's key, a backup's client key --, which the register locks and unlocks and which
+> names no one: its public identity is the SHA-256 of the key's public encoding in its own form,
+> carried in its act's `digest` line. Its lock and its unlock are each signed by one holder of
+> `lock` on the whole project or by `full` ([0418](0418-every-act-on-its-actor-s-permission-alone.md): no second signature is asked), and nothing
+> else is decided of it. The register has no person among its subjects, and compiles none.
+>
+> **Amended 2027-01-01** (D-20261230-0015-8; written by foldtrainb66 as it laid the block
+> 47-registeranswer): a lock by its digest never takes the last administrator holding `full`:
+> where the keys of the administrators who hold `full`, stand admitted and are not locked already
+> are all the one key a lock names, that lock is refused. And a key locked by its digest signs no
+> act of the register until another administrator unlocks it, its own unlock neither: the lock
+> acts at once (D-20261230-0015-4), in the register as in the table of standing.
+
 **2. One identity id per subject**: SHA-256 over the project, the kind and
 the subject's public identity (an atomos device: its EK's public area; a
 foreign WireGuard device: its key; an administrator: the key). A relying
@@ -317,6 +336,12 @@ platform service, copied between servers and sites by itself, its writer
 chosen by the one majority between sites, never by a cluster or a
 database that spans sites.
 
+> **Amended 2026-12-28** (the coordinator's ruling of 2026-12-28 02:55, on 0379 beside decision
+> 0415; one reader of standing, D4): RADIUS reads whether a subject is revoked from [decision 0415](0415-one-revocation-list-on-every-machine-and-one-check-for-every-program.md)'s
+> table of standing, for TLS and non-TLS ports alike. Which port or network a device belongs to
+> is another fact. It stays in RADIUS's own projection (item 5's "RADIUS's in-process table"),
+> and that projection carries no standing any more.
+
 **6. Applied at once wherever it arrives.** A logged restricting entry is
 applied at once by every relying party that receives it, whoever brought
 it: the stream from the plane, the site's router, a peer in its contact,
@@ -361,6 +386,32 @@ for the devices the register held admitted and unlocked when the cut began,
 and an act signed there waits on the administrator's device until the
 majority is reached again.
 
+> **Amended 2026-12-28** (the coordinator's ruling of 2026-12-28 02:55, on 0379 beside decision
+> 0415, D1; the exception of a failed compile his answer 1 of 03:15): "The devices the register
+> held admitted and unlocked when the cut began" becomes: A cut-off minority site only reads the
+> register (D-20261225-0432). Its ports and its certificate authority answer from the last table
+> of standing that reached its router
+> ([decision 0415](0415-one-revocation-list-on-every-machine-and-one-check-for-every-program.md)
+> item 6), for the subjects that table holds admitted and unlocked. That table can be up to 90
+> seconds older than the cut (item 7's ask), and this is said, not hidden; the one exception is a
+> failed compile, which keeps the last good table: it is said in the status and raised as
+> staleness is, with the table's age and the compile's reason (the coordinator, 2026-12-28 03:15).
+> An act signed there waits on the administrator's device until the majority is reached again.
+>
+> **Amended 2027-01-01** (the owner's D-20261230-0015-4 and the coordinator's reading of it,
+> D-20261230-0015-8; written by foldtrainb66 as it laid the block 47-registeranswer): the
+> sentence before holds for every act but a lock, which acts at once wherever it arrives, even
+> where most sites cannot be reached; revoking one device's, one person's or one administrator's
+> key is a lock. A wipe, a deletion, every lifting of a lock and the revoking of an authority that
+> issues for others, which cuts off all beneath it, still wait for the majority.
+>
+> **Amended 2026-12-28** (the same ruling, two clocks, D5): [decision 0415](0415-one-revocation-list-on-every-machine-and-one-check-for-every-program.md) item 7's late list (its newest
+> signed moment more than 36 hours old) is a list: Mozilla's CRLite and OneCRL. It is not the
+> table of standing. The table goes stale under items 7 and 8 here (asked again after 90 seconds,
+> said after fifteen minutes). Neither is enforced. The table's moment is the time of the last
+> register state the machine holds -- the newest checkpoint it compiled from, the time its last
+> entry was logged --, never the time of the compile (the coordinator's answer 5 of 03:15).
+
 **9. The enforcing points.** A WireGuard peer is removed on revoke (kept
 to the certificate authority's address while a wipe is ordered and
 unconfirmed) and filtered to that address on lock; `sshd`, where a project
@@ -375,6 +426,37 @@ logged restriction, retried until answered; a restricted key's session ends
 by `cgroup.kill` on its scope; a plane instance is dropped from the trust
 store on revoke; the updater counts only unrevoked signers; dbx is appended
 only when both slots boot without the revoked leaf.
+
+> **Amended 2026-12-28** (the coordinator's ruling R88-5 of 2026-12-27 and his ruling of
+> 2026-12-28 02:55, D-20261228-0255; written by the block 47-registeranswer on 2026-12-31): TLS
+> is an enforcing point of the register for devices' and service certificates, by the table of
+> standing of [decision 0415](0415-one-revocation-list-on-every-machine-and-one-check-for-every-program.md) item 6, which every issuer -- the site's certificate authority, a router's
+> own leaves included -- reads before it issues or renews, and RADIUS reads for every port.
+>
+> **Amended 2026-12-31** (simpler-r14's addendum item 2, the coldstart study's K21 as the
+> coordinator accepted it, his r29 L4 (b) and D-20261230-0023; the block 47-registeranswer): **one
+> table of standing on every machine**, compiled from the register's logged entries and never from
+> a list, written, synced and renamed, never shortened to nothing, the last good one kept where a
+> new one cannot be installed:
+> [decision 0415](0415-one-revocation-list-on-every-machine-and-one-check-for-every-program.md)'s
+> file `atomos-revocation-project`. It holds a row for each key of a subject that lives long and
+> issues or is asked for -- a device, a guest, a foreign device, a plane instance, an issuing
+> authority, a service --, admitted and unlocked, with the subject's kind and role and, for a
+> foreign device, its `WireGuard` key; a short-lived leaf stands by its issuer's standing and its
+> own validity and is never a row. Beside them, **one list of locked keys**, which grants nothing:
+> every key the register withdrew -- each key of such a subject locked, revoked, wiped, suspended
+> or superseded, which its issuer would otherwise still vouch for --, the digest of every
+> administrator's key suspended or removed and of every key locked by its digest, each with the
+> act that last decided it. No administrator's key is ever a row. Every reader named above reads
+> this one table and compiles none: the SSH door, the link agent, RADIUS, the certificate
+> authority, TLS and the updater. A plane instance suspended or revoked is no row of it: that is
+> the trust store's plane instances. The updater counts only unrevoked signers by it: the velocity
+> brake's executor refuses a version whose manifest a key it holds locked, suspended or removed
+> signed before it judges it, and asks the table of the signer's key alone (D-20261227-1912: no
+> act of atomos needs a second administrator's approval). On a machine of a project with a plane,
+> an entry handed or carried in is taken as come to a site cut off from the register until the
+> stream says otherwise (47-registeranswerstream): what it restricts goes into the next table at
+> once, what it grants is kept as received and goes into no table (item 6; D-20261228-0255).
 
 **10. Acknowledgements.** Every relying party signs an acknowledgement of
 each restriction once its enforcing point has changed (its TPM usage key
@@ -430,6 +512,26 @@ from the image's administrator list; a change of that list reaches the
 devices with the next image, [0078](0078-the-tpm-anchored-minimum-version.md)'s
 minimum version holding older images.
 
+> **Amended 2026-12-31** (the coordinator's D-20261230-0023 on the owner's D-20261229-2358-5,
+> which names this block's carrier; written by the block 47-registeranswer): **no image and no
+> machine carries a list of administrators or their keys**: a machine holds one root of the
+> project, a signed act carries its signer's credential with the chain to that root, and the
+> machine checks the chain, its validity and the revocation list -- the table of standing's one
+> list of locked keys (item 9) --, nothing by name; SSH takes a short certificate issued through
+> Identity, or through the vault where Identity is out of reach, and no compiled table. **The
+> register's standing reaches the devices in their image**: the command line compiles the table
+> of standing (item 9) from the register's logged entries as it builds every image, and the
+> image carries the table -- never the register's log, whose grants name the administrators'
+> keys --; every start of a machine installs it, never over a table of a later moment, so that
+> a suspension or a lock the command line logged is in force with the image that carries it,
+> and no stream is needed. The table lies in a place kept across starts -- a dataset of the
+> machine's pool, or its ESP where it has none (the coordinator's ruling 1 (a) on the block's
+> review, 2026-12-31) --, so that a fallback to an older image keeps the later table; and the
+> register is compiled entry by entry, an entry its rule refuses granting nothing, locking its
+> subject's keys and named by the build (his ruling 1, item 3), so that one entry never stops
+> every image. The image's administrator list and the updater's signer judged by it stand until the
+> block that carries D-20261230-0023 for them (03-adminlistsgone) takes them away.
+
 **16. Setup** writes into the bundle encrypted to the administrators
 (Q-484) the newest certified checkpoint, the restrictions in force with
 their acts and the administrator list, never the device inventory, bound
@@ -465,6 +567,11 @@ admin CLI          writer (CA, holds       acceptors (one per      relying parti
 
 A cut-off minority site sees none of this until its link returns; it reads
 the register as it stood when the cut began.
+
+> **Amended 2026-12-28** (the coordinator's ruling of 2026-12-28 02:55, on 0379 beside decision
+> 0415, D1): the sentence above reads: A cut-off minority site sees none of this until its link
+> returns; it answers from the last table of standing that reached its router, up to 90 seconds
+> older than the cut, with item 8's one exception, a failed compile (item 8).
 
 ## Alternatives
 
@@ -510,6 +617,11 @@ the register as it stood when the cut began.
   return, what it issued to devices locked during the cut (siteconcept2
   section 2.2). A project of two sites locks nothing while their link is
   cut; a third site, a router at a third place, ends that (Q-610).
+  *Amended 2027-01-01 (D-20261230-0015-4 and -0015-8; foldtrainb66):* a
+  lock is the exception -- it acts at once wherever it arrives, at a
+  cut-off site and in a project of two sites whose link is cut too;
+  unlocks, revokes of an authority that issues for others, wipes and
+  deletions still wait for the link.
 - **Three of the owner's earlier words now hold where a majority is
   reachable**, by his own later rule (D-20261225-0437): "any full
   administrator may suspend another administrator's key at once and alone"
@@ -517,6 +629,8 @@ the register as it stood when the cut began.
   takes effect, anywhere", and "installing or replacing a device changes
   its peers' record by itself" (D-20261222-2218, condition 3). At a site
   cut off from the majority each waits for the link.
+  *Amended 2027-01-01 (D-20261230-0015-8; foldtrainb66):* a suspension
+  of an administrator's key is a lock, which acts at once there too.
 - **In a project of one site the site's acceptor is the whole majority.**
   If its state is lost -- the machine that holds it replaced or restored
   from a backup -- no voter is left to readmit it, and nothing is logged
