@@ -25,7 +25,7 @@ use atomos_dbus::authentication;
 use atomos_dbus::connection::{Connection, Error, QUEUED_BYTES, QUEUED_FDS};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{self, Message};
-use atomos_dbus::specified::{ACCESS_DENIED, NAME_HAS_NO_OWNER, SERVICE_UNKNOWN};
+use atomos_dbus::specified::{ACCESS_DENIED, BUS, NAME_HAS_NO_OWNER, SERVICE_UNKNOWN};
 use atomos_dbus::value::Value;
 use atomos_namespace::{ReverseDomainName, name};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -384,7 +384,7 @@ fn a_stranger_s_flood_during_a_call_is_discarded_where_only_some_senders_are_kep
 }
 
 #[test]
-fn a_call_to_a_unique_name_is_answered_by_that_connection_or_the_bus_alone() {
+fn a_call_to_a_unique_name_or_to_the_bus_is_answered_by_that_connection_or_the_bus_alone() {
     let answer = |asked: &Message, sender: &str, said: &str| {
         Message::method_return(asked)
             .and_then(|answer| answer.with_sender(sender))
@@ -408,6 +408,12 @@ fn a_call_to_a_unique_name_is_answered_by_that_connection_or_the_bus_alone() {
         // A call to a well-known name: whoever holds it answers.
         let asked = peer.message();
         peer.send(&answer(&asked, ":1.42", "held"));
+        // A call of the bus's own methods: a stranger's answer of its
+        // serial -- which a session's dbus-daemon lets through, its default
+        // policy allowing every send -- and then the bus's.
+        let asked = peer.message();
+        peer.send(&answer(&asked, ":1.99", ":1.99"));
+        peer.send(&answer(&asked, "org.freedesktop.DBus", ":1.7"));
     });
     let mut connection = opened(&fake);
     let to = |destination: &str| {
@@ -441,6 +447,10 @@ fn a_call_to_a_unique_name_is_answered_by_that_connection_or_the_bus_alone() {
         .call(&to("de.ts13.atomos.Asked"), PATIENCE)
         .expect("answered");
     assert_eq!(said(answered).as_deref(), Some("held"));
+    let answered = connection
+        .call(&to("org.freedesktop.DBus"), PATIENCE)
+        .expect("answered by the bus");
+    assert_eq!(said(answered).as_deref(), Some(":1.7"));
     fake.ended();
 }
 
@@ -508,6 +518,12 @@ fn a_connection_that_does_not_pass_descriptors_sends_none() {
     fake.ended();
 }
 
+/// `answer`, sent by the bus: under its own name, as a bus writes into
+/// every message it sends.
+fn from_the_bus(answer: Message) -> Message {
+    answer.with_sender(BUS.word()).expect("the bus's name")
+}
+
 /// Verifies: REQ-NAMESPACE-5. Technique: partition, a name of atomos's own
 /// asked for. Oracle: observation, the bus's answer.
 #[test]
@@ -515,23 +531,35 @@ fn answers_of_the_wrong_shape_are_refused_by_each_method() {
     let fake = Scripted::serve(|peer| {
         peer.authenticate(true);
         peer.welcome();
-        // GetNameOwner, RequestName and Get answered with nothing.
-        for _ in 0..3 {
+        // GetNameOwner, RequestName and Get answered with nothing: the
+        // bus's own methods by the bus, as a bus sends its answers.
+        for by_the_bus in [true, true, false] {
             let asked = peer.message();
-            peer.send(&Message::method_return(&asked).expect("an answer"));
+            let answer = Message::method_return(&asked).expect("an answer");
+            peer.send(&if by_the_bus {
+                from_the_bus(answer)
+            } else {
+                answer
+            });
         }
         // GetNameOwner refused as nobody's, then as something else.
         let asked = peer.message();
-        peer.send(&Message::error(&asked, NAME_HAS_NO_OWNER, "nobody").expect("refused"));
+        peer.send(&from_the_bus(
+            Message::error(&asked, NAME_HAS_NO_OWNER, "nobody").expect("refused"),
+        ));
         let asked = peer.message();
-        peer.send(&Message::error(&asked, ACCESS_DENIED, "no").expect("refused"));
+        peer.send(&from_the_bus(
+            Message::error(&asked, ACCESS_DENIED, "no").expect("refused"),
+        ));
         // AddMatch answered.
         let asked = peer.message();
         assert_eq!(
             asked.body().expect("its body"),
             [Value::from("type='signal'")]
         );
-        peer.send(&Message::method_return(&asked).expect("an answer"));
+        peer.send(&from_the_bus(
+            Message::method_return(&asked).expect("an answer"),
+        ));
     });
     let mut connection = opened(&fake);
     assert!(matches!(

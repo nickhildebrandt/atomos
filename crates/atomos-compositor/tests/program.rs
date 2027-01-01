@@ -19,7 +19,6 @@ use atomos_compositor::lock_record;
 use atomos_compositor::starting;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
-use atomos_dbus::specified::PEER;
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
     COMPOSITOR_BUS_NOT_HERS, COMPOSITOR_CARD_NOT_SETTLED, COMPOSITOR_CLIENT_CHARGING,
@@ -1624,30 +1623,48 @@ fn a_client_the_protocol_ends_is_said_with_the_error_s_name_and_the_others_go_on
     assert_eq!(said.matches(&line).count(), 1, "{said}");
 }
 
-#[test]
-fn on_a_session_bus_the_program_holds_its_name_and_answers() {
-    let bus = Bus::start("compositor-interfaces");
-    let mut program = started_on(&["--bus".as_ref(), OsStr::new(bus.address())], &[]);
-    let served = opening(Priority::Info, &COMPOSITOR_INTERFACES_SERVED);
-    let line = line_after(&mut program.lines, &served);
-    assert_eq!(
-        line,
-        format!(
-            "{served}the privileged interfaces are served as de.ts13.atomos.Compositor on the \
-             session's bus"
-        )
-    );
-    // Its object answers: a ping, through the program's own loop.
-    let mut client =
+/// The compositor's name on the session's bus at `bus`, taken by the
+/// test's own connection, which holds it while it lives: a program started
+/// on that bus is refused the name, and its interfaces open nothing more --
+/// the anchoring's system bus, at its fixed place, the machine's, is never
+/// reached (CONTRIBUTING §7, "no test reaches the machine's buses").
+fn name_held(bus: &Bus) -> Connection {
+    let mut holder =
         Connection::open(bus.address(), Timeout::Answer.duration()).expect("a connection");
-    let ping = Message::method_call("/de/ts13/atomos/Compositor", "Ping")
-        .and_then(|call| call.with_interface(PEER))
-        .and_then(|call| call.with_destination("de.ts13.atomos.Compositor"))
-        .expect("a call");
-    let answered = client.call(&ping, Timeout::Answer.duration());
+    // `DO_NOT_QUEUE`: the name now; 1, its primary owner.
+    let taken = holder
+        .request_name(
+            atomos_compositor::interfaces::NAME,
+            4,
+            Timeout::Answer.duration(),
+        )
+        .expect("asked for the name");
+    assert_eq!(taken, 1, "the name taken");
+    holder
+}
+
+#[test]
+fn on_a_session_bus_whose_name_another_holds_the_program_says_so_and_runs_on() {
+    // The program's own way to its interfaces, on the bus it is handed:
+    // their name is asked for first, and refused, so they are not served,
+    // which it says, and the compositor runs on. That the interfaces hold
+    // their name and answer, and anchor the person's manager on the system
+    // bus they are handed, the library's tests hold (tests/interfaces.rs):
+    // the program hands them the system bus at its fixed place, which no
+    // test reaches.
+    let bus = Bus::start("compositor-interfaces");
+    let _holder = name_held(&bus);
+    let mut program = started_on(&["--bus".as_ref(), OsStr::new(bus.address())], &[]);
+    let unserved = opening(Priority::Warning, &COMPOSITOR_INTERFACES_NOT_SERVED);
+    let line = line_after(&mut program.lines, &unserved);
+    assert!(
+        line.starts_with(&format!(
+            "{unserved}the privileged interfaces are not served: "
+        )) && line.contains("de.ts13.atomos.Compositor is held by another connection"),
+        "{line}"
+    );
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
-    assert!(answered.is_ok(), "{answered:?}");
 }
 
 #[test]
@@ -2033,6 +2050,10 @@ fn nested_in_a_person_s_session_ctrl_c_ends_it_and_leaves_her_graphical_session(
     let system = system_bus();
     let _logind = LogindStandIn::start(&system, Keeping::default());
     let bus = Bus::start("compositor-nested");
+    // Its interfaces refused their name, so that they open no system bus:
+    // the anchoring's is at its fixed place, the machine's, which no test
+    // reaches; nothing here asks them.
+    let _holder = name_held(&bus);
     let mut program = started_on(
         &[
             OsStr::new("--bus"),
@@ -2048,10 +2069,10 @@ fn nested_in_a_person_s_session_ctrl_c_ends_it_and_leaves_her_graphical_session(
     let socket = program.runtime.path().join(&program.name);
     let asked = manager(&bus, socket.clone(), ());
     // Not its session's display server: it starts nothing of her graphical
-    // session, and says why, once it serves.
+    // session, and says why, before it says its interfaces unserved.
     let served = said_to_the_line_with(
         &mut program.lines,
-        &opening(Priority::Info, &COMPOSITOR_INTERFACES_SERVED),
+        &opening(Priority::Warning, &COMPOSITOR_INTERFACES_NOT_SERVED),
     );
     assert!(
         served.lines().any(|line| line
@@ -2201,8 +2222,8 @@ fn a_greeter_s_compositor_on_a_session_bus_holds_no_name_there() {
     // interfaces are still not served -- an entry says why, none says them
     // served, and the name is not held, so that a ping to it finds nobody.
     // Its twin, the
-    // desktop's, answers
-    // (`on_a_session_bus_the_program_holds_its_name_and_answers`).
+    // desktop's interfaces, hold the name and answer (tests/interfaces.rs,
+    // `the_name_is_held_once_and_a_bus_that_ends_ends_the_interfaces_in_the_loop`).
     let bus = Bus::start("compositor-greeter");
     let program = greeting(&["--bus".as_ref(), OsStr::new(bus.address())]);
     let before = program.before.clone();

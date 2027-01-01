@@ -16,6 +16,7 @@ use atomos_console_model::status::{MAX_CMDLINE, MAX_STATUS, Process, Status};
 use atomos_dbus::connection::Connection;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
+use atomos_systemd_client::anchor::UserInstance;
 use atomos_systemd_client::service;
 
 use crate::manager;
@@ -122,22 +123,23 @@ impl Inspection {
     }
 }
 
-/// What runs in the shell's unit `unit`, as `kernel` shows its processes:
-/// nothing where the unit is gone.
+/// What runs in the shell's unit `unit` of `to`, the anchored manager, as
+/// `kernel` shows its processes: nothing where the unit is gone.
 ///
 /// # Errors
 ///
 /// [`manager::Error`] where the service manager could not be asked.
 pub fn inspect(
     connection: &mut Connection,
+    to: &UserInstance,
     kernel: &Kernel,
     unit: &str,
 ) -> Result<Inspection, manager::Error> {
-    let Some(path) = manager::unit(connection, unit)? else {
+    let Some(path) = manager::unit(connection, to, unit)? else {
         return Ok(Inspection::default());
     };
-    let group = manager::property(connection, &path, &service::CONTROL_GROUP)?;
-    let main = manager::property(connection, &path, &service::MAIN_PID)?;
+    let group = manager::property(connection, to, &path, &service::CONTROL_GROUP)?;
+    let main = manager::property(connection, to, &path, &service::MAIN_PID)?;
     let processes = kernel.processes(&group);
     Ok(Inspection {
         status: Status::of(processes.iter().map(|(_, process)| process)),
