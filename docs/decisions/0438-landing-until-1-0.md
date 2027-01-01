@@ -1,6 +1,6 @@
 # 0438 -- Landing until 1.0: the quick and the irreparable proven before a landing, the rest on develop after, and the end at 1.0 held by machine
 
-**Date:** 2026-12-29 · **Status:** accepted, the record of the owner's
+**Date:** 2026-12-29 · **Status:** amended; accepted, the record of the owner's
 decision D-20261229-0221 (Nick, dictated in chat, 2026-12-29 02:15,
 his first priority, and in his words very, very important never on any
 account to forget -- after 1.0 it is strict again), its form the
@@ -13,7 +13,11 @@ a landing proves before it, until 1.0; its list's kinds `chance` and
 `time` named `flaky` and `landed`) · **Grant:** Q-723 (the landed rows of
 `ci/quarantine.tsv`) · **Paragraphs:** §7, §9, §10 · roadmap M0.598,
 M0.599, M0.616 · requirements REQ-CI-6152, REQ-CI-6153, REQ-CI-6175;
-REQ-CI-455 and REQ-CI-781 narrowed to the flaky rows
+REQ-CI-455 and REQ-CI-781 narrowed to the flaky rows; REQ-CI-6230,
+REQ-CI-6231 (point 5 as amended; M0.709) · **Amended by:** the
+coordinator's rulings of 2026-12-30 (decisions-r33-1 (a), his word of
+14:20; decisions-r33 N1 (a), D-20261230-1927-16), point 5 in place,
+2026-12-31
 
 ## Context
 
@@ -125,24 +129,39 @@ landing on `develop` is proven in two parts:
    term is never extended by a new signature. The tests a landing let
    through too slow are of the same kind. No row
    stands without a worker; a row ends with its mend's landing. Past its
-   last day, the change that brought it is taken out or its mend goes
-   before all other work, and its row fails every gate as every
-   exception past its day does (C-LISTS-1). Over 20 rows, half of all new
-   starts are mends. *(Amended 2027-01-01, D-20270101-1519, the
-   coordinator's ruling on the re-lay of processtexts: a red that stands on
-   `develop` is recorded by its dated row, with an owner, in the list of
-   open reds the project's coordination keeps, in the act that lands or
-   finds it (CONTRIBUTING §7). A landed row is entered where the
-   coordinator rules, with that row, that a check of the repository itself
-   must know the red -- what such a row does is hold the commit that makes
-   1.0 (C-QUARANTINE-1) and, where it is of security, the images (`release
-   request`), read as the base's (C-QUARANTINE-2). It cites the open row
-   and is never a second record of it; no run honours one. A release -- a
-   published one; an image for the test laptop is none -- is held while a
-   row of the coordination's list stands, by the release's own act, and by
-   machine while a landed row of security does, from 1.0 while any row of
-   either kind does; roadmap M0.598's 01-redcourse reads the two lists as
-   one. On that day `ci/quarantine.tsv` held no landed row.)*
+   last day, the change that brought it is taken out, or the row is named
+   once a day with the place of its mend and its written mend lands first
+   on the line by the landing order. Past its last day a row holds the
+   landings that change the test program's own crate, never the landing
+   of its owner's mend and never a revert, and no others (0424 point 5).
+
+   **Amended 2026-12-31** (in place, by the block pastdaystop; the
+   coordinator's rulings of 2026-12-30: his word of 14:20 on
+   decisions-r33-1 (a), and decisions-r33 N1 (a) ruled whole as
+   recommended, received 19:27:08, D-20261230-1927-16): the stop of every
+   gate by a row past its last day became decision 0424's narrow stop --
+   judged at the landing alone, by `cargo xtask __overdue`, never in
+   stages 1 and 2, for every kind of row -- and the share of new starts
+   given to mends, and the rule that put a past-day row's mend ahead of
+   every other work, were withdrawn, since they took from new work against
+   the owner's word of 2026-12-29 02:15 and D-20261225-0439-4. The earlier
+   sentences of this point stand as they were.
+
+   *(Amended 2027-01-01, D-20270101-1519, the coordinator's ruling on the
+   re-lay of processtexts: a red that stands on `develop` is recorded by
+   its dated row, with an owner, in the list of open reds the project's
+   coordination keeps, in the act that lands or finds it (CONTRIBUTING §7).
+   A landed row is entered where the coordinator rules, with that row, that
+   a check of the repository itself must know the red -- what such a row
+   does is hold the commit that makes 1.0 (C-QUARANTINE-1) and, where it is
+   of security, the images (`release request`), read as the base's
+   (C-QUARANTINE-2). It cites the open row and is never a second record of
+   it; no run honours one. A release -- a published one; an image for the
+   test laptop is none -- is held while a row of the coordination's list
+   stands, by the release's own act, and by machine while a landed row of
+   security does, from 1.0 while any row of either kind does; roadmap
+   M0.598's 01-redcourse reads the two lists as one. On that day
+   `ci/quarantine.tsv` held no landed row.)*
 6. **A `develop` that does not build or start** is mended within the hour,
    or its culprit is taken out at once.
 7. **Small and often:** a train lands every prefix of its line that is
@@ -275,7 +294,12 @@ What the machine holds:
   crate** (the landing design §3.6; decision 0424 point 5): not taken for
   a landed row, which expires as the owner's rule of 2026-12-22 has every
   exception expire ("exceptions expire and cannot be forgotten"); 0424
-  point 5 narrows it for the flaky rows alone.
+  point 5 narrows it for the flaky rows alone. **Amended 2026-12-31**
+  (point 5 as amended, the coordinator's rulings of 2026-12-30): taken
+  for every row, of either kind. A row past its last day still ends --
+  its change taken out, or it is named each day until its mend lands --
+  and is never extended; what it no longer does is stop every gate, the
+  landings that cannot touch its test among them.
 - **An end by date:** not taken. 1.0 is a version, the release's name; a
   date would end the rule before or after it.
 

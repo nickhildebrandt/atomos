@@ -434,6 +434,19 @@ pub fn files(root: &Path, revision: Option<&str>) -> Result<Vec<(String, String)
     )
 }
 
+/// Every path of the index, a regular file's, an executable's or a
+/// symbolic link's, by its name alone: no blob is read.
+///
+/// # Errors
+///
+/// Git could not be asked, refused, or answered out of its form.
+pub fn paths(root: &Path) -> Result<std::collections::BTreeSet<String>, Error> {
+    Ok(files(root, None)?
+        .into_iter()
+        .map(|(_, path)| path)
+        .collect())
+}
+
 /// The directories of the crates `named`, by their folders' names, in the
 /// tree `revision` names -- `crates/<folder>/`, or a domain's place after
 /// the move ([`atomos_conformance::domains::in_crate`]) -- as its listing

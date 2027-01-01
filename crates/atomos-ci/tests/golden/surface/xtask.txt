@@ -758,6 +758,12 @@ cargo xtask __mutation run  exits 0 1 3 5
 cargo xtask __mutation yield  exits 0 1 3
     CLAIMS (path)
 
+cargo xtask __overdue  hidden  exits 0 1 3
+    COMMIT
+    --onto=COMMIT
+    --lane=NAME
+    one of --onto
+
 cargo xtask __parts  hidden
 
 cargo xtask __parts select  exits 0 1 3

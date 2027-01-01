@@ -334,6 +334,7 @@ mod tests {
             tree: &tree,
             base: &tree,
             based: &BTreeSet::new(),
+            paths: None,
             today: Day::from_unix_days(0),
         };
         assert_eq!(held(&last), []);

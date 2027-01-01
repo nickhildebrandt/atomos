@@ -325,6 +325,7 @@ fn module_runner(path: &[&str]) -> Option<Runner> {
             ))
         },
         ["landing", "verify"] => |invocation, _, output| crate::landing::run(invocation, output),
+        ["__overdue"] => |invocation, _, output| crate::landing::past::run(invocation, output),
         ["validate", "fold"] | ["fold", "merge"] => {
             |invocation, _, output| crate::fold::run(invocation, output)
         }

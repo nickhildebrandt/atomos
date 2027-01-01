@@ -916,6 +916,7 @@ pub static ROOT: Command = Command {
         &JOB,
         &crate::machine_tests::MACHINE_TESTS,
         &crate::continuous::MUTATION,
+        &crate::landing::OVERDUE,
         &crate::partition::PARTS,
         &crate::programs::PROGRAMS,
         &crate::recipes::RECIPES,
