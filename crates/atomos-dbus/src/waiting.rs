@@ -174,10 +174,6 @@ pub enum Error {
 pub struct Source<T> {
     watched: Rc<RefCell<T>>,
     socket: Generic<OwnedFd, Infallible>,
-    /// Whether the socket is in the loop's polling: a source taken out of
-    /// it ([`atomos_event_loop::LoopHandle::disable`]) holds nothing, as
-    /// its events would be handed to no part.
-    polled: bool,
 }
 
 impl<T: Watched> Source<T> {
@@ -198,7 +194,6 @@ impl<T: Watched> Source<T> {
         Ok(Self {
             watched,
             socket: Generic::new(socket),
-            polled: false,
         })
     }
 }
@@ -249,9 +244,7 @@ impl<T: Watched> EventSource for Source<T> {
     ) -> Result<(), atomos_event_loop::Error> {
         let wanted = self.wanted();
         self.socket.set_interest(wanted);
-        self.socket.register(poll, tokens)?;
-        self.polled = true;
-        Ok(())
+        self.socket.register(poll, tokens)
     }
 
     fn reregister(
@@ -261,21 +254,14 @@ impl<T: Watched> EventSource for Source<T> {
     ) -> Result<(), atomos_event_loop::Error> {
         let wanted = self.wanted();
         self.socket.set_interest(wanted);
-        self.socket.reregister(poll, tokens)?;
-        self.polled = true;
-        Ok(())
+        self.socket.reregister(poll, tokens)
     }
 
     fn unregister(&mut self, poll: &mut Poll) -> Result<(), atomos_event_loop::Error> {
-        self.socket.unregister(poll)?;
-        self.polled = false;
-        Ok(())
+        self.socket.unregister(poll)
     }
 
     fn before_sleep(&mut self) -> Result<bool, atomos_event_loop::Error> {
-        if !self.polled {
-            return Ok(false);
-        }
         Ok(self
             .watched
             .try_borrow()
@@ -475,10 +461,10 @@ mod tests {
     /// Verifies: REQ-BUS-155. Technique: state-transition. Oracle:
     /// specification.
     ///
-    /// A source taken out of the polling holds nothing, so that the loop
-    /// does not turn without a wait for a source it hands nothing -- nor
-    /// asks the connection, borrowed or not --; enabled again, what it held
-    /// is handed at once.
+    /// A source taken out of the polling is not asked whether it holds
+    /// anything, so that the loop does not turn without a wait for a source
+    /// it hands nothing -- nor asks the connection, borrowed or not --;
+    /// enabled again, what it held is handed at once.
     #[test]
     fn a_disabled_source_holds_nothing_until_it_is_enabled_again() {
         let (server, _client) = written_with_the_authentication(&call(1));
