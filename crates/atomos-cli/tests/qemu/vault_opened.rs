@@ -89,6 +89,7 @@ fn on_its_floor(at: &Path) -> machine::Machine {
 }
 
 /// Verifies: REQ-VAULT-66, REQ-VAULT-73, REQ-VAULT-132. Technique: scenario. Oracle: observation.
+/// Escape: ESC-96.
 #[test]
 fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // Q-115, Q-120, Q-123 on a booted machine: the image carries the vault,
