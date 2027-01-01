@@ -112,7 +112,7 @@ fn named(invocation: &[u8]) -> String {
 }
 
 /// What the unit is, in words: its states, its job and its run.
-fn unit_said(activation: &Activation) -> String {
+pub(crate) fn unit_said(activation: &Activation) -> String {
     let job = activation.job.map_or_else(
         || "no job queued".to_owned(),
         |job| format!("job {job} queued"),
@@ -252,14 +252,14 @@ impl Course {
 }
 
 /// The time left until `deadline`.
-fn left(deadline: Instant) -> Duration {
+pub(crate) fn left(deadline: Instant) -> Duration {
     deadline.saturating_duration_since(Instant::now())
 }
 
 /// The next of the manager's words on the unit at `path` or on a job, as
 /// `owner`, its unique name, sends them, within `deadline`: `None` where none
 /// came in time.
-fn heard(
+pub(crate) fn heard(
     bus: &mut Connection,
     owner: &str,
     path: &UnitPath,
@@ -282,7 +282,7 @@ fn heard(
 }
 
 /// A word of the manager's the step hears.
-enum Heard {
+pub(crate) enum Heard {
     /// A change of the unit.
     Changed(Activation),
     /// A job's end.
@@ -390,7 +390,11 @@ pub(crate) fn fresh_run(
 /// The unit at `path` as the manager on `bus` answers it now, within
 /// `deadline`: what the manager said while the call waited came before its
 /// answer, older than it, and is passed over.
-fn state(bus: &mut Connection, path: &UnitPath, deadline: Instant) -> Result<Activation, Failed> {
+pub(crate) fn state(
+    bus: &mut Connection,
+    path: &UnitPath,
+    deadline: Instant,
+) -> Result<Activation, Failed> {
     let now = unit::activation(path)?.on(bus, left(deadline))?;
     while bus.kept().is_some() {}
     Ok(now)

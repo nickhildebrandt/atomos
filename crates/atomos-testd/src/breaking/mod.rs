@@ -485,8 +485,10 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<(ByItsKind, Outcome), Stri
     let fault = match (kind, fields) {
         // Not built yet, and holding all the same: as the claim inside it.
         ("unbuilt", [_, inner, rest @ ..]) => return by_its_kind(inner, rest),
-        // A probe refused on purpose: as the claim inside it.
-        (crate::refusals::PROVOKING, [_, _, _, inner, rest @ ..]) => {
+        // A probe refused on purpose, or a claim asked once its unit's start
+        // is over: as the claim inside it.
+        (crate::refusals::PROVOKING, [_, _, _, inner, rest @ ..])
+        | (atomos_test_world::patience::ONCE_STARTED, [_, _, inner, rest @ ..]) => {
             return by_its_kind(inner, rest);
         }
         ("file-equals" | "file-contains", [path, _]) => {

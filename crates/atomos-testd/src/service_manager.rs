@@ -75,6 +75,10 @@ pub(crate) enum Failed {
     /// instead, in words.
     #[error("{0}")]
     Unnamed(String),
+    /// A unit whose start was waited for was still starting -- a job
+    /// queued, or activating -- past the deadline: how it stood, in words.
+    #[error("{0}")]
+    Unstarted(String),
     /// A run's deadline lies past what the monotonic clock counts from
     /// now.
     #[error("{0:?} from now is past what the clock counts")]
@@ -340,7 +344,7 @@ fn freezer(bus: &mut Connection, name: &str) -> Result<String, Failed> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use std::time::Duration;
 
     use atomos_dbus::message::{Kind, Message};
@@ -449,7 +453,7 @@ mod tests {
 
     /// The four properties of a unit's course of runs: `active` in `sub`,
     /// job `job` queued -- none where 0 --, its run sixteen bytes of `run`.
-    fn course(active: &str, sub: &str, job: u32, run: u8) -> [(String, Value); 4] {
+    pub(crate) fn course(active: &str, sub: &str, job: u32, run: u8) -> [(String, Value); 4] {
         let path = |text: &str| Value::ObjectPath(ObjectPath::read(text).expect("a path"));
         [
             ("ActiveState".to_owned(), active.into()),
@@ -474,7 +478,7 @@ mod tests {
 
     /// The manager's `PropertiesChanged` of the unit interface of `unit`,
     /// saying `said` -- its course, as [`course`] says it.
-    fn changed(
+    pub(crate) fn changed(
         sender: &str,
         unit: &str,
         said: impl IntoIterator<Item = (String, Value)>,

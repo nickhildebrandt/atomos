@@ -56,8 +56,24 @@ fn in_effect<'a>(claim: &'a Expectation, key: &str) -> &'a str {
 /// What `journal:keep` holds the value in effect of `MaxRetentionSec` and
 /// the retention's unit to: the script after the value is read.
 fn kept_for(claim: &Expectation) -> &str {
-    let Check::CommandSucceeds { argv } = &claim.check else {
-        panic!("{} asks no script: {:?}", claim.id, claim.check);
+    // Asked once the timer's start, which waits for the clock, is over.
+    let Check::OnceStarted {
+        unit,
+        within,
+        claim: inside,
+    } = &claim.check
+    else {
+        panic!("{} is asked at once: {:?}", claim.id, claim.check);
+    };
+    assert_eq!(
+        (unit.as_str(), *within),
+        (
+            "atomos-time-retain-journal.timer",
+            atomos_config::schema::time::WAITER_AT_MOST
+        )
+    );
+    let Check::CommandSucceeds { argv } = &**inside else {
+        panic!("{} asks no script: {:?}", claim.id, inside);
     };
     assert!(
         argv[2].contains("s/^MaxRetentionSec=//p' | tail -n 1) && "),

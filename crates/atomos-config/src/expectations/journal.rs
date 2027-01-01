@@ -203,8 +203,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 /// counted the run done -- by a run that then ended well -- carries no
 /// `_SYSTEMD_INVOCATION_ID` (seen 2026-12-30, two of five starts of a
 /// unit with `PrivatePIDs=yes` on one machine). Started here, as the timer
-/// starts it only at its hour and the claim is asked from the boot on. Broken by journald told to keep the days itself
-/// again, mended by taking that away.
+/// starts it only at its hour and the claim is asked from the boot on,
+/// once the timer's start -- which waits for `time-sync.target`, as every
+/// timer on the calendar does -- is over, as its manager says it: asked
+/// before, the timer was inactive, and held only as the settling asked it
+/// again (QA's protection matrix on 1e482aeb1c7). Broken by journald told
+/// to keep the days itself again, mended by taking that away.
 fn kept_for(config: &Config) -> Expectation {
     let days = config.journal_keeps();
     let program = crate::schema::time::PROGRAM;
@@ -234,7 +238,11 @@ fn kept_for(config: &Config) -> Expectation {
             "retention.security_evidence",
             Some(config.retention.security_evidence.at),
         ),
-        check: in_effect("MaxRetentionSec", &held),
+        check: Check::OnceStarted {
+            unit: format!("{RETENTION}.timer"),
+            within: crate::schema::time::WAITER_AT_MOST,
+            claim: Box::new(in_effect("MaxRetentionSec", &held)),
+        },
     }
 }
 

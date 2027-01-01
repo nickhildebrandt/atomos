@@ -1388,6 +1388,33 @@ fn a_provoking_claim_says_its_refusal_before_the_claim_inside_it() {
     );
 }
 
+/// Requirement: a claim asked once a unit's start is over says the unit
+/// and the seconds its start is waited for before the claim inside it --
+/// each wait around the next, as docs/boot/testd.md writes `once-started`.
+/// Technique: example, one wait and two. Oracle: docs/boot/testd.md's
+/// kinds.
+#[test]
+fn a_claim_asked_once_a_unit_s_start_is_over_says_the_unit_and_its_seconds_first() {
+    let inside = Check::CommandSucceeds {
+        argv: vec!["sh".to_owned(), "-c".to_owned(), "true".to_owned()],
+    };
+    let once = |unit: &str, claim: Check| Check::OnceStarted {
+        unit: unit.to_owned(),
+        within: 200,
+        claim: Box::new(claim),
+    };
+    assert_eq!(
+        write(&[claim(once("a.timer", inside.clone()))]),
+        "area:facet\t2\thostname:17:11\tonce-started\ta.timer\t200\tcommand-succeeds\tsh\t-c\t\
+         true\n"
+    );
+    assert_eq!(
+        write(&[claim(once("a.service", once("b.target", inside)))]),
+        "area:facet\t2\thostname:17:11\tonce-started\ta.service\t200\tonce-started\tb.target\t\
+         200\tcommand-succeeds\tsh\t-c\ttrue\n"
+    );
+}
+
 #[test]
 fn the_devices_translated_claim_is_its_kind_alone() {
     // Oracle: docs/boot/testd.md's `devices-translated`, which takes no
@@ -2168,6 +2195,11 @@ fn of_the_machine() -> Vec<Check> {
         Check::Provoking {
             provoked: atomos_test_world::refusal::Provoked::of("seccomp", "errno", "socket")
                 .expect("declared"),
+            claim: Box::new(Check::CommandSucceeds { argv: Vec::new() }),
+        },
+        Check::OnceStarted {
+            unit: String::new(),
+            within: 0,
             claim: Box::new(Check::CommandSucceeds { argv: Vec::new() }),
         },
         Check::PathIs {
