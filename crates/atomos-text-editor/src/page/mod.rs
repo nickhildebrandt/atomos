@@ -1049,8 +1049,16 @@ async fn idle_save(document: &Document, target: Option<&gio::File>) -> Result<()
     document.save(target).await
 }
 
-/// The moment `changed` in the person's zone, as the locale writes a date
-/// and a time (`%c`): when a restored draft was last changed.
+/// How a restored draft's bar writes when it was last changed: the
+/// weekday, the day, the month and the year, and the time of day, as Files
+/// writes the moment a version was kept ("Friday, 1 January 2027, 01:28");
+/// never the C library's `%c`, which in the C locale a machine has by
+/// default writes a log's form ("Fri Jan  1 01:28:24 2027"), its day padded
+/// by a figure space.
+pub const CHANGED_FORMAT: &str = "%A, %-e %B %Y, %R";
+
+/// The moment `changed` in the person's zone, as [`CHANGED_FORMAT`]
+/// writes it: when a restored draft was last changed.
 #[must_use]
 pub fn changed_at(changed: std::time::SystemTime) -> String {
     let seconds = changed
@@ -1059,6 +1067,6 @@ pub fn changed_at(changed: std::time::SystemTime) -> String {
             i64::try_from(since.as_secs()).unwrap_or(i64::MAX)
         });
     glib::DateTime::from_unix_local(seconds)
-        .and_then(|at| at.format("%c"))
+        .and_then(|at| at.format(CHANGED_FORMAT))
         .map_or_else(|_| String::new(), |text| text.to_string())
 }
