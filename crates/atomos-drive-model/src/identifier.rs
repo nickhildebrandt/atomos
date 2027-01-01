@@ -27,15 +27,19 @@ pub struct Unread {
 }
 
 /// `text` read as 32 lower-case hexadecimal digits, the one way a number
-/// of 128 bits is written.
+/// of 128 bits is written, by the one reader of hexadecimal (decision
+/// 0053): a digit in upper case, a sign, or a length other than 32 is
+/// refused.
 fn bits(text: &str, holds: &'static str) -> Result<u128, Unread> {
-    let lower = text
-        .bytes()
-        .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
-    match u128::from_str_radix(text, 16) {
-        Ok(number) if text.len() == 32 && lower => Ok(number),
-        _ => Err(Unread { holds }),
-    }
+    atomos_hexadecimal::decode::<[u8; 16]>(text)
+        .map(u128::from_be_bytes)
+        .map_err(|_| Unread { holds })
+}
+
+/// `number` as 32 lower-case hexadecimal digits, by the one writer of
+/// hexadecimal (decision 0053).
+fn write_bits(formatter: &mut fmt::Formatter<'_>, number: u128) -> Result<(), fmt::Error> {
+    formatter.write_str(&atomos_hexadecimal::encode(number.to_be_bytes()))
 }
 
 /// `text` read as a decimal number without a sign or a leading zero, the
@@ -56,7 +60,7 @@ pub struct Space(pub u128);
 
 impl fmt::Display for Space {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{:032x}", self.0)
+        write_bits(formatter, self.0)
     }
 }
 
@@ -82,7 +86,7 @@ impl Node {
 
 impl fmt::Display for Node {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{:032x}", self.0)
+        write_bits(formatter, self.0)
     }
 }
 
@@ -101,7 +105,7 @@ pub struct Device(pub u128);
 
 impl fmt::Display for Device {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{:032x}", self.0)
+        write_bits(formatter, self.0)
     }
 }
 
