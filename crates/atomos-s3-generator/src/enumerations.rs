@@ -23,7 +23,7 @@ use crate::Error;
 use crate::catalogue::{NAMESPACE, defined};
 use crate::documentation::{inner, outer};
 use crate::model::{ENUM_VALUE, Model};
-use crate::naming::{camel, ident, is_identifier};
+use crate::naming::{camel, ident, is_type_name};
 use crate::pins::Served;
 
 /// The enumerations the operations `served` reach, by their absolute
@@ -98,13 +98,13 @@ fn enumeration(model: &Model, name: &str) -> Result<TokenStream, Error> {
     let unidentified = |text: &str| Error::Identifier {
         name: text.to_owned(),
     };
-    if !is_identifier(short) {
+    if !is_type_name(short) {
         return Err(unidentified(short));
     }
     let mut values: Vec<(String, String)> = Vec::new();
     for (member, traits) in &shape.members.0 {
         let variant = camel(member);
-        if !is_identifier(&variant) {
+        if !is_type_name(&variant) {
             return Err(unidentified(member));
         }
         let word = traits.text(ENUM_VALUE).unwrap_or(member).to_owned();

@@ -156,7 +156,7 @@ pub(crate) const fn doubled(ids: &[&'static str]) -> Option<&'static str> {
     while later < ids.len() {
         let mut earlier = 0;
         while earlier < later {
-            if same(ids[earlier], ids[later]) {
+            if atomos_namespace::same(ids[earlier].as_bytes(), ids[later].as_bytes()) {
                 return Some(ids[later]);
             }
             earlier += 1;
@@ -221,22 +221,6 @@ const fn dotted(bytes: &[u8]) -> bool {
         [b'.', rule @ ..] => canonical(section) && canonical(rule),
         _ => false,
     }
-}
-
-/// Whether `left` and `right` are one text.
-const fn same(left: &str, right: &str) -> bool {
-    let (left, right) = (left.as_bytes(), right.as_bytes());
-    if left.len() != right.len() {
-        return false;
-    }
-    let mut index = 0;
-    while index < left.len() {
-        if left[index] != right[index] {
-            return false;
-        }
-        index += 1;
-    }
-    true
 }
 
 #[cfg(test)]
