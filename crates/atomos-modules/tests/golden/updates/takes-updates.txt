@@ -716,13 +716,19 @@ profile "atomos-update-report" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-update mr,
-  # BindReadOnlyPaths (its own /run)=/run/atomos-update-floor /run/atomos-update-restart
+  # BindReadOnlyPaths (its own /run)=/run/atomos-update-floor /run/atomos-update-restart /run/atomos-update-waiting /run/log/journal
   /run/atomos-update-floor r,
   /run/atomos-update-floor/ r,
   /run/atomos-update-floor/** r,
   /run/atomos-update-restart r,
   /run/atomos-update-restart/ r,
   /run/atomos-update-restart/** r,
+  /run/atomos-update-waiting r,
+  /run/atomos-update-waiting/ r,
+  /run/atomos-update-waiting/** r,
+  /run/log/journal r,
+  /run/log/journal/ r,
+  /run/log/journal/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
   owner /tmp/** rwkl,
@@ -759,6 +765,9 @@ profile "atomos-update-restart" {
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-update mr,
+  # RuntimeDirectory=atomos-update-waiting
+  /run/atomos-update-waiting/ rwkl,
+  /run/atomos-update-waiting/** rwkl,
   # ReadOnlyPaths=/run/atomos-update-restart /etc/atomos/update /sys/fs/cgroup/base.slice/base-agent.slice/atomos-update-restart.service/memory.peak
   /run/atomos-update-restart r,
   /run/atomos-update-restart/ r,
@@ -1645,6 +1654,8 @@ PrivatePIDs=yes
 TemporaryFileSystem=/run
 BindReadOnlyPaths=-/run/atomos-update-floor
 BindReadOnlyPaths=-/run/atomos-update-restart
+BindReadOnlyPaths=-/run/atomos-update-waiting
+BindReadOnlyPaths=-/run/log/journal
 TimeoutStartSec=1min
 
 # Decided by atomos, not by the service (§12).
@@ -1703,6 +1714,7 @@ KillSignal=SIGKILL
 User=atomos-restart
 Group=atomos-restart
 PrivatePIDs=yes
+RuntimeDirectory=atomos-update-waiting
 ReadOnlyPaths=/run/atomos-update-restart /etc/atomos/update -/sys/fs/cgroup/base.slice/base-agent.slice/atomos-update-restart.service/memory.peak
 
 # Decided by atomos, not by the service (§12).
