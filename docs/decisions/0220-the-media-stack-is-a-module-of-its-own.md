@@ -14,7 +14,9 @@ the sound server) · [measurement
 [the module's page](../modules/media.md) · **Amended by:**
 [0253](0253-realtime-scheduling-is-granted-by-a-service-of-its-own.md) (point 3:
 the grant is `atomos-realtime`'s, not the login daemon's), [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) (points 1,
-5 and 6: atomos Media in GStreamer's place)
+5 and 6: atomos Media in GStreamer's place); the owner's
+D-20261229-1147-10 and D-20261230-0011-2 (points 5 and 6: one FFmpeg build,
+block ffmpegone, 2027-01-01)
 
 **Amended 2026-12-22** (the coordinator; block systemusers): the sound
 services are a person's alone. Every service manager reads the user units,
@@ -103,6 +105,23 @@ manager, not of the person's. Points 4, 5 and 6 and the amendment of
   of the person's session (`Environment=`, from the one list
   `atomos_program_manifest::SessionEnvironment`), not in
   `/etc/environment.d/61-atomos-media.conf`, which is gone.
+
+**Amended 2027-01-01** (block ffmpegone; the owner's D-20261229-1147-10
+and D-20261230-0011-2; [decision
+0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md) as
+amended 2027-01-01): point 5 as amended on 2026-12-26 reads: with a
+desktop session the module lays the worker `atomos-media-host` and
+FFmpeg's one build (`libav*` under FFmpeg's own names, every codec in it,
+those under patent pools among them), with the libraries it links (dav1d,
+libopus, libvorbis, LAME, libvpx, SVT-AV1, libva and libdrm); no consent
+decides it. There is no `_pool` build, no `libav*_pool` and no worker
+`atomos-media-host-pool`. The VA-API drivers stay the graphics
+categories'. Point 6 as amended on 2026-12-26 reads: claims of what
+point 5 lays, the one build and its one worker, each by its name,
+pointed at the desktop session's line. The
+amendment of 2026-12-27 stands beside both: its "Point 5, the ranks"
+speaks of GStreamer's sets alone, while they are still laid, and its
+"Point 6, claims" of the sound services, which keep their claims.
 
 ## Context
 

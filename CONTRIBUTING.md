@@ -597,25 +597,24 @@ What each row holds beyond the table:
   key read from a file, no batch of snapshots destroyed as one.
 - **`atomos-media-codec`** (to come, MC; [decision
   0399](docs/decisions/0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)):
-  the one place atomos talks to FFmpeg -- libavcodec, libavformat,
-  libavutil and libswresample of atomos's own build, dav1d behind
-  libavcodec, and libavfilter with its named source stages for the
-  converter (libswscale is not built: decision 0399 as amended
-  2026-12-27, the one renderer `atomos-media-render` scales, crops, turns
-  and converts colour) -- linked in an image only by
-  atomos Media's confined worker, `atomos-media-host`, and the same program
-  linked to the `_pool` build, and on the build VMs by test code (the test
-  kit's corpus generator and the metadata engine's decoding oracle; the
-  owner, 2026-12-26 22:40 and 22:50, D-20261226-2240 and -2250, in the
-  coordinator's ruling D-20261226-2311). Its `unsafe` is in five
-  submodules of `raw` -- `ffi` (refusing a libavcodec major other than the
-  pinned one), `io`, `frame`, `pool`, `hardware` --, a sixth the owner
-  granted, libswresample's calls for atomos Media's one sample-rate
-  conversion (2026-12-27 15:26, D-20261227-1526-40; decision 0399 as
-  amended 2026-12-27, its item 6), which the block samplerateconversion
-  names and builds, and, by decision 0422, the generated `handles.rs` and
-  the hand `macros.rs`, both inside `raw`; a submodule beyond these goes
-  to the coordinator before it is built.
+  the one place atomos talks to FFmpeg -- libavcodec, libavformat, libavutil
+  and libswresample of atomos's own build, dav1d behind libavcodec, and
+  libavfilter with its named source stages for the converter (libswscale is
+  not built: decision 0399 as amended 2026-12-27, the one renderer
+  `atomos-media-render` scales, crops, turns and converts colour) -- linked
+  in an image only by atomos Media's confined worker, `atomos-media-host`
+  (one FFmpeg build, decision 0399 as amended 2027-01-01), and on the build
+  VMs by test code (the test kit's corpus generator and the metadata
+  engine's decoding oracle; the owner, 2026-12-26 22:40 and 22:50,
+  D-20261226-2240 and -2250, in the coordinator's ruling D-20261226-2311).
+  Its `unsafe` is in five submodules of `raw` -- `ffi` (refusing a
+  libavcodec major other than the pinned one), `io`, `frame`, `pool`,
+  `hardware` --, a sixth the owner granted, libswresample's calls for atomos
+  Media's one sample-rate conversion (2026-12-27 15:26, D-20261227-1526-40;
+  decision 0399 as amended 2026-12-27, its item 6), which the block
+  samplerateconversion names and builds, and, by decision 0422, the
+  generated `handles.rs` and the hand `macros.rs`, both inside `raw`; a
+  submodule beyond these goes to the coordinator before it is built.
 
 A further binding crate is argued on its own, never a widening of a row:
 a row of the table, a row of the generator's table where it is generated,

@@ -1,11 +1,15 @@
-# FFmpeg 9.1, the corpus build: what the pool build carries, and the
+# FFmpeg 9.1, the corpus build: what the one build carries, and the
 # BSD-licensed encoders the test kit's corpus generator needs -- OpenH264,
-# Kvazaar, libtheora, FFmpeg's own WavPack, PCM and raw encoders --
-# libswscale with the scale filter for the references, and the ffmpeg
-# program that runs them (decision 0399, point 4: "built on the build VMs
-# for atomos-testkit's corpus generator alone and carried by no image").
-# Its libraries are named libavcodec_corpus.so.63 and so on. x264 and x265
-# stay out (GPL). Its components are the component list's, build corpus.
+# Kvazaar, libtheora, FFmpeg's own WavPack, PCM and raw encoders, and its
+# own encoders and muxers of the formats file playback took from GStreamer
+# (fmt-1: MPEG-1 and MPEG-2 video, MP2, AC-3, E-AC-3, MPEG-4 Part 2, H.263,
+# DV, WMV 7 and 8, WMA 1 and 2, Motion JPEG; the program stream, AVI, AIFF,
+# DV, ASF and 3GP) -- libswscale with the scale filter for the references,
+# and the ffmpeg program that runs them (decision 0399, point 4: "built on
+# the build VMs for atomos-testkit's corpus generator alone and carried by
+# no image"). Its libraries are named libavcodec_corpus.so.63 and so on.
+# x264 and x265 stay out (GPL). Its components are the component list's,
+# build corpus.
 # 10-bit HEVC is no source of its libkvazaar encoder: Kvazaar's bit depth
 # is fixed when it is compiled (src/kvazaar.h:90-91@v2.3.2) and FFmpeg
 # 9.1's libkvazaar encoder takes 8-bit 4:2:0 alone
@@ -20,9 +24,9 @@
 # below what atomos's verifier counts, and ffmpeg.org's
 # ffmpeg-9.1.tar.xz.pq.asc, two OpenPGP version-6 signatures of a
 # post-quantum key, is not read yet (`unsigned:` below; brief
-# 03-ffmpegpqsignature). The three builds -- ffmpeg,
-# ffmpeg-pool, ffmpeg-corpus -- are of this one release and differ only by
-# their switches and their components.
+# 03-ffmpegpqsignature). The two builds -- ffmpeg and ffmpeg-corpus, the
+# test kit's -- are of this one release and differ only by their switches
+# and their components.
 #
 # The configure script is FFmpeg's own (the `configure` kind): it reads no
 # CC of the environment, so the plan gives the recipe's compilers as its
@@ -166,8 +170,8 @@ build:
       - enable: libtheora
         verified_in: ["configure:290", "configure:2112", "configure:7362"]
         reason: {decision: "0399"}
-      # Its libraries under names of their own, beside the royalty-free
-      # build's: libavcodec_corpus.so.63 (decision 0399 point 8).
+      # Its libraries under names of their own, beside the one build's on a
+      # build VM: libavcodec_corpus.so.63 (decision 0399 point 4).
       - set: build-suffix
         value: _corpus
         define: BUILDSUF

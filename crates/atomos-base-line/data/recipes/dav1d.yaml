@@ -1,8 +1,8 @@
-# dav1d 1.6.0, VideoLAN's AV1 decoder, libdav1d.so.7. Consumer: FFmpeg
-# 9.1's builds (ffmpeg, ffmpeg-pool, ffmpeg-corpus), through libavcodec's
-# `libdav1d` decoder: AV1 played in software, with dav1d's own frame
-# threads (decision 0399, point 4; roadmap M24.23); on the graphics card AV1
-# goes through FFmpeg's `av1` decoder with VA-API instead.
+# dav1d 1.6.0, VideoLAN's AV1 decoder, libdav1d.so.7. Consumer: FFmpeg 9.1's
+# builds (ffmpeg and ffmpeg-corpus), through libavcodec's `libdav1d`
+# decoder: AV1 played in software, with dav1d's own frame threads (decision
+# 0399, point 4; roadmap M24.23); on the graphics card AV1 goes through
+# FFmpeg's `av1` decoder with VA-API instead.
 #
 # The library alone is built: its command-line player and its test
 # programs are switched off (enable_tools, enable_tests); its examples and

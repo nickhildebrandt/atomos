@@ -21,7 +21,9 @@ D-20261227-1526-40, D-20261227-1526-41 and D-20261227-1555-4 (2026-12-27,
 quoted in the amendment after point 12); [0421](0421-one-picture-library-of-atomos-s-own.md)
 (point 4: FFmpeg's native decoders read GIF, AVIF, HEIC and the rare
 still formats in the worker); the owner, 2026-12-29 (D-20261229-1147-10,
-roadmap M3.356: point 8's consent gone, below) ·
+roadmap M3.356: point 8's consent gone, below); the block ffmpegone,
+2027-01-01 (D-20261229-1147-10 and D-20261230-0011-2: one FFmpeg build;
+fmt-1 and fmt-2: file playback's formats; amendment of 2027-01-01) ·
 **Supersedes in part:**
 [0111](0111-the-sound-recorder-records-through-gstreamer.md) (its means:
 GStreamer by `gstreamer-rs`) · **Amends:**
@@ -56,6 +58,11 @@ R22.19 (rewritten) and R22.1 and R6.3 (the exceptions named), CONTRIBUTING
 > 01-ffmpegrecipe's and uimediahost1's to settle under decision 0318 (one
 > content per name); until then point 6's "follow the consent" reads
 > "are decoded on the card where its driver can".
+>
+> **Amended 2027-01-01** (block ffmpegone; D-20261229-1147-10 and
+> D-20261230-0011-2): the choice is made -- FFmpeg is one build with every
+> codec in it, under its own library names; no `_pool` build and no second
+> worker (the amendment of 2027-01-01 below).
 
 ## Context
 
@@ -701,3 +708,98 @@ queued briefs 06-mediatools, 47-udfmedia, 05-appconfine3, 05-disksview,
   closed form by `atomos-colour` inside the worker; metadata is read by
   the metadata engine in the app, never from FFmpeg (decision 0233), the
   pair of "Consequences" above holding for stills as for video.
+
+### 2027-01-01: one FFmpeg build, and the formats file playback takes from GStreamer
+
+**One build** (the owner, D-20261229-1147-10 and D-20261230-0011-2; block
+ffmpegone, roadmap M24.23). The amendment of 2026-12-29 above left two
+builds or one to the recipe's blocks; the owner's rule of 2026-12-30 -- "No
+licence is ever a reason to build a thing twice; every part uses the
+others, cleanly, as the book says" -- closes two builds as an option, and
+D-20261229-1147-10 ("no switch and no question: whoever builds an atomos
+image agrees") left the royalty-free build no image to go to. So:
+
+- Point 8 is void: there is one build, `libav*` under FFmpeg's own names
+  (no `--build-suffix`), with one worker, `atomos-media-host`, in every
+  image with atomos Media. It carries H.264's, HEVC's and AAC's decoders,
+  parsers, VA-API accelerations and encoders, which point 4 put in the
+  `_pool` build alone; `atomos-media-host-pool` and the names `_pool` are
+  built by no one, and no format is refused by a consent's name.
+- Point 6's "follow the consent": every codec is decoded on the graphics
+  card where its driver can.
+- The recipe `ffmpeg-pool` and its reproducibility build go; `ffmpeg` is
+  the one build (component list build `image`), and `ffmpeg-corpus` stays
+  the test kit's alone (point 4; decision 0318 point 5).
+
+**The first list's new lines, each with the purpose "file playback"**
+(fmt-1 (a), the coordinator, D-20261230-1909; D-20261227-0926-4, "at least
+as good as GStreamer in every case, special formats included"). Point 4's
+list gains the decoders of MPEG-1 and MPEG-2 video, MP2 (`mp2float`, the
+one that mixes in floating point), AC-3, E-AC-3, LPCM (`pcm_dvd`), MPEG-4
+Part 2, H.263, AMR narrow and wide band, A-law, mu-law and big-endian PCM,
+DV, WMV 7, 8 and 9 (`wmv1`, `wmv2`, `wmv3`), VC-1 and WMA 1, 2, Pro,
+Lossless and Voice; the demuxers of the MPEG program stream, AVI, AIFF,
+DV, ASF and AMR; and the parsers of MPEG video, MPEG-4 Part 2, H.263 and
+VC-1. `mpeg1video` is there because the program stream's and the
+transport stream's parser names MPEG-1 video apart from MPEG-2
+(`libavcodec/mpegvideo_parser.c:150@n9.1`). WavPack's decoder and demuxer,
+which four lines of the list carried under roadmap M24.23 with no word of
+this record, are point 4's too. The corpus build gains the encoders and
+muxers of these formats where FFmpeg 9.1 has them: 9.1 names the program
+stream's muxer `mpeg1system` and 3GP's `tgp`; it has no native encoder
+of AMR, WMV 9 or VC-1, or WMA Pro, Lossless or Voice.
+
+**Everything else Debian's GStreamer played** (fmt-2 (a), the
+coordinator's ruling of 2026-12-31 17:1x). The list is a measurement:
+GStreamer 1.26's registry with the sets the images carried (base, good,
+bad, ugly, libav), read in a throwaway Debian 13 root on two build VMs on
+2027-01-01, each decoder and demuxer its playback plugs put in FFmpeg
+9.1's names (the base line's `tests/fixtures/gstreamer/plays.tsv`, 298
+components). Every one is the one build's, with the purpose "file
+playback", or left out in the list's `left_out` with why -- a test holds
+both. With them come the parsers of the codecs now played and VA-API's
+accelerations of H.263, MPEG-2, MPEG-4 Part 2, VC-1, WMV 9 and VVC (point
+6). Left out:
+
+- DTS (`dca`), Dolby TrueHD with MLP, Apple ProRes and MS-MPEG4 versions 1
+  to 3: until the owner answers pat-1 on their patents; each an open
+  departure from D-20261227-0926-4 in the list.
+- Motion JPEG (`mjpeg`): a Motion JPEG video's frames are decoded by
+  `atomos-jpeg` in the worker, on the camera's one path, never by FFmpeg
+  (fmt-1; the last point below). FFmpeg demuxes such a stream in AVI, MOV
+  or a multipart file.
+- Twelve picture codecs of video tracks, each an open departure from
+  D-20261227-0926-4 in the list until its frames play (the coordinator's
+  ruling 1 on this block's review, 2027-01-01; carrier: the brief
+  05-ownframes, roadmap M22.831). The frames of a PNG, TIFF or JPEG 2000
+  video track (a screen recording in MOV, an MXF or MJ2 file) are decoded
+  in the worker by atomos's own `atomos-png`, `atomos-tiff` and
+  `atomos-jpeg2000` (decision 0421 point 2), as Motion JPEG's are by
+  `atomos-jpeg`, never by FFmpeg. BMP, PCX, SGI, Sun Rasterfile and PGMYUV
+  frames and the JPEG variants MJPEG-B, MxPEG, Sunplus JPEG (`sp5x`) and
+  AMV are judged in that brief by what Debian's GStreamer really played,
+  each one it played given its path.
+- The decoders another decoder of the same codec is found before
+  (`aac_fixed`, `ac3_fixed`, `mp3`, `mp3adu`, `mp3on4`, `mpegvideo`):
+  never chosen, so not built (point 4, built minimal); and `mp2`, which
+  would be found before `mp2float`, the one that mixes in floating point.
+
+GStreamer elements the measurement found with no FFmpeg 9.1 component to
+take their place, so that nothing is lost unsaid: MIDI (`fluiddec`,
+`wildmididec`, `midiparse`), tracker modules (`modplug`, `openmptdec`) and
+game music (`gmedec`), each of which FFmpeg reads only through a foreign
+library; SID tunes (`siddec`); CEA-708 captions (`cc708overlay`; FFmpeg's
+`ccaption` reads CEA-608 alone); the PARIS and XI sound files of
+`sfdec`; SVG (`rsvgdec`) and WebP (`webpdec`), atomos's own (0421); and
+adaptive streaming (`dashdemux`, `hlsdemux`, `mssdemux`), which needs the
+network point 4 turns off. SVG and WebP files are read by atomos's own
+crates. The rest are open departures from D-20261227-0926-4, for the
+owner; their one carrier row is roadmap M22.832.
+
+The amendment of 2026-12-27 (decision 0421) above: its second point
+gains one sentence, the frames of a Motion JPEG video are decoded by
+`atomos-jpeg` in the worker, and those of a PNG, TIFF or JPEG 2000 video
+by `atomos-png`, `atomos-tiff` and `atomos-jpeg2000` there; and its first
+point's "HEIC (the `_pool`
+build's HEVC alone)" reads "HEIC (the one build's HEVC)", as decision
+0421 point 3 does by its amendment of 2027-01-01.

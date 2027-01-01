@@ -470,7 +470,7 @@ mod tests {
                 "disable: static",
                 "enable: vp9-highbitdepth",
                 "disable: stripping\noutput: STRIPTYPE\nrecords: nostrip",
-                "set: build-suffix\nvalue: _pool\ndefine: BUILDSUF\nrecords: '\"_pool\"'",
+                "set: build-suffix\nvalue: _corpus\ndefine: BUILDSUF\nrecords: '\"_corpus\"'",
                 "set: pkg-config-name\nvalue: x\noutput: PKGCONF",
                 "enable: libdav1d\ndefine: CONFIG_LIBDAV1D",
             ],
@@ -486,7 +486,7 @@ mod tests {
                     "1"
                 ),
                 asked("--disable-stripping", "output STRIPTYPE", "nostrip"),
-                asked("--build-suffix=_pool", "define BUILDSUF", "\"_pool\""),
+                asked("--build-suffix=_corpus", "define BUILDSUF", "\"_corpus\""),
                 asked("--pkg-config-name=x", "output PKGCONF", "x"),
                 asked("--enable-libdav1d", "define CONFIG_LIBDAV1D", "1"),
             ]
@@ -564,7 +564,7 @@ mod tests {
                 "{switch}"
             );
         }
-        let listed = "  components: {list: ffmpeg, build: royalty-free}\n";
+        let listed = "  components: {list: ffmpeg, build: image}\n";
         assert!(
             refused(&configure(listed, &["disable: static"]))
                 .contains("exactly where it turns every other one off")
@@ -590,12 +590,12 @@ mod tests {
         );
     }
 
-    const LIST: &str = "builds: [royalty-free, pool]\ncomponents:\n  - decoder: vp9\n    from: \
-                        royalty-free\n    purpose: VP9 playback\n    reason: {decision: \"0399\"}\n    \
-                        verified_in: [a:1]\n  - bsf: vp9_superframe_split\n    from: royalty-free\n    \
+    const LIST: &str = "builds: [image, corpus]\ncomponents:\n  - decoder: vp9\n    from: \
+                        image\n    purpose: VP9 playback\n    reason: {decision: \"0399\"}\n    \
+                        verified_in: [a:1]\n  - bsf: vp9_superframe_split\n    from: image\n    \
                         selected: true\n    purpose: the VP9 decoder needs it\n    reason: {upstream: \
-                        [configure:3313]}\n    verified_in: [configure:3313]\n  - decoder: h264\n    \
-                        from: pool\n    purpose: H.264 playback\n    reason: {decision: \"0399\"}\n    \
+                        [configure:3313]}\n    verified_in: [configure:3313]\n  - encoder: rawvideo\n    \
+                        from: corpus\n    purpose: raw references\n    reason: {decision: \"0399\"}\n    \
                         verified_in: [a:2]\n";
 
     /// Requirement: a build's components are its switches only once its
@@ -613,7 +613,7 @@ mod tests {
         let text = configure(
             "  compiler: {verified_in: [configure:1]}\n  licence: {define: FFMPEG_LICENSE, \
              records: '\"LGPL version 2.1 or later\"', verified_in: [configure:8623]}\n  \
-             components: {list: ffmpeg, build: pool}\n",
+             components: {list: ffmpeg, build: corpus}\n",
             &["disable: everything"],
         );
         let mut build = built(&text);
@@ -643,10 +643,14 @@ mod tests {
                 asked(
                     "--disable-everything",
                     "components",
-                    "bsf vp9_superframe_split, decoder h264, decoder vp9"
+                    "bsf vp9_superframe_split, decoder vp9, encoder rawvideo"
                 ),
                 asked("--enable-decoder=vp9", "define CONFIG_VP9_DECODER", "1"),
-                asked("--enable-decoder=h264", "define CONFIG_H264_DECODER", "1"),
+                asked(
+                    "--enable-encoder=rawvideo",
+                    "define CONFIG_RAWVIDEO_ENCODER",
+                    "1"
+                ),
             ]
         );
         assert!(
@@ -682,13 +686,12 @@ mod tests {
                 .to_string()
                 .contains("already")
         );
-        let mut corpus = built(&text.replace("build: pool", "build: corpus"));
+        let mut pool = built(&text.replace("build: corpus", "build: pool"));
         assert!(
-            corpus
-                .listed(&list)
+            pool.listed(&list)
                 .expect_err("unlisted build")
                 .to_string()
-                .contains("corpus: no build")
+                .contains("pool: no build")
         );
         let mut meson = built("meson: {}\n");
         assert!(meson.unlisted().is_none() && meson.listed(&list).is_ok());

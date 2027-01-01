@@ -1,0 +1,310 @@
+# What Debian 13's GStreamer plays, in FFmpeg 9.1's names (fmt-2 (a), the
+# coordinator's ruling of 2026-12-31 17:1x; brief ffmpegone). Measured: the
+# registry of GStreamer 1.26.2 with the sets the images carried (base, good,
+# bad 1.26.2, ugly 1.26.3, libav 1.26.2 over libavcodec 7.1.6), in a
+# throwaway Debian 13 root on atomos-build7 and atomos-build11, 2027-01-01
+# (the two registries equal). Each row: a decoder or demuxer GStreamer's
+# playback plugs -- rank marginal or above, klass Decoder or Demuxer -- and
+# the elements that play it: gst-libav's by its own name (avdec_<decoder>,
+# avdemux_<demuxer>); another by its sink caps, where they meet an avdec
+# element's or an avmux element's; element(caps) where none meets them and
+# the caps name the format (raw sound by its sample format). Elements with
+# no FFmpeg 9.1 component are in decision 0399's amendment of 2027-01-01.
+decoder	aac	avdec_aac faad
+decoder	aac_fixed	avdec_aac_fixed faad
+decoder	aac_latm	avdec_aac_latm
+decoder	aasc	avdec_aasc
+decoder	ac3	a52dec avdec_ac3
+decoder	ac3_fixed	a52dec avdec_ac3_fixed
+decoder	adpcm_4xm	avdec_adpcm_4xm
+decoder	adpcm_adx	avdec_adpcm_adx
+decoder	adpcm_ct	avdec_adpcm_ct
+decoder	adpcm_ea	avdec_adpcm_ea
+decoder	adpcm_ea_maxis_xa	avdec_adpcm_ea_maxis_xa
+decoder	adpcm_ea_r1	avdec_adpcm_ea_r1
+decoder	adpcm_ea_r2	avdec_adpcm_ea_r2
+decoder	adpcm_ea_r3	avdec_adpcm_ea_r3
+decoder	adpcm_ea_xas	avdec_adpcm_ea_xas
+decoder	adpcm_g722	avdec_g722
+decoder	adpcm_g726	avdec_g726
+decoder	adpcm_ima_amv	avdec_adpcm_ima_amv
+decoder	adpcm_ima_dk3	avdec_adpcm_ima_dk3
+decoder	adpcm_ima_dk4	avdec_adpcm_ima_dk4
+decoder	adpcm_ima_ea_eacs	avdec_adpcm_ima_ea_eacs
+decoder	adpcm_ima_ea_sead	avdec_adpcm_ima_ea_sead
+decoder	adpcm_ima_iss	avdec_adpcm_ima_iss
+decoder	adpcm_ima_oki	avdec_adpcm_ima_oki
+decoder	adpcm_ima_qt	avdec_adpcm_ima_qt
+decoder	adpcm_ima_smjpeg	avdec_adpcm_ima_smjpeg
+decoder	adpcm_ima_wav	adpcmdec avdec_adpcm_ima_wav
+decoder	adpcm_ima_ws	avdec_adpcm_ima_ws
+decoder	adpcm_ms	adpcmdec avdec_adpcm_ms
+decoder	adpcm_sbpro_2	avdec_adpcm_sbpro_2
+decoder	adpcm_sbpro_3	avdec_adpcm_sbpro_3
+decoder	adpcm_sbpro_4	avdec_adpcm_sbpro_4
+decoder	adpcm_swf	avdec_adpcm_swf
+decoder	adpcm_thp	avdec_adpcm_thp
+decoder	adpcm_xa	avdec_adpcm_xa
+decoder	adpcm_yamaha	avdec_adpcm_yamaha
+decoder	aic	avdec_aic
+decoder	alac	avdec_alac
+decoder	amrnb	amrnbdec avdec_amrnb
+decoder	amrwb	amrwbdec avdec_amrwb
+decoder	amv	avdec_amv
+decoder	ape	avdec_ape
+decoder	aptx	avdec_aptx
+decoder	aptx_hd	avdec_aptx_hd
+decoder	asv1	avdec_asv1
+decoder	asv2	avdec_asv2
+decoder	atrac1	avdec_atrac1
+decoder	atrac3	avdec_atrac3
+decoder	avs	avdec_avs
+decoder	bmp	avdec_bmp
+decoder	cavs	avdec_cavs
+decoder	cfhd	avdec_cfhd
+decoder	cinepak	avdec_cinepak
+decoder	cljr	avdec_cljr
+decoder	cook	avdec_cook
+decoder	cscd	avdec_camstudio
+decoder	cyuv	avdec_cyuv
+decoder	dca	avdec_dca dtsdec
+decoder	dnxhd	avdec_dnxhd
+decoder	dsd_lsbf	avdec_dsd_lsbf
+decoder	dsd_lsbf_planar	avdec_dsd_lsbf_planar
+decoder	dsd_msbf	avdec_dsd_msbf
+decoder	dsd_msbf_planar	avdec_dsd_msbf_planar
+decoder	dvaudio	avdec_dvaudio
+decoder	dvbsub	dvbsuboverlay(subpicture/x-dvb)
+decoder	dvdsub	dvdspu(subpicture/x-dvd)
+decoder	dvvideo	avdec_dvvideo dvdec
+decoder	eac3	avdec_eac3
+decoder	eightbps	avdec_8bps
+decoder	eightsvx_exp	sfdec(audio/x-svx)
+decoder	eightsvx_fib	sfdec(audio/x-svx)
+decoder	ffv1	avdec_ffv1
+decoder	ffvhuff	avdec_ffvhuff
+decoder	flac	avdec_flac flacdec
+decoder	flashsv	avdec_flashsv
+decoder	flashsv2	avdec_flashsv2
+decoder	flic	avdec_flic
+decoder	flv	avdec_flv
+decoder	fourxm	avdec_4xm
+decoder	fraps	avdec_fraps
+decoder	g729	avdec_g729
+decoder	gif	avdec_gif
+decoder	gsm	avdec_gsm gsmdec
+decoder	gsm_ms	avdec_gsm_ms gsmdec
+decoder	h261	avdec_h261
+decoder	h263	avdec_h263
+decoder	h263i	avdec_h263i
+decoder	h263p	avdec_h263p
+decoder	h264	avdec_h264 openh264dec
+decoder	hap	avdec_hap
+decoder	hevc	avdec_h265 libde265dec
+decoder	huffyuv	avdec_huffyuv
+decoder	idcin	avdec_idcinvideo
+decoder	imc	avdec_imc
+decoder	indeo2	avdec_indeo2
+decoder	indeo3	avdec_indeo3
+decoder	indeo4	avdec_indeo4
+decoder	indeo5	avdec_indeo5
+decoder	interplay_dpcm	avdec_interplay_dpcm
+decoder	interplay_video	avdec_interplayvideo
+decoder	jpeg2000	avdec_jpeg2000 openjpegdec
+decoder	kmvc	avdec_kmvc
+decoder	lagarith	avdec_lagarith
+decoder	loco	avdec_loco
+decoder	m101	avdec_m101
+decoder	mace3	avdec_mace3
+decoder	mace6	avdec_mace6
+decoder	mdec	avdec_mdec
+decoder	metasound	avdec_metasound
+decoder	mimic	avdec_mimic
+decoder	mjpeg	avdec_mjpeg jpegdec
+decoder	mjpegb	avdec_mjpegb
+decoder	mlp	avdec_mlp
+decoder	mmvideo	avdec_mmvideo
+decoder	mp1float	avdec_mp1float mpg123audiodec
+decoder	mp2float	avdec_mp2float mpg123audiodec
+decoder	mp3	avdec_mp3 mpg123audiodec
+decoder	mp3adu	avdec_mp3adu
+decoder	mp3adufloat	avdec_mp3adufloat
+decoder	mp3float	avdec_mp3float mpg123audiodec
+decoder	mp3on4	avdec_mp3on4
+decoder	mp3on4float	avdec_mp3on4float
+decoder	mpc7	avdec_mpc7
+decoder	mpc8	avdec_mpc8
+decoder	mpeg2video	avdec_mpeg2video mpeg2dec
+decoder	mpeg4	avdec_mpeg4
+decoder	mpegvideo	avdec_mpegvideo mpeg2dec
+decoder	msmpeg4v1	avdec_msmpeg4v1
+decoder	msmpeg4v2	avdec_msmpeg4v2
+decoder	msmpeg4v3	avdec_msmpeg4
+decoder	msrle	avdec_msrle
+decoder	mss1	avdec_mss1
+decoder	mss2	avdec_mss2
+decoder	msvideo1	avdec_msvideo1
+decoder	mszh	avdec_mszh
+decoder	mxpeg	avdec_mxpeg
+decoder	nellymoser	avdec_nellymoser
+decoder	nuv	avdec_nuv
+decoder	opus	avdec_opus opusdec
+decoder	pam	avdec_pam pnmdec
+decoder	pbm	avdec_pbm
+decoder	pcm_alaw	alawdec(audio/x-alaw)
+decoder	pcm_bluray	dvdlpcmdec(audio/x-private-ts-lpcm)
+decoder	pcm_dvd	dvdlpcmdec(audio/x-private1-lpcm)
+decoder	pcm_f32be	raw(audio/x-raw format=F32BE)
+decoder	pcm_f32le	raw(audio/x-raw format=F32LE)
+decoder	pcm_f64be	raw(audio/x-raw format=F64BE)
+decoder	pcm_f64le	raw(audio/x-raw format=F64LE)
+decoder	pcm_mulaw	mulawdec(audio/x-mulaw)
+decoder	pcm_s16be	raw(audio/x-raw format=S16BE)
+decoder	pcm_s16le	raw(audio/x-raw format=S16LE)
+decoder	pcm_s24be	raw(audio/x-raw format=S24BE)
+decoder	pcm_s24le	raw(audio/x-raw format=S24LE)
+decoder	pcm_s32be	raw(audio/x-raw format=S32BE)
+decoder	pcm_s32le	raw(audio/x-raw format=S32LE)
+decoder	pcm_s8	raw(audio/x-raw format=S8)
+decoder	pcm_s8_planar	sfdec(audio/x-svx)
+decoder	pcm_u16be	raw(audio/x-raw format=U16BE)
+decoder	pcm_u16le	raw(audio/x-raw format=U16LE)
+decoder	pcm_u24be	raw(audio/x-raw format=U24BE)
+decoder	pcm_u24le	raw(audio/x-raw format=U24LE)
+decoder	pcm_u32be	raw(audio/x-raw format=U32BE)
+decoder	pcm_u32le	raw(audio/x-raw format=U32LE)
+decoder	pcm_u8	raw(audio/x-raw format=U8)
+decoder	pcx	avdec_pcx
+decoder	pgm	avdec_pgm pnmdec
+decoder	pgmyuv	avdec_pgmyuv
+decoder	pgssub	dvdspu(subpicture/x-pgs)
+decoder	png	avdec_png pngdec
+decoder	ppm	avdec_ppm
+decoder	prores	avdec_prores
+decoder	qcelp	avdec_qcelp
+decoder	qdm2	avdec_qdm2
+decoder	qdraw	avdec_qdraw
+decoder	qoi	avdec_qoi
+decoder	qpeg	avdec_qpeg
+decoder	qtrle	avdec_qtrle
+decoder	ra_144	avdec_real_144
+decoder	ra_288	avdec_real_288
+decoder	rawvideo	y4mdec(video/x-raw)
+decoder	roq	avdec_roqvideo
+decoder	roq_dpcm	avdec_roq_dpcm
+decoder	rpza	avdec_rpza
+decoder	rv10	avdec_rv10
+decoder	rv20	avdec_rv20
+decoder	rv30	avdec_rv30
+decoder	rv40	avdec_rv40
+decoder	s302m	avdec_s302m
+decoder	sbc	sbcdec(audio/x-sbc)
+decoder	sgi	avdec_sgi
+decoder	shorten	avdec_shorten
+decoder	sipr	avdec_sipr
+decoder	siren	sirendec(audio/x-siren)
+decoder	smc	avdec_smc
+decoder	sol_dpcm	avdec_sol_dpcm
+decoder	sp5x	avdec_sp5x
+decoder	speedhq	avdec_speedhq
+decoder	speex	speexdec(audio/x-speex)
+decoder	sunrast	avdec_sunrast
+decoder	svq1	avdec_svq1
+decoder	svq3	avdec_svq3
+decoder	targa	avdec_targa
+decoder	tiff	avdec_tiff
+decoder	truehd	avdec_truehd
+decoder	truemotion1	avdec_truemotion1
+decoder	truemotion2	avdec_truemotion2
+decoder	truespeech	avdec_truespeech
+decoder	tscc	avdec_camtasia
+decoder	tscc2	avdec_tscc2
+decoder	tta	avdec_tta
+decoder	twinvq	avdec_twinvq
+decoder	ulti	avdec_ultimotion
+decoder	vc1	avdec_vc1
+decoder	vcr1	avdec_vcr1
+decoder	vmdaudio	avdec_vmdaudio
+decoder	vmdvideo	avdec_vmdvideo
+decoder	vmnc	avdec_vmnc vmncdec
+decoder	vp3	avdec_vp3
+decoder	vp5	avdec_vp5
+decoder	vp6	avdec_vp6
+decoder	vp6a	avdec_vp6a
+decoder	vp6f	avdec_vp6f
+decoder	vp8	avdec_vp8 vp8alphadecodebin vp8dec
+decoder	vp9	avdec_vp9 vp9alphadecodebin vp9dec
+decoder	vqa	avdec_vqavideo
+decoder	vvc	avdec_h266
+decoder	wmalossless	avdec_wmalossless
+decoder	wmapro	avdec_wmapro
+decoder	wmav1	avdec_wmav1
+decoder	wmav2	avdec_wmav2
+decoder	wmavoice	avdec_wmavoice
+decoder	wmv1	avdec_wmv1
+decoder	wmv2	avdec_wmv2
+decoder	wmv3	avdec_wmv3
+decoder	wnv1	avdec_wnv1
+decoder	ws_snd1	avdec_ws_snd1
+decoder	xan_dpcm	avdec_xan_dpcm
+decoder	xan_wc3	avdec_xan_wc3
+decoder	xan_wc4	avdec_xan_wc4
+decoder	xl	avdec_xl
+decoder	xma1	avdec_xma1
+decoder	xma2	avdec_xma2
+decoder	zmbv	avdec_zmbv
+demuxer	aiff	aiffparse avdemux_aiff
+demuxer	ape	avdemux_ape
+demuxer	asf	asfdemux
+demuxer	au	auparse
+demuxer	avi	avidemux
+demuxer	avs	avdemux_avs
+demuxer	bfstm	avdemux_bfstm
+demuxer	brstm	avdemux_brstm
+demuxer	daud	avdemux_daud
+demuxer	dsf	avdemux_dsf
+demuxer	dv	dvdemux
+demuxer	ea	avdemux_ea
+demuxer	flic	flxdec(video/x-fli)
+demuxer	flv	flvdemux
+demuxer	fourxm	avdemux_4xm
+demuxer	gif	avdemux_gif
+demuxer	gxf	avdemux_gxf
+demuxer	idcin	avdemux_idcin
+demuxer	iff	avdemux_iff sfdec(audio/x-svx)
+demuxer	ipmovie	avdemux_ipmovie
+demuxer	ircam	sfdec(audio/x-ircam)
+demuxer	ivf	avdemux_ivf ivfparse
+demuxer	matroska	matroskademux
+demuxer	mm	avdemux_mm
+demuxer	mmf	avdemux_mmf
+demuxer	mov	qtdemux
+demuxer	mp3	id3demux
+demuxer	mpc	avdemux_mpc
+demuxer	mpc8	avdemux_mpc8
+demuxer	mpegps	mpegpsdemux
+demuxer	mpegts	tsdemux
+demuxer	mpjpeg	multipartdemux(multipart/x-mixed-replace)
+demuxer	mxf	avdemux_mxf mxfdemux
+demuxer	nistsphere	sfdec(audio/x-nist)
+demuxer	nsv	avdemux_nsv
+demuxer	nut	avdemux_nut
+demuxer	nuv	avdemux_nuv
+demuxer	ogg	oggdemux
+demuxer	pva	avdemux_pva
+demuxer	rm	rademux(application/x-pn-realaudio) rmdemux(application/vnd.rn-realmedia)
+demuxer	sds	sfdec(audio/x-sds)
+demuxer	segafilm	avdemux_film_cpk
+demuxer	smacker	avdemux_smk
+demuxer	sol	avdemux_sol
+demuxer	str	avdemux_psxstr
+demuxer	tta	avdemux_tta
+demuxer	vmd	avdemux_vmd
+demuxer	voc	avdemux_voc sfdec(audio/x-voc)
+demuxer	w64	sfdec(audio/x-w64)
+demuxer	wav	wavparse
+demuxer	wc3	avdemux_wc3movie
+demuxer	wsaud	avdemux_wsaud
+demuxer	wsvqa	avdemux_wsvqa
+demuxer	xwma	avdemux_xwma
+demuxer	yuv4mpegpipe	avdemux_yuv4mpegpipe y4mdec
