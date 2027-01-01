@@ -19,13 +19,14 @@
 //! proves nothing ([`Outcome::Refused`]), or answered otherwise
 //! ([`Outcome::Otherwise`]).
 
-use std::io::ErrorKind;
+use std::fmt::Display;
+use std::io::{ErrorKind, Read, Write};
 use std::net::{IpAddr, SocketAddr, TcpStream, UdpSocket};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::revocation::{Checked, Unchecked};
-use atomos_cryptography::tls::{Client, Uninterrupted};
+use atomos_cryptography::tls::{Client, Socket, Uninterrupted};
 use atomos_dns::message::{self, CLASS_IN, Data, Flag, Flags, Message, Question, TYPE_A};
 use atomos_error::said;
 
@@ -145,13 +146,26 @@ fn asked_over_tls(
         .parse()
         .map_err(|_| Failing::from(format!("`{address}` is no address")))?;
     let at = SocketAddr::new(address, port);
-    let query = question(name)?;
     let stream = TcpStream::connect_timeout(&at, WITHIN).map_err(|error| {
         Failing::of(
             Some(error.kind()),
             format!("no connection to {at}: {}", said(&error)),
         )
     })?;
+    spoken(client, stream, at, proven, name, among)
+}
+
+/// `name` asked over TLS on `stream`, connected to the resolver at `at`,
+/// proving `proven` by the roots `client` trusts, and its answer judged.
+fn spoken<S: Socket + Read + Write>(
+    client: &Client,
+    stream: S,
+    at: impl Display,
+    proven: &str,
+    name: &str,
+    among: &str,
+) -> Result<Answer, Failing> {
+    let query = question(name)?;
     let mut bounded = Uninterrupted::new(stream, WITHIN);
     let started = Instant::now();
     bounded.set_deadline(Some(started + WITHIN));
@@ -253,13 +267,14 @@ fn judged(name: &str, among: &str, reply: &[u8]) -> Answer {
 #[cfg(test)]
 mod tests {
     use std::net::{Ipv4Addr, SocketAddr, TcpListener, UdpSocket};
+    use std::os::unix::net::UnixStream;
     use std::sync::Arc;
 
     use atomos_cryptography::tls::revocation::{Authority, Checked, Unchecked};
     use atomos_cryptography::tls::{Client, Server};
     use atomos_dns::message::{self, CLASS_IN, Data, Message, Record};
 
-    use super::{Answer, first_nameserver};
+    use super::{Answer, Failing, first_nameserver};
 
     /// The name a test's resolver over TLS proves, as a project's router's.
     const PROVEN: &str = "gw.lan.office.example.com";
@@ -304,14 +319,9 @@ mod tests {
         at
     }
 
-    /// A resolver over TLS on the loopback, proving [`PROVEN`] by the test
-    /// world's authority, that answers one question with `addresses`: its
-    /// port, and a client that trusts that authority alone.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "a test's own server accepts its own client (decision 0381)"
-    )]
-    fn resolver_over_tls(addresses: Vec<Ipv4Addr>) -> (u16, Client) {
+    /// A resolver's server over TLS, proving [`PROVEN`] by the test world's
+    /// authority, and a client that trusts that authority alone.
+    fn resolver_over_tls() -> (Arc<Server>, Client) {
         let world = atomos_engine::world::signed_naming(
             std::time::SystemTime::now(),
             &[],
@@ -330,18 +340,6 @@ mod tests {
             )
             .expect("a server"),
         );
-        let listener = TcpListener::bind("127.0.0.1:0").expect("a port");
-        let port = listener.local_addr().expect("its address").port();
-        std::thread::spawn(move || {
-            for stream in listener.incoming().flatten() {
-                let Ok(mut tls) = server.accept(stream) else {
-                    continue;
-                };
-                if let Ok(Some(query)) = atomos_dns::tcp::read(&mut tls) {
-                    let _ = atomos_dns::tcp::write(&mut tls, &replied(&query, &addresses));
-                }
-            }
-        });
         let authority = atomos_engine::world::authority().expect("the world's authority");
         let client = Client::trusting_only(
             authority.as_bytes(),
@@ -349,7 +347,23 @@ mod tests {
             Checked::Not(Unchecked::TestAuthority),
         )
         .expect("a client");
-        (port, client)
+        (server, client)
+    }
+
+    /// The asker's end of a stream whose other end `server` serves over
+    /// TLS, answering one question with `addresses`.
+    fn answering(server: &Arc<Server>, addresses: Vec<Ipv4Addr>) -> UnixStream {
+        let (ours, theirs) = UnixStream::pair().expect("a pair");
+        let server = Arc::clone(server);
+        std::thread::spawn(move || {
+            let Ok(mut tls) = server.accept(theirs) else {
+                return;
+            };
+            if let Ok(Some(query)) = atomos_dns::tcp::read(&mut tls) {
+                let _ = atomos_dns::tcp::write(&mut tls, &replied(&query, &addresses));
+            }
+        });
+        ours
     }
 
     /// Technique: partition of resolv.conf(5)'s lines. Oracle: resolv.conf(5)
@@ -427,18 +441,23 @@ mod tests {
     #[test]
     fn a_name_asked_over_tls_holds_only_of_the_name_proven_and_an_address_named() {
         let gateway = Ipv4Addr::new(192, 168, 10, 1);
-        let (port, client) = resolver_over_tls(vec![gateway]);
-        let held = super::over_tls(&client, ("127.0.0.1", port), PROVEN, PROVEN, "192.168.10.1");
+        let (server, client) = resolver_over_tls();
+        let asked = |proven: &str, among: &str| {
+            super::spoken(
+                &client,
+                answering(&server, vec![gateway]),
+                "a test's resolver",
+                proven,
+                PROVEN,
+                among,
+            )
+            .unwrap_or_else(Failing::answer)
+        };
+        let held = asked(PROVEN, "192.168.10.1");
         assert!(matches!(&held, Answer::Ok(_)), "{held:?}");
-        let other = super::over_tls(&client, ("127.0.0.1", port), PROVEN, PROVEN, "192.168.10.2");
+        let other = asked(PROVEN, "192.168.10.2");
         assert!(matches!(&other, Answer::Failed(_)), "{other:?}");
-        let unproven = super::over_tls(
-            &client,
-            ("127.0.0.1", port),
-            "dns.google",
-            PROVEN,
-            "192.168.10.1",
-        );
+        let unproven = asked("dns.google", "192.168.10.1");
         assert!(matches!(&unproven, Answer::Refused(_)), "{unproven:?}");
         let closed = TcpListener::bind("127.0.0.1:0").expect("a port");
         let nobody = closed.local_addr().expect("its address").port();
