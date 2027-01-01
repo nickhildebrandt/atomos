@@ -2408,6 +2408,10 @@ name = "drive_toplevel_tag"
 path = "targets/drive_toplevel_tag.rs"
 
 [[bin]]
+name = "drive_dialog"
+path = "targets/drive_dialog.rs"
+
+[[bin]]
 name = "read_window_layouts"
 path = "targets/read_window_layouts.rs"
 

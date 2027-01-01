@@ -21,6 +21,11 @@
 //! off every output. The cascade runs left to right: the desktop speaks no
 //! language written from right to left (D-20261227-2016), so none is
 //! mirrored, as Mutter mirrors it for one.
+//!
+//! A modal dialog attached to its parent (the desktop's `dialog` module) is
+//! not placed a third down but centred on its parent both ways, and held to
+//! the work area the same way, wherever its parent goes (`constraints.c`,
+//! `constrain_modal_dialog`): [`attached`].
 
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 
@@ -66,6 +71,27 @@ pub fn place(
                     .saturating_add(parent.size.height.saturating_sub(size.height) / 3),
             )
         },
+    );
+    hold(Rectangle::new(chosen, size), work)
+}
+
+/// Where a modal dialog of `size` attached to `parent`, its parent's window
+/// geometry, goes on the work area `work`: centred on its parent across and
+/// down, then held to the work area.
+#[must_use]
+pub fn attached(
+    size: Size<Logical>,
+    parent: Rectangle<Logical>,
+    work: Rectangle<Logical>,
+) -> Point<Logical> {
+    // In i64, where a side and a half of i32 fit, then brought into i32.
+    let centred = |start: i32, parent: i32, length: i32| {
+        let centred = i64::from(start) + i64::from(parent / 2) - i64::from(length / 2);
+        i32::try_from(centred).unwrap_or(if centred < 0 { i32::MIN } else { i32::MAX })
+    };
+    let chosen = Point::new(
+        centred(parent.location.x, parent.size.width, size.width),
+        centred(parent.location.y, parent.size.height, size.height),
     );
     hold(Rectangle::new(chosen, size), work)
 }
@@ -216,7 +242,7 @@ mod tests {
     use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
     use proptest::prelude::*;
 
-    use super::{CASCADE_STEP, floating_size, hold, maximised_at_first, place};
+    use super::{CASCADE_STEP, attached, floating_size, hold, maximised_at_first, place};
 
     fn rect(x: i32, y: i32, width: i32, height: i32) -> Rectangle<Logical> {
         Rectangle::new(Point::new(x, y), Size::new(width, height))
@@ -294,6 +320,45 @@ mod tests {
         assert_eq!(
             place(Size::new(400, 700), WORK, Some(parent), &[]),
             Point::new(300, 67)
+        );
+    }
+
+    /// Verifies: M22.7 (attached modal dialogs as gnome-shell's default
+    /// attaches them). Technique: example. Oracle: Mutter 51's
+    /// `constrain_modal_dialog`: the parent's frame's x plus half its
+    /// width less half the dialog's, likewise down, then the screen's
+    /// constraints.
+    #[test]
+    fn an_attached_dialog_is_centred_on_its_parent_both_ways_and_held_to_the_work_area() {
+        let parent = rect(100, 100, 800, 600);
+        assert_eq!(
+            attached(Size::new(400, 300), parent, WORK),
+            Point::new(100 + 400 - 200, 100 + 300 - 150)
+        );
+        // Odd sides halve as Mutter's integer division halves them.
+        assert_eq!(
+            attached(Size::new(401, 301), rect(0, 40, 801, 601), WORK),
+            Point::new(400 - 200, 40 + 300 - 150)
+        );
+        // A parent half off the work area: the dialog held on it.
+        assert_eq!(
+            attached(Size::new(400, 300), rect(-600, 700, 800, 600), WORK),
+            Point::new(0, 800 - 300)
+        );
+        // Larger than the work area: its corner on it.
+        assert_eq!(
+            attached(Size::new(2000, 1000), parent, WORK),
+            Point::new(0, 32)
+        );
+        // A parent reckoned past either end of i32: held from that end.
+        let far = i32::MAX;
+        assert_eq!(
+            attached(Size::new(100, 100), rect(far, far, far, far), WORK),
+            Point::new(1180, 700)
+        );
+        assert_eq!(
+            attached(Size::new(far, far), rect(i32::MIN, i32::MIN, 0, 0), WORK),
+            Point::new(0, 32)
         );
     }
 
@@ -380,6 +445,41 @@ mod tests {
             if width <= work_width && height <= work_height {
                 prop_assert!(i64::from(at.x) + i64::from(width) <= i64::from(x) + i64::from(work_width));
                 prop_assert!(i64::from(at.y) + i64::from(height) <= i64::from(y) + i64::from(work_height));
+            }
+        }
+
+        /// Verifies: M22.7's property, no window ever off all outputs, for
+        /// an attached modal dialog. Technique: property over any parent,
+        /// anywhere, and any work area. Oracle: the work area itself; and
+        /// Mutter's centring where the dialog fits whole beside a parent
+        /// on the work area.
+        #[test]
+        fn an_attached_dialog_is_never_off_the_work_area(
+            (width, height) in (1..i32::MAX, 1..i32::MAX),
+            (x, y, work_width, work_height) in (any::<i32>(), any::<i32>(), 1..4096, 1..4096),
+            parent in rects(),
+        ) {
+            let work = rect(x, y, work_width, work_height);
+            let at = attached(Size::new(width, height), parent, work);
+            prop_assert!(work.contains(at), "{at:?} off {work:?}");
+            let within = |start: i32, length: i32, area_start: i32, area: i32| {
+                i64::from(start) >= i64::from(area_start)
+                    && i64::from(start) + i64::from(length) <= i64::from(area_start) + i64::from(area)
+            };
+            if width <= work_width && height <= work_height {
+                prop_assert!(within(at.x, width, x, work_width));
+                prop_assert!(within(at.y, height, y, work_height));
+            }
+            // Centred, where the centred place needs no holding.
+            let centred = (
+                i64::from(parent.location.x) + i64::from(parent.size.width / 2) - i64::from(width / 2),
+                i64::from(parent.location.y) + i64::from(parent.size.height / 2) - i64::from(height / 2),
+            );
+            if let (Ok(cx), Ok(cy)) = (i32::try_from(centred.0), i32::try_from(centred.1))
+                && within(cx, width, x, work_width)
+                && within(cy, height, y, work_height)
+            {
+                prop_assert_eq!(at, Point::new(cx, cy));
             }
         }
     }
