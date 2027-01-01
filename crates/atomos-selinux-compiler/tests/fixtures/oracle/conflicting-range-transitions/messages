@@ -1,0 +1,4 @@
+Conflicting Range transition rules
+Binary policy creation failed at /cases/conflicting-range-transitions/policy.cil:29
+Failed to generate binary
+Failed to build policydb

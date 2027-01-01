@@ -414,6 +414,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-unit-file | yes | yes | yes | yes |
 | atomos-hexadecimal | yes | no -- a codec over bytes and text, held against the standard library's formatting and parsing by its unit, property and doc tests, and by the 94 crates that write and read hexadecimal through it | yes | yes |
 | atomos-selinux-policy | yes | yes | yes | yes |
+| atomos-selinux-compiler | no -- every module held through its public interface, by the tests of `tests/`, as the policy module is to call it | yes | yes | no -- it reads no input; the model's one reader is atomos-selinux-policy's, fuzzed by read_selinux_policy |
 | atomos-web-model | yes | yes | yes | yes |
 | atomos-collection | yes | yes | yes | yes |
 | atomos-lookup | yes | yes | yes | no -- it reads no input: a table over the standard library's, held to a BTreeMap's order by its property test for any order of insertion, and its refusal of std's tables proved by Clippy over its integration test |

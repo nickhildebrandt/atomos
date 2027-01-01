@@ -1,0 +1,39 @@
+[package]
+name = "atomos-selinux-compiler"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "atomos's SELinux policy compiler: the typed policy model's names resolved as CIL resolves them, its attributes expanded to their types and its rules to the pairs of types they reach, and every neverallow proven over what the policy grants, a violation refused naming both rules by their reasons; linked by the policy module alone"
+
+[package.metadata.atomos]
+domain = "build"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The typed model of the policy atomos writes, which the compiler takes
+# (D-20261229-2247; roadmap M4.311).
+atomos-selinux-policy = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The SHA-256 of the text the oracle was handed, by the one cryptography
+# library, and written as hexadecimal by the one codec.
+atomos-cryptography = { workspace = true }
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+atomos-hexadecimal = { workspace = true }
+# The cases handed to the oracle held as goldens, blessed by ATOMOS_BLESS=1
+# alone (§5d rule 32), and the configuration every property test runs by
+# (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Policies drawn at random, their expansion held to the sets' own algebra
+# (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

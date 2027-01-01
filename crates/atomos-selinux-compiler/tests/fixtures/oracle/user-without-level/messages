@@ -1,0 +1,6 @@
+User system_u does not have a default level
+Invalid user at /cases/user-without-level/policy.cil:15
+Failed to verify cil database
+Failed to verify cil database
+Post process failed
+Failed to compile cildb: -1

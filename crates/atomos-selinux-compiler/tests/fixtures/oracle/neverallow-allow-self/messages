@@ -1,0 +1,8 @@
+neverallow check failed at /cases/neverallow-allow-self/policy.cil:8
+  (neverallow kernel_t kernel_t (file (execute)))
+    <root>
+    allow at /cases/neverallow-allow-self/policy.cil:7
+      (allow domain self (file (execute)))
+
+Failed to generate binary
+Failed to build policydb
