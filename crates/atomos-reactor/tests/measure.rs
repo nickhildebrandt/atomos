@@ -11,6 +11,13 @@
 //! each variant's medians. A measurement, run by hand on a quiet machine
 //! and recorded with the machine's load (measurements 0395, 0525, 0568);
 //! never a gate.
+//!
+//! Beside the race, what serving large answers and holding silent
+//! connections costs (measurement 0591): a fast reader's answers of 64 MiB
+//! under a bound on what the kernel holds unsent, its time here and its
+//! system calls by `strace -f -c` around the program, in a network
+//! namespace whose loopback delays (netem); and silent TLS connections
+//! held, for DHAT to count at its peak around the program.
 
 use std::io::{Read as _, Write as _};
 use std::net::{Ipv4Addr, SocketAddr, TcpStream};
@@ -194,8 +201,11 @@ const TURN: Timespec = Timespec {
 /// The bare loop over `acceptor`'s TLS.
 fn bare(acceptor: Acceptor) -> Box<dyn Served> {
     let any = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+    // The reactor's own bound on what the kernel holds unsent, as its
+    // listeners have it.
+    let unsent = atomos_reactor::Bounds::default().unsent;
     let (listeners, address) =
-        atomos_reactor::sockets::listeners(any, 4, 1_024, None).expect("the listeners");
+        atomos_reactor::sockets::listeners(any, 4, 1_024, None, unsent).expect("the listeners");
     let acceptor = Arc::new(acceptor);
     let stop = Arc::new(AtomicBool::new(false));
     let threads = listeners
@@ -549,4 +559,126 @@ fn a_given_socket_s_connections_pass_a_busy_thread_by() {
         waited * 2 <= BURST,
         "{waited} of {BURST} waited behind the busy thread"
     );
+}
+
+/// What names the bound on unsent bytes a round of the large answers runs
+/// under: bytes, or none where it is unset or no number.
+const UNSENT_VARIABLE: &str = "ATOMOS_REACTOR_UNSENT";
+
+/// The body of each large answer: 8 MiB held once.
+const LARGE: usize = 8 << 20;
+
+/// The large answers a fast reader asks at once.
+const LARGE_ANSWERS: usize = 8;
+
+/// A reactor of one thread on the loopback, on the test's first
+/// processor, serving `service` -- over TLS under `tls` where it is given
+/// -- under the default bounds as `bounds` changes them.
+fn one_thread<S: Service>(
+    service: S,
+    tls: Option<Acceptor>,
+    bounds: impl FnOnce(&mut atomos_reactor::Bounds),
+) -> Reactor {
+    let mut config = Config::new(Listening::Bound(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))));
+    let thread = atomos_syscall::thread::gettid().expect("the thread's ID");
+    let mine = atomos_syscall::process::sched_getaffinity(thread).expect("the processors");
+    config.processors = Some(vec![mine[0]]);
+    config.tls = tls;
+    bounds(&mut config.bounds);
+    Reactor::start(config, service).expect("started")
+}
+
+/// Verifies: REQ-SERVING-16 (the unsent bound's price), measurement 0591.
+/// Technique: scenario, a fast reader of eight answers of 8 MiB. Oracle:
+/// observation, the time taken and strace's count of the calls.
+///
+/// One thread sends eight answers of 8 MiB to a reader that takes them as
+/// fast as it can, the kernel holding at most `ATOMOS_REACTOR_UNSENT`
+/// bytes of them unsent (none, where it is unset): how long they take,
+/// and, under `strace -f -c`, the sends and waits they cost.
+#[test]
+#[ignore = "a measurement: run it with --ignored when the unsent bound is chosen again, with --nocapture in a release build, in a network namespace of its own whose loopback delays (netem), once for each bound ATOMOS_REACTOR_UNSENT names, and under strace -f -c for its system calls (measurement 0591)"]
+fn large_answers_to_a_fast_reader_are_measured_under_a_bound_on_unsent_bytes() {
+    let unsent = std::env::var(UNSENT_VARIABLE)
+        .ok()
+        .and_then(|bytes| bytes.parse().ok())
+        .unwrap_or(std::num::NonZeroU32::MAX);
+    let page = Page {
+        body: Arc::from(vec![b'z'; LARGE]),
+    };
+    let reactor = one_thread(page, None, |bounds| {
+        bounds.unsent = unsent;
+        bounds.output = LARGE_ANSWERS * (LARGE + HEAD.len());
+    });
+    let stream = TcpStream::connect(reactor.address().expect("an address")).expect("connected");
+    let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
+    let began = Instant::now();
+    stream
+        .write_all(&b"\r\n\r\n".repeat(LARGE_ANSWERS))
+        .expect("asked");
+    let mut left = LARGE_ANSWERS * (LARGE + HEAD.len());
+    let mut room = vec![0; 1 << 20];
+    while left > 0 {
+        let want = room.len().min(left);
+        let count = stream.read(&mut room[..want]).expect("answered");
+        assert!(count > 0, "the answers ended {left} bytes short");
+        left -= count;
+    }
+    let seconds = began.elapsed().as_secs_f64();
+    let mebibytes = (LARGE_ANSWERS * LARGE) >> 20;
+    println!(
+        "unsent bound {unsent}: {mebibytes} MiB in {seconds:.3} s, {:.1} MiB/s",
+        f64::from(u32::try_from(mebibytes).unwrap_or(u32::MAX)) / seconds
+    );
+    reactor.stop().expect("stopped");
+}
+
+/// What names how many silent TLS connections a round holds.
+const SILENT_VARIABLE: &str = "ATOMOS_REACTOR_SILENT";
+
+/// Each connection told on `told` as it is accepted.
+struct Told(std::sync::mpsc::Sender<()>);
+
+impl Service for Told {
+    type Handler = Answering;
+
+    fn connected(&self, _thread: usize, _peer: &Peer) -> Answering {
+        let _ = self.0.send(());
+        Answering {
+            body: Arc::from(BODY),
+        }
+    }
+}
+
+/// Verifies: REQ-SERVING-16 (no session for a connection that has said
+/// nothing), measurement 0591. Technique: scenario, connections that say
+/// nothing. Oracle: observation, DHAT's bytes at the peak.
+///
+/// A reactor of one thread over TLS holds `ATOMOS_REACTOR_SILENT`
+/// connections that have sent nothing, each accepted, while DHAT counts
+/// the bytes the process holds at its peak.
+#[test]
+#[ignore = "a measurement: run it with --ignored when a silent connection's memory is counted again, under valgrind --tool=dhat, once with ATOMOS_REACTOR_SILENT 0 and once 200, the difference at the peak divided by the connections (measurement 0591)"]
+fn silent_tls_connections_are_held_for_dhat_to_count_at_its_peak() {
+    let silent: usize = std::env::var(SILENT_VARIABLE)
+        .ok()
+        .and_then(|count| count.parse().ok())
+        .unwrap_or(0);
+    let (told, accepted) = std::sync::mpsc::channel();
+    let acceptor = Acceptor::self_certified("silent.test", &[]).expect("an acceptor");
+    let reactor = one_thread(Told(told), Some(acceptor), |bounds| {
+        bounds.per_source = std::num::NonZeroU32::MIN.saturating_add(1_023);
+    });
+    let address = reactor.address().expect("an address");
+    let streams: Vec<TcpStream> = (0..silent)
+        .map(|_| TcpStream::connect(address).expect("connected"))
+        .collect();
+    for _ in 0..silent {
+        accepted
+            .recv_timeout(Timeout::Start.duration())
+            .expect("accepted");
+    }
+    println!("{} silent TLS connections held", streams.len());
+    drop(streams);
+    reactor.stop().expect("stopped");
 }
