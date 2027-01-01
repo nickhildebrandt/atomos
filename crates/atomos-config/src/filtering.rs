@@ -14,7 +14,7 @@
 //!   below which they take the tracked path with every option the client
 //!   offered: a flood of forged SYNs costs a computation and no entry in the
 //!   connection table, and a client loses nothing while there is none
-//!   ([`proxied`], [`threshold`]).
+//!   ([`proxied`], [`atomos_ruleset::rules::threshold`]).
 //! - **Reverse-path filtering** drops a packet whose source this machine
 //!   would not answer through the interface it arrived on: strict on every
 //!   interface, loose on a tunnel, whose peers are routed asymmetrically by
@@ -50,7 +50,6 @@
 //! and the untracked `WireGuard` ports are on a network the internet
 //! reaches into, which IPv6 never is.
 
-use std::fmt::Write as _;
 use std::sync::LazyLock;
 
 use atomos_ip_address::{Family, Prefix, Reach, Scope};
@@ -131,16 +130,10 @@ pub const fn window_scale(most: u32, asked: u32) -> u8 {
 }
 
 /// What part of the connection table a flood of forged SYNs may hold below
-/// the SYN proxy's thresholds, every port together: a sixteenth, as much as
-/// one client's forwarded connections may hold of it (Q-156) -- 8,192
-/// entries of the least table, 41,943 of a router of 4 GiB.
-pub const FLOOD_SHARE: u64 = 16;
-
-/// How long the tracker keeps the entry of a handshake nobody completes, at
-/// the longest, in seconds: `nf_conntrack_tcp_timeout_syn_sent`, two minutes
-/// -- longer than its `syn_recv` of one, refreshed while the server sends
-/// its SYN-ACK again over 31 seconds.
-pub const HANDSHAKE_SECONDS: u64 = 120;
+/// the SYN proxy's thresholds, every port together: the ruleset's own,
+/// where the thresholds are worked out ([`atomos_ruleset::rules::threshold`],
+/// the one place), taken from there for what says it without the ruleset.
+pub const FLOOD_SHARE: u64 = atomos_ruleset::rules::FLOOD_SHARE;
 
 /// How long the tracker keeps the entry of a handshake whose SYN-ACK went
 /// back and that nobody completed, in seconds:
@@ -182,8 +175,9 @@ pub struct Proxied {
     /// The port.
     pub port: u16,
     /// The named limit its SYNs are kept from the tracker above
-    /// ([`handshake_limit`]), whose rate `atomos-connection-table` derives
-    /// from the table at every start ([`threshold`]).
+    /// ([`handshake_limit`]), whose rate the firewall's owner sizes to the
+    /// table in force as it loads the ruleset
+    /// ([`atomos_ruleset::rules::threshold`]).
     pub limit: String,
     /// Why the port is open.
     pub because: String,
@@ -206,76 +200,12 @@ pub fn proxied(config: &Config) -> Vec<Proxied> {
 }
 
 /// The name of the SYNs to `port` on `network`: `handshakes.` and both --
-/// the variable a rule names its limit by (`limit name $<name>`), the
-/// limit `atomos-connection-table` writes for the table it sizes, and,
-/// with [`LEAST_LIMIT`] after it, the image's limit for the least table.
+/// the named limit a rule names (`limit name "<name>"`), which the ruleset
+/// declares at the least table's threshold and its owner sizes to the
+/// table in force.
 #[must_use]
 pub fn handshake_limit(network: &str, port: u16) -> String {
     format!("handshakes.{network}.tcp{port}")
-}
-
-/// What follows a port's name ([`handshake_limit`]) in the name of the
-/// image's limit for the least table, which the variable of the port's
-/// name names until the start's file names another.
-pub const LEAST_LIMIT: &str = ".least";
-
-/// The rate of SYNs, a second, above which the SYN proxy answers those of
-/// one of `openings` proxied openings, on a table of `entries` -- and below
-/// which they are tracked as any other: what keeps the entries a flood
-/// below every threshold leaves in the table, for [`HANDSHAKE_SECONDS`]
-/// each, under its [`FLOOD_SHARE`]th -- 68 for one opening on the least
-/// table, half that for two, 349 for one on a router of 4 GiB -- and never
-/// less than one. A client of a port under no flood keeps every option it
-/// offered; one above it loses its window scale and SACK where it sends no
-/// timestamp, as the cookie has nowhere else to keep them: a public service
-/// that takes more SYNs than this honestly is answered by the proxy all the
-/// time. `atomos-connection-table` works the same out for its table
-/// (`atomos_connection_table::threshold`), and a property test holds the two
-/// equal (`atomos-modules`' `tests/filtering.rs`).
-#[must_use]
-pub fn threshold(entries: u64, openings: usize) -> u64 {
-    let openings = u64::try_from(openings.max(1)).unwrap_or(u64::MAX);
-    (entries / FLOOD_SHARE / HANDSHAKE_SECONDS / openings).max(1)
-}
-
-/// The text of the SYN proxy's thresholds for the least table the image
-/// carries (`atomos_connection_table::LEAST_HANDSHAKES`), for a table of
-/// `entries`: for each port's name of `limits`, a limit of that name and
-/// [`LEAST_LIMIT`] at the threshold of all of them, and the variable of the
-/// port's name, which names it.
-#[must_use]
-pub fn handshake_limits(entries: u64, limits: &[String]) -> String {
-    let rate = threshold(entries, limits.len());
-    let mut out = String::new();
-    for name in limits {
-        let _ = write!(
-            out,
-            "limit {name}{LEAST_LIMIT} {{\n\trate over {rate}/second\n}}\n\
-             define {name} = \"{name}{LEAST_LIMIT}\"\n"
-        );
-    }
-    out
-}
-
-/// The text of the thresholds written at every start
-/// (`atomos_connection_table::HANDSHAKES`), for a table of `entries`: for
-/// each port's name of `limits`, a limit of that name at the threshold of
-/// all of them, and the variable of the port's name redefined to name it --
-/// the text
-/// `atomos-connection-table` writes for the table it sizes
-/// (`atomos_connection_table::handshakes`, which a property test holds to
-/// it).
-#[must_use]
-pub fn sized_handshake_limits(entries: u64, limits: &[String]) -> String {
-    let rate = threshold(entries, limits.len());
-    let mut out = String::new();
-    for name in limits {
-        let _ = write!(
-            out,
-            "limit {name} {{\n\trate over {rate}/second\n}}\nredefine {name} = \"{name}\"\n"
-        );
-    }
-    out
 }
 
 /// Whether `opening` is one the SYN proxy answers: a TCP port on a network
@@ -566,8 +496,7 @@ pub const ESTABLISHED_DEFAULT_SECONDS: u32 = 432_000;
 #[cfg(test)]
 mod tests {
     use super::{
-        BOGONS, MARTIANS, RECEIVE_BUFFER, RECEIVE_BUFFER_ASKED, WINDOW_SCALE, bogons,
-        handshake_limit, handshake_limits, sized_handshake_limits, threshold, window_scale,
+        BOGONS, MARTIANS, RECEIVE_BUFFER, RECEIVE_BUFFER_ASKED, WINDOW_SCALE, bogons, window_scale,
     };
 
     #[test]
@@ -584,50 +513,6 @@ mod tests {
         assert_eq!(window_scale(0, 0), 0);
         // And never past RFC 7323's 14.
         assert_eq!(window_scale(u32::MAX, 0), 14);
-    }
-
-    #[test]
-    fn the_threshold_keeps_every_proxied_port_s_flood_under_a_sixteenth_of_the_table() {
-        // The least table, 131,072 entries.
-        assert_eq!(threshold(131_072, 1), 68);
-        assert_eq!(threshold(131_072, 2), 34);
-        // A router of 4 GiB, 671,088 entries.
-        assert_eq!(threshold(671_088, 1), 349);
-        // No port is one port's worth; and a great many are one SYN each.
-        assert_eq!(threshold(131_072, 0), 68);
-        assert_eq!(threshold(131_072, 10_000), 1);
-        assert_eq!(threshold(131_072, usize::MAX), 1);
-        assert_eq!(threshold(0, 1), 1);
-        for entries in [131_072_u64, 167_772, 671_088, 1 << 22] {
-            for openings in 1..=68_u64 {
-                let held = threshold(entries, usize::try_from(openings).unwrap_or(1)) * 120;
-                assert!(
-                    held * openings <= entries / 16,
-                    "{entries} {openings}: {held}"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn each_port_s_limit_is_written_at_the_threshold_of_all_of_them() {
-        let limits = [handshake_limit("fibre", 22), handshake_limit("fibre", 443)];
-        assert_eq!(
-            handshake_limits(131_072, &limits),
-            "limit handshakes.fibre.tcp22.least {\n\trate over 34/second\n}\n\
-             define handshakes.fibre.tcp22 = \"handshakes.fibre.tcp22.least\"\n\
-             limit handshakes.fibre.tcp443.least {\n\trate over 34/second\n}\n\
-             define handshakes.fibre.tcp443 = \"handshakes.fibre.tcp443.least\"\n"
-        );
-        assert_eq!(
-            sized_handshake_limits(4_194_304, &limits),
-            "limit handshakes.fibre.tcp22 {\n\trate over 1092/second\n}\n\
-             redefine handshakes.fibre.tcp22 = \"handshakes.fibre.tcp22\"\n\
-             limit handshakes.fibre.tcp443 {\n\trate over 1092/second\n}\n\
-             redefine handshakes.fibre.tcp443 = \"handshakes.fibre.tcp443\"\n"
-        );
-        assert_eq!(handshake_limits(131_072, &[]), "");
-        assert_eq!(sized_handshake_limits(131_072, &[]), "");
     }
 
     #[test]

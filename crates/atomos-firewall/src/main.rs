@@ -6,8 +6,10 @@
 
 #![forbid(unsafe_code)]
 
+use std::ops::ControlFlow;
 use std::process::ExitCode;
 
+use atomos_firewall::command_line::COMMAND_LINE;
 use atomos_firewall::program::{self, Places, Store};
 use atomos_journal::notify::{Systemd, inherited};
 use atomos_syscall_process::process::Signal;
@@ -19,24 +21,26 @@ fn main() -> ExitCode {
     // removes them, a refused one too.
     let names = std::env::var("LISTEN_FDNAMES").ok();
     let taken = atomos_syscall::io::take_inherited(&[]).map(|mut taken| taken.listening());
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
+    // Its words read by its tree: `--help` and `--version` answered, any
+    // other word refused in the journal with the usage status.
+    let identity = atomos_version::Identity::of(COMMAND_LINE.root.name);
+    if let ControlFlow::Break(status) = atomos_output::invoked_with_refusals(
+        &COMMAND_LINE,
+        &identity,
+        &mut atomos_journal::command_line_refusals(
+            &mut atomos_journal::Process,
+            atomos_journal::Priority::Error,
+        ),
+    ) {
         return ExitCode::from(status);
     }
     let mut process = atomos_journal::Process;
     let journal: &mut dyn atomos_journal::Journal = &mut process;
-    if !arguments.is_empty() {
-        program::not_serving(
-            journal,
-            format!(
-                "it takes no argument but --version, and was given {}",
-                arguments.join(" ")
-            ),
-        );
-        return ExitCode::from(2);
-    }
     ExitCode::from(program::serve(
-        Places::of_the_unit(std::env::var_os("CONFIGURATION_DIRECTORY")),
+        Places::of_the_unit(
+            std::env::var_os("CONFIGURATION_DIRECTORY"),
+            std::env::var_os("CREDENTIALS_DIRECTORY"),
+        ),
         inherited(taken, names.as_deref()),
         &Store {
             socket: std::env::var("NOTIFY_SOCKET").ok(),

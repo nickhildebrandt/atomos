@@ -40,6 +40,7 @@ fn exercise(data: &[u8]) {
                 flags: Flags::default(),
                 timeout: None,
                 size: None,
+                gc_interval: None,
             },
         )
         .expect("a set")
@@ -50,6 +51,7 @@ fn exercise(data: &[u8]) {
                 key: vec![192, 0, 2, 1],
                 ends: false,
                 timeout: None,
+                data: None,
             }],
         )
         .expect("an element");

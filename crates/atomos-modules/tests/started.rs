@@ -64,9 +64,10 @@ const LINES: [&Line; 19] = [
 /// one start line, no word, the signer module's own test holds
 /// (`src/signer.rs`), and the signer's tree runs with no word (its own
 /// test).
-const OWN: [&str; 12] = [
+const OWN: [&str; 13] = [
     "atomos-clocks-alarms",
     "atomos-console-host",
+    "atomos-firewall",
     "atomos-greeter",
     "atomos-ingress",
     "atomos-resident",

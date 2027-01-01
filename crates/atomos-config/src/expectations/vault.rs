@@ -193,7 +193,10 @@ fn serves_without(unit: &str, origin: Origin) -> Expectation {
 fn served_without(config: &Config, origin: impl Fn() -> Origin) -> Vec<Expectation> {
     let mut units = Vec::new();
     if !config.networks.is_empty() {
-        units.extend([Subsystem::of(config).unit(), "nftables.service"]);
+        units.extend([
+            Subsystem::of(config).unit(),
+            crate::schema::firewall::RULESET_UNIT,
+        ]);
     }
     if config.resolves_for_a_network() {
         units.push(crate::schema::dns::RESOLVER_UNIT);

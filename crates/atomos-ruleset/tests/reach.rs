@@ -7,7 +7,6 @@
 //! classes: a question narrowed never answers wider than the question it
 //! narrows.
 
-use atomos_ruleset::evaluation::{Included, Unmodelled};
 use atomos_ruleset::reach::{Answer, Carrying, Question, Toward, Verdict, answers};
 use atomos_ruleset::rules::{self, Interval};
 use proptest::prelude::*;
@@ -22,7 +21,7 @@ fn screened_router(screen: &str, forward: &[&str]) -> String {
         .flat_map(|rule| ["\t\t", *rule, "\n"])
         .collect();
     format!(
-        "flush ruleset\ntable inet atomos {{\n\
+        "\ntable inet atomos {{\n\
          \tset blocked {{ type ipv4_addr; flags interval; }}\n\
          \tchain input {{\n\
          \t\ttype filter hook input priority filter; policy drop;\n\
@@ -87,8 +86,7 @@ fn across(to: &str) -> Toward {
 fn answered_by(text: &str, questions: &[Question]) -> Vec<Answer> {
     let ruleset =
         rules::read(text).unwrap_or_else(|error| panic!("{}\n{text}", atomos_error::said(&error)));
-    answers(&ruleset, &[] as &[(&str, Included<'_>)], questions)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    answers(&ruleset, questions).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
 }
 
 /// Verifies: REQ-FIREWALL-218. Technique: equivalence classes, a crossing
@@ -316,11 +314,10 @@ fn what_a_question_carries_is_asked_each_of_its_protocols() {
 }
 
 /// Verifies: REQ-FIREWALL-218. Technique: boundary, a question of no packet
-/// at all -- no source left -- and a ruleset the kernel would merge.
-/// Oracle: specification (nothing asked is nothing accepted; what is not
-/// the whole ruleset is not answered).
+/// at all -- no source left. Oracle: specification (nothing asked is
+/// nothing accepted).
 #[test]
-fn nothing_asked_is_unreached_and_a_merged_ruleset_is_not_answered() {
+fn nothing_asked_is_unreached() {
     let empty = &answered_by(
         &screened_router(EXEMPT, &[OUT]),
         &[Question {
@@ -337,14 +334,6 @@ fn nothing_asked_is_unreached_and_a_merged_ruleset_is_not_answered() {
         ),
         (Verdict::Unreached, false, &None, &None)
     );
-
-    let merged = screened_router(EXEMPT, &[OUT]).replacen("flush ruleset\n", "", 1);
-    let ruleset = rules::read(&merged).expect("it reads");
-    let refused = answers(&ruleset, &[], &[]).expect_err("not the whole ruleset");
-    assert!(
-        matches!(&refused, Unmodelled::Construct { line: 1, what } if what.contains("flush ruleset")),
-        "{refused:?}"
-    );
 }
 
 /// Verifies: REQ-FIREWALL-218. Technique: boundary, a crossing no rule
@@ -352,7 +341,7 @@ fn nothing_asked_is_unreached_and_a_merged_ruleset_is_not_answered() {
 /// rule decides meets its chain's policy).
 #[test]
 fn what_no_rule_decides_is_accepted_through_the_policies() {
-    let open = "flush ruleset\ntable inet atomos {\n\tchain forward {\n\t\ttype filter hook \
+    let open = "\ntable inet atomos {\n\tchain forward {\n\t\ttype filter hook \
                 forward priority filter; policy accept;\n\t}\n}\n";
     let found = &answered_by(
         open,

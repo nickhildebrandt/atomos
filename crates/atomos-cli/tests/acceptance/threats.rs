@@ -5,21 +5,20 @@
 //! (decision 0092): the gateway as it ships, with a name let through, a
 //! page reached from the fifteen countries of the largest networks alone,
 //! its organisation's TAXII 2.1 collection fetched with the credentials its
-//! vault holds (roadmap M5.175), and eleven tests of its operator's -- a
+//! vault holds (roadmap M5.175), and ten tests of its operator's -- a
 //! listed name refused with the answer a refusal gives, the name let through
 //! answered, a fetch that fails keeping the version before, a version that
 //! would empty a large zone refused, the address of a name the machine never
 //! refuses taken out of a version, the name the collection lists refused
 //! under its word, a fetch of the collection that fails and a version of it
 //! that would empty it each keeping the version before, the world's DROP
-//! list loaded into the firewall's set, a DROP fetch that fails keeping the
-//! set as it was, and the ruleset loading the floor's 177,000 prefixes in
-//! time -- asked beside every claim, each broken and mended, the world
-//! serving the feeds and the collection. Two tests of one gateway, beside
-//! each other, as they share nothing but what every acceptance test
-//! shares: the feeds' own claims, each claim the threat protection adds
-//! broken and mended -- what the gateway claims as it ships, alike, is
-//! broken by
+//! list loaded into the firewall's set, and a DROP fetch that fails keeping
+//! the set as it was -- asked beside every claim, each broken and mended,
+//! the world serving the feeds and the collection. Two tests of one
+//! gateway, beside each other, as they share nothing but what every
+//! acceptance test shares: the feeds' own claims, each claim the threat
+//! protection adds broken and mended -- what the gateway claims as it
+//! ships, alike, is broken by
 //! `atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one`
 //! on the gateway as it ships, and answered here (measurement 0073's
 //! `--unbroken`), but for its floods, lease names and scans of every port,
@@ -301,7 +300,7 @@ fn pinning_the_made_up_month(at: &Path, month: &[u8]) -> Pin {
 /// behind it the test of the feeds asks to hold
 /// ([`refused_and_let_through`]), every claim broken and mended beside
 /// them.
-const FEEDS: [&str; 23] = [
+const FEEDS: [&str; 22] = [
     "dns:threats/feodo",
     "dns:threats/feodo/version",
     "dns:threats/collection",
@@ -310,7 +309,6 @@ const FEEDS: [&str; 23] = [
     "firewall:blocked/collection/dropped",
     "tests:an-allowed-name-is-answered",
     "tests:the-drop-list-is-in-the-firewall",
-    "tests:the-ruleset-loads-the-floor-in-time",
     "firewall:blocked/feodo",
     "firewall:blocked/feodo/dropped",
     "firewall:blocked/drop",
@@ -529,8 +527,7 @@ fn tested(at: &Path, own: &str, narrowed: &Narrowed) -> (String, bool) {
 /// its kept version said, the name let through answered at the very address
 /// the feed lists, the collection's canary refused and its firewall's set
 /// filled, DROP's list in the firewall's set, and a page narrowed to fifteen
-/// countries by the database the image carries -- which every load of the
-/// ruleset fills the set from, in time -- refused to the prober, which
+/// countries by the database the image carries refused to the prober, which
 /// stands at an address no country holds.
 pub(crate) fn refused_and_let_through(at: &Path) {
     let (gateway, own) = guarding_gateway(at);

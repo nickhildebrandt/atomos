@@ -514,10 +514,7 @@ fn the_port_is_open_where_the_block_said_and_nowhere_else() {
     // The firewall writes this, not this module -- a ruleset has one writer.
     // It is asserted here because it is the `ssh` block's statement.
     let sandbox = OpensshPackaging::default();
-    let rules = text(
-        &common::build_on(PROJECT, GRANTED, &sandbox),
-        "/etc/nftables.conf",
-    );
+    let rules = common::files::rules(&common::build_on(PROJECT, GRANTED, &sandbox));
 
     assert!(
         rules.contains("iifname \"private\" tcp dport 22 "),
@@ -529,10 +526,7 @@ fn the_port_is_open_where_the_block_said_and_nowhere_else() {
     );
 
     let sandbox = OpensshPackaging::default();
-    let closed = text(
-        &common::build_on(PROJECT, WITHOUT, &sandbox),
-        "/etc/nftables.conf",
-    );
+    let closed = common::files::rules(&common::build_on(PROJECT, WITHOUT, &sandbox));
     assert!(!closed.contains("dport 22"), "{closed}");
 }
 

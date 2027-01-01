@@ -17,7 +17,7 @@ const NETWORK_MANAGER: &str = "[Unit]\nDescription=Network Manager\nAfter=networ
                                ExecStart=/usr/sbin/NetworkManager --no-daemon\n";
 
 /// The firewall module's drop-in over it.
-const HELD_BACK: &str = "[Unit]\nRequires=nftables.service\nAfter=nftables.service\n";
+const HELD_BACK: &str = "[Unit]\nRequires=atomos-firewall.service\nAfter=atomos-firewall.service\n";
 
 /// What the rule of the cards says of a tree of `files` and of `links`,
 /// each at its path under the tree's root: nothing, or the unit, bus file
@@ -64,8 +64,8 @@ fn the_network_manager_starts_only_after_the_firewall_and_never_without_it() {
     // (systemd.unit(5): "dependencies cannot be reset to an empty list").
     for over in [
         HELD_BACK,
-        "[Unit]\nBindsTo=nftables.service\nAfter=nftables.service\n",
-        "[Unit]\nRequires=nftables.service\nRequires=\nAfter=nftables.service\nAfter=\n",
+        "[Unit]\nBindsTo=atomos-firewall.service\nAfter=atomos-firewall.service\n",
+        "[Unit]\nRequires=atomos-firewall.service\nRequires=\nAfter=atomos-firewall.service\nAfter=\n",
     ] {
         assert!(guarded(Some(over)).is_ok(), "{over}");
     }
@@ -74,10 +74,10 @@ fn the_network_manager_starts_only_after_the_firewall_and_never_without_it() {
     // said where systemd reads neither.
     for (over, missing) in [
         (None, "Requires"),
-        (Some("[Unit]\nAfter=nftables.service\n"), "Requires"),
-        (Some("[Unit]\nRequires=nftables.service\n"), "After"),
+        (Some("[Unit]\nAfter=atomos-firewall.service\n"), "Requires"),
+        (Some("[Unit]\nRequires=atomos-firewall.service\n"), "After"),
         (
-            Some("[Service]\nRequires=nftables.service\nAfter=nftables.service\n"),
+            Some("[Service]\nRequires=atomos-firewall.service\nAfter=atomos-firewall.service\n"),
             "Requires",
         ),
     ] {
@@ -100,7 +100,7 @@ fn the_network_manager_starts_only_after_the_firewall_and_never_without_it() {
         );
     }
     let said = atomos_error::said(&guarded(None).expect_err("refused"));
-    assert!(said.contains("Requires=nftables.service"), "{said}");
+    assert!(said.contains("Requires=atomos-firewall.service"), "{said}");
     assert!(said.contains("measurement 0043"), "{said}");
     // Present and started by nothing, it brings no card up; an image with
     // no network has nothing to hold back.
@@ -161,13 +161,19 @@ fn every_unit_that_brings_a_card_up_waits_for_the_firewall() {
     }
 }
 
-/// Debian's firewall unit, as `nftables` ships it.
+/// A firewall's unit as a oneshot that loads `nft`, as Debian's `nftables`
+/// ships one, in the place of atomos's.
 const FIREWALL: &str = "[Unit]\nDescription=nftables\nWants=network-pre.target\n\
                         Before=network-pre.target shutdown.target\nConflicts=shutdown.target\n\
                         DefaultDependencies=no\n\n[Service]\nType=oneshot\nRemainAfterExit=yes\n\
                         StandardInput=null\nExecStart=/usr/sbin/nft -f /etc/nftables.conf\n\
                         ExecReload=/usr/sbin/nft -f /etc/nftables.conf\n\
                         ExecStop=/usr/sbin/nft flush ruleset\n";
+
+/// The firewall's owner's unit, as the firewall module writes it in part:
+/// ready once its table is loaded.
+const OWNER: &str = "[Unit]\nDescription=atomos-firewall\nDefaultDependencies=no\n\n\
+                     [Service]\nType=notify\nExecStart=/usr/lib/atomos/atomos-firewall\n";
 
 /// Verifies: REQ-FIREWALL-17. What the network manager waits for fails
 /// where the ruleset does not load, and is done only once it is loaded.
@@ -183,8 +189,8 @@ const FIREWALL: &str = "[Unit]\nDescription=nftables\nWants=network-pre.target\n
 fn the_firewall_s_unit_fails_where_its_ruleset_does_not_load() {
     let manager = format!("{SHIPPED}/NetworkManager.service");
     let held = format!("{WRITTEN}/NetworkManager.service.d/20-atomos-firewall.conf");
-    let firewall = format!("{SHIPPED}/nftables.service");
-    let over = format!("{WRITTEN}/nftables.service.d/50-test.conf");
+    let firewall = format!("{SHIPPED}/atomos-firewall.service");
+    let over = format!("{WRITTEN}/atomos-firewall.service.d/50-test.conf");
     let (link, target) = preset_link("NetworkManager.service");
     let judged = |unit: &str, drop_in: &str, with_manager: bool| {
         let files = [
@@ -286,6 +292,56 @@ fn the_firewall_s_unit_fails_where_its_ruleset_does_not_load() {
     assert!(said.contains("measurement 0043"), "{said}");
 }
 
+/// Verifies: REQ-FIREWALL-17. The firewall's owner is what the network
+/// manager may wait for: a notify service that runs `atomos-firewall`,
+/// ready once its table is loaded. Technique: the owner's unit beside a
+/// notify service that runs `nft` and the owner's unit of another type.
+/// Oracle: systemd.service(5), `Type=notify`; the owner's program, ready
+/// once its table is taken and loaded (`atomos_firewall::program`).
+#[test]
+fn the_firewall_s_owner_is_waited_for_as_it_is_ready_once_loaded() {
+    let manager = format!("{SHIPPED}/NetworkManager.service");
+    let held = format!("{WRITTEN}/NetworkManager.service.d/20-atomos-firewall.conf");
+    let firewall = format!("{SHIPPED}/atomos-firewall.service");
+    let over = format!("{WRITTEN}/atomos-firewall.service.d/50-test.conf");
+    let (link, target) = preset_link("NetworkManager.service");
+    let judged = |drop_in: &str| {
+        let files = [
+            (firewall.as_str(), OWNER),
+            (over.as_str(), drop_in),
+            (manager.as_str(), NETWORK_MANAGER),
+            (held.as_str(), HELD_BACK),
+        ];
+        let mut tree = unit_files(&files);
+        laid_links(&mut tree, &[(link.as_str(), target.as_str())]);
+        audit::every_card_waits_for_the_firewall(&tree)
+    };
+    assert!(judged("").is_ok());
+    for (drop_in, setting) in [
+        (
+            "[Service]\nExecStart=\nExecStart=/usr/sbin/nft -f /etc/nftables.conf\n",
+            "ExecStart=/usr/sbin/nft -f /etc/nftables.conf",
+        ),
+        ("[Service]\nType=simple\n", "Type=simple"),
+        (
+            "[Service]\nExecStart=\nExecStart=-/usr/lib/atomos/atomos-firewall\n",
+            "ExecStart=-/usr/lib/atomos/atomos-firewall",
+        ),
+    ] {
+        let Err(audit::Carries::FirewallMaySucceed {
+            unit: named,
+            setting: said,
+        }) = judged(drop_in)
+        else {
+            panic!("{drop_in}: let through");
+        };
+        assert_eq!(
+            (named.as_str(), said.as_str()),
+            (firewall.as_str(), setting)
+        );
+    }
+}
+
 /// Verifies: REQ-FIREWALL-17. The firewall's unit leaves its exit to no
 /// shell's script, and a command's condition taken back again skips
 /// nothing. Technique: a breaker -- a `|` before the command, whose script
@@ -294,8 +350,8 @@ fn the_firewall_s_unit_fails_where_its_ruleset_does_not_load() {
 /// systemd.service(5), `ExecStart=`'s prefixes and `ExecCondition=`.
 #[test]
 fn the_firewall_s_unit_leaves_its_exit_to_no_script_and_an_emptied_condition_is_none() {
-    let firewall = format!("{SHIPPED}/nftables.service");
-    let over = format!("{WRITTEN}/nftables.service.d/50-test.conf");
+    let firewall = format!("{SHIPPED}/atomos-firewall.service");
+    let over = format!("{WRITTEN}/atomos-firewall.service.d/50-test.conf");
     let (link, target) = preset_link("raise.service");
     let judged = |drop_in: &str| {
         let mut tree = unit_files(&[
@@ -1176,6 +1232,6 @@ fn a_udev_rule_that_brings_a_card_up_is_refused() {
     // Through the whole audit, the refusal names the firewall's unit.
     let image = unit_files(&[(own, "SUBSYSTEM==\"net\", RUN+=\"/sbin/dhclient %k\"\n")]);
     let said = atomos_error::said(&audit::fit_to_ship(&image).expect_err("refused"));
-    assert!(said.contains("nftables.service"), "{said}");
+    assert!(said.contains("atomos-firewall.service"), "{said}");
     assert!(said.contains(own), "{said}");
 }

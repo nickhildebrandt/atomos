@@ -625,6 +625,7 @@ fn steerer(places: &Context) -> Service {
         path: places.socket.display().to_string(),
         mode: 0o600,
         owner: Some(ACCOUNT.to_owned()),
+        name: None,
         framing: Framing::Records,
     });
     service

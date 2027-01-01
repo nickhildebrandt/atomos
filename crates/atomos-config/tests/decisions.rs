@@ -894,7 +894,7 @@ fn what_is_filtered_before_the_connection_tracker_is_said_where_it_is_derived() 
     assert!(
         proxy
             .because
-            .contains("atomos-connection-table derives from the table at every start"),
+            .contains("atomos-firewall sizes to the table in force as it loads the ruleset"),
         "{proxy:?}"
     );
     assert_eq!(

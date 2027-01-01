@@ -19,11 +19,10 @@
 //!
 //! - **A set filled at run time may hold anything.** A set is filled by the
 //!   ruleset alone where it is declared `flags constant` -- which the kernel
-//!   holds to, letting no program add an element or take one away -- no
-//!   rule writes it and no included file fills it; its elements are those
-//!   the ruleset gives, none where it gives none. Every other set, elements
-//!   given or not, may or may not hold
-//!   a packet's value, and both ways are followed -- each path keeping
+//!   holds to, letting no program add an element or take one away -- and no
+//!   rule writes it; its elements are those the ruleset gives, none where
+//!   it gives none. Every other set, elements given or not, may or may not
+//!   hold a packet's value, and both ways are followed -- each path keeping
 //!   what it assumed, so that the same set asked again of the same value
 //!   answers the same. Where the one program that changes a set at run time
 //!   is bounded in what it may put into it ([`Additions`]), a value outside
@@ -104,24 +103,6 @@ const SYN: u8 = 0b10;
 /// `ack` among the flags.
 const ACK: u8 = 0b1_0000;
 
-/// What a file the ruleset includes holds, as the one who wrote it says.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Included<'t> {
-    /// Declarations of the table that includes it, its text: sets, limits,
-    /// counters, timeouts.
-    Declarations(&'t str),
-    /// Limits, and redefinitions of the table's variables to them, each to
-    /// a limit of the kind of the one the variable named -- over its rate
-    /// or within it -- and nothing else, its text: a file a program writes
-    /// at start or leaves unwritten, which changes no fate either way, as
-    /// the evaluation reads a limit by its kind alone. Anything else is
-    /// refused ([`Unmodelled::Redefinition`]).
-    Redefinitions(&'t str),
-    /// Elements of the named sets of the table and nothing else, which it
-    /// fills at run time.
-    Elements(Vec<String>),
-}
-
 /// What the one program that changes a set at run time may put into it
 /// beside the elements the ruleset gives it, as the one who wrote that
 /// program says: the bound the evaluation holds the set's lookups to, where
@@ -153,44 +134,12 @@ pub enum Load {
 /// pass over.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unmodelled {
-    /// A file the ruleset includes that nobody said the content of.
-    #[error(
-        "line {line}: {path}, which the ruleset includes, is a file nobody says the content of"
-    )]
-    Unsaid {
-        /// Its line.
-        line: usize,
-        /// Its path.
-        path: String,
-    },
-    /// An included file of declarations that does not read.
-    #[error("{path}, which the ruleset includes")]
-    Included {
-        /// Its path.
-        path: String,
-        /// Why it does not read.
-        #[source]
-        source: rules::Error,
-    },
-    /// An included file of [`Included::Redefinitions`] that holds more
-    /// than a limit's redefinition to one of its kind.
-    #[error(
-        "{path}, which the ruleset includes, may redefine a limit only to one of its kind, and \
-         holds {what}"
-    )]
-    Redefinition {
-        /// Its path.
-        path: String,
-        /// What it holds besides.
-        what: String,
-    },
-    /// A set, a limit or a variable a rule names that its table does not
-    /// declare.
+    /// A set or a limit a rule names that its table does not declare.
     #[error("line {line}: the {what} {name}, which the table does not declare")]
     Undeclared {
         /// The rule's line.
         line: usize,
-        /// `set`, `limit` or `variable`.
+        /// `set` or `limit`.
         what: &'static str,
         /// Its name.
         name: String,
@@ -366,44 +315,20 @@ pub struct Evaluation {
 type Path = (Class, Trail);
 
 impl Evaluation {
-    /// `ruleset`, with each file it includes as `included` says and each
-    /// set `bounded` names changed at run time within its [`Additions`],
-    /// ready to evaluate in a space cut by its own literals and by
-    /// `boundaries`.
+    /// `ruleset`, with each set `bounded` names changed at run time within
+    /// its [`Additions`], ready to evaluate in a space cut by its own
+    /// literals and by `boundaries`.
     ///
     /// # Errors
     ///
-    /// [`Unmodelled`]: a file nobody said the content of, a set or limit
-    /// no table declares, a construct where the evaluation does not model
-    /// it, a bound on a set the ruleset itself changes or fixes.
+    /// [`Unmodelled`]: a set or limit no table declares, a construct where
+    /// the evaluation does not model it, a bound on a set the ruleset
+    /// itself changes or fixes.
     pub fn new(
         ruleset: &Ruleset,
-        included: &[(&str, Included<'_>)],
         bounded: &[(&str, Additions)],
         boundaries: &Boundaries,
     ) -> Result<Self, Unmodelled> {
-        let said = |path: &str, line: usize| {
-            included
-                .iter()
-                .find(|(known, _)| *known == path)
-                .map(|(_, what)| what)
-                .ok_or_else(|| Unmodelled::Unsaid {
-                    line,
-                    path: path.to_owned(),
-                })
-        };
-        let mut filled: BTreeSet<String> = BTreeSet::new();
-        for include in &ruleset.includes {
-            match said(&include.path, include.line)? {
-                Included::Elements(sets) => filled.extend(sets.iter().cloned()),
-                Included::Declarations(_) | Included::Redefinitions(_) => {
-                    return Err(Unmodelled::Construct {
-                        line: include.line,
-                        what: format!("declarations included outside a table, {}", include.path),
-                    });
-                }
-            }
-        }
         for (index, table) in ruleset.tables.iter().enumerate() {
             if ruleset.tables[..index]
                 .iter()
@@ -418,24 +343,7 @@ impl Evaluation {
                 });
             }
         }
-        let mut tables = ruleset.tables.clone();
-        for table in &mut tables {
-            for include in table.includes.clone() {
-                match said(&include.path, include.line)? {
-                    Included::Declarations(text) => {
-                        rules::declarations(text, table).map_err(|source| {
-                            Unmodelled::Included {
-                                path: include.path.clone(),
-                                source,
-                            }
-                        })?;
-                    }
-                    Included::Redefinitions(text) => redefined(text, &include.path, table)?,
-                    Included::Elements(sets) => filled.extend(sets.iter().cloned()),
-                }
-            }
-            resolved(table)?;
-        }
+        let tables = ruleset.tables.clone();
         let mut evaluation = Self {
             fixed: BTreeMap::new(),
             bounded: BTreeMap::new(),
@@ -450,9 +358,8 @@ impl Evaluation {
             tables,
         };
         evaluation.hooked()?;
-        evaluation.checked(&filled)?;
-        evaluation.bound(bounded, &filled)?;
-        evaluation.reduced();
+        evaluation.checked()?;
+        evaluation.bound(bounded)?;
         (evaluation.marking, evaluation.marking_within) = evaluation.marks();
         let mut cut = boundaries.clone();
         evaluation.literals(&mut cut);
@@ -467,32 +374,6 @@ impl Evaluation {
         );
         evaluation.space = Space::new(&cut);
         Ok(evaluation)
-    }
-
-    /// Each rule's named limit as the evaluation reads it, by its kind
-    /// alone -- an anonymous limit over its rate or within it -- and the
-    /// tables' limits and variables gone with their names: no fate turns
-    /// on a limit's name or rate, so a file of [`Included::Redefinitions`]
-    /// leaves the evaluation as it was without it.
-    fn reduced(&mut self) {
-        for table in &mut self.tables {
-            let limits = std::mem::take(&mut table.limits);
-            table.variables.clear();
-            for term in table
-                .chains
-                .iter_mut()
-                .flat_map(|chain| chain.rules.iter_mut())
-                .flat_map(|rule| rule.terms.iter_mut())
-            {
-                if let Term::Match(Match::NamedLimit(name)) = term {
-                    let over = limits
-                        .iter()
-                        .find(|limit| &limit.name == name)
-                        .is_some_and(|limit| limit.over);
-                    *term = Term::Match(Match::Limit { over });
-                }
-            }
-        }
     }
 
     /// The space the evaluation's classes are cut in.
@@ -538,8 +419,8 @@ impl Evaluation {
                 |rule| By::Rule {
                     line: rule.line,
                     said: rule.comment.as_ref().map_or_else(
-                        || format!("`{}`", rule.text),
-                        |comment| format!("`{}` # {comment}", rule.text),
+                        || format!("`{}`", rule.text()),
+                        |comment| format!("`{}` # {comment}", rule.text()),
                     ),
                 },
             ),
@@ -624,13 +505,13 @@ impl Evaluation {
     }
 
     /// The text of the rule at `line`.
-    fn text_at(&self, line: usize) -> &str {
+    fn text_at(&self, line: usize) -> String {
         self.tables
             .iter()
             .flat_map(|table| &table.chains)
             .flat_map(|chain| &chain.rules)
             .find(|rule| rule.line == line)
-            .map_or("", |rule| rule.text.as_str())
+            .map_or_else(String::new, Rule::text)
     }
 
     /// The base chains, by hook, each hook's in the order of their
@@ -669,7 +550,7 @@ impl Evaluation {
     /// Every rule checked: each set and limit it names declared, each set
     /// it asks about told fixed or filled at run time, and each term and
     /// policy where the evaluation models it.
-    fn checked(&mut self, filled: &BTreeSet<String>) -> Result<(), Unmodelled> {
+    fn checked(&mut self) -> Result<(), Unmodelled> {
         let mut fixed = BTreeMap::new();
         for (table, declared) in self.tables.iter().enumerate() {
             // What the output hook's rules write, `sending` -- a set the
@@ -711,7 +592,6 @@ impl Evaluation {
             }
             for set in &declared.sets {
                 if set.constant
-                    && !filled.contains(&set.name)
                     && !written_sending.contains(set.name.as_str())
                     && !written_arriving.contains(set.name.as_str())
                 {
@@ -742,13 +622,9 @@ impl Evaluation {
 
     /// Each set `bounded` names, held to its bound: declared by a table,
     /// and neither fixed by the ruleset -- declared constant, the kernel
-    /// lets no program change it -- nor written by a rule or filled by an
-    /// included file, which a bound of another program's would not hold.
-    fn bound(
-        &mut self,
-        bounded: &[(&str, Additions)],
-        filled: &BTreeSet<String>,
-    ) -> Result<(), Unmodelled> {
+    /// lets no program change it -- nor written by a rule, which a bound of
+    /// another program's would not hold.
+    fn bound(&mut self, bounded: &[(&str, Additions)]) -> Result<(), Unmodelled> {
         for (name, additions) in bounded {
             let declared: Vec<(usize, &rules::Set)> = self
                 .tables
@@ -781,11 +657,8 @@ impl Evaluation {
                 if set.constant {
                     return Err(refused(set.line, "is declared constant"));
                 }
-                if written || filled.contains(*name) {
-                    return Err(refused(
-                        set.line,
-                        "is written by a rule or an included file",
-                    ));
+                if written {
+                    return Err(refused(set.line, "is written by a rule"));
                 }
                 if set.key != Key::Interface {
                     return Err(refused(set.line, "is given interfaces but holds no names"));
@@ -863,7 +736,7 @@ impl Evaluation {
             // The flags are a TCP header's, which the SYN proxy reads too; a
             // reset answers TCP alone.
             Term::Match(Match::Flags { .. })
-            | Term::Verdict(Verdict::Synproxy | Verdict::Reset) => {
+            | Term::Verdict(Verdict::Synproxy(_) | Verdict::Reset) => {
                 cut.intervals
                     .push((Dimension::Protocol, Interval::of(protocols::TCP)));
             }
@@ -1205,7 +1078,16 @@ impl Evaluation {
                         load,
                         (&mut still, next),
                     )?,
-                    Term::Match(test @ Match::Update { set, key, meter }) => {
+                    Term::Match(
+                        test @ Match::Update {
+                            set,
+                            key,
+                            port,
+                            prefix,
+                            meter,
+                            ..
+                        },
+                    ) => {
                         let asked = match kept.take() {
                             Some(asked) => asked,
                             None => self.asking(table, rule.line, test, load)?,
@@ -1219,12 +1101,15 @@ impl Evaluation {
                         // without one did not, the set was full and is as
                         // it was.
                         let set = (table, set.as_str());
-                        // An IPv6 key may be a prefix -- the reader takes
-                        // `ip6 saddr and <mask>` and `ip6 daddr and <mask>`
-                        // as the address -- which holds no address a lookup
-                        // asks about.
-                        let whole = (!matches!(key, Field::Ipv6Source | Field::Ipv6Destination))
-                            .then_some(*key);
+                        // An element of a prefix (`ip6 saddr and <mask>`),
+                        // or of an address and a port, holds no address a
+                        // lookup asks about; nor, as the text's reader once
+                        // took a masked IPv6 key as the address, is an IPv6
+                        // key taken as whole.
+                        let whole = (port.is_none()
+                            && prefix.is_none()
+                            && !matches!(key, Field::Ipv6Source | Field::Ipv6Destination))
+                        .then_some(*key);
                         still.extend(
                             holds
                                 .into_iter()
@@ -1261,7 +1146,7 @@ impl Evaluation {
                         fate: Fate::Dropped(place.clone()),
                         trail: assumed,
                     }),
-                    Term::Verdict(Verdict::Synproxy) => taken(
+                    Term::Verdict(Verdict::Synproxy(_)) => taken(
                         (&class, assumed),
                         &self.proxied()?,
                         Fate::Proxied(place.clone()),
@@ -1446,6 +1331,38 @@ impl Evaluation {
             .narrowed(Dimension::Flags, &atoms)
     }
 
+    /// The class a test of `field` in the named set `set` of `table` holds
+    /// for, or, `negated`, not in it: by its elements where they are
+    /// fixed; where it may hold the value where they are bounded; what the
+    /// field implies alone otherwise.
+    fn member(
+        &self,
+        table: usize,
+        field: Field,
+        negated: bool,
+        set: &str,
+    ) -> Result<Class, Inconsistent> {
+        let everything = self.space.everything();
+        let (dimension, _) = dimension_of(field);
+        let key = (table, set.to_owned());
+        if let Some(elements) = self.fixed.get(&key) {
+            let mut atoms = self.atoms(dimension, elements)?;
+            if negated {
+                atoms = atoms.complement();
+            }
+            return self.implied(everything.narrowed(dimension, &atoms)?, field);
+        }
+        match self.bounded.get(&key) {
+            // In it only where it may hold the value; not in it anywhere,
+            // some of it known ([`Self::certain`]).
+            Some((elements, additions)) if !negated => {
+                let atoms = self.may_hold(dimension, elements.as_ref(), additions)?;
+                self.implied(everything.narrowed(dimension, &atoms)?, field)
+            }
+            _ => self.implied(everything, field),
+        }
+    }
+
     /// The classes a test's fields hold for, before what is known only at
     /// run time: for a test of a set filled at run time, of a limit or a
     /// meter, what the field implies alone.
@@ -1471,30 +1388,15 @@ impl Evaluation {
             } => self.concatenated(fields, *negated, tuples)?,
             Match::Member {
                 field,
+                port: Some(port),
+                ..
+            } => vec![self.implied(self.implied(everything, *field)?, *port)?],
+            Match::Member {
+                field,
+                port: None,
                 negated,
                 set,
-            } => {
-                let (dimension, _) = dimension_of(*field);
-                let key = (table, set.clone());
-                if let Some(elements) = self.fixed.get(&key) {
-                    let mut atoms = self.atoms(dimension, elements)?;
-                    if *negated {
-                        atoms = atoms.complement();
-                    }
-                    return Ok(vec![
-                        self.implied(everything.narrowed(dimension, &atoms)?, *field)?,
-                    ]);
-                }
-                match self.bounded.get(&key) {
-                    // In it only where it may hold the value; not in it
-                    // anywhere, some of it known ([`Self::certain`]).
-                    Some((elements, additions)) if !*negated => {
-                        let atoms = self.may_hold(dimension, elements.as_ref(), additions)?;
-                        vec![self.implied(everything.narrowed(dimension, &atoms)?, *field)?]
-                    }
-                    _ => vec![self.implied(everything, *field)?],
-                }
-            }
+            } => vec![self.member(table, *field, *negated, set)?],
             Match::Flags {
                 mask,
                 value,
@@ -1529,11 +1431,14 @@ impl Evaluation {
                 vec![self.points(Dimension::Source, &[0], *negated)?]
             }
             Match::ReversePathMissing { strict } => vec![self.reverse_path_missing(*strict)?],
-            Match::Update { key, .. } => vec![self.implied(everything, *key)?],
-            Match::Limit { .. }
-            | Match::NamedLimit(_)
-            | Match::LimitOf(_)
-            | Match::Carried { .. } => vec![everything],
+            Match::Update { key, port, .. } => {
+                let keyed = self.implied(everything, *key)?;
+                vec![match port {
+                    Some(port) => self.implied(keyed, *port)?,
+                    None => keyed,
+                }]
+            }
+            Match::Limit(_) | Match::NamedLimit(_) | Match::Carried { .. } => vec![everything],
             Match::ConnectionMark { .. } | Match::Expiration { .. } => vec![self.tracked()?],
         })
     }
@@ -1556,6 +1461,7 @@ impl Evaluation {
     fn certain(&self, table: usize, test: &Match) -> Result<Option<Class>, Inconsistent> {
         let Match::Member {
             field,
+            port: None,
             negated: true,
             set,
         } = test
@@ -1681,6 +1587,7 @@ impl Evaluation {
                 field,
                 negated,
                 set,
+                ..
             } if !self.fixed.contains_key(&(table, set.clone())) => {
                 Decided::Asked(Assumption::Listed {
                     table,
@@ -1691,12 +1598,20 @@ impl Evaluation {
                     held: !*negated,
                 })
             }
-            Match::Update { meter, .. } => {
-                loaded(!matches!(meter, Some(Meter::RateOver | Meter::CountOver)))
-            }
-            // A named limit is one of these by now, of its kind
-            // ([`Self::reduced`]).
-            Match::Limit { over } => loaded(!*over),
+            Match::Update { meter, .. } => loaded(!meter.is_some_and(Meter::over)),
+            Match::Limit(rate) => loaded(!rate.over),
+            // A named limit by its kind alone, over its rate or within it:
+            // no fate turns on its rate, so the rate the owner gives a limit
+            // sized by the connection table in force (`rules::Sized`)
+            // leaves every fate as it was. Declared, or the evaluation was
+            // refused ([`Unmodelled::Undeclared`]).
+            Match::NamedLimit(name) => loaded(
+                !self
+                    .tables
+                    .get(table)
+                    .and_then(|table| table.limits.iter().find(|limit| &limit.name == name))
+                    .is_some_and(|limit| limit.rate.over),
+            ),
             // What a packet carries is no field of the space and no load:
             // under either load both answers are followed.
             Match::Carried { .. } => Decided::Asked(Assumption::Carried {
@@ -1791,8 +1706,8 @@ impl Evaluation {
                     still.push((on, trail));
                 }
             }
-            Statement::Counter
-            | Statement::Log
+            Statement::Counter(_)
+            | Statement::Log { .. }
             | Statement::Timeout(_)
             | Statement::ClampSegment
             | Statement::Masquerade => still.push((class, assumed)),
@@ -2143,8 +2058,8 @@ fn is_inert(rule: &Rule) -> bool {
         Term::Match(_) => true,
         Term::Statement(statement) => matches!(
             statement,
-            Statement::Counter
-                | Statement::Log
+            Statement::Counter(_)
+                | Statement::Log { .. }
                 | Statement::Timeout(_)
                 | Statement::ClampSegment
                 | Statement::Masquerade
@@ -2199,15 +2114,28 @@ fn checked_term(
             })
     };
     match term {
-        Term::Match(Match::Member { field, set, .. }) => {
+        Term::Match(Match::Member {
+            field, port, set, ..
+        }) => {
             let declared = declared_set(set)?;
             let fits = matches!(
-                (declared.key, field),
-                (Key::Ipv4, Field::Ipv4Source | Field::Ipv4Destination)
-                    | (Key::Ipv6, Field::Ipv6Source | Field::Ipv6Destination)
+                (declared.key, field, port),
+                (Key::Ipv4, Field::Ipv4Source | Field::Ipv4Destination, None)
+                    | (Key::Ipv6, Field::Ipv6Source | Field::Ipv6Destination, None)
                     | (
                         Key::Interface,
-                        Field::InputInterface | Field::OutputInterface
+                        Field::InputInterface | Field::OutputInterface,
+                        None
+                    )
+                    | (
+                        Key::Ipv4AndPort,
+                        Field::Ipv4Source | Field::Ipv4Destination,
+                        Some(_)
+                    )
+                    | (
+                        Key::Ipv6AndPort,
+                        Field::Ipv6Source | Field::Ipv6Destination,
+                        Some(_)
                     )
             );
             if !fits {
@@ -2256,99 +2184,6 @@ fn checked_term(
             return Err(construct("a source's kind other than local"));
         }
         _ => {}
-    }
-    Ok(())
-}
-
-/// `table` with `text` read into it, the file of
-/// [`Included::Redefinitions`] at `path`: refused where it holds more than
-/// limits and redefinitions of the table's variables to them, each to a
-/// limit of the kind of the one the variable named.
-fn redefined(text: &str, path: &str, table: &mut Table) -> Result<(), Unmodelled> {
-    let mut read = table.clone();
-    rules::declarations(text, &mut read).map_err(|source| Unmodelled::Included {
-        path: path.to_owned(),
-        source,
-    })?;
-    let refused = |what: String| Unmodelled::Redefinition {
-        path: path.to_owned(),
-        what,
-    };
-    if read.sets != table.sets
-        || read.counters != table.counters
-        || read.timeouts != table.timeouts
-        || read.includes != table.includes
-        || read.chains != table.chains
-    {
-        return Err(refused("a set, a counter or a timeout".to_owned()));
-    }
-    let kind = |of: &Table, name: &str| {
-        of.limits
-            .iter()
-            .find(|limit| limit.name == name)
-            .map(|limit| limit.over)
-    };
-    let mut named = BTreeSet::new();
-    for (variable, limit) in &read.variables {
-        let Some(before) = table.variables.get(variable) else {
-            return Err(refused(format!(
-                "the variable {variable}, which the table does not define"
-            )));
-        };
-        if before == limit {
-            continue;
-        }
-        let Some(over) = kind(&read, limit) else {
-            return Err(refused(format!(
-                "${variable} redefined to {limit}, a limit the table does not declare"
-            )));
-        };
-        if kind(table, before) != Some(over) {
-            return Err(refused(format!(
-                "${variable} redefined to {limit}, a limit of another kind than {before}"
-            )));
-        }
-        named.insert(limit.as_str());
-    }
-    if let Some(limit) = read
-        .limits
-        .iter()
-        .find(|limit| !table.limits.contains(limit) && !named.contains(limit.name.as_str()))
-    {
-        return Err(refused(format!(
-            "the limit {}, which no redefinition names",
-            limit.name
-        )));
-    }
-    *table = read;
-    Ok(())
-}
-
-/// `table`'s limits a variable names, `limit name $x`, as the limit the
-/// variable names once the table and every file it includes are read: the
-/// reader refuses a variable or an include after a chain, so that the last
-/// value is the one nftables binds each rule's reference to.
-fn resolved(table: &mut Table) -> Result<(), Unmodelled> {
-    let variables = table.variables.clone();
-    for rule in table
-        .chains
-        .iter_mut()
-        .flat_map(|chain| chain.rules.iter_mut())
-    {
-        let line = rule.line;
-        for term in &mut rule.terms {
-            if let Term::Match(Match::LimitOf(variable)) = term {
-                let name =
-                    variables
-                        .get(variable.as_str())
-                        .ok_or_else(|| Unmodelled::Undeclared {
-                            line,
-                            what: "variable",
-                            name: variable.clone(),
-                        })?;
-                *term = Term::Match(Match::NamedLimit(name.clone()));
-            }
-        }
     }
     Ok(())
 }
@@ -2487,16 +2322,18 @@ fn reads_the_window(term: &Term) -> bool {
         )
 }
 
-/// The fields `term` reads.
-fn term_fields(term: &Term) -> &[Field] {
+/// The fields `term` reads: a set's key with the port joined to it.
+fn term_fields(term: &Term) -> Vec<Field> {
     match term {
+        Term::Match(Match::Field { field, .. }) => vec![*field],
         Term::Match(
-            Match::Field { field, .. }
-            | Match::Update { key: field, .. }
-            | Match::Member { field, .. },
-        ) => std::slice::from_ref(field),
-        Term::Match(Match::Concatenation { fields, .. }) => fields,
-        _ => &[],
+            Match::Update {
+                key: field, port, ..
+            }
+            | Match::Member { field, port, .. },
+        ) => std::iter::once(*field).chain(*port).collect(),
+        Term::Match(Match::Concatenation { fields, .. }) => fields.clone(),
+        _ => Vec::new(),
     }
 }
 
@@ -2531,7 +2368,7 @@ fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled
     let reads_the_transport = fields.iter().any(|field| reads_the_transport(*field))
         || matches!(
             term,
-            Term::Match(Match::Flags { .. }) | Term::Verdict(Verdict::Synproxy)
+            Term::Match(Match::Flags { .. }) | Term::Verdict(Verdict::Synproxy(_))
         );
     let reads_the_tracker = matches!(
         term,
@@ -2586,7 +2423,7 @@ fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled
         {
             refused("a window written in a chain of type nat")
         }
-        Term::Verdict(Verdict::Synproxy)
+        Term::Verdict(Verdict::Synproxy(_))
             if base
                 .is_none_or(|base| base.hook != Hook::Input || base.kind != ChainKind::Filter) =>
         {

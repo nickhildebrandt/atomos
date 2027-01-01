@@ -285,16 +285,16 @@ fn the_base_module_contributes_nothing_on_its_own() {
     // plus the hardening no configuration asks for and every image gets.
     assert_eq!(
         plan.len(),
-        26,
+        28,
         "the root laid, hostname, identity, the kernel, keyboard, locale, \
-         timezone, hardening, the firewall, the clock, the journal, the manual pages, the \
-         system bus, the machine's OpenSSL configuration, compressed memory, the layers' \
-         slices, the made-up accounts' names, the disks' health, the power service, a new \
-         version's boots counted, atomos Setup: its install program's libraries and its \
-         target, the way to sleep and back held in memory, as a machine that provides \
-         nothing may sleep, the machine's status: atomos-node's libraries and its agent, \
-         and the one loader of the enforced AppArmor profiles, the resident's and the status \
-         agent's among them"
+         timezone, hardening, the firewall's three (its tools, its owner and the ruleset), the \
+         clock, the journal, the manual pages, the system bus, the machine's OpenSSL \
+         configuration, compressed memory, the layers' slices, the made-up accounts' names, the \
+         disks' health, the power service, a new version's boots counted, atomos Setup: its \
+         install program's libraries and its target, the way to sleep and back held in memory, \
+         as a machine that provides nothing may sleep, the machine's status: atomos-node's \
+         libraries and its agent, and the one loader of the enforced AppArmor profiles, the \
+         resident's and the status agent's among them"
     );
 }
 

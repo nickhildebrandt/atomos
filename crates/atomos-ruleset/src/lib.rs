@@ -1,18 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The firewall's ruleset, as atomos writes it in nftables' language, read
-//! and proved before a version exists (roadmap M21.24, the owner's A-8 (a)
-//! of 2026-12-18, [decision 0309](../../../docs/decisions/0309-the-ruleset-proved-from-its-text.md)).
+//! The firewall's ruleset, the value the firewall module builds and
+//! `atomos-firewall` loads, proved before a version exists (roadmap M21.24,
+//! the owner's A-8 (a) of 2026-12-18, [decision 0309](../../../docs/decisions/0309-the-ruleset-proved-from-its-text.md)).
 //!
-//! The `firewall` module renders `/etc/nftables.conf` from the
-//! configuration; this crate reads that text -- the file the kernel loads,
-//! byte for byte -- and decides, for whole classes of packets at once, every
-//! verdict it can give. Its layers, each a module:
+//! The `firewall` module builds the ruleset as a value from the
+//! configuration and writes it as the declaration `atomos-firewall` loads
+//! into the kernel (roadmap M21.57, [`FILE`]); this crate holds that value
+//! -- what the owner loads, rule for rule -- and decides, for whole classes
+//! of packets at once, every verdict it can give. Its layers, each a
+//! module:
 //!
-//! - [`rules`]: the ruleset as data, and [`rules::read`], its reader. The
-//!   reader knows the subset of nftables' language atomos writes and refuses
-//!   anything else at its line: a construct the proof cannot model is a
-//!   construct the proof would otherwise pass over.
+//! - [`rules`]: the ruleset as data, shown in nftables' language for the
+//!   reader of a log or a proof's refusal. Its reader of that text, behind
+//!   the feature `text`, is the tests' and the fuzzer's alone: the tests
+//!   read nft's fixtures into the value, and no product reads the text.
 //! - [`space`]: the packet space cut into **atoms** by every boundary the
 //!   ruleset and the plan name -- each prefix, port, protocol, interface
 //!   name and "an interface none of them names" -- so that no rule tells two
@@ -40,17 +42,21 @@
 //!   diff` (the owner, 2026-12-24 14:34 and 14:40).
 //!
 //! The crate does nothing but decide: no file, no process, no clock -- it
-//! names the file the kernel loads ([`FILE`]), and its callers read it. The
+//! names where the declaration the owner loads lies ([`FILE`]), and its
+//! callers read it. The
 //! build runs it on every plan; the Network Manager's `ExplainPacket`
 //! (roadmap M21.23) runs the same evaluation against the sets a machine's
 //! model holds.
 
 #![forbid(unsafe_code)]
 
-/// The file the kernel loads the ruleset from, which the `firewall` module
-/// writes and this crate reads: the build to prove it, the Network
-/// Manager's `ExplainPacket` to say what becomes of a packet.
-pub const FILE: &str = "/etc/nftables.conf";
+/// Where the build's declaration of the ruleset lies on a machine: the
+/// value as JSON, which the `firewall` module writes and `atomos-firewall`
+/// loads into the kernel -- the one place, which
+/// `atomos_firewall_interface::file` reads and writes in its one form, and
+/// the Network Manager's `ExplainPacket` reads to say what becomes of a
+/// packet.
+pub const FILE: &str = "/etc/atomos-firewall/declaration.json";
 
 pub mod evaluation;
 pub mod proof;

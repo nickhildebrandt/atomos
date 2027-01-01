@@ -415,7 +415,11 @@ fn waits_for_the_firewall(
 /// load, and is done only once it is loaded -- what the `Requires=` and
 /// `After=` on it of every unit that brings a card up stand on: a oneshot
 /// (`Type=oneshot`, systemd.service(5)), started only when its command has
-/// run; a command that runs `nft`, and none whose failure is taken for
+/// run, a command that runs `nft`; or the firewall's owner
+/// (`Type=notify`), started only once it says it is ready, which it says
+/// only once its table is taken and loaded and exits 1 where it is not
+/// (`atomos_firewall::program::serve`), a command that runs
+/// [`OWNER`]; none whose failure is taken for
 /// success (a `-` before it) or left to a shell's script (a `|` before
 /// it); no exit status of a failure counted a success
 /// (`SuccessExitStatus=`); and no condition that skips it rather than
@@ -432,9 +436,11 @@ fn fails_with_its_ruleset(firewall: &crate::units::Loaded) -> Result<(), Carries
         })
     };
     let kind = firewall.service.last("Type").map_or("simple", str::trim);
-    if kind != "oneshot" {
-        return refused(format!("Type={kind}"));
-    }
+    let loader = match kind {
+        "oneshot" => "nft",
+        "notify" => OWNER,
+        _ => return refused(format!("Type={kind}")),
+    };
     let succeeding = firewall.service.listed("SuccessExitStatus");
     if !succeeding.is_empty() {
         return refused(format!("SuccessExitStatus={}", succeeding.join(" ")));
@@ -469,7 +475,7 @@ fn fails_with_its_ruleset(firewall: &crate::units::Loaded) -> Result<(), Carries
             loads |= command
                 .words
                 .first()
-                .is_some_and(|program| crate::units::reader::file_name(program) == "nft");
+                .is_some_and(|program| crate::units::reader::file_name(program) == loader);
         }
     }
     if loads {
@@ -478,6 +484,10 @@ fn fails_with_its_ruleset(firewall: &crate::units::Loaded) -> Result<(), Carries
         refused(format!("ExecStart={}", values.join("; ")))
     }
 }
+
+/// The firewall's owner's program (`atomos-firewall`), which its unit
+/// runs: ready once its table is loaded.
+const OWNER: &str = "atomos-firewall";
 
 /// The targets every later unit of the boot waits for -- `basic.target`
 /// and what it is ordered after (bootup(7)) -- and those the networks of

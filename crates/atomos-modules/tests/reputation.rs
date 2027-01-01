@@ -190,21 +190,16 @@ fn a_machine_that_forwards_for_nobody_drops_by_no_feed() {
 #[test]
 fn a_service_narrowed_to_countries_is_dropped_from_outside_them_before_the_tracker() {
     let image = alone();
-    let ruleset = text(&image, "/etc/nftables.conf");
-    // Its set, declared empty, and filled after the table, in the same
-    // transaction, from the image's floor -- never the whole internet
-    // (decision 0092) -- and the counter of what it drops.
+    let ruleset = rules(&image);
+    // Its set, declared empty -- never the whole internet (decision 0092)
+    // -- and the counter of what it drops. The ruleset includes no file:
+    // what fills the set from the image's floor is the sets' writer's
+    // (roadmap M21.58).
     assert!(
         ruleset.contains("\tset countries.at.ch {\n\t\ttype ipv4_addr\n\t\tflags interval\n\t}\n"),
         "{ruleset}"
     );
-    assert!(
-        ruleset.ends_with(
-            "\n}\n\n# The sets of countries, filled from the image's floor of DB-IP's\n# database \
-             in this transaction (decision 0092).\ninclude \"/usr/share/atomos-feeds/countries.nft\"\n"
-        ),
-        "{ruleset}"
-    );
+    assert!(!ruleset.contains("include"), "{ruleset}");
     // The floor's Austria and Switzerland, adjacent, as one prefix.
     let floor = text(&image, atomos_feeds::floor::SETS);
     assert!(
@@ -265,7 +260,7 @@ fn the_sets_are_filled_by_a_unit_with_netlink_alone_whenever_the_ruleset_is_load
     let image = forwarding(PUBLIC);
     let unit = text(&image, "/etc/systemd/system/atomos-feeds-sets.service");
     for line in [
-        "After=nftables.service\n",
+        "After=atomos-firewall.service\n",
         // The fetcher's request taken before anything is read, so that one
         // made while it reads is there as it ends, and starts it again.
         "ExecStartPre=/usr/lib/atomos/atomos-feeds take listed\n\
@@ -278,7 +273,7 @@ fn the_sets_are_filled_by_a_unit_with_netlink_alone_whenever_the_ruleset_is_load
         "RuntimeDirectory=atomos-feeds-sets\nRuntimeDirectoryPreserve=yes\n",
         "RestrictAddressFamilies=AF_NETLINK\n",
         "CapabilityBoundingSet=CAP_NET_ADMIN\n",
-        "WantedBy=nftables.service\n",
+        "WantedBy=atomos-firewall.service\n",
     ] {
         assert!(unit.contains(line), "{line}\n{unit}");
     }
@@ -287,20 +282,6 @@ fn the_sets_are_filled_by_a_unit_with_netlink_alone_whenever_the_ruleset_is_load
     // Its own account, which owns what it keeps past each run.
     let passwd = text(&image, "/etc/passwd");
     assert!(passwd.contains("\natomos-feeds-sets:"), "{passwd}");
-    // A reload of the ruleset empties the sets, and restarts their unit.
-    let reloaded = text(&image, &atomos_modules::threats::reloaded());
-    assert!(
-        reloaded.contains("# A reload loads the ruleset again, which empties the sets: they are\n"),
-        "{reloaded}"
-    );
-    assert!(
-        reloaded.ends_with(
-            "[Service]\nExecReload=/usr/bin/systemctl --no-block restart atomos-feeds-sets.service\n\
-             # By its stream (decision 0256): a command beside its program ends by itself, \
-             perhaps before journald has read its last lines.\nUnsetEnvironment=JOURNAL_STREAM\n"
-        ),
-        "{reloaded}"
-    );
     let path = text(&image, "/etc/systemd/system/atomos-feeds-sets.path");
     assert!(
         path.contains("\nPathExists=/run/atomos-feeds/listed\n"),
@@ -466,7 +447,7 @@ fn the_image_carries_the_month_its_build_pinned_as_the_countries_floor() {
     );
     assert!(router.read(atomos_feeds::floor::SETS).is_none());
     assert!(
-        !text(&router, "/etc/nftables.conf").contains("include \"/usr/share/atomos-feeds/"),
+        !rules(&router).contains("include \"/usr/share/atomos-feeds/"),
         "a ruleset that includes no floor"
     );
     let credits = text(&router, "/usr/share/atomos-feeds/ATTRIBUTION");

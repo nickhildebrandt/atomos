@@ -77,14 +77,10 @@ fn a_public_port_is_answered_by_the_syn_proxy_above_its_threshold_with_what_the_
         // on, kept from the tracker once they come faster than the port's
         // threshold.
         "iifname \"uplink\" meta nfproto ipv4 tcp dport 8080 tcp flags & (fin|syn|rst|ack) == \
-         syn fib daddr . iif type local limit name $handshakes.uplink.tcp8080 notrack",
-        // At the threshold of the least table: the image's, which the
-        // variable of the port's name names, and atomos-connection-table's,
-        // which it redefines it to name, where the start sized the least.
-        "limit handshakes.uplink.tcp8080.least {\n\trate over 68/second\n}\n\
-         define handshakes.uplink.tcp8080 = \"handshakes.uplink.tcp8080.least\"\n",
-        "limit handshakes.uplink.tcp8080 {\n\trate over 68/second\n}\n\
-         redefine handshakes.uplink.tcp8080 = \"handshakes.uplink.tcp8080\"\n",
+         syn fib daddr . iif type local limit name \"handshakes.uplink.tcp8080\" notrack",
+        // At the threshold of the least table, which the firewall's owner
+        // sizes to the table in force as it loads the ruleset.
+        "\tlimit handshakes.uplink.tcp8080 {\n\t\trate over 68/second\n\t}\n",
         // And answered with a cookie, a segment the narrowest common path
         // holds, the server's own window scale -- for that address alone too.
         "iifname \"uplink\" meta nfproto ipv4 tcp dport 8080 fib daddr . iif type local ct \
@@ -98,30 +94,12 @@ fn a_public_port_is_answered_by_the_syn_proxy_above_its_threshold_with_what_the_
     }
     // What the threshold bounds, said beside it.
     assert!(
-        written
-            .contains("\t\t# every threshold holds at most a 16th of the table, for 120 s each\n"),
+        written.contains("16th of the table, for 120 s each entry."),
         "{written}"
     );
     // Over a PPPoE session the same: the path is not known either way.
     let dialled = rules(&public(&dialling()));
     assert!(dialled.contains("synproxy mss 1380 wscale 7"), "{dialled}");
-    // The image carries the limits for the least table, which the ruleset
-    // includes, and then every file the start wrote under `/run`, which
-    // redefine them: where it wrote none, the least table's hold.
-    let image = public(PUBLIC);
-    assert!(text(&image, "/etc/nftables.conf").contains(
-        "\tinclude \"/etc/atomos/handshakes.nft\"\n\
-             \tinclude \"/run/atomos-connection-table/*.nft\"\n"
-    ));
-    assert!(text(&image, "/etc/atomos/handshakes.nft").ends_with(
-        "# The SYN proxy's thresholds for the least table, 131072\n# entries, and the variable \
-             of each port's name, which its rule names\n# its limit by: these, until \
-             atomos-connection-table writes the\n# thresholds of the table it sizes at every \
-             start, to /run/atomos-connection-table/handshakes.nft, and\n# redefines each \
-             variable there, which the ruleset includes after\n# this file (measurement \
-             0097).\nlimit handshakes.uplink.tcp8080.least {\n\trate over 68/second\n}\n\
-             define handshakes.uplink.tcp8080 = \"handshakes.uplink.tcp8080.least\"\n"
-    ));
 }
 
 #[test]
@@ -136,9 +114,9 @@ fn each_public_port_has_a_threshold_of_its_own_and_together_they_bound_the_flood
             format!(
                 "iifname \"uplink\" meta nfproto ipv4 tcp dport {port} tcp flags & \
                  (fin|syn|rst|ack) == syn fib daddr . iif type local limit name \
-                 $handshakes.uplink.tcp{port} notrack"
+                 \"handshakes.uplink.tcp{port}\" notrack"
             ),
-            format!("limit handshakes.uplink.tcp{port} {{\n\trate over 34/second\n}}\n"),
+            format!("\tlimit handshakes.uplink.tcp{port} {{\n\t\trate over 34/second\n\t}}\n"),
             format!(
                 "iifname \"uplink\" meta nfproto ipv4 tcp dport {port} fib daddr . iif type local \
                  ct state {{ invalid, untracked }} synproxy"
@@ -168,20 +146,22 @@ fn a_public_port_counts_only_the_senders_that_answered_the_cookie() {
         .unwrap_or_else(|| panic!("refused before the proxy:\n{written}"));
     let counted = written
         .find(
-            "iif lo tcp dport 8080 meta nfproto ipv4 ct state new fib saddr type != local ct mark \
-             set ct mark | 0x40000000 counter update @proven.tcp8080 { ip saddr limit rate over \
-             300/second burst 50 packets } update @refused.tcp8080 { ip saddr } counter\t",
+            "iifname \"lo\" tcp dport 8080 meta nfproto ipv4 ct state new fib saddr type != local \
+             ct mark set ct mark | 0x40000000 counter update @proven.tcp8080 { ip saddr limit rate \
+             over 300/second burst 50 packets } update @refused.tcp8080 { ip saddr } counter\t",
         )
         .unwrap_or_else(|| panic!("counted on the loopback:\n{written}"));
     let dropped = written
         .find(
-            "iif lo tcp dport 8080 ct state new fib saddr type != local update \
+            "iifname \"lo\" tcp dport 8080 ct state new fib saddr type != local update \
              @proven.tcp8080.flight { ip saddr limit rate over 300/second burst 256 packets } \
              counter drop\t",
         )
         .unwrap_or_else(|| panic!("dropped past what may be in flight:\n{written}"));
     // The input chain's, the last; the early chain has one of its own.
-    let accepted = written.rfind("\t\tiif lo accept").expect("the loopback");
+    let accepted = written
+        .rfind("\t\tiifname \"lo\" accept")
+        .expect("the loopback");
     assert!(
         refused < proxied && proxied < counted && counted < dropped && dropped < accepted,
         "{written}"
@@ -190,7 +170,7 @@ fn a_public_port_counts_only_the_senders_that_answered_the_cookie() {
     // the ceiling takes to give its burst back, fifty at three hundred a
     // second, a second at least.
     assert_eq!(
-        written.matches("iif lo tcp dport 8080 ").count(),
+        written.matches("iifname \"lo\" tcp dport 8080 ").count(),
         2,
         "{written}"
     );
@@ -202,8 +182,8 @@ fn a_public_port_counts_only_the_senders_that_answered_the_cookie() {
     }
     assert!(
         written.contains(
-            "\tset refused.tcp8080 {\n\t\ttype ipv4_addr\n\t\tsize 65535\n\t\tflags \
-             dynamic,timeout\n\t\ttimeout 1s\n"
+            "\tset refused.tcp8080 {\n\t\ttype ipv4_addr\n\t\tflags dynamic, timeout\n\t\tsize \
+             65535\n\t\ttimeout 1s\n"
         ),
         "{written}"
     );
@@ -283,12 +263,13 @@ fn a_crowd_of_one_address_past_its_ceiling_is_handed_on_or_refused_never_left_si
         .lines()
         .filter(|line| !line.contains("@refused.tcp8080 counter"))
         .map(|line| {
-            if line.contains("iif lo tcp dport 8080 ") && line.contains("@refused.tcp8080") {
-                "\t\tiif lo tcp dport 8080 meta nfproto ipv4 ct state new fib saddr type != local \
-                 ct mark set ct mark | 0x40000000 update @proven.tcp8080 { ip saddr limit rate \
-                 over 300/second burst 50 packets } drop"
+            if line.contains("iifname \"lo\" tcp dport 8080 ") && line.contains("@refused.tcp8080")
+            {
+                "\t\tiifname \"lo\" tcp dport 8080 meta nfproto ipv4 ct state new fib saddr type \
+                 != local ct mark set ct mark | 0x40000000 update @proven.tcp8080 { ip saddr limit \
+                 rate over 300/second burst 50 packets } drop"
                     .to_owned()
-            } else if line.contains("iif lo tcp dport 8080 ") {
+            } else if line.contains("iifname \"lo\" tcp dport 8080 ") {
                 String::new()
             } else {
                 line.to_owned()
@@ -330,8 +311,8 @@ fn a_bogon_is_refused_only_from_the_network_the_internet_reaches_into() {
     // by the boundary's chain, before the reassembly, but the loopback's.
     assert!(
         written.contains(
-            "\t\ttype filter hook prerouting priority -500; policy accept;\n\t\tiif lo \
-             accept\n\t\tmeta nfproto ipv6 iifname != @ipv6.links counter drop\n"
+            "\t\ttype filter hook prerouting priority -500; policy accept;\n\t\tiifname \
+             \"lo\" accept\n\t\tmeta nfproto ipv6 iifname != @ipv6.links counter drop\n"
         ),
         "{written}"
     );
@@ -363,9 +344,9 @@ fn reverse_paths_are_strict_on_wires_and_loose_on_tunnels() {
     assert!(!alone.contains("meta mark set"), "{alone}");
     let written = rules(&image_of(&beside_a_tunnel("branch-office"), PUBLIC));
     for line in [
-        "iifname != { \"private-wg\" } meta nfproto ipv4 fib saddr . mark . iif oif missing \
-         counter drop",
-        "iifname { \"private-wg\" } meta nfproto ipv4 fib saddr oif missing counter drop",
+        "iifname != \"private-wg\" meta nfproto ipv4 fib saddr . mark . iif oif missing counter \
+         drop",
+        "iifname \"private-wg\" meta nfproto ipv4 fib saddr oif missing counter drop",
     ] {
         assert!(written.contains(line), "{line}\n{written}");
     }
@@ -394,7 +375,7 @@ fn fragments_are_dropped_where_nothing_needs_one() {
     // fragments; private's own services never need one.
     assert!(
         written.contains(
-            "iifname { \"private\" } ip frag-off & 0x3fff != 0 fib daddr type local counter drop"
+            "iifname \"private\" ip frag-off & 0x3fff != 0 fib daddr type local counter drop"
         ),
         "{written}"
     );
@@ -412,9 +393,10 @@ fn fragments_are_dropped_where_nothing_needs_one() {
         ),
     ));
     assert!(
-        accessed.contains("iifname { \"private\" } ip frag-off"),
+        accessed.contains("iifname \"private\" ip frag-off"),
         "{accessed}"
     );
+    assert!(!accessed.contains("\"uplink\" ip frag-off"), "{accessed}");
     assert!(!accessed.contains("\"uplink\" } ip frag-off"), "{accessed}");
     // Nor on a network the internet reaches a TCP port on, whose clients'
     // paths may clear the don't-fragment bit; nor on a link's way out, at
@@ -424,7 +406,7 @@ fn fragments_are_dropped_where_nothing_needs_one() {
         "",
     )));
     assert!(
-        served.contains("iifname { \"private\" } ip frag-off"),
+        served.contains("iifname \"private\" ip frag-off"),
         "{served}"
     );
     let linked = rules(&common::build_config(
@@ -432,6 +414,7 @@ fn fragments_are_dropped_where_nothing_needs_one() {
         &Recording::default(),
     ));
     assert!(linked.contains("ip frag-off"), "{linked}");
+    assert!(!linked.contains("uplink-ber\" ip frag-off"), "{linked}");
     assert!(!linked.contains("uplink-ber\" } ip frag-off"), "{linked}");
     // A machine on whose every network something may need one has no chain.
     let none = rules(&image_of(
@@ -449,7 +432,7 @@ fn flags_no_stack_sends_are_dropped_before_the_tracker() {
         "tcp flags & (fin|syn|rst|psh|ack|urg) == 0x0 counter drop",
         "tcp flags & (fin|syn) == fin|syn counter drop",
         "tcp flags & (fin|ack) == fin counter drop",
-        "tcp flags & (urg|ack) == urg counter drop",
+        "tcp flags & (ack|urg) == urg counter drop",
     ] {
         assert!(written.contains(flags), "{flags}\n{written}");
     }
@@ -553,41 +536,72 @@ fn a_machine_that_dials_has_its_tracker_count_and_stamp_each_connection() {
     }
 }
 
+/// The ruleset the firewall module's ruleset step carries for `source`, a
+/// machine of [`PROJECT`]: the value its owner loads.
+fn ruleset_of(source: &str) -> atomos_ruleset::rules::Ruleset {
+    use atomos_modulekit::module::Legacy as _;
+    let config = common::on(PROJECT, source);
+    let steps = atomos_modules::firewall::Firewall
+        .steps(&config, &atomos_modulekit::material::Generated::default())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let declaration = steps
+        .iter()
+        .find(|step| step.inputs.get("part").map(String::as_str) == Some("ruleset"))
+        .and_then(|step| step.inputs.get("declaration"))
+        .expect("a ruleset step that carries its declaration");
+    atomos_firewall_interface::file::read(declaration.as_bytes())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        .ruleset
+}
+
+/// Requirement: measurement 0097 -- the build declares each proxied port's
+/// limit at the least table's threshold of all of them, marked for the
+/// firewall's owner to size to the table in force, by the one function that
+/// works a threshold out (roadmap M21.57). Technique: equivalence
+/// partitioning -- one port proxied, and two. Oracle: the threshold of the
+/// least table, worked out by `atomos_ruleset::rules::threshold`.
+#[test]
+fn each_proxied_port_s_limit_is_the_least_table_s_threshold_sized_by_its_owner() {
+    use atomos_config::schema::firewall::CONNECTION_TABLE;
+    use atomos_ruleset::rules::{Sized, threshold};
+    let two = PUBLIC.replace("speaks: [http/8080]", "speaks: [http/8080, https/8443]");
+    for (source, ports) in [(PUBLIC.to_owned(), 1), (two, 2)] {
+        let ruleset = ruleset_of(&source);
+        let limits: Vec<_> = ruleset.tables[0]
+            .limits
+            .iter()
+            .filter(|limit| limit.name.starts_with("handshakes."))
+            .collect();
+        assert_eq!(limits.len(), ports, "{ruleset:?}");
+        for limit in limits {
+            assert_eq!(limit.sized, Some(Sized { openings: ports }), "{limit:?}");
+            assert!(limit.rate.over, "{limit:?}");
+            assert_eq!(
+                limit.rate.count,
+                threshold(u64::from(CONNECTION_TABLE), ports),
+                "{limit:?}"
+            );
+        }
+    }
+}
+
 proptest::proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
-    /// Requirement: measurement 0097 -- the thresholds the build writes for
-    /// the least table, and the claim `firewall:handshake_thresholds` asks,
-    /// are the ones `atomos-connection-table` writes for the table it sizes:
-    /// the twins of `atomos_config::filtering` and the program's crate one
-    /// arithmetic until the firewall's loader (roadmap M21.19) reaches the
-    /// crate's alone. Technique: property-based, over any table and any
-    /// number of proxied ports. Oracle: the other crate's answer.
+    /// Requirement: measurement 0097 -- a flood below every threshold holds
+    /// at most a sixteenth of the table, whatever its size and however many
+    /// ports are proxied. Technique: property-based, over any table the
+    /// owner sizes and any number of ports. Oracle: the flood's entries,
+    /// each held for the longest a handshake nobody completes is.
     #[test]
-    fn both_crates_give_every_table_and_port_the_same_threshold_and_limits(
-        // Tables small enough that the threshold is floored at one -- below
-        // 1,920 entries a port -- the sizes machines have, and any.
-        entries in proptest::prop_oneof![0..=50_000_u64, 0..=10_000_000_u64, proptest::num::u64::ANY],
-        ports in proptest::collection::btree_set("[a-z]{1,8}\\.tcp[0-9]{1,5}", 0..12),
+    fn every_threshold_keeps_the_flood_under_a_sixteenth_of_the_table(
+        entries in atomos_connection_table::LEAST..=atomos_connection_table::MOST,
+        ports in 1..=68_u64,
     ) {
-        let limits: Vec<String> = ports.iter().map(|port| format!("handshakes.{port}")).collect();
-        proptest::prop_assert_eq!(
-            atomos_config::filtering::threshold(entries, limits.len()),
-            atomos_connection_table::threshold(entries, limits.len())
-        );
-        // The image's file as the build writes it, and as the program
-        // writes the thresholds of a table of `entries` from it: the same
-        // limits.
-        let built = atomos_config::filtering::handshake_limits(
-            u64::from(atomos_config::schema::firewall::CONNECTION_TABLE),
-            &limits,
-        );
-        let written = atomos_connection_table::handshakes(entries, &built);
-        let limit_lines = |text: &str| -> Vec<String> {
-            text.lines().filter(|line| !line.starts_with('#')).map(str::to_owned).collect()
-        };
-        proptest::prop_assert_eq!(
-            limit_lines(&written),
-            limit_lines(&atomos_config::filtering::sized_handshake_limits(entries, &limits))
+        use atomos_ruleset::rules::{FLOOD_SHARE, HANDSHAKE_SECONDS, threshold};
+        let each = threshold(entries, usize::try_from(ports).unwrap_or(usize::MAX));
+        proptest::prop_assert!(each >= 1);
+        proptest::prop_assert!(
+            each == 1 || each * HANDSHAKE_SECONDS * ports <= entries / FLOOD_SHARE
         );
     }
 }
@@ -596,12 +610,9 @@ proptest::proptest! {
 fn the_connection_table_is_sized_by_one_set_of_numbers_in_both_crates() {
     use atomos_config::filtering::{
         CONNECTION_BUCKETS_PER_PAGE, CONNECTION_ENTRY, CONNECTION_SHARE, CONNECTION_TABLE_MOST,
-        FLOOD_SHARE, HANDSHAKE_SECONDS,
     };
     use atomos_config::schema::firewall::CONNECTION_TABLE;
-    use atomos_connection_table::{
-        BUCKETS_PER_PAGE, ENTRY, HANDSHAKES, LEAST, MOST, SETTINGS, SHARE,
-    };
+    use atomos_connection_table::{BUCKETS_PER_PAGE, ENTRY, LEAST, MOST, SETTINGS, SHARE};
 
     // atomos-connection-table links no configuration: the numbers it sizes
     // the table by at every start are its own, and held here to the build's
@@ -611,11 +622,6 @@ fn the_connection_table_is_sized_by_one_set_of_numbers_in_both_crates() {
     assert_eq!(BUCKETS_PER_PAGE, CONNECTION_BUCKETS_PER_PAGE);
     assert_eq!(LEAST, u64::from(CONNECTION_TABLE));
     assert_eq!(MOST, u64::from(CONNECTION_TABLE_MOST));
-    assert_eq!(atomos_connection_table::FLOOD_SHARE, FLOOD_SHARE);
-    assert_eq!(
-        atomos_connection_table::HANDSHAKE_SECONDS,
-        HANDSHAKE_SECONDS
-    );
     let image = public(PUBLIC);
     let share = text(&image, SHARE);
     assert_eq!(
@@ -637,10 +643,8 @@ fn the_connection_table_is_sized_by_one_set_of_numbers_in_both_crates() {
         SETTINGS.starts_with("/run/sysctl.d/") && name(LEAST_SETTINGS) < name(SETTINGS),
         "{SETTINGS} is applied after {LEAST_SETTINGS}"
     );
-    for written in [SETTINGS, HANDSHAKES] {
-        assert!(written.starts_with("/run/"), "{written}");
-        assert!(!image.exists(written), "{written}");
-    }
+    assert!(SETTINGS.starts_with("/run/"), "{SETTINGS}");
+    assert!(!image.exists(SETTINGS), "{SETTINGS}");
 }
 
 /// Verifies: REQ-RESOURCE-51. Technique: fault-injection -- a directory
@@ -698,13 +702,13 @@ fn a_router_s_table_is_sized_by_a_unit_of_root_s_that_writes_two_files_and_nothi
         "User=root\n".to_owned(),
         "Type=oneshot\n".to_owned(),
         "DefaultDependencies=no\n".to_owned(),
-        // Its two files' directories under `/run`, and nothing else.
-        "RuntimeDirectory=sysctl.d atomos-connection-table\n".to_owned(),
+        // Its file's directory under `/run`, and nothing else.
+        "RuntimeDirectory=sysctl.d\n".to_owned(),
         "RuntimeDirectoryPreserve=yes\n".to_owned(),
         // An early unit stops nothing of the shutdown and never starts
         // during it.
         "Conflicts=shutdown.target\n".to_owned(),
-        "Before=systemd-sysctl.service nftables.service shutdown.target\n".to_owned(),
+        "Before=systemd-sysctl.service atomos-firewall.service shutdown.target\n".to_owned(),
         "CapabilityBoundingSet=\n".to_owned(),
         "ProcSubset=pid\n".to_owned(),
         "ProtectKernelTunables=yes\n".to_owned(),
@@ -736,46 +740,14 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
 
     let mut image = common::image();
     let sandbox = Recording::default();
-    let mut step = atomos_modulekit::step::Step::new(
+    // The step that lays what loads the ruleset and holds it, and sizes
+    // the connection table: the module's part `holder`.
+    let step = atomos_modulekit::step::Step::new(
         atomos_modules::firewall::ID,
-        "close everything",
+        "lay what loads the ruleset",
         atomos_modulekit::limit::Limit::minutes(1),
-    );
-    for slot in [
-        "openings",
-        "named_limits",
-        "guards",
-        "sets",
-        "ceiling_sets",
-        "limits",
-        "ceilings",
-        "forwarding",
-        "translation",
-        "arrival",
-        "neighbours",
-        "early",
-        "early_output",
-        "ways_out",
-        "fragments",
-        "boundary",
-        "screened",
-        "objects",
-        "reputation",
-        "blocked",
-        "floor",
-        "browse_sets",
-        "browse_asked",
-        "browse_answers",
-        "walled",
-        "walled_counted",
-        "reserved",
-        "pods",
-        "carried",
-        "carried_sent",
-        "answered",
-    ] {
-        step = step.with(slot, "");
-    }
+    )
+    .with("part", "holder");
     let mut built = |step: &atomos_modulekit::step::Step| {
         atomos_modules::firewall::Firewall
             .run(
@@ -806,12 +778,6 @@ fn a_step_whose_table_is_neither_fixed_nor_a_share_is_refused() {
         "{unvalued}"
     );
     let step = step.with("tracking", "");
-    let unthresholded = built(&step.clone().with("connections", "fixed"));
-    assert!(
-        unthresholded.contains("say the SYN proxy's thresholds -- not even that no port"),
-        "{unthresholded}"
-    );
-    let step = step.with("handshakes", "");
     let unsaid = built(&step);
     assert!(
         unsaid.contains("how the connection table is sized"),
@@ -1152,8 +1118,9 @@ fn flood_lasted(said: &str) -> (f64, u32) {
 fn limit(written: &str, name: &str) -> (u32, u32) {
     let unread = || -> ! { panic!("the ruleset limits {name}:\n{written}") };
     let Some((rate, rest)) = written
-        .split_once(&format!("limit {name} {{\n\trate over "))
+        .split_once(&format!("limit {name} {{\n"))
         .and_then(|(_, rest)| rest.lines().next())
+        .and_then(|line| line.trim_start().strip_prefix("rate over "))
         .and_then(|line| line.split_once("/second"))
     else {
         unread()
@@ -1177,9 +1144,10 @@ fn limit(written: &str, name: &str) -> (u32, u32) {
 /// rate over N/second [burst B packets] }`).
 #[test]
 fn a_limit_s_burst_is_the_one_it_names_or_nftables_own() {
-    let named = "limit handshakes.uplink.tcp8080 {\n\trate over 68/second burst 12 packets\n}\n";
+    let named =
+        "\tlimit handshakes.uplink.tcp8080 {\n\t\trate over 68/second burst 12 packets\n\t}\n";
     assert_eq!(limit(named, PUBLIC_PORT), (68, 12));
-    let unnamed = "limit handshakes.uplink.tcp8080 {\n\trate over 68/second\n}\n";
+    let unnamed = "\tlimit handshakes.uplink.tcp8080 {\n\t\trate over 68/second\n\t}\n";
     assert_eq!(limit(unnamed, PUBLIC_PORT), (68, DEFAULT_BURST));
     let written = rules(&public(PUBLIC));
     assert_eq!(limit(&written, PUBLIC_PORT).1, DEFAULT_BURST, "{written}");
@@ -1401,7 +1369,7 @@ fn the_syn_proxy_s_answer_is_kept_from_the_tracker_on_each_port_it_answers() {
 
 /// `written` with every SYN to the public port proxied, as under a flood:
 /// the port's threshold ([`PUBLIC_PORT`]), which the ruleset writes once,
-/// by its name's variable, taken away -- below it a SYN is tracked, over it
+/// a limit by its name, taken away -- below it a SYN is tracked, over it
 /// the proxy answers.
 ///
 /// # Panics
@@ -1410,7 +1378,7 @@ fn the_syn_proxy_s_answer_is_kept_from_the_tracker_on_each_port_it_answers() {
 /// writes it otherwise would leave every SYN below it tracked, and a test
 /// of the proxy would ask nothing of it.
 fn proxied_always(written: &str) -> String {
-    let limited = format!(" limit name ${PUBLIC_PORT} notrack");
+    let limited = format!(" limit name \"{PUBLIC_PORT}\" notrack");
     assert_eq!(
         written.matches(&limited).count(),
         1,

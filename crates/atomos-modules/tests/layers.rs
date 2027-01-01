@@ -86,7 +86,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     // sets, links, the ingress program, DHCP, the resolver, the reflection
     // of multicast DNS and SSDP between the networks a router provides, and
     // the clock taken from the network.
-    ("nftables.service", true, Layer::Network),
+    ("atomos-firewall.service", true, Layer::Network),
     ("atomos-connection-table.service", true, Layer::Network),
     ("atomos-feeds-sets.service", true, Layer::Network),
     ("atomos-feeds-load.service", true, Layer::Network),

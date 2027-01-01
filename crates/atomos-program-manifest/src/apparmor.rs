@@ -347,6 +347,13 @@ pub enum Enforcement {
     /// unconfined -- where its profile is not loaded, systemd does not start
     /// it, and says so naming the profile.
     Enforced,
+    /// None laid: a system service added from 2027-01-01 on, which `SELinux`
+    /// confines once it enforces, so that no new `AppArmor` profile is built
+    /// for it (D-20270101-0213) -- held until then by its unit's walls
+    /// alone, and standing on the list of units without a profile by a
+    /// settled question of its own that cites D-20261231-1857-3
+    /// (`atomos_config::expectations::UNPROFILED`).
+    Unprofiled,
 }
 
 /// A path the profile cannot say as it is: `AppArmor` would read it as a

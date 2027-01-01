@@ -107,6 +107,7 @@ fn declaration(name: &str) -> Declaration {
             },
             timeout: None,
             size: Some(4),
+            gc_interval: None,
         },
         writers: writers.iter().copied().collect::<BTreeSet<_>>(),
     };
@@ -476,6 +477,7 @@ fn a_change_admitted_by_another_declaration_is_refused_before_the_kernel() {
             flags: Flags::default(),
             timeout: None,
             size: Some(4),
+            gc_interval: None,
         },
         writers: BTreeSet::from([AGENT]),
     };
@@ -527,6 +529,7 @@ fn with_sets(name: &str, count: usize) -> Declaration {
                     flags: Flags::default(),
                     timeout: None,
                     size: None,
+                    gc_interval: None,
                 },
                 writers: BTreeSet::new(),
             })

@@ -64,9 +64,9 @@ fn needs(config: &Config) -> u64 {
 
 /// What every machine needs of memory, of an image of [`image`]: 300
 /// MiB of boot image and the rest of the machine, and the journal and
-/// nftables, which every machine runs.
+/// the firewall's owner, which every machine runs.
 fn every_machine() -> u64 {
-    300 * MIB + super::THE_REST.share(1) + super::JOURNAL.share(1) + super::NFTABLES.share(1)
+    300 * MIB + super::THE_REST.share(1) + super::JOURNAL.share(1) + super::FIREWALL.share(1)
 }
 
 /// The whole memory a machine needs whose parts but those that keep a
@@ -284,14 +284,14 @@ fn a_laptop_on_wi_fi_and_a_cluster_member_are_charged_the_program_by_its_rule() 
     assert_eq!(crate::ingress::attachments(&written), []);
     assert_eq!(
         filter_of(&by_dhcp),
-        super::NFTABLES.share(1)
+        super::FIREWALL.share(1)
             + feeds(&by_dhcp)
             + super::INGRESS.share(1)
             + super::INGRESS_ATTACHED.share(1)
     );
     assert_eq!(
         filter_of(&written),
-        super::NFTABLES.share(1) + feeds(&written)
+        super::FIREWALL.share(1) + feeds(&written)
     );
     assert_eq!(
         super::asked(&by_dhcp, FIXED).minimum.memory,
@@ -313,7 +313,7 @@ fn a_laptop_on_wi_fi_and_a_cluster_member_are_charged_the_program_by_its_rule() 
     assert_eq!(crate::ingress::attachments(&member), []);
     assert_eq!(
         filter_of(&member),
-        super::NFTABLES.share(1) + feeds(&member)
+        super::FIREWALL.share(1) + feeds(&member)
     );
 }
 

@@ -1329,20 +1329,21 @@ name = "atomos-firewall"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-arguments",
  "atomos-error",
  "atomos-event-loop",
  "atomos-firewall-interface",
  "atomos-journal",
- "atomos-json",
  "atomos-netlink",
+ "atomos-output",
  "atomos-peer",
+ "atomos-ruleset",
  "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-varlink",
  "atomos-version",
- "serde",
  "thiserror",
 ]
 
@@ -1352,9 +1353,11 @@ version = "0.1.0"
 dependencies = [
  "atomos-json",
  "atomos-namespace",
+ "atomos-ruleset",
  "atomos-syscall-process",
  "atomos-terminal-text",
  "atomos-varlink",
+ "serde",
  "thiserror",
 ]
 
@@ -2584,6 +2587,7 @@ dependencies = [
  "atomos-dbus",
  "atomos-dns",
  "atomos-error",
+ "atomos-firewall-interface",
  "atomos-hexadecimal",
  "atomos-ip-address",
  "atomos-journal",
@@ -3566,6 +3570,7 @@ dependencies = [
 name = "atomos-ruleset"
 version = "0.1.0"
 dependencies = [
+ "serde",
  "thiserror",
 ]
 

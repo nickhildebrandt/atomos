@@ -1374,6 +1374,14 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-feeds.service"),
     unprofiled("atomos-feeds-load.service"),
     unprofiled("atomos-feeds-sets.service"),
+    // The firewall's owner, built after D-20270101-0213, so with no profile
+    // of its own until SELinux confines it (07-selinuxmanifest1,
+    // 09-selinuxenforce); its unit's walls hold it until then -- its own
+    // account, CAP_NET_ADMIN alone, the system call filter.
+    Debt {
+        granted: Some("Q-749"),
+        ..unprofiled(crate::schema::firewall::RULESET_UNIT)
+    },
     unprofiled("atomos-ingress.service"),
     unprofiled("atomos-ingress@*.service"),
     unprofiled("atomos-ingress-card@*.service"),

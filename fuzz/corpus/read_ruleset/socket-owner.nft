@@ -1,5 +1,3 @@
-flush ruleset
-
 table inet t {
 	counter clear {
 	}

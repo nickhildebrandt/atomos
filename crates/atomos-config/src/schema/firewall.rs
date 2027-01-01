@@ -135,16 +135,21 @@ pub const TABLE_PROGRAM: &str = atomos_programs::CONNECTION_TABLE.path;
 /// writes it and the exposure ceiling that holds it.
 pub const TABLE_UNIT: &str = "atomos-connection-table.service";
 
-/// The unit that loads the ruleset, which comes with the package: the unit
-/// the firewall module enables and the network backend requires and starts
-/// after, and the claims and the threat feeds' loader reload.
-pub const RULESET_UNIT: &str = "nftables.service";
+/// The unit that loads the ruleset and holds it: `atomos-firewall`, the
+/// packet filter's owner (roadmap M21.57), which loads the build's
+/// declaration as one transaction at its start and keeps the table owned
+/// while the machine runs -- the unit the firewall module lays, the
+/// network backend requires and starts after, and the claims keep on.
+pub const RULESET_UNIT: &str = "atomos-firewall.service";
 
-/// The one file the ruleset lives in: the firewall module writes it,
-/// [`RULESET_UNIT`] loads it, a claim loads it again in a namespace of its
-/// own, the coherence check knows it as the firewall's, and the Network
-/// Manager's `ExplainPacket` reads it: `atomos-ruleset`'s, the crate of
-/// what the file says.
+/// The account [`RULESET_UNIT`] runs as: its own, which holds the one
+/// capability that changes the packet filter and nothing else.
+pub const OWNER_ACCOUNT: &str = "atomos-firewall";
+
+/// The one file the ruleset lives in: the build's declaration, which the
+/// firewall module writes, [`RULESET_UNIT`] loads, the coherence check
+/// knows as the firewall's, and the Network Manager's `ExplainPacket` reads:
+/// `atomos-ruleset`'s place, the crate of what the file holds.
 pub const RULESET_FILE: &str = atomos_ruleset::FILE;
 
 /// Every client's ceiling: forwarded connections at once, a sixteenth of

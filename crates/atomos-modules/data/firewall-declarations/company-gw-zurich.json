@@ -1,0 +1,4781 @@
+{
+  "ruleset": {
+    "tables": [
+      {
+        "name": "atomos",
+        "sets": [
+          {
+            "name": "link.berlin-zurich",
+            "comment": "On zurich-line: handshakes with one address, counted per handshake, begun by an unanswered sender or answered to an answered one: 60/second burst 256 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "link.berlin-zurich.answered",
+            "comment": "The addresses link.berlin-zurich's port answered, counted on what it answers them.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 604800000,
+            "sweep": 60480000,
+            "size": 64,
+            "elements": null
+          },
+          {
+            "name": "link.berlin-zurich.answers",
+            "comment": "Its answers to each.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 64,
+            "elements": null
+          },
+          {
+            "name": "link.berlin-zurich.cookies",
+            "comment": "Its cookie replies to each.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "link.berlin-zurich.fixed",
+            "comment": "The address link.berlin-zurich's other end is reached at, fixed: answered from the start.",
+            "key": "Ipv4",
+            "constant": true,
+            "interval": false,
+            "dynamic": false,
+            "timeout": null,
+            "sweep": null,
+            "size": null,
+            "elements": {
+              "Intervals": [
+                {
+                  "first": 3405803786,
+                  "last": 3405803786
+                }
+              ]
+            }
+          },
+          {
+            "name": "served.dns_tcp.zurich-office",
+            "comment": "On zurich-office: the same, over TCP, counted per connection, once its handshake completed: 200/second burst 100 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dns_tcp.zurich-office.seen",
+            "comment": "The senders accepted beside served.dns_tcp.zurich-office: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dns_tcp.zurich-office.begun",
+            "comment": "On zurich-office: handshakes begun from one address, counted per SYN: 68/second burst 1024 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dns_tls.zurich-office",
+            "comment": "On zurich-office: the same, over TLS, counted per connection, once its handshake completed: 200/second burst 100 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dns_tls.zurich-office.seen",
+            "comment": "The senders accepted beside served.dns_tls.zurich-office: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dns_tls.zurich-office.begun",
+            "comment": "On zurich-office: handshakes begun from one address, counted per SYN: 68/second burst 1024 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.nts.zurich-office",
+            "comment": "On zurich-office: key exchanges for the clock from one address, counted per connection, once its handshake completed: 600/minute burst 32 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.nts.zurich-office.seen",
+            "comment": "The senders accepted beside served.nts.zurich-office: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.nts.zurich-office.begun",
+            "comment": "On zurich-office: handshakes begun from one address, counted per SYN: 68/second burst 1024 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dns.zurich-office",
+            "comment": "On zurich-office: queries from one client, counted per packet: 200/second burst 100 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dns.zurich-office.seen",
+            "comment": "The senders accepted beside served.dns.zurich-office: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dhcp.zurich-office",
+            "comment": "On zurich-office: requests from one piece of hardware, which is what a client has before it has an address, counted per packet: 60/minute burst 5 packets.",
+            "key": "Ether",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.dhcp.zurich-office.seen",
+            "comment": "The senders accepted beside served.dhcp.zurich-office: full, it refuses.",
+            "key": "Ether",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.ntp.zurich-office",
+            "comment": "On zurich-office: questions about the time from one client, counted per packet: 60/minute burst 8 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "served.ntp.zurich-office.seen",
+            "comment": "The senders accepted beside served.ntp.zurich-office: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "echo.zurich-office",
+            "comment": "On zurich-office: echoes from one client, counted per packet: 10/second burst 20 packets.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "echo.zurich-office.seen",
+            "comment": "The senders accepted beside echo.zurich-office: full, it refuses.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "bogons",
+            "comment": "What no sender on the internet has: the IANA special-purpose\nregistry's blocks that are not globally reachable (RFC 6890), and\nmulticast, which is never a source. Constant: nothing changes it\nwhile the ruleset holds it, so the proof before the version\nreads it as written (decision 0309).",
+            "key": "Ipv4",
+            "constant": true,
+            "interval": true,
+            "dynamic": false,
+            "timeout": null,
+            "sweep": null,
+            "size": null,
+            "elements": {
+              "Intervals": [
+                {
+                  "first": 0,
+                  "last": 16777215
+                },
+                {
+                  "first": 167772160,
+                  "last": 184549375
+                },
+                {
+                  "first": 1681915904,
+                  "last": 1686110207
+                },
+                {
+                  "first": 2130706432,
+                  "last": 2147483647
+                },
+                {
+                  "first": 2851995648,
+                  "last": 2852061183
+                },
+                {
+                  "first": 2886729728,
+                  "last": 2887778303
+                },
+                {
+                  "first": 3221225472,
+                  "last": 3221225479
+                },
+                {
+                  "first": 3221225480,
+                  "last": 3221225480
+                },
+                {
+                  "first": 3221225483,
+                  "last": 3221225483
+                },
+                {
+                  "first": 3221225484,
+                  "last": 3221225487
+                },
+                {
+                  "first": 3221225488,
+                  "last": 3221225503
+                },
+                {
+                  "first": 3221225504,
+                  "last": 3221225535
+                },
+                {
+                  "first": 3221225536,
+                  "last": 3221225599
+                },
+                {
+                  "first": 3221225600,
+                  "last": 3221225727
+                },
+                {
+                  "first": 3221225984,
+                  "last": 3221226239
+                },
+                {
+                  "first": 3227017986,
+                  "last": 3227017986
+                },
+                {
+                  "first": 3232235520,
+                  "last": 3232301055
+                },
+                {
+                  "first": 3323068416,
+                  "last": 3323199487
+                },
+                {
+                  "first": 3325256704,
+                  "last": 3325256959
+                },
+                {
+                  "first": 3405803776,
+                  "last": 3405804031
+                },
+                {
+                  "first": 3758096384,
+                  "last": 4294967295
+                }
+              ]
+            }
+          },
+          {
+            "name": "ipv6.links",
+            "comment": "The links IPv6 is taken on: those of the networks this machine joins\nas a client and somebody else runs (A-6), as written here, and one it\njoins at run time: none, as only a desktop joins a link nobody named.\nEmpty, IPv6 is taken nowhere.",
+            "key": "Interface",
+            "constant": true,
+            "interval": false,
+            "dynamic": false,
+            "timeout": null,
+            "sweep": null,
+            "size": null,
+            "elements": null
+          },
+          {
+            "name": "blocked.feodo",
+            "comment": "What abuse.ch Feodo Tracker lists, filled by atomos-feeds-sets from\nthe version kept (decision 0092) --\nthe addresses of botnets' command-and-control servers.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": true,
+            "dynamic": false,
+            "timeout": null,
+            "sweep": null,
+            "size": null,
+            "elements": null
+          },
+          {
+            "name": "blocked.drop",
+            "comment": "What Spamhaus DROP lists, filled by atomos-feeds-sets from\nthe version kept (decision 0092) --\nthe netblocks hijacked or leased by spam and cybercrime operations.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": true,
+            "dynamic": false,
+            "timeout": null,
+            "sweep": null,
+            "size": null,
+            "elements": null
+          },
+          {
+            "name": "atomos_concurrent",
+            "comment": "Each client's forwarded connections, counted (Q-156).",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": null,
+            "sweep": null,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "atomos_new",
+            "comment": "Each client's new forwarded connections, a second.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 60000,
+            "sweep": 6000,
+            "size": 65535,
+            "elements": null
+          },
+          {
+            "name": "network.zurich-office.peer_attempts",
+            "comment": "Each client of zurich-office that sent another what nothing lets through.",
+            "key": "Ipv4",
+            "constant": false,
+            "interval": false,
+            "dynamic": true,
+            "timeout": 600000,
+            "sweep": 60000,
+            "size": 65535,
+            "elements": null
+          }
+        ],
+        "limits": [],
+        "counters": [
+          {
+            "name": "forged.served.dns_tcp.zurich-office",
+            "comment": "The handshakes begun past them, each an attack in an address's name."
+          },
+          {
+            "name": "forged.served.dns_tls.zurich-office",
+            "comment": "The handshakes begun past them, each an attack in an address's name."
+          },
+          {
+            "name": "forged.served.nts.zurich-office",
+            "comment": "The handshakes begun past them, each an attack in an address's name."
+          },
+          {
+            "name": "clear.unbound",
+            "comment": "What the resolver would have asked in the clear of a server its\nconfiguration does not name."
+          },
+          {
+            "name": "dropped.feodo",
+            "comment": null
+          },
+          {
+            "name": "refused.feodo",
+            "comment": null
+          },
+          {
+            "name": "repelled.feodo",
+            "comment": null
+          },
+          {
+            "name": "dropped.drop",
+            "comment": null
+          },
+          {
+            "name": "refused.drop",
+            "comment": null
+          },
+          {
+            "name": "repelled.drop",
+            "comment": null
+          }
+        ],
+        "timeouts": [
+          {
+            "name": "translated",
+            "comment": "A connection this machine translates, remembered idle for two hours\nand four minutes: the least RFC 5382 allows a translator, and longer\nthan TCP's keepalive. Every other keeps the kernel's five days.",
+            "protocol": "Tcp",
+            "policy": [
+              [
+                "Established",
+                7440
+              ]
+            ]
+          }
+        ],
+        "chains": [
+          {
+            "name": "boundary",
+            "comment": "IPv6 where this machine joins a network somebody else runs, as a\nclient (A-6), and nowhere else: what it serves, switches or routes\nis IPv4's alone (F06). Before the kernel reassembles fragments,\nwhich it does at -400: a fragment from elsewhere is never held.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Prerouting",
+              "priority": -500,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 10,
+                              "last": 10
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "InputInterface",
+                        "port": null,
+                        "negated": true,
+                        "set": "ipv6.links"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "fragments",
+            "comment": "Before the kernel reassembles fragments, which it does at -400:\none addressed to this machine on a network where nothing it runs\nor translates needs one, over IPv4.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Prerouting",
+              "priority": -450,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": "Fragment"
+                  },
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": false,
+                        "negated": false,
+                        "kinds": [
+                          "Local"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "early",
+            "comment": "What is dropped before the connection tracker looks at it, so that a\nflood of it costs no entry in its table and no lookup: sources no\npacket has, TCP flags no stack sends, and a source this machine would\nnot answer through the interface it came in on.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Prerouting",
+              "priority": -300,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": "The machine talking to itself.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "Sources no packet has but on the loopback; and the unspecified\none, but from a client without an address that asks for one.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2130706432,
+                              "last": 2147483647
+                            },
+                            {
+                              "first": 3758096384,
+                              "last": 4294967295
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 0,
+                              "last": 16777215
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": true,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 3758096384,
+                              "last": 3758096639
+                            },
+                            {
+                              "first": 4294967295,
+                              "last": 4294967295
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "TCP flags no stack sends.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 63,
+                        "value": 0,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 3,
+                        "value": 3,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 6,
+                        "value": 6,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 5,
+                        "value": 5,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 17,
+                        "value": 1,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 24,
+                        "value": 8,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 48,
+                        "value": 32,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "A source this machine would not answer through the interface the\npacket came in on: strict reverse-path filtering. The unspecified\nsource, a client asking for an address, the kernel's lookup lets\nthrough itself.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": true,
+                        "values": {
+                          "Names": [
+                            "berlin-zurich"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ReversePathMissing": {
+                        "strict": true
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "A tunnel's peers are routed asymmetrically by its nature: there, a\nsource no route at all leads to.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "berlin-zurich"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ReversePathMissing": {
+                        "strict": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "WireGuard, on a network the internet reaches into: kept from the\ntracker, so that a forged datagram is no entry of its table.\nWireGuard limits each sender's handshakes itself.",
+                "comment": "WireGuard link berlin-zurich to gw-berlin",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-line"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 63957,
+                              "last": 63957
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": true,
+                        "negated": false,
+                        "kinds": [
+                          "Local"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Statement": "Notrack"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "early_output",
+            "comment": "What this machine sends, before the connection tracker looks at it.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Output",
+              "priority": -300,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": null,
+                "comment": "WireGuard link berlin-zurich to gw-berlin",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-line"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpSourcePort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 63957,
+                              "last": 63957
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": "Notrack"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "input",
+            "comment": null,
+            "base": {
+              "kind": "Filter",
+              "hook": "Input",
+              "priority": 0,
+              "policy": "Drop"
+            },
+            "rules": [
+              {
+                "heading": "On zurich-line, which the internet reaches into: a new conversation from\nan address no internet sender has, to one of this machine's that\nthe internet routes to, is a forgery. Where this machine's own\naddress there is one the internet does not route, what is in front\nof it is a private realm -- a provider's own network, a laboratory\n-- whose addresses are its neighbours'.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-line"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            },
+                            {
+                              "first": 64,
+                              "last": 64
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Source",
+                        "port": null,
+                        "negated": false,
+                        "set": "bogons"
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Destination",
+                        "port": null,
+                        "negated": true,
+                        "set": "bogons"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "A new conversation from an address abuse.ch Feodo Tracker lists (decision 0092).",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            },
+                            {
+                              "first": 64,
+                              "last": 64
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Source",
+                        "port": null,
+                        "negated": false,
+                        "set": "blocked.feodo"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": "repelled.feodo"
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "A new conversation from an address Spamhaus DROP lists (decision 0092).",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            },
+                            {
+                              "first": 64,
+                              "last": 64
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Source",
+                        "port": null,
+                        "negated": false,
+                        "set": "blocked.drop"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": "repelled.drop"
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "How much one client may have of each of these, before what may be\nreached at all is decided below. A ceiling one machine can exhaust\nwould take the service away from everybody else, so each is counted\nper client (§12).",
+                "comment": "handshakes with one address",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-line"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 63957,
+                              "last": 63957
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Carried": {
+                        "offset": 64,
+                        "length": 32,
+                        "value": 16777216
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Source",
+                        "port": null,
+                        "negated": true,
+                        "set": "link.berlin-zurich.answered"
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Source",
+                        "port": null,
+                        "negated": true,
+                        "set": "link.berlin-zurich.fixed"
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "link.berlin-zurich",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 60,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 256
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "handshakes begun from one address, which the connection table holds until they complete",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns_tcp.zurich-office.begun",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 68,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 1024
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "ConnectionMark": 536870912
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "past them: an attack in the address's name, said with it",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ConnectionMark": {
+                        "mask": 536870912,
+                        "value": 536870912
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Limit": {
+                        "over": false,
+                        "count": 10,
+                        "unit": "Packets",
+                        "per": "Second",
+                        "burst": 20
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Log": {
+                        "prefix": "atomos-forged zurich-office tcp/53: ",
+                        "level": "Warning"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "and counted",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ConnectionMark": {
+                        "mask": 536870912,
+                        "value": 536870912
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": "forged.served.dns_tcp.zurich-office"
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the same, over TCP: the rest of a connection refused",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ConnectionMark": {
+                        "mask": 2147483648,
+                        "value": 2147483648
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the same, over TCP",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionDirection",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 0,
+                              "last": 0
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Expiration": {
+                        "comparison": "Greater",
+                        "milliseconds": 60000
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ConnectionMark": {
+                        "mask": 1073741824,
+                        "value": 0
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "ConnectionMark": 1073741824
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns_tcp.zurich-office",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 200,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 100
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "ConnectionMark": 2147483648
+                    }
+                  },
+                  {
+                    "Verdict": "Reset"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "handshakes begun from one address, which the connection table holds until they complete",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 853,
+                              "last": 853
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns_tls.zurich-office.begun",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 68,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 1024
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "ConnectionMark": 536870912
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "past them: an attack in the address's name, said with it",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 853,
+                              "last": 853
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ConnectionMark": {
+                        "mask": 536870912,
+                        "value": 536870912
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Limit": {
+                        "over": false,
+                        "count": 10,
+                        "unit": "Packets",
+                        "per": "Second",
+                        "burst": 20
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Log": {
+                        "prefix": "atomos-forged zurich-office tcp/853: ",
+                        "level": "Warning"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "and counted",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 853,
+                              "last": 853
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ConnectionMark": {
+                        "mask": 536870912,
+                        "value": 536870912
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": "forged.served.dns_tls.zurich-office"
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the same, over TLS: the rest of a connection refused",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 853,
+                              "last": 853
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ConnectionMark": {
+                        "mask": 2147483648,
+                        "value": 2147483648
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the same, over TLS",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 853,
+                              "last": 853
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionDirection",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 0,
+                              "last": 0
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Expiration": {
+                        "comparison": "Greater",
+                        "milliseconds": 60000
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ConnectionMark": {
+                        "mask": 1073741824,
+                        "value": 0
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "ConnectionMark": 1073741824
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns_tls.zurich-office",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 200,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 100
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "ConnectionMark": 2147483648
+                    }
+                  },
+                  {
+                    "Verdict": "Reset"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "handshakes begun from one address, which the connection table holds until they complete",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 4460,
+                              "last": 4460
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.nts.zurich-office.begun",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 68,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 1024
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "ConnectionMark": 536870912
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "past them: an attack in the address's name, said with it",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 4460,
+                              "last": 4460
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ConnectionMark": {
+                        "mask": 536870912,
+                        "value": 536870912
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Limit": {
+                        "over": false,
+                        "count": 10,
+                        "unit": "Packets",
+                        "per": "Second",
+                        "burst": 20
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Log": {
+                        "prefix": "atomos-forged zurich-office tcp/4460: ",
+                        "level": "Warning"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "and counted",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 4460,
+                              "last": 4460
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ConnectionMark": {
+                        "mask": 536870912,
+                        "value": 536870912
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": "forged.served.nts.zurich-office"
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "key exchanges for the clock from one address: the rest of a connection refused",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 4460,
+                              "last": 4460
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ConnectionMark": {
+                        "mask": 2147483648,
+                        "value": 2147483648
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "key exchanges for the clock from one address",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 4460,
+                              "last": 4460
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Family",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionDirection",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 0,
+                              "last": 0
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Expiration": {
+                        "comparison": "Greater",
+                        "milliseconds": 60000
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "ConnectionMark": {
+                        "mask": 1073741824,
+                        "value": 0
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "ConnectionMark": 1073741824
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.nts.zurich-office",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 600,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 32
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "ConnectionMark": 2147483648
+                    }
+                  },
+                  {
+                    "Verdict": "Reset"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "queries from one client",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns.zurich-office",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 200,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 100
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "requests from one piece of hardware, which is what a client has before it has an address",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 67,
+                              "last": 67
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dhcp.zurich-office",
+                        "key": "HardwareSource",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 60,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 5
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "questions about the time from one client",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 123,
+                              "last": 123
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.ntp.zurich-office",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 60,
+                            "unit": "Packets",
+                            "per": "Minute",
+                            "burst": 8
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "echoes from one client",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "IcmpType",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "echo.zurich-office",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 10,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 20
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "A reply to something this machine asked for. nftables has to be\ntold this; systems that do it invisibly are systems where nobody\nknows it is happening.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            },
+                            {
+                              "first": 4,
+                              "last": 4
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "A packet that belongs to no conversation and says it does.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 1,
+                              "last": 1
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "The machine talking to itself, which is most of what a service does\n-- and the handshake the SYN proxy has checked, handed on to the\nservice as the machine's own. The loopback's addresses from anywhere\nelse were dropped before (early).",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "A packet for an address this machine does not have on the interface\nit came in on. Linux answers for all its addresses on every\ninterface, so without this a guest could reach the resolver on the\nprivate network's address through the guests' interface -- past every\nopening below, which is written by interface. Broadcast stays, because\nthat is how a client without an address asks for one.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": true,
+                        "values": {
+                          "Names": [
+                            "zurich-office",
+                            "berlin-zurich"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": true,
+                        "negated": true,
+                        "kinds": [
+                          "Local",
+                          "Broadcast",
+                          "Multicast"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "zurich-office and the link berlin-zurich have this machine's address on zurich-office alike.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office",
+                            "berlin-zurich"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Destination": {
+                        "per_interface": false,
+                        "negated": false,
+                        "kinds": [
+                          "Local"
+                        ]
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": true,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 167968769,
+                              "last": 167968769
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "Nothing else. No ICMP from outside but an echo on a network this\nmachine serves, and what an existing conversation needs is already\ncovered above.\nThe link berlin-zurich to gw-berlin: whether it carries, asked by its other end.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "berlin-zurich"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 167837697,
+                              "last": 167837697
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 167968769,
+                              "last": 167968769
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "IcmpType",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "An echo, from what zurich-office is.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "IcmpType",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "echo.zurich-office.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "What may be reached from zurich-line, and nothing else.",
+                "comment": "WireGuard link berlin-zurich to gw-berlin",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-line"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 63957,
+                              "last": 63957
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "What may be reached from zurich-office, and nothing else.",
+                "comment": "the same, for an answer too long for one packet",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns_tcp.zurich-office.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the same over TLS, which the project's machines ask it by",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 853,
+                              "last": 853
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns_tls.zurich-office.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the keys of the clock this machine keeps, over NTS",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 4460,
+                              "last": 4460
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.nts.zurich-office.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the resolver this machine runs",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dns.zurich-office.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the addresses this machine hands out",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 67,
+                              "last": 67
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.dhcp.zurich-office.seen",
+                        "key": "HardwareSource",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "the clock this machine keeps",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 123,
+                              "last": 123
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "served.ntp.zurich-office.seen",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "What the policy drops, logged before it is, ten a second at most, so\nthat nobody has to capture a packet to see why it went missing.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Limit": {
+                        "over": false,
+                        "count": 10,
+                        "unit": "Packets",
+                        "per": "Second",
+                        "burst": 20
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Log": {
+                        "prefix": "atomos-dropped input: ",
+                        "level": "Warning"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "forward",
+            "comment": null,
+            "base": {
+              "kind": "Filter",
+              "hook": "Forward",
+              "priority": 0,
+              "policy": "Drop"
+            },
+            "rules": [
+              {
+                "heading": "What the tunnel berlin-zurich carries leaves by it alone.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 167837696,
+                              "last": 167837951
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": true,
+                        "values": {
+                          "Names": [
+                            "berlin-zurich"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 2,
+                              "last": 2
+                            },
+                            {
+                              "first": 4,
+                              "last": 4
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 1,
+                              "last": 1
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "A new connection to or from an address a threat feed lists: a\nbotnet's controller, a hijacked netblock (decision 0092). What a\nclient sends is logged with its address, ten a second at most.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Destination",
+                        "port": null,
+                        "negated": false,
+                        "set": "blocked.feodo"
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Limit": {
+                        "over": false,
+                        "count": 10,
+                        "unit": "Packets",
+                        "per": "Second",
+                        "burst": 20
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Log": {
+                        "prefix": "atomos-blocked feodo: ",
+                        "level": "Warning"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Destination",
+                        "port": null,
+                        "negated": false,
+                        "set": "blocked.feodo"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": "dropped.feodo"
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Source",
+                        "port": null,
+                        "negated": false,
+                        "set": "blocked.feodo"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": "refused.feodo"
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Destination",
+                        "port": null,
+                        "negated": false,
+                        "set": "blocked.drop"
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Limit": {
+                        "over": false,
+                        "count": 10,
+                        "unit": "Packets",
+                        "per": "Second",
+                        "burst": 20
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Log": {
+                        "prefix": "atomos-blocked drop: ",
+                        "level": "Warning"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Destination",
+                        "port": null,
+                        "negated": false,
+                        "set": "blocked.drop"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": "dropped.drop"
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Member": {
+                        "field": "Ipv4Source",
+                        "port": null,
+                        "negated": false,
+                        "set": "blocked.drop"
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": "refused.drop"
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "Every client: 8192 forwarded connections at once, a sixteenth of the\nconnection table, and 256 new ones a second, 1024 at once.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": false,
+                        "set": "atomos_concurrent",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "CountOver": 8192
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionState",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": false,
+                        "set": "atomos_new",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 256,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 1024
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "Between networks, nothing -- until a route in the configuration\nsays otherwise, and then only that route.\nzurich-office to zurich-line, and only what this says.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-line"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Protocol",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 6,
+                              "last": 6
+                            },
+                            {
+                              "first": 17,
+                              "last": 17
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-line"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "IcmpType",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8,
+                              "last": 8
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "The link berlin-zurich to gw-berlin: its networks and these, both ways.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "berlin-zurich"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 167837696,
+                              "last": 167837951
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "berlin-zurich"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Source",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 167837696,
+                              "last": 167837951
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": "zurich-office's clients are kept apart.\nAnything from one client to another: dropped, its sender counted.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "InputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-office"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "network.zurich-office.peer_attempts",
+                        "key": "Ipv4Source",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": true
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "What the policy drops, logged before it is, ten a second at most, so\nthat nobody has to capture a packet to see why it went missing.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Limit": {
+                        "over": false,
+                        "count": 10,
+                        "unit": "Packets",
+                        "per": "Second",
+                        "burst": 20
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Log": {
+                        "prefix": "atomos-dropped forward: ",
+                        "level": "Warning"
+                      }
+                    }
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "output",
+            "comment": "Outbound is allowed. What this machine says is its own business;\nwhat reaches it is not.",
+            "base": {
+              "kind": "Filter",
+              "hook": "Output",
+              "priority": 0,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": "What the tunnel berlin-zurich carries leaves by it alone.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Ipv4Destination",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 167837696,
+                              "last": 167837951
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": true,
+                        "values": {
+                          "Names": [
+                            "lo",
+                            "berlin-zurich"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": null
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "What leaves the loopback's port 8853 is unbound's alone: another\naccount bound there while its server is down answers nobody.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpSourcePort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8853,
+                              "last": 8853
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "SocketUser",
+                        "negated": true,
+                        "values": {
+                          "Names": [
+                            "unbound"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpSourcePort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8853,
+                              "last": 8853
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "SocketUser",
+                        "negated": true,
+                        "values": {
+                          "Names": [
+                            "unbound"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "The loopback's port 8853 takes the datagrams and connections of\natomos-resolver-tls alone: each begins with the address its server answers as.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Protocol",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 6,
+                              "last": 6
+                            },
+                            {
+                              "first": 17,
+                              "last": 17
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TransportDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8853,
+                              "last": 8853
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "SocketUser",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "atomos-resolver-tls"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Accept"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TcpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8853,
+                              "last": 8853
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Flags": {
+                        "mask": 18,
+                        "value": 2,
+                        "negated": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Reset"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "lo"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 8853,
+                              "last": 8853
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "SocketUser",
+                        "negated": true,
+                        "values": {
+                          "Names": [
+                            "atomos-resolver-tls"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "ConnectionDirection",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 0,
+                              "last": 0
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "WireGuard link berlin-zurich to gw-berlin: what WireGuard answers each address, counted, and the addresses\nit answered or dials.",
+                "comment": "handshakes with one address, answered",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpSourcePort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 63957,
+                              "last": 63957
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Carried": {
+                        "offset": 64,
+                        "length": 32,
+                        "value": 33554432
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "link.berlin-zurich.answers",
+                        "key": "Ipv4Destination",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 60,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 256
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpSourcePort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 63957,
+                              "last": 63957
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Carried": {
+                        "offset": 64,
+                        "length": 32,
+                        "value": 33554432
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "link.berlin-zurich.answered",
+                        "key": "Ipv4Destination",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpSourcePort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 63957,
+                              "last": 63957
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Carried": {
+                        "offset": 64,
+                        "length": 32,
+                        "value": 16777216
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "link.berlin-zurich.answered",
+                        "key": "Ipv4Destination",
+                        "port": null,
+                        "prefix": null,
+                        "meter": null,
+                        "counted": false
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": "its cookie replies to one address, which prove nothing of it",
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "UdpSourcePort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 63957,
+                              "last": 63957
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Carried": {
+                        "offset": 64,
+                        "length": 32,
+                        "value": 50331648
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Update": {
+                        "renews": true,
+                        "set": "link.berlin-zurich.cookies",
+                        "key": "Ipv4Destination",
+                        "port": null,
+                        "prefix": null,
+                        "meter": {
+                          "Rate": {
+                            "over": true,
+                            "count": 60,
+                            "unit": "Packets",
+                            "per": "Second",
+                            "burst": 256
+                          }
+                        },
+                        "counted": false
+                      }
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              },
+              {
+                "heading": "The resolver's questions to port 53 beyond the house: to the servers\nits configuration names for it in the clear, and to nobody else --\nanything else said, ten a second at most, counted and dropped.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "SocketUser",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "unbound"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-line"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Protocol",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 6,
+                              "last": 6
+                            },
+                            {
+                              "first": 17,
+                              "last": 17
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TransportDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Limit": {
+                        "over": false,
+                        "count": 10,
+                        "unit": "Packets",
+                        "per": "Second",
+                        "burst": 20
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Log": {
+                        "prefix": "atomos-in-the-clear unbound.service: ",
+                        "level": "Warning"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": null,
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "SocketUser",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "unbound"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-line"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "Protocol",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 6,
+                              "last": 6
+                            },
+                            {
+                              "first": 17,
+                              "last": 17
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "TransportDestinationPort",
+                        "negated": false,
+                        "values": {
+                          "Intervals": [
+                            {
+                              "first": 53,
+                              "last": 53
+                            }
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Counter": "clear.unbound"
+                    }
+                  },
+                  {
+                    "Verdict": "Drop"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "name": "translation",
+            "comment": null,
+            "base": {
+              "kind": "Nat",
+              "hook": "Postrouting",
+              "priority": 100,
+              "policy": "Accept"
+            },
+            "rules": [
+              {
+                "heading": "A connection that leaves as this machine, remembered idle for as\nlong as RFC 5382 asks of a translator; every other connection the\nkernel's five days.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-line"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": {
+                      "Timeout": "translated"
+                    }
+                  }
+                ]
+              },
+              {
+                "heading": "What leaves through zurich-line leaves as this machine.",
+                "comment": null,
+                "terms": [
+                  {
+                    "Match": {
+                      "Field": {
+                        "field": "OutputInterface",
+                        "negated": false,
+                        "values": {
+                          "Names": [
+                            "zurich-line"
+                          ]
+                        }
+                      }
+                    }
+                  },
+                  {
+                    "Statement": "Masquerade"
+                  }
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    ]
+  },
+  "writers": []
+}

@@ -24,7 +24,7 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
 use atomos_modulekit::step::Step;
 
-use common::files::text;
+use common::files::{rules, text};
 use common::oracle::{contained, laid_out, scratch};
 
 /// Both members' configurations and images.
@@ -242,7 +242,7 @@ fn executed(unit: &str) -> String {
 fn the_firewall_lets_the_partner_in_for_the_failover_and_nobody_else() {
     for (config, image) in members() {
         let pair = config.pair.as_ref().expect("a member");
-        let ruleset = text(&image, "/etc/nftables.conf");
+        let ruleset = rules(&image);
         for network in ["lan", "voice"] {
             let shared = pair.on(network).expect("provided");
             // Accepted from the partner's address alone; every other rule
@@ -849,7 +849,7 @@ fn with_their_rulesets(members: &[(Config, Rootfs); 2], at: &std::path::Path) ->
     for (index, (config, image)) in members.iter().enumerate() {
         let (letter, member) = (["a", "b"][index], config.host_name());
         let ruleset = at.join(format!("{member}.nft"));
-        std::fs::write(&ruleset, text(image, "/etc/nftables.conf")).expect("written");
+        std::fs::write(&ruleset, rules(image)).expect("written");
         let _ = writeln!(
             before,
             "nsenter -t ${letter} -n nft -f {ruleset} && \

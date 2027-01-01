@@ -72,7 +72,7 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 ┌─ Changes to gw ──────────────────────────────────────────────────────────────────────────────────┐
 │ Baseline     docs/listings/diff/baseline/gw.atomos.yaml                                          │
 │ Project      docs/listings/diff/project/gw.atomos.yaml                                           │
-│ Build steps  13 run anew, 0 gone; 14 keep their keys, and a build takes their results from the   │
+│ Build steps  15 run anew, 0 gone; 14 keep their keys, and a build takes their results from the   │
 │              cache where it holds them                                                           │
 ├─ Build ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ Step  Does                          Why                           From                           │
@@ -100,12 +100,16 @@ Plan gw from docs/listings/diff/project/gw.atomos.yaml · 6 steps
 │       back held in memory           tcpdump", which is new                                       │
 │ 24.   Set timezone: UTC             built on "Install packages:   atomos.project.yaml:           │
 │                                     tcpdump", which is new        sites.timezone:8               │
-│ 25.   Load the enforced AppArmor    built on "Install packages:                                  │
+│ 25.   Lay what loads the ruleset    built on "Install packages:                                  │
+│       at boot and holds it          tcpdump", which is new                                       │
+│ 26.   Configure firewall: deny      built on "Install packages:                                  │
+│       everything                    tcpdump", which is new                                       │
+│ 27.   Load the enforced AppArmor    built on "Install packages:                                  │
 │       profiles at each start        tcpdump", which is new                                       │
-│ 26.   Place the base and the        built on "Install packages:                                  │
+│ 28.   Place the base and the        built on "Install packages:                                  │
 │       workload in slices, PID 1     tcpdump", which is new                                       │
 │       beside the base                                                                            │
-│ 27.   Hold every program's TLS to   built on "Install packages:                                  │
+│ 29.   Hold every program's TLS to   built on "Install packages:                                  │
 │       the cryptography standard     tcpdump", which is new                                       │
 ├─ Packages ───────────────────────────────────────────────────────────────────────────────────────┤
 │ Change  Package  From                                                                            │

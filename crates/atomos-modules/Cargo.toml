@@ -199,6 +199,10 @@ atomos-error = { workspace = true }
 # The response policy zones and the fetcher's settings the threats module
 # writes, each by the writer its program reads them with (decision 0089).
 atomos-feeds = { workspace = true }
+# The declaration the firewall module writes, the ruleset whole, in the form
+# and at the place its owner reads it from: one form between the module and
+# the program (roadmap M21.57).
+atomos-firewall-interface = { workspace = true }
 # dpkg's path filters matched as dpkg matches them, fnmatch(3) with no
 # flags: the one matcher of shell patterns.
 atomos-fnmatch = { workspace = true }
@@ -312,8 +316,8 @@ atomos-reflect = { workspace = true }
 # program's own crate beside it, as the broker's socket is
 # atomos-wake-interface's.
 atomos-resident-interface = { workspace = true }
-# The ruleset the firewall module writes, read and proved before the
-# version (decision 0309, roadmap M21.24).
+# The ruleset the firewall module writes, as the value its owner loads,
+# proved before the version (decision 0309, roadmap M21.24, M21.57).
 atomos-ruleset = { workspace = true }
 # The scan service (decision 0224): the local networks and the multicast
 # DNS groups its unit and the firewall hold its reach to, and the threads
@@ -461,6 +465,9 @@ atomos-power = { workspace = true }
 # The machine's revocation source, made once in a test process, which the
 # tests that reach Debian's network judge its hosts by (decision 0415).
 atomos-revocation = { workspace = true }
+# The shown ruleset's reader, the tests' alone: a mutant of the text a
+# person is shown, read back for the proof to refuse (feature `text`).
+atomos-ruleset = { features = ["text"], workspace = true }
 # Where the feed of a home's changes listens, which the desktop's units
 # name: written again in the module and held equal to the feed's interface
 # here, so that the build links nothing of the feed's (decision 0205).

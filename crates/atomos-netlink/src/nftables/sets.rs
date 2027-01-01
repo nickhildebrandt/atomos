@@ -44,6 +44,22 @@ const SET_KEY_LENGTH: u16 = 5;
 const SET_DESCRIPTION: u16 = 9;
 const SET_ID: u16 = 10;
 const SET_TIMEOUT: u16 = 11;
+const SET_GC_INTERVAL: u16 = 12;
+const SET_DATA_TYPE: u16 = 6;
+const SET_DATA_LENGTH: u16 = 7;
+/// `NFTA_SET_USERDATA`: what the kernel keeps for nft and hands back in
+/// every dump -- here the byte order of a key of one field and of a map's
+/// data ([`byte_orders`]).
+const SET_USERDATA: u16 = 13;
+
+/// libnftnl's `NFTNL_UDATA_SET_KEYBYTEORDER` and `_DATABYTEORDER`, the
+/// kinds of the user data's type-length-values, and nft's `enum byteorder`'s
+/// `BYTEORDER_HOST_ENDIAN` and `BYTEORDER_BIG_ENDIAN` (nftables 1.1.3,
+/// `include/expression.h`).
+const KEY_BYTE_ORDER: u8 = 0;
+const DATA_BYTE_ORDER: u8 = 1;
+const HOST_ORDER: u32 = 1;
+const NETWORK_ORDER: u32 = 2;
 
 /// `NFTA_SET_DESC_SIZE` and `NFTA_SET_DESC_CONCAT`; `NFTA_LIST_ELEM` and
 /// `NFTA_SET_FIELD_LEN` within the latter.
@@ -66,6 +82,15 @@ const CONCATENATED: u32 = 0x80;
 /// elements (`NFT_SET_EXPR`) -- makes the set one atomos does not write.
 const WRITTEN: u32 = CONSTANT | INTERVAL | TIMEOUT | EVALUATED | CONCATENATED;
 
+/// `NFTA_SET_ELEM_LIST_SET_ID`: the number of the set a list of elements
+/// belongs to within its transaction, by which a set of a rule's own is
+/// named before the kernel names it.
+pub(crate) const LIST_SET_ID: u16 = 4;
+
+/// `NFT_SET_ANONYMOUS` and `NFT_SET_MAP`, of a set of a rule's own.
+pub(crate) const ANONYMOUS_SET: u32 = ANONYMOUS;
+const MAP: u32 = 0x8;
+
 /// `NFTA_SET_ELEM_LIST_TABLE`, `_SET` and `_ELEMENTS`.
 pub(crate) const LIST_TABLE: u16 = 1;
 /// `NFTA_SET_ELEM_LIST_SET`: the set a list of elements belongs to, which
@@ -75,9 +100,10 @@ pub(crate) const LIST_SET: u16 = 2;
 /// batch writes a list of elements in.
 pub(crate) const LIST_ELEMENTS: u16 = 3;
 
-/// `NFTA_SET_ELEM_KEY`, `_FLAGS`, `_TIMEOUT` and `_EXPIRATION`;
-/// `NFTA_DATA_VALUE` within the key.
+/// `NFTA_SET_ELEM_KEY`, `_DATA`, `_FLAGS`, `_TIMEOUT` and `_EXPIRATION`;
+/// `NFTA_DATA_VALUE` within the key and the data.
 const ELEMENT_KEY: u16 = 1;
+const ELEMENT_DATA: u16 = 2;
 const ELEMENT_FLAGS: u16 = 3;
 const ELEMENT_TIMEOUT: u16 = 4;
 const ELEMENT_EXPIRATION: u16 = 5;
@@ -112,6 +138,20 @@ pub enum Field {
     Ether,
     /// A transport protocol's port, nft's `inet_service`.
     Port,
+    /// An interface's name, nft's `ifname`: sixteen bytes, padded with
+    /// nought.
+    Interface,
+    /// A transport protocol's number, nft's `inet_proto`.
+    Protocol,
+    /// A connection's state's bit, nft's `ct_state`, in the host's order.
+    State,
+    /// An address's type as the routing table says it (`RTN_*`), nft's
+    /// `fib_addrtype`, in the host's order.
+    AddressType,
+    /// An `ICMPv6` message's type, nft's `icmpv6_type`.
+    Icmpv6Type,
+    /// A packet's mark, nft's `mark`, in the host's order.
+    Mark,
 }
 
 impl Field {
@@ -123,6 +163,12 @@ impl Field {
             Self::Ipv6 => "ipv6_addr",
             Self::Ether => "ether_addr",
             Self::Port => "inet_service",
+            Self::Interface => "ifname",
+            Self::Protocol => "inet_proto",
+            Self::State => "ct_state",
+            Self::AddressType => "fib_addrtype",
+            Self::Icmpv6Type => "icmpv6_type",
+            Self::Mark => "mark",
         }
     }
 
@@ -130,14 +176,33 @@ impl Field {
     #[must_use]
     pub fn length(self) -> usize {
         match self {
-            Self::Ipv4 => 4,
-            Self::Ipv6 => 16,
+            Self::Ipv4 | Self::State | Self::AddressType | Self::Mark => 4,
+            Self::Ipv6 | Self::Interface => 16,
             Self::Ether => 6,
             Self::Port => 2,
+            Self::Protocol | Self::Icmpv6Type => 1,
         }
     }
 
-    /// nft's number for it (`enum datatypes`, `src/datatype.h`).
+    /// The order of its bytes as nft says it in a set's user data: the
+    /// host's for an interface's name, a connection's state, an address's
+    /// type and a mark, as the kernel's registers hold them; the network's
+    /// for every other field.
+    #[must_use]
+    pub fn byte_order(self) -> u32 {
+        match self {
+            Self::Interface | Self::State | Self::AddressType | Self::Mark => HOST_ORDER,
+            Self::Ipv4
+            | Self::Ipv6
+            | Self::Ether
+            | Self::Port
+            | Self::Protocol
+            | Self::Icmpv6Type => NETWORK_ORDER,
+        }
+    }
+
+    /// nft's number for it (`enum datatypes`, `src/datatype.h`), as nft
+    /// 1.1.3 declares each in its batch (measured: `data/nft-netlink`).
     #[must_use]
     pub fn type_number(self) -> u32 {
         match self {
@@ -145,6 +210,12 @@ impl Field {
             Self::Ipv6 => 8,
             Self::Ether => 9,
             Self::Port => 13,
+            Self::Interface => 41,
+            Self::Protocol => 12,
+            Self::State => 26,
+            Self::AddressType => 38,
+            Self::Icmpv6Type => 29,
+            Self::Mark => 19,
         }
     }
 
@@ -155,8 +226,30 @@ impl Field {
             Self::Ipv6 => Value::Ipv6(Ipv6Addr::from(<[u8; 16]>::try_from(bytes).ok()?)),
             Self::Ether => Value::Ether(<[u8; 6]>::try_from(bytes).ok()?),
             Self::Port => Value::Port(u16::from_be_bytes(<[u8; 2]>::try_from(bytes).ok()?)),
+            Self::Interface => Value::Interface(<[u8; 16]>::try_from(bytes).ok()?),
+            Self::Protocol => Value::Protocol(*<&[u8; 1]>::try_from(bytes).ok()?.first()?),
+            Self::State => Value::State(u32::from_ne_bytes(<[u8; 4]>::try_from(bytes).ok()?)),
+            Self::AddressType => {
+                Value::AddressType(u32::from_ne_bytes(<[u8; 4]>::try_from(bytes).ok()?))
+            }
+            Self::Icmpv6Type => Value::Icmpv6Type(*<&[u8; 1]>::try_from(bytes).ok()?.first()?),
+            Self::Mark => Value::Mark(u32::from_ne_bytes(<[u8; 4]>::try_from(bytes).ok()?)),
         })
     }
+
+    /// Every field.
+    const ALL: [Self; 10] = [
+        Self::Ipv4,
+        Self::Ipv6,
+        Self::Ether,
+        Self::Port,
+        Self::Interface,
+        Self::Protocol,
+        Self::State,
+        Self::AddressType,
+        Self::Icmpv6Type,
+        Self::Mark,
+    ];
 }
 
 /// The value of one field.
@@ -170,6 +263,19 @@ pub enum Value {
     Ether([u8; 6]),
     /// A port.
     Port(u16),
+    /// An interface's name, as the kernel compares it: sixteen bytes,
+    /// padded with nought ([`Value::interface`]).
+    Interface([u8; 16]),
+    /// A transport protocol's number.
+    Protocol(u8),
+    /// A connection's state's bit (`NF_CT_STATE_*_BIT`).
+    State(u32),
+    /// An address's type (`RTN_*`).
+    AddressType(u32),
+    /// An `ICMPv6` message's type.
+    Icmpv6Type(u8),
+    /// A mark.
+    Mark(u32),
 }
 
 impl Value {
@@ -181,7 +287,25 @@ impl Value {
             Self::Ipv6(_) => Field::Ipv6,
             Self::Ether(_) => Field::Ether,
             Self::Port(_) => Field::Port,
+            Self::Interface(_) => Field::Interface,
+            Self::Protocol(_) => Field::Protocol,
+            Self::State(_) => Field::State,
+            Self::AddressType(_) => Field::AddressType,
+            Self::Icmpv6Type(_) => Field::Icmpv6Type,
+            Self::Mark(_) => Field::Mark,
         }
+    }
+
+    /// The value of an interface's `name`; none for a name longer than
+    /// the fifteen bytes the kernel gives one (`IFNAMSIZ` less its NUL),
+    /// or holding a NUL.
+    #[must_use]
+    pub fn interface(name: &str) -> Option<Self> {
+        let mut bytes = [0; 16];
+        (name.len() < bytes.len() && !name.contains('\0')).then(|| {
+            bytes[..name.len()].copy_from_slice(name.as_bytes());
+            Self::Interface(bytes)
+        })
     }
 
     /// Its bytes, in network byte order, as the kernel compares them.
@@ -191,6 +315,11 @@ impl Value {
             Self::Ipv6(address) => address.octets().to_vec(),
             Self::Ether(address) => address.to_vec(),
             Self::Port(port) => port.to_be_bytes().to_vec(),
+            Self::Interface(name) => name.to_vec(),
+            Self::Protocol(number) | Self::Icmpv6Type(number) => vec![*number],
+            Self::State(number) | Self::AddressType(number) | Self::Mark(number) => {
+                number.to_ne_bytes().to_vec()
+            }
         }
     }
 }
@@ -391,6 +520,10 @@ pub struct Set {
     pub timeout: Option<Duration>,
     /// The most elements it holds; none for the kernel's choice.
     pub size: Option<u32>,
+    /// How often the kernel looks for elements whose timeout ran out
+    /// (`NFTA_SET_GC_INTERVAL`, whole milliseconds); none for the kernel's
+    /// choice, which a dump then does not say.
+    pub gc_interval: Option<Duration>,
 }
 
 impl Set {
@@ -410,6 +543,13 @@ impl Set {
     /// them: `id` the number that names it within its transaction, which
     /// `nf_tables_newset` asks of every declaration.
     pub(crate) fn write(&self, writer: &mut Writer, id: u32) {
+        self.write_as(writer, id, 0, None);
+    }
+
+    /// Its attributes, with `more` of the kernel's flags beside its own
+    /// and, for a map, what each element's data is: those of a set of a
+    /// rule's own ([`crate::nftables::expressions::Anonymous`]).
+    pub(crate) fn write_as(&self, writer: &mut Writer, id: u32, more: u32, data: Option<Field>) {
         // A key of several fields whose elements are ranges is declared a
         // concatenation (`NFT_SET_CONCAT`) with its fields' lengths, as nft
         // declares one: the kernel holds it in the set kind that matches
@@ -421,14 +561,35 @@ impl Set {
         writer
             .string(SET_NAME, &self.name)
             .u32_network(SET_ID, id)
-            .u32_network(SET_FLAGS, self.flags.bits() | concatenation)
+            .u32_network(
+                SET_FLAGS,
+                self.flags.bits() | concatenation | more | data.map_or(0, |_| MAP),
+            )
             .u32_network(SET_KEY_TYPE, self.key.type_number())
             .u32_network(
                 SET_KEY_LENGTH,
                 u32::try_from(self.key.length()).unwrap_or(u32::MAX),
             );
+        let orders = byte_orders(&self.key, data);
+        if !orders.is_empty() {
+            writer.put(SET_USERDATA, &orders);
+        }
+        if let Some(data) = data {
+            writer
+                .u32_network(SET_DATA_TYPE, data.type_number())
+                .u32_network(
+                    SET_DATA_LENGTH,
+                    u32::try_from(data.length()).unwrap_or(u32::MAX),
+                );
+        }
         if let Some(timeout) = self.timeout {
             writer.put(SET_TIMEOUT, &milliseconds(timeout).to_be_bytes());
+        }
+        if let Some(interval) = self.gc_interval {
+            writer.u32_network(
+                SET_GC_INTERVAL,
+                u32::try_from(milliseconds(interval)).unwrap_or(u32::MAX),
+            );
         }
         if self.size.is_some() || ranged {
             writer.nest(SET_DESCRIPTION, |description| {
@@ -477,6 +638,11 @@ impl Set {
             .map(|value| attributes::u64_network(value))
             .transpose()?
             .map(Duration::from_millis);
+        let gc_interval = said
+            .get(&SET_GC_INTERVAL)
+            .map(|value| attributes::u32_network(value))
+            .transpose()?
+            .map(|milliseconds| Duration::from_millis(u64::from(milliseconds)));
         let size = match said.get(&SET_DESCRIPTION) {
             Some(description) => attributes::by_kind(description)?
                 .get(&DESCRIPTION_SIZE)
@@ -497,11 +663,35 @@ impl Set {
                     flags: Flags::of(flags),
                     timeout,
                     size,
+                    gc_interval,
                 },
             },
             None => Read::Foreign { table, name },
         })
     }
+}
+
+/// The user data nft reads a set's values by (libnftnl's type-length-values
+/// of one byte each): the byte order of a key of one field and of a map's
+/// data. Without it nft 1.1.3 shows a value of the host's order as the
+/// network's -- an interface's name as `""`, a mark turned round -- in
+/// `nft list` and matches nothing of it in `nft get element`, though the
+/// kernel compares the bytes as they are. A key of several fields it reads
+/// field by field by their types, and has none.
+fn byte_orders(key: &Key, data: Option<Field>) -> Vec<u8> {
+    let mut out = Vec::new();
+    let mut put = |kind: u8, order: u32| {
+        out.push(kind);
+        out.push(4);
+        out.extend_from_slice(&order.to_ne_bytes());
+    };
+    if let [field] = key.fields() {
+        put(KEY_BYTE_ORDER, field.byte_order());
+    }
+    if let Some(data) = data {
+        put(DATA_BYTE_ORDER, data.byte_order());
+    }
+    out
 }
 
 /// A set as a dump says it.
@@ -622,7 +812,7 @@ fn request(table: &TableName, writer: Writer) -> Vec<u8> {
 fn key_of(mut number: u32, length: u32) -> Option<Key> {
     let mut fields = Vec::new();
     while number != 0 {
-        let field = [Field::Ipv4, Field::Ipv6, Field::Ether, Field::Port]
+        let field = Field::ALL
             .into_iter()
             .find(|field| field.type_number() == number & ((1 << TYPE_BITS) - 1))?;
         fields.insert(0, field);
@@ -644,6 +834,8 @@ pub struct Element {
     pub ends: bool,
     /// How long it stays from when it was added, where it was given one.
     pub timeout: Option<Duration>,
+    /// What it maps to, where it is a map's (`NFTA_SET_ELEM_DATA`).
+    pub data: Option<Vec<u8>>,
 }
 
 impl fmt::Debug for Element {
@@ -653,6 +845,7 @@ impl fmt::Debug for Element {
             .field("key", &format_args!("{:02x?}", self.key))
             .field("ends", &self.ends)
             .field("timeout", &self.timeout)
+            .field("data", &format_args!("{:02x?}", self.data))
             .finish()
     }
 }
@@ -668,6 +861,7 @@ impl Element {
             key: key.bytes(values)?,
             ends: false,
             timeout: None,
+            data: None,
         })
     }
 
@@ -677,6 +871,11 @@ impl Element {
         writer.nest(ELEMENT_KEY, |key| {
             key.put(DATA_VALUE, &self.key);
         });
+        if let Some(data) = &self.data {
+            writer.nest(ELEMENT_DATA, |value| {
+                value.put(DATA_VALUE, data);
+            });
+        }
         if self.ends {
             writer.u32_network(ELEMENT_FLAGS, INTERVAL_END);
         }
@@ -705,11 +904,21 @@ impl Element {
                 .transpose()
                 .map(|value| value.map(Duration::from_millis))
         };
+        let data = match said.get(&ELEMENT_DATA) {
+            Some(data) => Some(
+                attributes::by_kind(data)?
+                    .get(&DATA_VALUE)
+                    .ok_or(Malformed)?
+                    .to_vec(),
+            ),
+            None => None,
+        };
         Ok(Held {
             element: Self {
                 key,
                 ends: flags & INTERVAL_END != 0,
                 timeout: duration(ELEMENT_TIMEOUT)?,
+                data,
             },
             left: duration(ELEMENT_EXPIRATION)?,
         })
@@ -854,12 +1063,14 @@ pub fn intervals(
             key: number_bytes(range.first, length),
             ends: false,
             timeout,
+            data: None,
         });
         if range.last < most {
             elements.push(Element {
                 key: number_bytes(range.last + 1, length),
                 ends: true,
                 timeout,
+                data: None,
             });
         }
     }
@@ -982,6 +1193,48 @@ mod tests {
         assert_eq!(pair.values(&[0; 6]), None);
     }
 
+    /// Verifies: REQ-NETLINK-41. Technique: exhaustive over the fields.
+    /// Oracle: specification (nft's words, `src/datatype.h`).
+    /// Every field has nft's word, and a value of it is its field's and
+    /// reads back from the bytes of a key of that field alone.
+    #[test]
+    fn every_field_is_named_as_nft_names_it_and_its_value_reads_back() {
+        let values = [
+            Value::Ipv4(Ipv4Addr::new(192, 0, 2, 1)),
+            Value::Ipv6(Ipv6Addr::LOCALHOST),
+            Value::Ether([2, 0, 0, 0, 0, 1]),
+            Value::Port(53),
+            Value::interface("lan").expect("a name"),
+            Value::Protocol(6),
+            Value::State(8),
+            Value::AddressType(2),
+            Value::Icmpv6Type(135),
+            Value::Mark(7),
+        ];
+        assert_eq!(values.map(|value| value.field()), Field::ALL);
+        assert_eq!(
+            Field::ALL.map(Field::word),
+            [
+                "ipv4_addr",
+                "ipv6_addr",
+                "ether_addr",
+                "inet_service",
+                "ifname",
+                "inet_proto",
+                "ct_state",
+                "fib_addrtype",
+                "icmpv6_type",
+                "mark"
+            ]
+        );
+        for value in values {
+            let key = Key::of(value.field());
+            let bytes = key.bytes(&[value]).expect("its field");
+            assert_eq!(bytes.len(), value.field().length(), "{value:?}");
+            assert_eq!(key.values(&bytes), Some(vec![value]), "{value:?}");
+        }
+    }
+
     /// Verifies: REQ-NETLINK-41. Technique: boundary. Oracle: specification.
     /// A key has a field at least, five at most, and no more than the
     /// kernel's sixteen registers; values are one of each field in the
@@ -1052,12 +1305,14 @@ mod tests {
                 Element {
                     key: vec![10, 0, 0, 0],
                     ends: false,
-                    timeout: None
+                    timeout: None,
+                    data: None,
                 },
                 Element {
                     key: vec![11, 0, 1, 0],
                     ends: true,
-                    timeout: None
+                    timeout: None,
+                    data: None,
                 },
             ]
         );
@@ -1091,6 +1346,7 @@ mod tests {
             key: key.to_vec(),
             ends,
             timeout: None,
+            data: None,
         };
         let read = ranges(
             &ipv4(),
@@ -1115,6 +1371,7 @@ mod tests {
             key: vec![1, 2],
             ends: false,
             timeout: None,
+            data: None,
         };
         assert!(ranges(&ipv4(), &[short]).is_err());
     }
@@ -1136,6 +1393,7 @@ mod tests {
             },
             timeout: Some(Duration::from_millis(SET_TIMEOUT)),
             size: Some(65535),
+            gc_interval: None,
         };
         let mut writer = Writer::new();
         writer.string(super::SET_TABLE, "atomos");
@@ -1165,6 +1423,7 @@ mod tests {
                 ..Flags::default()
             },
             size: None,
+            gc_interval: None,
             ..set.clone()
         };
         let mut writer = Writer::new();
@@ -1194,6 +1453,73 @@ mod tests {
                 set
             })
         );
+    }
+
+    /// Verifies: REQ-NETLINK-41. Technique: partition -- a key of one field
+    /// in the host's order, one in the network's, a key of two fields, and
+    /// a map whose data is a mark. Oracle: the numbers of the headers, not
+    /// the module's constants -- `NFTA_SET_USERDATA` 13 (Linux's
+    /// `nf_tables.h`), libnftnl's `NFTNL_UDATA_SET_KEYBYTEORDER` 0 and
+    /// `_DATABYTEORDER` 1, nft's `BYTEORDER_HOST_ENDIAN` 1 and
+    /// `BYTEORDER_BIG_ENDIAN` 2 (nftables 1.1.3) -- and nft 1.1.3, which
+    /// without them lists a set of interfaces' names as `{ "", "" }` and a
+    /// mark map's marks turned round. A set says the byte order of a key
+    /// of one field and of a map's data as nft reads it; a key of several
+    /// fields says none.
+    #[test]
+    fn a_set_says_the_byte_order_nft_reads_its_key_and_data_by() {
+        let user_data = |key: Vec<Field>, data: Option<Field>| {
+            let set = Set {
+                name: "named".to_owned(),
+                key: Key::new(key).expect("a key"),
+                flags: Flags::default(),
+                timeout: None,
+                size: None,
+                gc_interval: None,
+            };
+            let mut writer = Writer::new();
+            set.write_as(&mut writer, 1, 0, data);
+            let bytes = writer.bytes().expect("written");
+            attributes::by_kind(&bytes)
+                .expect("attributes")
+                .get(&13)
+                .map(|said| said.to_vec())
+        };
+        // A type-length-value: the kind, four bytes, the order as the
+        // host writes a number.
+        let order = |kind: u8, order: u32| {
+            let mut said = vec![kind, 4];
+            said.extend_from_slice(&order.to_ne_bytes());
+            said
+        };
+        let (key, data, host, network) = (0, 1, 1, 2);
+        assert_eq!(
+            user_data(vec![Field::Interface], None),
+            Some(order(key, host))
+        );
+        assert_eq!(
+            user_data(vec![Field::Ipv4], None),
+            Some(order(key, network))
+        );
+        assert_eq!(user_data(vec![Field::Ipv4, Field::Port], None), None);
+        let mut both = order(key, host);
+        both.extend(order(data, host));
+        assert_eq!(
+            user_data(vec![Field::Interface], Some(Field::Mark)),
+            Some(both)
+        );
+        for field in [Field::State, Field::AddressType, Field::Mark] {
+            assert_eq!(field.byte_order(), host, "{field:?}");
+        }
+        for field in [
+            Field::Ipv6,
+            Field::Ether,
+            Field::Port,
+            Field::Protocol,
+            Field::Icmpv6Type,
+        ] {
+            assert_eq!(field.byte_order(), network, "{field:?}");
+        }
     }
 
     /// The attributes of a set named `name` in the table `kube-proxy`
@@ -1269,6 +1595,7 @@ mod tests {
                     flags: Flags::default(),
                     timeout: None,
                     size: None,
+                    gc_interval: None,
                 }
             })
         );
@@ -1294,6 +1621,7 @@ mod tests {
                         key: vec![192, 0, 2, 1],
                         ends: true,
                         timeout: Some(Duration::from_millis(ELEMENT_TIMEOUT)),
+                        data: None,
                     }
                     .write(element);
                     element.put(super::ELEMENT_EXPIRATION, &LEFT.to_be_bytes());
@@ -1309,6 +1637,7 @@ mod tests {
                         key: vec![192, 0, 2, 1],
                         ends: true,
                         timeout: Some(Duration::from_millis(ELEMENT_TIMEOUT)),
+                        data: None,
                     },
                     left: Some(Duration::from_millis(LEFT)),
                 }],
@@ -1373,6 +1702,7 @@ mod tests {
                     },
                     timeout: Some(Duration::from_millis(SET_TIMEOUT)),
                     size: None,
+                    gc_interval: None,
                 }
             }]
         );
@@ -1476,7 +1806,7 @@ mod tests {
         .expect("an element");
         assert_eq!(
             format!("{element:?}"),
-            "Element { key: [c0, 00, 02, 0a], ends: false, timeout: None }"
+            "Element { key: [c0, 00, 02, 0a], ends: false, timeout: None, data: None }"
         );
     }
 
@@ -1510,6 +1840,8 @@ mod tests {
         assert!(set(super::SET_TIMEOUT, &[0, 0, 0, 1]).is_err());
         assert!(set(super::SET_DESCRIPTION, &[0, 1]).is_err());
         assert!(set(super::SET_TIMEOUT, &1_u64.to_be_bytes()).is_ok());
+        assert!(set(super::SET_GC_INTERVAL, &[0, 1]).is_err());
+        assert!(set(super::SET_GC_INTERVAL, &60_000_u32.to_be_bytes()).is_ok());
         let mut writer = Writer::new();
         writer
             .string(super::LIST_TABLE, "atomos")

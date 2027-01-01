@@ -867,8 +867,10 @@ pub enum Carries {
         "{unit:?} in the finished image says {setting:?}: the firewall's unit is then done, or \
          succeeds, though its ruleset is not loaded, and what waits for it brings every card up \
          with nothing in front of it (measurement 0043). The firewall's unit loads the ruleset \
-         as a oneshot that fails where it fails: Type=oneshot, a command that runs nft with \
-         neither '-' nor '|' before it, no SuccessExitStatus=, and no condition that skips it"
+         as a oneshot that fails where it fails, Type=oneshot and a command that runs nft, or \
+         is its owner, Type=notify and a command that runs atomos-firewall, ready once it is \
+         loaded; either with neither '-' nor '|' before the command, no SuccessExitStatus=, and \
+         no condition that skips it"
     )]
     FirewallMaySucceed {
         /// The unit, as the image keys its file.

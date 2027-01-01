@@ -17,6 +17,7 @@ atomos-resolver-tls:x:594:
 atomos-feeds:x:149:
 atomos-feeds-sets:x:215:
 atomos-ingress:x:487:
+atomos-firewall:x:879:
 nick:x:40907:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
@@ -34,6 +35,7 @@ atomos-resolver-tls:!::
 atomos-feeds:!::
 atomos-feeds-sets:!::
 atomos-ingress:!::
+atomos-firewall:!::
 nick:!::
 == /etc/passwd  file, 0644, 0:0
 root:x:0:0:root:/root:/bin/bash
@@ -47,6 +49,7 @@ atomos-resolver-tls:x:594:594:atomos-resolver-tls:/nonexistent:/usr/sbin/nologin
 atomos-feeds:x:149:149:atomos-feeds:/nonexistent:/usr/sbin/nologin
 atomos-feeds-sets:x:215:215:atomos-feeds-sets:/nonexistent:/usr/sbin/nologin
 atomos-ingress:x:487:487:atomos-ingress:/nonexistent:/usr/sbin/nologin
+atomos-firewall:x:879:879:atomos-firewall:/nonexistent:/usr/sbin/nologin
 nick:x:40907:40907:nick:/home/nick:/bin/bash
 == /etc/shadow  file, 0640, 0:42
 root:*:20714:0:99999:7:::
@@ -60,5 +63,6 @@ atomos-resolver-tls:!:::::::
 atomos-feeds:!:::::::
 atomos-feeds-sets:!:::::::
 atomos-ingress:!:::::::
+atomos-firewall:!:::::::
 nick:!:::::::
 == /home/nick  directory, 0700, 40907:40907

@@ -57,6 +57,9 @@ atomos-dbus = { workspace = true }
 # text reads it (decision 0271).
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
+# The ruleset the image carries, in the firewall's declaration its owner
+# loads, read by the one reader of the declaration's form (roadmap M21.57).
+atomos-firewall-interface = { workspace = true }
 # A person's profile's SSID and file name, in hexadecimal (roadmap M21.31).
 atomos-hexadecimal = { workspace = true }
 # The prefixes and families every address and route is said in (decision
@@ -95,9 +98,9 @@ atomos-peer = { workspace = true }
 # The method a session agreed or refused, as a PPPoE line's facts name it
 # on the engine's interface (decision 0145).
 atomos-pppoe = { workspace = true }
-# The ruleset the image carries, read by its one reader and evaluated as
-# the build proves it, against the enforcement the model holds:
-# `ExplainPacket` (roadmap M21.23, decision 0309).
+# The ruleset of that declaration, evaluated as the build proves it,
+# against the enforcement the model holds: `ExplainPacket` (roadmap
+# M21.23, decision 0309).
 atomos-ruleset = { workspace = true }
 # Every Wi-Fi passphrase, WireGuard key and profile file held in the one
 # secret type, wiped when it goes and never printed (decision 0156).
@@ -138,6 +141,9 @@ thiserror = { workspace = true }
 atomos-dhcp = { workspace = true }
 # The Ethernet frames a PPPoE line's tests play its concentrator by.
 atomos-packet = { workspace = true }
+# The shown ruleset's reader, the tests' alone: a test's ruleset written as
+# a person is shown it, read into the value its declaration carries.
+atomos-ruleset = { features = ["text"], workspace = true }
 # The tests a `harness = false` target lists and runs, with libtest's
 # options and output (decision 0104): tests/engine.rs.
 atomos-test-harness = { workspace = true }

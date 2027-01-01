@@ -487,8 +487,8 @@ fn last<'a>(part: &'a Part, key: &str) -> Option<&'a str> {
 /// `systemctl add-requires boot-complete.target <unit>` makes it, and is
 /// ordered after it by a drop-in of the unit's own, [`BOOT_CHECK`]. A
 /// target is ordered after what it requires by the unit's default
-/// dependencies alone, which a unit of `DefaultDependencies=no` --
-/// `nftables.service` -- does not have: the target, and with it the version
+/// dependencies alone, which a unit of `DefaultDependencies=no` -- the
+/// firewall's owner's -- does not have: the target, and with it the version
 /// marked good, would otherwise be reached before the check finished, or
 /// failed. The same drop-in orders the check after its
 /// [`BootCheck::prerequisites`], and has it start the fallback where it

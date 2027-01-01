@@ -169,9 +169,10 @@ pub(crate) fn the_system_came_up(said: &str) {
         // The clock, which no configuration asked for: the time service's
         // synchronising process, on a machine that serves time too.
         "Started atomos-time.service",
-        // And the ruleset loading, which is nftables saying the file this
-        // project generated is a ruleset -- the oracle that decides (§7).
-        "Finished nftables.service",
+        // And the ruleset loaded: the firewall's owner ready once the
+        // kernel took the build's declaration and read it back as declared
+        // -- the kernel the oracle that decides (§7).
+        "Started atomos-firewall.service",
     ] {
         assert!(said.contains(what), "{what:?} is missing:\n{}", tail(said));
     }

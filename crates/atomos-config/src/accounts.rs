@@ -225,6 +225,14 @@ pub const FEEDS_SETS: Own = Own {
     module: "threats",
 };
 
+/// The packet filter's owner, `atomos-firewall` (roadmap M21.57): the one
+/// account that holds the capability which changes the firewall, and
+/// owns its table.
+pub const FIREWALL: Own = Own {
+    name: crate::schema::firewall::OWNER_ACCOUNT,
+    module: "firewall",
+};
+
 /// The XDP ingress program's, for its pins.
 pub const INGRESS: Own = Own {
     name: atomos_ingress_definition::units::ACCOUNT,
@@ -358,6 +366,7 @@ pub const ATOMOS: &[Own] = &[
     KIOSK_SCREEN,
     FEEDS_FETCHER,
     FEEDS_SETS,
+    FIREWALL,
     INGRESS,
     JOURNAL_SHIPPER,
     TIME_SYNCHRONISER,

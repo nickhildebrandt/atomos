@@ -42,6 +42,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_error::said;
 use atomos_event_loop::{Generic, LoopHandle, PostAction};
+use atomos_firewall_interface::file::{LONGEST, NAME, Written};
 use atomos_journal::message::firewall::{
     FIREWALL_CONNECTION_ENDED, FIREWALL_DRIFT, FIREWALL_DRIFT_ENDED, FIREWALL_NOT_SERVING,
     FIREWALL_SOCKET_NOT_KEPT, FIREWALL_STOPPING, FIREWALL_TAKEN, FIREWALL_WRITER_ABSENT,
@@ -57,7 +58,8 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 use atomos_terminal_text::Foreign;
 
-use crate::file::{self, Written};
+use crate::compile::{Compiled, Machine, compile};
+use crate::file;
 use crate::owner::{Drift, Failed, Owner};
 use crate::server::{self, Server};
 
@@ -66,7 +68,7 @@ pub const KEPT: &str = "netlink";
 
 /// The name of the listening socket of `de.ts13.atomos.Firewall` systemd
 /// hands the program (`FileDescriptorName=` of its socket unit).
-pub const LISTENING: &str = "varlink";
+pub const LISTENING: &str = atomos_firewall_interface::LISTENING;
 
 /// The places the program reads.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,25 +77,37 @@ pub struct Places {
     pub declaration: PathBuf,
     /// The image's accounts, passwd(5).
     pub passwd: PathBuf,
+    /// The connection table's size, as the unit hands it
+    /// ([`atomos_firewall_interface::TABLE_SIZE`]); none where it hands
+    /// none.
+    pub table_size: Option<PathBuf>,
 }
 
 impl Places {
     /// The places of the program its unit starts: the declaration in the
     /// configuration directory systemd names, `configuration`
-    /// (`CONFIGURATION_DIRECTORY`, [`file::DIRECTORY`] under `/etc` on a
-    /// machine, [`file::PLACE`]); the image's accounts.
+    /// (`CONFIGURATION_DIRECTORY`, [`atomos_firewall_interface::file::DIRECTORY`] under `/etc` on a
+    /// machine, [`atomos_firewall_interface::file::PLACE`]); the image's accounts; the connection
+    /// table's size among the credentials systemd hands, in `credentials`
+    /// (`CREDENTIALS_DIRECTORY`), where it hands them.
     ///
     /// # Errors
     ///
     /// [`Error::Unconfigured`] where systemd named no directory: a program
     /// started otherwise than by its unit.
-    pub fn of_the_unit(configuration: Option<OsString>) -> Result<Self, Error> {
+    pub fn of_the_unit(
+        configuration: Option<OsString>,
+        credentials: Option<OsString>,
+    ) -> Result<Self, Error> {
         let directory = configuration
             .filter(|directory| !directory.is_empty())
             .ok_or(Error::Unconfigured)?;
         Ok(Self {
-            declaration: Path::new(&directory).join(file::NAME),
+            declaration: Path::new(&directory).join(NAME),
             passwd: PathBuf::from("/etc/passwd"),
+            table_size: credentials
+                .filter(|directory| !directory.is_empty())
+                .map(|directory| Path::new(&directory).join(atomos_firewall_interface::TABLE_SIZE)),
         })
     }
 }
@@ -122,6 +136,9 @@ pub enum Error {
     /// The image's accounts could not be read.
     #[error("the image's accounts {} could not be read", .0.display())]
     Passwd(PathBuf, #[source] io::Error),
+    /// The build's ruleset could not be made the kernel's.
+    #[error("the build's ruleset in {} cannot be loaded", .0.display())]
+    Compiled(PathBuf, #[source] crate::compile::Refusal),
     /// The table could not be taken.
     #[error("the table could not be taken")]
     Taken(#[source] Failed),
@@ -194,25 +211,54 @@ fn bounded(path: &Path, longest: usize) -> Result<Vec<u8>, io::Error> {
     Ok(bytes)
 }
 
+/// The longest the connection table's size is written, in bytes.
+const SIZE_LONGEST: usize = 32;
+
+/// The connection table's size the unit handed, where it handed one, it
+/// is at most [`SIZE_LONGEST`] bytes and it reads as a number.
+fn table_size(places: &Places) -> Option<u64> {
+    let path = places.table_size.as_ref()?;
+    let bytes = bounded(path, SIZE_LONGEST)
+        .ok()
+        .filter(|bytes| bytes.len() <= SIZE_LONGEST)?;
+    std::str::from_utf8(&bytes).ok()?.trim().parse().ok()
+}
+
 /// The declaration at `places`, its writers resolved against the image's
-/// accounts; each writer whose account is absent said to `journal`.
+/// accounts -- each writer whose account is absent said to `journal` --,
+/// and its ruleset compiled for the machine: its accounts, and the
+/// connection table's size where known.
 fn declared(
     places: &Places,
     journal: &mut dyn Journal,
-) -> Result<crate::declaration::Declaration, Error> {
-    let bytes = bounded(&places.declaration, file::LONGEST)
+) -> Result<(crate::declaration::Declaration, Compiled, Option<u64>), Error> {
+    let refused = |error: file::Error| Error::Declaration(places.declaration.clone(), error);
+    let bytes = bounded(&places.declaration, LONGEST)
         .map_err(|error| Error::Unread(places.declaration.clone(), error))?;
-    let written: Written = file::read(&bytes)
-        .map_err(|error| Error::Declaration(places.declaration.clone(), error))?;
+    let written: Written = atomos_firewall_interface::file::read(&bytes)
+        .map_err(file::Error::from)
+        .map_err(refused)?;
     let passwd = std::fs::read_to_string(&places.passwd)
         .map_err(|error| Error::Passwd(places.passwd.clone(), error))?;
-    let (declaration, absent) = written
-        .declaration(&passwd)
-        .map_err(|error| Error::Declaration(places.declaration.clone(), error))?;
+    let (declaration, absent) = file::declaration(&written, &passwd).map_err(refused)?;
     for absent in absent {
         journal.say(Priority::Warning, &FIREWALL_WRITER_ABSENT, absent);
     }
-    Ok(declaration)
+    let entries = table_size(places);
+    // Of one table: the file's reader refused any other count above.
+    let table = written
+        .table()
+        .map_err(file::Error::from)
+        .map_err(refused)?;
+    let compiled = compile(
+        table,
+        &Machine {
+            passwd: &passwd,
+            entries,
+        },
+    )
+    .map_err(|refusal| Error::Compiled(places.declaration.clone(), refusal))?;
+    Ok((declaration, compiled, entries))
 }
 
 /// The table of the declaration at `places` taken: on the socket systemd
@@ -227,8 +273,21 @@ fn taken(
     store: &Store,
     journal: &mut dyn Journal,
 ) -> Result<(Owner, bool), Error> {
-    let declaration = declared(places, journal)?;
+    let (declaration, ruleset, entries) = declared(places, journal)?;
     let table = declaration.table().clone();
+    let loaded = format!(
+        "its ruleset loaded -- {} chains, {} rules, {} objects, {} sets --{}",
+        ruleset.chains.len(),
+        ruleset.rules.len(),
+        ruleset.objects.len(),
+        ruleset.sets.len(),
+        if entries.is_some() {
+            ""
+        } else {
+            " with the SYN proxy's thresholds of the least connection table, as the unit handed \
+             no size of the table in force"
+        }
+    );
     let was_kept = kept.is_some();
     let (socket, stored) = if let Some(socket) = kept {
         (socket, true)
@@ -247,7 +306,7 @@ fn taken(
         });
         (socket, stored.is_ok())
     };
-    let owner = Owner::take_on(socket, declaration).map_err(Error::Taken)?;
+    let owner = Owner::take_loading(socket, declaration, Some(ruleset)).map_err(Error::Taken)?;
     let port = owner.port().map_err(Error::Taken)?;
     let how = match (was_kept, owner.found() == Some(port)) {
         (true, true) => {
@@ -263,7 +322,7 @@ fn taken(
         Priority::Info,
         &FIREWALL_TAKEN,
         format!(
-            "table {} {} taken on the socket of port {port}, {how}",
+            "table {} {} taken on the socket of port {port}, {how}; {loaded}",
             table.family.word(),
             Foreign::new(table.name.as_bytes()).quoted(),
         ),
@@ -612,14 +671,19 @@ pub fn not_serving(journal: &mut dyn Journal, text: impl std::fmt::Display) {
 #[cfg(test)]
 mod tests {
     use std::os::unix::net::UnixDatagram;
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
 
+    use atomos_firewall_interface::TABLE_SIZE;
+    use atomos_firewall_interface::file::{PLACE, Writers, Written};
     use atomos_journal::Priority;
     use atomos_netlink::nftables::{TableFamily, TableName};
+    use atomos_ruleset::rules::make;
+    use atomos_ruleset::rules::{Chain, Field, Key, Rule, Ruleset, Set, Table};
     use atomos_syscall::net::RecvFlags;
 
-    use super::{Error, NotKept, Places, Reported, Store, bounded, declared, heard, named};
-    use crate::file::{Written, WrittenSet, WrittenTable};
+    use super::{
+        Error, NotKept, Places, Reported, Store, bounded, declared, heard, named, table_size,
+    };
     use crate::owner::{Drift, Failed};
 
     /// What `journal` was told, each entry's priority, message and text.
@@ -770,18 +834,35 @@ mod tests {
     }
 
     /// Verifies: REQ-FIREWALL-229. Technique: partition, the unit's
-    /// directory named, empty and none. Oracle: specification,
-    /// systemd.exec(5) (`ConfigurationDirectory=`, `CONFIGURATION_DIRECTORY`).
-    /// The declaration is read in the directory systemd names; none named
-    /// is a start outside the unit, said.
+    /// directory named, empty and none; the credentials' directory named,
+    /// empty and none. Oracle: specification, systemd.exec(5)
+    /// (`ConfigurationDirectory=`, `CONFIGURATION_DIRECTORY`,
+    /// `CREDENTIALS_DIRECTORY`).
+    /// The declaration is read in the directory systemd names, the
+    /// connection table's size among the credentials where it names their
+    /// directory; none named is a start outside the unit, said.
     #[test]
     fn the_declaration_is_read_where_the_unit_s_directory_is() {
-        let places = Places::of_the_unit(Some("/etc/atomos-firewall".into())).expect("places");
-        assert_eq!(places.declaration, Path::new(crate::file::PLACE));
+        let places =
+            Places::of_the_unit(Some("/etc/atomos-firewall".into()), None).expect("places");
+        assert_eq!(places.declaration, Path::new(PLACE));
         assert_eq!(places.passwd, Path::new("/etc/passwd"));
+        assert_eq!(places.table_size, None);
+        let credentials = "/run/credentials/atomos-firewall.service";
+        for (handed, table_size) in [
+            (credentials, Some(Path::new(credentials).join(TABLE_SIZE))),
+            ("", None),
+        ] {
+            assert_eq!(
+                Places::of_the_unit(Some("/etc/atomos-firewall".into()), Some(handed.into()))
+                    .expect("places")
+                    .table_size,
+                table_size
+            );
+        }
         for none in [None, Some(String::new().into())] {
             assert!(matches!(
-                Places::of_the_unit(none),
+                Places::of_the_unit(none, None),
                 Err(Error::Unconfigured)
             ));
         }
@@ -798,7 +879,9 @@ mod tests {
     /// A file is read to its bound and one byte more, which its reader
     /// refuses; a declaration not there, not one, or with no accounts to
     /// resolve against is refused, said with its place; a writer whose
-    /// account is absent is said and grants nothing.
+    /// account is absent is said and grants nothing; and a ruleset whose
+    /// rule names an account the image lacks is refused as one that
+    /// cannot be loaded, said with the declaration's place.
     #[test]
     fn a_declaration_is_read_bounded_and_each_refusal_said_with_its_place() {
         let directory = tempfile::tempdir().expect("a directory");
@@ -809,6 +892,7 @@ mod tests {
         let places = Places {
             declaration: directory.path().join("declaration.json"),
             passwd: directory.path().join("passwd"),
+            table_size: None,
         };
         let mut journal = Vec::new();
         let refused = declared(&places, &mut journal).expect_err("not there");
@@ -825,18 +909,23 @@ mod tests {
             declared(&places, &mut journal),
             Err(Error::Declaration(..))
         ));
+        let mut steer = Set::new("steer", Key::Ipv4);
+        steer.size = Some(8);
         let written = Written {
-            table: WrittenTable {
-                family: "inet".to_owned(),
-                name: "atomos".to_owned(),
+            ruleset: Ruleset {
+                tables: vec![Table {
+                    name: "atomos".to_owned(),
+                    line: 0,
+                    sets: vec![steer],
+                    limits: Vec::new(),
+                    counters: Vec::new(),
+                    timeouts: Vec::new(),
+                    chains: Vec::new(),
+                }],
             },
-            sets: vec![WrittenSet {
-                name: "steer".to_owned(),
-                key: vec!["ipv4_addr".to_owned()],
-                flags: Vec::new(),
-                timeout: None,
-                size: Some(8),
-                writers: vec!["atomos-link-agent".to_owned(), "root".to_owned()],
+            writers: vec![Writers {
+                set: "steer".to_owned(),
+                accounts: vec!["atomos-link-agent".to_owned(), "root".to_owned()],
             }],
         };
         std::fs::write(&places.declaration, written.json()).expect("written");
@@ -850,9 +939,9 @@ mod tests {
             Err(Error::Declaration(..))
         ));
         let mut absent = written;
-        absent.sets[0].writers.pop();
+        absent.writers[0].accounts.pop();
         std::fs::write(&places.declaration, absent.json()).expect("written");
-        let declaration = declared(&places, &mut journal).expect("declared");
+        let (declaration, _, _) = declared(&places, &mut journal).expect("declared");
         assert!(
             declaration
                 .set("steer")
@@ -863,6 +952,59 @@ mod tests {
             "<4>[firewall-writer-absent] the image has no account \"atomos-link-agent\", which the \
              build names a writer of set \"steer\": it writes nothing\n"
         );
+        absent.ruleset.tables[0].chains.push(Chain {
+            name: "output".to_owned(),
+            line: 0,
+            comment: None,
+            base: None,
+            rules: vec![Rule::of(vec![make::names(Field::SocketUser, &["ghost"])])],
+        });
+        std::fs::write(&places.declaration, absent.json()).expect("written");
+        let refused = declared(&places, &mut journal).expect_err("not compiled");
+        assert!(matches!(refused, Error::Compiled(..)));
+        assert!(
+            atomos_error::said(&refused).starts_with(&format!(
+                "the build's ruleset in {} cannot be loaded: ",
+                places.declaration.display()
+            )),
+            "{}",
+            atomos_error::said(&refused)
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-87. Technique: partition and boundary, a
+    /// size handed, none, a file not there, not text, not a number, a
+    /// number of the bound's length and one a byte past it. Oracle:
+    /// specification, the program's start (the size the SYN proxy's
+    /// thresholds are worked out from, where it is handed, within its
+    /// bound and reads as a number, else none).
+    /// The connection table's size is read where the unit hands it and it
+    /// reads as a number within its bound; anything else is no size.
+    #[test]
+    fn the_table_s_size_is_read_where_handed_and_reads_as_a_number() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let file = directory.path().join(TABLE_SIZE);
+        let places = |table_size| Places {
+            declaration: PathBuf::new(),
+            passwd: PathBuf::new(),
+            table_size,
+        };
+        assert_eq!(table_size(&places(None)), None);
+        assert_eq!(table_size(&places(Some(file.clone()))), None);
+        for (written, size) in [
+            (b"1048576\n".to_vec(), Some(1_048_576)),
+            (b"many".to_vec(), None),
+            (vec![0xff, b'1'], None),
+            (vec![b'1'; 40], None),
+            (
+                [b"1048576".to_vec(), vec![b' '; 25]].concat(),
+                Some(1_048_576),
+            ),
+            ([b"1048576".to_vec(), vec![b' '; 26]].concat(), None),
+        ] {
+            std::fs::write(&file, written).expect("written");
+            assert_eq!(table_size(&places(Some(file.clone()))), size);
+        }
     }
 
     /// Verifies: REQ-FIREWALL-155. Technique: partition, names once each

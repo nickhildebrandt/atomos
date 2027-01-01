@@ -19,6 +19,12 @@
 //! - [`admission`]: a request of `de.ts13.atomos.Firewall`, read by
 //!   `atomos-firewall-interface`, judged against the declaration and the
 //!   caller's user, and made the kernel's elements.
+//! - [`compile`]: the ruleset's value made what the kernel is sent -- its
+//!   sets, objects, chains and each rule's expressions as nft compiles
+//!   the value's text (roadmap M21.57).
+//! - [`load`]: what the kernel holds of the table held against the
+//!   compiled ruleset, and the one transaction that makes it the ruleset,
+//!   keeping the sets' elements and the chains that are as it says.
 //! - [`owner`]: the table taken -- created or adopted, its sets declared
 //!   in the same transaction -- and each admitted change applied as one
 //!   transaction, both read back from the kernel.
@@ -36,7 +42,7 @@
 //! The library is linked by its own program and its tests alone: a caller
 //! of the owner links `atomos-firewall-interface`, which the program
 //! speaks (§5d rule 4). The build that writes the declaration (M21.57)
-//! writes [`file::Written`]'s form; a crate of the build that links it
+//! writes [`atomos_firewall_interface::file::Written`]'s form; a crate of the build that links it
 //! takes the form into the interface crate first, as no crate links a
 //! program's.
 //!
@@ -66,6 +72,7 @@
 //!             flags: Flags::default(),
 //!             timeout: None,
 //!             size: Some(64),
+//!             gc_interval: None,
 //!         },
 //!         writers: BTreeSet::from([agent]),
 //!     }],
@@ -87,8 +94,11 @@
 #![forbid(unsafe_code)]
 
 pub mod admission;
+pub mod command_line;
+pub mod compile;
 pub mod declaration;
 pub mod file;
+pub mod load;
 pub mod owner;
 pub mod program;
 pub mod server;

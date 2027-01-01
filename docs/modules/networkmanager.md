@@ -133,7 +133,7 @@ that runs a resolver, no rewriting of `/etc/resolv.conf` by anybody but us.
 
 **It waits for the firewall, and does not start without it.** A drop-in of
 the [firewall](firewall.md)'s, `NetworkManager.service.d/20-atomos-firewall.conf`,
-makes it require `nftables.service` and start after it: a ruleset that fails to
+makes it require `atomos-firewall.service` and start after it: a ruleset that fails to
 load leaves the machine on no network, rather than on every network with
 nothing in front of it ([measurement 0043](../measurements/0043-firewall.md)).
 The services that listen on a card are safe for that reason alone, so the

@@ -111,6 +111,7 @@ fn a_build_without_the_machine_s_pcr_policy_keys_is_refused_and_makes_none() {
             "atomos-node-health",
             "atomos-resident",
             "atomos-node",
+            "atomos-firewall",
         ],
     );
     let keys = at.join("atomos.project.keys/gw");
@@ -190,6 +191,7 @@ fn atomos_build_asks_the_signer_it_starts_for_each_key() {
             "atomos-node-health",
             "atomos-resident",
             "atomos-node",
+            "atomos-firewall",
         ],
     );
     let keys = at.join("atomos.project.keys/gw");
@@ -294,6 +296,7 @@ fn a_project_begun_by_no_init_is_refused_with_the_command_that_makes_its_db_key(
             "atomos-node-health",
             "atomos-resident",
             "atomos-node",
+            "atomos-firewall",
         ],
     );
     let build = |machine: &str| {

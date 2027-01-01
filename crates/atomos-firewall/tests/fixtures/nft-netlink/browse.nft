@@ -1,0 +1,29 @@
+table inet atomos {
+	set scans.asked {
+		type ipv4_addr . inet_service
+		size 240
+		flags dynamic,timeout
+		timeout 1500ms
+		gc-interval 10s
+	}
+
+	set scans.asked.6 {
+		type ipv6_addr . inet_service
+		size 240
+		flags dynamic,timeout
+		timeout 1500ms
+		gc-interval 10s
+	}
+
+	chain input {
+		type filter hook input priority filter; policy drop;
+		udp sport 5353 ip saddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } ip daddr . udp dport @scans.asked accept
+		udp sport 5353 ip6 saddr { fc00::/7, fe80::/10 } ip6 daddr . udp dport @scans.asked.6 accept
+	}
+
+	chain output {
+		type filter hook output priority filter; policy accept;
+		meta skuid "root" ip daddr 224.0.0.251 udp dport 5353 update @scans.asked { ip saddr . udp sport }
+		meta skuid "root" ip6 daddr ff02::fb udp dport 5353 update @scans.asked.6 { ip6 saddr . udp sport }
+	}
+}
