@@ -1268,13 +1268,13 @@ const MACHETE_READS: touched::Reads = touched::Reads {
     follows_paths: false,
 };
 
-/// cargo-machete as [`machete`] runs it, but over the crates of `crates/`
-/// the change in the index touched since `develop` ([`crate::touched`]),
-/// the others standing on `develop`'s verdict -- where the index differs
-/// from HEAD; a clean index, a commit judged, judges every crate.
-/// cargo-machete reads the
-/// Rust and the manifest under the directory it is given and no file out
-/// of it. The fuzz targets are judged in every run.
+/// cargo-machete as [`machete`] runs it, but over the workspace's crates,
+/// wherever its manifests lay them ([`touched::members`]), that the change
+/// in the index touched since `develop` ([`crate::touched`]), the others
+/// standing on `develop`'s verdict -- where the index differs from HEAD;
+/// a clean index, a commit judged, judges every crate. cargo-machete reads
+/// the Rust and the manifest under the directory it is given and no file
+/// out of it. The fuzz targets are judged in every run.
 #[must_use]
 pub fn machete_touched(root: &Path, cargo: &Program, mut log: File) -> Outcome {
     let Exported { files, cargo } = match exported(root, cargo) {
@@ -1282,8 +1282,12 @@ pub fn machete_touched(root: &Path, cargo: &Program, mut log: File) -> Outcome {
         Err(error) => return unexported(log, &error),
     };
     let exported = files.path();
-    let crates = match crates_in(&exported.join("crates")) {
-        Ok(crates) => crates,
+    // In their names' order, as cargo-machete is handed them.
+    let crates = match touched::members(exported) {
+        Ok(mut crates) => {
+            crates.sort_unstable_by(|one, other| one.name.cmp(&other.name));
+            crates
+        }
         Err(error) => {
             let why = format!(
                 "the crates written out could not be listed: {}",
@@ -1309,24 +1313,6 @@ pub fn machete_touched(root: &Path, cargo: &Program, mut log: File) -> Outcome {
         log,
         "cargo machete",
     )
-}
-
-/// Each directory of `crates`, `crates/` written out, that holds a
-/// manifest: a crate, named by its directory, in their names' order.
-fn crates_in(crates: &Path) -> Result<Vec<touched::Package>, std::io::Error> {
-    let mut found = Vec::new();
-    for entry in std::fs::read_dir(crates)? {
-        let entry = entry?;
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if entry.path().join("Cargo.toml").is_file() {
-            found.push(touched::Package {
-                directory: format!("crates/{name}"),
-                name,
-            });
-        }
-    }
-    found.sort_by(|one, other| one.name.cmp(&other.name));
-    Ok(found)
 }
 
 /// The derived files' job, over the repository at `root`: each file

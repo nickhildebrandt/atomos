@@ -3549,6 +3549,7 @@ dependencies = [
  "atomos-cli",
  "atomos-compliance",
  "atomos-config",
+ "atomos-conformance",
  "atomos-cryptography",
  "atomos-desktop-entry",
  "atomos-directories",

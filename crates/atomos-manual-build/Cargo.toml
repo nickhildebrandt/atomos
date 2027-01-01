@@ -74,6 +74,10 @@ atomos-compliance = { workspace = true }
 # What each part of a machine adds to what its image needs of the hardware,
 # which the manual's requirements page ends with (Q-318).
 atomos-config = { workspace = true }
+# The crate a path of the repository lies in, flat or in its place after
+# the move (roadmap M3.82), read through the domain table: where a
+# picture's source is a crate's reference picture.
+atomos-conformance = { workspace = true }
 # The digest a laid-out environment is named by: the policy's (decision
 # 0074).
 atomos-cryptography = { workspace = true }

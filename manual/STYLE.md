@@ -335,8 +335,9 @@ of mdBook's five themes.
 
 A page of the desktop's chapter shows what it describes, as the tests draw
 it: a picture is a test's reference picture, a window test's golden
-(`crates/<crate>/tests/golden/<topic>/<name>.png`) or a QEMU test's
-screen (`.ppm.gz`), never a screenshot taken by hand.
+(`tests/golden/<topic>/<name>.png` of its crate, flat or in its place:
+`crates/[<place>/]<crate>/tests/golden/...`) or a QEMU test's screen
+(`.ppm.gz`), never a screenshot taken by hand.
 
 - **Its main view under its title.** A page of an app or of a part of the
   desktop opens with its subject as a person first sees it, between the

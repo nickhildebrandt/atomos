@@ -356,13 +356,14 @@ pub(crate) fn test_modules(tree: &Tree) -> BTreeMap<String, Vec<(&str, Vec<Strin
 }
 
 /// The unit of the test target whose root is the file at `path`: a file
-/// of a crate's `tests/`, its path without `.rs`, or a directory's
-/// `main.rs` there, the directory -- Cargo's targets; none for any other
-/// file.
+/// of a crate's `tests/`, flat or in its place
+/// ([`crate::domains::in_crate`]), its path without `.rs`, or a
+/// directory's `main.rs` there, the directory -- Cargo's targets; none for
+/// any other file.
 pub(crate) fn test_target_unit(path: &str) -> Option<&str> {
-    let below = path.strip_prefix(CRATES)?;
-    let (_, within) = below.split_once('/')?;
-    let target = within.strip_prefix("tests/")?;
+    let target = crate::domains::in_crate(path)?
+        .within
+        .strip_prefix("tests/")?;
     match target.split('/').collect::<Vec<_>>().as_slice() {
         [_] => path.strip_suffix(".rs"),
         [_, "main.rs"] => path.strip_suffix("/main.rs"),
@@ -1019,13 +1020,35 @@ mod tests {
             places("crates/a/tests/round.rs"),
             one("crates/a/tests/round", "")
         );
+    }
+
+    /// Verifies: REQ-CI-6222. Technique: partition (a target's file, a
+    /// directory's `main.rs`, a file beneath that directory, a file that
+    /// is no Rust, a crate's `src/`, a `tests/` of no crate's; the crate
+    /// flat and in its place, in a domain and in a component). Oracle:
+    /// specification -- Cargo's test targets, in a crate's directory
+    /// wherever the move lays it (roadmap M3.82).
+    #[test]
+    fn a_test_target_is_a_file_or_directory_of_its_crate_s_tests_flat_or_in_its_place() {
         for (path, unit) in [
-            ("crates/a/tests/qemu.rs", Some(qemu)),
+            ("crates/a/tests/qemu.rs", Some("crates/a/tests/qemu")),
             ("crates/a/tests/t/main.rs", Some("crates/a/tests/t")),
             ("crates/a/tests/t/m.rs", None),
             ("crates/a/tests/notes.txt", None),
             ("crates/a/src/main.rs", None),
             ("fuzz/tests/x.rs", None),
+            // A crate in its place, as the move lays it: in a domain, and
+            // in a component.
+            (
+                "crates/foundation/atomos-a/tests/q.rs",
+                Some("crates/foundation/atomos-a/tests/q"),
+            ),
+            (
+                "crates/desktop/apps/clocks/atomos-a/tests/t/main.rs",
+                Some("crates/desktop/apps/clocks/atomos-a/tests/t"),
+            ),
+            ("crates/desktop/apps/clocks/atomos-a/tests/t/m.rs", None),
+            ("crates/foundation/tests/x.rs", None),
         ] {
             assert_eq!(super::test_target_unit(path), unit, "{path}");
         }

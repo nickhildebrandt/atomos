@@ -54,7 +54,7 @@
 //! until a roadmap row, names what was or what is to be: its row is not
 //! read.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 use super::links::existing;
 use super::read;
@@ -89,9 +89,6 @@ const PROMPT: &str = "$ ";
 /// The root's list of what Git leaves out: the directories it names from
 /// the root are what a build writes.
 const IGNORED: &str = ".gitignore";
-
-/// The directory of the crates.
-const CRATES: &str = "crates/";
 
 /// What stands for paths rather than naming one: a placeholder, a
 /// wildcard, a variable, a choice.
@@ -289,15 +286,18 @@ fn hand_written(path: &str) -> bool {
     }
     let parts: Vec<&str> = path.split('/').collect();
     match parts.as_slice() {
-        [_] | ["fuzz", "README.md"] | ["crates", _, "README.md"] => true,
+        [_] | ["fuzz", "README.md"] => true,
         ["docs", ..] => !RECORDS.iter().any(|record| path.starts_with(record)),
-        _ => false,
+        _ => own_crate(path).is_some(),
     }
 }
 
-/// The crate whose README `page` is, if it is one.
+/// The crate whose README `page` is, if it is one, flat or in its place
+/// ([`crate::domains::in_crate`]): its folder, its package's name.
 fn own_crate(page: &str) -> Option<&str> {
-    page.strip_prefix(CRATES)?.strip_suffix("/README.md")
+    crate::domains::in_crate(page)
+        .filter(|krate| krate.within == "README.md")
+        .map(|krate| krate.folder)
 }
 
 /// The crate the text before a span names in the possessive, where it
@@ -400,6 +400,9 @@ struct Known<'a> {
     existing: BTreeSet<&'a str>,
     /// The first parts of the paths of its root's directories.
     roots: BTreeSet<&'a str>,
+    /// Each crate's directory by its folder's name, flat or in its place
+    /// ([`crate::domains::directories`]).
+    crates: BTreeMap<&'a str, &'a str>,
     /// What a build writes.
     built: Vec<String>,
 }
@@ -411,9 +414,10 @@ impl Known<'_> {
             .contains(path.split('/').next().unwrap_or_default())
     }
 
-    /// Whether `name` is a crate of the tree: a directory of `crates/`.
-    fn is_crate(&self, name: &str) -> bool {
-        self.existing.contains(format!("{CRATES}{name}").as_str())
+    /// The directory of the tree's crate `name`, flat or in its place;
+    /// none where the tree has no such crate.
+    fn crate_directory(&self, name: &str) -> Option<&str> {
+        self.crates.get(name).copied()
     }
 
     /// Whether `path`, named on a page, is wrong: a path of the repository,
@@ -438,6 +442,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let known = Known {
         existing,
         roots,
+        crates: crate::domains::directories(tree),
         built: built(tree),
     };
     let registry = tree
@@ -478,7 +483,7 @@ fn page_findings(known: &Known<'_>, path: &str, text: &str) -> Vec<Finding> {
             }
             (
                 code.text.split_whitespace().map(|word| (0, word)).collect(),
-                owner.filter(|owner| known.is_crate(owner)),
+                owner.filter(|owner| known.crate_directory(owner).is_some()),
             )
         };
         let owner = owner.or_else(|| own_crate(path));
@@ -492,7 +497,9 @@ fn page_findings(known: &Known<'_>, path: &str, text: &str) -> Vec<Finding> {
             };
             // A crate's path first, where the page is the crate's: its
             // `examples/` before the root's.
-            let own = owner.map(|owner| format!("{CRATES}{owner}/{name}"));
+            let own = owner
+                .and_then(|owner| known.crate_directory(owner))
+                .map(|directory| format!("{directory}/{name}"));
             let (held, of) = match (owner, own) {
                 (Some(owner), Some(own)) if !known.is_root(name) || !known.wrong(&own) => {
                     (own, format!(" of {owner}"))
@@ -561,6 +568,40 @@ mod tests {
                 vec![names("docs/specification/ci.md:3", "ci/gone.tsv", "")],
             ]
         );
+    }
+
+    /// Verifies: REQ-DOCS-274. Technique: partition over where a crate
+    /// lies: flat, in a domain and in a component. Oracle: specification
+    /// and the domains' layout (roadmap M3.82) -- a crate's own paths, in
+    /// its README and after its name, are held to the crate wherever it
+    /// lies: those it holds pass, one it does not hold is found, in its
+    /// README and on another page.
+    #[test]
+    fn a_crate_s_own_paths_are_held_to_it_flat_or_in_its_place() {
+        let passer = RULE
+            .passers
+            .iter()
+            .find(|case| case.name.starts_with("a crate's own paths"))
+            .expect("the case of a crate's own paths");
+        for place in crate::domains::CASE_PLACES {
+            let laid = |path: &str| crate::domains::laid(place, path);
+            let mut tree = Tree::new();
+            for (path, text) in passer.files {
+                tree.insert(laid(path), text.as_bytes());
+            }
+            assert_eq!(said(&tree), Vec::<String>::new(), "{place}");
+            let readme = laid("crates/atomos-a/README.md");
+            tree.insert(readme.as_str(), "`src/gone.rs`\n".as_bytes());
+            tree.insert("docs/b.md", "atomos-a's `tests/gone.rs`\n".as_bytes());
+            assert_eq!(
+                said(&tree),
+                [
+                    names(&format!("{readme}:1"), "src/gone.rs", " of atomos-a"),
+                    names("docs/b.md:1", "tests/gone.rs", " of atomos-a"),
+                ],
+                "{place}"
+            );
+        }
     }
 
     /// Verifies: REQ-DOCS-274. Technique: partition. Oracle: specification.
