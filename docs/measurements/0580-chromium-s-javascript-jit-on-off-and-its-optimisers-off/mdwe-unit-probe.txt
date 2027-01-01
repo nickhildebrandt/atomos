@@ -1,0 +1,24 @@
+unit-probe.sh of the lab on atomos-build16, 2026-12-31 11:04 UTC (vm-run as lane56):
+== 2026-12-31T11:04:34Z on atomos-build16 as lane56; systemd 257 (257.13-1~deb13u1); kernel 6.12.123+deb13-amd64
+== XDG_RUNTIME_DIR=/run/user/1056
+== unit with MemoryDenyWriteExecute=no
+   PR_GET_MDWE: 0
+   NoNewPrivs: 0
+   Seccomp: 0
+   Seccomp_filters: 0
+   mprotect(RW page -> R+X): 0 errno 0
+   mmap(R+W+X): granted errno 0
+   systemd-run exit 0
+== unit with MemoryDenyWriteExecute=yes
+   PR_GET_MDWE: 1
+   NoNewPrivs: 1
+   Seccomp: 0
+   Seccomp_filters: 0
+   mprotect(RW page -> R+X): -1 errno 13
+   mmap(R+W+X): refused errno 13
+   systemd-run exit 0
+== namespaces from inside a unit with MemoryDenyWriteExecute=yes
+0
+netns-ok
+1000
+   exit 0
