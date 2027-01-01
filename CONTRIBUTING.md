@@ -6373,9 +6373,10 @@ inherited from the workspace, each by the crate it is:
   54): it is the C library's two calls that bind a domain and its one
   reading of the locale's conventions, behind a safe interface, and
   nothing else (§3).
-  `atomos-gettext` depends on nothing of this project: the catalogues are a
-  file format both a test and, once the desktop module installs an app, the
-  build write.
+  `atomos-gettext` depends on `atomos-tsv` alone, the one escape of a
+  table's column its list of messages not translated yet is read by: the
+  catalogues are a file format both a test and, once the desktop module
+  installs an app, the build write.
   `atomos-quantity-notation` depends on `atomos-gettext` alone of this
   project, for the one message type, the one filler and the one lookup
   trait its messages are said by: it writes a quantity for a person, the
